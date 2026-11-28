@@ -678,7 +678,8 @@
     "whoFor": "Who it is for",
     "codeHint": "Left empty, it is made from the name: 1 to 24 capital letters or digits.",
     "cancel": "Cancel",
-    "orStart": "Or start from:"
+    "orStart": "Or start from:",
+    "type": "Type"
   },
   "compliance": {
     "upload": {

@@ -25,6 +25,10 @@ const lineRoute = z.object({
   pickedRouteId: z.string().nullable().optional(),
   exception: z.object({ reason: z.string(), by: z.string().nullable().optional(), at: z.string() }).nullable().optional(),
   version: z.number().int().nullable().optional(),
+  /** owb-pd-lm11s: the line's product picture, its small preview presigned for 60 s; null: none (or no files.read). */
+  picture: z.object({ fileId: z.string(), url: z.string() }).nullable().optional(),
+  /** owb-pd-lm11s: a basket of this line had its route changed on the floor (S5's basket route edits). */
+  floorChanged: z.boolean().optional(),
 })
 export type LineRoute = z.infer<typeof lineRoute>
 

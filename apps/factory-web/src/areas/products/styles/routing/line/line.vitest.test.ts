@@ -192,6 +192,35 @@ describe('the slot', () => {
   })
 })
 
+// owb-pd-lm12 (LOOK MATCH, prototype lineRoutesSec: itemPic(it, 28) and the flag "Changed on the floor"; server owb-pd-lm11s).
+describe('the line\'s picture and "Changed on the floor"', () => {
+  const withExtras = () =>
+    lineRoutesAnswer.parse({
+      frozen: true,
+      may: { pick: false, exception: false },
+      lines: [
+        { lineId: 'line-1', seq: 1, product: jacket, source: 'REVISION', steps: leather, picture: { fileId: 'file-1', url: 'https://files.example.com/small/file-1.webp?sig=demo' }, floorChanged: true },
+        { lineId: 'line-2', seq: 2, product: jacket, source: 'REVISION', steps: leather, picture: null, floorChanged: false },
+        // an answer from before owb-pd-lm11s: no picture, no flag
+        { lineId: 'line-3', seq: 3, product: jacket, source: 'REVISION', steps: leather },
+      ],
+    })
+  const model = (from: LineRoutes): LineRoutesViewModel => ({ state: 'ready', problem: null, answer: answerOfLines(from), rows: lineRowsOf(from, looks, fixed, unknown), busyLine: null, exceptionHeld: null, actProblem: null })
+  const actions = { onPick: () => undefined, onException: () => undefined, onBack: () => undefined, onRetry: () => undefined }
+  it('read with this web\'s zod (an older answer without them still reads); the row carries the small address and the flag', () => {
+    const rows = lineRowsOf(withExtras(), looks, fixed, unknown)
+    expect(rows.map((row) => row.picture)).toEqual(['https://files.example.com/small/file-1.webp?sig=demo', null, null])
+    expect(rows.map((row) => row.floorChanged)).toEqual([true, false, false])
+  })
+  it('drawn: the picture (or a quiet tile) first in each row; the orange flag only on the line the floor changed', () => {
+    const html = render(createElement(LineRoutesView, { model: model(withExtras()), actions }))
+    expect(html).toContain('src="https://files.example.com/small/file-1.webp?sig=demo"')
+    expect(html.match(/class="fw-lr-pic"/g)?.length).toBe(3)
+    expect(textOf(html).match(/Changed on the floor/g)?.length).toBe(1)
+    expect(textOf(html)).toContain('It shows here.')
+  })
+})
+
 describe('words and looks', () => {
   it('every key the section names exists in both languages', () => {
     const sources = ['model.ts', 'view/LineRoutesView.tsx', '../../../_shared/parts/RouteOfEachLinePart.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')

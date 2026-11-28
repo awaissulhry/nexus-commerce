@@ -70,7 +70,8 @@ function WarehouseBlock({ section, model, actions }: { section: WarehouseSection
   const t = useT('our-warehouses')
   const rows = rowsOf(section)
   return (
-    <Section id={`warehouse-${section.siteId}`} title={section.name} info={<p>{t('section.info')}</p>}>
+    // owb-ss-lm1e (office.js officeWarehouse: the warehouse tile, slate, and how many it holds).
+    <Section id={`warehouse-${section.siteId}`} title={section.name} info={<p>{t('section.info')}</p>} icon={<Warehouse />} tone="slate" count={rows.length}>
       {rows.length > 0 ? (
         <div className="fw-ows-stack">
           {rows.map((row) => (

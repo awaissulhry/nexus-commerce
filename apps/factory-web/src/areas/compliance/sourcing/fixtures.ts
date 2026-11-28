@@ -104,7 +104,7 @@ export const designScreen = defineDesignScreen<SourcingCase>({
     { id: 'error', label: 'Failed reads: said with Try again, never drawn as empty', model: base('quality', { counts: failed, claims: failed }) },
     { id: 'read-only', label: 'Production manager: reads; New claim held with the reason', model: base('production') },
     { id: 'read-only-role', label: 'Read-only role', model: base('readOnly') },
-    { id: 'no-permission', label: 'Sales: no compliance read', model: base('sales') },
+    { id: 'no-permission', label: 'Warehouse: no compliance read', model: base('warehouse') }, // owb-b6: Sales reads compliance now
     { id: 'notice', label: 'After New claim: the notice', model: base('quality', { notice: { tone: 'success', key: 'notice.drafted', params: { code: 'CL-0007' } } }) },
     { id: 'new', label: 'New claim: empty, Create held "Choose what kind of claim it is."', model: base('quality', { add: add() }, { add: true }) },
     {
