@@ -150,5 +150,10 @@
     "pieces": {
       "counted": "Contati dalle taglie o dalle persone: cambiale lì."
     }
+  },
+  "name": {
+    "pieces_one": "{n} pezzo",
+    "pieces_other": "{n} pezzi",
+    "mtm": "su misura"
   }
 }
