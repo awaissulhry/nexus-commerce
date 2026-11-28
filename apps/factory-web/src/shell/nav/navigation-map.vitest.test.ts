@@ -341,11 +341,12 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     ])
     // The sales role: all of Sales, Home's approvals and mail; of Quality only Nonconformances (B-W2a-68: sales raise NCRs
     // from what a customer reports), Corrective actions (B-W2b-119: sales read the 8Ds of their customers) and Complaints
-    // (B-W2a-65: sales logs them); Compliance's certificate rows since owb-b6 (compliance.certificates.view, the Owner's yes
-    // 2026-11-28). Of Planning only Promise dates (B-W2b-336: planning.promise.view, sales asks "when?" on every quote).
+    // (B-W2a-65: sales logs them); no Compliance (owb-b-f1d, the Owner's "Narrow it" 2026-11-28: Sales reads a product's
+    // Compliance tab with product.compliance.view, never the Compliance area). Of Planning only Promise dates (B-W2b-336:
+    // planning.promise.view, sales asks "when?" on every quote).
     const sales = officeNavFor(permissionCheck(templateOf('sales')!.permissions))
     // owb-b7 (R49, the Owner's yes 2026-11-28): People › Factory structure (people.structure.view).
-    expect(sales.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'planning', 'purchasing', 'warehouse', 'production', 'quality', 'compliance', 'finance', 'people', 'admin'])
+    expect(sales.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'planning', 'purchasing', 'warehouse', 'production', 'quality', 'finance', 'people', 'admin'])
     expect(rows(sales).filter((row) => row.href.startsWith('/planning/')).map((row) => row.href)).toEqual(['/planning/promise'])
     expect(rows(sales).filter((row) => row.href.startsWith('/quality/')).map((row) => row.href)).toEqual(['/quality/ncr', '/quality/capa', '/quality/complaints'])
     expect(rows(sales).filter((row) => row.href.startsWith('/sales/') || row.href.startsWith('/home/')).map((row) => row.href)).toEqual([
@@ -397,8 +398,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       production_manager: { products: allProducts, compliance: C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'register', 'sourcing', 'reports', 'settings'), instructions: true, milestones: true },
       quality_inspector: { products: allProducts, compliance: allCompliance, instructions: true, milestones: false },
       planner: { products: allProducts, compliance: C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'sourcing', 'settings'), instructions: false, milestones: true },
-      // owb-b6 (the Owner's yes, 2026-11-28 08:44): Sales reads compliance.certificates.view, so the rows that read it (as the planner's).
-      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('status', 'certificates', 'declarations', 'techfiles', 'labels', 'sourcing', 'settings'), instructions: false, milestones: false },
+      // owb-b-f1d (the Owner's "Narrow it", 2026-11-28): no compliance.certificates.view, so no Compliance row (a product's tab only).
+      sales: { products: P('styles', 'materials', 'samples', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: false, milestones: false },
       buyer: { products: P('styles', 'materials', 'changes', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: true },
       warehouse: { products: P('styles', 'materials', 'projects', 'sizes', 'colours', 'options', 'settings'), compliance: C('tests'), instructions: false, milestones: false },
       floor_supervisor: { products: P('styles', 'materials', 'changes', 'projects', 'operations', 'sizes', 'colours', 'options', 'settings'), compliance: [], instructions: true, milestones: false },

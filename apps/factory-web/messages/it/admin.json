@@ -1733,6 +1733,7 @@
     "product_styles_view": "Vedere gli articoli",
     "product_styles_manage": "Creare e modificare articoli",
     "product_drafts_edit": "Creare un prodotto e modificarne la bozza (articolo, materiali, taglie, ciclo); mai rilasciarlo, archiviarlo o prezzarlo",
+    "product_compliance_view": "Leggere la scheda Conformità di un prodotto: i suoi certificati e i suoi documenti; mai l'area Conformità",
     "product_mtm_switch": "Attivare o disattivare le regole su misura di un modello di misure (se disattivate non si controlla nulla)",
     "product_styles_lifecycle": "Spostare un articolo nel suo ciclo di vita",
     "product_settings_manage": "Gestire tipi di prodotto, regole di modifica e tolleranza di consumo",

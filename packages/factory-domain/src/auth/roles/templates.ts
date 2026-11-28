@@ -218,6 +218,7 @@ import { PRODUCTION_BASKETS_ADDS, PRODUCTION_BASKETS_FLOOR_ADDS } from '../../pr
 import { PRODUCTION_STRUCTURES_ADDS } from '../../production/structures/permissions'
 import { PRODUCT_DRAFTS_ADDS } from '../../product/drafts/permissions'
 import { PEOPLE_STRUCTURE_ADDS } from '../../people/structure/permissions'
+import { PRODUCT_COMPLIANCE_ADDS } from '../../product/compliance/permissions' // owb-b-f1d
 import { SHIPPING_MANAGE, SHIPPING_PLAN_ADDS } from '../../shipping/permissions'
 import { WORKORDERS_VIEW } from '../../production/work-orders/permissions'
 import { PORTAL_PAYMENT_NOTICES_ADDS } from '../../sales/portal-orders/permissions'
@@ -1012,6 +1013,7 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SHIPPING_PLAN_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PRODUCT_DRAFTS_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PEOPLE_STRUCTURE_ADDS[key] ?? []) : []),
+  ...(audience === 'office' ? (PRODUCT_COMPLIANCE_ADDS[key] ?? []) : []), // owb-b-f1d
   // B-W2b-171
   ...(audience === 'office' ? (MEASURE_LINK_ADDS[key] ?? []) : []),
   // B-W2b-172
@@ -1395,10 +1397,11 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
     // sees no money at all: no selling price, no margin %, no "under the floor", and keeps no price list (pricelists.manage
     // gone with the grains: no blind price change). Its quotes and orders take the customer's price list; a style without one
     // is priced by a person who sees prices. Two-factor kept.
-    // owb-b6 (the Owner's yes of 2026-11-28; design § 5q "Who"): Sales reads a product's certificates (the Compliance tab), never manages them.
+    // owb-b-f1d (the Owner's "Narrow it", 2026-11-28; design § 5q "Who"): Sales reads a product's Compliance tab through
+    // product.compliance.view (PRODUCT_COMPLIANCE_ADDS), never the Compliance area: no compliance.certificates.view (owb-b6 undone).
     description: "Customers, quotes and orders; no prices: lines take the customer's price list, a price holder sets the rest.",
     requireMfa: true,
-    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'compliance.certificates.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'home.view', 'calendars.view',
+    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'home.view', 'calendars.view',
       // B-W2a-19: the customer price lists (read: which list prices a customer; its prices need the price grain) and the
       // payment terms library (pick from it). B-CP-011: no longer pricelists.manage (a price holder keeps the lists).
       'pricelists.view', 'paymentterms.view',

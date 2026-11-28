@@ -9,6 +9,7 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import type { Clock } from '@nexus/factory-domain/core/time'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
@@ -79,6 +80,9 @@ const SESSIONS: Record<string, SessionContext> = {
   companyTwo: office(tenantA, [grant([VIEW, MANAGE, 'files.read', 'files.upload'], [companyA2])]),
   otherTenant: office(tenantB, [grant([VIEW, MANAGE, 'files.read', 'files.upload'])]),
   nobody: office(tenantA, [grant(['files.read', 'product.styles.view'])]),
+  // owb-b-f1d: the real Sales template (product.compliance.view, no compliance.certificates.view), everywhere and over company A2 only.
+  sales: office(tenantA, [grant([...templateOf('sales')!.permissions])]),
+  salesTwo: office(tenantA, [grant([...templateOf('sales')!.permissions], [companyA2])]),
   floor: { audience: 'floor', tenantId: tenantA, actorId: newId(), siteId: newId(), deviceId: newId(), grants: [grant(['floor.work', VIEW, MANAGE], [companyA])] },
   partner: { audience: 'partner', tenantId: tenantA, actorId: newId(), partyId: brand, grants: [grant([VIEW, MANAGE])] },
   link: { audience: 'link', tenantId: tenantA, linkId: newId(), partyId: brand, record: { type: 'Style', id: jacket }, grants: [grant([VIEW])] },
@@ -560,3 +564,57 @@ describe('files written only through their module (platform/files/owned.ts)', ()
     expect((await call('viewer', 'POST', `/compliance/certificates/${draft}/pdf`, { originalName: 'c.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'd'.repeat(64) })).statusCode).toBe(403)
   })
 })
+
+// ── owb-b-f1d (the Owner's "Narrow it", 2026-11-28): Sales reads a product's Compliance tab, never the Compliance area ─────────────
+describe('owb-b-f1d: Sales reads a product\'s Compliance tab and its documents, never the Compliance area', () => {
+  it('the Sales template reads the tab, its documents, one document and its file; every Compliance area read is refused', async () => {
+    const sales = templateOf('sales')!.permissions
+    expect(sales).toContain('product.compliance.view')
+    expect(sales).not.toContain(VIEW)
+    // The tab: the style's own certificate only (A covers 48 and 50), its DoC and leaflet statuses.
+    const view = await compliance(jacket, '', 'sales')
+    expect(view.coverage.certificates.map((cover: Json) => cover.certificate.number)).toEqual(['TEST-CERT-0001'])
+    expect(view.documents.declarations.length).toBeGreaterThan(0)
+    // Its documents, one of them with its versions, and the current file's 60-second download (the same PDF bytes).
+    const { documents } = await ok('sales', 'GET', `/product/styles/${jacket}/compliance/documents`)
+    const doc = documents.find((entry: Json) => entry.kind === 'DECLARATION_OF_CONFORMITY' && entry.currentFile !== null)!
+    expect(doc).toBeDefined()
+    expect((await ok('sales', 'GET', `/product/styles/${jacket}/compliance/documents/${doc.id}`)).document.id).toBe(doc.id)
+    const { download } = await ok('sales', 'GET', `/product/styles/${jacket}/compliance/documents/${doc.id}/files/${doc.currentFile.id}/download`)
+    expect((await app.inject({ method: 'GET', url: download.url })).statusCode).toBe(200)
+    // A file that is not this document's is not found through it (another style's document id is not found either).
+    expect((await call('sales', 'GET', `/product/styles/${jacket}/compliance/documents/${doc.id}/files/${newId()}/download`)).statusCode).toBe(404)
+    expect((await call('sales', 'GET', `/product/styles/${worn}/compliance/documents/${doc.id}`)).statusCode).toBe(404)
+    // It writes nothing here (compliance.declarations.manage).
+    const body = { revisionId: rev1, kind: 'DECLARATION_OF_CONFORMITY', language: 'it', originalName: 'doc.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'e'.repeat(64) }
+    expect((await call('sales', 'POST', `/product/styles/${jacket}/compliance/documents`, body)).statusCode).toBe(403)
+    // The Compliance AREA: the register, a certificate, declarations, labels, claims, rules, requirements, tests, type changes,
+    // technical files and the status board — 403 (no compliance.certificates.view).
+    for (const url of [
+      '/compliance/certificates',
+      `/compliance/certificates/${certificateA}`,
+      '/compliance/declarations',
+      '/compliance/declarations-asked',
+      '/compliance/labels',
+      '/compliance/claims',
+      '/compliance/rules/markets',
+      '/compliance/requirements',
+      '/compliance/substances',
+      '/compliance/material-profiles',
+      `/compliance/type-changes/styles/${jacket}`,
+      '/compliance/techfiles',
+      '/compliance/status/board',
+    ]) {
+      expect((await call('sales', 'GET', url)).statusCode, url).toBe(403)
+    }
+  })
+
+  it('the narrow right keeps the company wall: Sales over company A2 only does not find company A\'s style', async () => {
+    expect((await call('salesTwo', 'GET', `/product/styles/${jacket}/compliance`)).statusCode).toBe(404)
+    expect((await call('salesTwo', 'GET', `/product/styles/${jacket}/compliance/documents`)).statusCode).toBe(404)
+    expect((await call('salesTwo', 'GET', `/product/styles/${otherCompany}/compliance`)).statusCode).toBe(200)
+    // Neither reader right in any grant: refused by the handler (403), as the manifest refused before.
+    expect((await call('nobody', 'GET', `/product/styles/${jacket}/compliance/documents`)).statusCode).toBe(403)
+  })
+})
+// ── end owb-b-f1d ──

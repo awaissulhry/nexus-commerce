@@ -253,17 +253,20 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         }
         if (can.costView) loadCost(id)
       }
-      if (can.complianceView) {
+      // owb-b-f1d: the tab's own read takes compliance.certificates.view OR product.compliance.view (Sales).
+      if (can.complianceTab)
         getCompliance(api, styleId, id)
           .then((next) => setCompliance({ status: 'ready', value: next }))
           .catch((error: unknown) => setCompliance({ status: 'error', problem: readProblem(error) }))
-        // W2a (B-W2a-66): what the revision changes against the certified type (Changes that may need the notified body).
+      if (can.complianceView) {
+        // W2a (B-W2a-66): what the revision changes against the certified type (Changes that may need the notified body) — a
+        // Compliance AREA read (/compliance/type-changes), compliance.certificates.view only.
         getTypeChanges(api, styleId, id)
           .then((next) => setTypeChanges({ status: 'ready', value: next }))
           .catch((error: unknown) => setTypeChanges({ status: 'error', problem: readProblem(error) }))
       }
     },
-    [api, styleId, can.bomView, can.routingView, can.complianceView, can.costView, setBomValue, setRoutingValue],
+    [api, styleId, can.bomView, can.routingView, can.complianceView, can.complianceTab, can.costView, setBomValue, setRoutingValue],
   )
 
   useEffect(() => {
