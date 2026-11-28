@@ -8,6 +8,9 @@ import { lowestPrice, PPE_WORDS, priceShown, rangeLabel, type RangeFilter } from
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
+// owb-pd-lm18s: the cards' pictures, colours' hex and own orders; the Design sheet's pictures.
+import { cardExtrasOf, cardFieldsOf, designPicturesOf, pictureAddresses, type CardExtras } from './catalogue-pictures'
+import { systemCallerOf } from '../../../platform/files/files'
 // B-W2b-227: a style's names and descriptions per language (StyleText) on the cards and in the search.
 import { catalogueTextsOf, type CatalogueTexts } from '../../product/style-texts/texts'
 
@@ -21,6 +24,9 @@ import { catalogueTextsOf, type CatalogueTexts } from '../../product/style-texts
  *                                                            own label or open range; the filters' values with counts
  *   GET /portal/catalogue/:styleId                           one style: colours, sizes per colour, price per colour, the
  *                                                            PPE category, standard and class, the revision it is made to
+ *
+ * owb-pd-lm18s (additive): each card's `picture`, `colours[].hex` and `orders`, and the style's `pictures` (the Design sheet):
+ * ./catalogue-pictures.ts.
  */
 
 /**
@@ -33,9 +39,11 @@ const ppeWordsOf = (code: string) => (isPpeCategory(code) ? PPE_WORDS[code] : { 
 
 const ppeOf = (style: CatalogueStyle) => ({ category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) })
 
-function cardOf(style: CatalogueStyle) {
+function cardOf(style: CatalogueStyle, extras: CardExtras) {
   const available = style.colourways.filter((colourway) => colourway.available)
   const sizes = style.range.filter((size) => available.some((colourway) => colourway.offered.includes(size)))
+  // owb-pd-lm18s: the card's picture, its colours' hex and the customer's own orders with it (./catalogue-pictures).
+  const added = cardFieldsOf(style, extras)
   return {
     id: style.id,
     code: style.code,
@@ -44,11 +52,13 @@ function cardOf(style: CatalogueStyle) {
     productType: style.productType,
     season: style.season,
     ownLabel: style.ownLabel,
-    colours: available.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name })),
+    colours: available.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, hex: added.hexOf(colourway.id) })),
     sizes,
     range: rangeLabel(sizes),
     ppe: ppeOf(style),
     priceFrom: asMoney('price', lowestPrice(available.map((colourway) => colourway.price))),
+    picture: added.picture,
+    orders: added.orders,
   }
 }
 
@@ -80,6 +90,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
   // B-W2b-227: the private-label filter stays readCatalogue's (mayOffer: another brand's own style is never offered); the
   // cards and the search read the style's names in every language.
   const texts = await reader.inTenant((db) => catalogueTextsOf(db, all.map((style) => style.id), reader.session.person.locale))
+  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: all }))
   const q = query.q?.trim().toLowerCase()
   const matches = all.filter((style) => {
     if (q && !`${style.code} ${style.name} ${style.nameI18n?.it ?? ''} ${style.nameI18n?.en ?? ''} ${(texts.get(style.id)?.names ?? []).join(' ')}`.toLowerCase().includes(q)) return false
@@ -91,7 +102,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     return true
   })
   return {
-    styles: matches.map((style) => withTexts(cardOf(style), texts.get(style.id))),
+    styles: matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))),
     count: matches.length,
     total: all.length,
     facets: {
@@ -116,9 +127,18 @@ export async function catalogueStyle(app: FastifyInstance, request: FastifyReque
   // Not in the customer's catalogue: the same answer as a style that does not exist.
   if (!style) throw new NotFoundError('Style not found.')
   const text = (await reader.inTenant((db) => catalogueTextsOf(db, [styleId], reader.session.person.locale))).get(styleId)
+  // owb-pd-lm18s: the card's added fields, and the Design sheet's pictures with their addresses (presigned after the reads, as
+  // the tenant's system: the partner role holds no store account).
+  const extras = await reader.inTenant((db) => cardExtrasOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, styles: [style] }))
+  const design = designPicturesOf(extras.pictures.get(styleId) ?? [])
+  const addresses = design.length > 0 ? await pictureAddresses(systemCallerOf(request)(reader.session.tenantId), design) : new Map<string, { url: string; smallUrl: string; expiresAt: string }>()
   return {
     style: {
-      ...withTexts(cardOf(style), text),
+      ...withTexts(cardOf(style, extras), text),
+      pictures: design.flatMap((picture) => {
+        const address = addresses.get(picture.id)
+        return address ? [{ fileId: picture.id, side: picture.side, ...address }] : []
+      }),
       description: text?.own.longDescription ?? text?.own.shortDescription ?? style.description,
       baseSize: style.baseSize,
       revision: style.revisionNow,

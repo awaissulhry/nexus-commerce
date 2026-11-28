@@ -9,6 +9,8 @@ export const manifest = defineManifest({
   // The catalogue (SAL-071).
   'GET /portal/catalogue': { audiences: ['partner'], permission: 'portal.catalogue.view', scope: 'party' },
   'GET /portal/catalogue/:styleId': { audiences: ['partner'], permission: 'portal.catalogue.view', scope: 'party' },
+  // owb-pd-lm18s: the cards' picture bytes, only for styles of this customer's catalogue (./catalogue-pictures).
+  'GET /portal/catalogue/pictures': { audiences: ['partner'], permission: 'portal.catalogue.view', scope: 'party' },
   // Order requests (SAL-074) and their lines. B-CP-070 (D11): a draft is kept with portal.orderDrafts.edit (the Buyer and the
   // Designer; the Admin follows): read, start, fill, discard (the handler: one who may order, or the one who started it). Send and
   // Withdraw stay portal.orderRequests.manage (the Buyer, the Admin). No price for a role without the price grain (the filter).
