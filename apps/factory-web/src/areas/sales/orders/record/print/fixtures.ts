@@ -32,6 +32,7 @@ const PREVIEW: PrintPreview = {
   ],
   placed: { done: 1, of: 2 },
   designWaits: false,
+  printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
 const PIECES: StartPieceView[] = startPiecesOf(PREVIEW.pages).map((piece) => ({
