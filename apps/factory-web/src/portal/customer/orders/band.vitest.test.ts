@@ -63,13 +63,14 @@ describe('w1.2 — ONE "Ask for a change…" in the band (O1-B1, O1-B2, O1-B7)',
     }
   })
 
-  it('the keys window gains ⌘J (the conversation) and ⌘↵ (send), in both languages', () => {
+  // owb-f1d (on purpose: the order page docks no conversation since owb-po6.4): ⌘J showed or hid the dock — gone with it; ⌘↵ stays (the panel).
+  it('the keys window gains ⌘↵ (send), in both languages — no ⌘J (no docked conversation on the order page)', () => {
     for (const locale of ['en', 'it'] as const) {
       const keys = bandOf({}, 'IN_PRODUCTION', locale).keys ?? []
-      expect(keys.map((key) => key.keys.join('+'))).toEqual(['j+k', '←+→', '⌘+J', '⌘+↵', 'Esc'])
+      expect(keys.map((key) => key.keys.join('+'))).toEqual(['j+k', '←+→', '⌘+↵', 'Esc'])
       for (const key of keys) expect(key.words, key.keys.join('+')).not.toMatch(/^keys\./)
     }
-    expect(CATALOGUE.it['portal-orders']!['keys.thread']).toBe('Mostra o nascondi la conversazione')
+    expect(CATALOGUE.it['portal-orders']!['keys.thread']).toBeUndefined()
   })
 })
 
@@ -262,8 +263,7 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     expect(band.keys?.map((entry) => [entry.keys.join(' '), keyJoinOf(entry.keys)])).toEqual([
       ['j k', 'or'],
       ['← →', 'or'],
-      ['⌘ J', 'press'],
-      ['⌘ ↵', 'press'],
+      ['⌘ ↵', 'press'], // owb-f1d: no ⌘J (no docked conversation)
       ['Esc', 'then'],
     ])
     expect(keyJoinOf(['g', 'h'])).toBe('then')
