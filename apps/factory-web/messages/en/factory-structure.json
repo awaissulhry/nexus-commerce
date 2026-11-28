@@ -139,7 +139,8 @@
       "until": "The stand-in's last day is a date."
     },
     "leadsShort": "leads",
-    "noLeaderLower": "no leader yet"
+    "noLeaderLower": "no leader yet",
+    "thisUnit": "this unit"
   },
   "icon": {
     "factory": "A factory",
@@ -196,22 +197,30 @@
   },
   "overview": {
     "leads": "Who leads it",
-    "leadsName": "{name} leads it.",
-    "noLeader": "Nobody leads it yet. Its people answer to the leader of the unit above.",
     "changeLeader": "Change the leader…",
     "chooseLeader": "Choose a leader…",
     "glance": "At a glance",
     "people": "People",
     "nobody": "Nobody yet.",
     "under": "Units under it",
-    "noneUnder": "No unit under it."
+    "noneUnder": "No unit under it.",
+    "leadsIt": "leads it.",
+    "leadsItRole": "leads it ({role}).",
+    "noLeaderB": "Nobody leads it yet.",
+    "noLeaderRest": "Its people answer to the leader of the unit above.",
+    "allPeople": "All people"
   },
   "work": {
     "now": "Orders now",
     "before": "Orders before",
     "noneTeam": "No order now. Give one on the Teams page.",
     "noneUnit": "No order in the teams under it now.",
-    "openTeams": "Open Teams"
+    "openTeams": "Open Teams",
+    "nowTitle": "Work now",
+    "ordersN_one": "{count} order",
+    "ordersN_other": "{count} orders",
+    "small": "No other figure: the team has fewer than 3 people (worker privacy).",
+    "itsOrders": "Its orders"
   },
   "history": {
     "title": "What changed",
@@ -234,9 +243,6 @@
     "loose": "In no unit yet.",
     "putIn": "Put in a unit…",
     "where": "Where this person works",
-    "inUnit": "{role} in {unit}.",
-    "inUnitLeads": "{role} in {unit} (leads it).",
-    "answersTo": "Answers to {name}.",
     "answersToNobody": "Answers to nobody: the top.",
     "facts": "Facts",
     "privacy": "No figure about the work of one person is kept here: no speed, no count, no rank.",
@@ -249,7 +255,17 @@
     "held": {
       "since": "With us since: choose a date.",
       "speaks": "Choose the language the person reads and speaks."
-    }
+    },
+    "in": "in",
+    "leadsItParen": "(leads it)",
+    "answersToWord": "Answers to",
+    "looseTag": "in no unit yet",
+    "roleTitle": "Role",
+    "changeRole": "Change the role…",
+    "makeLeaderOf": "Make leader of {unit}",
+    "pictureTitle": "Picture",
+    "pictureLetters": "No photo: the letters of the name are shown.",
+    "noFact": "No fact yet."
   },
   "move": {
     "refused": {
@@ -365,5 +381,14 @@
     "notFound": "It is not there any more.",
     "conflict": "Someone changed this meanwhile: it was read again. Check it and try again.",
     "invalid": "It was refused as it is: check what you typed."
+  },
+  "people": {
+    "split": "{own} in this unit, {under} in the units under it",
+    "inThis": "In this unit",
+    "nobodyHere": "Nobody is in this unit itself.",
+    "person": "Person",
+    "role": "Role",
+    "inUnder": "In the units under it",
+    "open": "Open"
   }
 }
