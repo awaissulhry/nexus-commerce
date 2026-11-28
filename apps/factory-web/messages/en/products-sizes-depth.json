@@ -462,17 +462,14 @@
     "count_other": "{count} points × {sizes} sizes",
     "col": {
       "point": "Point of measure",
-      "tolerance": "Tolerance",
-      "more": "More"
+      "more": "More",
+      "pointShort": "Point",
+      "base": "Base",
+      "step": "Step",
+      "plusMinus": "±"
     },
     "cell": "{code}, size {size}",
-    "tolerance": {
-      "varies": "varies by size"
-    },
     "legend": "The base size {base} is marked; a dot marks a value typed by hand among graded ones; \"missing\" is a value the range still asks.",
-    "keys": {
-      "cell": "Type in a cell"
-    },
     "menu": {
       "fill": "Fill from the base by an increment…",
       "tolerance": "Tolerance…",
@@ -518,7 +515,6 @@
     "offline_one": "Offline: {count} value waits on this page and is sent when the connection is back.",
     "offline_other": "Offline: {count} values wait on this page and are sent when the connection is back.",
     "empty": {
-      "title": "No points of measure yet",
       "body": "Start the spec of revision {revision}: its base size and grade rule, or a copy of an earlier spec.",
       "held": "This revision has no measurement spec.",
       "points": "Add the points this product is measured at, each with its value in the base size.",
@@ -546,7 +542,11 @@
       "notNumber": "Not a number: the value stays.",
       "moved": "The spec changed meanwhile: it was read again.",
       "state": "The spec cannot change now: it was read again.",
-      "write": "Not saved: try again."
+      "write": "Not saved: try again.",
+      "belowZero": "{code}: with this value size {size} would be 0 or less. The old value stays.",
+      "step": "Type a step of 0 or more.",
+      "baseFirst": "{code}: type the base value first.",
+      "tolerance": "Type a tolerance of 0 or more, with at most 2 decimals."
     },
     "start": {
       "title": "Start the measurement spec of revision {revision}",
@@ -699,6 +699,17 @@
       "save": "Save",
       "none": "Pick at least one row.",
       "nothing": "Nothing changed yet."
-    }
+    },
+    "tableTitle": "Size table",
+    "answer_one": "{count} point × {sizes} sizes, in {unit}.",
+    "answer_other": "{count} points × {sizes} sizes, in {unit}.",
+    "answerEdit": "Type in the columns Base, Step and ±.",
+    "info": "The finished measurements of each size. Type the base size and the step from one size to the next: every other size follows. A value typed by hand on one size stays until Base or Step is typed again.",
+    "input": {
+      "base": "{code}: the base size",
+      "step": "{code}: the step to the next size",
+      "tolerance": "{code}: the tolerance ±"
+    },
+    "missingCell": "missing"
   }
 }

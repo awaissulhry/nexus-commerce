@@ -125,11 +125,6 @@
       "none": "Ancora nessuna taglia scelta."
     },
     "readOnly": "Sola lettura: le taglie cambiano con il permesso di gestire i prodotti, o dal designer su una bozza.",
-    "mtm": {
-      "label": "Su misura",
-      "on": "Sì: ogni pezzo si può tagliare sulle misure di un pilota",
-      "off": "No: solo in taglie"
-    },
     "riders": {
       "title": "Schede misure dei piloti",
       "none": "Ancora nessuna riga d'ordine su misura aperta.",
@@ -137,16 +132,13 @@
       "waiting_other": "{count} schede non sono ancora arrivate.",
       "allHere": "Ogni scheda è arrivata.",
       "info": "Un prodotto su misura ha la scheda del pilota con ogni riga d'ordine: un file, o scritta. La tengono i File dell'ordine.",
-      "col": {
-        "order": "Ordine",
-        "customer": "Cliente",
-        "sheet": "Scheda misure"
-      },
       "state": {
         "FILE": "Arrivata: un file",
         "TYPED": "Arrivata: scritta",
         "MISSING": "Non ancora arrivata"
-      }
+      },
+      "here": "C'è",
+      "waits": "Aspetta"
     },
     "howTo": {
       "title": "Come misurare",
@@ -160,6 +152,22 @@
       "mtm": "Su misura",
       "sizes": "A taglie",
       "busy": "Salvataggio…"
-    }
+    },
+    "answerLine": {
+      "sizes_one": "{count} taglia, da {from} a {to}.",
+      "sizes_other": "{count} taglie, da {from} a {to}.",
+      "base": "Base {base}",
+      "noBase": "Ancora nessuna taglia base",
+      "points_one": "{count} punto di misura",
+      "points_other": "{count} punti di misura",
+      "mtm": "Su misura.",
+      "withOrder_one": "{count} punto arriva con ogni ordine.",
+      "withOrder_other": "{count} punti arrivano con ogni ordine.",
+      "waiting_one": "{count} scheda aspetta ancora.",
+      "waiting_other": "{count} schede aspettano ancora."
+    },
+    "lock": "La revisione {revision} è rilasciata: è bloccata.",
+    "answerShort": "Da {from} a {to}. La taglia base è {base}.",
+    "sizesLabel": "Taglie"
   }
 }

@@ -125,11 +125,6 @@
       "none": "No size is chosen yet."
     },
     "readOnly": "Read only: the sizes change with the right to manage products, or by the designer on a draft.",
-    "mtm": {
-      "label": "Made to measure",
-      "on": "Yes: each piece can be cut to a rider's measurements",
-      "off": "No: in sizes only"
-    },
     "riders": {
       "title": "Riders' measurement sheets",
       "none": "No open made-to-measure order line yet.",
@@ -137,16 +132,13 @@
       "waiting_other": "{count} sheets are not here yet.",
       "allHere": "Every sheet is here.",
       "info": "A product made to measure has a rider's sheet with each order line: a file, or typed. The order's Files hold it.",
-      "col": {
-        "order": "Order",
-        "customer": "Customer",
-        "sheet": "Measurement sheet"
-      },
       "state": {
         "FILE": "Here: a file",
         "TYPED": "Here: typed",
         "MISSING": "Not here yet"
-      }
+      },
+      "here": "Here",
+      "waits": "Waits"
     },
     "howTo": {
       "title": "How to measure",
@@ -160,6 +152,22 @@
       "mtm": "Made to measure",
       "sizes": "In sizes",
       "busy": "Saving…"
-    }
+    },
+    "answerLine": {
+      "sizes_one": "{count} size, {from} to {to}.",
+      "sizes_other": "{count} sizes, {from} to {to}.",
+      "base": "Base {base}",
+      "noBase": "No base size yet",
+      "points_one": "{count} measurement point",
+      "points_other": "{count} measurement points",
+      "mtm": "Made to measure.",
+      "withOrder_one": "{count} point comes with each order.",
+      "withOrder_other": "{count} points come with each order.",
+      "waiting_one": "{count} sheet still waits.",
+      "waiting_other": "{count} sheets still wait."
+    },
+    "lock": "Revision {revision} is released: it is frozen.",
+    "answerShort": "{from} to {to}. The base size is {base}.",
+    "sizesLabel": "Sizes"
   }
 }
