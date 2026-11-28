@@ -57,11 +57,6 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pord-moved {
-  color: var(--nds-warning-text);
-  font-size: var(--nds-font-size-sm);
-}
-
 .fw-pord-held,
 .fw-pord-error {
   color: var(--nds-danger-text);
@@ -172,9 +167,7 @@
 }
 
 .fw-pord-history-list,
-.fw-pord-requests,
-.fw-pord-parcels,
-.fw-pord-events {
+.fw-pord-requests {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -183,32 +176,19 @@
   list-style: none;
 }
 
-.fw-pord-history-list li,
-.fw-pord-events li {
+.fw-pord-history-list li {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
 }
 
 .fw-pord-request-head,
-.fw-pord-parcel,
-.fw-pord-tracking,
 .fw-pord-docline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-12);
   min-width: 0;
-}
-
-.fw-pord-tracking code {
-  font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.fw-pord-old {
-  opacity: 0.85;
 }
 
 .fw-pord-quote {
@@ -328,21 +308,6 @@
 
 /* ---- F-CP-143 (customer page plan C3, D2; picture 21): the Price check card, "Your price" cells, the "Your prices…" window.
    Tokens only. */
-.fw-pord-pricecheck {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pord-pricecheck-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
-}
-
 .fw-pord-pricecheck-total {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -435,49 +400,7 @@
   margin-top: var(--nds-space-8);
 }
 
-/* ── owb-po6.2: the payments plan (a step per row, its state and its one button at the end) ────────────────────────────── */
-.fw-pord-plan {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-12);
-}
-
-.fw-pord-step {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--nds-space-12);
-  flex-wrap: wrap;
-}
-
-.fw-pord-step-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-
-.fw-pord-step-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-  flex-wrap: wrap;
-}
-
-/* ── owb-po6.3: "At the factory’s warehouse" on a shipment, its one button (the label file is picked through its own input) ── */
-.fw-pord-warehouse {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
-}
-
+/* ── owb-po6.3: the warehouse note's one button (the label file is picked through its own input) ── */
 .fw-pord-label-pick {
   align-self: flex-start;
   cursor: pointer;

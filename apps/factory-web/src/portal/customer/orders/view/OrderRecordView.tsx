@@ -39,6 +39,7 @@ import type { OwnValue } from '../../../../lib/order-lines' // owb-po6.1
 import type { LineAsks } from '../order-lines' // owb-po6.1
 import type { MoneyRead, NoticeDraft } from '../money' // owb-po6.2
 import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
+import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
 
@@ -91,7 +92,9 @@ export interface OrderRecordViewModel {
   shipments: Part<ShipmentsRead>
   documents: { state: 'loading' | 'error' | 'ready' | 'noAccess'; read: DocumentsRead | null }
   /** F-SA-238: the order's shared files grouped like the office's Files tab (the same body, its customer face); absent: not read. */
-  files?: (OrderFilesModel & { readonly notFound: boolean }) | null
+  files?: (OrderFilesModel & { readonly notFound: boolean; /* owb-po-lm4: the customer's asks and doors beside the body's read */ readonly portal?: PortalFilesSide | null }) | null
+  /** owb-po-lm4: the Files tab's windows (Add a file…, Ask the factory for a file…) and the zip (`useFilesTabActs`); absent: no door. */
+  filesActs?: FilesActsModel | null
   /** A preview / download cannot start (offline, a preview): why, or null. */
   fileHeld: string | null
   /** The line whose sizes are open (the address's `line=`). */
@@ -144,11 +147,13 @@ export interface OrderRecordViewModel {
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
-  /** owb-po6.4: "Use as the picture" is saving. */
+  /** owb-po6.4: "Use as the picture" is saving. owb-po-lm4: no view reads it now; it goes with `onUsePicture` (builder B, lm3). */
   pictureBusy?: boolean
 }
 
-export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */ {
+export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */, Partial<FilesActs> /* owb-po-lm4: the Files tab's doors (useFilesTabActs) */ {
+  /** owb-po-lm4: Files › "The picture of the order…" opens the band's picture window (only for who may change it). */
+  onOpenPicture?: () => void
   onRetry?: () => void
   onRetryRevision?: () => void
   onRetryProgress?: () => void
@@ -185,7 +190,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNoticeClose?: () => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
-  /** owb-po6.4: a file of the order becomes its picture (only for who may change it). */
+  /** owb-po6.4: a file of the order becomes its picture. owb-po-lm4: no view reads it now (Files › "The picture of the order…" opens the
+   *  window, `onOpenPicture`); it stays until OrderPage stops passing it (builder B, lm3). */
   onUsePicture?: (fileId: string) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
