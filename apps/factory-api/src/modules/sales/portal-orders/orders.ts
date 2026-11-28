@@ -477,7 +477,8 @@ type ShipWay = 'ALONE' | 'TOGETHER' | 'WAREHOUSE'
  *   mockupOf   per line: its newest artwork file the customer may open (ARTWORK, shared with the party, available, the content
  *              wall, a priced one only with prices): its name and pages — no page count is stored, so 1.
  *   remakeOf   the past order a reorder copied (its Draft/Sent order of source REORDER: its lines' sourceOrderLineId → their order,
- *              the party's own, the most named), by the customer's own number; null: none.
+ *              the party's own, the most named), else the order a return's remake replaces (the office sheet's own rule:
+ *              ReturnAuthorisation.replacementOrderId), by the customer's own number; null: none.
  *   delivery   the ship way of its shipments shown to the customer (design § 7 "three ways"): WAREHOUSE when one goes through our
  *              warehouse (S3's legs, atWarehouseOf), TOGETHER when one carries another order of the customer (B-OP-044), else
  *              ALONE; no shipment yet: null.
@@ -498,7 +499,9 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const pastLines = sourceIds.length > 0 ? await client.salesOrderLine.findMany({ where: { id: { in: sourceIds }, partyId }, select: { orderId: true } }) : []
     const named = new Map<string, number>()
     for (const line of pastLines) if (line.orderId !== order.id) named.set(line.orderId, (named.get(line.orderId) ?? 0) + 1)
-    const pastId = [...named.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null
+    // Else the order a return's remake replaces (the office sheet's own "remake of": ReturnAuthorisation.replacementOrderId).
+    const replaced = named.size === 0 ? await client.returnAuthorisation.findFirst({ where: { replacementOrderId: order.id, partyId, salesOrderId: { not: null } }, select: { salesOrderId: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'asc' }] }) : null
+    const pastId = [...named.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? replaced?.salesOrderId ?? null
     const past = pastId ? await client.salesOrder.findFirst({ where: { id: pastId, partyId }, select: { id: true, customerSeq: true } }) : null
     const pastNumber = past ? customerNumberOf('ORDER', past.customerSeq) : null
     const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()

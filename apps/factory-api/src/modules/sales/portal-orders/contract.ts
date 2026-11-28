@@ -376,7 +376,9 @@ export const sheetContract = defineContract({
       columns: z.array(portalColumn),
       /** The list's rows (`number` null: the customer reads its own `yourNumber`, never an office series), each with its cells by column id. */
       // owb- po1.1: + kind DRAFT (status null: no customer status yet) and every row's facts.
-      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts })),
+      // owb-po-lms1 (item 12): an ORDER row's department bar — each department of its route by NUMBER (the web names it) and where the
+      // work is: DONE · NOW · TO_COME; null: cancelled, waiting for our yes, or no route yet. Never a worker, team or basket number.
+      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,
