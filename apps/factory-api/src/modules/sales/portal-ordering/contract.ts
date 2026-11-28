@@ -145,13 +145,22 @@ const card = output({
   season: z.string().nullable(),
   /** The customer's own label (else the open range). */
   ownLabel: z.boolean(),
-  colours: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+  /** owb-pd-lm18s: + `hex`, the colour library's hex of the colour (null: none; the card's edge is the first colour's). */
+  colours: z.array(output({ id: id(), code: z.string(), name: z.string(), hex: z.string().nullable() })),
   sizes: z.array(z.string()),
   /** "48–56". */
   range: z.string(),
   ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
   /** The lowest of its colours' prices ("from 189.00"). */
   priceFrom: money.price(z.string().nullable()),
+  /**
+   * owb-pd-lm18s: the style's main picture, else its first offered colourway's (./catalogue-pictures: the customer's own designs and
+   * the range's pictures only, past the content wall); `small`: its ~320 px preview exists (GET /portal/catalogue/pictures serves
+   * it). null: none.
+   */
+  picture: output({ fileId: id(), small: z.boolean() }).nullable(),
+  /** owb-pd-lm18s: the customer's OWN orders with this style ("Order it again…"); a cancelled one left out. */
+  orders: z.number().int(),
 })
 const facet = z.array(output({ value: z.string(), count: z.number().int() }))
 
@@ -187,10 +196,38 @@ export const catalogueStyleContract = defineContract({
         /** The released revision it is made to now. */
         revision: z.number().int().nullable(),
         colourways: z.array(output({ id: id(), code: z.string(), name: z.string(), sizes: z.array(output({ size: z.string(), offered: z.boolean() })), price: money.price(z.string().nullable()) })),
+        /**
+         * owb-pd-lm18s: the Design sheet's pictures that can be shown, main first (at most 12): the side its caption says (front /
+         * back; null: none), the stripped copy's and the small preview's addresses (60 seconds).
+         */
+        pictures: z.array(output({ fileId: id(), side: z.enum(['FRONT', 'BACK']).nullable(), url: z.string(), smallUrl: z.string(), expiresAt: at })),
       }),
       currency: z.string(),
       asOf: at,
       seesPrices: notMoney(z.boolean()),
+    }),
+  },
+})
+
+/** owb-pd-lm18s: GET /portal/catalogue/pictures?styleIds=a,b — 1 to 60 style ids, comma-separated, each once. */
+const catalogueStyleIds = z
+  .string()
+  .max(60 * 37)
+  .transform((value, context) => {
+    const ids = value.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '')
+    if (ids.length === 0 || ids.length > 60) context.addIssue({ code: 'custom', message: 'Ask for 1 to 60 styles at once.' })
+    if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', message: 'Each style once.' })
+    if (ids.some((entry) => !id().safeParse(entry).success)) context.addIssue({ code: 'custom', message: 'Expected style ids, comma-separated.' })
+    return ids
+  })
+
+export const cataloguePicturesContract = defineContract({
+  querystring: input({ styleIds: catalogueStyleIds }),
+  response: {
+    200: output({
+      /** Each asked style in the customer's catalogue with a picture that can be shown, in the asked order (another: absent). */
+      pictures: z.array(output({ styleId: id(), fileId: id(), url: z.string(), smallUrl: z.string(), expiresAt: at })),
+      asOf: at,
     }),
   },
 })
