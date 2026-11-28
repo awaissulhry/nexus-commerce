@@ -335,44 +335,10 @@
   },
   "shipments": {
     "failed": "The shipments could not be read",
-    "none": "Nothing shipped yet.",
-    "firstExpected": "Expected first shipment: {date}.",
-    "noneYet": "We tell you here as soon as a parcel leaves.",
-    "title": "Shipment {number}",
-    "ddt": "Delivery note (DDT)",
-    "ddtOf": "{number} of {date}",
-    "carrier": "Carrier",
-    "by": {
-      "SENDER": "Our own transport",
-      "RECIPIENT": "Collected by you",
-      "CARRIER": "A carrier"
-    },
-    "parcels": "Parcels",
-    "delivered": "Delivered",
-    "eta": "Expected delivery",
-    "shipped": "Shipped",
-    "steps": "Shipment {number} progress",
-    "parcelsOf": "Parcels of shipment {number}",
-    "parcel": "Parcel {seq}",
     "copy": "Copy",
     "copied": "Copied",
     "copyOf": "Copy tracking number {number}",
-    "noTracking": "No tracking number",
-    "lastEvent": "Last: {what} · {when}",
     "track": "Track on the carrier’s site",
-    "contents_one": "What it carries (1 piece)",
-    "contents_other": "What it carries ({count} pieces)",
-    "contentsOf": "What shipment {number} carries",
-    "events_one": "Tracking events (1)",
-    "events_other": "Tracking events ({count})",
-    "papers": "Papers",
-    "noPapers": "No papers shared for this shipment yet.",
-    "col": {
-      "line": "Line",
-      "style": "Style",
-      "colour": "Colourway",
-      "pieces": "Pieces"
-    },
     "copyLink": "Copy tracking link",
     "linkCopied": "Link copied",
     "copyLinkOf": "Copy tracking link of shipment {number}",
@@ -381,7 +347,6 @@
     "copyLinkPreview": "A preview makes no link.",
     "copyLinkTooMany": "Links of this shipment were copied already: pass on one of them.",
     "typed": {
-      "label": "Tracking number",
       "noLive": "No live tracking",
       "track": "Track ›",
       "trackOf": "Track shipment {number} on the carrier’s site"
@@ -391,39 +356,17 @@
     "labelSent": "Your shipping label is with the factory.",
     "labelFailed": "The label was not sent. Try again in a moment."
   },
-  "toShip": {
-    "title": "Still to ship",
-    "none": "Everything has shipped.",
-    "open": "Pieces open",
-    "expected": "Expected"
-  },
   "docs": {
-    "label": "Documents of this order",
     "failed": "The documents could not be read",
-    "none": "No documents yet.",
-    "noneBody": "Confirmations, delivery papers and certificates show here once we share them.",
-    "noAccess": "Documents are not part of your access",
-    "noAccessBody": "Ask your admin if you need them.",
-    "version": "Version {version}",
-    "versionPrint": "v{version} · {fingerprint}…",
-    "replacedBy": "Replaced by v{version}",
     "new": "New",
     "preview": "Preview",
     "download": "Download",
-    "downloadOf": "Download {format}: {title}",
-    "format": {
-      "PDF": "PDF",
-      "XML": "XML",
-      "FILE": "File"
-    },
     "previewFailed": "The document could not be opened",
     "downloadFailed": "The document could not be downloaded. Try again in a moment.",
     "withdrawn": "This version was replaced by a newer one: open the newest in Documents.",
     "noConfirmation": "No order confirmation is shared for this order yet.",
     "confirmation": "Order confirmation",
-    "filesTitle": "Files of this order",
-    "filesNotFound": "Not found.",
-    "versionsTitle": "Document versions"
+    "filesNotFound": "Not found."
   },
   "dialog": {
     "close": "Close",
