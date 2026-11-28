@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
-import { ChevronLeft, ChevronRight, Hand, Lock, QrCode } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hand, Lock, Printer, QrCode } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Pill } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
@@ -17,7 +17,8 @@ import '../../print.css'
  * scan code off body data, so a measurement page keeps the usual place): the page big with the code you drag and whose corner you pull,
  * and under it "Drag the code to any free place. …" (the keys in ONE ⓘ); beside it, in a card, "Size" with "37 mm wide" and its slider, "Place" in one word ("Top right — the usual
  * place"), the six quick places, the rule "Each piece keeps the code on one printed page at least. …" and who placed it. The place saves
- * by itself when a move ends (no Save press). At the foot: ‹ 1 of 3 › and ONE act (Go to the print… / Print this page again…).
+ * by itself when a move ends (no Save press). At the foot: ‹ 1 of 3 ›, Close (nothing to cancel: a move is saved) and ONE act (Go to
+ * the print… / Print this page again…). owb-ss-lm2e: the head's printer tile (violet) and the printer on the act, as the prototype.
  * Never under 20 mm, never off the page: the drag, the corner, the slider and the keys stop there, and a line says why. Draws its model;
  * fetches nothing (it measures the page it draws to turn pixels into millimetres).
  */
@@ -69,7 +70,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
   const s = useT('shipments')
   const piece = model.pieces[model.pieceIndex] ?? null
   const n = model.pieces.length
-  const act = model.state === 'ready' && model.act ? { words: t(model.act === 'printAgain' ? 'place.printAgain' : 'place.goPrint'), onAct: () => actions.onAct?.() } : null
+  const act = model.state === 'ready' && model.act ? { words: t(model.act === 'printAgain' ? 'place.printAgain' : 'place.goPrint'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onAct?.() } : null
   const stepper =
     model.state === 'ready' && n > 1 ? (
       <span className="fw-place-step">
@@ -83,7 +84,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
       </span>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl">
+    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl" icon={Printer} tone="violet" leave={t('place.close')}>
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} height={48} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}

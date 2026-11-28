@@ -188,6 +188,7 @@
     "keys": "Tasti: le frecce lo spostano di 1 mm, Maiusc + frecce di 5 mm, + e − cambiano la misura.",
     "ruleTitle": "Ogni capo tiene il codice su almeno una pagina stampata.",
     "saving": "Salvataggio…",
-    "usual": "{where} — il posto solito"
+    "usual": "{where} — il posto solito",
+    "close": "Chiudi"
   }
 }
