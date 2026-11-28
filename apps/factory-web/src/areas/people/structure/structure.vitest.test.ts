@@ -53,7 +53,9 @@ import {
   withLeader,
   zoomBy,
 } from './model'
+import { PersonProfileView } from './view/PersonProfileView'
 import { StructureView } from './view/StructureView'
+import { UnitProfileView } from './view/UnitProfileView'
 
 /**
  * owb-ss8 (S3 web B; design plan § 5zb, § 5zd) — People › Factory structure (8.1) and its profiles and windows (8.2). Written, not run
@@ -294,6 +296,54 @@ describe('8.1 what a reader sees', () => {
 
   it('every case draws in Italian with no key left on screen', () => {
     for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|tools|unit|person|profile|loose|notice|error|common)\.[A-Za-z]/)
+  })
+})
+
+describe('owb-ss-lm3b look match: the profiles', () => {
+  const unitPage = (tab: 'overview' | 'people') =>
+    textOf(
+      render(
+        createElement(UnitProfileView, {
+          model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab, state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage: true, people: true, addPerson: true, notice: null },
+        }),
+      ),
+    )
+
+  it('a unit: the band (back to the unit above, the acts), Who leads it with the line up, At a glance, People, Work now', () => {
+    const text = unitPage('overview')
+    expect(text).toContain('Floor A')
+    expect(text).toContain('Edit the profile…')
+    expect(text).toContain('Merge…')
+    expect(text).toContain('Nobody leads it yet.')
+    expect(text).toContain('this unit')
+    expect(text).toContain('At a glance')
+    expect(text).toContain('All people')
+    expect(text).toContain('Work now')
+    expect(text).toMatch(/1 order\s*\./)
+    expect(text).toContain('No other figure: the team has fewer than 3 people')
+  })
+
+  it('a unit\'s People tab: the answer line, "In this unit" with Person · Role', () => {
+    const text = unitPage('people')
+    expect(text).toContain('In this unit')
+    expect(text).toContain('Person')
+    expect(text).toContain('Lia Lunde')
+  })
+
+  it('a person: Where this person works (role in unit, answers to), Role, Picture with letters only, Facts', () => {
+    const row = PEOPLE.find((each) => each.employeeId === 'e-omar')!
+    const text = textOf(
+      render(
+        createElement(PersonProfileView, {
+          model: { path: '/w/demo/people/structure', tab: 'overview', state: 'ready', problem: null, row, line: [node('t-noor').unit, ...chainOf(tree, 't-noor')], boss: { employeeId: 'e-noor', name: 'Noor Nadir' }, facts: null, factsProblem: null, phone: false, history: { rows: [], problem: null }, edit: true, move: true, notice: null },
+          actions: { onRetry: () => undefined, onEdit: () => undefined, onMove: () => undefined, onMakeLeader: () => undefined, onDismissNotice: () => undefined },
+        }),
+      ),
+    )
+    expect(text).toMatch(/Worker\s+in\s+Team Noor\s*\.\s*Answers to\s+Noor Nadir/)
+    expect(text).toContain('Make leader of Team Noor')
+    expect(text).toContain('No photo: the letters of the name are shown.')
+    expect(text).not.toContain('Choose a photo')
   })
 })
 
