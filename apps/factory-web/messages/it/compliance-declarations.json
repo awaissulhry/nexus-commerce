@@ -151,7 +151,7 @@
     "noneFiltered": "Nessuna dichiarazione corrisponde",
     "noneFilteredHint": "Cambia o togli i filtri.",
     "emptyTitle": "Ancora nessuna dichiarazione",
-    "empty": "W1 tiene la DoC firmata come file sul modello (Prodotti › Modelli › Conformità); qui prepari bozze dai dati e vedi ogni lingua.",
+    "empty": "W1 tiene la DoC firmata come file sul modello (Prodotti › Prodotti › Conformità); qui prepari bozze dai dati e vedi ogni lingua.",
     "col": {
       "style": "Modello",
       "kind": "Tipo",
@@ -179,8 +179,8 @@
   "gate": {
     "title": "Dichiarazioni e istruzioni generate sono bozze fino alla verifica",
     "body": "Un consulente DPI verifica una volta ogni modello generato (GATE-PPE-TEXTS). Fino ad allora nulla di generato qui viene emesso: il PDF firmato caricato sul modello resta la dichiarazione in vigore e accompagna la merce.",
-    "signedRoute": "Carica il PDF firmato sul modello (Prodotti › Modelli › Conformità)",
-    "signedRouteWhere": "Il PDF firmato si carica su ogni modello: Prodotti › Modelli › Conformità."
+    "signedRoute": "Carica il PDF firmato sul modello (Prodotti › Prodotti › Conformità)",
+    "signedRouteWhere": "Il PDF firmato si carica su ogni modello: Prodotti › Prodotti › Conformità."
   },
   "problems": {
     "blocking_one": "{count} cosa rifiuta questa bozza",
@@ -216,7 +216,7 @@
     "CLASS_WARNING_MISSING": "Manca l'avvertenza di classe in questa lingua (libreria frasi).",
     "POSITION_NOTE_AS_TYPED": "Una nota di posizionamento si stampa come scritta (la sua lingua non è nota).",
     "NO_BODY_ADDRESS": "L'indirizzo dell'organismo notificato non è nel registro: non viene stampato.",
-    "PLACEMENT": "Un posizionamento delle protezioni va guardato (Prodotti › Modelli › Taglie).",
+    "PLACEMENT": "Un posizionamento delle protezioni va guardato (Prodotti › Prodotti › Taglie).",
     "OTHER": "Un controllo dei dati ({code})."
   },
   "source": {

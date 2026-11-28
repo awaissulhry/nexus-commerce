@@ -416,7 +416,7 @@
     "checking": "Checking…",
     "pickFirst": "Pick a style allowing made-to-measure to check the newest revision against it.",
     "noStyles": "No MTM style uses this garment type yet",
-    "noStylesBody": "A style is flagged made to measure in Products › Styles.",
+    "noStylesBody": "A style is flagged made to measure in Products › Products.",
     "off": "Not checked: made-to-measure has not started for {template}",
     "offBody": "Its rules, base size and certified range are checked once the owner starts it for the template.",
     "notThisStyle": "This style cannot be made to measure for this rider",
