@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleX, Clock, Download, Layers3, MoreHorizontal, Plus, Search, ShieldAlert, Upload } from 'lucide-react'
+import { ChartColumn, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Plus, Search, ShieldAlert, ShoppingBag, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -12,7 +12,7 @@ import type { BomLine, BomLineInput, BomView, MaterialView, StyleView } from '..
 import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
-import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, lineFactsOf, longestWaits, mainOf, openOrdersNeedOf, orderNeedOf, piecesOf, stepOf, topLineOf, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
@@ -235,7 +235,10 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
 
       <Section
         id="pd-mat-list"
-        title={td('mat.list.title', { count: bom.lines.length })}
+        icon={<List />}
+        tone="slate"
+        count={bom.lines.length || null}
+        title={td('mat.list.titlePlain')}
         answer={t('bom.intro', { revision: bom.revision.revision })}
         info={<p>{td('mat.list.info')}</p>}
         more={
@@ -765,15 +768,10 @@ function MaterialsAnswer({ top, currency }: { top: MaterialsTop; currency: strin
   ].filter(Boolean)
   // owb-pd-lm7 (A6, prototype matHead): the tinted answer card with its icon tile, the first part bold.
   return (
-    <p className="fw-pd-answer" data-tone="info">
-      <span className="fw-pd-answer-ic" aria-hidden>
-        <Layers3 size={16} />
-      </span>
-      <span>
-        <b>{parts[0]}</b>
-        {parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}.
-      </span>
-    </p>
+    <AnswerLine icon={<Layers3 size={16} />} tone="blue">
+      <b>{parts[0]}</b>
+      {parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}.
+    </AnswerLine>
   )
 }
 
@@ -785,6 +783,8 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
   return (
     <Section
       id="pd-mat-ce"
+      icon={<ShieldAlert />}
+      tone="yellow"
       title={td('mat.ce.title')}
       answer={td('mat.ce.answer')}
       info={<p>{td('mat.ce.info')}</p>}
@@ -821,7 +821,7 @@ function MainSection({ facts, editable }: { facts: readonly LineFacts[]; editabl
   const td = useT('products-bom-depth')
   const main = mainOf(facts)
   return (
-    <Section id="pd-mat-main" title={td('mat.main.title')} answer={main ? td('mat.main.answer', { code: main.code, name: main.name }) : td('mat.main.none')} info={<p>{td('mat.main.info')}</p>}>
+    <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={main ? td('mat.main.answer', { code: main.code, name: main.name }) : td('mat.main.none')} info={<p>{td('mat.main.info')}</p>}>
       <Quiet>{main ? td('mat.main.fixed') : editable ? td('mat.main.howTo') : td('mat.main.noneRead')}</Quiet>
     </Section>
   )
@@ -833,7 +833,7 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   const waits = longestWaits(facts)
   const sent = customerSent(facts)
   return (
-    <Section id="pd-mat-before" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
+    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
@@ -906,7 +906,7 @@ function OrderNeedSection({ bom, facts }: { bom: BomView; facts: readonly LineFa
   const pieces = piecesOf(piecesText)
   const rows = pieces === null ? [] : orderNeedOf(bom, facts, size || null, pieces)
   return (
-    <Section id="pd-mat-need" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
+    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
       <div className="fw-pd-mat-need">
         <Field label={td('mat.need.pieces')} error={pieces === null ? td('mat.need.piecesHeld') : undefined}>
           <Input inputMode="numeric" value={piecesText} onChange={(event) => setPiecesText(event.target.value)} />
@@ -936,6 +936,9 @@ function OpenNeedSection({ bom, facts, model, actions }: { bom: BomView; facts: 
   return (
     <Section
       id="pd-mat-open"
+      icon={<ShoppingBag />}
+      tone="orange"
+      count={part?.status === 'ready' ? part.value.totals.openOrders || null : null}
       title={td('mat.open.title')}
       answer={part?.status === 'ready' ? (pieces > 0 ? td('mat.open.answer', { pieces, orders: part.value.totals.openOrders, size: bom.style.baseSize ?? '—' }) : td('mat.open.none')) : undefined}
       info={<p>{td('mat.open.info')}</p>}

@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronRight, CircleCheck, CircleX, Download, Pencil, Route as RouteIcon, Shirt, Tag } from 'lucide-react'
+import { Check, ChevronRight, CircleCheck, CircleX, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import type { StylePatch, StyleView } from '../../api'
 import { countryName, countryOptions } from '../../../../parties/_shared/model'
@@ -113,7 +113,7 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
   // so in one line (no amount, no key of one).
   return (
     <div className="fw-pt fw-pd-ov">
-      <AnswerLine style={style} model={model} />
+      <ProductAnswer style={style} model={model} />
       <DesignSection style={style} model={model} />
       <div className="fw-pt-pairs">
         <FactsSection style={style} model={model} actions={actions} />
@@ -131,21 +131,16 @@ export function OverviewTab({ style, model, actions, depth }: { style: StyleView
 }
 
 /** The answer line: the state, the revisions, the orders — one sentence before every section (design answerLine). */
-function AnswerLine({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
+function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
   const { t, tp } = useProductWords()
   const revisions = revisionChips({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const orders = model.orders?.status === 'ready' ? model.orders.value.totals.openOrders : null
   const things = draftOf(style.revisions) && model.bom.status === 'ready' ? model.bom.value.issues.length : 0
   return (
-    <p className="fw-pd-answer" data-state={style.status} data-things={things > 0 ? 'yes' : undefined}>
-      <span className="fw-pd-answer-ic" aria-hidden>
-        <Shirt size={16} />
-      </span>
-      <span>
-        <b>{tp(`status.${style.status}`)}.</b> {revisions.length ? `${revisions.map((chip) => tp(`list.rev.${chip.kind}`, { revision: chip.revision })).join(' · ')}.` : t('overview.answer.noRevision')}{' '}
-        {orders === null ? '' : orders > 0 ? t('overview.answer.inOrders', { count: orders }) : t('overview.answer.noOrders')}
-      </span>
-    </p>
+    <AnswerLine icon={<Shirt size={16} />} tone={style.status === 'ACTIVE' ? 'emerald' : style.status === 'ARCHIVED' ? 'slate' : things > 0 ? 'yellow' : 'blue'}>
+      <b>{tp(`status.${style.status}`)}.</b> {revisions.length ? `${revisions.map((chip) => tp(`list.rev.${chip.kind}`, { revision: chip.revision })).join(' · ')}.` : t('overview.answer.noRevision')}{' '}
+      {orders === null ? '' : orders > 0 ? t('overview.answer.inOrders', { count: orders }) : t('overview.answer.noOrders')}
+    </AnswerLine>
   )
 }
 
@@ -168,7 +163,7 @@ function DesignSection({ style, model }: { style: StyleView; model: StyleRecordV
     </Button>
   )
   return (
-    <Section id="pd-design" title={t('overview.design.title')} buttons={[download]} info={<p>{t('overview.design.info')}</p>}>
+    <Section id="pd-design" icon={<ImageIcon />} tone="pink" title={t('overview.design.title')} buttons={[download]} info={<p>{t('overview.design.info')}</p>}>
       {part?.status === 'loading' ? (
         <PartReading rows={1} height={220} />
       ) : (
@@ -201,6 +196,8 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
   return (
     <Section
       id="pd-facts"
+      icon={<FileText />}
+      tone="slate"
       title={t('overview.facts.title')}
       answer={style.status === 'ARCHIVED' ? tp('identity.readArchived') : may ? undefined : t('overview.facts.readOnly')}
       buttons={buttons}
@@ -231,7 +228,7 @@ function SizesShort({ style, model, actions }: { style: StyleView; model: StyleR
   const { t } = useProductWords()
   const answer = sizesAnswerOf(style)
   return (
-    <Section id="pd-sizes" title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
+    <Section id="pd-sizes" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
       <SizedChips style={style} model={model} actions={actions} />
       {style.sizes.length > 0 ? (
         <span className="fw-pd-sizes" aria-label={t('sizes.title')}>
@@ -307,7 +304,7 @@ function ReleaseSection({ style, model, actions, gate }: { style: StyleView; mod
       )
   }
   return (
-    <Section id="pd-release" title={t('overview.release.title')} answer={answer} buttons={open ? [open] : []} info={<p>{t('overview.release.info')}</p>}>
+    <Section id="pd-release" icon={<Check />} tone={revision?.status === 'DRAFT' && bom && bom.issues.length > 0 ? 'yellow' : 'emerald'} count={revision?.status === 'DRAFT' && bom ? bom.issues.length : null} title={t('overview.release.title')} answer={answer} buttons={open ? [open] : []} info={<p>{t('overview.release.info')}</p>}>
       {gate /* B-W2b-237: the completeness % */}
       {body}
       {style.warnings.length > 0 && (
@@ -369,7 +366,7 @@ function PricesSection({ model }: { model: StyleRecordViewModel }) {
     t('overview.prices.none')
   ) : undefined
   return (
-    <Section id="pd-prices" title={t('overview.prices.title')} answer={answer} buttons={lists ? [lists] : []} info={<p>{t('overview.prices.info')}</p>}>
+    <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={lists ? [lists] : []} info={<p>{t('overview.prices.info')}</p>}>
       {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )
@@ -394,7 +391,7 @@ function MadeSection({ model }: { model: StyleRecordViewModel }) {
     t('overview.made.none')
   )
   return (
-    <Section id="pd-made" title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
+    <Section id="pd-made" icon={<RouteIcon />} tone="orange" count={route.length || null} title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
       {null}
     </Section>
   )
@@ -410,6 +407,9 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
   return (
     <Section
       id="pd-used"
+      icon={<ShoppingBag />}
+      tone="orange"
+      count={rows.length || null}
       title={t('overview.used.title')}
       answer={part?.status === 'ready' ? (rows.length ? t('overview.used.answer', { count: rows.length, pieces: part.value.totals.openPieces }) : t('overview.used.none')) : undefined}
       info={<p>{t('overview.used.info')}</p>}
@@ -475,7 +475,7 @@ function VariantsSection({ style, model, actions, depth }: { style: StyleView; m
     return () => window.removeEventListener('hashchange', follow)
   }, [])
   return (
-    <Section id={VARIANTS_ANCHOR} title={t('overview.variants.title')} answer={t('overview.variants.answer', { colourways: style.colourwayCount, skus: style.skuCount })} info={<p>{t('overview.variants.info')}</p>}>
+    <Section id={VARIANTS_ANCHOR} icon={<Layers />} tone="slate" title={t('overview.variants.title')} answer={t('overview.variants.answer', { colourways: style.colourwayCount, skus: style.skuCount })} info={<p>{t('overview.variants.info')}</p>}>
       <Disclosure summary={t(open ? 'overview.variants.close' : 'overview.variants.open')} open={open} onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <div className="fw-st-stack-lg">
           <MoreFacts style={style} />
