@@ -148,7 +148,8 @@ export function OrderTextCard({ card }: { readonly card: TextCard }) {
 /**
  * owb-of7 step 2 (design plan § 5f, § 5zk; prototype office.js designAsk) — "Send the design for approval": ONE `POST /approvals-out`
  * (kind ARTWORK on the order, its picture as the mockup); the state then shows as the band's Design tag (waits / approved / change).
- * Drawn only for who may (partners.approvals.ask + orders.manage); held in words while the order has no picture or a request waits.
+ * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
+ * owb-b8); held in words while the order has no picture or a request waits.
  */
 export function SendDesignDoor({ design, onSend }: { readonly design: { readonly state: 'WAITS' | 'APPROVED' | 'CHANGE' | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void }) {
   const f = useFlowWords()

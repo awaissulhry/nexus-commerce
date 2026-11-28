@@ -7,12 +7,12 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designDueOf, designStateOf, maySendDesign } from './model'
+import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
  * `POST /approvals-out` with the order id (kind ARTWORK, the order's picture as the mockup); the state shows as the band's Design tag
- * (waits / approved / change); drawn only for who may — the designer may not today (shared-asks line of owb-of7). Written, not run.
+ * (waits / approved / change); drawn only for who may — owb-b8: the office designer on the order too (ask + orders.view.own). Written, not run.
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -26,9 +26,19 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)
   })
-  it('drawn only for who may (partners.approvals.ask + orders.manage): sales yes, the designer no', () => {
+  it('drawn only for who may (partners.approvals.ask + orders.manage, or the designer on the order): sales yes, the designer yes', () => {
     expect(maySendDesign(['orders.view', 'orders.manage', 'partners.approvals.ask', 'partners.approvals.view'])).toBe(true)
+    // owb-b8 (the Owner's pick (b)): the office designer — ask + orders.view.own, never partners.approvals.view.
+    expect(maySendDesign(['orders.view.own', 'partners.approvals.ask', 'files.read', 'threads.post'])).toBe(true)
     expect(maySendDesign(['orders.view.own', 'files.read', 'threads.post'])).toBe(false)
+    expect(maySendDesign(['orders.view', 'partners.approvals.ask'])).toBe(false)
+    expect(maySendDesign(['orders.manage', 'partners.approvals.view'])).toBe(false)
+    // The state is read by who sees approvals, or by who may send the design (the designer's order-scoped read).
+    expect(readsDesignState(['orders.view', 'partners.approvals.view'])).toBe(true)
+    expect(readsDesignState(['orders.view.own', 'partners.approvals.ask'])).toBe(true)
+    expect(readsDesignState(['orders.view.own', 'files.read'])).toBe(false)
+    expect(read('./use-order-flow.ts')).toContain('const seesApprovals = readsDesignState(permissions)')
+    expect(read('./use-order-flow.ts')).toContain('const mayDesign = maySendDesign(permissions)')
     const design = { state: null, may: true, held: null, busy: false, problem: null }
     expect(html(createElement(SendDesignDoor, { design }))).toContain('Send the design for approval')
     expect(html(createElement(SendDesignDoor, { design: { ...design, may: false } }))).toBe('')

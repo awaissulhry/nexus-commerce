@@ -1731,6 +1731,8 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
   // product draft, the owner releases it" — + product.drafts.edit (PRODUCT_DRAFTS_ADDS: a DRAFT revision only, never release,
   // archive or price). F3 — + production.calls.answer: the floor's asks to the designer come as help calls it answers.
   // Printing, packing and production reads come only by a per-person offer below (extra_*), never from this template.
+  // owb-b8 (the Owner's pick (b) of 2026-11-28): + partners.approvals.ask through PARTNERS_APPROVALS_ADDS (a design approval on an
+  // order it is on; never partners.approvals.view, which opens every approval's live event).
   template('designer', {
     name: 'Factory designer',
     description: 'Works on logos, artwork and samples with customers; sees no money.',

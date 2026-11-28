@@ -516,3 +516,98 @@ describe('pg-s1 S1.4: the portal person’s own answer never counts as new to th
   })
 })
 // ---- end pg-s1 S1.4
+
+// ---- owb-b8 (the Owner's pick (b) of 2026-11-28; design § 5f "the designer sends the design for approval"): the office designer
+// holds partners.approvals.ask and orders.view.own — never partners.approvals.view. It asks an ARTWORK or a PROOF on an order it is
+// on (or one of its lines) without the order's write right, and reads only that record's ARTWORK / PROOF requests; every other kind,
+// record, read and the withdraw keep today's rule. Made-up names only.
+describe('owb-b8: the office designer sends a design for approval on an order it is on', () => {
+  const orderId = () => pricing.money.sales.orderId
+  let designer: Browser
+  let designerId = ''
+  let photo = ''
+  let otherOrderId = ''
+  let lineId = ''
+  let otherLineId = ''
+
+  beforeAll(async () => {
+    const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+    const user = await addUser(h, seedTenant, { email: 'dora.designer@seed-a.example.com', role: 'designer' })
+    designerId = user.id
+    designer = new Browser(h.app)
+    expect((await designer.signIn(NS, user.email, user.password)).status).toBe(200)
+    photo = await photoOf('SalesOrder', orderId(), 'Made-up logo mockup.png')
+    // Another order of a customer (the designer is not on it) and a line of each.
+    lineId = (await one<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [orderId()])).id
+    const other = await one<{ id: string; orderId: string }>('SELECT l.id, l."orderId" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."tenantId" = $1 AND l."orderId" <> $2 AND o."partyId" IS NOT NULL ORDER BY l.id LIMIT 1', [tenant, orderId()])
+    otherOrderId = other.orderId
+    otherLineId = other.id
+  })
+
+  const artwork = (recordId: string, fileIds: string[] = [photo]) => ({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId, email: BRAND_QA, question: 'Approve the logo on the back (made up).', fileIds, send: false })
+
+  it('not on the order: the ask and the order-scoped read are not found (404), as the order itself', async () => {
+    await as(designer, 'POST', '/approvals-out', artwork(orderId()), 404)
+    await as(designer, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId()}`, undefined, 404)
+    await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${lineId}`, undefined, 404)
+  })
+
+  it('on the order: an ARTWORK is asked without orders.manage; any other kind is refused (403); a measurement sheet never goes with it', async () => {
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED') ON CONFLICT DO NOTHING`, [newId(), tenant, orderId(), designerId])
+    // Another kind on the same order keeps the order's write right.
+    await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), kind: 'SAMPLE', question: 'Approve the sample (made up).' }, 403)
+    await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), kind: 'COLOUR', question: 'Approve the red (made up).' }, 403)
+    // A measurement sheet of the order: refused as unknown (the request's copy would open for the designer).
+    const sheet = await photoOf('SalesOrder', orderId(), 'Made-up rider measures.png')
+    await admin(`ALTER TABLE "StoredFile" DISABLE TRIGGER USER`)
+    await admin(`UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, [sheet])
+    await admin(`ALTER TABLE "StoredFile" ENABLE TRIGGER USER`)
+    expect(pathsOf(await as(designer, 'POST', '/approvals-out', artwork(orderId(), [sheet]), 400))).toEqual(['body/fileIds/0'])
+    const made = await as(designer, 'POST', '/approvals-out', artwork(orderId()), 201)
+    expect(made.request).toMatchObject({ kind: 'ARTWORK', status: 'OPEN', record: { type: 'SalesOrder', id: orderId() }, may: { withdraw: false } })
+    expect(made.url).toContain('#token=')
+    expect(await one('SELECT "createdById", kind, "recordType" FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ createdById: designerId, kind: 'ARTWORK', recordType: 'SalesOrder' })
+    // A withdraw and a read by id stay today's rule: the order's write right, partners.approvals.view.
+    await as(designer, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made up.' }, 403)
+    await as(designer, 'GET', `/approvals-out/${made.request.id}`, undefined, 403)
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'Made-up: done by the owner.' })
+  })
+
+  it('the order-scoped read: only that order\'s ARTWORK / PROOF requests, the kinds it may ask, never a withdraw; another order: 404', async () => {
+    const mine = await as(designer, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId()}`)
+    expect(mine.kinds).toEqual(['ARTWORK'])
+    expect(mine.requests.length).toBeGreaterThan(0)
+    for (const entry of mine.requests as Json[]) {
+      expect(['ARTWORK', 'PROOF'], entry.id).toContain(entry.kind)
+      expect(entry.record, entry.id).toMatchObject({ type: 'SalesOrder', id: orderId() })
+      expect(entry.may.withdraw, entry.id).toBe(false)
+    }
+    // The same order as the owner reads it holds the other kinds too (the filter is the designer's).
+    const all = await as(owner, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId()}`)
+    expect((all.requests as Json[]).map((entry) => entry.kind)).toEqual(expect.arrayContaining(['SAMPLE', 'ARTWORK']))
+    expect((mine.requests as Json[]).map((entry) => entry.id).sort()).toEqual((all.requests as Json[]).filter((entry) => entry.kind === 'ARTWORK' || entry.kind === 'PROOF').map((entry) => entry.id).sort())
+    // Another order, and a line of it: not found. Another record type: not found.
+    await as(designer, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${otherOrderId}`, undefined, 404)
+    await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${otherLineId}`, undefined, 404)
+    await as(designer, 'GET', `/approvals-out?recordType=NcrConcession&recordId=${capa.concessionId}`, undefined, 404)
+    await as(designer, 'POST', '/approvals-out', artwork(otherOrderId), 404)
+  })
+
+  it('a PROOF on a line of the order passes the right (the line\'s own rule speaks); on a line of another order: 404', async () => {
+    const proof = { kind: 'PROOF', recordType: 'SalesOrderLine', recordId: lineId, email: BRAND_QA, question: 'Check the names (made up).', fileIds: [photo], send: false }
+    const status = (await designer.send('POST' as never, '/approvals-out', proof, { headers: { 'idempotency-key': key('proof') } })).status
+    expect([201, 400, 409]).toContain(status)
+    const lines = await as(designer, 'GET', `/approvals-out?recordType=SalesOrderLine&recordId=${lineId}`)
+    expect(lines.kinds).toEqual(['PROOF'])
+    for (const entry of lines.requests as Json[]) expect(entry.kind).toBe('PROOF')
+    await as(designer, 'POST', '/approvals-out', { ...proof, recordId: otherLineId }, 404)
+  })
+
+  it('the live feed is unchanged: the designer holds no partners.approvals.view, so no approval event reaches it', async () => {
+    const permissions = (await designer.get('/auth/office/me')).body.permissions as string[]
+    expect(permissions).toEqual(expect.arrayContaining(['partners.approvals.ask', 'orders.view.own']))
+    expect(permissions).not.toContain('partners.approvals.view')
+    expect(await one('SELECT bool_or(\'partners.approvals.view\' = ANY(permissions)) AS sees, bool_or(\'partners.approvals.ask\' = ANY(permissions)) AS asks FROM "Role" WHERE "tenantId" = $1 AND key = \'designer\'', [tenant])).toEqual({ sees: false, asks: true })
+  })
+})
+// ---- end owb-b8

@@ -201,7 +201,7 @@ export interface OrderFlowModel {
   // ---- end owb-of6
   /**
    * owb-of7 step 2: the design's approval — its state (the latest ARTWORK / PROOF request on the order: the band's Design tag), the
-   * door "Send the design for approval" (drawn only for who may: partners.approvals.ask + orders.manage), why it waits (a key), a send
+   * door "Send the design for approval" (drawn only for who may: maySendDesign), why it waits (a key), a send
    * running, a refusal in words.
    */
   readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }
@@ -228,8 +228,18 @@ export function designStateOf(requests: readonly { readonly kind: string; readon
   return null
 }
 
-/** owb-of7 step 2: who may send the design for approval (the designer may not today: shared-asks line of owb-of7). */
-export const maySendDesign = (permissions: readonly string[]): boolean => permissions.includes('partners.approvals.ask') && permissions.includes('orders.manage')
+/**
+ * owb-of7 step 2 + owb-b8 (the Owner's pick (b) of 2026-11-28): who may send the design for approval — partners.approvals.ask AND the
+ * order's write right (orders.manage), or orders.view.own: the office designer, who opens an order only while it is on it (the API
+ * checks "on the order" for an ARTWORK / PROOF: platform/approvals-out office.ts DESIGN_KINDS). ONE rule for the door.
+ */
+export const maySendDesign = (permissions: readonly string[]): boolean => permissions.includes('partners.approvals.ask') && (permissions.includes('orders.manage') || permissions.includes('orders.view.own'))
+
+/**
+ * owb-b8: who reads the design's state (the order's ARTWORK / PROOF requests): partners.approvals.view, or one who may send it (the
+ * designer reads that order's design requests only — GET /approvals-out's order-scoped path; never partners.approvals.view).
+ */
+export const readsDesignState = (permissions: readonly string[]): boolean => permissions.includes('partners.approvals.view') || maySendDesign(permissions)
 
 /** The ask's due day: the ARTWORK rule's default, 7 days (YYYY-MM-DD plus 7, as an instant at noon UTC). */
 export function designDueOf(today: string): string {

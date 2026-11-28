@@ -293,7 +293,9 @@ describe('B-CP-016: the office role "Factory designer" sees no money', () => {
   it('works on artwork and samples with customers: exactly the permissions of the design, all declared', () => {
     // B-OF-016 (order files tab; Owner D6): + tasks.manage — the designer may be given tasks and asked for files.
     // owb- (plan.md § 5 D): R20 orders.view → orders.view.own and no sales.inquiries.view; R40 + product.drafts.edit; F3 + production.calls.answer.
-    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'product.bom.view', 'product.drafts.edit', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
+    // owb-b8 (the Owner's pick (b) of 2026-11-28): + partners.approvals.ask (a design approval on an order it is on) — never .view.
+    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'partners.approvals.ask', 'product.bom.view', 'product.drafts.edit', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
+    expect(designer.permissions).not.toContain('partners.approvals.view')
     for (const name of designer.permissions) expect(FACTORY_PERMISSIONS.isDeclared(name), name).toBe(true)
     // cp-fx6: templateProblems checks a whole set, which always holds the owner (as above: [owner, …]); the designer adds no problem.
     expect(templateProblems([templateOf('owner')!, designer])).toEqual([])
@@ -376,6 +378,9 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect(holders('people.view')).not.toContain('sales')
     // R20: "the orders the person is on" — the designer; the Owner and read-only from every read.
     expect(holders('orders.view.own')).toEqual(['owner', 'read_only', 'designer'])
+    // owb-b8 (the Owner's pick (b)): the designer asks for a design approval; it never sees every approval (.view opens the live feed).
+    expect(holders('partners.approvals.ask')).toEqual(['owner', 'admin', 'sales', 'buyer', 'quality_inspector', 'safety_officer', 'designer'])
+    expect(holders('partners.approvals.view')).not.toContain('designer')
     expect(templateOf('designer')?.permissions).toContain('production.calls.answer')
     expect(templateProblems(ROLE_TEMPLATES)).toEqual([])
   })
