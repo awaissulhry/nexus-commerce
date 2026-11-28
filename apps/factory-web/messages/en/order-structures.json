@@ -231,7 +231,15 @@
     "notRules": "The rules are not used for this order.",
     "chose": "{by} chose “{name}” by hand.",
     "choseWhy": "{by} chose “{name}” by hand: {why}.",
-    "whoChooses": "The owner and sales choose another structure for one order."
+    "whoChooses": "The owner and sales choose another structure for one order.",
+    "noCategory": "No category",
+    "lines_one": "{count} line",
+    "lines_other": "{count} lines",
+    "fitsTo": "fits → {name}",
+    "toNormal": "→ The normal way",
+    "keptSince": "Kept since the work started.",
+    "always": "Always for this customer?",
+    "makeRule": "Make a rule for {name}…"
   },
   "from": {
     "rule": "By a rule",

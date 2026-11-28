@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowRight, Check, ChevronRight, Hand, Layers, List, Lock, Plus, Route, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -16,12 +16,14 @@ import {
   FROM_TONE,
   fromTagOf,
   fromWordsOf,
+  lineGroupsOf,
   ORDER_STRUCTURES_NS,
   ORDER_WHY_MAX,
   RULE_NOTE_MAX,
   STRUCTURE_NAME_MAX,
   STRUCTURE_NOTE_MAX,
   teamsNoteOf,
+  tryOf,
   type OrderDraft,
   type RuleDraft,
   type StructureDraft,
@@ -393,6 +395,8 @@ export interface OrderWindowModel {
   readonly rules: readonly RuleRow[]
   /** With the right and before the first print: choose another structure; else the window only reads ("How the rules read this order"). */
   readonly may: boolean
+  /** "Make a rule for <customer>…" is offered (the owner and sales: they write rules). */
+  readonly makeRule: boolean
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
@@ -403,6 +407,8 @@ export interface OrderWindowActions {
   readonly onPick: (structureId: string | null) => void
   readonly onWhy: (text: string) => void
   readonly onSave: () => void
+  /** "Make a rule for <customer>…": the rule window, with the customer, the one category and the chosen structure. */
+  readonly onMakeRule: (preset: { readonly partyId: string; readonly category: string | null; readonly structureId: string | null }) => void
 }
 
 export function OrderStructureWindow({ model, actions }: { model: OrderWindowModel; actions: OrderWindowActions }): ReactElement | null {
@@ -410,7 +416,9 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
   const read = model.read
   const draft = model.draft
   if (!read || !draft) return null
+  const to = useT('orders')
   const open = (model.structures ?? []).filter((row) => !row.closed)
+  const groups = lineGroupsOf(read)
   const byHand = read.byHand
   const handName = byHand ? (byHand.structureId ? ((model.structures ?? []).find((row) => row.id === byHand.structureId)?.name ?? read.lines.find((line) => line.structure?.id === byHand.structureId)?.structure?.name ?? '') : t('rules.normalWay')) : ''
   const choice = (id: string | null, name: string, sub: string) => (
@@ -441,24 +449,77 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
+      {read.order ? (
+        <div className="fw-os-ohead">
+          <b>{read.order.number}</b>
+          <span className="fw-os-sub">
+            {read.order.party.name} · {to(`status.${read.order.status}`)}
+          </span>
+        </div>
+      ) : null}
       <span className="fw-os-label">{t(read.printed ? 'order.startedWith' : 'order.howRead')}</span>
-      <ul className="fw-os-lines is-boxed">
-        {read.lines.map((line) => {
-          const rule = line.rule ? (model.rules.find((each) => each.id === line.rule!.id) ?? null) : null
-          const from = fromWordsOf(line, rule ? model.rules.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
+      {groups && read.order ? (
+        groups.map((group) => {
+          const answer = tryOf(model.rules, { partyId: read.order!.party.id, category: group.category })
+          const first = group.lines[0]!
           return (
-            <li key={line.salesOrderLineId}>
-              <span className="fw-os-grow">
-                <b className="fw-os-line-l">{line.label}</b>
-                <small className="fw-os-sub">
-                  {line.structure?.name ?? t('rules.normalWay')} — {t(from.key, from.params)}
-                </small>
+            <div key={group.category ?? 'none'} className="fw-os-group">
+              <span className="fw-os-group-h">
+                <b>{group.category ? categoryWordOf(t, group.category) : t('order.noCategory')}</b>
+                <span className="fw-os-sub">{group.lines.length === 1 ? first.label : t('order.lines', { count: group.lines.length })}</span>
               </span>
-              <Tag tone={FROM_TONE[line.from]}>{t(fromTagOf(line))}</Tag>
-            </li>
+              {read.printed ? (
+                <div className="fw-os-res">
+                  <Lock size={18} aria-hidden />
+                  <span>
+                    <b>{first.structure?.name ?? t('rules.normalWay')}</b>
+                    <small>{t('order.keptSince')}</small>
+                  </span>
+                </div>
+              ) : (
+                <ul className="fw-os-trace">
+                  {answer.rows.map(({ rule, reason }, index) => (
+                    <li key={rule.id} className={reason === 'wins' ? 'is-hit' : undefined}>
+                      {reason === 'wins' ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
+                      <span className="fw-os-no">{index + 1}</span>
+                      <span className="fw-os-grow">{whenWordsOf(t, rule)}</span>
+                      <small>{reason === 'wins' ? t('order.fitsTo', { name: rule.structure.name }) : t(`try.why.${reason}`)}</small>
+                    </li>
+                  ))}
+                  {answer.winner ? null : (
+                    <li className="is-hit">
+                      <Check size={14} aria-hidden />
+                      <span className="fw-os-no">
+                        <MoreHorizontal size={12} aria-hidden />
+                      </span>
+                      <span className="fw-os-grow">{t('rules.everythingElse')}</span>
+                      <small>{t('order.toNormal')}</small>
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
           )
-        })}
-      </ul>
+        })
+      ) : (
+        <ul className="fw-os-lines is-boxed">
+          {read.lines.map((line) => {
+            const rule = line.rule ? (model.rules.find((each) => each.id === line.rule!.id) ?? null) : null
+            const from = fromWordsOf(line, rule ? model.rules.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
+            return (
+              <li key={line.salesOrderLineId}>
+                <span className="fw-os-grow">
+                  <b className="fw-os-line-l">{line.label}</b>
+                  <small className="fw-os-sub">
+                    {line.structure?.name ?? t('rules.normalWay')} — {t(from.key, from.params)}
+                  </small>
+                </span>
+                <Tag tone={FROM_TONE[line.from]}>{t(fromTagOf(line))}</Tag>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {byHand && !read.printed ? (
         <Banner tone="warning" icon={<Hand size={16} aria-hidden />}>
           <b>{t('order.notRules')}</b> {t(byHand.why ? 'order.choseWhy' : 'order.chose', { by: byHand.by, name: handName, why: byHand.why })}
@@ -474,6 +535,16 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           <Field label={t('order.why')}>
             <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
           </Field>
+          {model.makeRule && read.order ? (
+            <span className="fw-os-lock fw-os-sub">
+              <Info size={13} aria-hidden />
+              {t('order.always')}
+              <Button size="xs" onClick={() => actions.onMakeRule({ partyId: read.order!.party.id, category: groups && groups.length === 1 ? groups[0]!.category : null, structureId: draft.structureId ?? null })}>
+                <List size={14} aria-hidden />
+                {t('order.makeRule', { name: read.order.party.name })}
+              </Button>
+            </span>
+          ) : null}
         </>
       ) : read.printed ? null : (
         <span className="fw-os-lock fw-os-sub">

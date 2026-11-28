@@ -151,7 +151,7 @@
     "noneFiltered": "No declaration matches",
     "noneFilteredHint": "Change or clear the filters.",
     "emptyTitle": "No declarations yet",
-    "empty": "W1 keeps the signed DoC as a file on the style (Products › Styles › Compliance); here you generate drafts from the records and see every language.",
+    "empty": "W1 keeps the signed DoC as a file on the style (Products › Products › Compliance); here you generate drafts from the records and see every language.",
     "col": {
       "style": "Style",
       "kind": "Kind",
@@ -179,8 +179,8 @@
   "gate": {
     "title": "Generated declarations and leaflets are drafts until checked",
     "body": "A PPE consultant checks each generated template once (GATE-PPE-TEXTS). Until then nothing generated here is issued: the signed PDF uploaded on the style stays the declaration in force and goes with the goods.",
-    "signedRoute": "Upload the signed PDF on the style (Products › Styles › Compliance)",
-    "signedRouteWhere": "The signed PDF is uploaded on each style: Products › Styles › Compliance."
+    "signedRoute": "Upload the signed PDF on the style (Products › Products › Compliance)",
+    "signedRouteWhere": "The signed PDF is uploaded on each style: Products › Products › Compliance."
   },
   "problems": {
     "blocking_one": "{count} thing refuses this draft",
@@ -216,7 +216,7 @@
     "CLASS_WARNING_MISSING": "The class warning is missing in this language (phrase library).",
     "POSITION_NOTE_AS_TYPED": "A placement note prints as typed (its language is not known).",
     "NO_BODY_ADDRESS": "The notified body's address is not in the register: it is not printed.",
-    "PLACEMENT": "A protector placement needs a look (Products › Styles › Sizes).",
+    "PLACEMENT": "A protector placement needs a look (Products › Products › Sizes).",
     "OTHER": "A check of the records ({code})."
   },
   "source": {

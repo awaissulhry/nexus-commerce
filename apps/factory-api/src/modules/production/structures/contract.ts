@@ -23,6 +23,8 @@ export const structureRowOut = output({
   closed: z.boolean(),
   /** The open rules that give it. */
   usedByRules: z.number().int(),
+  /** The open orders not printed yet a line of which follows it now (count, and the first 5) — the list's only (owb-ss-lm4b). */
+  openOrders: output({ count: z.number().int(), orders: z.array(output({ id: id(), number: z.string() })) }).optional(),
   version: z.number().int(),
 })
 
@@ -81,7 +83,16 @@ export const updateStructureContract = defineContract({
 export const closeStructureContract = defineContract({ params: structureParams, body: closeBody, response: { 200: structureRowOut } })
 
 export const listRulesContract = defineContract({
-  response: { 200: output({ rules: z.array(ruleRowOut), neverUsed: z.number().int(), may: output({ write: z.boolean() }) }) },
+  response: {
+    200: output({
+      rules: z.array(ruleRowOut),
+      neverUsed: z.number().int(),
+      /** The open orders not printed yet chosen by hand, and those no rule gives anything (they go the normal way) — owb-ss-lm4b. */
+      byHand: z.number().int(),
+      normalNow: z.number().int(),
+      may: output({ write: z.boolean() }),
+    }),
+  },
 })
 
 export const createRuleContract = defineContract({
@@ -128,6 +139,8 @@ export const tryRulesContract = defineContract({
 
 export const orderStructureOut = output({
   orderId: id(),
+  /** The order's head (owb-ss-lm4b): its number, status and customer. */
+  order: output({ number: z.string(), status: z.string(), party: output({ id: id(), name: z.string() }) }),
   /** Its FIRST print happened: the work started, it keeps its structure. */
   printed: z.boolean(),
   byHand: output({ structureId: id().nullable(), why: z.string(), by: z.string(), at: z.string() }).nullable(),
@@ -136,6 +149,8 @@ export const orderStructureOut = output({
       salesOrderLineId: id(),
       /** The line's words (style, name, colour): never a price. */
       label: z.string(),
+      /** Its style's product type (what a rule reads; owb-ss-lm4b: the window reads the rules per category). */
+      category: z.string().nullable(),
       structure: output({ id: id(), name: z.string() }).nullable(),
       rule: output({ id: id() }).nullable(),
       from: z.enum(STRUCTURE_FROM),

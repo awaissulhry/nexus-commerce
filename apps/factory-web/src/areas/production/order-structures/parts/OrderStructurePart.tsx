@@ -8,7 +8,8 @@ import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
 import { orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
 import { OrderStructurePartView } from '../view/Parts'
-import { OrderStructureWindow } from '../view/Windows'
+import { useRuleWindow } from '../use-rule-window'
+import { OrderStructureWindow, RuleWindow } from '../view/Windows'
 
 /**
  * SLOT — owner: S3 (owb-ss8); filled by ss8 step 8.4 (the part "Order structure": each line's structure and its rule, Another structure for this order…).
@@ -33,7 +34,7 @@ export function OrderStructurePart(props: OrderStructurePartProps): ReactElement
   const office = useOfficeOrNull()
   if (!office) return null
   return (
-    <WithMessages namespaces={[ORDER_STRUCTURES_NS]}>
+    <WithMessages namespaces={[ORDER_STRUCTURES_NS, 'orders']}>
       <OrderStructureContainer api={office.api} orderId={props.orderId} />
     </WithMessages>
   )
@@ -44,6 +45,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   const prefix = pathname.replace(/\/sales\/orders\/.*$/, '')
   const [read, setRead] = useState<{ value: OrderStructure | null; problem: string | null; hidden: boolean }>({ value: null, problem: null, hidden: false })
   const [rules, setRules] = useState<readonly RuleRow[]>([])
+  const [writeRules, setWriteRules] = useState(false)
   const [structures, setStructures] = useState<readonly StructureRow[] | null>(null)
   const [win, setWin] = useState<{ draft: OrderDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
   const readId = useRef(0)
@@ -58,7 +60,11 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
         setRead({ value: null, problem, hidden: problem === 'error.forbidden' || problem === 'error.notFound' })
       })
     getRules(api)
-      .then((answer) => id === readId.current && setRules(answer.rules))
+      .then((answer) => {
+        if (id !== readId.current) return
+        setRules(answer.rules)
+        setWriteRules(answer.may.write)
+      })
       .catch(() => undefined) // without the rules a line says "by a rule" without its number
     getStructures(api)
       .then((answer) => id === readId.current && setStructures(answer.structures))
@@ -74,6 +80,8 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     setWin({ draft: orderDraftOf(read.value), busy: false, problem: null })
   }
   const held = win.draft ? orderHeldOf(win.draft, structures ?? []) : null
+  // "Make a rule for <customer>…" (prototype oplanModal): the rule window over this window's place, then everything is read again.
+  const ruleWindow = useRuleWindow(api, { rules, structures, onSaved: () => load() })
   const save = async () => {
     const draft = win.draft
     if (!draft || win.busy || held || draft.structureId === undefined) return
@@ -103,14 +111,19 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow
-        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, rules: open, may: part?.button === 'CHANGE', held, busy: win.busy, problem: win.problem }}
+        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, rules: open, may: part?.button === 'CHANGE', makeRule: writeRules, held, busy: win.busy, problem: win.problem }}
         actions={{
           onClose: () => setWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onPick: (structureId) => setWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, structureId }, problem: null } : current)),
           onWhy: (why) => setWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, why }, problem: null } : current)),
           onSave: () => void save(),
+          onMakeRule: (preset) => {
+            setWin({ draft: null, busy: false, problem: null })
+            ruleWindow.openNew(preset)
+          },
         }}
       />
+      <RuleWindow model={ruleWindow.model} actions={ruleWindow.actions} />
     </>
   )
 }

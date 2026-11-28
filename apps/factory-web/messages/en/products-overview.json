@@ -1,6 +1,6 @@
 {
   "band": {
-    "sheet": "Product sheet",
+    "sheet": "Product sheet (PDF)",
     "takeBack": "Take it back",
     "picture": "The main picture of {code}"
   },
@@ -28,29 +28,23 @@
   },
   "sheet": {
     "subtitle": "{code} · product sheet",
-    "revision": "Revision {revision} · {status}",
     "type": "Type",
     "family": "Family",
-    "season": "Season",
     "sizes": "Sizes",
     "protection": "Protection",
-    "sizesBase": "{sizes} (base {base})",
-    "sizesOnly": "{sizes}",
     "mtm": "Made to measure",
     "noSizes": "Not chosen yet",
     "notPpe": "Not protective clothing",
     "noPicture": "No design picture yet.",
     "front": "Front",
     "back": "Back",
-    "sizeTable": "Size table",
-    "point": "Point",
-    "baseColumn": "{size} (base)",
-    "tolerance": "±",
-    "inMm": "Finished measurements of each size, in millimetres.",
-    "howTo": "How to measure",
-    "noHowTo": "No words for this point yet.",
-    "protectors": "Protectors",
-    "noPrice": "This sheet never shows a price."
+    "noPrice": "This sheet never shows a price.",
+    "label": "Product sheet of {name}",
+    "material": "Material",
+    "revisionLabel": "Revision",
+    "ceClass": "CE class {class}",
+    "ceClassStandard": "CE class {class} · {standard}",
+    "noClass": "No class yet"
   },
   "overview": {
     "answer": {
@@ -61,16 +55,19 @@
     },
     "design": {
       "title": "Design",
-      "answer": "The main pictures, front and back.",
-      "none": "No design picture yet. Add pictures in Variants and markets below.",
-      "info": "The main picture of the gallery and the next one. The Product sheet puts them on one A4 page, never with a price."
+      "info": "The A4 page of the design: front and back, and its facts. \"Download the sheet\" opens it to print or to save as PDF. It never shows a price.",
+      "download": "Download the sheet"
     },
     "facts": {
       "title": "Product facts",
       "change": "Change",
-      "family": "Who it is for",
       "readOnly": "Read only: your role reads this product.",
-      "info": "The fixed facts of this product. Product facts change with the right to manage products; the designer changes them while the newest revision is a draft."
+      "info": "The fixed facts of this product. Product facts change with the right to manage products; the designer changes them while the newest revision is a draft.",
+      "materials": "Materials",
+      "notChosen": "Not chosen yet",
+      "none": "No main material",
+      "ceClass": "CE class {class}",
+      "noClass": "No class yet"
     },
     "release": {
       "title": "Before release",
@@ -81,17 +78,17 @@
     },
     "prices": {
       "title": "Agreed prices",
-      "answer_one": "{range} for one piece, from {count} agreed price.",
-      "answer_other": "{range} for one piece, from {count} agreed prices.",
       "none": "No agreed price yet.",
       "notRead": "The agreed prices are not read yet.",
-      "lists": "Price lists",
-      "info": "The lowest and the highest price agreed with the customers for one piece. The price comes from each customer's agreed prices, never from the product."
+      "lists": "Agreed prices",
+      "info": "The lowest and the highest price agreed with the customers for one piece. The price comes from each customer's agreed prices, never from the product.",
+      "answer": "{range} for one piece, by quantity and material.",
+      "notYours": "Prices are not in your role."
     },
     "made": {
       "title": "How it is made",
-      "answer_one": "{count} department, in this order.",
-      "answer_other": "{count} departments, in this order.",
+      "answer_one": "{count} department.",
+      "answer_other": "{count} departments.",
       "none": "No route yet.",
       "info": "The departments this product goes through. The production manager sets the route on the Route tab."
     },
@@ -101,15 +98,11 @@
       "answer_other": "{count} open orders, {pieces} pieces.",
       "none": "No open order uses it yet.",
       "info": "The open orders with this product: delivered, closed and cancelled orders are left out.",
-      "col": {
-        "order": "Order",
-        "customer": "Customer",
-        "pieces": "Pieces",
-        "state": "State"
-      },
       "noCustomer": "No customer",
       "more_one": "And {count} more order.",
-      "more_other": "And {count} more orders."
+      "more_other": "And {count} more orders.",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces"
     },
     "variants": {
       "title": "Variants and markets",
@@ -132,11 +125,6 @@
       "none": "No size is chosen yet."
     },
     "readOnly": "Read only: the sizes change with the right to manage products, or by the designer on a draft.",
-    "mtm": {
-      "label": "Made to measure",
-      "on": "Yes: each piece can be cut to a rider's measurements",
-      "off": "No: in sizes only"
-    },
     "riders": {
       "title": "Riders' measurement sheets",
       "none": "No open made-to-measure order line yet.",
@@ -144,16 +132,13 @@
       "waiting_other": "{count} sheets are not here yet.",
       "allHere": "Every sheet is here.",
       "info": "A product made to measure has a rider's sheet with each order line: a file, or typed. The order's Files hold it.",
-      "col": {
-        "order": "Order",
-        "customer": "Customer",
-        "sheet": "Measurement sheet"
-      },
       "state": {
         "FILE": "Here: a file",
         "TYPED": "Here: typed",
         "MISSING": "Not here yet"
-      }
+      },
+      "here": "Here",
+      "waits": "Waits"
     },
     "howTo": {
       "title": "How to measure",
@@ -161,6 +146,31 @@
       "noWords": "No words for this point yet.",
       "failed": "How to measure could not be read: the size table above says why.",
       "info": "One plain sentence for each point. The customer reads the same words, and they are in the tech pack. The words are the point's own (Products › Sizes & measurements)."
-    }
+    },
+    "sized": {
+      "label": "How it is sized",
+      "mtm": "Made to measure",
+      "sizes": "In sizes",
+      "busy": "Saving…"
+    },
+    "answerLine": {
+      "sizes_one": "{count} size, {from} to {to}.",
+      "sizes_other": "{count} sizes, {from} to {to}.",
+      "base": "Base {base}",
+      "noBase": "No base size yet",
+      "points_one": "{count} measurement point",
+      "points_other": "{count} measurement points",
+      "mtm": "Made to measure.",
+      "withOrder_one": "{count} point comes with each order.",
+      "withOrder_other": "{count} points come with each order.",
+      "waiting_one": "{count} sheet still waits.",
+      "waiting_other": "{count} sheets still wait."
+    },
+    "lock": "Revision {revision} is released: it is frozen.",
+    "answerShort": "{from} to {to}. The base size is {base}.",
+    "sizesLabel": "Sizes"
+  },
+  "mat": {
+    "lock": "Revision {revision} is released: its material list is frozen."
   }
 }
