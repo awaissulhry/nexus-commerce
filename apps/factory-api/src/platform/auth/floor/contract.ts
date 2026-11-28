@@ -20,7 +20,11 @@ const version = z.number().int().min(1)
 const reason = z.string().trim().min(1).max(500)
 const pin = z.string().max(12)
 const locale = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/, 'Expected a language code such as it, en or ro.')
-const named = output({ id: id(), code: z.string(), name: z.string() })
+/**
+ * owb-fl-f1b (S5 fl7's ask, shared-asks 2026-11-28 09:32; pick J): the site as the floor answers carry it — its name and its floor
+ * languages (Site.floorLocales). The floor app turns a language such as Urdu on for a tablet or a person only where the site lists it.
+ */
+const floorSite = output({ id: id(), code: z.string(), name: z.string(), floorLocales: z.array(z.string()) })
 /** The work centre kinds of factory-db (WorkCentreKind): what the station does, so the tablet knows its mode. */
 export const WORK_CENTRE_KINDS = ['CUTTING', 'SEWING', 'ASSEMBLY', 'FINISHING', 'INSPECTION', 'PACKING', 'SUBCONTRACT'] as const
 /** The device's station, with the kind of its work centre. */
@@ -78,7 +82,7 @@ export const deviceInfo = output({
   line: lineRef.nullable(),
   /** B-W2b-52 (MES-188): the voice language of the screen's language while nobody is signed in. */
   speech,
-  site: named,
+  site: floorSite,
   /** The tenant's language: the screen's language while nobody is signed in (PLT-062). */
   defaultLocale: z.string(),
   /** The site's sign-in rule (Owner answer F1): a badge alone signs in, or the PIN pad follows the badge. */
@@ -157,7 +161,7 @@ export const floorMeContract = defineContract({
       line: lineRef.nullable(),
       crew: crewView.nullable(),
       speech,
-      site: named,
+      site: floorSite,
       /** The tenant tag of this factory's label codes (factory-domain numbering/scan-id): a label of another is refused. */
       scanTag: z.string(),
       session: sessionTimes,

@@ -34,7 +34,13 @@ describe('owb-of7 step 1: the designer\'s page lists only his orders (what the r
     expect(drawn).toContain('1 of 3 placed')
     expect(drawn).toContain('The logo is not clear')
     expect(drawn).toContain('I take it')
-    expect(drawn).not.toMatch(/€|price/i)
+    // owb-of-f1c: the page's intro is the design's own sentence "… You see no price." (prototype office.js designDesk) — the ONE place
+    // the word stands, saying the wall. Everything else the page draws (every row of the read) holds no price word; no euro sign at all.
+    const intro = CATALOGUE.en[DESK_NS]?.['intro'] ?? ''
+    expect(intro).toMatch(/You see no price\.$/)
+    expect(drawn).toContain(intro)
+    expect(drawn).not.toMatch(/€/)
+    expect(drawn.replace(intro, '')).not.toMatch(/€|price/i)
   })
   it('the read holds no price key (the Shape) and the rows open the order (a request: the draft page)', () => {
     expect(Object.keys(deskSchema.shape).sort()).toEqual(['approvals', 'asked', 'codes', 'floor'])

@@ -102,6 +102,9 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   // B-PR-45 (fix-pr-5): an unanswered customer issue goes to the backup after 1 working day, to the Owner and the Admin after 2,
   // at 08:00 company time (an early run escalates only the steps already due: nothing the next tick would not).
   job('production.issueEscalation', '*/15 * * * *', 'check'),
+  // owb-fl3 (S5 floor, R53): a help call nobody came to escalates after its type's minutes (modules/production/calls/escalation.ts;
+  // an early run escalates only the calls already due, each once: nothing the next tick would not).
+  job('production.escalateCalls', '* * * * *', 'check'),
 ])
 
 export function jobEntryOf(key: string): JobEntry | null {

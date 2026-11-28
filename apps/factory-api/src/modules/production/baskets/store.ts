@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
@@ -7,6 +8,23 @@ import { departmentOfKind } from '@nexus/factory-domain/production/departments/k
 import { floorOrderPicture } from '../../sales/orders/floor-picture'
 import { customerCodesOf } from '../dispatch/world'
 import type { OperationRow, Reader } from '../scans/store'
+
+/** A basket the caller does not reach (unknown, another site's, another customer's): ONE answer for all three. */
+export const NOT_A_BASKET_WORDS = 'Not a basket of this site: scan its ticket.'
+
+/**
+ * The brand wall's words (F1, owb-fl-f1b; B-PR-10 sweep): a basket read or act that reaches the basket's work order through the
+ * scans' checks (scans/access scanWorkOrder, scans/views bundleCard) answers another customer's basket in the SAME words as an
+ * unknown one — never "Work order not found." or the scan card's words beside "Not a basket …" for an unknown id.
+ */
+export async function asUnknownBasket<T>(words: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof NotFoundError) throw new NotFoundError(words)
+    throw error
+  }
+}
 
 /**
  * The basket's reads (owb- order workflow, S5 fl1). Every read names its columns and runs as the caller: the floor role reads its

@@ -3,7 +3,9 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
+import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { isGoodsLine, isIssueList, MAX_TEXT, priceBasisOf, priceText, sizeGrid, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -491,6 +493,9 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
         return { amendmentId: null as string | null, workOrders: none }
       }
       const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* B-OP-014 */ closeLeftOut: true })
+      // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
+      // on the order's thread (its id only, never words, never a figure).
+      for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: QUIET_OF_CHANGE[line.change], eventArgs: { lineId: line.lineId } })
       return { amendmentId: done.amendmentId as string | null, workOrders: done.workOrders } /* plain JSON: never its `before` Map */
     }),
   )
@@ -529,7 +534,7 @@ export async function amendInCommand(
     /** B-OP-014: a put-back of a change that closed these lines short reopens them (as Reopen lines does). */
     readonly reopen?: readonly string[]
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
-): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
+): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
   const { tx, now } = tools
   // B-OL-004 (order lines plan D2): the reason typed, else the automatic words (stored as they are; the screen translates them).
   const reason = reasonOr('amend', body.reason)
@@ -725,8 +730,13 @@ export async function amendInCommand(
     const gap = await proposeGapsInCommand(tools, { order: { ...fresh, status: locked.status }, requestId: options.requestId ?? null, amendmentId, reason, extraOutcome: body.extraOutcome ?? null, requireOutcome: options.putBack !== true /* a put-back leaves them to production */, lineIds: changedLineIds, before }, options.autoApply)
     workOrders = { applied: gap.applied, waiting: gap.waiting }
   }
-  return { amendmentId, changedLineIds, before, workOrders }
+  // owb-of-f1a: each line's change by the id it has now (a new line: the id it got), for the office save's quiet lines.
+  const lineChanges = plan.diff.lines.map((line) => ({ change: line.change, lineId: newIds.get(line.lineId) ?? line.lineId }))
+  return { amendmentId, changedLineIds, lineChanges, before, workOrders }
 }
+
+/** owb-of-f1a: the quiet line of each kind of line change (factory-domain threads/quiet-lines QUIET_LINE_KEYS). */
+const QUIET_OF_CHANGE: Readonly<Record<LineChangeKind, QuietLineKey>> = Object.freeze({ ADDED: 'quiet.lineAdded', CHANGED: 'quiet.lineChanged', REMOVED: 'quiet.lineTakenOut' })
 
 // ---- the Changes tab ------------------------------------------------------------------------------------------------------
 

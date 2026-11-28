@@ -5,19 +5,20 @@ import { FloorButton } from '@nexus/ui/floor'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS, StateFlag } from '../../parts'
-import type { UndoEntry } from '../store'
+import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
 /**
  * owb-fl6 (design § 5zg "3. Undo"; round 36: also a give) — ONE bar at the foot of every floor page, above the dock: the basket (or
  * "3 baskets"), from → to (a department, Ready to ship, or who had it → who has it now), **Undo**, and a cross that closes it. A give that
  * nobody held before has no Undo (today's API takes a give back only to a person): the bar says what was done and closes. After an Undo
- * that came too late: "Somebody moved this basket after you. Your step stays as it is." View only: the floor app runs the Undo.
+ * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
+ * the phone and says so; a move still waiting on the phone says Undo works once it has gone. View only: the floor app runs the Undo.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
   readonly busy: boolean
-  readonly said: 'moved' | 'failed' | null
+  readonly said: UndoSaid | null
 }
 
 export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {

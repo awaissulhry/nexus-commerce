@@ -572,6 +572,14 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
         expect(answer.body.entries, `${who.key} ${url}`).toEqual([])
       }
       const timeline = await as(who, 'GET', `/threads/SalesOrder/${SO2()}/timeline?kinds=change`)
+      // owb-po2.4 (S1, plan.md § 5 D, the designer wall on an order's thread): the order's thread is read only by one who reads the order
+      // (orders.view over it, or orders.view.own while on it). Who reads no order (the Administrator) gets the order's own answer for the
+      // thread too — 403 or 404, never a body; who reads the order reads its thread (or holds no threads.read: 403), never a figure.
+      const readsOrder = (await as(who, 'GET', `/sales/orders/${SO2()}`)).status === 200
+      if (!readsOrder) {
+        expect([403, 404], `${who.key}: the order's thread of an order it does not read`).toContain(timeline.status)
+        continue
+      }
       if (timeline.status === 403) continue
       expect(timeline.status, who.key).toBe(200)
       const text = JSON.stringify(timeline.body)

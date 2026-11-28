@@ -34,7 +34,7 @@
     "NOT_OUTSIDE": "Un progetto si condivide con un cliente, un marchio, un fornitore o un terzista, oppure con nessuno.",
     "LEAD": "Il responsabile di un progetto è una persona attiva dell’ufficio che può leggerlo.",
     "SEASON": "Questa stagione non è una stagione della società del progetto.",
-    "LINK_TYPE": "Un progetto collega prodotti, giri campione, preventivi, ordini, ordini d’acquisto e di lavorazione, modifiche, certificati, richieste, spedizioni e profili di misura.",
+    "LINK_TYPE": "Un progetto collega modelli, giri campione, preventivi, ordini, ordini d’acquisto e di lavorazione, modifiche, certificati, richieste, spedizioni e profili di misura.",
     "LINK_COMPANY": "Questo record è di un’altra società: un progetto collega solo record della propria società.",
     "LINK_PARTY": "Questo record è di un’altra azienda esterna: non può entrare in questo progetto. Un progetto collega solo record della propria azienda esterna, o di nessuna.",
     "LINK_OFFICE_ONLY": "Questo progetto è solo interno: collega solo record che non sono di un’azienda esterna.",
