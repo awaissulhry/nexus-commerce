@@ -62,6 +62,8 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
     ...(line.expectedAt ? [t('line.expected', { day: day(line.expectedAt) })] : []),
     ...(line.arrivedAt ? [t('line.arrived', { day: day(line.arrivedAt) })] : []),
     ...(line.deliveredAt ? [t('line.delivered', { day: day(line.deliveredAt) })] : []),
+    ...(line.splitFrom ? [t('ships.chip.splitFrom', { number: line.splitFrom })] : []),
+    ...(line.mergedInto ? [t('ships.chip.mergedInto', { number: line.mergedInto })] : []),
   ]
   const chip =
     line.status === 'SHIPPED' ? (

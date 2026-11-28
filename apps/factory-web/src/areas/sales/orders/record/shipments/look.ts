@@ -162,6 +162,9 @@ export interface ShipLine {
   readonly tracking: readonly string[]
   readonly held: boolean
   readonly atWarehouse: boolean
+  /** Where it came from or went (the old row's chips, kept as words): split from SH-…, merged into SH-…. */
+  readonly splitFrom: string | null
+  readonly mergedInto: string | null
 }
 
 export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>, leg: Pick<Leg, 'state' | 'warehouse' | 'arrivedAt'> | null): ShipLine {
@@ -187,6 +190,8 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
     tracking: [...new Set(tracking)],
     held: (row.holds ?? []).length > 0,
     atWarehouse: leg?.state === 'AT_OUR_WAREHOUSE',
+    splitFrom: row.splitFrom?.number ?? null,
+    mergedInto: row.mergedInto?.number ?? null,
   }
 }
 
