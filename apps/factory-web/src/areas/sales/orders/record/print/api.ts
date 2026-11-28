@@ -33,8 +33,24 @@ export const previewSchema = z.object({
   needsMaterialReason: z.boolean(),
   /** count 0 while the switch is off. */
   baskets: z.object({ count: z.number(), lines: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), baskets: z.number() })) }),
-  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string().nullable(), pageCount: z.number().nullable(), placed: z.boolean() })),
+  pages: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      label: z.string(),
+      fileId: z.string().nullable(),
+      pageCount: z.number().nullable(),
+      placed: z.boolean(),
+      /** owb-ss-lm2a: the design file's type (a PDF or a picture); null with no file. */
+      contentType: z.string().nullable().default(null),
+      /** owb-ss-lm2a: the line's measurement page, only for a reader of measurements (it prints after the design page). */
+      measurement: z.object({ fileId: z.string(), contentType: z.string() }).nullable().default(null),
+    }),
+  ),
   placed: z.object({ done: z.number(), of: z.number() }),
+  /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
+  designWaits: z.boolean().default(false),
+  /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
+  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
