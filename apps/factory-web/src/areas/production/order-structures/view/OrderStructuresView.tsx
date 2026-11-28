@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
-import { Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { AnswerLine, Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { PageBand } from '../../../people/structure/parts/PageBand'
 import type { RuleRow, RulesRead, StructureRow } from '../api'
 import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
@@ -176,10 +176,10 @@ function HeadLine({ model, actions }: { model: OrderStructuresViewModel; actions
     head.normalNow !== null ? t('head.normal', { count: head.normalNow }) : t('head.end'),
   ].join('')
   return (
-    <Banner
-      tone="info"
-      icon={<SlidersHorizontal size={18} aria-hidden />}
-      action={
+    <AnswerLine
+      icon={<SlidersHorizontal size={18} />}
+      tone="blue"
+      doors={
         model.may.write ? (
           <Button size="sm" variant="primary" onClick={() => actions?.onNewRule()}>
             <Plus size={14} aria-hidden />
@@ -200,7 +200,7 @@ function HeadLine({ model, actions }: { model: OrderStructuresViewModel; actions
           </>
         ) : null}
       </span>
-    </Banner>
+    </AnswerLine>
   )
 }
 
@@ -213,7 +213,7 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
   const ruleNo = (id: string) => open.findIndex((rule) => rule.id === id) + 1
   const held = model.moving !== null ? t('rules.moving') : null
   return (
-    <Section id="rules" title={t('rules.title')} answer={<Lead text={t('rules.answer')} lead={t('rules.answerLead')} />} info={t('rules.info')}>
+    <Section id="rules" title={t('rules.title')} icon={<List size={16} />} tone="blue" count={open.length} answer={<Lead text={t('rules.answer')} lead={t('rules.answerLead')} />} info={t('rules.info')}>
       <ol className="fw-os-rules">
         {open.map((rule, index) => {
           const mark = ruleMarkOf(open, rule)
@@ -345,7 +345,7 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
   const answer = tryOf(open, { partyId, category })
   const winnerRow = answer.winner ? ((model.structures ?? []).find((row) => row.id === answer.winner!.structure.id) ?? null) : null
   return (
-    <Section id="try" title={t('try.title')} info={t('try.info')}>
+    <Section id="try" title={t('try.title')} icon={<Search size={16} />} tone="emerald" info={t('try.info')}>
       <div className="fw-os-try">
         <label className="fw-os-field">
           <span>{t('try.customer')}</span>
@@ -394,7 +394,7 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
 function HowSection(): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
-    <Section id="how" title={t('how.title')} info={t('how.info')}>
+    <Section id="how" title={t('how.title')} icon={<CircleHelp size={16} />} tone="slate" info={t('how.info')}>
       <div className="fw-os-how">
         {(['structure', 'rule', 'order'] as const).map((key, index) => (
           <div key={key} className="fw-os-how-r">
@@ -427,6 +427,9 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
     <Section
       id="structures"
       title={t('structures.title')}
+      icon={<Layers size={16} />}
+      tone="violet"
+      count={open.length}
       info={t('structures.info')}
       buttons={
         model.may.manage
