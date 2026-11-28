@@ -52,7 +52,7 @@ export const REPORT_CODE_WORDS: Readonly<Record<ExportLocale, Readonly<Record<st
   it: {
     'code.ASKED': 'Richiesta',
     'code.AUDIT': 'Audit',
-    'code.BUNDLE': 'Mazzetto',
+    'code.BUNDLE': 'Cesto',
     'code.CLOSED': 'Chiuso',
     'code.COMPLAINT': 'Reclamo',
     'code.CONFIRMED': 'Confermato',

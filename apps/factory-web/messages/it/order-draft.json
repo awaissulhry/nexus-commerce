@@ -482,7 +482,7 @@
     "nextTitle": "Cosa succede dopo",
     "next1": "La fabbrica legge il vostro ordine.",
     "next2": "Conferma l’ordine e la data.",
-    "next3": "Fino ad allora potete cambiare tutto, o ritirarlo.",
+    "next3": "Fino ad allora potete cambiare tutto.",
     "sentTitle": "Inviato",
     "sentLine": "Il vostro ordine · {subject} è alla fabbrica.",
     "sentWanted": "vi serve per {day}",
@@ -495,7 +495,8 @@
     "saveClose": "Salvate e chiudete",
     "smallLabel": "Nuovo ordine (ridotto)",
     "openSmall": "Aprite il nuovo ordine",
-    "closeSmall": "Chiudete. Resta tra le vostre bozze."
+    "closeSmall": "Chiudete. Resta tra le vostre bozze.",
+    "draftsTip": "Le vostre altre bozze"
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
