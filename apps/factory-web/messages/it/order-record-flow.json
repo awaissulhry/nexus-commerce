@@ -223,7 +223,8 @@
       "noPromise": "ancora nessuna data promessa",
       "noCharge": "Nessun costo extra.",
       "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dal preventivo.",
-      "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi."
+      "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi.",
+      "readHow": "Leggi le righe. I prezzi non fanno parte del tuo accesso."
     },
     "next": {
       "salesPrints": "Le vendite stampano le pagine e avviano il lavoro."

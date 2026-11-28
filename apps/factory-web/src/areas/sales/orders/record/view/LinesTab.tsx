@@ -105,7 +105,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
           <OrderLinesTable model={{ rows: orderLineRowsOf(order), mode: oneMode, columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, door: 'office' }} />
         </Card>
         {model.flow ? (
-          <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
+          <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} readOnly charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
         ) : (
           <>
             <ChargesBlock order={order} reader={reader} />
