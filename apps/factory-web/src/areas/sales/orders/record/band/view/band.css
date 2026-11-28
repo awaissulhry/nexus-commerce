@@ -28,3 +28,6 @@
 .fw-flow-faces { display: inline-flex; align-items: center; }
 .fw-flow-faces > * + * { margin-inline-start: -6px; }
 .fw-flow-faces > * { box-shadow: 0 0 0 2px var(--nds-surface); }
+
+/* owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand `ref`): the customer in plain, quieter words right after "number · subject". */
+.fw-so-title-cust { margin-inline-start: var(--nds-space-10); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); color: var(--nds-text-2); white-space: nowrap; }
