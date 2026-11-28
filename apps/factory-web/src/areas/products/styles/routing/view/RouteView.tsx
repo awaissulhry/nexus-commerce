@@ -120,7 +120,7 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
           </p>
         )}
 
-        {/* owb-pd-lm9r (LOOK MATCH, prototype prodOpsTab sec()): the marks — orange route tile, the count of routes; the answer under the head. */}
+        {/* owb-pd-lm10 (LOOK MATCH, prototype prodOpsTab sec()): the marks — orange route tile, the count of routes; the answer under the head. */}
         <Section id="routes" title={t('routes.title')} icon={<Route size={16} aria-hidden />} tone="orange" count={model.state === 'ready' ? model.chips.length || null : null} answer={answer} buttons={doors} info={t('routes.info')}>
           {model.state === 'outside' && <p className="fw-rt-quiet">{t('routes.outside')}</p>}
           {model.state === 'reading' && (

@@ -78,7 +78,7 @@
   font-weight: var(--nds-font-weight-semibold);
   white-space: nowrap;
 }
-/* owb-pd-lm9r (prototype routeBuilder): a department's name beside its flag; a step's name in bold. */
+/* owb-pd-lm10 (prototype routeBuilder): a department's name beside its flag; a step's name in bold. */
 .fw-rb-name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -175,7 +175,7 @@
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
-/* owb-pd-lm9r: the step takes the row's room and its name gives way first (no sideways scroll at 375 px). */
+/* owb-pd-lm10: the step takes the row's room and its name gives way first (no sideways scroll at 375 px). */
 .fw-rb-step {
   flex: 1 1 auto;
 }

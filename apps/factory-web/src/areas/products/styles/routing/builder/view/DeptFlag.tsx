@@ -7,7 +7,7 @@ import '../../../../../../lib/department/department.css'
 import '../../route/route.css'
 
 /**
- * owb-pd-lm9r (LOOK MATCH, prototype prod.js routeBuilder `flag t-<tone>`): a department as the builder draws it — a small flag in the
+ * owb-pd-lm10 (LOOK MATCH, prototype prod.js routeBuilder `flag t-<tone>`): a department as the builder draws it — a small flag in the
  * department's DS tone with its icon (and, on a step of the route, the step's number); its name stands beside it as words.
  */
 export function DeptFlag({ dept, no }: { dept: Department | null; no?: number }) {

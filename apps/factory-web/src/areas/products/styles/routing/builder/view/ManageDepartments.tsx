@@ -44,7 +44,7 @@ export interface ManageViewActions {
 export function ManageSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const t = useT('products-route')
   return (
-    // owb-pd-lm9r (LOOK MATCH, prototype `rbManage`): a button that stays pressed while the list is the departments' own.
+    // owb-pd-lm10 (LOOK MATCH, prototype `rbManage`): a button that stays pressed while the list is the departments' own.
     <Button size="sm" active={on} aria-pressed={on} onClick={() => onChange(!on)}>
       <SlidersHorizontal size={14} aria-hidden /> {t('manage.switch')}
     </Button>

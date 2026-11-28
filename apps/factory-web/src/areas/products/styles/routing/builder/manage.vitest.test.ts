@@ -43,7 +43,7 @@ describe('who sees Manage', () => {
     expect(read('../route/RouteContainer.tsx')).toContain('mayManage={mayManage(can)}')
   })
 
-  // owb-pd-lm9r (LOOK MATCH, prototype `rbManage`): a button that stays pressed, not a switch.
+  // owb-pd-lm10 (LOOK MATCH, prototype `rbManage`): a button that stays pressed, not a switch.
   it('Manage is a button that says whether it is pressed, with its word', () => {
     const off = render(createElement(ManageSwitch, { on: false, onChange: () => undefined }))
     expect(off).toContain('aria-pressed="false"')
