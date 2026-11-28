@@ -18,7 +18,9 @@
     "problem": "Problem",
     "late": "Late",
     "lateDays_one": "Late {count} day",
-    "lateDays_other": "Late {count} days"
+    "lateDays_other": "Late {count} days",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces"
   },
   "state": {
     "WAITING": "Waiting",

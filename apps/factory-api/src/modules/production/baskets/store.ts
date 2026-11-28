@@ -1,11 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
+import { basketWordsOf, type BasketWords } from '@nexus/factory-domain/production/baskets/label'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { departmentOfKind } from '@nexus/factory-domain/production/departments/kinds'
 import { floorOrderPicture } from '../../sales/orders/floor-picture'
+import { FLOOR_MESSAGES } from '../dispatch/mywork-messages'
 import { customerCodesOf } from '../dispatch/world'
 import type { OperationRow, Reader } from '../scans/store'
 
@@ -167,6 +169,8 @@ export async function hereOfDevice(db: Reader, deviceId: string, departments: re
 /** The order facts of a basket the floor role may not read (see the file's head). */
 export interface OrderFacts {
   readonly salesOrderId: string | null
+  /** owb-fl-lm8 (look row 29): the order's office number (SalesOrder.number); null: no order. */
+  readonly salesOrderNumber: string | null
   readonly customerCode: string | null
   readonly floorRestricted: boolean
   readonly picture: { readonly fileId: string; readonly contentType: string } | null
@@ -179,11 +183,11 @@ export async function orderFactsOf(db: Reader, input: { readonly workOrderId: st
   const cell = await db.workOrderSize.findUnique({ where: { id: input.workOrderSizeId }, select: { salesOrderLineId: true } })
   const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { orderId: true } }) : null
   const salesOrderId = line?.orderId ?? null
-  const order = salesOrderId ? await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { floorRestricted: true } }) : null
+  const order = salesOrderId ? await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { floorRestricted: true, number: true } }) : null
   const customerCode = (await customerCodesOf(db, [input.workOrderId])).get(input.workOrderId) ?? null
   const picture = salesOrderId ? await floorOrderPicture(db, { salesOrderId, siteId: input.siteId }) : null
   const teams = salesOrderId ? await db.orderTeam.findMany({ where: { salesOrderId, endedAt: null }, select: { teamId: true, inCharge: true, bundleIds: true } }) : []
-  return { salesOrderId, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
+  return { salesOrderId, salesOrderNumber: order?.number ?? null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
 }
 
 /** The team a worker is in today (its employee's open TeamMember row), or null. */
@@ -200,3 +204,51 @@ export async function teamLook(db: Reader, teamId: string) {
   return team ? { id: team.id, name: team.name, picture: { kind: team.pictureKind, icon: team.pictureIcon, colour: team.pictureColour } } : null
 }
 
+
+// ---- owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, rows 1, 17): what every basket row says under its number -------------------
+
+/**
+ * Each basket's label and pieces (factory-domain baskets/label basketWordsOf): its work order's style's name, the part it carries,
+ * and its pieces when that is not one garment. Read as the caller (the floor reads its site's work orders and the styles).
+ */
+export async function basketWordsFor(db: Reader, bundles: readonly { readonly id: string; readonly workOrderId: string; readonly quantity: number; readonly part: string | null }[]): Promise<Map<string, BasketWords>> {
+  if (bundles.length === 0) return new Map()
+  const workOrders = await db.workOrder.findMany({ where: { id: { in: [...new Set(bundles.map((bundle) => bundle.workOrderId))] } }, select: { id: true, styleId: true } })
+  const styleOf = new Map(workOrders.map((row) => [row.id, row.styleId]))
+  const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((row) => row.styleId))] } }, select: { id: true, name: true, productType: true } })).map((row) => [row.id, row]))
+  return new Map(
+    bundles.map((bundle) => {
+      const style = styles.get(styleOf.get(bundle.workOrderId) ?? '') ?? null
+      return [bundle.id, basketWordsOf({ styleName: style?.name ?? null, part: bundle.part, quantity: bundle.quantity, smallParts: isSmallPartsType(style?.productType ?? null) })]
+    }),
+  )
+}
+
+/** The words S3's "Print again → A small change" writes on the work order's floor note (owb-ss2's fixed wording). */
+export const DESIGN_CHANGED_PREFIX = 'The design changed:'
+
+/**
+ * The work orders whose design changed lately: a "The design changed: …" note for the floor stands on the work order's open
+ * thread, not older than a tablet shows a note (FLOOR_MESSAGES.days). Whether a person saw it stays on the device (settle 12):
+ * this says only that it changed. Read through the tenant's system view (the floor role reads no thread).
+ */
+export async function designChangedOf(db: Reader, workOrderIds: readonly string[], now: Date): Promise<Set<string>> {
+  const ids = [...new Set(workOrderIds)]
+  if (ids.length === 0) return new Set()
+  const threads = await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: ids }, status: 'OPEN' }, select: { id: true, recordId: true } })
+  if (threads.length === 0) return new Set()
+  const orderOf = new Map(threads.map((thread) => [thread.id, thread.recordId]))
+  const notes = await db.message.findMany({
+    where: {
+      threadId: { in: threads.map((thread) => thread.id) },
+      direction: 'INTERNAL_NOTE',
+      channel: 'APP',
+      forFloor: true,
+      at: { gte: new Date(now.getTime() - FLOOR_MESSAGES.days * 24 * 60 * 60 * 1000) },
+      bodyText: { startsWith: DESIGN_CHANGED_PREFIX },
+    },
+    distinct: ['threadId'],
+    select: { threadId: true },
+  })
+  return new Set(notes.flatMap((note) => (orderOf.has(note.threadId) ? [orderOf.get(note.threadId)!] : [])))
+}

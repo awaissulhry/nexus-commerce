@@ -71,6 +71,9 @@ export const cardSchema = z.object({
   late: z.object({ days: z.number(), reason: z.string(), state: z.string() }).nullable().optional(),
   /** The order of the basket (asked of server B: "Open the order"). */
   salesOrderId: z.string().nullable().optional(),
+  /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
+  label: z.string().nullable().optional(),
+  pieces: z.number().int().nullable().optional(),
 })
 export type BoardCard = z.infer<typeof cardSchema>
 
@@ -114,6 +117,8 @@ export const basketSchema = z.object({
     workOrderId: z.string(),
     workOrderNumber: z.string().optional(),
     salesOrderId: z.string().nullable().optional(),
+    /** owb-fl-lm8 (look row 29): its order's office number (the window shows it, not the work order's). */
+    salesOrderNumber: z.string().nullable().optional(),
     customerCode: z.string().nullable().optional(),
     /** owb-fl-lm3b: the card's words (fl1's read): label, size, leather; and the due day. */
     words: z.object({ size: z.string().nullable().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),

@@ -1,0 +1,38 @@
+/* owb-fl-lm8 (look G6; P/css/q-floor.css .flab, v2.css .fb .fsub, .fbx .fsub): a basket row's sub-line and its person. */
+.fw-rw-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--nds-text-2);
+  font-size: 15px;
+  line-height: 1.3;
+}
+.fw-rw-a {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-rw-z {
+  flex: none;
+  white-space: nowrap;
+}
+/* Urdu: the left-to-right line stands under its title, on the right (P/q-floor.css V3-08). */
+[dir='rtl'] .fw-rw-sub {
+  justify-content: flex-end;
+}
+.fw-rw-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-weight: var(--nds-font-weight-bold);
+}
+/* The PC Board's card (P/ui.js basketCard `.bt`): what the basket is, in the text's colour, bold. */
+.fw-rw-sub.fw-fb-bcard-what {
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+}

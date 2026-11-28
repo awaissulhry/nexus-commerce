@@ -151,3 +151,11 @@ export const profileContract = defineContract({
   },
 })
 // ── end owb-fl3 ──
+
+/**
+ * owb-fl-lm8 (S5 LM round 2; look row 14): GET /floor/me/day — My day's three numbers for the signed-in worker's own eyes (counts
+ * only, no money, no PIN); `counts` null at a site that records stations.
+ */
+export const myDayContract = defineContract({
+  response: { 200: output({ counts: output({ started: z.number().int(), done: z.number().int(), problems: z.number().int() }).nullable() }) },
+})

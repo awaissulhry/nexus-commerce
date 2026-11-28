@@ -1,5 +1,6 @@
 import type { Locale } from '../../../lib/i18n/locales'
-import { isRange, type CatalogueRead, type RangeFilter, type StyleCard, type StyleDetail } from './api'
+import { isRange, type CatalogueRead, type CataloguePicture, type RangeFilter, type StyleCard, type StyleDetail } from './api'
+import { storeUrl } from '../../../record-panels/store'
 // ---- B-TH-276 (P-CUS-CAT.lists): "Ask about this style" is New order's request like an e-mail with the style carried in.
 import { newOrderHref } from '../neworder/model'
 // ---- end B-TH-276
@@ -127,4 +128,47 @@ export function sizeMatrix(detail: StyleDetail['style']): { sizes: string[]; row
     sizes,
     rows: detail.colourways.map((colourway) => ({ id: colourway.id, label: `${colourway.name} (${colourway.code})`, offered: sizes.map((size) => colourway.sizes.some((row) => row.size === size && row.offered)) })),
   }
+}
+
+// ---- owb-pd-lm18 (look match A8 + A9, prototype prod.js prodCatalogue / prodSheetSvg): the cards' pictures, edge and words ----------
+
+/** A picture's address through this app (the API's own path, or an inline image); null: an address this app does not show. */
+export function pictureSrc(url: string | null | undefined): string | null {
+  if (!url) return null
+  if (url.startsWith('data:image/')) return url
+  try {
+    return storeUrl(url)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The picture addresses the pictures read answered, KEPT ONLY where a style of this page's own read names that very file (the brand
+ * wall in the web as well as the API's: a picture of another customer's style never lands in this page's model). `small` takes the
+ * small copy when there. Keyed by file.
+ */
+export function picturesOf(styles: readonly Pick<StyleCard, 'id' | 'picture'>[], answer: readonly CataloguePicture[], small: boolean): Record<string, string> {
+  const named = new Map(styles.flatMap((style) => (style.picture ? [[style.id, style.picture.fileId] as const] : [])))
+  const out: Record<string, string> = {}
+  for (const row of answer) {
+    if (named.get(row.styleId) !== row.fileId) continue
+    const src = pictureSrc(small ? (row.smallUrl ?? row.url) : row.url)
+    if (src) out[row.fileId] = src
+  }
+  return out
+}
+
+/** The styles of a catalogue read whose cards have a picture to ask for. */
+export const cardStyleIds = (styles: readonly StyleCard[]): string[] => styles.flatMap((style) => (style.picture ? [style.id] : []))
+
+/** A colour the card's edge may take: a six-digit hex of the colour library, else none (the card keeps its own border). */
+export const edgeOf = (style: Pick<StyleCard, 'colours'>): string | null => {
+  const hex = style.colours[0]?.hex ?? null
+  return hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : null
+}
+
+/** A card's face: its picture (only its own file), its coloured edge, and "Order it again…" once this customer ordered it. */
+export function cardFaceOf(style: StyleCard, pictures: Readonly<Record<string, string>>): { picture: string | null; edge: string | null; again: boolean } {
+  return { picture: style.picture ? (pictures[style.picture.fileId] ?? null) : null, edge: edgeOf(style), again: (style.orders ?? 0) > 0 }
 }

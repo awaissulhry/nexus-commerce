@@ -82,8 +82,9 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
   const used = PROTECTOR_POCKETS.filter((pocket) => rows.some((row) => row.pocket === pocket))
   const empty = editable ? PROTECTOR_POCKETS.filter((pocket) => !used.includes(pocket)) : []
   const zones = used.length + empty.length
-  // The prototype draws no Protectors for a product that is not protective clothing: none placed and no PPE category → no section.
-  if (rows.length === 0 && (style.ppeCategory === 'NOT_PPE' || !editable)) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
+  // The prototype draws no Protectors for a product that is not protective clothing: none placed, nothing to look at, and no PPE
+  // category or nothing to change → no section. A finding (a protector of the BOM no pocket places) always shows it.
+  if (rows.length === 0 && view.findings.length === 0 && (style.ppeCategory === 'NOT_PPE' || !editable)) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
   const range = view.style.sizes
   const waiting = Object.values(protectors.marks).filter((entry) => entry.state === 'waiting').length
   const place = (pocket: ProtectorPocket, level: ProtectorLevel) => {
@@ -99,7 +100,7 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
       tone="emerald"
       count={zones || null}
       title={t('protectors.title')}
-      answer={t('protectors.zone.answer', { have: used.length, count: zones })}
+      answer={zones > 0 ? t('protectors.zone.answer', { have: used.length, count: zones }) : t('protectors.zone.empty')}
       info={
         <>
           <p>{t('protectors.info')}</p>

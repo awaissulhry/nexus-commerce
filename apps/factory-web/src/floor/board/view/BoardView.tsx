@@ -8,7 +8,8 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
-import { DeptDisc, DeptIconDisc, FloorEmpty, LeadRow, PersonMark, rowToneOf, ToneChip, WorkChip } from '../../leader/view/parts'
+import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
+import { DeptDisc, DeptIconDisc, FloorEmpty, LeadRow, rowToneOf, ToneChip, WorkChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { BoardScope, FloorBoard, FloorBoardCard } from '../api'
 import { chipsOf, columnsOf, customerCodeOf, listOf, lookOf, READY_CHIP, boardDeptOf } from '../model'
@@ -49,15 +50,20 @@ export type FloorBoardAction =
   | { readonly type: 'step'; readonly code: string }
   | { readonly type: 'retry' }
 
-/** A basket card of a PC column (P/ui.js basketCard, the floor door): the customer's CODE, never the name. */
+/**
+ * A basket card of a PC column (P/ui.js basketCard, the floor door): the customer's CODE, never the name. owb-fl-lm8 (G6): under the
+ * number what the basket is (`.bt`: its label and pieces), then the customer's code (`.bs`); the person who holds it ("Mine").
+ */
 function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorBoardCard; readonly ready: boolean; readonly now: number; readonly locale: string; readonly onOpen: () => void }) {
   const tb = useT(BASKET_NS)
   const look = lookOf(card, ready, locale)
+  const what = subLineOf({ label: look.label ?? null, pieces: look.pieces ?? null }, usePiecesWord())
   return (
     <FloorButton className={`fw-fb-bcard ${departmentToneClass(rowToneOf(look))}`} data-problem={look.problem || undefined} onClick={onOpen}>
       <BasketPic id={card.bundleId} code={card.code} picture={look.picture} size="line" now={now} />
       <span className="fw-fb-bcard-text">
         <bdi className="fw-fb-bcard-id">{card.code}</bdi>
+        {what ? <BasketSub sub={what} className="fw-fb-bcard-what" /> : null}
         <bdi className="fw-fb-bcard-sub">{customerCodeOf(card)}</bdi>
         <span className="fw-ld-chips fw-fb-bcard-meta">
           {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
@@ -72,7 +78,7 @@ function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorB
               {tb('flag.late')}
             </ToneChip>
           ) : null}
-          {look.worker ? <PersonMark name={look.worker} /> : null}
+          {look.worker ? <WorkerMark name={look.worker} mine={look.mine} /> : null}
         </span>
       </span>
     </FloorButton>

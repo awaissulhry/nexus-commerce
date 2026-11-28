@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
+import { FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { floorSteppedUp } from '../../../platform/auth/floor/step-up'
@@ -105,5 +106,40 @@ export async function myProfile(caller: CommandCaller): Promise<ProfileAnswer> {
       locale: worker?.locale ?? 'it',
       floorLocales: [...site.floorLocales],
     }
+  })
+}
+
+// ---- owb-fl-lm8 (S5 LM round 2; LF look/S5.md row 14): My day's three numbers ------------------------------------------------
+
+export interface MyDayAnswer {
+  /** Today's counts for the signed-in worker's own eyes; null at a site that records stations (its scans name no person). */
+  readonly counts: { readonly started: number; readonly done: number; readonly problems: number } | null
+}
+
+/**
+ * GET /floor/me/day — the three tiles of Me's "My day" (P/floor.js floorMe `day`; the lead's settle of 2026-11-28: counts only, no
+ * money, no PIN — the money of My day stays behind the PIN on its own page):
+ *
+ *   started    the baskets I started today (my START scans at this site since the site's day began)
+ *   done       the baskets I reported today and did not undo (my REPORT scans, as the profile's doneToday counts them)
+ *   problems   the problems I told today (my help calls of the floor's problem types: MATERIAL, DAMAGED, UNCLEAR, MACHINE, PAPER)
+ *
+ * floor.work, the signed-in worker only, never anyone else's numbers; nothing is stored and nobody else reads them ("Only you see
+ * this."). Only where the site names workers (scanSubject WORKER): a site that records stations answers `counts: null` — its scans
+ * carry no person, so a zero there would not be true. Read in the tenant's system view after the session is checked (as the profile).
+ */
+export async function myDay(caller: CommandCaller): Promise<MyDayAnswer> {
+  const context = floorOf(caller)
+  const now = serverClock.now()
+  return systemView(caller).withClient(async (db) => {
+    const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
+    if (!site) throw new NotFoundError('Site not found.')
+    if ((await scanSubjectFor(db, context.siteId)) !== 'WORKER') return { counts: null }
+    const since = businessDayStart(businessDate(now, site.timezone), site.timezone)
+    const mine = { siteId: context.siteId, workerId: context.actorId }
+    const started = await db.operationScan.count({ where: { ...mine, kind: 'START', serverTime: { gte: since } } })
+    const reports = await db.operationScan.findMany({ where: { ...mine, kind: 'REPORT', serverTime: { gte: since } }, select: { id: true, correctedBy: { where: { kind: 'UNDO' }, select: { id: true } } } })
+    const problems = await db.helpCall.count({ where: { ...mine, sentAt: { gte: since }, type: { code: { in: [...FLOOR_PROBLEM_CODES] } } } })
+    return { counts: { started, done: reports.filter((report) => report.correctedBy.length === 0).length, problems } }
   })
 }

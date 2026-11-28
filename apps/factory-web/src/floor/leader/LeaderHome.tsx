@@ -13,7 +13,8 @@ import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { useT } from '../../lib/i18n/provider'
-import { readPhoneChain } from '../chains/api'
+import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
+import { homeChainOf } from '../chains/model'
 import { usePhoneHead } from '../frame/phone-head'
 import { GiveWindow } from './GiveWindow'
 import { givePeopleOf, namesNoWorkers } from './give'
@@ -62,20 +63,28 @@ export function LeaderHome() {
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
   const head = usePhoneHead(person)
-  const [phoneChain, setPhoneChain] = useState<string | null>(null)
+  const [chainRead, setChainRead] = useState<FloorChain | null>(null)
   const phoneDepartment = phone && !me?.line ? (head.look?.id ?? null) : null
+  const lineId = me?.line?.id ?? null
 
-  // owb-fl-lm7: a phone with no line — the site's chain with a step in its department (its name on the Team part).
+  // owb-fl-lm7: a phone with no line — the site's chain with a step in its department (its name on the Team part). owb-fl-lm8 (look
+  // row 31): the chain is read whole (a line tablet's line too), so its card shows the picture, the customer's code and the step.
   useEffect(() => {
-    if (!phone || me?.line || !online) return
+    if (!online || (!lineId && !phone)) return
     let live = true
-    void readPhoneChain(api, phoneDepartment).then((answer) => {
-      if (live && answer.ok) setPhoneChain(answer.value?.chain.line.name ?? null)
-    })
+    if (lineId) {
+      void readFloorChain(api, lineId).then((answer) => {
+        if (live && answer.ok) setChainRead(answer.value)
+      })
+    } else {
+      void readPhoneChain(api, phoneDepartment).then((answer) => {
+        if (live && answer.ok) setChainRead(answer.value?.chain ?? null)
+      })
+    }
     return () => {
       live = false
     }
-  }, [api, phone, me?.line, online, phoneDepartment])
+  }, [api, phone, lineId, online, phoneDepartment])
 
   const read = useCallback(async () => {
     if (!navigator.onLine) return setLoad({ state: 'offline' })
@@ -265,7 +274,8 @@ export function LeaderHome() {
           noNames: team ? namesNoWorkers(team) : false,
           load: team ? loadOf(team) : { orders: 0, baskets: 0 },
           asks: team ? asksOf(team) : 0,
-          chain: me.line?.name ?? phoneChain,
+          chain: chainRead?.line.name ?? me.line?.name ?? null,
+          chainCard: chainRead ? homeChainOf(chainRead, head.look?.id ?? null) : null,
           canHandover: jobs.includes('lineview'),
           handoverSeen: team ? handoverSeenOf(team, seen) : false,
           locale,

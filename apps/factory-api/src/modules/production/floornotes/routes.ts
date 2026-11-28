@@ -5,8 +5,8 @@ import { manifest } from './manifest'
 import { announceFile, completeFile, noteTiles, postFloorNote } from './notes'
 import { floorAsks } from './asks' // B-OF-034
 // owb-fl3 (S5 server B): Tell the office and the Me page.
-import { profileContract, suggestionContract, suggestionVoiceCompleteContract, suggestionVoiceContract } from './contract'
-import { myProfile } from './profile'
+import { myDayContract, profileContract, suggestionContract, suggestionVoiceCompleteContract, suggestionVoiceContract } from './contract'
+import { myDay, myProfile } from './profile'
 import { announceSuggestionVoice, completeSuggestionVoice, tellOffice } from './suggestions'
 
 /**
@@ -40,4 +40,7 @@ export default defineRoutes('production.floornotes', manifest, async (app) => {
   })
 
   app.get('/floor/me/profile', { schema: profileContract }, async (request) => myProfile(request))
+
+  // owb-fl-lm8: My day's three numbers (counts only, no money, no PIN).
+  app.get('/floor/me/day', { schema: myDayContract }, async (request) => myDay(request))
 })

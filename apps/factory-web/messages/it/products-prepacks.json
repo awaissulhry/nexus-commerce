@@ -224,7 +224,8 @@
       "answer_one": "{have} di {count} zona ha una protezione.",
       "answer_other": "{have} di {count} zone hanno una protezione.",
       "levels": "La protezione: {pocket}",
-      "none": "Nessuna"
+      "none": "Nessuna",
+      "empty": "Nessuna protezione è posizionata in questa revisione."
     }
   }
 }

@@ -1,0 +1,62 @@
+'use client'
+
+import { ImageOff } from 'lucide-react'
+import './product-sheet.css'
+
+/**
+ * owb-pd-lm18 (look match A4, A7, A9; prototype prod.js prodSheetSvg: "ONE A4 page, for the screen and for the PDF. Never a price") —
+ * the Product sheet page, drawn by both doors from words they resolved: the office (Overview's Design section and the print view) and
+ * the customer's product page (no code, no revision). Name, the line under it, a rule, the pictures front and back with their captions
+ * (or one quiet line when there is none), the facts in a column (small-capital labels), the foot. It fetches nothing and holds no money
+ * field: what a door passes is all it shows.
+ */
+export interface ProductSheetPageModel {
+  /** The page's accessible name ("Product sheet of …"). */
+  label: string
+  name: string
+  /** "CODE · product sheet" (office) or "Product sheet" (customer). */
+  subtitle: string
+  facts: ReadonlyArray<{ label: string; value: string }>
+  pictures: ReadonlyArray<{ src: string; caption: string }>
+  /** Said when there is no picture yet. */
+  noPicture: string
+  /** The foot ("This sheet never shows a price."). */
+  note: string
+}
+
+export function ProductSheetPage({ page, heading }: { page: ProductSheetPageModel; heading: 'h1' | 'h2' | 'h3' }) {
+  const Title = heading
+  return (
+    <article className="fw-pd-sheet" aria-label={page.label}>
+      <header className="fw-pd-sheet-head">
+        <Title className="fw-pd-sheet-title">{page.name}</Title>
+        <p className="fw-pd-sheet-sub">{page.subtitle}</p>
+      </header>
+      <div className="fw-pd-sheet-top">
+        <div className="fw-pd-sheet-pics">
+          {page.pictures.length === 0 ? (
+            <p className="fw-pd-sheet-none">
+              <ImageOff size={16} aria-hidden /> {page.noPicture}
+            </p>
+          ) : (
+            page.pictures.map((picture) => (
+              <figure key={picture.src} className="fw-pd-sheet-pic">
+                <img src={picture.src} alt={picture.caption} />
+                <figcaption>{picture.caption}</figcaption>
+              </figure>
+            ))
+          )}
+        </div>
+        <dl className="fw-pd-sheet-facts">
+          {page.facts.map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className="fw-pd-sheet-note">{page.note}</p>
+    </article>
+  )
+}

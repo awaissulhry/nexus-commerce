@@ -43,6 +43,8 @@ export interface CatalogueViewModel {
   keysOpen?: boolean
   /** B-TH-276: "No styles are open to you yet. Ask us." — the account conversation's page (a real link, not a pop-up). */
   askHref?: string | null
+  /** owb-pd-lm18: the cards' picture addresses by file (only this read's own files); absent: none read yet. */
+  pictures?: Readonly<Record<string, string>>
 }
 
 export interface CatalogueActions {
@@ -203,7 +205,7 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
       />
     )
   // owb-pd-lm8 (look match A8, prototype prodCatalogue): the cards as two groups — Your designs │ The factory's range.
-  else if (model.view === 'cards') body = <ProductGroups styles={read.styles} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} onOpen={actions?.onOpen} onAdd={actions?.onAdd} />
+  else if (model.view === 'cards') body = <ProductGroups styles={read.styles} pictures={model.pictures ?? {}} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} onOpen={actions?.onOpen} onAdd={actions?.onAdd} />
   else
     body = (
       <ListFrame<StyleCard>

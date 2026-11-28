@@ -1,11 +1,10 @@
 'use client'
 
-import { ImageOff } from 'lucide-react'
 import { Skeleton } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { PRODUCT_NS, useProductWords } from '../../record/product-words'
 import type { ProductSheet, SheetValue } from '../sheet-model'
-import '../sheet.css'
+import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
 
 /**
  * owb-pd4 step 4.2 + owb-pd-lm2 (look match A7; prototype prod.js prodSheetSvg: "ONE A4 page, for the screen and for the PDF. Never a
@@ -31,44 +30,24 @@ export function ProductSheetView({ model }: { model: ProductSheet | null }) {
 }
 
 /**
- * The A4 page itself (landscape): name, "CODE · product sheet", a rule, the pictures front and back with their captions, the facts in
- * a column (small capitals labels), the foot "This sheet never shows a price." The Design section draws it at its width; print at A4.
+ * The A4 page itself (owb-pd-lm18: drawn by the shared `lib/product-sheet` part, the customer's product page draws the same): the office's
+ * words — name, "CODE · product sheet", the pictures front and back, the facts, "This sheet never shows a price."
  */
 export function SheetPage({ model, heading }: { model: ProductSheet; heading: 'h1' | 'h3' }) {
   const { t, say: words } = useProductWords()
   const say = (value: SheetValue) => ('all' in value ? value.all.map(words).join(' · ') : words(value))
-  const Title = heading
   return (
-    <article className="fw-pd-sheet" aria-label={t('sheet.label', { name: model.name })}>
-      <header className="fw-pd-sheet-head">
-        <Title className="fw-pd-sheet-title">{model.name}</Title>
-        <p className="fw-pd-sheet-sub">{t('sheet.subtitle', { code: model.code })}</p>
-      </header>
-      <div className="fw-pd-sheet-top">
-        <div className="fw-pd-sheet-pics">
-          {model.pictures.length === 0 ? (
-            <p className="fw-pd-sheet-none">
-              <ImageOff size={16} aria-hidden /> {t('sheet.noPicture')}
-            </p>
-          ) : (
-            model.pictures.map((picture, index) => (
-              <figure key={picture.src} className="fw-pd-sheet-pic">
-                <img src={picture.src} alt={picture.caption ?? t(index === 0 ? 'sheet.front' : 'sheet.back')} />
-                <figcaption>{picture.caption ?? t(index === 0 ? 'sheet.front' : 'sheet.back')}</figcaption>
-              </figure>
-            ))
-          )}
-        </div>
-        <dl className="fw-pd-sheet-facts">
-          {model.facts.map((fact) => (
-            <div key={fact.label}>
-              <dt>{t(fact.label)}</dt>
-              <dd>{say(fact.value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <p className="fw-pd-sheet-note">{t('sheet.noPrice')}</p>
-    </article>
+    <ProductSheetPage
+      heading={heading}
+      page={{
+        label: t('sheet.label', { name: model.name }),
+        name: model.name,
+        subtitle: t('sheet.subtitle', { code: model.code }),
+        facts: model.facts.map((fact) => ({ label: t(fact.label), value: say(fact.value) })),
+        pictures: model.pictures.map((picture, index) => ({ src: picture.src, caption: picture.caption ?? t(index === 0 ? 'sheet.front' : 'sheet.back') })),
+        noPicture: t('sheet.noPicture'),
+        note: t('sheet.noPrice'),
+      }}
+    />
   )
 }

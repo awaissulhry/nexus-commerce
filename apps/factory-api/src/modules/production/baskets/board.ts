@@ -98,8 +98,11 @@ async function namerOf(db: Reader, context: BoardContext, facts: readonly Basket
   return (fact) => gates.at(fact.siteId).name(fact.workerId, names)
 }
 
-/** One basket as a row (the team home) and as a card (the board). */
-export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef>) {
+/**
+ * One basket as a row (the team home) and as a card (the board). owb-fl-lm8 (G6): what it is (`label`, `pieces`), a changed
+ * design (`flags.newDesign`) and who holds it now (`worker`: the name the caller may show, `mine` for the reader's own).
+ */
+export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef>, worker: { readonly name: string; readonly mine: boolean } | null = null) {
   return {
     bundleId: fact.bundleId,
     code: fact.code,
@@ -107,8 +110,11 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef
     customerCode: fact.customerCode,
     step: { operationId: fact.operationId, department: fact.department ? { id: fact.department.id, number: fact.department.number, name: fact.department.name, shortName: fact.department.shortName, tone: fact.department.tone, icon: fact.department.icon, nameI18n: fact.department.nameI18n } : null },
     state: fact.state,
-    flags: { first: fact.first, late: fact.late !== null, problem: fact.problem },
+    flags: { first: fact.first, late: fact.late !== null, problem: fact.problem, newDesign: fact.newDesign },
     salesOrderId: fact.salesOrderId,
+    label: fact.label,
+    pieces: fact.pieces,
+    worker,
   }
 }
 
@@ -153,11 +159,12 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     const parties = new Map((partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, party.tradeName ?? party.legalName]))
     const cards = facts.map((fact) => {
       const name = nameOf(fact)
+      // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
+      const mine = context.audience === 'floor' && fact.workerId !== null && fact.workerId === context.actorId
       return {
-        ...rowOf(fact, pictures),
+        ...rowOf(fact, pictures, name ? { name, mine } : null),
         customer: { code: fact.customerCode, name: fact.partyId ? (parties.get(fact.partyId) ?? null) : null },
         team: fact.team,
-        worker: name ? { name } : null,
         progress: fact.progress,
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
         departmentId: fact.department?.id ?? null,

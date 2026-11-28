@@ -180,3 +180,73 @@ describe('the Me page (GET /floor/me/profile)', () => {
     expect(typeof after.doneToday).toBe('number')
   })
 })
+
+describe('owb-fl-lm8 — My day\'s numbers (GET /floor/me/day; look row 14: counts only, no money, no PIN)', () => {
+  const day = async (session: string) => (await ok(session, 'GET', '/floor/me/day')).counts as { started: number; done: number; problems: number } | null
+  /** One operation of WO-0001 (any: a START counts wherever it is). */
+  const operationOf = async () => (await admin<{ id: string }>('SELECT id::text AS id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq LIMIT 1', [A.wo1]))[0]!.id
+  /** A START by this worker now (the terminal's command writes it; here by hand, the triggers off for the one statement). */
+  async function startBy(workerId: string, deviceId: string): Promise<string> {
+    const id = newId()
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'START', $7, $8, $9, now())`,
+        [id, A.tenant, A.siteA1, A.wo1, await operationOf(), A.bundle2, workerId, deviceId, `lm8-day-${run}-${id.slice(0, 8)}`],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    return id
+  }
+
+  it('the signed-in worker\'s own counts, without the PIN step-up; no money key', async () => {
+    await admin('UPDATE "FloorSession" SET "pinVerifiedAt" = NULL WHERE id = $1', [A.phoneSession])
+    const response = await call('worker', 'GET', '/floor/me/day')
+    expect(response.statusCode, response.body).toBe(200)
+    expect(Object.keys(response.json())).toEqual(['counts'])
+    expect(response.body).not.toMatch(/price|amount|cost|pay|earn|money|currency/i)
+    const counts = response.json().counts
+    expect(counts).toEqual({ started: expect.any(Number), done: expect.any(Number), problems: expect.any(Number) })
+    // Done is the profile's count: today's REPORTs of this worker that stand (the profile shows it after the PIN only).
+    await admin('UPDATE "FloorSession" SET "pinVerifiedAt" = now() WHERE id = $1', [A.phoneSession])
+    expect(counts.done).toBe((await ok('worker', 'GET', '/floor/me/profile')).doneToday)
+  })
+
+  it('a START of mine counts once in Started; another worker\'s never (each reads only their own)', async () => {
+    const before = (await day('worker'))!
+    const leadBefore = (await day('lead'))!
+    const id = await startBy(A.operator, A.phone)
+    try {
+      expect((await day('worker'))!.started).toBe(before.started + 1)
+      expect((await day('lead'))!.started).toBe(leadBefore.started)
+    } finally {
+      await admin('BEGIN')
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('DELETE FROM "OperationScan" WHERE id = $1', [id])
+      await admin('COMMIT')
+    }
+  })
+
+  it('Problems: the problems I told today (the floor\'s problem types), as SQL counts them', async () => {
+    const counted = await admin<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "HelpCall" c JOIN "HelpCallType" t ON t.id = c."typeId"
+        WHERE c."siteId" = $1 AND c."workerId" = $2 AND t.code = ANY($3::text[])
+          AND c."sentAt" >= (date_trunc('day', now() AT TIME ZONE (SELECT timezone FROM "Site" WHERE id = $1)) AT TIME ZONE (SELECT timezone FROM "Site" WHERE id = $1))`,
+      [A.siteA1, A.operator, ['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER']],
+    )
+    expect((await day('worker'))!.problems).toBe(counted[0]!.n)
+  })
+
+  it('a site that records stations: no person\'s numbers (null, never a zero that is not true)', async () => {
+    await admin('UPDATE "ProductionSettings" SET "scanSubject" = \'STATION\' WHERE id = $1', [A.siteA1])
+    try {
+      expect(await day('worker')).toBeNull()
+    } finally {
+      await admin('UPDATE "ProductionSettings" SET "scanSubject" = \'WORKER\' WHERE id = $1', [A.siteA1])
+    }
+  })
+})

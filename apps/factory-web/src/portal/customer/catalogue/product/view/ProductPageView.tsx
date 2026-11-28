@@ -1,12 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowLeftRight, ChevronRight, CircleHelp, FileText, List, Ruler, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, Image as ImageIcon, List, Ruler, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
 import { KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
 import { NS, ppeWords, typeKey } from '../../model'
@@ -52,13 +53,21 @@ function Body({ model, onRetry }: { model: ProductPageModel; onRetry?: () => voi
 function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalProductPage }) {
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
-  const sheet = (
+  // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
+  // (lib/product-sheet), with the customer's words — no code, no revision, no price; "Download the sheet" opens the printable sheet.
+  const download = (
     <Button key="sheet" size="sm" asChild>
       <a href={model.sheetHref} target="_blank" rel="noopener">
-        {t('overview.sheet')}
+        <Download size={14} aria-hidden /> {t('design.download')}
       </a>
     </Button>
   )
+  const sheetFacts = [
+    { label: t('sheet.type'), value: words.t(typeKey(page.type)) },
+    { label: t('sheet.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
+    { label: t('sheet.sizes'), value: page.measures?.mode === 'MADE_TO_MEASURE' ? t('sheet.mtm') : page.sizes.range || t('sheet.noSizes') },
+    { label: t('sheet.protection'), value: ppeWords(page.ppe, words.t) },
+  ]
   return (
     <>
       {/* owb-pd-lm8 (look match A9, prototype prodBody portal): the tinted answer card with its icon tile; Facts │ Sizes, Your price │ Your
@@ -67,10 +76,24 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
         <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
         {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
       </AnswerLine>
+      <Section id="pp-design" icon={<ImageIcon />} tone="pink" title={t('design.title')} buttons={[download]} info={<p>{t('design.info')}</p>}>
+        <div className="fw-pd-paper">
+          <ProductSheetPage
+            heading="h3"
+            page={{
+              label: t('sheet.label', { name: page.name }),
+              name: page.name,
+              subtitle: t('sheet.subtitle'),
+              facts: sheetFacts,
+              pictures: page.sheet.pictures.map((picture, index) => ({ src: picture.src, caption: t(picture.side === 'BACK' || (picture.side === null && index > 0) ? 'sheet.back' : 'sheet.front') })),
+              noPicture: t('sheet.noPicture'),
+              note: t('sheet.note'),
+            }}
+          />
+        </div>
+      </Section>
       <div className="fw-pt-pairs">
-        <Section id="pp-facts" icon={<FileText />} tone="slate" title={t('overview.facts.title')} buttons={[sheet]} info={<p>{t('overview.facts.info')}</p>}>
-          {/* owb-pd5 (step 5.0): the main picture from the product's Sizes read (pd4s). */}
-          {page.picture ? <img className="fw-pprod-pic" src={page.picture} alt={t('overview.picture', { name: page.name })} loading="lazy" decoding="async" /> : null}
+        <Section id="pp-facts" icon={<FileText />} tone="slate" title={t('overview.facts.title')} info={<p>{t('overview.facts.info')}</p>}>
           <KeyValue
             columns={2}
             items={[
