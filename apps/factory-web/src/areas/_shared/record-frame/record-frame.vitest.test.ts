@@ -355,7 +355,7 @@ describe('F-SA-263 — the dock adapts per tab and remembers', () => {
     expect(html).toContain('class="fw-rcf has-thread is-hidden"') // owb-of-lm16 (pin moved): the width is chosen, the chat closed on arrival
     const half = render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', defaultWidth: 'half', dockTab: 'changes', children: createElement('p', null, 'Changes') }))
     expect(half).toContain('data-width="half"')
-    expect(half).not.toContain('is-hidden')
+    expect(half).toContain('is-hidden') // owb-of-lm16 (pin moved): the chat closed on arrival, its width chosen
   })
 })
 // ---- end F-SA-263
