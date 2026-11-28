@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isLegalKey, isStorageKey, storageKeyFor } from '@nexus/factory-domain/files/keys'
 import type { Prisma } from './generated/prisma/client'
+import { SEED_PICTURES, type SeedPictureKind } from './seed-pictures'
 
 /**
  * The bytes of the seeded files (B-W2b-F59). A seed writes StoredFile rows only; their objects are put in the store of a
@@ -12,7 +13,9 @@ import type { Prisma } from './generated/prisma/client'
  *                   the same row gives the same bytes on every machine and Node version), padded to the row's sizeBytes
  *                   exactly in a place the format ignores (a comment, a padding box or element, spaces):
  *                     image/png          a 64 × 64 swatch of one colour (from the name), the name in a tEXt chunk
- *                     image/jpeg         a 32 × 32 grey baseline JPEG, the name in COM segments
+ *                     image/jpeg         a 160 × 160 garment as the order workflow's prototype draws it (seed-pictures.ts),
+ *                                        picked from the name, the name in COM segments; a row too small for it (under
+ *                                        about 4 KB) keeps a 32 × 32 grey baseline JPEG
  *                     application/pdf    one A4 page that names the file and says it is made-up seed data
  *                     video/mp4          one 32 × 32 frame (H.264), a `free` box after it
  *                     audio/webm         0.2 s of silence (Opus), a Void element at the end of its Segment
@@ -117,12 +120,36 @@ function png(file: SeedFileFacts, label: string): Buffer {
   )
 }
 
-// ---- JPEG: a 32 × 32 grey baseline picture (ffmpeg, its comment removed), the name in COM segments ---------------------
+// ---- JPEG: a garment picture (seed-pictures.ts), or a 32 × 32 grey one where it does not fit; the name in COM segments ---
 
-const JPEG = Buffer.from(
+/** The grey picture (ffmpeg, its comment removed): what a row too small for a garment holds. */
+const GREY_JPEG = Buffer.from(
   '/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgQEBMQExYWFhYWFhoYGhsbGxoaGhobGxsdHR0iIiIdHR0bGx0dICAiIiUmJSMjIiMmJigoKDAwLi44ODpFRVP/xABMAAEBAAAAAAAAAAAAAAAAAAAABQEBAQAAAAAAAAAAAAAAAAAAAAMQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAgACADASIAAhEAAxEA/9oADAMBAAIRAxEAPwC8AomAAAAAA//Z',
   'base64',
 )
+
+const GARMENTS = SEED_PICTURES.map((picture) => ({ ...picture, bytes: Buffer.from(picture.jpeg, 'base64') }))
+
+/** The words of a name that say which garment it is (English and Italian, as the seeds name their files; a rider wears a suit). */
+const KIND_WORDS: readonly (readonly [SeedPictureKind, RegExp])[] = [
+  ['gloves', /glove|guant/],
+  ['hoodie', /hood|felpa/],
+  ['suit', /suit|tuta|rider/],
+  ['jacket', /jacket|jkt|giacc/],
+]
+
+/**
+ * The garment a JPEG shows, the same for the same name: its kind from the name's words (any garment when none), among those
+ * the ones whose colour a word of the name names (all of the kind when none), then one of them by the name's hash.
+ */
+function garmentFor(originalName: string): Buffer {
+  const words = ascii(originalName).toLowerCase()
+  const kind = KIND_WORDS.find(([, pattern]) => pattern.test(words))?.[0]
+  const ofKind = kind ? GARMENTS.filter((garment) => garment.kind === kind) : GARMENTS
+  const named = ofKind.filter((garment) => garment.colours.some((colour) => new RegExp(`\\b${colour}\\b`).test(words)))
+  const from = named.length > 0 ? named : ofKind
+  return from[createHash('sha256').update(originalName).digest().readUInt32BE(0) % from.length]!.bytes
+}
 
 function jpeg(file: SeedFileFacts, label: string): Buffer {
   const text = Buffer.from(label, 'latin1')
@@ -139,8 +166,12 @@ function jpeg(file: SeedFileFacts, label: string): Buffer {
     return Buffer.concat(segments)
   }
   // After the JFIF APP0 segment, which must follow the start marker.
-  const app0End = 4 + JPEG.readUInt16BE(4)
-  return fit(file, (pad) => Buffer.concat([JPEG.subarray(0, app0End), comments(pad), JPEG.subarray(app0End)]))
+  const build = (picture: Buffer) => (pad: number) => {
+    const app0End = 4 + picture.readUInt16BE(4)
+    return Buffer.concat([picture.subarray(0, app0End), comments(pad), picture.subarray(app0End)])
+  }
+  const garment = build(garmentFor(file.originalName))
+  return fit(file, garment(0).length <= file.sizeBytes ? garment : build(GREY_JPEG))
 }
 
 // ---- PDF: one A4 page with two lines of Helvetica, a classic cross-reference table ------------------------------------

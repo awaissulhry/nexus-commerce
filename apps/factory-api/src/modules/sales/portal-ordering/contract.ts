@@ -129,6 +129,8 @@ const customLine = output({
   choices: z.array(choiceView).nullable(),
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway it names; null: none. */
   material: z.string().nullable(),
+  /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
+  picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
 })
 // ---- end B-CP-075
 
@@ -226,6 +228,8 @@ const line = output({
   choices: z.array(choiceView).nullable(),
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway's name; null: none. */
   material: z.string().nullable(),
+  /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
+  picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
 })
 
 /** owb- po1.3: a line taken out of a draft ("Put it back"): its place, what it was (style, words or garment type), when it went. */

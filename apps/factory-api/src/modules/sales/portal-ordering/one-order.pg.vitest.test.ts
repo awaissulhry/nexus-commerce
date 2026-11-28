@@ -369,6 +369,33 @@ describe('many drafts at once (owb- po2.1)', { timeout: SLOW_TEST_TIMEOUT_MS }, 
   })
 })
 
+// ---- owb-po-lms2 (LOOK MATCH: the New order window's and the request page's Lines): each line's small picture.
+describe('owb-po-lms2: the draft record\u2019s lines say their small picture (the order record\u2019s shape and rule)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a catalogue line and a custom line naming no style: picture null or { small }; the office twin the same; another customer: 404', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up pictures' }, 201)
+    const url = `/portal/order-requests/${made.request.id}`
+    const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
+    const custom = await ok(browsers.buyer, 'POST', `${url}/custom-lines`, { version: added.request.version, line: { description: 'Made-up caps with our logo', quantity: 6 } })
+    const shape = (picture: Json | null) => {
+      if (picture === null) return
+      expect(Object.keys(picture)).toEqual(['small'])
+      if (picture.small !== null) expect(picture.small).toEqual({ url: expect.any(String), expiresAt: expect.any(String) })
+    }
+    const portal = custom.request
+    expect(portal.lines).toHaveLength(1)
+    expect(portal.lines[0]).toHaveProperty('picture')
+    shape(portal.lines[0].picture)
+    // A custom line naming no style has no picture.
+    expect(portal.customLines.map((line: Json) => line.picture)).toEqual([null])
+    // The office twin (its draft read) answers the same lines with the same rule.
+    const twin = await officeDraftView(h.app, office() as never, made.request.id)
+    expect(twin.request.lines.map((line) => line.picture === null)).toEqual(portal.lines.map((line: Json) => line.picture === null))
+    expect(twin.request.customLines.map((line) => line.picture)).toEqual([null])
+    // The brand wall: another customer reads nothing of it.
+    expect((await call(browsers.other, 'GET', url)).status).toBe(404)
+  })
+})
+
 describe('the designer wall: the office Draft/Sent reads and the order threads; factory people (owb- po2.4)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const designerId = newId()
   const otherOfficeId = newId()

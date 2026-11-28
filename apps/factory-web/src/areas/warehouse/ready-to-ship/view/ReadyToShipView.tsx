@@ -78,7 +78,8 @@ function ReadySection({ model, actions }: { model: ReadyToShipViewModel; actions
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
   const answer = model.groups.state !== 'ready' ? null : orders === 0 ? t('ready.empty') : model.plan ? t('ready.answer') : null
   return (
-    <Section id="ready" title={t('ready.title')} answer={answer} info={<p>{t('ready.info')}</p>}>
+    // owb-ss-lm1e (ship.js officeShip: sec('Ready to ship', package, emerald while something is ready, n = its orders)).
+    <Section id="ready" title={t('ready.title')} answer={answer} info={<p>{t('ready.info')}</p>} icon={<Package />} tone={orders > 0 ? 'emerald' : 'slate'} count={orders}>
       {model.groups.state === 'reading' ? <PartReading rows={3} height={64} /> : null}
       {model.groups.state === 'failed' ? <Failed part={t('ready.title')} problem={s(model.groups.problem)} onRetry={() => actions.onRetry?.('orders')} /> : null}
       {model.plan && model.picked.orders > 0 ? (
@@ -197,7 +198,8 @@ function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; act
   const rows = model.shipments.state === 'ready' ? model.shipments.value : []
   const all = model.counts?.all
   return (
-    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>}>
+    // owb-ss-lm1e (sec('Shipments', truck, cyan while there are any, n = all of them)).
+    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>} icon={<Truck />} tone={all && all.n > 0 ? 'cyan' : 'slate'} count={all ? all.n : null}>
       {all && all.n === 0 ? null : (
         <div className="fw-rts-chips" role="group" aria-label={t('ships.chips')}>
           {SHIPMENT_CHIPS.map((chip) => (
