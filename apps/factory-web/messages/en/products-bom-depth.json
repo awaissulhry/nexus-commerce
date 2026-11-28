@@ -429,8 +429,6 @@
       "sentBy": "Sent by {customer}"
     },
     "list": {
-      "title_one": "Material list ({count} line)",
-      "title_other": "Material list ({count} lines)",
       "info": "One line per material: for one piece and its unit, waste, more for each size up, who brings it, the wait, and the cost of one piece for those who see costs. By size fills the sizes from the base and keeps every size typed by hand.",
       "view": "List",
       "step": "+{step} {unit}",
@@ -443,7 +441,8 @@
         "waste": "Waste %"
       },
       "more": "More for the material list",
-      "add": "Add a material"
+      "add": "Add a material",
+      "titlePlain": "Material list"
     },
     "need": {
       "title": "What an order needs",
