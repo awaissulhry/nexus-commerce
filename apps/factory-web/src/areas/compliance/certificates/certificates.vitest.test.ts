@@ -262,7 +262,10 @@ describe('every design case draws in both languages with no key left on screen',
     }
   }
 
-  it('sales sees no certificate: the missing right is said in words (never its code), no number is drawn', () => {
+  it('a role without the right (the warehouse) sees no certificate: the missing right is said in words (never its code), no number is drawn', () => {
+    // owb-b6 (the Owner's yes of 2026-11-28): Sales reads certificates, never manages them; the no-right case is the warehouse's.
+    expect(certCan(ROLE_PERMISSIONS.sales)).toMatchObject({ view: true, manage: false })
+    expect(certCan(ROLE_PERMISSIONS.warehouse).view).toBe(false)
     for (const screen of [listScreen, recordScreen] as DesignScreen<unknown>[]) {
       const html = render(screen, screen.cases.find((item) => item.id === 'no-permission')!.model, 'en')
       expect(html).toContain('the permission to view certificates')
