@@ -8,12 +8,12 @@ import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { changeRoute, fetchBasket, moveBaskets, normalRoute, type RouteTarget } from '../api'
-import { deptOf, viewOf, type BasketView } from '../model'
+import { deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { undoStore } from '../undo/store'
 import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
-import { StepsWindowView, type StepsWindowAction } from './view/StepsWindowView'
+import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/StepsWindowView'
 
 /**
  * owb-fl6 steps 1–2 — the Steps window's container: one basket (from its page: the read it has; from the leader's list: read here by its
@@ -82,6 +82,15 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   // The route editor's base: this basket, or the chosen basket with the most steps still to come (design fsEditModal).
   const base = one ? one.route.steps : [...chosen].sort((a, b) => b.steps.length - hereIndexOf(b.steps) - (a.steps.length - hereIndexOf(a.steps)))[0]?.steps ?? []
   const routeView = routeViewOf(base, draft, locale)
+  // owb-fl-lm2b: the picture row on top (P fsHead): one basket's picture, label, customer and number; an order's label and how many.
+  const head = useMemo((): StepsHead | null => {
+    if (one) {
+      const basket = { id: one.basket.id, code: one.basket.code, label: one.basket.words.label }
+      return { id: basket.id, code: basket.code, label: basket.label, customerCode: one.basket.customerCode, picture: rowPictureOf(basket, one.picture), held: heldOf(one.picture, Date.now()) }
+    }
+    if (many && target?.kind === 'order') return { id: target.salesOrderId ?? target.label, code: target.label, label: target.label, customerCode: null, picture: null, held: null, count: many.length }
+    return null
+  }, [one, many, target])
   if (!me || !target) return null
 
   const said$ = (found: TaskProblem): string => (found.kind === 'refused' ? found.message || tb('dock.failed') : found.kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed'))
@@ -274,6 +283,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       model={{
         open,
         title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? one.basket.code : target.kind === 'order' ? target.label : '' }) : title,
+        head,
         state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
         mode: mode.kind,
         one: one ? { rows, offRoute: !one.here.onRoute && one.here.departmentId !== null } : null,

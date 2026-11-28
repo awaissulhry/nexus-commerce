@@ -39,10 +39,16 @@ const teamSchema = z.object({
   pictureColour: z.string().nullable().optional(),
 })
 
+/** The order's picture as the reader may see it; a file with no address yet (`src` null) is drawn as no picture (owb-fl-lm3b). */
+const pictureSchema = z.preprocess(
+  (value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value),
+  z.object({ fileId: z.string().nullable().optional(), src: z.string() }).nullable(),
+)
+
 export const cardSchema = z.object({
   bundleId: z.string(),
   code: z.string(),
-  picture: z.object({ src: z.string() }).nullable().optional(),
+  picture: pictureSchema.optional(),
   customerCode: z.string().nullable().optional(),
   /** The office: the customer's name only for people allowed that customer; the floor: its code only. */
   customer: z.object({ code: z.string().nullable().optional(), name: z.string().nullable().optional() }).nullable().optional(),
@@ -99,8 +105,18 @@ export type RouteStep = z.infer<typeof stepSchema>
 const callFlag = z.object({ callId: z.string(), typeCode: z.string(), state: z.string() }).passthrough()
 
 export const basketSchema = z.object({
-  basket: z.object({ id: z.string(), code: z.string(), workOrderId: z.string(), workOrderNumber: z.string().optional(), salesOrderId: z.string().nullable().optional(), customerCode: z.string().nullable().optional() }),
-  picture: z.object({ src: z.string() }).nullable().optional(),
+  basket: z.object({
+    id: z.string(),
+    code: z.string(),
+    workOrderId: z.string(),
+    workOrderNumber: z.string().optional(),
+    salesOrderId: z.string().nullable().optional(),
+    customerCode: z.string().nullable().optional(),
+    /** owb-fl-lm3b: the card's words (fl1's read): label, size, leather; and the due day. */
+    words: z.object({ size: z.string().nullable().optional(), colour: z.string().nullable().optional(), label: z.string().nullable().optional(), leather: z.string().nullable().optional() }).nullable().optional(),
+    due: z.string().nullable().optional(),
+  }),
+  picture: pictureSchema.optional(),
   route: z.object({ own: z.boolean().optional(), steps: z.array(stepSchema) }),
   place: z.object({ operationId: z.string().nullable() }).passthrough().nullable().optional(),
   flags: z.object({ problem: callFlag.nullable().optional() }).passthrough().nullable().optional(),

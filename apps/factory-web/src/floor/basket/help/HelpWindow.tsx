@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useDepartments } from '../../../lib/department/use-departments'
-import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useFloor } from '../../FloorApp'
 import { queuedView } from '../../tasks/shared/queued'
 import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile, type CallGroup, type CallTypes, type HelpRead } from './api'
 import { measureVoice } from './media'
-import { ASK_CODES, mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK } from './model'
+import { ASK_CODES, mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
 
 /**
@@ -25,19 +24,22 @@ export interface HelpWindowProps {
   readonly read: HelpRead
   /** Read the basket again (a call was told or the department picked). */
   readonly onChanged?: () => void
+  /** The Ask window: whom it asks first (Ask your team leader opens it on the team leader); the Designer by default. */
+  readonly to?: AskTo
 }
 
 /** The kept types per group for this visit: a window that opens again draws at once, and offline too. */
 const KEPT: Partial<Record<CallGroup, CallTypes>> = {}
 
-export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindowProps) {
-  const { api, queue, queueSnapshot, online, me, locale, sessionEnded } = useFloor()
+export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
+  const { api, queue, queueSnapshot, online, sessionEnded } = useFloor()
   const feedback = useConfirmFeedback()
   const { departments } = useDepartments(api)
   const [types, setTypes] = useState<CallTypes | null>(KEPT[group] ?? null)
   const [step, setStep] = useState<WindowStep>({ kind: 'loading' })
   const [pickedHere, setPickedHere] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
+  const [whom, setWhom] = useState<AskTo>(to ?? 'DESIGNER')
   const voiceOpenedAt = useRef(0)
   const codes: readonly string[] = group === 'ASK' ? ASK_CODES : PROBLEM_CODES
   /** The saved call the basket was read again for (once per call, whatever the host's onChanged is). */
@@ -58,6 +60,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindow
   useEffect(() => {
     if (!open) return
     setSavedId(null)
+    setWhom(to ?? 'DESIGNER')
     setStep(needsDepartment(read, pickedHere) ? { kind: 'department' } : { kind: KEPT[group] ? 'tiles' : 'loading' })
     void loadTypes()
   }, [open]) // only when the window opens
@@ -99,14 +102,14 @@ export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindow
     setStep({ kind: types ? 'tiles' : 'loading' })
   }
 
-  const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds: number }) => {
+  const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }) => {
     setStep({ kind: 'sending' })
     const result = await raiseCall(api, queue, online, raisePayload(typeId, read))
     const outcome = raiseOutcome(result, read.basket.id)
     switch (outcome.kind) {
       case 'told': {
         if (voice) {
-          const sent = await uploadCallFile(api, outcome.callId, voice.blob, mediaName(read.basket.code, 'voice', new Date(), voice.blob.type), voice.seconds)
+          const sent = await uploadCallFile(api, outcome.callId, voice.blob, mediaName(read.basket.code, voice.photo ? 'photo' : 'voice', new Date(), voice.blob.type), voice.seconds)
           if (!sent.ok) {
             feedback('error')
             onChanged?.()
@@ -135,6 +138,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindow
   }
 
   const voiceTypeId = useRef<string | null>(null)
+  /** What the recorded note or photo goes with: its code and whether it is a photo (Photo · Voice of the Problem window). */
+  const mediaOf = useRef<{ readonly code: string; readonly photo: boolean }>({ code: VOICE_ASK, photo: false })
 
   const onAction = (action: WindowAction) => {
     switch (action.type) {
@@ -145,14 +150,24 @@ export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindow
       case 'tile':
         if (action.code === VOICE_ASK) {
           voiceTypeId.current = action.typeId
+          mediaOf.current = { code: VOICE_ASK, photo: false }
           voiceOpenedAt.current = Date.now()
-          return setStep({ kind: 'voice', typeId: action.typeId })
+          return setStep({ kind: 'voice', typeId: action.typeId, code: VOICE_ASK, media: 'AUDIO' })
         }
         return void raise(action.code, action.typeId)
+      case 'media':
+        voiceTypeId.current = action.typeId
+        mediaOf.current = { code: action.code, photo: action.media === 'PHOTO' }
+        voiceOpenedAt.current = Date.now()
+        return setStep({ kind: 'voice', typeId: action.typeId, code: action.code, media: action.media })
+      case 'whom':
+        return setWhom(action.to)
       case 'voice': {
         const typeId = voiceTypeId.current
         if (!typeId) return
-        return void measureVoice(action.blob, voiceOpenedAt.current).then((seconds) => raise(VOICE_ASK, typeId, { blob: action.blob, seconds }))
+        const media = mediaOf.current
+        if (media.photo) return void raise(media.code, typeId, { blob: action.blob, photo: true })
+        return void measureVoice(action.blob, voiceOpenedAt.current).then((seconds) => raise(media.code, typeId, { blob: action.blob, seconds }))
       }
       case 'again':
         if (!types) void loadTypes()
@@ -173,7 +188,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged }: HelpWindow
         none: types?.none ?? null,
         departments,
         online,
-        speech: me?.speech?.lang ?? INTL_LOCALE[locale],
+        whom: group === 'ASK' ? whom : null,
       }}
       onAction={onAction}
     />

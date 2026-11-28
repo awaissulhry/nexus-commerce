@@ -8,6 +8,7 @@ import {
   candidatesOf,
   giveDraftOf,
   giveHeldOf,
+  openDraftOf,
   problemKeyOf,
   putBodyOf,
   putInCharge,
@@ -41,9 +42,15 @@ interface GiveState {
   readonly query: string
   readonly busy: boolean
   readonly saveProblem: string | null
+  /** owb-ss-lm3c: the suggestion was put on the order once (a person who takes it off is not overruled). */
+  readonly suggested: boolean
 }
 
-const CLOSED: GiveState = { open: false, orderId: null, orderNumber: null, phase: 'reading', problem: null, read: null, board: null, boardFailed: false, draft: null, query: '', busy: false, saveProblem: null }
+const CLOSED: GiveState = { open: false, orderId: null, orderNumber: null, phase: 'reading', problem: null, read: null, board: null, boardFailed: false, draft: null, query: '', busy: false, saveProblem: null, suggested: false }
+
+/** owb-ss-lm3c: an order with no team opens with the suggested team in its first row, once, as soon as both reads are there. */
+const suggestOnce = (state: GiveState, board: TeamsBoard | null): GiveState =>
+  state.suggested || !state.draft || !board || state.read?.rows.length ? state : { ...state, draft: openDraftOf(state.draft, board), suggested: true }
 
 export interface GiveOptions {
   /** The board the page already holds (the Teams page); absent: read here for the site (the order's part). */
@@ -68,7 +75,7 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
       getOrderTeams(api, orderId)
         .then((read) => {
           if (id !== readId.current) return
-          setState((current) => (current.orderId === orderId ? { ...current, phase: 'ready', read, draft: giveDraftOf(read), busy: false } : current))
+          setState((current) => (current.orderId === orderId ? suggestOnce({ ...current, phase: 'ready', read, draft: giveDraftOf(read), busy: false }, latest.current.board ?? current.board) : current))
         })
         .catch((error: unknown) => {
           if (id === readId.current) setState((current) => (current.orderId === orderId ? { ...current, phase: 'failed', problem: problemKeyOf(error, false), busy: false } : current))
@@ -76,7 +83,7 @@ export function useGiveWindow(api: ApiClient | null, options: GiveOptions = {}):
       if (given) setState((current) => ({ ...current, board: given, boardFailed: false }))
       else
         getTeamsBoard(api, latest.current.siteId ?? null)
-          .then((board) => id === readId.current && setState((current) => ({ ...current, board, boardFailed: false })))
+          .then((board) => id === readId.current && setState((current) => suggestOnce({ ...current, board, boardFailed: false }, board)))
           .catch(() => id === readId.current && setState((current) => ({ ...current, boardFailed: true })))
     },
     [api],

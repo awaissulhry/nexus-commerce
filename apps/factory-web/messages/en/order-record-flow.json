@@ -214,6 +214,13 @@
     "band": {
       "people_one": "{count} person",
       "people_other": "{count} people"
+    },
+    "confirm": {
+      "title": "Confirm the order",
+      "act": "Confirm the order",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "promiseTitle": "You promise this day. The customer sees it."
     }
   }
 }

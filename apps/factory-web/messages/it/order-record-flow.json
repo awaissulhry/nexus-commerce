@@ -214,6 +214,13 @@
     "band": {
       "people_one": "{count} persona",
       "people_other": "{count} persone"
+    },
+    "confirm": {
+      "title": "Conferma l’ordine",
+      "act": "Conferma l’ordine",
+      "pieces_one": "{count} capo",
+      "pieces_other": "{count} capi",
+      "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
     }
   }
 }

@@ -122,7 +122,7 @@ const versionOf = async (id: string): Promise<number> => (await shipmentOf(id)).
 const legsOf = async (session = 'warehouse'): Promise<Json[]> => (await ok(session, 'GET', `/shipping/warehouse-legs?salesOrderId=${so2()}`)).legs
 const legRow = async (shipmentId: string) => (await admin<Json>(`SELECT "arrivedAt", "arrivedById", "forwardedAt", "forwardedById", "forwardedWithoutLabel", "customerLabelFileId", version FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = $1`, [shipmentId]))[0]
 const liveDdts = async (shipmentId: string) => admin<{ id: string; number: string; reason: string }>(`SELECT d.id, d.number, d.reason::text AS reason FROM "Ddt" d WHERE d."shipmentId" = $1 AND NOT EXISTS (SELECT 1 FROM "DdtCancellation" x WHERE x."ddtId" = d.id) ORDER BY d."issuedAt", d.id`, [shipmentId])
-const auditOf = async (shipmentId: string, action: string) => admin<{ actorId: string; before: Json; after: Json }>(`SELECT "actorId", before, after FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND action = $2 ORDER BY "createdAt"`, [shipmentId, action])
+const auditOf = async (shipmentId: string, action: string) => admin<{ actorId: string; before: Json; after: Json }>(`SELECT "actorId", before, after FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND action = $2 ORDER BY at, id`, [shipmentId, action])
 const eventsOf = async (shipmentId: string, type: string) => admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id`, [type, shipmentId])
 
 /** A DRAFT made, one parcel weighed and the lines in it, packed. */
@@ -144,12 +144,14 @@ async function officeFile(shipmentId: string, name: string, contentType = 'appli
   return fileId
 }
 
-/** An OPEN before-shipping payment step on SEED-SO-0002 (made-up amount), and the way to settle it again. */
+/** An OPEN before-shipping payment step on SEED-SO-0002 (made-up amount), and the way to settle it again. Each its own seq (980, 981, …):
+ *  a settled step stays on the order (PAID), and (tenant, order, seq) is unique. */
+let balanceSeq = 980
 async function openBalance(): Promise<string> {
   const id = newId()
   await force(
-    `INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", 980, 'BEFORE_SHIPPING', 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`,
-    [id, so2()],
+    `INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", $3, 'BEFORE_SHIPPING', 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`,
+    [id, so2(), balanceSeq++],
   )
   return id
 }

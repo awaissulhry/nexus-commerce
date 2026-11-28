@@ -38,19 +38,24 @@
       "work": "{minutes} minutes of the route × the cost of one minute ÷ the efficiency",
       "overheadPct": "{pct} % on the materials and the work: rent, power, the people who do not sew",
       "overhead": "A percent on the materials and the work",
-      "other_one": "{count} line: outside work, freight, duty, packaging or commission",
-      "other_other": "{count} lines: outside work, freight, duty, packaging, commission",
-      "otherNone": "No other cost yet"
+      "other_one": "{count} line",
+      "other_other": "{count} lines",
+      "otherNone": "no line yet"
     },
     "line": {
-      "minutes": "{minutes} min"
+      "minutes": "{minutes} min",
+      "minutesAt": "{minutes} min × {rate}"
     },
     "moreLines_one": "and {count} more line (under More, line by line)",
     "moreLines_other": "and {count} more lines (under More, line by line)",
     "total": "Cost now",
     "incomplete_one": "{count} input missing",
     "incomplete_other": "{count} inputs missing",
-    "knownSoFar": "known so far {amount}"
+    "knownSoFar": "known so far {amount}",
+    "toMaterials": "Materials",
+    "toRoute": "Route",
+    "moreOnMaterials_one": "and {count} more line on the Materials tab",
+    "moreOnMaterials_other": "and {count} more lines on the Materials tab"
   },
   "price": {
     "title": "Price against cost",
@@ -109,56 +114,49 @@
   },
   "whatif": {
     "title": "What if",
-    "intro": "A calculator: a change in % and a price. Nothing is saved, nothing changes.",
+    "intro": "A calculator. Type a change in %, and a price. Nothing is saved, nothing changes.",
     "clear": "Clear",
     "materials": "Materials, %",
     "work": "Work, %",
-    "price": "Price of one piece",
+    "price": "Price, €",
     "cost": "Cost",
-    "more": "{amount} more",
-    "less": "{amount} less",
+    "more": "+ {amount}",
+    "less": "− {amount}",
     "margin": "Margin at that price",
-    "noPrice": "Type a price",
     "forTarget": "Price for {target} %",
     "verdict": {
       "KEEPS": "keeps the target",
-      "UNDER_TARGET": "under the target of {target} %",
+      "UNDER_TARGET": "under the target",
       "UNDER_COST": "under the cost"
     },
-    "nothingSaved": "Nothing is saved. It counts with the cost now, not with the standard cost. The overhead moves with the materials and the work.",
-    "nothingSavedPartial": "Nothing is saved. It counts with the cost known so far (an input is missing), not with the standard cost.",
+    "nothingSaved": "Nothing is saved. The price for {target} % here counts with the cost now, not with the standard cost.",
+    "nothingSavedPartial": "Nothing is saved. The price for {target} % here counts with the cost known so far (an input is missing), not with the standard cost.",
     "bad": {
       "pct": "A percent from {min} to {max}, for example +10 or -5.",
       "price": "A price above 0, for example 189.50."
-    }
+    },
+    "materialsLabel": "The materials cost more or less, in percent",
+    "workLabel": "The work costs more or less, in percent",
+    "priceLabel": "The price of one piece"
   },
   "rates": {
     "open": "The factory's rates…",
     "title": "The factory's rates",
     "subtitle": "For every product · only people with the cost right see them",
-    "moves": "A change moves the cost now of every product. A kept standard cost stays as it is, until a new one is kept.",
     "readOnly": "Only the people who keep the costing settings change these rates.",
-    "perMinute": "The cost of one minute of work, in each department",
+    "perMinute": "The cost of one minute of work, in each department (€)",
     "noDepartments": "No open department.",
-    "cpm": "One minute",
     "cpmOf": "{name}: the cost of one minute",
-    "eff": "Efficiency",
-    "effOf": "{name}: the planned efficiency",
-    "perMinuteIs": "{amount} a minute",
+    "eff": "Planned efficiency, %",
     "effIs": "{pct} % efficiency",
-    "from": {
-      "department": "Its own rate",
-      "kind": "From its kind: {amount} at {eff} %",
-      "none": "No rate yet: the cost misses it"
-    },
-    "overhead": "Overhead, %",
-    "overheadHint": "On the materials and the work: rent, power, the office. From 0 to 300.",
+    "overhead": "Overhead, % on the materials and the work",
+    "overheadHint": "Rent, power, the office. From 0 to 300.",
     "overheadIs": "Overhead {pct} %",
     "noOverhead": "No overhead yet.",
-    "leathers": "The leathers against the reference",
+    "leathers": "Leathers",
     "noLeathers": "No leather basis yet.",
     "yield": "yield {pct} %",
-    "leathersWhere": "Kept in Finance › Costing: a leather's yield and grades change there.",
+    "leathersWhere": "A leather's price is its own, on the Materials tab. Its yield is kept in Finance › Costing.",
     "oneKeeper": "One person may keep a cost",
     "oneKeeperOn": "On: the person who keeps a standard cost approves it too, with a reason (logged).",
     "oneKeeperOff": "Off: a second person (Finance) approves every standard cost. Four eyes.",
@@ -168,17 +166,22 @@
     "bad": {
       "cpm": "A cost above 0, up to {max} (€ for one minute), for example 0.08.",
       "eff": "A number from {min} to {max} (%).",
-      "cpmFirst": "Type the cost of one minute first: this department has no rate yet.",
       "overhead": "A number from 0 to {max} (%).",
       "reason": "Say why the switch changes."
     },
     "held": {
       "busy": "Working on it…",
       "same": "Nothing changed yet."
-    }
+    },
+    "movesN_one": "A change moves the cost now of {count} product. A kept standard cost stays as it is, until you keep a new one.",
+    "movesN_other": "A change moves the cost now of {count} products. A kept standard cost stays as it is, until you keep a new one.",
+    "movesAll": "A change moves the cost now of every product. A kept standard cost stays as it is, until you keep a new one.",
+    "effHint": "Of 100 minutes at work, how many are counted. From 20 to 100.",
+    "effDiffers": "Today it differs by department: {low} % to {high} %. A number here goes on every department. From 20 to 100.",
+    "effDiffersIs": "Efficiency {low} % to {high} %, by department"
   },
   "more": {
-    "summary": "More: the other costs step by step, the target price of a version, the size mix, the sheet line by line"
+    "summary": "More: the versions and their approval, the other costs step by step, the target price of a version, the size mix, the sheet line by line"
   },
   "common": {
     "retry": "Try again"
@@ -202,5 +205,56 @@
   "ratesCard": {
     "title": "The factory’s rates",
     "answer": "The cost of one minute of each department, the planned efficiency and the overhead. They are the factory’s: a change moves the cost now of every product. A kept standard cost stays."
+  },
+  "other": {
+    "failed": "The other costs could not be read.",
+    "kind": {
+      "FREIGHT": "Freight",
+      "DUTY": "Duty",
+      "PACKAGING": "Packaging",
+      "COMMISSION": "Commission",
+      "SUBCONTRACT": "Outside work",
+      "OTHER": "Other"
+    },
+    "nameOf": "The name of this cost",
+    "kindOf": "{name}: the kind of cost",
+    "amountOf": "{name}: the amount for one piece",
+    "remove": "Take {name} out",
+    "busy": "Working on it…",
+    "newPlaceholder": "Another cost of one piece, for example: Agent’s commission",
+    "newName": "The name of another cost",
+    "newKind": "The kind of cost",
+    "newAmount": "The amount for one piece",
+    "add": "Add a cost",
+    "bad": {
+      "name": "Type the name of the cost first.",
+      "dupNew": "A cost with this name is in the list already. Type another name.",
+      "amount": "Type an amount above 0, up to 99999, for example 12.50.",
+      "nameKept": "A cost needs a name. The old name stays.",
+      "dupKept": "A cost with this name is in the list already. The old name stays.",
+      "amountKept": "{name}: type an amount above 0, up to 99999, for example 12.50. To drop this cost, take the line out. The old amount stays.",
+      "stale": "Someone changed the other costs meanwhile. The list is read again: try once more.",
+      "forbidden": "The other costs need the cost right.",
+      "failed": "The cost could not be saved. Nothing changed: try again."
+    }
+  },
+  "kept": {
+    "title": "Standard cost, kept",
+    "answer": "The orders count with version {version}: {amount}, kept {day}.",
+    "none": "No version is kept yet. The orders count with the rough standard of its kind.",
+    "failed": "The kept versions could not be read. They are under More, with their approval.",
+    "col": {
+      "version": "Version",
+      "kept": "Kept",
+      "by": "By",
+      "materials": "Materials",
+      "workOverhead": "Work + overhead",
+      "other": "Other",
+      "total": "Total",
+      "why": "Why"
+    },
+    "version": "Version {version}",
+    "inUse": "in use",
+    "waiting": "Version {version} waits for approval (Finance)."
   }
 }
