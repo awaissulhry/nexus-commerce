@@ -118,7 +118,7 @@ import { fetchMoney, noticeBodyOf, noticeProblem, sendPaymentNotice, stepOpen } 
 import type { NoticeWindowModel } from './view/MoneyTab'
 // ---- end owb-po6.2
 // ---- owb-po6.3: the shipping label and the report door
-import { announceShipmentFile, completeShipmentFile, sendShipmentLabel } from './api'
+import { announceOrderFile, announceShipmentFile, completeOrderFile, completeShipmentFile, sendShipmentLabel } from './api' // owb-po6.3, owb-f1d
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 // ---- end owb-po6.3
@@ -1007,24 +1007,49 @@ function OrderContainer({ id }: { id: string }) {
     if (tab === 'money' && seesMoney) void loadMoney()
   }, [tab, seesMoney, loadMoney])
   const [noticeWindow, setNoticeWindow] = useState<NoticeWindowModel | null>(null)
+  // owb-f1d: the proof of payment (optional): the customer's own upload on the order (today's portal upload: portal.upload + portal.comment).
+  const [noticeFile, setNoticeFile] = useState<File | null>(null)
+  const noticeFileHeld = preview ? t('held.preview') : offline ? t('held.offline') : !can('portal.upload') || !can('portal.comment') ? pageT('money.file.mayUpload') : null
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
-    setNoticeWindow({ step, draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: '', note: '' }, problem: null, tried: false, busy: false, failed: null })
+    setNoticeFile(null)
+    setNoticeWindow({ step, draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: '', note: '' }, problem: null, tried: false, busy: false, failed: null, file: null })
+  }
+  const chooseNoticeFile = (file: File | null) => {
+    setNoticeFile(file)
+    setNoticeWindow((current) => (current && !current.busy ? { ...current, file: file ? { name: file.name, uploadedId: null } : null, failed: null } : current))
+  }
+  /** The proof's file id: uploaded once (a retry sends the same file); null: none chosen. Throws 'checking' while the scan has not passed. */
+  const noticeFileId = async (open: NoticeWindowModel): Promise<string | null> => {
+    if (!noticeFile || !open.file) return null
+    if (open.file.uploadedId) return open.file.uploadedId
+    const bytes = await noticeFile.arrayBuffer()
+    const contentType = noticeFile.type || 'application/pdf'
+    const { file: announced, upload: target } = await announceOrderFile(api, id, { originalName: noticeFile.name, contentType, sizeBytes: noticeFile.size, sha256: await sha256Hex(bytes) })
+    await putToStore(target, new Blob([bytes], { type: contentType }))
+    const done = await completeOrderFile(api, id, announced.id)
+    setNoticeWindow((current) => (current?.file ? { ...current, file: { ...current.file, uploadedId: done.id } } : current))
+    if (done.status !== 'AVAILABLE') throw new Error('checking')
+    return done.id
   }
   const sendNotice = () => {
     const open = noticeWindow
     if (!open || open.busy) return
     const problem = noticeProblem(open.draft, open.step, today)
     if (problem) return setNoticeWindow({ ...open, problem, tried: true })
-    const body = noticeBodyOf(open.draft, open.step?.id ?? null)
     setNoticeWindow({ ...open, busy: true, failed: null })
-    sendPaymentNotice(api, id, body, keyFor(body))
+    noticeFileId(open)
+      .then((fileId) => {
+        const body = noticeBodyOf(open.draft, open.step?.id ?? null, fileId)
+        return sendPaymentNotice(api, id, body, keyFor(body))
+      })
       .then(() => {
+        setNoticeFile(null)
         setNoticeWindow(null)
         setNotice({ tone: 'success', key: 'money.sent' })
         void loadMoney()
       })
-      .catch(() => setNoticeWindow((current) => (current ? { ...current, busy: false, failed: pageT('money.sendFailed') } : current)))
+      .catch((error: unknown) => setNoticeWindow((current) => (current ? { ...current, busy: false, failed: pageT(error instanceof Error && error.message === 'checking' ? 'money.file.checking' : 'money.sendFailed') } : current)))
   }
 
   // ── owb-po6.3: the shipping label (S3's warehouse way) and "Report a complaint or a return…" ───────────────────────────
@@ -1248,7 +1273,7 @@ function OrderContainer({ id }: { id: string }) {
         priceCheck: priceCheck.model, // F-CP-143
         lineAsks, // owb-po6.1
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
-        noticeWindow,
+        noticeWindow: noticeWindow ? { ...noticeWindow, fileHeld: noticeFileHeld } : null, // owb-f1d: the proof's held words
         reportHref, // owb-po6.3
         labelBusy,
         labelHeld,
@@ -1306,6 +1331,7 @@ function OrderContainer({ id }: { id: string }) {
         onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
         onNoticeSend: sendNotice,
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
+        onNoticeFile: chooseNoticeFile, // owb-f1d
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3
         ...(mayPicture ? { onUsePicture: pictureFromFile } : {}), // owb-po6.4
         // ---- F-PR-12a

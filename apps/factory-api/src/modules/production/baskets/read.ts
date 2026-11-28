@@ -8,7 +8,7 @@ import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/pr
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
-import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
+import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
@@ -161,13 +161,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const subject = floor ? subjectOf({ context: floor, stationId, scanSubject }) : { workerId: null, stationId: null }
     const timingRows = place.operationId ? await readOperationRows(db, bundleId, place.operationId) : []
     const timing = place.operationId ? stateView(timingRows, subject, await readMembers(db, timingRows.map((row) => row.id))) : null
-    // The quality check of the step it is at: its steps, what stands of them, which carry a photo.
+    // The quality check of the step it is at: its steps and what stands of them (a tick carries its photo: TICK's fileId).
     const steps = place.operationId ? await stepsOfOperation(db, place.operationId) : []
     const ticks = place.operationId && steps.length > 0 ? await readTicks(db, bundleId, place.operationId) : []
-    const photoSteps = place.operationId && steps.length > 0 ? new Set((await db.operationChecklistResult.findMany({ where: { bundleId, workOrderOperationId: place.operationId, fileId: { not: null } }, select: { stepCode: true } })).map((row) => row.stepCode)) : new Set<string>()
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     const given = floor ? (await db.dispatchAssignment.findFirst({ where: { workerId: floor.actorId, bundleIds: { has: bundleId } }, select: { id: true } })) !== null : false
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, photoSteps, workerTeam, given, scanSubject }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, workerTeam, given, scanSubject }
   })
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
@@ -201,17 +200,19 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const anyReport = reports.length > 0
   const label = card.bundle
 
-  const required = facts.steps.filter((step) => step.required)
+  // The quality check: the required plain steps (ticks) and the steps proved by a photo (owb-fl-f1a: `[p]`, checklists/store
+  // stepsOfOperation); a photo step is done only when the tick that stands for it carries its photo (checklists/rules stepMet).
   const standing = standingTicks(facts.ticks)
+  const met = (step: (typeof facts.steps)[number]): boolean => stepMet(step, standing.get(step.code))
+  const plainRequired = facts.steps.filter((step) => step.required && !step.photo)
+  const photoSteps = facts.steps.filter((step) => step.photo === true)
   const quality: BasketView['quality'] =
     facts.place.operationId && facts.steps.length > 0
       ? {
           operationId: facts.place.operationId,
-          ticks: { required: required.length, done: required.filter((step) => standing.has(step.code)).length },
-          // No step of an instruction is marked "proved by a photo" yet (named in owb-fl1's notes): none is required; a photo
-          // taken with a tick still counts.
-          photos: { required: 0, done: facts.photoSteps.size },
-          steps: facts.steps.map((step) => ({ code: step.code, words: step.words, icon: step.icon, required: step.required, photo: false, done: standing.has(step.code) })),
+          ticks: { required: plainRequired.length, done: plainRequired.filter(met).length },
+          photos: { required: photoSteps.length, done: photoSteps.filter(met).length },
+          steps: facts.steps.map((step) => ({ code: step.code, words: step.words, icon: step.icon, required: step.required, photo: step.photo === true, done: met(step) })),
         }
       : null
 
