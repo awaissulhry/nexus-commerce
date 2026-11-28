@@ -183,8 +183,8 @@ function Page() {
       colId: `party:${customer.partyId}`,
       headerName: customer.name,
       headerTooltip: `${customer.name} · ${customer.code}`,
-      width: 170,
-      minWidth: 120,
+      flex: 1, // owb-of-lm11: the customers share the width (no empty band on the right)
+      minWidth: 140,
       valueGetter: (params) => (params.data && readRef.current ? (givenSetOf(readRef.current.given).has(givenKey(customer.partyId, params.data.userId)) ? 'yes' : '') : ''),
       cellRenderer: TickCell,
       cellRendererParams: { customer },
