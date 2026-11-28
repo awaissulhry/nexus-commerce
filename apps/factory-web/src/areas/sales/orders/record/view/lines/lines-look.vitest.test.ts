@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider } from '../../../../../../lib/i18n/provider'
 import { LOCALES } from '../../../../../../lib/i18n/locales'
-import { CATALOGUE } from '../../../../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../../../../lib/i18n/messages'
 import { order } from '../../../_demo/fixtures'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { LinesAnswer, LinesFoot } from './LinesLook'
@@ -14,7 +14,7 @@ import { LinesAnswer, LinesFoot } from './LinesLook'
  * figures and Add a line, then Charges | Totals side by side; sales (no price grain) reads Totals in words, never an amount.
  */
 
-const html = (node: ReactElement): string => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, node))
+const html = (node: ReactElement): string => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders']) }, node))
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const HEAD = { pieces: 12, piecesWas: null, lines: 2, charges: 0 }
 
