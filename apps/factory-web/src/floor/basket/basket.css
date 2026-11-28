@@ -617,7 +617,7 @@ button.fw-bk-stepbar:focus-visible {
 
 /* ── a button in a department's colour (Start, Take it here; P `.bigbtn.t-<tone>`) and the purple ask (P `.bigbtn.t-purple`) ── */
 .fw-bk-dept-fill.nds-floor-btn {
-  /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (frame/phone.css `--fw-dept-solid`) */
+  /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (lib/dept-solid `--fw-dept-solid`) */
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));

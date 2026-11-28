@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DEPARTMENT_TONES } from '../../../lib/department/model'
 import en from '../../../../messages/en/production-baskets.json'
 import { boardSchema, teamAsksSchema } from './api'
 import { board, card, route, step } from './fixtures'
@@ -146,19 +145,14 @@ describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
     expect(en.teamAsks.kind.PEOPLE).toBe('more people today')
   })
 
-  it('owb-fl-lm10 G1: the office draws the same solid step as the phone, tone by tone; the window\'s current step fills with it', () => {
+  it('owb-fl-lm10 G1: the office loads the ONE solid table (lib/dept-solid); the window\'s current step, the column heads and the card edges draw it', () => {
     const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
-    const phone = read('../../../floor/frame/phone.css')
-    const office = read('./dept-solid.css')
-    for (const tone of DEPARTMENT_TONES) {
-      const step = (css: string, scope: string) => new RegExp(`${scope} \\.fw-dept-tone-${tone} \\{\\n  --fw-dept-solid: ([^;]+);`).exec(css)?.[1]
-      expect(step(office, '\\.fw-ch-page'), tone).toBeTruthy()
-      expect(step(office, '\\.fw-ch-page'), tone).toBe(step(phone, '\\.fw-floor-phone'))
-      expect(office, tone).toContain(`.fw-bb-mstep.fw-dept-tone-${tone},\n.fw-ch-page .fw-dept-tone-${tone} {`)
-    }
-    expect(office).toContain('--fw-dept-solid: var(--fw-dept-rule);')
-    expect(office).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
-    expect(read('./baskets.css')).toContain('.fw-bb-mstep[data-here] {\n  border-color: var(--fw-dept-solid, var(--fw-dept-fg));\n  background: var(--fw-dept-solid, var(--fw-dept-fg));')
-    expect(read('./view/BasketWindow.tsx')).toContain("import '../dept-solid.css'")
+    for (const view of ['./view/BasketWindow.tsx', './view/BoardView.tsx']) expect(read(view), view).toContain("import '../../../../lib/dept-solid/dept-solid.css'")
+    const css = read('./baskets.css')
+    expect(css).toContain('.fw-bb-mstep[data-here] {\n  border-color: var(--fw-dept-solid, var(--fw-dept-fg));\n  background: var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('border-inline-start: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('.fw-bb-card[data-problem] {\n  border-inline-start-color: var(--nds-danger-strong);')
+    expect(css).not.toContain('--fw-dept-solid:')
   })
 })

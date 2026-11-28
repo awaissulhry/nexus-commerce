@@ -52,6 +52,6 @@ describe('owb-fl9 — Chains (office)', () => {
     expect(html).toContain('fw-dept-tone-violet')
     const view = readFileSync(new URL('./view/ChainsView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("import '../../../../lib/department/department.css'")
-    expect(view).toContain("import '../../baskets/dept-solid.css'")
+    expect(view).toContain("import '../../../../lib/dept-solid/dept-solid.css'")
   })
 })

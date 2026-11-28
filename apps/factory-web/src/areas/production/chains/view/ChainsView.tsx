@@ -9,7 +9,7 @@ import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainLine } from '../api'
 import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from '../model'
 import '../../../../lib/department/department.css'
-import '../../baskets/dept-solid.css'
+import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
 
 /**
@@ -20,7 +20,7 @@ import '../chains.css'
  * pieces) and a cell a lot at a step (done / pieces, a tick when full, a bar in the step's colour). A picker only when there are
  * several chains. The table scrolls inside its frame on a narrow window, never the page. The view fetches nothing.
  * owb-fl-lm10 row 30 (P/lines.js chainMatrix `.lmx th`): the page loads the department tones (heads, discs, bar and cells in their
- * step's colour; the solid step: baskets/dept-solid.css) and a column head names the STEP ("Final inspection"), never its department.
+ * step's colour; the solid step: lib/dept-solid) and a column head names the STEP ("Final inspection"), never its department.
  */
 
 export interface ChainsModel {

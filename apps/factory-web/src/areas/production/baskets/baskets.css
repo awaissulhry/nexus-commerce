@@ -66,7 +66,8 @@
   align-items: center;
   gap: var(--nds-space-6);
   padding: var(--nds-space-8) var(--nds-space-6);
-  border-bottom: 2px solid var(--fw-dept-fg);
+  /* owb-fl-lm10 G1 (P `.bcol .bh`, `.bcard`): the head's line, its disc and the card's edge in the department's solid step (lib/dept-solid) */
+  border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-lg) var(--nds-radius-lg) 0 0;
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
@@ -81,8 +82,8 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: var(--nds-radius-full);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-extrabold);
 }
@@ -126,7 +127,7 @@
   min-width: 0;
   padding: var(--nds-space-7);
   border: 1px solid var(--nds-border-subtle);
-  border-inline-start: 3px solid var(--fw-dept-fg);
+  border-inline-start: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
@@ -143,7 +144,7 @@
   outline-offset: 2px;
 }
 .fw-bb-card[data-problem] {
-  border-inline-start-color: var(--nds-danger);
+  border-inline-start-color: var(--nds-danger-strong);
 }
 .fw-bb-card > .fw-rpic-line {
   margin-block-end: var(--nds-space-4);
@@ -307,7 +308,7 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
-/* owb-fl-lm10 G1: where it is now, filled with its department's solid step (dept-solid.css; P `--t-solid`), white words */
+/* owb-fl-lm10 G1: where it is now, filled with its department's solid step (lib/dept-solid; P `--t-solid`), white words */
 .fw-bb-mstep[data-here] {
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-solid, var(--fw-dept-fg));

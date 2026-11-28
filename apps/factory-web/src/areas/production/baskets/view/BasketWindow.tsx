@@ -13,7 +13,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
 import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
-import '../dept-solid.css'
+import '../../../../lib/dept-solid/dept-solid.css'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
