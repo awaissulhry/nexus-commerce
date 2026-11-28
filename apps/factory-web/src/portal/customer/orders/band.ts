@@ -1,10 +1,11 @@
+import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
 import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
-import { recordHref, shownLinesOf, type RecordTab } from './model'
+import { openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
 import { orderNameOf } from './model'
 import type { OrderWords } from './words'
@@ -55,8 +56,6 @@ export interface OrderBandFacts {
   problem?: { held: string | null } | null
   /** pp-w1 (w1.2): the order's production read for the health and urgency chips (`bandProductionOf`); null / absent: no chip. */
   production?: BandProduction | null
-  /** pp-w1 (w1.2): "Made from your request #7" (the summary read, `madeFromOf`); null / absent: none. */
-  madeFrom?: { kind: 'request' | 'quote'; href: string; label: string | null } | null
 }
 
 /** pp-w1 (w1.2): the only part of the order's production read the band draws (its two chips). */
@@ -77,18 +76,15 @@ export function bandHealthOf(health: ProductionHealth | null): NonNullable<Porta
   return { computed: input.computed ?? null, raised: input.raised ? { reason: input.raised.reason } : null }
 }
 
-/** pp-w1 (w1.2; 10-design § 2): the band's chips — health, the customer's own urgency, made from — or null when none applies. */
-export function bandChipsOf(words: OrderWords, facts: Pick<OrderBandFacts, 'production' | 'madeFrom'>, status: OrderRecord['order']['status'] | null = null): PortalBandChips | null {
-  const { t } = words
-  // pp-fx4 (walk W-20): a delivered or cancelled order is done — nothing is late, at risk or urgent any more (no health, no urgency).
+/**
+ * pp-w1 (w1.2) + owb-po-lm3 (LOOK MATCH, design `orderBand('portal')`: the status chip + Late (+ Remake)) — the band's ONE extra chip:
+ * Late. No "At risk", no "Urgent", no "Made from" (the prototype draws none of them; lead decision: the prototype decides). A
+ * delivered or cancelled order is never late (pp-fx4, W-20).
+ */
+export function bandChipsOf(facts: Pick<OrderBandFacts, 'production'>, status: OrderRecord['order']['status'] | null = null): PortalBandChips | null {
   const done = status === 'DELIVERED' || status === 'CANCELLED'
   const health = done ? null : bandHealthOf(facts.production?.health ?? null)
-  const urgent = !done && facts.production?.urgency?.code === 'URGENT' ? t('band.urgent') : null
-  const made = facts.madeFrom ?? null
-  const madeFrom = made
-    ? { href: made.href, label: t(made.kind === 'request' ? (made.label ? 'status.madeFromRequest' : 'status.madeFromRequestNone') : made.label ? 'status.madeFromQuote' : 'status.madeFromQuoteNone', made.label ? { label: made.label } : undefined) }
-    : null
-  return health || urgent || madeFrom ? { health, urgent, madeFrom } : null
+  return health && health.computed === 'LATE' ? { health: { computed: 'LATE', raised: null } } : null
 }
 
 /**
@@ -96,18 +92,37 @@ export function bandChipsOf(words: OrderWords, facts: Pick<OrderBandFacts, 'prod
  * supplier and job pages keep theirs in the band for now) — Overview ("to confirm" while a revised version waits) · Lines · Shipments
  * · Files, each with its count (0 too; null while unknown: no pill, never a made-up 0).
  */
-export function orderTabsOf(input: { words: OrderWords; record: OrderRecord; prefix: string; toConfirm: boolean; files: number | null; /** owb-po5.2: the price grain (Money's tab). */ money?: boolean }): TabItem[] {
+export function orderTabsOf(input: {
+  words: OrderWords
+  record: OrderRecord
+  prefix: string
+  toConfirm: boolean
+  files: number | null
+  /** owb-po5.2: the price grain (Money's tab). */
+  money?: boolean
+  /** owb-po-lm3: the order is late (the Overview's red dot). */
+  late?: boolean
+}): TabItem[] {
   const { t } = input.words
   const href = (tab: RecordTab) => recordHref(input.prefix, input.record.order.id, tab)
+  // owb-po-lm3 (LOOK MATCH, design `recTabs()` / `orderTabsOf('portal')`): the DS tab row as it is; a tab that needs you tints its count,
+  // a tab with no count gets a small dot (Overview: the factory changed your order — yellow; late — red); a zero is no count.
+  const due = input.money ? openDeposits(input.record.deposits).length : 0
+  const overviewMark = input.toConfirm ? dot('yellow', t('tabs.toConfirmTip')) : input.record.order.design === 'WAITING_YOU' ? dot('pink', t('tabs.designTip')) : input.late ? dot('red', t('tabs.lateTip')) : null
   return [
-    { id: 'overview', label: t('tabs.overview'), href: href('overview'), ...(input.toConfirm ? { badge: t('tabs.toConfirm') } : {}) },
-    { id: 'lines', label: t('tabs.lines'), count: shownLinesOf(input.record.lines).length, href: href('lines') }, // w1.4: a charge line is not counted
-    // owb-po5.2: Money for a person who sees prices only (the customer's Designer has no tab).
-    ...(input.money ? [{ id: 'money', label: t('tabs.money'), href: href('money') }] : []),
-    { id: 'shipments', label: t('tabs.shipments'), count: input.record.shipments.shown, href: href('shipments') },
-    { id: 'files', label: t('tabs.files'), count: input.files, href: href('files') },
+    { id: 'overview', label: overviewMark ? createElement(Fragment, null, t('tabs.overview'), overviewMark) : t('tabs.overview'), href: href('overview') },
+    { id: 'lines', label: t('tabs.lines'), count: shownLinesOf(input.record.lines).length || null, href: href('lines') }, // w1.4: a charge line is not counted
+    // owb-po5.2: Money for a person who sees prices only (the customer's Designer has no tab); an open payment tints its count.
+    ...(input.money ? [{ id: 'money', label: due > 0 ? createElement(Fragment, null, t('tabs.money'), tinted(due, 'yellow', t('tabs.payOpenTip'))) : t('tabs.money'), href: href('money') }] : []),
+    { id: 'shipments', label: t('tabs.shipments'), count: input.record.shipments.shown || null, href: href('shipments') },
+    { id: 'files', label: t('tabs.files'), count: input.files || null, href: href('files') },
   ]
 }
+
+/** A tab's small dot ("it needs you"), its words for a screen reader and the pointer. */
+const dot = (tone: 'yellow' | 'red' | 'pink', words: string) => createElement('i', { className: `fw-ptab-dot t-${tone}`, role: 'img', 'aria-label': words, title: words })
+/** A tab's count tinted because it needs you. */
+const tinted = (count: number, tone: 'yellow', words: string) => createElement('span', { className: `fw-ptab-n t-${tone}`, title: words }, count)
 
 export function orderBandOf(input: {
   words: OrderWords
@@ -140,7 +155,7 @@ export function orderBandOf(input: {
     // F-PR-24: one message in this order's thread; we answer there.
     ...(facts.problem ? [{ id: 'problem', label: t('reported.report'), disabled: facts.problem.held !== null, description: facts.problem.held ?? undefined, onSelect: () => input.onProblem?.() }] : []),
   ]
-  const chips = bandChipsOf(input.words, facts, order.status)
+  const chips = bandChipsOf(facts, order.status)
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
   const name = orderNameOf(order, locale, t)
@@ -150,7 +165,7 @@ export function orderBandOf(input: {
   const life = lifeOfStatus(order.status, { shipped: record.pieces.shipped, total: record.pieces.ordered })
   return {
     title,
-    back: { href: `${input.prefix}/orders`, label: t('list.title') },
+    back: { href: `${input.prefix}/orders`, label: t('band.back') }, // owb-po-lm3: "‹ Orders" (the design's word)
     refs: order.customerRef ? { theirs: order.customerRef, ours: null } : null,
     // owb-po5.1: the shared StateChip with `{ life, note }` (the nine words: the orders sheet's and the office's chip).
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },

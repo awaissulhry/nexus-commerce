@@ -1,19 +1,24 @@
 'use client'
 
-import { ChevronDown, CircleAlert, MapPin, X } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, MapPin } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import type { Department } from '../../../../lib/department/model'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
 import '../../basket.css'
+import './home.css'
 
 /**
  * owb-fl5 (lead settle 2; design § 5 Floor "the department's colour on top (tap to change it)") — the phone's "where am I": the
  * department in the top bar (its colour, number, icon and short name: the base's DeptChip); a tap opens the pick, a centred window
  * that is a sheet on a phone. One tap picks; a department with several stations at the site lists their names once; one with none
  * says so in words. Views only: the container sends `POST /floor/session/department`.
+ * owb-fl-lm1 (look match; P/floor.js floorModal 'dept', q-floor `.fdepts`): the window "Department" — the note, then the departments in
+ * the factory's order as tiles in their own colour, three a row: the icon above "7 · Design" (the whole short name, never cut), the
+ * one in force ringed with a ✓. The window's × closes it (no second Close).
  */
 
 export interface DepartmentPickModel {
@@ -30,7 +35,7 @@ export interface DepartmentPickModel {
 
 export type DepartmentPickAction = { readonly type: 'pickOpen' } | { readonly type: 'pickClose' } | { readonly type: 'pick'; readonly departmentId: string } | { readonly type: 'station'; readonly stationId: string }
 
-/** The top bar's button. */
+/** The top bar's button (a tablet's frame; a phone's head draws its own pill: frame/view/PhoneBars.tsx). */
 export function DepartmentButton({ current, onPress }: { readonly current: Department | null; readonly onPress: () => void }) {
   const tb = useT(BASKET_NS)
   return (
@@ -58,21 +63,7 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
             ))}
           </div>
         ) : model.departments.length > 0 ? (
-          <div className="fw-bk-picks" role="group" aria-label={tb('dept.title')}>
-            {model.departments.map((dept) => (
-              <FloorButton
-                key={dept.id ?? dept.no}
-                size="md"
-                variant={model.current?.no === dept.no ? 'primary' : 'secondary'}
-                aria-pressed={model.current?.no === dept.no}
-                aria-label={dept.name}
-                heldReason={model.busy ? tb('homePage.loading') : null}
-                onClick={() => (dept.id ? onAction({ type: 'pick', departmentId: dept.id }) : undefined)}
-              >
-                <DeptChip dept={dept} />
-              </FloorButton>
-            ))}
-          </div>
+          <DepartmentTiles model={model} onAction={onAction} />
         ) : (
           <p className="fw-floor-dialog-line fw-floor-muted" aria-busy="true">
             {tb('homePage.loading')}
@@ -86,12 +77,42 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
             {tb(`dept.${model.problem}`)}
           </p>
         ) : null}
-        <div className="fw-floor-dialog-actions">
-          <FloorButton size="lg" variant="secondary" icon={<X />} onClick={() => onAction({ type: 'pickClose' })}>
-            {tb('dept.close')}
-          </FloorButton>
-        </div>
       </div>
     </Modal>
+  )
+}
+
+/** The departments as tiles in their own colour, three a row, the one in force ringed with a ✓ (the window's body). */
+export function DepartmentTiles({ model, onAction }: { readonly model: DepartmentPickModel; readonly onAction: (action: DepartmentPickAction) => void }) {
+  const tb = useT(BASKET_NS)
+  return (
+    <div className="fw-dpick" role="group" aria-label={tb('dept.title')}>
+      {model.departments.map((dept) => {
+        const Icon = departmentIconOf(dept.icon)
+        const on = model.current?.no === dept.no
+        return (
+          <FloorButton
+            key={dept.id ?? dept.no}
+            size="md"
+            variant="secondary"
+            className={`fw-dpick-tile ${departmentToneClass(dept.tone)}`}
+            aria-pressed={on}
+            aria-label={`${dept.no} · ${dept.name}`}
+            heldReason={model.busy ? tb('homePage.loading') : null}
+            onClick={() => (dept.id ? onAction({ type: 'pick', departmentId: dept.id }) : undefined)}
+          >
+            {Icon ? <Icon className="fw-dpick-icon" aria-hidden="true" /> : null}
+            <span className="fw-dpick-name">
+              <bdi>{dept.no}</bdi> · {dept.shortName}
+            </span>
+            {on ? (
+              <span className="fw-dpick-on" aria-hidden="true">
+                <Check />
+              </span>
+            ) : null}
+          </FloorButton>
+        )
+      })}
+    </div>
   )
 }

@@ -52,14 +52,6 @@
     "sent": "Inviato il",
     "none": "—"
   },
-  "linked": {
-    "title": "Collegamenti"
-  },
-  "designer": {
-    "title": "Chiedete al designer della fabbrica",
-    "line": "Scrivete nella chat di questo ordine: digitate @ per chiedere al designer della fabbrica.",
-    "ask": "Aprite la chat"
-  },
   "quiet": {
     "money": "Gli importi partono quando la fabbrica conferma l'ordine.",
     "shipments": "Non è ancora partito nulla dalla fabbrica."
@@ -198,5 +190,11 @@
     "title": "L'immagine dell'ordine",
     "line": "Un file che potete aprire può diventare l'immagine dell'ordine: tutti la vedono negli elenchi e sull'ordine.",
     "use": "Usate come immagine"
+  },
+  "look": {
+    "columnsFailed": "Le colonne non sono state salvate. Riprovate tra un momento."
+  },
+  "sec": {
+    "about": "Informazioni: {section}"
   }
 }

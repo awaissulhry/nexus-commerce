@@ -13,6 +13,8 @@ import { seedUuid, type SeedContext } from '../seeding'
  *                        (DEPT-<n>) — the first step the first row
  *   SalesOrderLineRoute  SEED-SO-0001's line 10 goes "Only this order": Cutting → Stitching → Packing, with why (the first row;
  *                        no route picked: SEED-JKT-01 has no released revision yet)
+ *   StyleOtherCost       owb-pd-lm7s: SEED-JKT-01's other cost of one piece for company A, "Seed freight to the port", FREIGHT,
+ *                        6.50 (the first row)
  *
  * Written as the app does, in the office scope by the seed's actor (the owner). The first row of each table (an id that starts
  * with eight zeros) is the plain one a generated copy may repeat (the isolation test's adjustCopy moves what a unique key of ids
@@ -37,6 +39,8 @@ export interface ProductRoutesFixture {
     readonly route: string
     readonly steps: readonly string[]
     readonly lineRoute: string
+    /** owb-pd-lm7s: SEED-JKT-01's other cost of one piece for company A. */
+    readonly otherCost: string
   }
 }
 
@@ -61,6 +65,7 @@ export async function seedProductRoutes(context: SeedContext): Promise<ProductRo
       route: firstId('route:double-check'),
       steps: ROUTE_DEPARTMENTS.map((_number, index) => (index === 0 ? firstId(`route:double-check:${index + 1}`) : id(`route:double-check:${index + 1}`))),
       lineRoute: firstId('line-route:SO-0001:10'),
+      otherCost: firstId('other-cost:JKT-01:A:freight'),
     },
   }
   const ownerId = base('actor')
@@ -107,6 +112,11 @@ export async function seedProductRoutes(context: SeedContext): Promise<ProductRo
             ...stamp,
           },
         ],
+        skipDuplicates: true,
+      })
+      // owb-pd-lm7s: an other cost of one piece of the jacket for company A (the Cost tab's "Other costs").
+      await tx.styleOtherCost.createMany({
+        data: [{ id: made.ids.otherCost, companyId: made.companyId, styleId: made.styleId, name: 'Seed freight to the port', category: 'FREIGHT', amount: '6.500000', ...stamp }],
         skipDuplicates: true,
       })
     }),

@@ -580,6 +580,7 @@ describe('model ownership', () => {
       'StyleCuttingLoss',
       'StyleImage',
       'StyleOptionGroup',
+      'StyleOtherCost', // owb-pd-lm7s: a style's other cost of one piece (cost-sheets.json)
       'StyleRevision',
       'StyleRevisionFile',
       'StyleRoute', // owb-pd2w: a model or customer route of a revision (product.json)

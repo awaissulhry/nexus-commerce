@@ -8,7 +8,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, readsAt, structureRows, structuresByIds, structuresWhere, type StructureRecord } from './facts'
+import { companyOf, openOrdersOf, readsAt, rulesOfCompany, structureRows, structuresByIds, structuresWhere, type FitsNow, type StructureRecord } from './facts'
 import { replanInCommand } from './replan'
 
 /**
@@ -18,7 +18,8 @@ import { replanInCommand } from './replan'
  * or .rules; closed and opened again, never deleted. One audit row per change (recordType OrderStructure). A change, a close or an
  * opening again re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
  *
- *   GET   /production/order-structures                 the screen's company's structures (open first), may.manage
+ *   GET   /production/order-structures                 the screen's company's structures (open first) with the open orders that
+ *                                                      follow each now (owb-ss-lm4b), may.manage
  *   GET   /production/order-structures/people          the office people a structure may name (the window's picker; fix list
  *                                                      item 9: under production.structures.manage, not /tasks/assignees)
  *   POST  /production/order-structures                 a new one (the screen's company, else its first team's)
@@ -86,8 +87,14 @@ export async function listStructures(caller: CommandCaller) {
     const where: Prisma.OrderStructureWhereInput = context.companyId ? { AND: [scope, { companyId: context.companyId }] } : scope
     const structures = await structuresWhere(client, where)
     const ordered = [...structures.filter((structure) => !structure.closed), ...structures.filter((structure) => structure.closed)]
+    // owb-ss-lm4b (prototype planUse): the open orders that follow each structure now, read per company over the orders the caller sees.
+    const following = new Map<string, FitsNow>()
+    for (const companyId of [...new Set(ordered.filter((structure) => !structure.closed).map((structure) => structure.companyId))]) {
+      const open = await openOrdersOf(client, companyId, await rulesOfCompany(client, companyId), (order) => readsAt(context, order))
+      for (const [structureId, entry] of open.byStructure) following.set(structureId, entry)
+    }
     return {
-      structures: await structureRows(client, ordered),
+      structures: (await structureRows(client, ordered)).map((row) => ({ ...row, openOrders: following.get(row.id) ?? { count: 0, orders: [] } })),
       may: { manage: context.companyId ? can(actor, PRODUCTION_STRUCTURES_MANAGE, { companyId: context.companyId }) : holds(actor, PRODUCTION_STRUCTURES_MANAGE) },
     }
   })
