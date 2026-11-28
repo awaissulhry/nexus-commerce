@@ -189,6 +189,8 @@ function ShipmentRow({ shipment, seq, record, model, actions }: { shipment: Ship
   const typedLink = typedLinkOf(shipment) // F-OP-135
   return (
     <Row
+      // pp-w2: the orders list's "On the way" lands on `?tab=shipments#shipment-<id>` (OrderPage brings this row into view).
+      id={`shipment-${shipment.id}`}
       icon={<Icon aria-hidden />}
       end={
         <>

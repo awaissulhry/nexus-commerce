@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { orderRecord, shipmentsRead } from './design-data'
 import { askProblemOf, filesAnswerOf, withGroupWords } from './files-tab'
 import { headPartsOf, invoicePayOf, moneyStandOf, noticeBodyOf, planLineOf, stepDueOf, stepNameOf, stepPercentOf, type PlanStep } from './money'
+import { ORDER_PAGE_NS } from './page-words'
 import { designScreen as recordScreen } from './record/fixtures'
 import { shipAnswerOf, shipmentPlaceOf, shipmentsShownOf, stayPlaceOf, whereOf } from './shipments-where'
 
@@ -157,8 +159,13 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     expect(empty).toContain('Nothing is asked.')
     expect(empty).toContain('No files yet: ask someone for one, or add it.')
     expect(empty).not.toContain('Download all')
-    expect(draw('lm4-files-add')).toContain('The factory sees this file.')
-    expect(draw('lm4-files-ask')).toContain('The due day is in the past. Pick today or a later day.')
+    // The windows open in the DS window's own layer (not in a static page): the cases draw, their words are in both languages.
+    for (const id of ['lm4-files-add', 'lm4-files-ask']) expect(() => draw(id), id).not.toThrow()
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale][ORDER_PAGE_NS]!
+      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.askWindow.title', 'filesTab.askWindow.past', 'filesTab.askWindow.needWords']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+    }
+    expect(CATALOGUE.en[ORDER_PAGE_NS]!['filesTab.add.note']).toBe('The factory sees this file.')
     const viewer = draw('lm4-files-no-prices')
     expect(viewer).not.toContain('Add a file…')
     expect(viewer).not.toContain('Ask the factory for a file…')
