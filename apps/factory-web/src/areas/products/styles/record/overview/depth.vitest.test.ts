@@ -226,7 +226,10 @@ describe('every design case draws in both languages with no key left on screen',
 })
 
 describe('no money anywhere in the depth', () => {
-  it('no case draws a currency', () => {
-    for (const item of designScreen.cases) expect(render(designScreen as DesignScreen<unknown>, item.model, 'en'), item.id).not.toMatch(/€|EUR\b/)
+  // owb-pd-f1d: since owb-pd4 the Overview has its own "Agreed prices" section (#pd-prices, design § 5q; only with the price grain —
+  // the Owner's cases have it). The depth's parts still draw no money: the page is checked without that one section.
+  const withoutAgreedPrices = (html: string) => html.replace(/<section id="pd-prices"[\s\S]*?<\/section>/, '')
+  it('no case draws a currency (outside the Overview\'s Agreed prices of the price grain)', () => {
+    for (const item of designScreen.cases) expect(withoutAgreedPrices(render(designScreen as DesignScreen<unknown>, item.model, 'en')), item.id).not.toMatch(/€|EUR\b/)
   })
 })

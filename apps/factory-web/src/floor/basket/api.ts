@@ -222,21 +222,44 @@ export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean,
   })
 }
 
+/** A move by hand as the phone sends it (the client id is the try's, online-first.ts). */
+export type MoveBody = {
+  readonly bundleIds: readonly string[]
+  readonly toOperationId: string | null
+  readonly kind: 'FORWARD' | 'BACK' | 'TAKEN_HERE'
+  readonly reason?: 'REDO' | 'MISTAKE' | 'OTHER'
+  readonly note?: string
+}
+
 /**
  * A move by hand (fl2's command): Take it here (TAKEN_HERE), Quality's "Not good: send back" (BACK, REDO), the Steps window (FORWARD;
- * BACK with its reason), Change all (one call per target step). Online in fl5/fl6: the offline kind `production.baskets.move` comes with
- * server A's fl2 (then this goes online first, kept on the phone).
+ * BACK with its reason), Change all (one call per target step). Online first, kept on the phone under the same id when the network
+ * fails (floor-sync `production.baskets.move`, as the dock's Done). A kept move has no group yet: the sync's answer names it
+ * (`QueueItem.result.id`), and the Undo bar reads it there.
  */
-export function moveBaskets(api: ApiClient, body: { readonly bundleIds: readonly string[]; readonly toOperationId: string | null; readonly kind: 'FORWARD' | 'BACK' | 'TAKEN_HERE'; readonly reason?: 'REDO' | 'MISTAKE' | 'OTHER'; readonly note?: string; readonly clientEventId: string }): Promise<TaskOutcome<MoveAnswer>> {
-  return floorWrite(api, 'POST', '/production/baskets/move', { body, schema: moveAnswerSchema, idempotencyKey: body.clientEventId })
+export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody) {
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.baskets.move',
+    payload: body,
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
+  })
 }
 
 const undoAnswerSchema = z.object({ undone: z.number().int(), stay: z.number().int() })
 export type UndoAnswer = z.infer<typeof undoAnswerSchema>
 
-/** Undo a move (one basket or many: its group). The own move while nobody moved it since; another person's: the team leader. */
-export function undoMove(api: ApiClient, groupId: string, clientEventId: string): Promise<TaskOutcome<UndoAnswer>> {
-  return floorWrite(api, 'POST', `/production/baskets/moves/${seg(groupId)}/undo`, { body: { clientEventId }, schema: undoAnswerSchema, idempotencyKey: clientEventId })
+/**
+ * Undo a move (one basket or many: its group). The own move while nobody moved it since; another person's: the team leader. Online
+ * first, kept on the phone when the network fails (floor-sync `production.baskets.moveUndo`, which carries the group).
+ */
+export function undoMove(api: ApiClient, queue: KeepsActions, online: boolean, groupId: string) {
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.baskets.moveUndo',
+    payload: { groupId },
+    attempt: (clientEventId) => floorWrite(api, 'POST', `/production/baskets/moves/${seg(groupId)}/undo`, { body: { clientEventId }, schema: undoAnswerSchema, idempotencyKey: clientEventId }),
+  })
 }
 
 const routeAnswerSchema = z.object({ groupId: z.string(), changed: z.number().int(), stay: z.number().int(), warnings: z.array(z.string()).optional().default([]) })
@@ -293,20 +316,36 @@ export function giveBack(api: ApiClient, assignment: { readonly id: string; read
   return floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(assignment.id)}/reassign`, { body: { version: assignment.version, workerId }, schema: assignedSchema })
 }
 
-/** Do this first (floor.lead; server B's fl3): on or off; it puts the basket on top of the workers' lists. Online in fl6. */
-export function setFirst(api: ApiClient, bundleIds: readonly string[], on: boolean): Promise<TaskOutcome<unknown>> {
-  const clientEventId = newIdempotencyKey()
-  return floorWrite(api, 'POST', '/production/baskets/flags', { body: { bundleIds, kind: 'FIRST', on, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
+/**
+ * Do this first (floor.lead; server B's fl3): on or off; it puts the basket on top of the workers' lists. Online first, kept on the
+ * phone when the network fails (floor-sync `production.baskets.flag`).
+ */
+export function setFirst(api: ApiClient, queue: KeepsActions, online: boolean, bundleIds: readonly string[], on: boolean) {
+  const body = { bundleIds, kind: 'FIRST' as const, on }
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.baskets.flag',
+    payload: body,
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/flags', { body: { ...body, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }),
+  })
 }
 
 export const LATE_DAYS = [1, 2, 3, 5] as const
 export const LATE_REASONS = ['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO'] as const
 export type LateReason = (typeof LATE_REASONS)[number]
 
-/** Will be late (floor.lead; server B's fl3): sales reads it before the date slips. Online in fl6. */
-export function tellLate(api: ApiClient, bundleIds: readonly string[], days: (typeof LATE_DAYS)[number], reason: LateReason): Promise<TaskOutcome<unknown>> {
-  const clientEventId = newIdempotencyKey()
-  return floorWrite(api, 'POST', '/production/baskets/late', { body: { bundleIds, days, reason, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
+/**
+ * Will be late (floor.lead; server B's fl3): sales reads it before the date slips. Online first, kept on the phone when the network
+ * fails (floor-sync `production.baskets.late`).
+ */
+export function tellLate(api: ApiClient, queue: KeepsActions, online: boolean, bundleIds: readonly string[], days: (typeof LATE_DAYS)[number], reason: LateReason) {
+  const body = { bundleIds, days, reason }
+  return onlineFirst(queue, {
+    online,
+    kind: 'production.baskets.late',
+    payload: body,
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/late', { body: { ...body, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }),
+  })
 }
 
 /** A tick of the quality check: today's checklist tick, kept on the phone first (floor-sync `production.checklist.tick`). */

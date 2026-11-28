@@ -280,6 +280,15 @@ describe('a refusal in words', () => {
   })
 })
 
+describe('owb-pd-f1d (pd-f1b): taking out a route an order line picked', () => {
+  it('ROUTE_IN_USE 409 is said in its own words, in it and en', () => {
+    expect(refusalOf({ kind: 'conflict', code: 'conflict', issues: [{ path: 'refusal/ROUTE_IN_USE', message: 'An order line uses this route.' }] }, 'route')).toEqual({ key: 'refusal.ROUTE_IN_USE' })
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-route']?.['refusal.ROUTE_IN_USE'], locale).toBeTruthy()
+    const container = readFileSync(join(HERE, '../route/RouteContainer.tsx'), 'utf8')
+    expect(container).toContain("setActProblem(refusalOf(error, 'route').key)")
+  })
+})
+
 describe('owb-pd8 (pd2 LINE_EXCEPTION_STEPS_MAX): one line\'s route has at most 50 steps', () => {
   it('51 steps hold Save with words; 50 save', () => {
     const steps = (count: number) => Array.from({ length: count }, (_, index) => ({ departmentId: index === count - 1 ? 'dept-6' : 'dept-5', minutes: '1' }))

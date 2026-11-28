@@ -16,11 +16,12 @@ import '../basket.css'
 /**
  * owb-fl6 steps 3–4 (design § 5zg C "The leader has 3 more in one row: Give to… · Do this first · Will be late") — the team leader's row
  * on the basket page, each button only where the read says the leader may (`can.give`, `can.flag`, `can.late`). Do this first is a toggle
- * (the basket goes on top for the workers); Will be late opens its window; Give to… the people of the team. Online in fl6 (the offline
- * kinds `production.baskets.flag` / `.late` come with server B's fl3).
+ * (the basket goes on top for the workers); Will be late opens its window; Give to… the people of the team. owb-fl-f1c: Do this first
+ * and Will be late are online first, kept on the phone with no network (floor-sync `production.baskets.flag` / `.late`); Give to… stays
+ * online.
  */
 export function LeaderRow({ view, onChanged }: { readonly view: BasketView; readonly onChanged: () => void }) {
-  const { api, sessionEnded } = useFloor()
+  const { api, queue, online, sessionEnded } = useFloor()
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   const fw = useFloorWords(BASKET_NS)
@@ -36,8 +37,17 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
   const toggleFirst = async () => {
     if (busy) return
     setBusy(true)
-    const answer = await setFirst(api, [basket.id], !flags.first)
+    const sent = await setFirst(api, queue, online, [basket.id], !flags.first).catch(() => null)
     setBusy(false)
+    if (!sent) {
+      feedback('error')
+      return setSaid(tb('dock.failed'))
+    }
+    if (sent.kept) {
+      feedback('success')
+      return setSaid(tb('homePage.flash.saved', { code: basket.code }))
+    }
+    const answer = sent.answer
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
@@ -51,8 +61,18 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
   const sendLate = async (reason: LateReason) => {
     if (busy || !late || late.days === null) return
     setBusy(true)
-    const answer = await tellLate(api, [basket.id], late.days, reason)
+    const sent = await tellLate(api, queue, online, [basket.id], late.days, reason).catch(() => null)
     setBusy(false)
+    if (!sent) {
+      feedback('error')
+      return setLate({ ...late, said: tb('dock.failed') })
+    }
+    if (sent.kept) {
+      feedback('success')
+      setLate(null)
+      return setSaid(tb('homePage.flash.saved', { code: basket.code }))
+    }
+    const answer = sent.answer
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
