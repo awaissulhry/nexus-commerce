@@ -228,7 +228,7 @@ describe('F-OF-101: the tab\'s layout — the Production kit in place, one answe
     expect(tab).toContain('<div className="fw-pt fw-of">')
     expect(tab).toContain('<OrderFilesBody model={files}')
     expect(tab).toContain("t('info.keys')")
-    expect(source('../../record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, children }: { id: string /* owb-b5 (w5.1)')
+    expect(source('../../record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1)')
     expect(() => source('../../../areas/sales/orders/record/view/production/Kit.tsx')).toThrow()
     // The keys left the body's foot (P0-B15): the tab's ⓘ says them; the thread's window keeps its own footer.
     expect(source('./view/FilesView.tsx')).not.toContain("place === 'tab' && (\n        <div className=\"fw-rtv-foot\">")

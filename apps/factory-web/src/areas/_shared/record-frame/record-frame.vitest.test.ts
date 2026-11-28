@@ -101,7 +101,7 @@ describe('the frame on the page', () => {
     expect(html).toContain('aria-label="The order’s thread"')
     expect(html).toContain('aria-keyshortcuts="Meta+J Control+J"')
     expect(html).toContain('class="fw-rcf-band"')
-    expect(html).toContain('class="fw-rcf has-thread"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"') // owb-of-lm16 (LOOK MATCH, pin moved): the chat docks closed on arrival
     expect(textOf(html)).toContain('The body')
     expect(textOf(html)).toContain('Chat') // owb-of-lm16: the prototype's word
   })
@@ -142,11 +142,16 @@ describe('B-TH-269 — a thread that docks closed (R-10: a colleague’s or a wo
     expect(html.match(/<aside/g)?.length).toBe(1)
   })
 
-  it('without `closed` every other record docks open as before', () => {
+  // owb-of-lm16 (LOOK MATCH, pin moved; prototype: the chat is closed until the band's Chat opens it): every record docks closed on
+  // arrival now; `closed={false}` keeps a page's dock open.
+  it('without `closed` every record docks closed on arrival; closed={false} docks it open', () => {
     const html = page(undefined)
-    expect(html).toContain('class="fw-rcf has-thread"')
-    expect(html).not.toContain('is-hidden')
-    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"')
+    expect(html).toContain('aria-pressed="false"')
+    const open = page(false)
+    expect(open).toContain('class="fw-rcf has-thread"')
+    expect(open).not.toContain('is-hidden')
+    expect(open).toContain('aria-pressed="true"')
   })
 })
 
@@ -347,7 +352,7 @@ describe('F-SA-263 — the dock adapts per tab and remembers', () => {
     const band = { back: createElement('a', { href: '/w/demo/sales/quotes' }, 'Quotes'), title: 'QT-2026-0088 · Brand Alpha' }
     const html = render(createElement(RecordFrame, { recordType: 'Quote', personId: 'u1', band, thread: createElement('div', null, 'messages'), threadLabel: 'The quote’s thread', children: createElement('p', null, 'The body') }))
     expect(html).toContain('data-width="forty"')
-    expect(html).toContain('class="fw-rcf has-thread"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"') // owb-of-lm16 (pin moved): the width is chosen, the chat closed on arrival
     const half = render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', defaultWidth: 'half', dockTab: 'changes', children: createElement('p', null, 'Changes') }))
     expect(half).toContain('data-width="half"')
     expect(half).not.toContain('is-hidden')
