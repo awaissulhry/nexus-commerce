@@ -245,6 +245,9 @@ export const orderLineSchema = z.object({
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
+  // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
+  picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -363,8 +366,15 @@ export const shipmentsSchema = z.object({
   stillToShip: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), ordered: z.number(), shipped: z.number(), open: z.number(), expected: z.string().nullable() })),
   firstExpected: z.string().nullable(),
   live,
+  // owb-po-lm4 (S1 server lms1, item 6): the order's complaints and returns ("Complaints & returns"); absent: none said ("Nothing
+  // reported for this order."). `by` is a side, never a person.
+  claims: z
+    .array(z.object({ id: z.string(), kind: z.enum(['COMPLAINT', 'RETURN']), words: z.string(), at: z.string(), by: z.enum(['YOU', 'FACTORY']), state: z.enum(['OPEN', 'SOLVED']) }))
+    .optional()
+    .catch(undefined),
 })
 export type ShipmentsRead = z.infer<typeof shipmentsSchema>
+export type ShipmentClaim = NonNullable<ShipmentsRead['claims']>[number]
 
 export const fetchShipments = (api: ApiClient, id: string, signal?: AbortSignal): Promise<ShipmentsRead> => api.get(`/portal/sales-orders/${encodeURIComponent(id)}/shipments`, { schema: shipmentsSchema, signal })
 
@@ -736,12 +746,32 @@ export const orderFilesSchema = z.object({
     }),
   ),
   total: z.number(),
+  // owb-po-lm4 (S1 server lms1, items 1–4): "Waiting for files" — the factory's open asks to you (its UPLOAD_DOCUMENT tasks on the order)
+  // and yours to the factory; what you may do here (add a file, ask the factory, download all as one zip). Absent from an older answer:
+  // no row, and each door waits for its `may`.
+  asks: z
+    .array(z.object({ id: z.string(), from: z.enum(['FACTORY', 'YOU']), words: z.string(), dueOn: z.string().nullable(), lateDays: z.number(), state: z.enum(['OPEN', 'ARRIVED']) }))
+    .optional()
+    .catch(undefined),
+  may: z.object({ add: z.boolean(), ask: z.boolean(), zip: z.boolean() }).optional().catch(undefined),
 })
 export type PortalOrderFiles = z.infer<typeof orderFilesSchema>
+export type PortalFileAsk = NonNullable<PortalOrderFiles['asks']>[number]
 
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })
 // ---- end F-SA-238
+
+// ---- owb-po-lm4 (S1 server lms1, items 2 and 4): "Download all" (ONE zip of the files the read lists, logged) and "Ask the factory for a
+// file…" (its words, a due day if wanted; the factory sees it on the order). Called only when the read's `may` says so.
+export async function downloadOrderFilesZip(api: ApiClient, orderId: string, idempotencyKey: string = newIdempotencyKey()): Promise<{ bytes: Uint8Array; fileName: string | null }> {
+  let disposition: string | null = null
+  const bytes = await api.bytes(`/portal/sales-orders/${encodeURIComponent(orderId)}/files/zip`, { method: 'POST', body: {}, idempotencyKey, onHeaders: (headers) => (disposition = headers.get('content-disposition')) })
+  return { bytes, fileName: fileNameOf(disposition) }
+}
+export const askOrderFile = (api: ApiClient, orderId: string, body: { words: string; dueOn?: string }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/file-asks`, { body, schema: z.object({ id: z.string() }).passthrough(), idempotencyKey })
+// ---- end owb-po-lm4
 
 export const downloadSchema = z.object({
   download: z.object({ mode: z.enum(['inline', 'download']), method: z.literal('GET'), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() }),

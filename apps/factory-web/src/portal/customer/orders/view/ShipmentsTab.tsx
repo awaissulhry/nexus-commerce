@@ -1,252 +1,321 @@
 'use client'
 
-import { Copy, Download, ExternalLink, Eye, Link2, PackageCheck, Upload, Warehouse } from 'lucide-react'
-import { Card, Disclosure, EmptyState, KeyValue, SummaryTable, type KeyValueItem } from '@nexus/ui/components'
-import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
+import { useState, type ReactNode } from 'react'
+import NextLink from 'next/link'
+import { AlertTriangle, Banknote, CheckCheck, ChevronRight, Copy, ExternalLink, Factory, Hourglass, Link2, MapPin, Package, RotateCcw, Truck, Undo2, Upload, Warehouse } from 'lucide-react'
+import { SummaryTable } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
-import { FileRow, useDsWords } from '../../../../lib/i18n/ds-parts'
-import type { ShipmentRead, ShipmentsRead } from '../api'
-import { eventLine, shipmentSteps, shipmentTone, typedTrackingOf } from '../model'
-import { alsoCarriesOf, typedLinkOf } from '../model' // F-OP-135
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import type { RowPicture } from '../../../../lib/record-picture/model'
+import type { OrderRecord, ShipmentClaim, ShipmentRead, ShipmentsRead } from '../api'
+import { alsoCarriesOf, orderNameOf, recordHref, typedLinkOf, typedTrackingOf } from '../model'
+import { usePageWords } from '../page-words'
+import { piecesOfShipment, shipAnswerOf, shipmentPlaceOf, shipmentsShownOf, whereOf, WHERE_SHADE, WHERE_TONE, type Where, type WherePlace } from '../shipments-where'
 import { useOrderWords } from '../words'
-import { usePageWords } from '../page-words' // owb-po6.3
-import { Loading, ReadFailed } from './parts'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
+import { Loading, ReadFailed } from './parts'
+import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
+import './order-tabs.css'
 
 /**
- * Order › Shipments & tracking (design rec "Order" tab shipments: "Shipments", "Still to ship"; SAL-080, SAL-081): each
- * shipment with its DDT, carrier, parcels and tracking numbers (Copy; "Track on the carrier's site" in a new tab when the
- * carrier gave its page), its four steps, the expected delivery, what it carries and its papers (preview and download,
- * logged); then what is still to ship with its expected day. No money on this tab.
+ * Order › Shipments (owb-po6.3 / owb-po-lm4: LOOK MATCH; prototype ship.js `shipmentsTab('portal', …)`, `shRowPortal`) — in the design's
+ * order: ONE answer line ("Not shipped yet. Promised: 18/12/2026.") · **Where every garment is** (one bar that adds up to what was
+ * ordered, its parts as filters, a row per line and place with the line's picture and the place's chip) · **Shipments** (a row for each
+ * shipment that left: where it goes, the pieces of this order, carrier and days; each parcel with its tracking number — Copy, Track ›;
+ * Copy tracking link; at the factory's warehouse: "Send the shipping label") · **Complaints & returns** ("Report a complaint or a
+ * return…" once something left) · "Invoices and payments are on Money" (a price holder). Never an office series, a basket or a worker.
  */
 export function ShipmentsTab({ model, actions }: { model: OrderRecordViewModel; actions?: OrderRecordActions }) {
-  const { t, day } = useOrderWords()
-  const page = usePageWords()
+  const { t } = useOrderWords()
   const shipments = model.shipments
-  if (shipments.state === 'loading' || (shipments.state === 'ready' && !shipments.read)) return <Loading rows={2} height={120} />
+  const record = model.record
+  if (!record || shipments.state === 'loading' || (shipments.state === 'ready' && !shipments.read)) return <Loading rows={3} height={96} />
   if (shipments.state === 'error' || !shipments.read) return <ReadFailed title={t('shipments.failed')} onRetry={actions?.onRetryShipments} />
-  const read = shipments.read
+  return <ShipmentsBody model={model} record={record} read={shipments.read} actions={actions} />
+}
+
+function ShipmentsBody({ model, record, read, actions }: { model: OrderRecordViewModel; record: OrderRecord; read: ShipmentsRead; actions?: OrderRecordActions }) {
+  const words = useOrderWords()
+  const page = usePageWords()
+  const where = whereOf(record, read)
+  const answer = shipAnswerOf(where, record)
+  const left = [
+    where.delivered > 0 ? page('ship.left.delivered', { count: where.delivered }) : '',
+    where.warehouse > 0 ? page('ship.left.warehouse', { count: where.warehouse }) : '',
+    where.shipped > 0 ? page('ship.left.shipped', { count: where.shipped }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const count = answer.key === 'delivered' ? where.delivered : where.ready
+  const sentence = page(`ship.answer.${answer.key}`, { count, ordered: where.ordered, left: where.left, ready: where.ready, parts: left, date: record.order.promiseDate ? words.day(record.order.promiseDate) : '' })
   return (
-    <div className="fw-pord-tab">
-      {/* owb-po6.3 (plan § 5n; design `claimModal`): "Report a complaint or a return…" — today's returns flow, with this order. */}
-      {model.reportHref ? (
-        <span className="fw-pord-doors">
-          <Button asChild size="sm" variant="secondary">
-            <a href={model.reportHref}>{page('shipments.report')}</a>
-          </Button>
-        </span>
+    <div className="fw-pord-tab is-lm">
+      <AnswerLine icon={<Truck aria-hidden />} tone={answer.tone}>
+        {rich(sentence)}
+      </AnswerLine>
+      <WhereEvery where={where} />
+      <Shipments model={model} record={record} read={read} actions={actions} />
+      <Claims model={model} read={read} where={where} />
+      {record.seesPrices ? (
+        <NextLink className="fw-pord-linkrow" href={recordHref(model.prefix, record.order.id, 'money')} prefetch={false}>
+          <Banknote size={15} aria-hidden />
+          <span className="fw-pord-linkrow-t">{rich(page('ship.toMoney'))}</span>
+          <ChevronRight size={16} aria-hidden />
+        </NextLink>
       ) : null}
-      {read.shipments.length === 0 ? (
-        <EmptyState icon={<PackageCheck size={24} aria-hidden />} title={t('shipments.none')} description={read.firstExpected ? t('shipments.firstExpected', { date: day(read.firstExpected) }) : t('shipments.noneYet')} />
-      ) : (
-        // owb-po6.3: the customer's own count ("Shipment 1"), never the office's SH- series.
-        read.shipments.map((shipment, index) => <ShipmentCard key={shipment.id} shipment={shipment} seq={index + 1} model={model} actions={actions} />)
-      )}
-      <StillToShip read={read} />
     </div>
   )
 }
 
-function ShipmentCard({ shipment, seq, model, actions }: { shipment: ShipmentRead; seq: number; model: OrderRecordViewModel; actions?: OrderRecordActions }) {
-  const words = useOrderWords()
-  const { t, locale, day, at } = words
-  const ds = useDsWords()
-  const facts: KeyValueItem[] = [
-    { label: t('shipments.ddt'), value: shipment.ddt ? t('shipments.ddtOf', { number: shipment.ddt.number, date: day(shipment.ddt.date) }) : '—' },
-    { label: t('shipments.carrier'), value: shipment.carrierName ?? t(`shipments.by.${shipment.transportBy === 'SENDER' || shipment.transportBy === 'RECIPIENT' ? shipment.transportBy : 'CARRIER'}`) },
-    { label: t('shipments.parcels'), value: String(shipment.parcels.length) },
-    shipment.deliveredAt
-      ? { label: t('shipments.delivered'), value: at(shipment.deliveredAt) }
-      : shipment.expectedDeliveryAt
-        ? { label: t('shipments.eta'), value: day(shipment.expectedDeliveryAt) }
-        : { label: t('shipments.shipped'), value: shipment.shippedAt ? at(shipment.shippedAt) : '—' },
-  ]
-  const pieces = shipment.lines.reduce((sum, line) => sum + line.quantity, 0)
-  const typed = typedTrackingOf(shipment) // F-OP-124
-  const typedLink = typedLinkOf(shipment) // F-OP-135
-  const also = alsoCarriesOf(shipment, t) // F-OP-135
+const PLACE_ICON: Readonly<Record<WherePlace, typeof Truck>> = { delivered: CheckCheck, shipped: Truck, warehouse: Warehouse, ready: Package, making: Factory, prepares: Hourglass, waiting: Hourglass }
+const PLACE_PILL: Readonly<Record<WherePlace, 'success' | 'neutral' | 'warning'>> = { delivered: 'success', shipped: 'success', warehouse: 'neutral', ready: 'success', making: 'warning', prepares: 'neutral', waiting: 'neutral' }
+
+/** A place as the design's chip: its icon and its word, in its tone (never colour alone). */
+function PlaceChip({ place }: { place: WherePlace }) {
+  const page = usePageWords()
+  const Icon = PLACE_ICON[place]
   return (
-    <Card header={t('shipments.title', { number: seq })} headingLevel={2} headerAction={<Pill tone={shipmentTone(shipment.status)}>{shipment.words[locale]}</Pill>} id={`shipment-${shipment.id}`}>
-      <div className="fw-pord-stack">
-        {shipment.atWarehouse && !shipment.atWarehouse.sentOn ? <WarehouseCard shipment={shipment} model={model} actions={actions} /> : null}
-        <KeyValue columns={3} phoneColumns={2} labelCase="sentence" items={facts} />
-        {/* F-OP-135: a shipment shared with other orders of yours names them by your own numbers only. */}
-        {also.map((line) => (
-          <p key={line} className="fw-pord-sub">
-            {line}
-          </p>
-        ))}
-        <MilestoneTracker steps={shipmentSteps(shipment, locale, at)} label={t('shipments.steps', { number: seq })} labels={ds.milestoneTracker} />
-        {/* B-W2b-170: our branded tracking page (links.tracking), to pass on to whoever receives the goods. */}
-        <div className="fw-pord-tracking">
-          <Button size="sm" variant="secondary" heldReason={model.linkHeld ?? null} onClick={() => actions?.onCopyTrackingLink?.(shipment.id)} aria-label={t('shipments.copyLinkOf', { number: seq })}>
-            <Link2 size={13} aria-hidden /> {model.copied === `link:${shipment.id}` ? t('shipments.linkCopied') : t('shipments.copyLink')}
-          </Button>
-          <span className="fw-pord-sub">{t('shipments.copyLinkHint')}</span>
-        </div>
-        {/* F-OP-124 (order page plan N5): the number of a carrier booked by hand — no carrier feeds it, so no live tracking. */}
-        {typed ? (
-          <div className="fw-pord-tracking">
-            <span className="fw-pord-strong">{t('shipments.typed.label')}</span>
-            <code>{typed}</code>
-            <Button size="sm" variant="quiet" onClick={() => actions?.onCopy?.(typed)} aria-label={t('shipments.copyOf', { number: typed })}>
-              <Copy size={13} aria-hidden /> {model.copied === typed ? t('shipments.copied') : t('shipments.copy')}
-            </Button>
-            <Pill tone="neutral">{t('shipments.typed.noLive')}</Pill>
-            {/* F-OP-135: the carrier's page typed beside the number (https only), in a new tab. */}
-            {typedLink ? (
-              <Button asChild size="sm" variant="quiet" className="fw-pord-push">
-                <a href={typedLink} target="_blank" rel="noopener noreferrer" aria-label={t('shipments.typed.trackOf', { number: seq })}>
-                  <ExternalLink size={13} aria-hidden /> {t('shipments.typed.track')}
-                </a>
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {shipment.parcels.length > 0 ? (
-          <ul className="fw-pord-parcels" aria-label={t('shipments.parcelsOf', { number: seq })}>
-            {shipment.parcels.map((parcel) => (
-              <li key={parcel.seq} className="fw-pord-parcel">
-                <span className="fw-pord-strong">{t('shipments.parcel', { seq: parcel.seq })}</span>
-                {parcel.trackingNumber ? (
-                  <span className="fw-pord-tracking">
-                    <code>{parcel.trackingNumber}</code>
-                    <Button size="sm" variant="quiet" onClick={() => actions?.onCopy?.(parcel.trackingNumber!)} aria-label={t('shipments.copyOf', { number: parcel.trackingNumber })}>
-                      <Copy size={13} aria-hidden /> {model.copied === parcel.trackingNumber ? t('shipments.copied') : t('shipments.copy')}
-                    </Button>
-                  </span>
-                ) : (
-                  <span className="fw-pord-sub">{t('shipments.noTracking')}</span>
-                )}
-                {parcel.words ? <span>{parcel.words[locale]}</span> : null}
-                {parcel.lastEvent ? <span className="fw-pord-sub">{t('shipments.lastEvent', { what: eventLine(parcel.lastEvent, locale), when: at(parcel.lastEvent.at) })}</span> : null}
-                {parcel.trackingLink ? (
-                  <Button asChild size="sm" variant="quiet" className="fw-pord-push">
-                    <a href={parcel.trackingLink.url} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink size={13} aria-hidden /> {t('shipments.track')}
-                    </a>
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {shipment.lines.length > 0 ? (
-          <Disclosure summary={t('shipments.contents', { count: pieces })}>
-            <SummaryTable
-              label={t('shipments.contentsOf', { number: seq })}
-              columns={[t('shipments.col.line'), t('shipments.col.style'), t('shipments.col.colour'), t('sizes.size'), t('shipments.col.pieces')]}
-              rows={shipment.lines.map((line, index) => ({ id: `${line.lineSeq}-${line.size ?? ''}-${index}`, cells: [String(line.lineSeq), line.style ? `${line.style.code} · ${line.style.name}` : '—', line.colourway?.name ?? '—', line.size ?? '—', String(line.quantity)] }))}
-              stackOnPhone
-            />
-          </Disclosure>
-        ) : null}
-        {shipment.events.length > 0 ? (
-          <Disclosure summary={t('shipments.events', { count: shipment.events.length })}>
-            <ol className="fw-pord-events">
-              {shipment.events.map((event, index) => (
-                <li key={index}>
-                  <span className="fw-pord-sub">{at(event.at)}</span>
-                  <span>{eventLine(event, locale)}</span>
-                  {event.description ? <span className="fw-pord-sub">{event.description}</span> : null}
-                </li>
-              ))}
-            </ol>
-          </Disclosure>
-        ) : null}
-        <div className="fw-pord-stack">
-          <h3 className="fw-pord-h3">{t('shipments.papers')}</h3>
-          {shipment.papers.length === 0 ? (
-            <p className="fw-pord-hint">{t('shipments.noPapers')}</p>
-          ) : (
-            shipment.papers.map((paper) => (
-              <FileRow
-                key={paper.fileId}
-                name={paper.name}
-                size={paper.sizeBytes}
-                status={t('docs.version', { version: paper.versionNo })}
-                actions={
-                  <>
-                    {paper.contentType === 'application/pdf' ? (
-                      <Button size="sm" variant="quiet" heldReason={model.fileHeld} onClick={() => actions?.onPreview?.({ fileId: paper.fileId, title: paper.name })}>
-                        <Eye size={13} aria-hidden /> {t('docs.preview')}
-                      </Button>
-                    ) : null}
-                    <Button size="sm" variant="quiet" heldReason={model.fileHeld} onClick={() => actions?.onDownload?.({ fileId: paper.fileId, name: paper.name })}>
-                      <Download size={13} aria-hidden /> {t('docs.download')}
-                    </Button>
-                  </>
-                }
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </Card>
+    <Pill tone={PLACE_PILL[place]} icon={<Icon size={12} aria-hidden />}>
+      {page(`ship.where.place.${place}`)}
+    </Pill>
   )
 }
 
-function StillToShip({ read }: { read: ShipmentsRead }) {
-  const { t, day } = useOrderWords()
+/** The line's name as the customer reads it: its product and colourway (never an office code alone). */
+function lineLabelOf(line: OrderRecord['lines'][number], fallback: string): string {
+  const name = line.style?.name ?? line.description ?? fallback
+  return line.colourway ? `${name} · ${line.colourway.name}` : name
+}
+
+/** The line's picture as the one picture part reads it (the record's small preview; none: the shirt placeholder). */
+const linePictureOf = (line: OrderRecord['lines'][number]): RowPicture | null => (line.picture ? { styleId: '', styleCode: line.style?.code ?? '', styleName: line.style?.name ?? '', fileId: null, small: line.picture.small !== null } : null)
+
+/** Where every garment is: the bar, its parts (filters), a row per line and place. */
+function WhereEvery({ where }: { where: Where }) {
+  const page = usePageWords()
+  const [only, setOnly] = useState<WherePlace | 'all'>('all')
+  const shown = where.parts.some((part) => part.place === only) ? only : 'all'
+  const rows = where.rows.filter((row) => shown === 'all' || row.place === shown)
+  const barLabel = where.parts.map((part) => `${part.pieces} ${page(`ship.where.place.${part.place}`)}`).join(', ')
   return (
-    <Card header={t('toShip.title')} headingLevel={2}>
-      {read.stillToShip.length === 0 ? (
-        <p className="fw-pord-hint">{t('toShip.none')}</p>
-      ) : (
-        <SummaryTable
-          label={t('toShip.title')}
-          columns={[t('shipments.col.line'), t('shipments.col.style'), t('shipments.col.colour'), t('sizes.size'), t('toShip.open'), t('toShip.expected')]}
-          rows={read.stillToShip.map((row, index) => ({ id: `${row.lineId}-${row.size ?? ''}-${index}`, cells: [String(row.seq), row.style ? `${row.style.code} · ${row.style.name}` : '—', row.colourway?.name ?? '—', row.size ?? '—', String(row.open), row.expected ? day(row.expected) : '—'] }))}
-          stackOnPhone
-        />
-      )}
-    </Card>
+    <Section id="where" title={page('ship.where.title')} icon={<MapPin aria-hidden />} tone="blue" count={where.ordered || null} info={page('ship.where.info')}>
+      {where.ordered > 0 ? (
+        <>
+          <div className="fw-pord-wbar" role="img" aria-label={barLabel}>
+            {where.parts.map((part) => (
+              <i key={part.place} className={`fw-pord-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} style={{ flexGrow: part.pieces }} />
+            ))}
+          </div>
+          <div className="fw-pord-fks" role="group" aria-label={page('ship.where.title')}>
+            <button type="button" className="fw-pord-fk" aria-pressed={shown === 'all'} onClick={() => setOnly('all')}>
+              {page('ship.where.ordered')}
+              <span className="fw-pord-fk-n">{where.ordered}</span>
+            </button>
+            {where.parts.map((part) => (
+              <button key={part.place} type="button" className="fw-pord-fk" aria-pressed={shown === part.place} onClick={() => setOnly(part.place)}>
+                <i className={`fw-pord-wdot fw-pord-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} aria-hidden="true" />
+                {page(`ship.where.place.${part.place}`)}
+                <span className="fw-pord-fk-n">{part.pieces}</span>
+              </button>
+            ))}
+          </div>
+          <div className="fw-pord-where-table">
+            <SummaryTable
+              label={page('ship.where.title')}
+              stackOnPhone
+              columns={['', page('ship.where.piece'), page('ship.where.at')]}
+              widths={['52px', undefined, undefined]}
+              rows={
+                rows.length > 0
+                  ? rows.map((row) => {
+                      const label = lineLabelOf(row.line, page('ship.where.line', { seq: row.line.seq }))
+                      return {
+                        id: row.key,
+                        cells: [
+                          <RecordPicture key="pic" source="order" recordId={row.line.id} number={label} picture={linePictureOf(row.line)} held={row.line.picture?.small ?? null} size="cell" />,
+                          <span key="piece">
+                            <b>{label}</b> <span className="fw-pord-muted">· {page('ship.where.pieces', { count: row.pieces })}</span>
+                          </span>,
+                          <PlaceChip key="at" place={row.place} />,
+                        ],
+                      }
+                    })
+                  : [{ id: 'none', cells: ['', <span key="none" className="fw-pord-muted">{page('ship.where.none')}</span>, ''] }]
+              }
+            />
+          </div>
+        </>
+      ) : null}
+    </Section>
+  )
+}
+
+/** Shipments: a row for each shipment that left (or waits at the factory's warehouse), its parcels, the label to send. */
+function Shipments({ model, record, read, actions }: { model: OrderRecordViewModel; record: OrderRecord; read: ShipmentsRead; actions?: OrderRecordActions }) {
+  const page = usePageWords()
+  const shown = shipmentsShownOf(read)
+  return (
+    <Section id="shipments" title={page('ship.list.title')} icon={<Truck aria-hidden />} tone={shown.length > 0 ? 'cyan' : 'slate'} count={shown.length || null} answer={shown.length > 0 ? undefined : page('ship.list.none')} info={page('ship.list.info')}>
+      {shown.length > 0 ? (
+        <RowGroup>
+          {shown.map((shipment, index) => (
+            // owb-po6.3: the customer's own count ("shipment 1"), never the office's SH- series.
+            <ShipmentRow key={shipment.id} shipment={shipment} seq={index + 1} record={record} model={model} actions={actions} />
+          ))}
+        </RowGroup>
+      ) : null}
+      {shown.map((shipment) => (shipment.atWarehouse && !shipment.atWarehouse.sentOn ? <WarehouseNote key={`wh-${shipment.id}`} shipment={shipment} model={model} actions={actions} /> : null))}
+    </Section>
+  )
+}
+
+function ShipmentRow({ shipment, seq, record, model, actions }: { shipment: ShipmentRead; seq: number; record: OrderRecord; model: OrderRecordViewModel; actions?: OrderRecordActions }) {
+  const words = useOrderWords()
+  const { t, locale, day } = words
+  const page = usePageWords()
+  const place = shipmentPlaceOf(shipment) ?? 'shipped'
+  const Icon = PLACE_ICON[place]
+  const leg = shipment.atWarehouse && !shipment.atWarehouse.sentOn ? shipment.atWarehouse : null
+  const dest = leg ? page('ship.list.toWarehouse', { place: leg.city ? `${leg.place}, ${leg.city}` : leg.place }) : page('ship.list.toYou')
+  const facts = [
+    shipment.carrierName ?? '',
+    shipment.shippedAt ? page('ship.list.left', { date: day(shipment.shippedAt.slice(0, 10)) }) : '',
+    shipment.expectedDeliveryAt && !shipment.deliveredAt ? page('ship.list.expected', { date: day(shipment.expectedDeliveryAt.slice(0, 10)) }) : '',
+    shipment.deliveredAt ? page('ship.list.delivered', { date: day(shipment.deliveredAt.slice(0, 10)) }) : '',
+    ...alsoCarriesOf(shipment, t), // F-OP-135: your own other orders, by your own numbers only
+  ].filter(Boolean)
+  const order = orderNameOf(record.order, locale, t)
+  const typed = typedTrackingOf(shipment) // F-OP-124: a carrier booked by hand (no live tracking)
+  const typedLink = typedLinkOf(shipment) // F-OP-135
+  return (
+    <Row
+      icon={<Icon aria-hidden />}
+      end={
+        <>
+          <PlaceChip place={place} />
+          {/* B-W2b-170: our tracking page, to pass on to whoever receives the goods. */}
+          <Button size="sm" variant="quiet" heldReason={model.linkHeld ?? null} onClick={() => actions?.onCopyTrackingLink?.(shipment.id)} aria-label={t('shipments.copyLinkOf', { number: seq })} title={t('shipments.copyLinkHint')}>
+            <Link2 size={13} aria-hidden /> {model.copied === `link:${shipment.id}` ? t('shipments.linkCopied') : t('shipments.copyLink')}
+          </Button>
+        </>
+      }
+    >
+      <b>{dest}</b> · {page('ship.list.pieces', { count: piecesOfShipment(shipment) })}
+      {facts.length > 0 ? <small>{facts.join(' · ')}</small> : null}
+      {shipment.parcels.map((parcel) => (
+        <small key={parcel.seq} className="fw-pord-parcel-line">
+          <span>
+            {page('ship.list.parcel', { order, seq: parcel.seq })} · {parcel.trackingNumber ? page('ship.list.tracking', { number: parcel.trackingNumber }) : page('ship.list.noTracking')}
+          </span>
+          {parcel.trackingNumber ? (
+            <Button size="sm" variant="quiet" onClick={() => actions?.onCopy?.(parcel.trackingNumber!)} aria-label={t('shipments.copyOf', { number: parcel.trackingNumber })}>
+              <Copy size={12} aria-hidden /> {model.copied === parcel.trackingNumber ? t('shipments.copied') : t('shipments.copy')}
+            </Button>
+          ) : null}
+          {parcel.trackingLink ? (
+            <Button asChild size="sm" variant="quiet">
+              <a href={parcel.trackingLink.url} target="_blank" rel="noopener noreferrer" aria-label={t('shipments.track')}>
+                <ExternalLink size={12} aria-hidden /> {t('shipments.typed.track')}
+              </a>
+            </Button>
+          ) : null}
+        </small>
+      ))}
+      {typed ? (
+        <small className="fw-pord-parcel-line">
+          <span>{page('ship.list.tracking', { number: typed })}</span>
+          <Pill tone="neutral">{t('shipments.typed.noLive')}</Pill>
+          <Button size="sm" variant="quiet" onClick={() => actions?.onCopy?.(typed)} aria-label={t('shipments.copyOf', { number: typed })}>
+            <Copy size={12} aria-hidden /> {model.copied === typed ? t('shipments.copied') : t('shipments.copy')}
+          </Button>
+          {typedLink ? (
+            <Button asChild size="sm" variant="quiet">
+              <a href={typedLink} target="_blank" rel="noopener noreferrer" aria-label={t('shipments.typed.trackOf', { number: seq })}>
+                <ExternalLink size={12} aria-hidden /> {t('shipments.typed.track')}
+              </a>
+            </Button>
+          ) : null}
+        </small>
+      ) : null}
+    </Row>
   )
 }
 
 /**
- * owb-po6.3 (plan § 7 "to our warehouse first"; S3's owb-ss1) — "At the factory’s warehouse": where it waits, since when, and the ONE
- * button "Send the shipping label" (a PDF or a picture, uploaded on the shipment, then sent). Drawn only while the shipment waits there
- * (the read's `atWarehouse`, server po2.6); once the label is in: "We have your shipping label". Never an office series or a person.
+ * owb-po6.3 (plan § 7 "to our warehouse first"; S3's owb-ss1) — the shipment waits at the factory's warehouse for the customer's label:
+ * the design's note with ONE button "Send the shipping label" (a PDF or a picture, uploaded on the shipment, then sent); once it is in:
+ * "We have your shipping label. We send the order on.".
  */
-function WarehouseCard({ shipment, model, actions }: { shipment: ShipmentRead; model: OrderRecordViewModel; actions?: OrderRecordActions }) {
+function WarehouseNote({ shipment, model, actions }: { shipment: ShipmentRead; model: OrderRecordViewModel; actions?: OrderRecordActions }) {
   const page = usePageWords()
-  const { day } = useOrderWords()
   const leg = shipment.atWarehouse
   if (!leg) return null
   const busy = model.labelBusy === shipment.id
   return (
-    <div className="fw-pord-warehouse" role="group" aria-label={page('warehouse.title')}>
-      <span className="fw-pord-strong">
-        <Warehouse size={14} aria-hidden /> {page('warehouse.title')}
-      </span>
-      <span>
-        {page('warehouse.where', { place: leg.city ? `${leg.place}, ${leg.city}` : leg.place })}
-        {leg.since ? ` ${page('warehouse.since', { date: day(leg.since.slice(0, 10)) })}` : ''}
-      </span>
-      {leg.labelSent ? (
-        <span>{page('warehouse.have')}</span>
-      ) : (
-        <label className="fw-pord-label-pick">
-          <span className="fw-sr">{page('warehouse.hint')}</span>
-          <input
-            type="file"
-            accept="application/pdf,image/png,image/jpeg,image/webp"
-            className="fw-sr"
-            disabled={busy || model.labelHeld !== null}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) actions?.onSendLabel?.(shipment.id, file)
-            }}
-          />
-          <Button asChild size="sm" variant="primary" heldReason={busy ? page('warehouse.sending') : model.labelHeld}>
-            <span>
-              <Upload size={14} aria-hidden /> {page('warehouse.send')}
-            </span>
-          </Button>
-        </label>
-      )}
+    <div className={`fw-pord-note ${leg.labelSent ? 'is-info' : 'is-warn'}`} role="group" aria-label={page('warehouse.title')}>
+      {leg.labelSent ? <CheckCheck size={15} aria-hidden /> : <Hourglass size={15} aria-hidden />}
+      <div className="fw-pord-note-body">
+        <b>{leg.labelSent ? page('ship.list.whHave') : page('ship.list.whWaits', { place: leg.city ? `${leg.place}, ${leg.city}` : leg.place })}</b>
+        {leg.labelSent ? null : (
+          <label className="fw-pord-label-pick">
+            <span className="fw-sr">{page('warehouse.hint')}</span>
+            <input
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              className="fw-sr"
+              disabled={busy || model.labelHeld != null}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) actions?.onSendLabel?.(shipment.id, file)
+              }}
+            />
+            <Button asChild size="sm" variant="primary" heldReason={busy ? page('warehouse.sending') : (model.labelHeld ?? null)}>
+              <span>
+                <Upload size={14} aria-hidden /> {page('warehouse.send')}
+              </span>
+            </Button>
+          </label>
+        )}
+      </div>
     </div>
+  )
+}
+
+const CLAIM_ICON = { COMPLAINT: AlertTriangle, RETURN: Undo2 } as const
+
+/** Complaints & returns: "Report a complaint or a return…" once something left the factory; each case with its state. */
+function Claims({ model, read, where }: { model: OrderRecordViewModel; read: ShipmentsRead; where: Where }) {
+  const words = useOrderWords()
+  const page = usePageWords()
+  const claims: readonly ShipmentClaim[] = read.claims ?? []
+  const report: ReactNode[] =
+    model.reportHref && where.left > 0
+      ? [
+          <Button key="report" asChild size="sm" variant="secondary">
+            <a href={model.reportHref}>
+              <AlertTriangle size={14} aria-hidden /> {page('shipments.report')}
+            </a>
+          </Button>,
+        ]
+      : []
+  return (
+    <Section id="claims" title={page('ship.claims.title')} icon={<RotateCcw aria-hidden />} tone={claims.some((claim) => claim.state === 'OPEN') ? 'red' : 'slate'} count={claims.length || null} answer={claims.length > 0 ? undefined : page('ship.claims.none')} buttons={report} info={page('ship.claims.info')}>
+      {claims.length > 0 ? (
+        <RowGroup>
+          {claims.map((claim) => {
+            const Icon = CLAIM_ICON[claim.kind]
+            return (
+              <Row key={claim.id} icon={<Icon aria-hidden />} end={<Pill tone={claim.state === 'OPEN' ? 'warning' : 'success'}>{page(`ship.claims.state.${claim.state}`)}</Pill>}>
+                <b>{page(`ship.claims.kind.${claim.kind}`)}</b> · {claim.words}
+                <small>
+                  {page(`ship.claims.by.${claim.by}`)} · {words.at(claim.at)}
+                </small>
+              </Row>
+            )
+          })}
+        </RowGroup>
+      ) : null}
+    </Section>
   )
 }
