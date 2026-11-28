@@ -26,7 +26,8 @@ import { assertSees, mayOn, officeContextOf } from './access'
  *            else 404 — the same words as an unknown id
  *   open     factory-domain portal-ordering stillOpenOf (PRODUCT · SIZING · COLOUR · PIECES · CHOICE on the lines, DATE · SHIP_TO
  *            on the draft): `count` = what is not decided; `lines` = the lines' open items as the band says them (a colour or a
- *            choice is MATERIAL, a sizing SIZES); `confirmHeld` = the one stop that stays (settle L1, A-5): a line without a product,
+ *            choice is MATERIAL, a sizing SIZES; a line without a product is always PRODUCT, even when its own words decide it for the
+ *            customer); `confirmHeld` = the one stop that stays (settle L1, A-5): a line without a product,
  *            or no line at all — Confirm then needs the product picked first
  *   may      confirm: the request is a Draft or Sent and the reader holds orders.manage over it (the confirm route's own right);
  *            picture: the same right (the picture route's, POST /sales/order-requests/:id/picture) while Draft or Sent
@@ -51,9 +52,12 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     const files = await readDraftFiles(client, [request.id], lines.map((line) => line.id))
     const addresses = await client.partyAddress.findMany({ where: { partyId: request.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
     const open = draftStillOpen(lines, people, request, shipToInUseOf(request, addresses), today, undefined, sheetLinesOf(files))
+    // A line without a product is named PRODUCT even when its own words decide it for the customer (od-fx7): it is the one stop that
+    // holds Confirm (A-5), so the band always says it.
     const openLines = open.items.flatMap((item) => {
       const what = WHAT_OF[item.kind]
-      return item.state !== 'DECIDED' && item.lineId !== null && item.seq !== null && what ? [{ lineId: item.lineId, seq: item.seq, what }] : []
+      const productStop = item.kind === 'PRODUCT' && !item.confirmReady
+      return (item.state !== 'DECIDED' || productStop) && item.lineId !== null && item.seq !== null && what ? [{ lineId: item.lineId, seq: item.seq, what }] : []
     })
     // The picture: the request's own (one the reader may open), else its first line's design picture.
     let picture: { fileId: string; contentType: string; small: boolean } | null = null
