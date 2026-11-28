@@ -272,11 +272,17 @@ function literalKeys(): string[] {
   for (const file of sources(join(SRC, 'areas/products/styles'))) for (const match of readFileSync(file, 'utf8').matchAll(pattern)) keys.add(match[1]!)
   return [...keys].filter((key) => !/^(product|costing|compliance)\.(styles|bom|routing|materials|certificates|declarations|labels)\b/.test(key) && key !== 'costing.view' && !/\.(tsx?|css)$/.test(key)).sort()
 }
+// owb-pd-f1d (S4 settle 10: the product page's new words live in their own catalogues — `products-overview` (band, Overview, Sizes,
+// held tabs: owb-pd4) and `products-route` (the Route tab and builder: owb-pd6)): a key the styles screens name exists, in it and
+// en, in `products` or in one of those two (the same catalogue in both languages).
+const STYLE_CATALOGUES = ['products', 'products-overview', 'products-route'] as const
 const has = (key: string) =>
-  LOCALES.every((locale) => {
-    const dictionary = CATALOGUE[locale].products ?? {}
-    return key in dictionary || (`${key}_one` in dictionary && `${key}_other` in dictionary)
-  })
+  STYLE_CATALOGUES.some((catalogue) =>
+    LOCALES.every((locale) => {
+      const dictionary = CATALOGUE[locale][catalogue] ?? {}
+      return key in dictionary || (`${key}_one` in dictionary && `${key}_other` in dictionary)
+    }),
+  )
 const built = [
   ...STYLE_STATUSES.flatMap((status) => [`status.${status}`, `statusMeans.${status}`]),
   ...REVISION_STATUSES.map((status) => `revisionStatus.${status}`),
