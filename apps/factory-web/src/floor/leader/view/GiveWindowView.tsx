@@ -1,16 +1,23 @@
 'use client'
 
-import { Check, CircleAlert, UserRound } from 'lucide-react'
+import { Check, CircleAlert, Package, Users } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import type { DepartmentTone } from '../../../lib/department/model'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
-import { BASKET_NS, Flag } from '../../basket/parts'
+import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import { BASKET_NS } from '../../basket/parts'
+import { BasketCardRow, FloorEmpty, ToneChip, type RowLook } from './parts'
 import '../../basket/basket.css'
+import '../leader.css'
 
 /**
- * owb-fl6 step 3 (design § 5zg C "Give to… opens the people of the team, each with what he or she holds now. One tap gives the basket";
- * P/fsteps.js ftoModal; round 36: the Undo bar offers Undo) — a centred window, a sheet on a phone. The other way round too (Who has
- * what: a person first, then one of the team's baskets). A name only where the site names workers; else "Person 3". View only.
+ * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "Give to… opens the people of the team, each with what he or she holds now. One
+ * tap gives the basket"; P/fsteps.js ftoModal, P/fplus.js fgive) — a centred window, a sheet on a phone:
+ *   from a basket   "Give it to whom?" and ONE card of the team's people as big rows: the letters, the name, what each holds (a chip in
+ *                   its department's colour, or Free) and a round tick (the holder of this basket ticked)
+ *   from a person   the team's baskets as basket cards (picture, B-number, state, who holds it, a round "›")
+ * A name only where the site names workers; else the window says so. View only.
  */
 
 export interface GivePerson {
@@ -21,11 +28,8 @@ export interface GivePerson {
   readonly holds: string | null
   /** Holds THIS basket now. */
   readonly current: boolean
-}
-
-export interface GiveBasket {
-  readonly bundleId: string
-  readonly code: string
+  /** The colour of the basket the person holds (its department's). */
+  readonly holdsTone?: DepartmentTone
 }
 
 export interface GiveWindowModel {
@@ -34,11 +38,13 @@ export interface GiveWindowModel {
   readonly state: 'loading' | 'ready' | 'failed'
   /** basket → person: the people; person → basket: the baskets. */
   readonly people: readonly GivePerson[] | null
-  readonly baskets: readonly GiveBasket[] | null
+  readonly baskets: readonly RowLook[] | null
   readonly said: string | null
   readonly busy: boolean
   /** The site names no workers: no give to a person here (said in words). */
   readonly noNames?: boolean
+  /** When the team was read (the pictures' addresses). */
+  readonly readAt?: number
 }
 
 export type GiveAction = { readonly type: 'close' } | { readonly type: 'person'; readonly key: string } | { readonly type: 'basket'; readonly bundleId: string }
@@ -48,7 +54,7 @@ export function GiveWindowView({ model, onAction }: { readonly model: GiveWindow
   const held = model.busy ? tb('homePage.loading') : null
   return (
     <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={model.title} size="sm" sheet className="fw-floor-dialog">
-      <div className="fw-floor-dialog-body">
+      <div className="fw-floor-dialog-body fw-ld-give">
         {model.state === 'loading' ? <p className="fw-bk-muted" aria-busy="true">{tb('steps.loading')}</p> : null}
         {model.state === 'failed' ? <p role="alert" className="fw-floor-notice" data-tone="danger">{tb('steps.failed')}</p> : null}
         {model.said ? (
@@ -61,38 +67,44 @@ export function GiveWindowView({ model, onAction }: { readonly model: GiveWindow
         ) : null}
         {model.state === 'ready' && model.people ? (
           model.people.length > 0 ? (
-            <div className="fw-bk-people" role="group" aria-label={model.title}>
-              <p className="fw-floor-dialog-line">{tb('give.whom')}</p>
-              {model.people.map((person) => (
-                <FloorButton key={person.key} size="md" variant={person.current ? 'primary' : 'secondary'} aria-pressed={person.current} icon={person.current ? <Check /> : <UserRound />} heldReason={held} onClick={() => onAction({ type: 'person', key: person.key })}>
-                  <bdi>{person.label}</bdi>
-                  {person.holds ? (
-                    <Flag tone="info" icon={<UserRound />}>
-                      <bdi>{person.holds}</bdi>
-                    </Flag>
-                  ) : (
-                    <Flag tone="success" icon={<Check />}>
-                      {tb('give.free')}
-                    </Flag>
-                  )}
-                </FloorButton>
-              ))}
-            </div>
+            <>
+              <p className="fw-ld-give-q">{tb('give.whom')}</p>
+              <div className="fw-ld-card-box fw-ld-who" role="group" aria-label={model.title}>
+                {model.people.map((person) => (
+                  <FloorButton key={person.key} className="fw-ld-who-row" aria-pressed={person.current} heldReason={held} onClick={() => onAction({ type: 'person', key: person.key })}>
+                    <PeoplePicture source={{ name: person.label }} size="md" nameBeside />
+                    <bdi className="fw-ld-who-name">{person.label}</bdi>
+                    <span className="fw-ld-who-holds">
+                      {person.holds ? (
+                        <ToneChip tone={person.holdsTone ?? 'slate'}>
+                          <bdi>{person.holds}</bdi>
+                        </ToneChip>
+                      ) : (
+                        <ToneChip tone="emerald" icon={<Check />}>
+                          {tb('give.free')}
+                        </ToneChip>
+                      )}
+                    </span>
+                    <span className="fw-ld-tick" aria-hidden="true">
+                      <Check />
+                    </span>
+                  </FloorButton>
+                ))}
+              </div>
+            </>
           ) : (
-            <p className="fw-bk-muted">{model.noNames ? tb('give.noNames') : tb('give.nobody')}</p>
+            <FloorEmpty icon={<Users />} title={model.noNames ? tb('give.noNames') : tb('give.nobody')} />
           )
         ) : null}
         {model.state === 'ready' && model.baskets ? (
           model.baskets.length > 0 ? (
-            <div className="fw-bk-people" role="group" aria-label={model.title}>
-              {model.baskets.map((basket) => (
-                <FloorButton key={basket.bundleId} size="md" variant="secondary" heldReason={held} onClick={() => onAction({ type: 'basket', bundleId: basket.bundleId })}>
-                  <bdi className="fw-bk-code">{basket.code}</bdi>
-                </FloorButton>
+            <div className="fw-ld-cards" role="group" aria-label={model.title}>
+              {model.baskets.map((look) => (
+                <BasketCardRow key={look.key} look={look} now={model.readAt ?? 0} held={held} onOpen={() => onAction({ type: 'basket', bundleId: look.key })} />
               ))}
             </div>
           ) : (
-            <p className="fw-bk-muted">{tb('give.noneToGive')}</p>
+            <FloorEmpty icon={<Package />} title={tb('give.noneToGive')} />
           )
         ) : null}
       </div>
