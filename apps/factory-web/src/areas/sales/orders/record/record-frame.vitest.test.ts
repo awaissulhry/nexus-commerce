@@ -116,7 +116,8 @@ describe('the order on RecordFrame', () => {
     expect(textOf(manager)).toContain('Amounts are shown to people who see prices.')
     // The money left Shipments: its foot says where it is.
     const shipments = textOf(draw('shipments'))
-    expect(shipments).toContain('Invoices and payments are on Money ›')
+    // owb-of-lm4 (pin follows S3's owb-ss-lm1c #2137: the door is the prototype's link row "Invoices and payments are on **Money**").
+    expect(shipments).toContain('Invoices and payments are on Money')
     expect(shipments).not.toContain('Invoices and credit notes')
   })
 
@@ -319,7 +320,7 @@ describe('F-OS-101 — the Shipments tab: its answer, then #left · #shipments (
     }
     const tab = readFileSync(new URL('./view/ShipmentsTab.tsx', import.meta.url), 'utf8')
     // The layout only: the sections are their own files; the Money lane's foot door (F-OM-104) kept as it was.
-    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{t('ship.moneyDoor')}"]) expect(tab, part).toContain(part)
+    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{os('money.door')} <b>{t('tab.money')}</b>" /* owb-of-lm4: S3's link row (#2137) */]) expect(tab, part).toContain(part)
     expect(tab).not.toMatch(/SummaryTable|SizeGridView|useState/)
   })
 
