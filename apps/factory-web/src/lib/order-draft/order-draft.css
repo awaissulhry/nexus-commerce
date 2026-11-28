@@ -516,11 +516,7 @@
 .fw-odw-side .fw-od-still li { min-width: 0; }
 
 /* ---- owb-po-lm2d (look S1 row 3; prototype `composeWin`, `cmpOpenHTML`, q-portal.css `.cmp.min`) ---- */
-/* The window's own mark, no box of its own. On a phone the full window fills the screen: the backdrop keeps no gap around it. */
-.fw-odw-frame { display: contents; }
-@media (max-width: 719px) {
-  .nds-backdrop:has(.fw-odw-frame) { padding: 0; }
-}
+/* owb-po-lm7: on a phone the full window fills the screen through S2's window shell (#2229); this part's own rule went. */
 /* The head's "✓ Draft saved 08:00". */
 .fw-odw-saved { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 /* The Lines head: "Lines [n] Only if you want…" and the own columns' door at its right. */
