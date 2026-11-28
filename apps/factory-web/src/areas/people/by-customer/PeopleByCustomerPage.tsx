@@ -9,6 +9,7 @@ import {
   GridFooterStrip,
   GridSelectionActions,
   GridCard,
+  GridDensityProvider,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
@@ -237,44 +238,46 @@ function Page() {
 
       {/* owb-of-lm1 (LOOK MATCH, prototype peoplePage): the grid on every size — on a phone it scrolls sideways, as the prototype's. */}
       {value && context && (
-        <GridCard
-          toolbar={
-            <GridToolbar
-              count={<span className="fw-pbc-strong">{t('sheetTitle')}</span>}
-              right={
-                <span className="fw-pbc-quiet">
-                  <Lock size={12} aria-hidden /> {t('floorNote')}
-                </span>
-              }
-            >
-              {bulkBar}
-            </GridToolbar>
-          }
-          footer={
-            <GridFooterStrip>
-              <span>{t('count', { people: value.people.length, customers: value.customers.length })}</span>
-              <GridFooterSpacer />
-              <span className="fw-pbc-quiet">{t('foot')}</span>
-              <GridFooterSpacer />
-              <ListKeysInfo keys={keys} />
-            </GridFooterStrip>
-          }
-        >
-          <NexusGrid<PoolPerson>
-            domLayout="autoHeight"
-            rows="media"
-            rowData={value.people as PoolPerson[]}
-            columnDefs={columnDefs}
-            defaultColDef={{ sortable: false, resizable: true, suppressMovable: true, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }}
-            getRowId={getRowId}
-            rowSelection={write ? rowSelection : undefined}
-            selectionColumnDef={selectionColumnDef}
-            context={context}
-            emptyState={<span>{t('empty')}</span>}
-            onGridReady={onGridReady}
-            onSelectionChanged={onSelectionChanged}
-          />
-        </GridCard>
+        <GridDensityProvider value="compact">
+          <GridCard
+            toolbar={
+              <GridToolbar
+                count={<span className="fw-pbc-strong">{t('sheetTitle')}</span>}
+                right={
+                  <span className="fw-pbc-quiet">
+                    <Lock size={12} aria-hidden /> {t('floorNote')}
+                  </span>
+                }
+              >
+                {bulkBar}
+              </GridToolbar>
+            }
+            footer={
+              <GridFooterStrip>
+                <span>{t('count', { people: value.people.length, customers: value.customers.length })}</span>
+                <GridFooterSpacer />
+                <span className="fw-pbc-quiet">{t('foot')}</span>
+                <GridFooterSpacer />
+                <ListKeysInfo keys={keys} />
+              </GridFooterStrip>
+            }
+          >
+            <NexusGrid<PoolPerson>
+              domLayout="autoHeight"
+              rows="media"
+              rowData={value.people as PoolPerson[]}
+              columnDefs={columnDefs}
+              defaultColDef={{ sortable: false, resizable: true, suppressMovable: true, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }}
+              getRowId={getRowId}
+              rowSelection={write ? rowSelection : undefined}
+              selectionColumnDef={selectionColumnDef}
+              context={context}
+              emptyState={<span>{t('empty')}</span>}
+              onGridReady={onGridReady}
+              onSelectionChanged={onSelectionChanged}
+            />
+          </GridCard>
+        </GridDensityProvider>
       )}
 
       {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
