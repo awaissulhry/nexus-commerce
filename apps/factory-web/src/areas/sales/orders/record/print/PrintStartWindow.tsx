@@ -186,6 +186,7 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
           companyId={companyId}
           orderId={orderId}
           atPiece={placing}
+          back="print"
         />
       ) : null}
     </>

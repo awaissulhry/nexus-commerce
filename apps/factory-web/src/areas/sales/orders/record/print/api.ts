@@ -186,7 +186,16 @@ export type Placement = z.infer<typeof placementSchema>
 export const placementsSchema = z.object({
   placements: z.array(placementSchema),
   /** owb-ss-f1d (fix list 13): the order's design pages, for the same readers (the designer on the order reads no preview). */
-  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })),
+  pages: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      label: z.string(),
+      fileId: z.string(),
+      contentType: z.string(),
+      /** owb-ss-lm2c: the line's measurement page (Design page · Measurement page), only for a reader of measurements. */
+      measurement: z.object({ fileId: z.string(), contentType: z.string() }).nullable().default(null),
+    }),
+  ),
   /** The order was printed: "Print this page again…" is offered to the people who print. */
   printed: z.boolean(),
 })

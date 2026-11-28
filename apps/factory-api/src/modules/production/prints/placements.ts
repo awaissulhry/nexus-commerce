@@ -6,12 +6,13 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { mmOf, placementProblems, type PlacementAsk } from '@nexus/factory-domain/production/print-start/placement'
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
 import { isOnOrder } from '../../sales/orders/on-the-order'
 import { officeContextOf } from '../work-orders/access'
-import { designFilesOf, goodsLinesOf } from '../print-start/store'
+import { designFilesOf, goodsLinesOf, measurementFilesOf } from '../print-start/store'
 
 /**
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
@@ -26,6 +27,10 @@ import { designFilesOf, goodsLinesOf } from '../print-start/store'
  * Who: production.print.start over the order's company and customer, or the Factory designer ON the order (orders.view.own and S2's
  * isOnOrder: a follower of the order or its request, or the customer's factory designer) — anyone else gets the not-found of an
  * unknown order. `placedOf()` gives S2's Design desk its "0 of 3 placed" (never a stop).
+ *
+ * owb-ss-lm2c (look match; prototype ui.js qrModal "Design page · Measurement page"): each page also says the line's measurement page
+ * (its newest measurement sheet, as the print sheet prints it after the design page) for a reader of measurements over the order (body
+ * data); such a reader may place the code on it too (the print sheet reads its place by the same line, file and page).
  */
 
 type Reader = FactoryClient | CommandTx
@@ -68,15 +73,18 @@ async function placingOrder(caller: CommandCaller, orderId: string) {
 
 /** GET /production/orders/:orderId/placements. */
 export async function listPlacements(caller: CommandCaller, orderId: string) {
-  const { order } = await placingOrder(caller, orderId)
+  const { order, context } = await placingOrder(caller, orderId)
+  const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (client) => {
     const rows = await client.scanCodePlacement.findMany({ where: { salesOrderId: order.id }, select: PLACEMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] })
     const names = await namesOf(client, rows.map((row) => row.placedById))
     const lines = await goodsLinesOf(client, order.id)
     const files = await designFilesOf(client, lines)
+    const measures = seesSheets ? await measurementFilesOf(client, lines) : new Map<string, { fileId: string; contentType: string }>()
     const pages = lines.flatMap((line) => {
       const file = files.get(line.id)
-      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
+      const measure = measures.get(line.id) ?? null
+      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType, measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null }] : []
     })
     const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
     return { placements: rows.map((row) => viewOf(row, names)), pages, printed }
@@ -98,7 +106,11 @@ export async function savePlacement(caller: CommandCaller, orderId: string, line
     const line = isUuid(lineId) ? await tx.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true, quoteLineId: true } }) : null
     if (!line) throw new NotFoundError('Sales order line not found.')
     const files = await artworkOf(tx, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    if (!files.some((file) => file.fileId === body.fileId && file.status === 'AVAILABLE')) throw new ValidationError('Not a design file of this line.', [{ path: 'body/fileId', message: 'Expected an AVAILABLE design file of the line.' }])
+    // owb-ss-lm2c: or the line's measurement page, for a reader of measurements over the order (body data).
+    const design = files.some((file) => file.fileId === body.fileId && file.status === 'AVAILABLE')
+    const measurement =
+      !design && can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId }) && (await measurementFilesOf(tx, [line])).get(line.id)?.fileId === body.fileId
+    if (!design && !measurement) throw new ValidationError('Not a design file of this line.', [{ path: 'body/fileId', message: 'Expected an AVAILABLE design file of the line.' }])
     await tx.$queryRaw`SELECT 1 FROM "SalesOrderLine" WHERE "id" = ${line.id}::uuid FOR UPDATE`
     const existing = await tx.scanCodePlacement.findFirst({ where: { salesOrderLineId: line.id, fileId: body.fileId, page: body.page }, select: PLACEMENT_COLUMNS })
     const place = { xMm: mmOf(body.xMm), yMm: mmOf(body.yMm), sizeMm: mmOf(body.sizeMm) }

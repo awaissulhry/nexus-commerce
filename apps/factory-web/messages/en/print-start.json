@@ -140,28 +140,25 @@
   },
   "place": {
     "title": "Place the scan code",
-    "act": "Save the place",
     "printAgain": "Print this page again…",
     "readFailed": "The pages could not be read",
     "notForYou": "The pages of this order open for the people who print and start the work, and for its designer. Ask sales to put you on the order.",
     "none": "No piece of this order has a mockup page yet.",
     "piecePrev": "The piece before",
     "pieceNext": "The next piece",
-    "pieceOf": "Piece {n} of {of}",
+    "pieceOf": "{n} of {of}",
     "pages": "The pages of this piece",
-    "page": "Page {n}",
     "drawFailed": "This page could not be drawn.",
-    "drag": "Drag the code to any free place. Pull its corner to make it bigger or smaller. Keys: arrows move it 1 mm, Shift + arrows 5 mm, + and − change its size.",
+    "drag": "Drag the code to any free place. Pull its corner to make it bigger or smaller.",
     "rule": "It stays on the page and it is never smaller than {min} mm, so a phone can read it.",
-    "savedNow": "Saved. The print puts the code here.",
+    "savedNow": "Saved: the print puts the code here.",
     "savedBy": "Placed by {name} · {at}",
-    "notSaved": "Not placed by a person yet: the print puts it at the usual place, top right.",
+    "notSaved": "Not placed by a person yet.",
     "pageAlt": "The design page",
-    "codeLabel": "The scan code: {where}",
+    "codeLabel": "The scan code: {where}, {mm} mm wide",
     "size": "Size",
-    "mm": "{mm} mm",
+    "mm": "{mm} mm wide",
     "whereTitle": "Place",
-    "at": "{x} mm from the left · {y} mm from the top · {size} mm",
     "quick": "Quick places",
     "spot": {
       "TOP_LEFT": "Top left",
@@ -176,11 +173,6 @@
       "max": "It stops at the page's size.",
       "edge": "It stops at the edge: the code stays on the page."
     },
-    "held": {
-      "noRight": "Your role does not place the scan code",
-      "drawing": "The page is still drawing",
-      "unchanged": "Move or size the code first: this place is saved"
-    },
     "region": {
       "TOP_LEFT": "Top left",
       "TOP_MIDDLE": "Top middle",
@@ -191,6 +183,12 @@
       "BOTTOM_LEFT": "Bottom left",
       "BOTTOM_MIDDLE": "Bottom middle",
       "BOTTOM_RIGHT": "Bottom right"
-    }
+    },
+    "titleOf": "Place the scan code · {label}",
+    "goPrint": "Go to the print…",
+    "keys": "Keys: arrows move it 1 mm, Shift + arrows 5 mm, + and − change its size.",
+    "ruleTitle": "Each piece keeps the code on one printed page at least.",
+    "saving": "Saving…",
+    "usual": "{where} — the usual place"
   }
 }

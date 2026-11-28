@@ -15,8 +15,9 @@ import {
   pxPerMmOf,
   pxToMm,
   quickPlaceOf,
+  regionOf,
   resized,
-  saveHeldOf,
+  samePlace,
   savedOf,
   sized,
   startPlaceOf,
@@ -120,15 +121,13 @@ describe('the save', () => {
     expect(withSaved(rows, row(2, { xMm: 60, version: 3 })).map((entry) => [entry.page, entry.xMm])).toEqual([[1, 10], [2, 60]])
   })
 
-  it('"Save the place" waits: the right, the page still drawing, nothing moved since it was saved, a run', () => {
-    const place = { xMm: 10, yMm: 10, sizeMm: 25 }
-    expect(saveHeldOf({ may: false, drawn: true, place, saved: null, busy: false })).toEqual({ key: 'place.held.noRight' })
-    expect(saveHeldOf({ may: true, drawn: false, place, saved: null, busy: false })).toEqual({ key: 'place.held.drawing' })
-    expect(saveHeldOf({ may: true, drawn: true, place, saved: row(1), busy: false })).toEqual({ key: 'place.held.unchanged' })
-    expect(saveHeldOf({ may: true, drawn: true, place: { ...place, xMm: 11 }, saved: row(1), busy: false })).toBeNull()
-    expect(saveHeldOf({ may: true, drawn: true, place, saved: null, busy: true })).toEqual({ key: 'held.busy' })
-    // Never placed: the usual place may be saved as it is (a person chose it).
-    expect(saveHeldOf({ may: true, drawn: true, place: usualPlaceOf(A4), saved: null, busy: false })).toBeNull()
+  it('owb-ss-lm2c — the place saves by itself only when it moved (to a tenth of a mm); its word is where its middle stands', () => {
+    expect(samePlace({ xMm: 10, yMm: 10, sizeMm: 25 }, row(1))).toBe(true)
+    expect(samePlace({ xMm: 10.04, yMm: 10, sizeMm: 25 }, row(1))).toBe(true)
+    expect(samePlace({ xMm: 11, yMm: 10, sizeMm: 25 }, row(1))).toBe(false)
+    expect(regionOf(usualPlaceOf(A4), A4)).toBe('TOP_RIGHT')
+    expect(regionOf(quickPlaceOf('BOTTOM_LEFT', 30, ACROSS), ACROSS)).toBe('BOTTOM_LEFT')
+    expect(regionOf(quickPlaceOf('TOP_MIDDLE', 20, A4), A4)).toBe('TOP_MIDDLE')
   })
 
   it('a PDF is told by its first bytes', () => {
