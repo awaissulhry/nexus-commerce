@@ -16,8 +16,13 @@ import { pictureReader } from '../../../../lib/record-picture/api'
 import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readBoard, type Board } from '../../../production/baskets/api'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
+import { Button } from '@nexus/ui/primitives'
+import { fetchToday } from '../api'
+import { TODAY_INCLUDE, type TodayItem } from '../model'
+import { queueItem } from '../links'
+import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { NEED_TONE, TODAY_NS, basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, todayTilesOf } from './model'
+import { NEED_TONE, TODAY_NS, basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, rowToneOf, todayTilesOf } from './model'
 import './orders-now.css'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
@@ -32,7 +37,7 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  */
 export function OrdersNow() {
   return (
-    <WithMessages namespaces={[TODAY_NS, 'orders-sheet', 'order-life', 'department']}>
+    <WithMessages namespaces={[TODAY_NS, 'home', 'orders-sheet', 'order-life', 'department']}>
       <Now />
     </WithMessages>
   )
@@ -49,8 +54,29 @@ function Now() {
   const [first, setFirst] = useState<Read<{ tiles: SheetTiles; rows: readonly SheetRowRead[] }>>({ status: 'loading' })
   const [production, setProduction] = useState<Read<{ rows: readonly SheetRowRead[]; partial: boolean }>>({ status: 'loading' })
   const [board, setBoard] = useState<Read<Board>>({ status: 'loading' })
+  // owb-of-lm11: every row that needs the person (approvals, alerts, tasks, mentions: today's queue), page by page ("Show more").
+  const [queue, setQueue] = useState<Read<{ items: readonly TodayItem[]; cursor: string | null; more: boolean }>>({ status: 'loading' })
+  const home = useT('home')
+  const orders = session.permissions.includes('orders.view')
 
   useEffect(() => {
+    const control = new AbortController()
+    fetchToday(api, { include: TODAY_INCLUDE }, control.signal)
+      .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, cursor: answer.nextCursor, more: false } }))
+      .catch(() => !control.signal.aborted && setQueue({ status: 'failed' }))
+    return () => control.abort()
+  }, [api])
+  const onMore = () => {
+    if (queue.status !== 'ready' || !queue.value.cursor || queue.value.more) return
+    const { items, cursor } = queue.value
+    setQueue({ status: 'ready', value: { items, cursor, more: true } })
+    fetchToday(api, { include: TODAY_INCLUDE, cursor })
+      .then((page) => setQueue({ status: 'ready', value: { items: [...items, ...page.items], cursor: page.nextCursor, more: false } }))
+      .catch(() => setQueue({ status: 'ready', value: { items, cursor, more: false } }))
+  }
+
+  useEffect(() => {
+    if (!orders) return
     const control = new AbortController()
     readSheet(api, { life: 'all', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
       .then((answer) => !control.signal.aborted && setFirst({ status: 'ready', value: { tiles: answer.tiles, rows: answer.rows } }))
@@ -66,7 +92,7 @@ function Now() {
           .catch(() => !control.signal.aborted && setProduction({ status: 'failed' }))
       })
     return () => control.abort()
-  }, [api])
+  }, [api, orders])
 
   const departments = useMemo(() => fixedDepartments(say), [say])
   const pictures = useMemo(() => pictureReader(api), [api])
@@ -84,6 +110,9 @@ function Now() {
     [api, changed],
   )
   const needs = rows ? needsOf(rows) : []
+  const rowsNeeding = queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
+  // Ready when the queue answered (or failed) and, for a reader of every order, the sheet too.
+  const ready = queue.status !== 'loading' && (!orders || first.status !== 'loading')
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'log' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -121,42 +150,44 @@ function Now() {
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
-      {first.status === 'failed' ? (
-        <p className="fw-onow-quiet">{t('orders.tilesFailed')}</p>
-      ) : first.status === 'ready' ? (
-        <OfficeTiles
-          label={t('orders.tiles')}
-          tiles={todayTilesOf(first.value.tiles, prefix).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
-        />
-      ) : (
-        <p className="fw-onow-quiet">{t('orders.reading')}</p>
+      {orders &&
+        (first.status === 'failed' ? (
+          <p className="fw-onow-quiet">{t('orders.tilesFailed')}</p>
+        ) : first.status === 'ready' ? (
+          <OfficeTiles
+            label={t('orders.tiles')}
+            tiles={todayTilesOf(first.value.tiles, prefix).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
+          />
+        ) : (
+          <p className="fw-onow-quiet">{t('orders.reading')}</p>
+        ))}
+
+      {orders && (
+        <OfficeCard
+          icon={Factory}
+          tone="orange"
+          title={t('orders.factoryNow')}
+          sub={board.status === 'failed' ? t('orders.factoryPieces') : t('orders.factorySub')}
+          end={
+            board.status === 'ready' ? (
+              <Link className="nds-btn sm" href={`${prefix}/production/baskets`}>
+                <Kanban size={14} aria-hidden />
+                <span>{t('orders.openBoard')}</span>
+              </Link>
+            ) : null
+          }
+        >
+          {factory}
+        </OfficeCard>
       )}
 
-      <OfficeCard
-        icon={Factory}
-        tone="orange"
-        title={t('orders.factoryNow')}
-        sub={board.status === 'failed' ? t('orders.factoryPieces') : t('orders.factorySub')}
-        end={
-          board.status === 'ready' ? (
-            <Link className="nds-btn sm" href={`${prefix}/production/baskets`}>
-              <Kanban size={14} aria-hidden />
-              <span>{t('orders.openBoard')}</span>
-            </Link>
-          ) : null
-        }
-      >
-        {factory}
-      </OfficeCard>
-
-      <div className="fw-onow-grid2">
-        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length === 0} title={t('orders.needs')} count={rows ? needs.length : null}>
-          {first.status === 'failed' ? (
-            <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
-          ) : first.status === 'loading' ? (
+      <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
+        {/* owb-of-lm11 (lead 88): "Needs you" holds the orders' next acts AND every row that needs the person (today's queue). */}
+        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length + rowsNeeding.length === 0} title={t('orders.needs')} count={ready ? needs.length + rowsNeeding.length : null}>
+          {!ready ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : needs.length === 0 ? (
-            <OfficeEmpty>{t('orders.needsNone')}</OfficeEmpty>
+          ) : needs.length + rowsNeeding.length === 0 ? (
+            <OfficeEmpty>{queue.status === 'failed' ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
               {needs.map((need) => (
@@ -169,19 +200,32 @@ function Now() {
                   sub={`${need.row.number ?? sheet('part.noNumber')} · ${need.row.party.name}`}
                 />
               ))}
+              {rowsNeeding.map((item) => (
+                <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
+              ))}
             </RowCards>
           )}
+          {queue.status === 'ready' && queue.value.cursor ? (
+            <div className="fw-onow-more">
+              <Button size="sm" heldReason={queue.value.more ? t('orders.reading') : null} onClick={onMore}>
+                {t('orders.showMore')}
+              </Button>
+            </div>
+          ) : null}
+          {orders && first.status === 'failed' ? <p className="fw-onow-quiet">{t('orders.changesFailed')}</p> : null}
         </OfficeCard>
 
-        <OfficeCard icon={History} tone="blue" title={t('orders.lastChanges')}>
-          {first.status === 'failed' ? (
-            <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
-          ) : changes ? (
-            <OrderChangeLog read={changes} departmentsApi={api} />
-          ) : (
-            <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          )}
-        </OfficeCard>
+        {orders && (
+          <OfficeCard icon={History} tone="blue" title={t('orders.lastChanges')}>
+            {first.status === 'failed' ? (
+              <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
+            ) : changes ? (
+              <OrderChangeLog read={changes} departmentsApi={api} />
+            ) : (
+              <p className="fw-onow-quiet">{t('orders.reading')}</p>
+            )}
+          </OfficeCard>
+        )}
       </div>
     </section>
   )
