@@ -7,7 +7,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/PortalShellView'
 import { ThreadView, type ThreadViewModel } from '../../../shell/view/ThreadView'
 import { NS } from '../model'
-import { OrderRecordView, type OrderRecordViewModel } from './OrderRecordView'
+import { OrderRecordView, type OrderRecordActions, type OrderRecordViewModel } from './OrderRecordView'
 import { OrdersListView, type OrdersListViewModel } from './OrdersListView'
 import { NotInAccess } from './parts'
 import { RequestOrderView, type RequestOrderViewModel } from './RequestOrderView'
@@ -19,7 +19,7 @@ import { RequestOrderView, type RequestOrderViewModel } from './RequestOrderView
  */
 export type CustomerCaseBody =
   | { kind: 'list'; model: OrdersListViewModel }
-  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null }
+  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null; /* owb-po-lm4: the doors a case shows (a door is drawn only with its action) */ actions?: OrderRecordActions }
   | { kind: 'noAccess'; admins: readonly string[] }
   // owb-po5.2: a Draft or Sent order (a request) in the order's frame.
   | { kind: 'request'; model: RequestOrderViewModel }
@@ -42,7 +42,9 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
         {body.kind === 'list' ? (
           <OrdersListView model={body.model} />
         ) : body.kind === 'record' ? (
-          <OrderRecordView model={body.model}>{body.thread ? <ThreadView model={body.thread} /> : null}</OrderRecordView>
+          <OrderRecordView model={body.model} actions={body.actions}>
+            {body.thread ? <ThreadView model={body.thread} /> : null}
+          </OrderRecordView>
         ) : body.kind === 'request' ? (
           <RequestOrderView model={body.model} />
         ) : (
