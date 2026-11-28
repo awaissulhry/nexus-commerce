@@ -468,14 +468,12 @@ export function HistoryList({ history }: { history: UnitProfileModel['history'] 
   const t = useT(STRUCTURE_NS)
   const locale = useLocale()
   return (
-    <Section id="history" title={t('history.title')} icon={<History size={16} aria-hidden />} tone="blue" count={history.rows?.length || null} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined}>
+    <Section id="history" title={t('history.title')} icon={<History size={16} aria-hidden />} tone="blue" count={history.rows?.length || null} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined} info={t('history.info')}>
       {history.problem ? (
         <Quiet>{t(history.problem)}</Quiet>
       ) : !history.rows ? (
         <Skeleton height={48} />
-      ) : history.rows.length === 0 ? (
-        <Quiet>{t('history.none')}</Quiet>
-      ) : (
+      ) : history.rows.length === 0 ? null : (
         <ul className="fw-fs-hist">
           {history.rows.map((row, index) => (
             <li key={`${row.at}-${index}`} className="fw-fs-hist-row">

@@ -226,7 +226,8 @@
   },
   "history": {
     "title": "What changed",
-    "none": "No change yet."
+    "none": "No change yet.",
+    "info": "Every change of this unit: who, when, from what to what. Nothing is erased."
   },
   "facts": {
     "phone": "Phone",

@@ -226,7 +226,8 @@
   },
   "history": {
     "title": "Cosa è cambiato",
-    "none": "Ancora nessun cambiamento."
+    "none": "Ancora nessun cambiamento.",
+    "info": "Ogni cambio di questa unità: chi, quando, da cosa a cosa. Niente si cancella."
   },
   "facts": {
     "phone": "Telefono",
