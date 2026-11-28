@@ -178,17 +178,19 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
         </span>
       )
     }
+    // owb-pd-lm13 (look match A1, real shot with the docked sub-sidebar): narrower minimum widths, so every prototype column shows at
+    // 1440 px beside the area's sub-sidebar without a sideways scroll.
     const DEFS: Record<ProductColumn, ColDef<ProductRow>> = {
       picture: { colId: 'picture', headerName: '', headerTooltip: t('list.col.picture'), minWidth: 64, maxWidth: 64, sortable: false, suppressHeaderMenuButton: true, cellRenderer: PictureCell },
-      product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 190, flex: 2, cellRenderer: ProductCell },
-      type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 150, flex: 1.2, cellRenderer: TypeCell },
-      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 150, flex: 1, cellRenderer: StatusCell },
-      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 190, flex: 1.2, cellRenderer: RevisionCell },
-      sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 110, flex: 0.8, cellRenderer: SizesCell },
-      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 110, flex: 0.8, cellRenderer: ProtectionCell },
-      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 90, flex: 0.6, type: 'rightAligned', cellRenderer: OrdersCell },
-      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 150, flex: 1, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
-      margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 150, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
+      product: { colId: 'product', headerName: t('list.col.product'), field: 'name', minWidth: 170, flex: 2, cellRenderer: ProductCell },
+      type: { colId: 'type', headerName: t('list.col.type'), field: 'productType', minWidth: 130, flex: 1.2, cellRenderer: TypeCell },
+      status: { colId: 'status', headerName: t('list.col.status'), field: 'status', minWidth: 120, flex: 1, cellRenderer: StatusCell },
+      revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 1, cellRenderer: RevisionCell },
+      sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 120, flex: 0.9, cellRenderer: SizesCell },
+      protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 90, flex: 0.6, cellRenderer: ProtectionCell },
+      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 70, flex: 0.5, type: 'rightAligned', cellRenderer: OrdersCell },
+      price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 1, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
+      margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 80, flex: 0.6, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
     return productColumns(model.grains).map((column) => DEFS[column])
   }, [t, locale, recordHref, gate, looks, model.grains])
@@ -575,8 +577,8 @@ function NewStyleDialog({ model, actions, copyHeld, importHeld }: { model: NewSt
         <Field label={t('newStyle.name')} required error={refused('name')}>
           <Input value={draft.name} maxLength={200} autoFocus placeholder={t('newStyle.namePlaceholder')} onChange={(event) => set({ name: event.target.value })} />
         </Field>
-        <Field label={t('identity.type')}>
-          <span className="fw-stl-chips" role="group" aria-label={t('identity.type')}>
+        <Field label={t('newStyle.type')}>
+          <span className="fw-stl-chips" role="group" aria-label={t('newStyle.type')}>
             {CHIP_TYPES.map((type) => chip(draft.productType === type, t(`productType.${type}`), () => set({ productType: type, ppe: settlePpe(draft.ppe, type) }), type))}
           </span>
         </Field>

@@ -51,11 +51,13 @@ import { designScreen as recordScreen } from './record/fixtures'
 const WORDS = { name: 'Label', ce: 'CE (stand-in)', pictogram: (standard: string, ppeClass: string) => `${standard} ${ppeClass} (stand-in)`, care: (words: string) => `${words} (stand-in)`, qr: 'QR (stand-in)' }
 
 describe('who may do what (the role templates)', () => {
-  it('the owner and quality write and print; the product developer reads; sales has no access', () => {
+  it('the owner and quality write and print; the product developer and sales read; the warehouse has no access', () => {
     expect(CAN.owner).toMatchObject({ view: true, manage: true, printLabels: true, printView: true, styles: true })
     expect(CAN.quality).toMatchObject({ view: true, manage: true, printLabels: true })
     expect(CAN.developer).toMatchObject({ view: true, manage: false })
-    expect(CAN.sales.view).toBe(false)
+    // owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view (the Compliance reader right): reads, never writes.
+    expect(CAN.sales).toMatchObject({ view: true, manage: false })
+    expect(CAN.warehouse.view).toBe(false)
   })
 })
 
@@ -261,7 +263,7 @@ describe('every design case draws in both languages with no key left on screen',
     }
   }
 
-  it('sales sees no label: the missing right is said in words, never its code; the builder never draws a CE mark, only its stand-in', () => {
+  it('a role without the right (the warehouse) sees no label: the missing right is said in words, never its code; the builder never draws a CE mark, only its stand-in', () => {
     const html = render(listScreen as DesignScreen<unknown>, listScreen.cases.find((item) => item.id === 'no-permission')!.model, 'en')
     expect(html).toContain('the right to view certificates')
     expect(html).not.toContain('compliance.certificates.view')
