@@ -14,9 +14,88 @@
   align-items: start;
   min-width: 0;
 }
-@container fw-rt (min-width: 960px) {
-  .fw-rt {
-    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+/* owb-pd-lm4 (LOOK MATCH): one column, as the prototype — the answer line, Routes, Who decides the route, the note. */
+
+/* the answer line on top (prototype answerLine 'route' blue): a tinted box with an icon tile, the bold lead and the departments */
+.fw-rt-line {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border: 1px solid var(--nds-info-soft);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-info-soft);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rt-line b {
+  color: var(--nds-text-strong);
+}
+.fw-rt-line-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-info);
+}
+/* a released revision: ONE small lock line */
+.fw-rt-lock {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+/* "Which route" + its chips */
+.fw-rt-which {
+  display: grid;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-rt-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-medium);
+}
+/* the step's flag: the department's icon and the step's number, in its DS group tone */
+.fw-rt-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  min-height: 1.5em;
+  padding: 0 0.5em;
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  box-shadow: inset 0 0 0 1px var(--fw-dept-rule);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-rt-dept {
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-medium);
+}
+/* Who decides the route: four columns where the section is wide, two, then one */
+.fw-rt-who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+@container sec (min-width: 560px) {
+  .fw-rt-who {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container sec (min-width: 900px) {
+  .fw-rt-who {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -68,8 +147,7 @@
   font-size: var(--nds-font-size-sm);
 }
 .fw-rt-total {
-  color: var(--nds-text);
-  font-weight: var(--nds-font-weight-medium);
+  color: var(--nds-text-muted);
 }
 .fw-rt-note {
   display: flex;

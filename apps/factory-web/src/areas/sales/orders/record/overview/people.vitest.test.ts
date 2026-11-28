@@ -108,7 +108,7 @@ describe('F-OO-131: People — one aligned list, label | value | one door; Follo
     // F-CO-K1 (K1.3): the head is the kit's card's — Followers is its right side (`aside`).
     expect(view.indexOf('<OverviewCard ')).toBeGreaterThan(-1)
     expect(view.indexOf('<FollowersDoor />')).toBeGreaterThan(view.indexOf('<OverviewCard '))
-    expect(view).toContain('aside={<FollowersDoor />}')
+    expect(view).toContain(': <FollowersDoor />}') // owb-of-lm2 (LOOK MATCH, pin moved): on the real page Add people takes the head; elsewhere Followers, as before
     expect(view.indexOf('<FollowersDoor />')).toBeLessThan(view.indexOf('<RowList>')) // F-CO-K2: the rows are the kit's ONE list
     expect(view).toContain("import './people.css'")
     expect(view).not.toContain('madeBy')

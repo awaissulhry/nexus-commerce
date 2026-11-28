@@ -1,0 +1,279 @@
+/* owb-of-lm1 (LOOK MATCH; prototype v2.css .kpi .kic .kn .kl · .card .cardhead .s2i .s2n · .bcard .bt .bs · .flag · .empty) — the office
+   pages' shared parts. A tone comes from the department tone class on the element (`--fw-dept-bg/fg/rule`, the DS group tones, light and
+   dark). DS tokens only; the room decides the rows (container queries), never the window. */
+.fw-oc-tiles {
+  container: fw-oc-tiles / inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+@media (max-width: 599px) {
+  .fw-oc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fw-oc-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  min-height: var(--nds-density-target-min);
+  padding: var(--nds-space-14) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+button.fw-oc-tile,
+a.fw-oc-tile {
+  cursor: pointer;
+}
+button.fw-oc-tile:hover,
+a.fw-oc-tile:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-oc-tile[aria-pressed='true'] {
+  border-color: var(--fw-dept-rule);
+  border-left-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+}
+.fw-oc-tile:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-oc-tile-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--nds-radius-lg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-oc-tile-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fw-oc-tile-n {
+  font-size: var(--nds-font-size-2xl);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.fw-oc-tile-l {
+  margin-top: var(--nds-space-2);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* ---- the card and its section head ---- */
+.fw-oc-card {
+  min-width: 0;
+  padding: var(--nds-space-16) var(--nds-space-18);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  scroll-margin-top: var(--nds-space-24);
+}
+.fw-oc-card[data-flush] {
+  padding: 0;
+  overflow: hidden;
+}
+.fw-oc-card[data-flush] > .fw-oc-head {
+  padding: var(--nds-space-14) var(--nds-space-18) 0;
+}
+.fw-oc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  margin-bottom: var(--nds-space-12);
+}
+.fw-oc-head-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--nds-radius-lg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-oc-title {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-oc-n {
+  flex: none;
+  min-width: 1.25rem;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2rem;
+  text-align: center;
+}
+.fw-oc-sub {
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-oc-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin-left: auto;
+}
+
+/* ---- the calm empty line ---- */
+.fw-oc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-30) var(--nds-space-12);
+  color: var(--nds-text-2);
+  text-align: center;
+}
+.fw-oc-empty-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-primary-soft);
+  color: var(--nds-primary);
+}
+
+/* ---- a chip in a tone ---- */
+.fw-oc-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 100%;
+  padding: 1px var(--nds-space-8);
+  border: 1px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.5;
+}
+
+/* ---- row cards ---- */
+.fw-oc-rows {
+  container: fw-oc-rows / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-oc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.fw-oc-row[data-pic] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+/* a narrow room (a phone): the picture above the words, as the prototype's cards stack */
+@container fw-oc-rows (max-width: 420px) {
+  .fw-oc-row[data-pic]:not(:has(.fw-oc-row-plain)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.fw-oc-row-pic {
+  display: flex;
+  gap: var(--nds-space-2);
+}
+.fw-oc-row-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-oc-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+}
+.fw-oc-row-words {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--nds-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.fw-oc-row-link .fw-oc-row-t {
+  color: var(--nds-text-link);
+}
+.fw-oc-row-link:hover .fw-oc-row-t {
+  text-decoration: underline;
+}
+/* a card that is a door as a whole (Needs you): its title reads as text; the link covers the card */
+.fw-oc-row-plain .fw-oc-row-t {
+  color: var(--nds-text);
+}
+.fw-oc-row:has(.fw-oc-row-plain) {
+  position: relative;
+}
+.fw-oc-row-plain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.fw-oc-row:has(.fw-oc-row-plain):hover {
+  background: var(--nds-surface-hover);
+}
+.fw-oc-row-t {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-oc-row-s {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-oc-row-chip,
+.fw-oc-row-side {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  align-items: center;
+}
+.fw-oc-row-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}

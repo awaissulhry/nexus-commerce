@@ -1,11 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
 import { Banner, Card } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { CostOfOne, CostPart, Words } from '../model'
+import { KeepRow, type KeepRowModel } from './KeepRow'
 import '../cost.css'
 
 /**
@@ -48,20 +48,27 @@ export interface CostNowModel {
   readonly keepHeld: Words | null
 }
 
-export function CostNowCard({ model, onKeep, onRetry, ratesDoor }: { model: CostNowModel; onKeep: () => void; onRetry: () => void; ratesDoor?: ReactNode }) {
+export function CostNowCard({
+  model,
+  keep,
+  onKeepReason,
+  onKeep,
+  onRetry,
+  ratesDoor,
+}: {
+  model: CostNowModel
+  /** owb-pd-lm5: the Keep row at the card's foot (prototype `ckeep`); null: the cost now is not known (the head's words say why). */
+  keep?: KeepRowModel | null
+  onKeepReason?: (text: string) => void
+  onKeep: () => void
+  onRetry: () => void
+  ratesDoor?: ReactNode
+}) {
   const t = useT('products-cost')
   const say = (words: Words) => t(words.key, words.params)
   const cost = model.cost
-  const doors = (
-    <span className="fw-ct-doors">
-      {ratesDoor}
-      {cost && (
-        <Button size="sm" variant="primary" heldReason={model.keepHeld ? say(model.keepHeld) : null} onClick={onKeep}>
-          <Check size={13} aria-hidden /> {t('now.keep', { amount: model.money(cost.total ?? cost.knownTotal) })}
-        </Button>
-      )}
-    </span>
-  )
+  // owb-pd-lm5 (LOOK MATCH): the head carries the doors only; Keep is the inline row at the foot.
+  const doors = <span className="fw-ct-doors">{ratesDoor}</span>
   return (
     <Card header={t('now.title')} headingLevel={2} description={cost ? t('now.intro', { size: cost.size }) : undefined} headerAction={model.state === 'ready' ? doors : ratesDoor}>
       {model.state === 'reading' && (
@@ -159,6 +166,11 @@ export function CostNowCard({ model, onKeep, onRetry, ratesDoor }: { model: Cost
               </tbody>
             </table>
           </div>
+          {keep ? (
+            <KeepRow model={keep} onReason={onKeepReason ?? (() => undefined)} onKeep={onKeep} />
+          ) : model.keepHeld ? (
+            <p className="fw-ct-note">{say(model.keepHeld)}</p>
+          ) : null}
         </div>
       )}
     </Card>

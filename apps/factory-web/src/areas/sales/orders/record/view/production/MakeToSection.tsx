@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react' // owb-of6: useState (Place the scan code… open)
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { FileText, Reply } from 'lucide-react'
 import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -143,7 +144,7 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   )
 
   return (
-    <Section id="specs" title={t('productionTab.specs.title')} answer={answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
+    <Section id="specs" {...sectionMarkOf(model.flow, 'specs')} title={t('productionTab.specs.title')} answer={answer} buttons={mayPlace ? [<PlaceScanCodeButton key="place" onOpen={() => setPlaceOpen(true)} />] : []} info={<p>{t('productionTab.specs.infoBody')}</p>}>
       <PlaceScanCodeWindow open={placeOpen} onClose={() => setPlaceOpen(false)} companyId={order.companyId} orderId={order.id} />
       <div ref={seenAt} className={pack ? 'fw-pt-mk is-pair' : 'fw-pt-mk'}>
         <div className="fw-pt-now-blk">
