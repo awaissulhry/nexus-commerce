@@ -7,10 +7,13 @@ import { tellOffice } from '../floornotes/suggestions'
 import { setFlags } from './flags'
 import { sayLate } from './late'
 import { flagsBody, lateBody } from './signals-contract'
+import { askOffice, setMissing } from './team-day'
+import { askBody, missingBody } from './team-day-contract'
 
 /**
  * The offline queue's leader signals and suggestions (owb- order workflow, S5 fl3; factory-domain floor-sync/kinds:
- * production.baskets.flag, production.baskets.late, floor.suggestion), each through its own command with the queue's key
+ * production.baskets.flag, production.baskets.late, floor.suggestion; owb-fl-lm4: production.team.missing, production.team.ask),
+ * each through its own command with the queue's key
  * (`<device>.<client event id>`): a resent event changes nothing. A suggestion WITHOUT the name is refused here (the queue's
  * ledger keeps the worker and the device): the phone sends it online only.
  *
@@ -53,6 +56,19 @@ export async function applyBasketSignal(caller: CommandCaller, event: QueuedEven
       if (!body.value.withName) return refused(moduleRefusal({ code: 'ANON_ONLINE', message: 'A message without your name goes only when the network is there.', fix: 'Send it again when the network is back.', final: true }))
       const result = await tellOffice(caller, body.value, key, { queued: true })
       return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'FloorSuggestion', id: result.suggestion.id } }
+    }
+    // owb-fl-lm4: the team leader's Team card (People missing today, Ask the office for help).
+    case 'production.team.missing': {
+      const body = parsedBody(missingBody, { ...event.payload, ...envelope })
+      if (!body.ok) return refused(body.refusal)
+      const result = await setMissing(caller, body.value, key)
+      return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'TeamDayMissing', id: result.id } }
+    }
+    case 'production.team.ask': {
+      const body = parsedBody(askBody, { ...event.payload, ...envelope })
+      if (!body.ok) return refused(body.refusal)
+      const result = await askOffice(caller, body.value, key)
+      return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.ask.callId } }
     }
     default:
       return refused(badEventRefusal(`${event.kind} is not a basket signal.`))

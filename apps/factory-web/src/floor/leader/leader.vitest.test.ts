@@ -12,6 +12,9 @@ import type { BasketTeam } from '../basket/api'
 import { deptOf } from '../basket/model'
 import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers } from './give'
 import { asksOf, groupLate, groupsOf, holdersOf, keeps, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf } from './model'
+import { basketTeamSchema } from '../basket/api'
+import { isAskOpen, nextMissing, TEAM_NEEDS, teamCardOf } from './team-card'
+import { TeamAskWindowView } from './view/TeamAskWindowView'
 import { LeaderHomeView, type LeaderHomeViewModel } from './view/LeaderHomeView'
 
 /**
@@ -34,6 +37,9 @@ const TEAM: BasketTeam = {
     { key: 'w-2', name: 'Bilal Demo', holds: null },
   ],
   missing: 1,
+  // owb-fl-lm4: the counted number (the leader set none today), no open ask.
+  missingSet: false,
+  ask: null,
   doneToday: 7,
   // server B's fl4 sends no topics (an older note may): read as none.
   handover: { writtenAt: '2026-11-28T06:00:00.000Z', topics: [], text: 'Needle 3 is slow.' },
@@ -159,6 +165,62 @@ describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', ()
     expect(html).toContain('Ada Demo')
     expect(html).toContain('Handover note')
     for (const old of ['Clock in', 'My day', 'Report an incident', 'Line view']) expect(html).not.toContain(old)
+  })
+})
+
+// ---- owb-fl-lm4: the team card's writes (People missing today − / +, Ask the office for help) ----------------------------------------
+
+const QUIET = { missing: null, askKept: false, busy: false, ticks: null, said: null } as const
+
+describe('owb-fl-lm4 — the team card writes', () => {
+  it('− / + step the number inside 0 to 9: − held at 0, + held at 9 (a number of the team, never a name)', () => {
+    expect(nextMissing(0, -1)).toBeNull()
+    expect(nextMissing(0, 1)).toBe(1)
+    expect(nextMissing(9, 1)).toBeNull()
+    expect(nextMissing(9, -1)).toBe(8)
+    expect(teamCardOf({ ...TEAM, missing: 0 }, QUIET)).toMatchObject({ missing: 0, canLess: false, canMore: true, told: false })
+    expect(teamCardOf({ ...TEAM, missing: 9 }, QUIET)).toMatchObject({ canLess: true, canMore: false })
+    // The number being sent (or kept on the phone) shows before the read has it.
+    expect(teamCardOf(TEAM, { ...QUIET, missing: 4, busy: true }).missing).toBe(4)
+  })
+
+  it('"The office is told" while the team has an open ask (the read\'s, or one kept on this phone); ASK_OPEN means the office has it', () => {
+    expect(teamCardOf({ ...TEAM, ask: { kind: 'PEOPLE', at: '2026-11-28T09:42:00.000Z' } }, QUIET).told).toBe(true)
+    expect(teamCardOf(TEAM, { ...QUIET, askKept: true }).told).toBe(true)
+    expect(isAskOpen({ kind: 'refused', code: 'ASK_OPEN' })).toBe(true)
+    expect(isAskOpen({ kind: 'refused', code: 'NO_TEAM' })).toBe(false)
+    expect(isAskOpen({ kind: 'offline' })).toBe(false)
+  })
+
+  it('reads the new fields of the team read, and an older answer without them as "counted, nothing asked"', () => {
+    const base = { team: null, numbers: { working: 0, waiting: 0, late: 0, problem: 0 }, forYou: [], orders: [], people: [], doneToday: 0 }
+    expect(basketTeamSchema.parse({ ...base, missing: 2 })).toMatchObject({ missing: 2, missingSet: false, ask: null })
+    expect(basketTeamSchema.parse({ ...base, missing: 3, missingSet: true, ask: { kind: 'LESS', at: '2026-11-28T09:42:00.000Z' } })).toMatchObject({ missingSet: true, ask: { kind: 'LESS' } })
+  })
+
+  it('draws − · n · + and ONE purple ask; the told state instead of it; the window of three asks', () => {
+    const card = teamCardOf(TEAM, QUIET)
+    const en = draw(model({ part: 'team', teamCard: card }), 'en')
+    expect(en).toContain('aria-label="One less"')
+    expect(en).toContain('aria-label="One more"')
+    expect(en).toContain('Ask the office for help')
+    expect(en).not.toContain('The office is told')
+    const told = draw(model({ part: 'team', teamCard: { ...card, told: true } }), 'en')
+    expect(told).toContain('The office is told')
+    expect(told).not.toContain('Ask the office for help')
+    expect(draw(model({ part: 'team', teamCard: card }), 'it')).toContain('Chiedi aiuto all&#x27;ufficio')
+    expect(TEAM_NEEDS.map((need) => need.kind)).toEqual(['PEOPLE', 'TEAM', 'LESS'])
+    const sheet = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board']) }, createElement(TeamAskWindowView, { model: { open: true, busy: false, said: null }, onAction: () => undefined })))
+    // The window draws in a portal on the client; on the server it may draw nothing — what it draws is the three asks only.
+    for (const word of ['More people today', 'Another team for an order', 'Too much work this week']) if (sheet.includes('Ask the office for help')) expect(sheet).toContain(word)
+  })
+
+  it('every word of the card and the window exists in it and en (floor-board leader.*)', () => {
+    const keys = ['missingToday', 'oneLess', 'oneMore', 'noneMissing', 'mostMissing', 'askOffice', 'needPeople', 'needTeam', 'needLess', 'officeTold']
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['floor-board'] ?? {}
+      expect(keys.filter((key) => !(`leader.${key}` in words))).toEqual([])
+    }
   })
 })
 

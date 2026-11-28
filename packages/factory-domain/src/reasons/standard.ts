@@ -65,6 +65,11 @@ const ROWS: Readonly<Record<ReasonCodeList, readonly Row[]>> = {
     ['ASK_TO_PATCH', 'Domanda: mandarlo al reparto toppe', 'Ask: send it to the patch team', 'truck', BLUE],
     ['ASK_UNCLEAR', 'Domanda: disegno non chiaro', 'Ask: design not clear', 'flag', INDIGO],
     ['ASK_OTHER', 'Domanda: altro', 'Ask: something else', null, PINK],
+    // owb-fl-lm4 (order workflow S5, the LM round): the team leader's "Ask the office for help" (factory-domain
+    // production/baskets/team-day), the production manager's at once (no escalation, never a station tile).
+    ['TEAM_PEOPLE', 'Squadra: più persone oggi', 'Team: more people today', 'flag', VIOLET],
+    ['TEAM_OTHER_TEAM', "Squadra: un'altra squadra per un ordine", 'Team: another team for an order', 'truck', VIOLET],
+    ['TEAM_LESS_WORK', 'Squadra: troppo lavoro questa settimana', 'Team: too much work this week', 'clock', VIOLET],
   ],
   ADJUSTMENT: [['COUNT_ERROR', 'Errore di conteggio', 'Count error', null, BLUE], ['FOUND', 'Ritrovato', 'Found', null, EMERALD], ['DAMAGED', 'Danneggiato', 'Damaged', 'alert', RED], OTHER()],
   HOLD: [

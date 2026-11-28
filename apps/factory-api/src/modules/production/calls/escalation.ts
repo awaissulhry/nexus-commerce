@@ -3,6 +3,8 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ESCALATING_STATUSES, ESCALATION_LOOK_BACK_MINUTES, escalationDue, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import type { CallKind } from '@nexus/factory-domain/production/calls/rules'
+// owb-fl-lm4 (S5 LM round): a team leader's ask is the office's at once; it never waits for the escalation.
+import { TEAM_ASK_CODES } from '@nexus/factory-domain/production/baskets/team-day'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -16,7 +18,9 @@ import { activeTenants, systemContext } from '../../../platform/outbox/system'
  * (factory-domain production/baskets/signals `escalationDue`), is escalated in ONE system command keyed `call-escalate:<call>`
  * (a second tick answers from its receipt): the call locked, read again, `escalatedAt` set ONCE (the …_floor_work_w2b_guards
  * trigger refuses a second time and any change of a SOLVED or CANCELLED call), the audit row and `help_call.escalated`, whose
- * notice tells the office (./notices.ts `calls.escalated`). ON_THE_WAY, SOLVED and CANCELLED never escalate.
+ * notice tells the office (./notices.ts `calls.escalated`). ON_THE_WAY, SOLVED and CANCELLED never escalate. owb-fl-lm4: a team
+ * leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) never escalates, whatever minutes its type names: the production manager
+ * is told when it is sent.
  *
  * NOT REGISTERED YET: the scheduler's job list (apps/factory-api/src/background.ts) is not S5's file — the line
  * `crons.push(callEscalationCron({ database, log }))` beside `escalationCron` is asked for in LF/shared-asks.md (2026-11-28,
@@ -49,7 +53,7 @@ const CANDIDATE = {
 
 async function candidates(db: CommandTx, now: Date) {
   return db.helpCall.findMany({
-    where: { status: { in: [...ESCALATING_STATUSES] }, escalatedAt: null, type: { escalateAfterMinutes: { not: null } }, sentAt: { gte: new Date(now.getTime() - ESCALATION_LOOK_BACK_MINUTES * 60_000) } },
+    where: { status: { in: [...ESCALATING_STATUSES] }, escalatedAt: null, type: { escalateAfterMinutes: { not: null }, code: { notIn: [...TEAM_ASK_CODES] } }, sentAt: { gte: new Date(now.getTime() - ESCALATION_LOOK_BACK_MINUTES * 60_000) } },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: 500,
     select: CANDIDATE,
@@ -66,7 +70,7 @@ async function escalateOne(caller: CommandCaller, callId: string, settings: Comm
         const { tx, now } = tools
         await tx.$queryRaw`SELECT "id" FROM "HelpCall" WHERE "id" = ${callId}::uuid FOR UPDATE`
         const row = await tx.helpCall.findUnique({ where: { id: callId }, select: CANDIDATE })
-        if (!row || !escalationDue(row, row.type.escalateAfterMinutes, now)) throw new NothingDue()
+        if (!row || TEAM_ASK_CODES.includes(row.type.code) || !escalationDue(row, row.type.escalateAfterMinutes, now)) throw new NothingDue()
         await tx.helpCall.update({ where: { id: row.id }, data: { escalatedAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
         const scope = { companyId: row.station.companyId, siteId: row.siteId }
         const minutes = minutesOpen(row.sentAt, now)

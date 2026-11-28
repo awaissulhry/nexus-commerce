@@ -120,6 +120,7 @@ import { seedOrderMoney } from './testing/order-money' // B-OM-019
 import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
+import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { loadOwnership, loadSchema } from './tools'
@@ -751,6 +752,11 @@ beforeAll(async () => {
   await seedFloorBaskets({ db: factory, namespace: 'iso-a' })
   await seedFloorBaskets({ db: factory, namespace: 'iso-b' })
   // ---- end owb-fl0
+  // ---- owb-fl-lm4 (S5 LM round, …_floor_team_day_guards): team L1-A's "People missing today" of 27 Nov at A1, in each tenant
+  // (testing/team-day.ts; the first row the plain one a copy may repeat).
+  await seedTeamDay({ db: factory, namespace: 'iso-a' })
+  await seedTeamDay({ db: factory, namespace: 'iso-b' })
+  // ---- end owb-fl-lm4
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1376,6 +1382,7 @@ it('covers every classified table and every runtime role', () => {
     'Task',
     'TaxCode',
     'Team',
+    'TeamDayMissing', // owb-fl-lm4
     'TeamInbox',
     'TeamMember',
     'TechnicalFile',
