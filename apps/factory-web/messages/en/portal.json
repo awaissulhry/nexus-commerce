@@ -33,7 +33,7 @@
   },
   "search": {
     "label": "Search orders, documents and more",
-    "placeholder": "Search orders, documents… (your PO number works)",
+    "placeholder": "Search your orders… (your PO number works)",
     "title": "Search",
     "tooShort": "Type a little more to search.",
     "searching": "Searching…",

@@ -58,7 +58,7 @@ import {
   type PortalNotice,
   type SessionEnd,
 } from './model'
-import { portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
+import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
 import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf } from './record/model'
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
@@ -248,6 +248,9 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   // owb-po4.1: money rows (Prices, Agreed prices, Payments) only once My access says the role sees prices (fails closed until then).
   const seesPrices = access?.role?.seesPrices === true
   const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices }), [can, kinds, seesPrices])
+  // owb-po-lm5: on a phone the bottom bar has no More — the places it held are rows of the person menu (the view draws them).
+  const phone = usePhoneWidth()
+  const phonePlaces = useMemo(() => (phone ? phoneBarOf(nav).moved : []), [phone, nav])
   const readAccess = useCallback(async () => {
     try {
       setAccess(await fetchMyAccess(api))
@@ -649,6 +652,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 preview: me.preview,
                 canSearch: can.has('portal.search'),
                 pictures, // owb-po5.1: the band's order picture
+                phonePlaces, // owb-po-lm5
                 chat: can.has('threads.read') ? { count: chatCountOf(chats.list), open: chat.open, here: band?.chat ? (chats.list?.find((entry) => entry.record.type === band.chat!.type && entry.record.id === band.chat!.id)?.newCount ?? 0) : null } : null, // owb-po5.4, owb-po6.4
               }}
               onNavigate={(href) => leaveTo(href)}
@@ -805,3 +809,17 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     </PortalFrameProvider>
   )
 }
+
+/** owb-po-lm5: the phone's width (the shell's < 720 px rule: no rail, the bottom bar); false before the page knows its window. */
+function usePhoneWidth(): boolean {
+  const [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const list = window.matchMedia('(max-width: 719px)')
+    const update = () => setPhone(list.matches)
+    update()
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [])
+  return phone
+}
+
