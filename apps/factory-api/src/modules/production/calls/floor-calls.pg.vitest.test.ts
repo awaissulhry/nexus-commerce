@@ -108,7 +108,7 @@ const pick = async (departmentId: string | null, stationId: string | null) => ad
 const callRow = async (id: string) => (await admin('SELECT status::text AS status, "stationId", "escalatedAt", "resolutionNote", spot FROM "HelpCall" WHERE id = $1', [id]))[0]!
 
 beforeAll(async () => {
-  h = await startHarness('calls-floor')
+  h = await startHarness('calls_floor')
   for (const namespace of [ns.a, ns.b]) {
     await seedCore({ db: h.database, namespace })
     await seedReasons({ db: h.database, namespace })
