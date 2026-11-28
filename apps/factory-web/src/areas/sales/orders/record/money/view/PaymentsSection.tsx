@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { History } from 'lucide-react'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { money } from '../../../../quotes/model'
@@ -36,7 +37,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const part = model.schedule
   if (!part?.value) {
     return (
-      <Section id="payments" title={title} answer={part?.problem ? null : t('moneyTab.payments.reading')} info={info}>
+      <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={part?.problem ? null : t('moneyTab.payments.reading')} info={info}>
         {aliases}
         {part?.problem ? <PartFailed part={t('moneyTab.payments.part')} problem={part.problem} onRetry={() => actions?.onRetryPart?.('schedule')} /> : <PartReading rows={2} height={44} />}
       </Section>
@@ -49,7 +50,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   // F-OM-fx3 (W-08): History › — the audit of the plan's hand changes (audit.read), for every reader who holds it.
   if (model.can.auditRead) head.push({ id: 'history', label: t('moneyTab.payments.history'), href: planHistoryHref(model.prefix, order.id) })
   return (
-    <Section id="payments" title={title} answer={lineOf(plan.answer.map(say))} info={info} more={head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
+    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={lineOf(plan.answer.map(say))} info={info} more={head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
       {aliases}
       {plan.rows.length > 0 ? (
         <div className="fw-om-pl">

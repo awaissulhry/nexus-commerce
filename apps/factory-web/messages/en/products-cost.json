@@ -23,7 +23,6 @@
   "now": {
     "title": "Cost of one piece, now",
     "intro": "What ONE piece costs today in size {size}: the material list, the work of the route, the overhead and the other costs. It moves when a price, a minute or a rate moves.",
-    "keep": "Keep {amount} as the standard cost…",
     "failed": "The cost now could not be worked out",
     "empty": "Nothing to cost yet: the material list or the route is empty.",
     "barLabel": "The parts of the cost: {parts}",
@@ -83,16 +82,13 @@
     }
   },
   "keep": {
-    "title": "Keep the standard cost",
     "counts": "The factory counts with {amount}.",
     "countsRough": "The factory counts with the rough standard of its kind.",
-    "body": "The cost now is {amount}. Keep it as the standard cost: the margin of every order and of the products list reads it from now on.",
     "reason": "Why",
-    "reasonHint": "It stays with the version (only people with the cost right read it).",
-    "reasonPlaceholder": "For example: leather went up",
-    "alone": "You keep it yourself: the company lets one person keep a cost (logged with the reason).",
-    "fourEyes": "It goes to Finance for approval: a second person approves a standard cost.",
-    "actAlone": "Keep {amount}",
+    "reasonPlaceholder": "Why? For example: leather went up",
+    "alone": "You keep it yourself (logged with the why).",
+    "fourEyes": "It goes to Finance for approval.",
+    "actAlone": "Keep {amount} as the standard cost",
     "actSend": "Send {amount} for approval",
     "held": {
       "busy": "Working on it…",
@@ -106,7 +102,10 @@
     "done": {
       "kept": "Kept: version {version}, {amount}. The orders count with it now.",
       "sent": "Sent for approval to Finance. The orders count with the old standard cost until it is approved."
-    }
+    },
+    "same": "The standard cost is the cost now: {amount}.",
+    "sameRead": "The margin of every order with this product reads it.",
+    "differs": "The cost now is {amount}. The margin of every order with this product reads the standard cost."
   },
   "whatif": {
     "title": "What if",
@@ -199,5 +198,9 @@
     "signedOut": "You were signed out: sign in again.",
     "offline": "The factory server is not answering: nothing was changed.",
     "unavailable": "Something went wrong on the server: nothing was changed."
+  },
+  "ratesCard": {
+    "title": "The factory’s rates",
+    "answer": "The cost of one minute of each department, the planned efficiency and the overhead. They are the factory’s: a change moves the cost now of every product. A kept standard cost stays."
   }
 }

@@ -5,6 +5,8 @@
   "retry": "Riprova",
   "offline": "Nessuna rete: questo è ciò che il telefono ha letto l'ultima volta.",
   "empty": "Nessun cesto qui ora.",
+  "emptyTeam": "Tocca Tutto il reparto per vedere ogni cesto.",
+  "emptyFloor": "Tocca un altro reparto per vedere i suoi cesti.",
   "scope": {
     "label": "Di chi sono i cesti",
     "team": "La mia squadra",
@@ -39,6 +41,33 @@
     "full": "Ogni pezzo di questa taglia è fatto qui.",
     "plusBundle": "+ un fascio",
     "undoLabel": "Togli {count} pezzi di {code}",
-    "failed": "Non è andato. Riprova."
+    "failed": "Non è andato. Riprova.",
+    "noLineTitle": "Nessuna catena su questo dispositivo",
+    "noStepsNext": "L'ufficio dà alla catena i suoi passi.",
+    "namePieces_one": "{name} · {count} pezzo",
+    "namePieces_other": "{name} · {count} pezzi",
+    "one": "Una catena",
+    "models_one": "{count} modello",
+    "models_other": "{count} modelli",
+    "lots_one": "{count} lotto di taglia",
+    "lots_other": "{count} lotti di taglia",
+    "undoOnly": "Si può togliere solo il tuo ultimo conteggio, per due minuti.",
+    "minusBundle": "− un fascio"
+  },
+  "leader": {
+    "baskets": "Cesti",
+    "empty": "Nessun cesto qui ora",
+    "emptyNext": "Un cesto arriva qui quando l'ufficio dà un ordine alla tua squadra.",
+    "noTeam": "Non guidi ancora una squadra.",
+    "noTeamNext": "Le squadre le crea l’ufficio: chiedi al responsabile di produzione.",
+    "nobodyNext": "L'ufficio mette le persone nella tua squadra.",
+    "missingToday": "Assenti oggi",
+    "doneToday": "Fatti oggi",
+    "asks": "Richieste",
+    "chains": "Catene",
+    "load": "{orders} ordini · {baskets} cesti"
+  },
+  "give": {
+    "title": "Dai a · {code}"
   }
 }

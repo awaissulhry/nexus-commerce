@@ -16,6 +16,13 @@
 /** Under this screen width a window is a bottom sheet (the DS Modal's `sheet`: the BottomBar's breakpoint). */
 export const WINDOW_SHEET_BELOW = 720
 
+/**
+ * owb-of-lm6 (prototype ui.js modalShell + M_ICON): the tones a window's head tile may take — the ten DS group tones
+ * (`--nds-grid-tone-<tone>-{bg,fg}`, light and dark), as a department or a section mark draws them.
+ */
+export const WINDOW_TONES = ['slate', 'blue', 'emerald', 'yellow', 'orange', 'red', 'violet', 'pink', 'cyan', 'purple'] as const
+export type WindowTone = (typeof WINDOW_TONES)[number]
+
 /** The way out of a window: Cancel when it acts, Close when it only shows. */
 export type WindowLeave = 'cancel' | 'close'
 
