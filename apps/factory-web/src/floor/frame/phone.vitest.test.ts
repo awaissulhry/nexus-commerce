@@ -1,0 +1,110 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { afterEach, describe, expect, it } from 'vitest'
+import { LOCALES } from '../../lib/i18n/locales'
+import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { signedInFrame } from './fixtures'
+import { phoneHead } from './phone-head'
+import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, undoShownOn } from './phone-nav'
+import { FloorFrameView } from './view/FloorFrameView'
+
+/**
+ * owb-fl-lm1 (look match; P/floor.js floorApp) — the phone's floor frame: which pages the bar holds for a worker and a team leader (no
+ * Chat: pick C), which page a path marks, Back, where the phone frame stands at all (a PHONE of the basket world; never a tablet,
+ * sign-in or the notice), and the head drawn in both languages: the department's pill, the person's letters, the language, the bar.
+ */
+
+const SCAN = ['production.scan', 'floor.work']
+
+describe('the phone frame stands on a phone of the basket world only', () => {
+  it('a PHONE of a person who scans, signed in, on any floor page but sign-in, the notice, enrolment and the line TV', () => {
+    const on = (path: string, extra: Partial<Parameters<typeof phoneFrameOn>[0]> = {}) => phoneFrameOn({ mode: 'PHONE', signedIn: true, pinMustChange: false, permissions: SCAN, path, ...extra })
+    expect(['/floor', '/floor/scan', '/floor/me', '/floor/board', '/floor/chains', '/floor/basket/B-0405', '/floor/myday', '/floor/sync'].every((path) => on(path))).toBe(true)
+    expect(['/floor/sign-in', '/floor/notice', '/floor/enrol', '/floor/display'].some((path) => on(path))).toBe(false)
+    expect(on('/floor', { mode: 'STATION' })).toBe(false)
+    expect(on('/floor', { signedIn: false })).toBe(false)
+    expect(on('/floor', { pinMustChange: true })).toBe(false)
+    expect(on('/floor', { permissions: ['floor.work'] })).toBe(false)
+  })
+})
+
+describe('the bar: Baskets · Scan · Me for a worker, Baskets · Board · Scan · Me for a team leader, never Chat', () => {
+  it('a worker: the bar and the tab row; Chains in the tab row only when the device stands on a chain', () => {
+    const nav = phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null })
+    expect(nav.bar).toEqual(['home', 'scan', 'me'])
+    expect(nav.tabs).toEqual(['home', 'scan', 'me'])
+    expect(phoneNavOf({ leader: false, onChain: true, path: '/floor', from: null }).tabs).toEqual(['home', 'scan', 'chains', 'me'])
+    expect(nav.current).toBe('home')
+    expect(nav.back).toBe(false)
+  })
+
+  it('a team leader: Board in the bar, Baskets board and Chains in the tab row', () => {
+    const nav = phoneNavOf({ leader: true, onChain: false, path: '/floor/board', from: null })
+    expect(nav.bar).toEqual(['home', 'board', 'scan', 'me'])
+    expect(nav.tabs).toEqual(['home', 'board', 'scan', 'chains', 'me'])
+    expect(nav.current).toBe('board')
+    expect([...nav.bar, ...nav.tabs]).not.toContain('chat')
+  })
+
+  it('a basket page marks the page it came from and shows Back there; another page shows Back and marks none', () => {
+    const basket = phoneNavOf({ leader: true, onChain: false, path: '/floor/basket/B-0405', from: 'board' })
+    expect(basket).toMatchObject({ current: 'board', back: true })
+    expect(backPathOf('board')).toBe('/floor/board')
+    expect(phoneNavOf({ leader: false, onChain: false, path: '/floor/basket/B-0405', from: 'board' }).current).toBe('home')
+    expect(phoneNavOf({ leader: false, onChain: false, path: '/floor/myday', from: 'me' })).toMatchObject({ current: null, back: true })
+    expect(backPathOf(null)).toBe('/floor')
+    expect(phonePageOf('/floor/scan?code=1')).toBe('scan')
+  })
+})
+
+describe('the Undo bar (row 24): not on Me, Scan and Chains; at the foot above the dock and the bar', () => {
+  it('stands on the homes, the Board and a basket; never on Me, Scan or Chains', () => {
+    expect(['/floor', '/floor/board', '/floor/basket/B-0405', '/floor/baskets'].every(undoShownOn)).toBe(true)
+    expect(['/floor/me', '/floor/scan', '/floor/chains'].some(undoShownOn)).toBe(false)
+  })
+})
+
+describe('the head and the bar drawn', () => {
+  afterEach(() => phoneHead.reset())
+  const frame = (path: string, leader = false) => ({ ...signedInFrame('tile.baskets'), phone: { nav: phoneNavOf({ leader, onChain: false, path, from: null }), person: 'w-1' } })
+  const draw = (locale: (typeof LOCALES)[number], model = frame('/floor')) =>
+    renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
+
+  for (const locale of LOCALES) {
+    it(`in ${locale}: the department's pill, the bar's words, no Help, no Chat, no key left`, () => {
+      phoneHead.noteDepartment('w-1', { id: 'd-3', number: 3, name: 'Patch & print', shortName: 'Patch & print', tone: 'pink', icon: 'layers' })
+      const html = draw(locale)
+      const words = CATALOGUE[locale]['floor']!
+      expect(html).toContain('fw-floor-phone')
+      expect(html).toContain('fw-dept-tone-pink')
+      expect(html).toContain('fw-fhead-dn')
+      for (const key of ['nav.baskets', 'nav.scan', 'nav.me']) expect(html).toContain(`>${words[key]!}<`)
+      expect(html).not.toContain(`>${words['frame.help']!}<`)
+      expect(html.toLowerCase()).not.toContain('>chat<')
+      expect(html).not.toMatch(/(?:^|[\s>"])(?:nav|frame|dept)\.[a-zA-Z]+/)
+    })
+  }
+
+  it('no department yet: the pill says to pick one; a leader\'s bar holds the Board; a basket page shows Back', () => {
+    const none = draw('en')
+    expect(none).toContain('Pick a department')
+    const leader = draw('en', frame('/floor/basket/B-0405', true))
+    expect(leader).toContain('>Board<')
+    expect(leader).toContain('aria-label="Back"')
+  })
+
+  it('the foot: the Undo bar first, then the screen\'s own actions, then the bottom bar', () => {
+    const model = { ...frame('/floor/basket/B-0405'), undo: { entry: null, busy: false, said: 'moved' as const } }
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model, actions: createElement('span', { className: 'dock-mark' }) }, 'job')))
+    const at = ['fw-fdock', 'dock-mark', 'fw-fbar'].map((mark) => html.indexOf(mark))
+    expect(at.every((index) => index > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('a tablet keeps today\'s header: Help and the title, no bar', () => {
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: signedInFrame('tile.baskets') }, 'job')))
+    expect(html).toContain('>Help<')
+    expect(html).not.toContain('fw-fbar')
+  })
+})

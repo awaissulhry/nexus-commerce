@@ -11,7 +11,7 @@ import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { Section } from '../../../../lib/record-sections/Kit'
 import type { EmployeeFacts, PersonRow, UnitRow } from '../api'
-import { PERSON_TABS, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
+import { personTabsOf, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
 import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
@@ -45,6 +45,8 @@ export interface PersonProfileModel {
   /** Move the person (today's people.teams.manage). */
   readonly move: boolean
   readonly notice: Words | null
+  /** owb-ss-lm3d: the History tab (people.view); false hides it. Absent: shown. */
+  readonly historyTab?: boolean
 }
 
 
@@ -63,7 +65,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
   const row = model.row
   const home = model.line[0] ?? null
   const back = home ? structureHref(model.path, { unit: home.id, tab: 'people' }) : model.path
-  const tabs = PERSON_TABS.map((id) => ({ id, label: t(`tab.${id}`), href: structureHref(model.path, { person: row?.employeeId ?? null, tab: id }) }))
+  const tabs = personTabsOf(model.historyTab !== false).map((id) => ({ id, label: t(`tab.${id}`), href: structureHref(model.path, { person: row?.employeeId ?? null, tab: id }) }))
   const facts = model.facts
   const items = facts
     ? [

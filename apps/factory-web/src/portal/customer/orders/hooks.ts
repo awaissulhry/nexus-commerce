@@ -14,6 +14,7 @@ import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { heldList } from '../requests/use-request-files'
 import { announceOrderFile, completeOrderFile } from './api'
 import { cleanedUploads, uploadFailureOf } from './ask-model'
+import type { PortalFilesSide } from './files-tab' // owb-po-lm4
 
 /**
  * The containers' small browser helpers (B-W2b-191): whether the page is offline (the browser says so, or the tab's one live
@@ -78,21 +79,22 @@ export function openLater(): { go: (url: string) => void; fail: () => void } {
  * live channel's news (the page calls `reload`); another customer's order is "not found" (the portal's neutral frame). The body is
  * the office Files tab's, drawn with its customer face (no audience, no "also on", nothing counted, no sharing).
  */
-export function usePortalOrderFiles(api: ApiClient, orderId: string, enabled: boolean, ownNumber: string): { readonly model: OrderFilesModel & { readonly notFound: boolean }; readonly reload: () => void } {
-  const [state, setState] = useState<{ read: OrderFilesModel['read']; problem: string | null; notFound: boolean }>({ read: null, problem: null, notFound: false })
+export function usePortalOrderFiles(api: ApiClient, orderId: string, enabled: boolean, ownNumber: string): { readonly model: OrderFilesModel & { readonly notFound: boolean; readonly portal?: PortalFilesSide | null }; readonly reload: () => void } {
+  const [state, setState] = useState<{ read: OrderFilesModel['read']; problem: string | null; notFound: boolean; portal?: PortalFilesSide | null }>({ read: null, problem: null, notFound: false })
   const turn = useRef(0)
   const number = useRef(ownNumber)
   number.current = ownNumber
   const reload = useCallback(() => {
     const mine = ++turn.current
     fetchOrderFiles(api, orderId)
-      .then((read) => mine === turn.current && setState({ read: portalFilesRead(read, number.current), problem: null, notFound: false }))
+      // owb-po-lm4: the customer's side the shared body does not carry (its asks and what it may do) rides beside the body's read.
+      .then((read) => mine === turn.current && setState({ read: portalFilesRead(read, number.current), problem: null, notFound: false, portal: { asks: read.asks ?? [], may: read.may ?? null } }))
       .catch((error: unknown) => mine === turn.current && setState((known) => ({ read: known.read, problem: isApiError(error) && error.kind === 'not_found' ? null : 'read', notFound: isApiError(error) && error.kind === 'not_found' })))
   }, [api, orderId])
   useEffect(() => {
     if (enabled) reload()
   }, [enabled, reload])
-  return { model: { read: state.read, problem: state.problem, selected: [], canShare: false, face: 'customer', notFound: state.notFound }, reload }
+  return { model: { read: state.read, problem: state.problem, selected: [], canShare: false, face: 'customer', notFound: state.notFound, portal: state.portal ?? null }, reload }
 }
 // ---- end F-SA-238
 

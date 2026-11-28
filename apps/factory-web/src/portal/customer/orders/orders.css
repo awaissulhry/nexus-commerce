@@ -57,11 +57,6 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pord-moved {
-  color: var(--nds-warning-text);
-  font-size: var(--nds-font-size-sm);
-}
-
 .fw-pord-held,
 .fw-pord-error {
   color: var(--nds-danger-text);
@@ -113,49 +108,6 @@
 }
 
 /* ── the record ── */
-.fw-pord-tracker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, auto);
-  align-items: start;
-  gap: var(--nds-space-24);
-}
-
-.fw-pord-promise {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-4);
-}
-
-/* pp-fx4 (walk W-09; the picture's rule): by the CARD's room, never the window's — at 1440 with the dock open the card is ≈680 px, and
-   the steps stood vertical beside the promise. Narrower than 900 px of card: the six steps keep the whole width (horizontal), the
-   promise is one row under them. */
-@container fw-so-ov-card (max-width: 899px) {
-  .fw-pord-tracker {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .fw-pord-promise {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--nds-space-4) var(--nds-space-12);
-    padding-top: var(--nds-space-12);
-    border-top: 1px solid var(--nds-border-subtle);
-  }
-}
-
-.fw-pord-promise-label {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-
-.fw-pord-promise-date {
-  margin: 0;
-  font-size: var(--nds-font-size-xl);
-  font-weight: var(--nds-font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
 .fw-pord-moved-mark {
   display: inline-flex;
   align-items: center;
@@ -172,9 +124,7 @@
 }
 
 .fw-pord-history-list,
-.fw-pord-requests,
-.fw-pord-parcels,
-.fw-pord-events {
+.fw-pord-requests {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -183,32 +133,19 @@
   list-style: none;
 }
 
-.fw-pord-history-list li,
-.fw-pord-events li {
+.fw-pord-history-list li {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
 }
 
 .fw-pord-request-head,
-.fw-pord-parcel,
-.fw-pord-tracking,
 .fw-pord-docline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-12);
   min-width: 0;
-}
-
-.fw-pord-tracking code {
-  font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.fw-pord-old {
-  opacity: 0.85;
 }
 
 .fw-pord-quote {
@@ -328,21 +265,6 @@
 
 /* ---- F-CP-143 (customer page plan C3, D2; picture 21): the Price check card, "Your price" cells, the "Your prices…" window.
    Tokens only. */
-.fw-pord-pricecheck {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pord-pricecheck-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
-}
-
 .fw-pord-pricecheck-total {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -435,50 +357,48 @@
   margin-top: var(--nds-space-8);
 }
 
-/* ── owb-po6.2: the payments plan (a step per row, its state and its one button at the end) ────────────────────────────── */
-.fw-pord-plan {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-12);
-}
-
-.fw-pord-step {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--nds-space-12);
-  flex-wrap: wrap;
-}
-
-.fw-pord-step-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-
-.fw-pord-step-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-  flex-wrap: wrap;
-}
-
-/* ── owb-po6.3: "At the factory’s warehouse" on a shipment, its one button (the label file is picked through its own input) ── */
-.fw-pord-warehouse {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
-}
-
+/* ── owb-po6.3: the warehouse note's one button (the label file is picked through its own input) ── */
 .fw-pord-label-pick {
   align-self: flex-start;
   cursor: pointer;
+}
+
+/* owb-po-lm3 (LOOK MATCH, design `recTabs()`: the DS tab row as it is) — a tab that needs you: a small dot after its word (no count),
+   or its count tinted. */
+.fw-ptab-dot {
+  display: inline-block;
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  margin-left: var(--nds-space-6);
+  border-radius: var(--nds-radius-round);
+  vertical-align: middle;
+}
+
+.fw-ptab-dot.t-red {
+  background: var(--nds-danger);
+}
+
+.fw-ptab-dot.t-yellow {
+  background: var(--nds-warning);
+}
+
+.fw-ptab-n {
+  display: inline-block;
+  min-width: var(--nds-space-18);
+  margin-left: var(--nds-space-6);
+  padding: 0 var(--nds-space-5);
+  border-radius: var(--nds-radius-pill);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.fw-ptab-n.t-yellow {
+  background: var(--nds-pill-warning-bg);
+  color: var(--nds-pill-warning-fg);
+}
+
+.fw-ptab-dot.t-pink {
+  background: var(--nds-grid-tone-pink-fg);
 }

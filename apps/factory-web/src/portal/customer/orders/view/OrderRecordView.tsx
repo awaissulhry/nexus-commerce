@@ -24,7 +24,7 @@ import { orderNameOf } from '../model'
 // ---- end B-TH-275
 // ---- pp-w1 (w1.3, D6 a): the order's tabs in the body under the band, as the office's (the factory's TabLink: no prefetch)
 import { TabLink } from '../../../../lib/tab-link/TabLink'
-import { orderTabsOf } from '../band'
+import { bandHealthOf, orderTabsOf } from '../band'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices' // w1.4: the office's notice slot, shared
 // ---- end pp-w1
 import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
@@ -39,6 +39,7 @@ import type { OwnValue } from '../../../../lib/order-lines' // owb-po6.1
 import type { LineAsks } from '../order-lines' // owb-po6.1
 import type { MoneyRead, NoticeDraft } from '../money' // owb-po6.2
 import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
+import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
 
@@ -91,7 +92,9 @@ export interface OrderRecordViewModel {
   shipments: Part<ShipmentsRead>
   documents: { state: 'loading' | 'error' | 'ready' | 'noAccess'; read: DocumentsRead | null }
   /** F-SA-238: the order's shared files grouped like the office's Files tab (the same body, its customer face); absent: not read. */
-  files?: (OrderFilesModel & { readonly notFound: boolean }) | null
+  files?: (OrderFilesModel & { readonly notFound: boolean; /* owb-po-lm4: the customer's asks and doors beside the body's read */ readonly portal?: PortalFilesSide | null }) | null
+  /** owb-po-lm4: the Files tab's windows (Add a file…, Ask the factory for a file…) and the zip (`useFilesTabActs`); absent: no door. */
+  filesActs?: FilesActsModel | null
   /** A preview / download cannot start (offline, a preview): why, or null. */
   fileHeld: string | null
   /** The line whose sizes are open (the address's `line=`). */
@@ -101,11 +104,8 @@ export interface OrderRecordViewModel {
   /** B-W2b-170: why "Copy tracking link" waits (a preview, offline), or null; `link:<shipment id>` in `copied` once copied. */
   linkHeld?: string | null
   dialog: OrderDialog | null
-  /** B-W2b-194: "Reorder this line" (New order's reorder of this order; a person who may order), else null. */
-  reorderHref?: string | null
   // ---- B-TH-275
   /** "Made from your request #7" (its page) or "your quote #3" (its conversation page), from the summary read; null: none. */
-  madeFrom?: { kind: 'request' | 'quote'; href: string; label: string | null } | null
   /** The design review: the frame's layout whatever the window (docked at 1440, the narrow "Messages (2 new)"). */
   frame?: { mode: PortalFrameMode; viewOpen?: boolean; newCount?: number; /* F-SA-264 */ width?: PortalDockWidth; hidden?: boolean }
   // ---- end B-TH-275
@@ -144,21 +144,23 @@ export interface OrderRecordViewModel {
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
-  /** owb-po6.4: "Use as the picture" is saving. */
-  pictureBusy?: boolean
 }
 
-export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */ {
+export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */, Partial<FilesActs> /* owb-po-lm4: the Files tab's doors (useFilesTabActs) */ {
+  /** owb-po-lm4: Files › "The picture of the order…" opens the band's picture window (only for who may change it). */
+  onOpenPicture?: () => void
   onRetry?: () => void
   onRetryRevision?: () => void
   onRetryProgress?: () => void
   onRetryRequests?: () => void
   onRetryShipments?: () => void
-  onRetryDocuments?: () => void
   onReconfirm?: () => void
+  /** owb-po-lm3: "Attach a picture" under the Overview's design (the picture window; who may change it only). */
+  onPicture?: () => void
+  /** owb-po-lm3: "Add a column…" — the order's own columns window (who may change them only). */
+  onColumns?: () => void
   onPay?: (depositId: string) => void
   onWithdraw?: (request: ChangeRequest) => void
-  onChangeLine?: (lineId: string) => void
   onLine?: (lineId: string) => void
   onCopy?: (text: string) => void
   /** B-W2b-170: a link to the shipment's branded tracking page, copied to the clipboard. */
@@ -187,8 +189,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNoticeFile?: (file: File | null) => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
-  /** owb-po6.4: a file of the order becomes its picture (only for who may change it). */
-  onUsePicture?: (fileId: string) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
@@ -269,7 +269,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
     >
       <div className="fw-pord">
         {/* pp-w1 (w1.3; D2 a, D6 a): Overview · Lines · Shipments · Files in the body, `sm`, scrolling with its › arrow on a phone. */}
-        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices })} active={model.tab} />
+        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices, late: bandHealthOf(model.production?.state === 'ready' ? (model.production.read?.health ?? null) : null)?.computed === 'LATE' && record.order.status !== 'DELIVERED' && record.order.status !== 'CANCELLED' })} active={model.tab} />
         {/* pp-w1 (w1.4): the order's notices in the office's ONE notice slot (lib/record-frame RecordNotices): the most serious shows,
             the rest wait behind "N more notices" — a failure first, then the lost connection, then what was just sent. */}
         <RecordNotices>

@@ -52,14 +52,6 @@
     "sent": "Inviato il",
     "none": "—"
   },
-  "linked": {
-    "title": "Collegamenti"
-  },
-  "designer": {
-    "title": "Chiedete al designer della fabbrica",
-    "line": "Scrivete nella chat di questo ordine: digitate @ per chiedere al designer della fabbrica.",
-    "ask": "Aprite la chat"
-  },
   "quiet": {
     "money": "Gli importi partono quando la fabbrica conferma l'ordine.",
     "shipments": "Non è ancora partito nulla dalla fabbrica."
@@ -120,35 +112,18 @@
       "CREDIT_NOTES": "Note di credito",
       "PAID": "Pagato"
     },
-    "cols": {
-      "what": "Voce",
-      "amount": "Importo",
-      "document": "Documento",
-      "date": "Data",
-      "open": "Aperto"
-    },
-    "plan": "Piano dei pagamenti",
-    "noPlan": "Nessun piano dei pagamenti su questo ordine.",
-    "kind": {
-      "DEPOSIT": "Acconto",
-      "MILESTONE": "Rata",
-      "REST": "Il saldo"
-    },
-    "kindPercent": "{kind} {percent} %",
-    "due": "scade il {date}",
-    "noDue": "nessuna scadenza ancora",
+    "plan": "Pagamenti",
     "stepOpen": "{amount} aperto",
     "state": {
       "PAID": "Pagato",
       "PART_PAID": "Pagato in parte",
-      "DUE": "Da pagare ora",
+      "DUE": "Aperto",
       "LATE": "In ritardo",
       "LATER": "Non ancora dovuto"
     },
-    "told": "Lo avete comunicato alla fabbrica il {date}.",
     "notify": "Ho pagato: avvisate la fabbrica…",
     "invoices": "Fatture e note di credito",
-    "noInvoices": "Ancora nessuna fattura: arriva quando l'ordine parte.",
+    "noInvoices": "Ancora nessuna fattura. La fattura arriva quando l'ordine parte.",
     "invoice": {
       "INVOICE": "Fattura",
       "CREDIT_NOTE": "Nota di credito"
@@ -172,6 +147,107 @@
       "day": "Scegliete il giorno in cui avete pagato: oggi o prima.",
       "long": "Il testo è troppo lungo."
     },
+    "head": {
+      "noPrice": "La fabbrica non ha ancora fissato il suo prezzo.",
+      "noPriceRest": "Il piano dei pagamenti parte con il prezzo.",
+      "cancelled": "L'ordine è annullato.",
+      "cancelledRest": "Non è dovuto altro.",
+      "settled": "Saldato.",
+      "settledRest": "È tutto pagato.",
+      "told": "La fabbrica controlla il pagamento che ci avete comunicato."
+    },
+    "part": {
+      "name": {
+        "DEPOSIT": "acconto",
+        "REST": "il saldo",
+        "ONLY": "il pagamento",
+        "MILESTONE": "pagamento {n}"
+      },
+      "PAID": "{name} pagato",
+      "PART_PAID": "{name} pagato in parte, {open} ancora aperti",
+      "DUE": "{name} {amount} aperto, da pagare ora",
+      "LATE": "{name} {amount} aperto, scaduto dal {date}",
+      "LATER_DAY": "{name} {amount} da pagare il {date}",
+      "LATER_INVOICE": "{name} {amount} da pagare alla fattura",
+      "LATER": "{name} {amount} non ancora dovuto"
+    },
+    "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e le spese di questo ordine.",
+    "totalsAnswer": {
+      "noPrice": "Ancora nessun prezzo.",
+      "cancelled": "L'ordine è annullato.",
+      "settled": "**Saldato.** Non resta niente da pagare.",
+      "open": "**Non ancora saldato.**",
+      "stepsLeft_one": "Resta {count} pagamento.",
+      "stepsLeft_other": "Restano {count} pagamenti.",
+      "notFinal_one": "{count} riga non ha ancora un prezzo: il totale non è definitivo.",
+      "notFinal_other": "{count} righe non hanno ancora un prezzo: il totale non è definitivo."
+    },
+    "tile": {
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "withCharges": "{pieces} · con le spese",
+      "invoices_one": "{count} fattura",
+      "invoices_other": "{count} fatture",
+      "noInvoice": "Ancora nessuna fattura",
+      "payments_one": "{count} pagamento",
+      "payments_other": "{count} pagamenti",
+      "nothingYet": "Ancora niente",
+      "dueNow": "{amount} da pagare ora",
+      "notDue": "Non ancora dovuto",
+      "nothing": "Niente"
+    },
+    "paymentsInfo": "Il vostro piano dei pagamenti. La fabbrica registra ogni pagamento che riceve.",
+    "planLine": {
+      "split": "UN piano: **{percent} %** con l'ordine, il saldo alla fattura.",
+      "all": "UN piano: tutto con l'ordine.",
+      "invoice": "UN piano: tutto alla fattura. Nessun acconto.",
+      "steps": "UN piano: {count} pagamenti.",
+      "none": "Il piano parte quando il prezzo è fissato."
+    },
+    "step": {
+      "DEPOSIT": "Acconto",
+      "REST": "Saldo alla fattura",
+      "ONLY": "Alla fattura",
+      "MILESTONE": "Pagamento {n}"
+    },
+    "percent": "{percent} %",
+    "dueWords": {
+      "PAID": "Ricevuto per intero",
+      "DEPOSIT_DUE": "Da pagare con l'ordine: ora",
+      "DUE": "Da pagare ora",
+      "LATE": "Scaduto il {date}",
+      "LATER_DAY": "Da pagare il {date}",
+      "LATER_INVOICE": "Da pagare alla fattura",
+      "LATER": "Non ancora dovuto",
+      "partly": "{paid} ricevuti, {open} aperti"
+    },
+    "toldFlag": "Lo avete comunicato alla fabbrica · {date}",
+    "noticesTitle": "Quello che avete comunicato alla fabbrica",
+    "notice": "Avete comunicato alla fabbrica: **{amount}** · {date}",
+    "noticeState": {
+      "OPEN": "La fabbrica controlla",
+      "RECORDED": "Ricevuto",
+      "DISMISSED": "Non trovato dalla fabbrica"
+    },
+    "noticeLine": {
+      "OPEN": "La fabbrica controlla la sua banca. Poi registra il pagamento.",
+      "RECORDED": "Registrato."
+    },
+    "invoicesInfo": "Le fatture di questo ordine e le loro note di credito.",
+    "invoiceCols": {
+      "document": "Documento",
+      "date": "Data",
+      "state": "Stato",
+      "payment": "Pagamento",
+      "amount": "Importo"
+    },
+    "issued": "Emessa",
+    "pay": {
+      "PAID": "Pagata",
+      "PART": "Pagata in parte",
+      "OPEN": "Aperta"
+    },
+    "toldShort": "Lo avete comunicato alla fabbrica",
     "file": {
       "hint": "Una ricevuta della banca o il PDF del bonifico. Viene condivisa con la fabbrica su questo ordine.",
       "choose": "Allegate un file…",
@@ -186,17 +262,148 @@
   },
   "warehouse": {
     "title": "Nel magazzino della fabbrica",
-    "where": "Il vostro ordine aspetta presso {place}.",
-    "since": "Dal {date}.",
     "send": "Inviate l'etichetta di spedizione",
     "hint": "Scegliete l'etichetta: un PDF o un'immagine.",
     "sending": "Stiamo inviando l'etichetta…",
-    "have": "Abbiamo la vostra etichetta: la fabbrica spedisce l'ordine.",
     "mayUpload": "Il vostro accesso non comprende l'invio di file: chiedete al vostro amministratore."
   },
-  "picture": {
-    "title": "L'immagine dell'ordine",
-    "line": "Un file che potete aprire può diventare l'immagine dell'ordine: tutti la vedono negli elenchi e sull'ordine.",
-    "use": "Usate come immagine"
+  "sec": {
+    "about": "Informazioni: {section}"
+  },
+  "ship": {
+    "answer": {
+      "cancelled": "**L'ordine è annullato.** Non parte niente.",
+      "delivered_one": "**Consegnato.** {count} pezzo è da voi.",
+      "delivered_other": "**Consegnato.** {count} pezzi sono da voi.",
+      "allLeft": "**Ogni pezzo è uscito dalla fabbrica.** {parts}.",
+      "partly": "**Spedito in parte.** {left} di {ordered} pezzi sono usciti dalla fabbrica ({parts}).",
+      "partlyReady": "**Spedito in parte.** {left} di {ordered} pezzi sono usciti dalla fabbrica ({parts}) · {ready} pronti da spedire.",
+      "ready_one": "**Non ancora spedito.** {count} di {ordered} pezzi è pronto da spedire.",
+      "ready_other": "**Non ancora spedito.** {count} di {ordered} pezzi sono pronti da spedire.",
+      "promised": "**Non ancora spedito.** Promesso: {date}.",
+      "tellYou": "**Non ancora spedito.** Vi avvisiamo qui quando parte un pacco."
+    },
+    "left": {
+      "delivered": "{count} consegnati",
+      "warehouse": "{count} nel magazzino della fabbrica",
+      "shipped_one": "{count} spedito: lo ha il corriere",
+      "shipped_other": "{count} spediti: li ha il corriere"
+    },
+    "where": {
+      "title": "Dove si trova ogni capo",
+      "info": "Una barra che somma quanto è stato ordinato. Premete una parte per vedere solo i suoi pezzi.",
+      "ordered": "Ordinati",
+      "piece": "Pezzo",
+      "at": "Dove si trova",
+      "picture": "Immagine",
+      "none": "Nessun pezzo di questo tipo.",
+      "line": "Riga {seq}",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "place": {
+        "delivered": "Consegnato",
+        "shipped": "Spedito",
+        "warehouse": "Nel magazzino della fabbrica",
+        "ready": "Pronto da spedire",
+        "making": "In produzione",
+        "prepares": "La fabbrica lo prepara",
+        "waiting": "Non iniziato"
+      }
+    },
+    "list": {
+      "title": "Spedizioni",
+      "info": "Come viaggia il vostro ordine. Ogni pacco ha il suo numero di tracciamento.",
+      "none": "Ancora niente spedito. Vi avvisiamo qui quando parte un pacco.",
+      "toYou": "Al vostro indirizzo",
+      "toWarehouse": "Al magazzino della fabbrica: {place}",
+      "pieces_one": "{count} pezzo di questo ordine",
+      "pieces_other": "{count} pezzi di questo ordine",
+      "left": "Partito il {date}",
+      "expected": "Previsto il {date}",
+      "delivered": "Consegnato il {date}",
+      "parcel": "{order} · pacco {seq}",
+      "tracking": "tracciamento {number}",
+      "noTracking": "ancora nessun numero di tracciamento",
+      "whWaits": "Il vostro ordine aspetta nel magazzino della fabbrica ({place}) la vostra etichetta di spedizione.",
+      "whHave": "Abbiamo la vostra etichetta di spedizione. Spediamo l'ordine."
+    },
+    "claims": {
+      "title": "Reclami e resi",
+      "info": "Dite alla fabbrica quando qualcosa non va con un pacco, o quando rimandate un pezzo.",
+      "none": "Niente segnalato per questo ordine.",
+      "kind": {
+        "COMPLAINT": "Reclamo",
+        "RETURN": "Reso"
+      },
+      "by": {
+        "YOU": "Voi",
+        "FACTORY": "La fabbrica"
+      },
+      "state": {
+        "OPEN": "Aperto",
+        "SOLVED": "Risolto"
+      }
+    },
+    "toMoney": "Fatture e pagamenti sono in **Importi**"
+  },
+  "filesTab": {
+    "answer": {
+      "none": "**Ancora nessun file, e niente è richiesto.**",
+      "toCheck_one": "{count} file da controllare",
+      "toCheck_other": "{count} file da controllare",
+      "late": "{count} in ritardo",
+      "files_one": "{count} file",
+      "files_other": "{count} file",
+      "wait_one": "{count} file è ancora atteso.",
+      "wait_other": "{count} file sono ancora attesi.",
+      "noneMissing": "Non manca nessun file."
+    },
+    "waiting": {
+      "title": "File attesi",
+      "info": "Un file che la fabbrica vi chiede, o che voi chiedete alla fabbrica. Il lavoro può partire senza.",
+      "none": "Niente è richiesto.",
+      "uploadsYou": "Lo carica: voi",
+      "uploadsFactory": "Lo carica: la fabbrica",
+      "due": "entro il {date}",
+      "byFactory": "chiesto dalla fabbrica",
+      "byYou": "chiesto da voi",
+      "state": {
+        "OPEN": "Non ancora arrivato",
+        "ARRIVED": "Arrivato — controllatelo"
+      },
+      "late_one": "{count} giorno di ritardo",
+      "late_other": "{count} giorni di ritardo"
+    },
+    "files": {
+      "title": "File",
+      "info": "Ogni file di questo ordine che potete aprire. Premete un file per vederlo. Passate su un file per scaricarlo. “Scarica tutto” crea un unico file zip.",
+      "empty": "Ancora nessun file: chiedetene uno o aggiungetelo.",
+      "picture": "L'immagine dell'ordine…",
+      "downloadAll": "Scarica tutto",
+      "add": "Aggiungete un file…",
+      "group": {
+        "ORDER": "Il vostro ordine",
+        "LINES": "Righe e mockup",
+        "REQUESTS": "Richieste"
+      }
+    },
+    "add": {
+      "title": "Aggiungete un file",
+      "file": "Il file",
+      "note": "La fabbrica vede questo file.",
+      "act": "Aggiungete il file",
+      "needFile": "Scegliete un file.",
+      "failed": "Il file non è stato aggiunto. Riprovate tra un momento.",
+      "done": "Il file è sull'ordine.",
+      "where": "Dove va",
+      "line": "La riga",
+      "needLine": "Scegliete la riga.",
+      "pickLine": "Scegliete una riga…"
+    },
+    "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
+    "zipping": "Stiamo creando il file zip…"
+  },
+  "look": {
+    "columnsFailed": "Le colonne non sono state salvate. Riprovate tra un momento."
   }
 }

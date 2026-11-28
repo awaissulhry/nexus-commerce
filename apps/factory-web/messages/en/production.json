@@ -342,7 +342,7 @@
     "certificate": "{cell}: no valid certificate covers it today",
     "bom": "{cell}: the BOM does not cover it",
     "size": "{cell}: the size is not in the style any more",
-    "scope": "{cell}: not released yet — release more of the revision (Products › Styles › Versions & changes), or take it out of the work order",
+    "scope": "{cell}: not released yet — release more of the revision (Products › Products › Versions & changes), or take it out of the work order",
     "measures": "{cell}: the rider's measures wait for the factory review (Sales › Made-to-measure: the production manager confirms them)",
     "mtm": "{cell}: made-to-measure has stopped for its measurement template (Products › Sizes & measurements › Measurement templates)",
     "deposit": "{order} waits for its deposit",

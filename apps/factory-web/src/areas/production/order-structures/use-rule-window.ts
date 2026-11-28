@@ -20,6 +20,8 @@ interface Held {
   readonly customers?: readonly { readonly id: string; readonly name: string }[] | null
   readonly manageStructures?: boolean
   readonly onSaved?: (done: 'saved' | 'added' | 'closed') => void
+  /** "Open the structure ›" in the window (the page's door; absent: the window offers no such button). */
+  readonly onOpenStructure?: (structureId: string) => void
 }
 
 interface RuleState {
@@ -58,7 +60,9 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
 
   const openNew = useCallback(
     (preset: Parameters<typeof newRuleDraftOf>[0] = {}) => {
-      setState({ ...CLOSED, draft: newRuleDraftOf(preset) })
+      // owb-ss-lm4b (prototype ruleNew): a new rule starts on the first open structure unless the door names one.
+      const first = (latest.current.structures ?? []).find((row) => !row.closed)?.id ?? null
+      setState({ ...CLOSED, draft: newRuleDraftOf({ ...preset, structureId: preset.structureId ?? first }) })
       readWhatIsMissing()
     },
     [readWhatIsMissing],
@@ -112,12 +116,14 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
       customers: held.customers ?? state.customers,
       place: state.draft ? placeOf(open, state.draft, state.draft.id) : 0,
       total: open.length,
+      under: state.draft ? (open.filter((rule) => rule.id !== state.draft!.id)[placeOf(open, state.draft, state.draft.id) - 1] ?? null) : null,
+      openStructure: held.onOpenStructure !== undefined,
       manageStructures: held.manageStructures ?? state.manage,
       held: heldWords,
       busy: state.busy,
       problem: state.problem,
     }),
-    [state, open, structures, held.customers, held.manageStructures, heldWords],
+    [state, open, structures, held.customers, held.manageStructures, held.onOpenStructure, heldWords],
   )
 
   const actions: RuleWindowActions = {
@@ -128,6 +134,11 @@ export function useRuleWindow(api: ApiClient | null, held: Held = {}): { readonl
     onNote: (note) => set({ note }),
     onSave: () => void save(),
     onCloseRule: () => void closeIt(),
+    onOpenStructure: (structureId) => {
+      if (state.busy) return
+      setState(CLOSED)
+      latest.current.onOpenStructure?.(structureId)
+    },
   }
   return { openNew, openRule, model, actions }
 }

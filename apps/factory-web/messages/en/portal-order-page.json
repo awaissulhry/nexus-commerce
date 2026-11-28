@@ -52,14 +52,6 @@
     "sent": "Sent on",
     "none": "—"
   },
-  "linked": {
-    "title": "Linked records"
-  },
-  "designer": {
-    "title": "Ask the factory designer",
-    "line": "Write in this order's chat: type @ to ask the factory designer.",
-    "ask": "Open the chat"
-  },
   "quiet": {
     "money": "Money starts when the factory confirms the order.",
     "shipments": "Nothing has left the factory yet."
@@ -120,35 +112,18 @@
       "CREDIT_NOTES": "Credit notes",
       "PAID": "Paid"
     },
-    "cols": {
-      "what": "What",
-      "amount": "Amount",
-      "document": "Document",
-      "date": "Date",
-      "open": "Open"
-    },
-    "plan": "Payments plan",
-    "noPlan": "No payment plan on this order.",
-    "kind": {
-      "DEPOSIT": "Deposit",
-      "MILESTONE": "Payment step",
-      "REST": "The rest"
-    },
-    "kindPercent": "{kind} {percent} %",
-    "due": "due {date}",
-    "noDue": "no due day yet",
+    "plan": "Payments",
     "stepOpen": "{amount} open",
     "state": {
       "PAID": "Paid",
       "PART_PAID": "Part paid",
-      "DUE": "Due now",
+      "DUE": "Open",
       "LATE": "Late",
       "LATER": "Not due yet"
     },
-    "told": "You told the factory on {date}.",
     "notify": "I paid: tell the factory…",
     "invoices": "Invoices & credit notes",
-    "noInvoices": "No invoice yet: it comes when the order ships.",
+    "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
       "INVOICE": "Invoice",
       "CREDIT_NOTE": "Credit note"
@@ -172,6 +147,107 @@
       "day": "Choose the day you paid: today or before.",
       "long": "The text is too long."
     },
+    "head": {
+      "noPrice": "The factory did not set its price yet.",
+      "noPriceRest": "The payment plan starts with the price.",
+      "cancelled": "The order is cancelled.",
+      "cancelledRest": "Nothing more is owed.",
+      "settled": "Settled.",
+      "settledRest": "Everything is paid.",
+      "told": "The factory checks the payment you told us about."
+    },
+    "part": {
+      "name": {
+        "DEPOSIT": "deposit",
+        "REST": "the rest",
+        "ONLY": "the payment",
+        "MILESTONE": "payment {n}"
+      },
+      "PAID": "{name} paid",
+      "PART_PAID": "{name} part paid, {open} still open",
+      "DUE": "{name} {amount} open, due now",
+      "LATE": "{name} {amount} open, due since {date}",
+      "LATER_DAY": "{name} {amount} due {date}",
+      "LATER_INVOICE": "{name} {amount} due on the invoice",
+      "LATER": "{name} {amount} not due yet"
+    },
+    "totalsInfo": "What the order costs, what is paid, and what is still to pay. One source: the lines and the charges of this order.",
+    "totalsAnswer": {
+      "noPrice": "No price yet.",
+      "cancelled": "The order is cancelled.",
+      "settled": "**Settled.** Nothing is left to pay.",
+      "open": "**Not settled yet.**",
+      "stepsLeft_one": "{count} payment step left.",
+      "stepsLeft_other": "{count} payment steps left.",
+      "notFinal_one": "{count} line has no price yet: the total is not final.",
+      "notFinal_other": "{count} lines have no price yet: the total is not final."
+    },
+    "tile": {
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "withCharges": "{pieces} · with the charges",
+      "invoices_one": "{count} invoice",
+      "invoices_other": "{count} invoices",
+      "noInvoice": "No invoice yet",
+      "payments_one": "{count} payment",
+      "payments_other": "{count} payments",
+      "nothingYet": "Nothing yet",
+      "dueNow": "{amount} is due now",
+      "notDue": "Not due yet",
+      "nothing": "Nothing"
+    },
+    "paymentsInfo": "Your payment plan. The factory records each payment that it receives.",
+    "planLine": {
+      "split": "ONE plan: **{percent} %** with the order, the rest on the invoice.",
+      "all": "ONE plan: all with the order.",
+      "invoice": "ONE plan: all on the invoice. No deposit.",
+      "steps": "ONE plan: {count} payment steps.",
+      "none": "The plan starts when the price is set."
+    },
+    "step": {
+      "DEPOSIT": "Deposit",
+      "REST": "Rest on the invoice",
+      "ONLY": "On the invoice",
+      "MILESTONE": "Payment {n}"
+    },
+    "percent": "{percent} %",
+    "dueWords": {
+      "PAID": "Received in full",
+      "DEPOSIT_DUE": "Due with the order: now",
+      "DUE": "Due now",
+      "LATE": "Was due {date}",
+      "LATER_DAY": "Due {date}",
+      "LATER_INVOICE": "Due on the invoice",
+      "LATER": "Not due yet",
+      "partly": "{paid} received, {open} open"
+    },
+    "toldFlag": "You told the factory · {date}",
+    "noticesTitle": "What you told the factory",
+    "notice": "You told the factory: **{amount}** · {date}",
+    "noticeState": {
+      "OPEN": "The factory checks it",
+      "RECORDED": "Received",
+      "DISMISSED": "Not found by the factory"
+    },
+    "noticeLine": {
+      "OPEN": "The factory checks its bank. Then it records the payment.",
+      "RECORDED": "Recorded."
+    },
+    "invoicesInfo": "The invoices of this order and their credit notes.",
+    "invoiceCols": {
+      "document": "Document",
+      "date": "Date",
+      "state": "State",
+      "payment": "Payment",
+      "amount": "Amount"
+    },
+    "issued": "Issued",
+    "pay": {
+      "PAID": "Paid",
+      "PART": "Part paid",
+      "OPEN": "Open"
+    },
+    "toldShort": "You told the factory",
     "file": {
       "hint": "A bank receipt or the transfer's PDF. It is shared with the factory on this order.",
       "choose": "Attach a file…",
@@ -186,17 +262,148 @@
   },
   "warehouse": {
     "title": "At the factory’s warehouse",
-    "where": "Your order waits at {place}.",
-    "since": "Since {date}.",
     "send": "Send the shipping label",
     "hint": "Choose the label: a PDF or a picture.",
     "sending": "Sending the label…",
-    "have": "We have your shipping label: the factory sends the order on.",
     "mayUpload": "Your access does not include sending files: ask your admin."
   },
-  "picture": {
-    "title": "The picture of the order",
-    "line": "A file you can open can be the order's picture: everyone sees it in the lists and on the order.",
-    "use": "Use as the picture"
+  "sec": {
+    "about": "About: {section}"
+  },
+  "ship": {
+    "answer": {
+      "cancelled": "**The order is cancelled.** Nothing ships.",
+      "delivered_one": "**Delivered.** {count} piece is with you.",
+      "delivered_other": "**Delivered.** {count} pieces are with you.",
+      "allLeft": "**Every piece left the factory.** {parts}.",
+      "partly": "**Partly shipped.** {left} of {ordered} pieces left the factory ({parts}).",
+      "partlyReady": "**Partly shipped.** {left} of {ordered} pieces left the factory ({parts}) · {ready} ready to ship.",
+      "ready_one": "**Not shipped yet.** {count} of {ordered} pieces is ready to ship.",
+      "ready_other": "**Not shipped yet.** {count} of {ordered} pieces are ready to ship.",
+      "promised": "**Not shipped yet.** Promised: {date}.",
+      "tellYou": "**Not shipped yet.** We tell you here when a parcel leaves."
+    },
+    "left": {
+      "delivered": "{count} delivered",
+      "warehouse": "{count} at the factory’s warehouse",
+      "shipped_one": "{count} shipped: the carrier has it",
+      "shipped_other": "{count} shipped: the carrier has them"
+    },
+    "where": {
+      "title": "Where every garment is",
+      "info": "One bar that adds up to what was ordered. Press a part to see only its pieces.",
+      "ordered": "Ordered",
+      "piece": "Piece",
+      "at": "Where it is",
+      "picture": "Picture",
+      "none": "No piece of this kind.",
+      "line": "Line {seq}",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "place": {
+        "delivered": "Delivered",
+        "shipped": "Shipped",
+        "warehouse": "At the factory’s warehouse",
+        "ready": "Ready to ship",
+        "making": "In production",
+        "prepares": "The factory prepares it",
+        "waiting": "Not started"
+      }
+    },
+    "list": {
+      "title": "Shipments",
+      "info": "How your order travels. Each parcel has its own tracking number.",
+      "none": "Nothing shipped yet. We tell you here when a parcel leaves.",
+      "toYou": "To your address",
+      "toWarehouse": "To the factory’s warehouse: {place}",
+      "pieces_one": "{count} piece of this order",
+      "pieces_other": "{count} pieces of this order",
+      "left": "Left {date}",
+      "expected": "Expected {date}",
+      "delivered": "Delivered {date}",
+      "parcel": "{order} · parcel {seq}",
+      "tracking": "tracking {number}",
+      "noTracking": "no tracking number yet",
+      "whWaits": "Your order waits at the factory’s warehouse ({place}) for your shipping label.",
+      "whHave": "We have your shipping label. We send the order on."
+    },
+    "claims": {
+      "title": "Complaints & returns",
+      "info": "Tell the factory when something is wrong with a parcel, or when you send a piece back.",
+      "none": "Nothing reported for this order.",
+      "kind": {
+        "COMPLAINT": "Complaint",
+        "RETURN": "Return"
+      },
+      "by": {
+        "YOU": "You",
+        "FACTORY": "The factory"
+      },
+      "state": {
+        "OPEN": "Open",
+        "SOLVED": "Solved"
+      }
+    },
+    "toMoney": "Invoices and payments are on **Money**"
+  },
+  "filesTab": {
+    "answer": {
+      "none": "**No files yet, and nothing is asked.**",
+      "toCheck_one": "{count} file to check",
+      "toCheck_other": "{count} files to check",
+      "late": "{count} late",
+      "files_one": "{count} file",
+      "files_other": "{count} files",
+      "wait_one": "{count} file still waits.",
+      "wait_other": "{count} files still wait.",
+      "noneMissing": "No file is missing."
+    },
+    "waiting": {
+      "title": "Waiting for files",
+      "info": "A file that the factory asks from you, or that you ask from the factory. The work can start without it.",
+      "none": "Nothing is asked.",
+      "uploadsYou": "Uploads it: you",
+      "uploadsFactory": "Uploads it: the factory",
+      "due": "due {date}",
+      "byFactory": "asked by the factory",
+      "byYou": "asked by you",
+      "state": {
+        "OPEN": "Not here yet",
+        "ARRIVED": "Arrived — check it"
+      },
+      "late_one": "{count} day late",
+      "late_other": "{count} days late"
+    },
+    "files": {
+      "title": "Files",
+      "info": "Every file of this order that you can open. Press a file to see it. Point at a file to download it. “Download all” makes one zip file.",
+      "empty": "No files yet: ask someone for one, or add it.",
+      "picture": "The picture of the order…",
+      "downloadAll": "Download all",
+      "add": "Add a file…",
+      "group": {
+        "ORDER": "Your order",
+        "LINES": "Lines & mockups",
+        "REQUESTS": "Asks"
+      }
+    },
+    "add": {
+      "title": "Add a file",
+      "file": "The file",
+      "note": "The factory sees this file.",
+      "act": "Add the file",
+      "needFile": "Choose a file.",
+      "failed": "The file was not added. Try again in a moment.",
+      "done": "The file is on the order.",
+      "where": "Where it belongs",
+      "line": "The line",
+      "needLine": "Choose the line.",
+      "pickLine": "Choose a line…"
+    },
+    "zipFailed": "The files could not be downloaded. Try again in a moment.",
+    "zipping": "Making the zip file…"
+  },
+  "look": {
+    "columnsFailed": "The columns could not be saved. Try again in a moment."
   }
 }

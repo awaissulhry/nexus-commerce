@@ -24,7 +24,8 @@
     },
     "languageDialog": {
       "title": "Lingua",
-      "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua."
+      "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua.",
+      "signedIn": "La tua lingua su questo telefono fino all'uscita."
     },
     "idle": {
       "title": "Ci sei ancora?",
@@ -875,5 +876,16 @@
     "LINE": "Tablet di linea",
     "DISPLAY": "Tabellone di linea",
     "PHONE": "Telefono personale"
+  },
+  "nav": {
+    "label": "Pagine del reparto",
+    "baskets": "Cesti",
+    "board": "Tabellone",
+    "boardLong": "Tabellone dei cesti",
+    "scan": "Scansiona",
+    "chains": "Catene",
+    "me": "Profilo",
+    "back": "Indietro",
+    "language": "Lingua: {name}"
   }
 }
