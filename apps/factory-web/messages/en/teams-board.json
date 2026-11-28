@@ -8,17 +8,13 @@
     "noTeam_other": "{count} orders with no team yet",
     "newTeam": "New team…",
     "readOnly": "You read this page",
-    "readNote": "The production manager gives orders to teams. You see the team of each order; on an order you can ask for another team.",
-    "info": "One column a team, and one for the orders that have no team yet. A card opens the order. The numbers are for a team, never for one person: small teams show no numbers. The customer sees no team.",
-    "infoLabel": "About this page"
+    "title": "Teams",
+    "subtitle": "Each order has its team. A big order: several teams split its baskets, or work together.",
+    "readNoteTitle": "The production manager gives orders to teams.",
+    "readNoteMore": "You see the team of each order. On an order, you can ask for another team."
   },
   "site": {
     "choose": "Teams work on one site. Choose the site:"
-  },
-  "filter": {
-    "label": "Show",
-    "all": "All teams",
-    "none": "No team yet"
   },
   "column": {
     "none": "No team yet",
@@ -29,7 +25,9 @@
     "people_other": "{count} people",
     "empty": "No order now.",
     "noneEmpty": "Every order has a team.",
-    "orders": "Orders of {team}"
+    "orders": "Orders of {team}",
+    "open": "Open the profile of {team}",
+    "edit": "Edit the profile of {team}"
   },
   "load": {
     "small": "—",
@@ -49,11 +47,17 @@
   "card": {
     "baskets_one": "{count} basket",
     "baskets_other": "{count} baskets",
-    "due": "Due {date}",
     "late": "Late",
     "inCharge": "In charge",
     "give": "Give to a team…",
-    "change": "Change…"
+    "change": "Change the team…",
+    "notStarted": "not started",
+    "teams_one": "{count} team",
+    "teams_other": "{count} teams",
+    "teamsInCharge_one": "{count} team · in charge",
+    "teamsInCharge_other": "{count} teams · in charge",
+    "splitShare_one": "split · {count} basket",
+    "splitShare_other": "split · {count} baskets"
   },
   "people": {
     "label": "People of {team}",
@@ -68,17 +72,15 @@
     "body": "The home team stays. After the last day the person is back in it. The history keeps who lent whom, until when and why.",
     "to": "To which team",
     "noOther": "There is no other team.",
-    "until": "Until",
     "untilChoice": {
       "TODAY": "Today",
       "THREE_DAYS": "3 days",
       "WEEK": "A week",
-      "DAY": "A day you pick"
+      "DAY": "Until that day"
     },
-    "pick": "The last day (at most 31 days)",
+    "pick": "Until (the last day; at most 31 days)",
     "reason": "Why",
     "reasonHint": "For example: a big order",
-    "act": "Lend",
     "done": "{name} works with {team} until {date}.",
     "held": {
       "team": "Choose the team first.",
@@ -94,7 +96,10 @@
       "TEAM_ARCHIVED": "The team is closed.",
       "TEAM_OTHER_LINE": "The team works on another line.",
       "LOAN_OVERLAP": "The person is already lent in those days: one loan at a time."
-    }
+    },
+    "inWork_one": "{count} basket in work",
+    "inWork_other": "{count} baskets in work",
+    "busy": "The loan is being saved."
   },
   "privacy": "The numbers here are for a team, never for one person. The customer sees no team.",
   "failed": "The teams could not be read.",
@@ -113,5 +118,14 @@
     "notFound": "It is not there any more.",
     "conflict": "Someone changed this meanwhile: it was read again. Check it and try again.",
     "invalid": "It was refused as it is: check what you chose."
+  },
+  "fact": {
+    "orders_one": "order",
+    "orders_other": "orders",
+    "inWork_one": "basket in work",
+    "inWork_other": "baskets in work",
+    "ofMax": "of {max}",
+    "people_one": "person",
+    "people_other": "people"
   }
 }

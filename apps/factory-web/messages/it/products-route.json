@@ -153,7 +153,7 @@
     "min": "min",
     "removeOf": "Togli il passaggio {no}, {name}",
     "dropEnd": "Lascia qui un reparto: va in fondo",
-    "empty": "Il percorso è vuoto. Trascina qui un reparto, o premi il suo +.",
+    "empty": "Il percorso è vuoto. Trascina qui un reparto.",
     "errorsTitle_one": "{count} cosa blocca Salva",
     "errorsTitle_other": "{count} cose bloccano Salva",
     "error": {
@@ -199,8 +199,8 @@
       "placeholder": "Per esempio: Stampato, controllato due volte",
       "save": "Salva come percorso pronto",
       "done": "“{name}” è ora un percorso pronto: ogni prodotto può copiarlo.",
-      "list_one": "Percorsi pronti ({count})",
-      "list_other": "Percorsi pronti ({count})",
+      "list_one": "I tuoi percorsi pronti",
+      "list_other": "I tuoi percorsi pronti",
       "takeOut": "Togli il percorso pronto {name} dalla lista (resta conservato)",
       "closed": "Percorsi chiusi",
       "openAgain": "Riapri",
@@ -226,7 +226,7 @@
   },
   "manage": {
     "switch": "Gestisci",
-    "hint": "Aggiungi un reparto, cambiane il nome o chiudilo. I reparti con schermate in produzione tengono il loro nome e restano aperti. Premi di nuovo Gestisci quando hai finito.",
+    "hint": "Aggiungi un reparto, cambiane il nome o chiudilo. Premi di nuovo Gestisci quando hai finito.",
     "listLabel": "I reparti della fabbrica",
     "nameOf": "Il nome del reparto {name}",
     "onFloor": "in produzione",
@@ -250,8 +250,8 @@
     "section": "Percorso di ogni riga",
     "info": "Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente, la struttura dell'ordine o solo questo ordine. Lo vedono solo le persone della fabbrica; il cliente non vede mai un percorso.",
     "answer": {
-      "open": "Le vendite scelgono il modello di una riga; il percorso viene con lui. Un altro percorso è un'eccezione del responsabile di produzione.",
-      "frozen": "Fissato alla stampa delle schede dei cesti: il percorso di ogni riga qui non cambia più."
+      "open": "Le vendite scelgono il modello di una riga. Il percorso viene con lui. Un altro percorso è un'eccezione del responsabile di produzione.",
+      "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo."
     },
     "source": {
       "REVISION": "Dal prodotto",

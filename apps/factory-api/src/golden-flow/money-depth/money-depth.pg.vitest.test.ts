@@ -130,10 +130,9 @@ const EVENTS = [
   'lot.released',
   'inventory.issued',
   'workorder.status_changed',
-  // S: holds, split, the bank, packing, labels, pickups, the day's close, delivery
+  // S: split, the bank, packing, labels, pickups, the day's close, delivery. owb- (S3 ss1 step 1.4; R39 (a)): the balance before
+  // shipping is no longer a hold (S01–S03 prove none is placed), so shipment.hold_placed / hold_released no longer fire here.
   'shipment.created',
-  'shipment.hold_placed',
-  'shipment.hold_released',
   'shipment.split',
   'bank_statement.imported',
   'bank_match.accepted',

@@ -1,13 +1,14 @@
 'use client'
 
-import { Check, CircleAlert, ListChecks, Lock, MapPin, Package, Route, Undo2, X } from 'lucide-react'
+import { Check, ChevronLeft, CircleAlert, Ellipsis, Lock, MapPin, RotateCcw, Route, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import type { Department } from '../../../../lib/department/model'
-import { DeptChip } from '../../../../lib/department/view/DeptChip'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
+import type { RowPicture } from '../../../../lib/record-picture/model'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
-import { BASKET_NS, Flag, StateFlag, StepName } from '../../parts'
+import { BASKET_NS, StepDot } from '../../parts'
 import { RouteEditorFoot, RouteEditorView, type RouteEditorAction, type RouteEditorModel } from '../../route/view/RouteEditorView'
 import { BACK_WHY, READY_KEY, type BackWhy, type Choice, type ManyRow, type StepRow } from '../model'
 import '../../basket.css'
@@ -18,12 +19,29 @@ import '../../basket.css'
  * the next "Next". A tap on a step puts the basket there: no "Are you sure?". A move back asks one thing: why (Work again · Moved by
  * mistake · Other). A worker reads "Only the team leader moves a basket back." and "Only the team leader changes the route."; a team
  * leader has "Change the route" in the foot. Many baskets (Change all on an order): Which baskets? All · the ones at one step · Choose
- * (tick them), then a tap on a department. View only.
+ * (tick them), then a tap on a department. owb-fl-lm2b (look match, P/fsteps.js fstepsModal, sRow, fsHead): the basket's picture row
+ * (label · customer · number) on top; each step a row with its number in a disc of its colour and its ONE name (done: a filled disc with
+ * a tick and "Back"; where it is: the row in its colour, "It is here"; the next: "Next"); "Ready to ship" with a box; the foot's one
+ * button or line. View only.
  */
+
+/** The picture row on top (P fsHead): one basket (its picture, label, customer and number) or an order (its label and how many). */
+export interface StepsHead {
+  readonly id: string
+  readonly code: string
+  readonly label: string | null
+  readonly customerCode: string | null
+  readonly picture: RowPicture | null
+  readonly held: { readonly url: string; readonly expiresAt: string } | null
+  /** Many baskets: how many (no number then). */
+  readonly count?: number
+}
 
 export interface StepsWindowModel {
   readonly open: boolean
   readonly title: string
+  /** The picture row; absent: none (a read not there yet). */
+  readonly head?: StepsHead | null
   readonly state: 'loading' | 'ready' | 'failed'
   readonly mode: 'steps' | 'why' | 'route' | 'done'
   /** One basket: its rows; off its route: said above them. */
@@ -85,14 +103,15 @@ export function StepsFoot({ model, onAction }: { readonly model: StepsWindowMode
   if (model.mode !== 'steps') return null
   if (!model.leader) {
     return (
-      <p className="fw-bk-muted">
-        <Lock aria-hidden="true" /> {tb('steps.leaderRoute')}
+      <p className="fw-bk-steps-note">
+        <Lock aria-hidden="true" />
+        <span>{tb('steps.leaderRoute')}</span>
       </p>
     )
   }
   return model.canRoute ? (
     <div className="fw-bk-foot is-one">
-      <FloorButton size="lg" variant="secondary" icon={<Route />} onClick={() => onAction({ type: 'route' })}>
+      <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Route />} onClick={() => onAction({ type: 'route' })}>
         {tb('route.title')}
       </FloorButton>
     </div>
@@ -104,6 +123,7 @@ export function StepsBody({ model, onAction }: { readonly model: StepsWindowMode
   const tb = useT(BASKET_NS)
   return (
     <div className="fw-bk-steps">
+      {model.head && model.state === 'ready' ? <StepsHeadRow head={model.head} /> : null}
       {model.state === 'loading' ? (
         <p className="fw-bk-muted" aria-busy="true">
           {tb('steps.loading')}
@@ -140,9 +160,38 @@ export function StepsBody({ model, onAction }: { readonly model: StepsWindowMode
   )
 }
 
-function StepWords({ dept, name, ready }: { readonly dept: Department | null; readonly name: string; readonly ready: boolean }) {
-  return ready ? <StateFlag state="READY" /> : <StepName dept={dept} name={name} />
+/** The picture row on top (P fsHead): the picture, the label in bold, "SEED-C1 · B-0405" (or "3 baskets"). */
+function StepsHeadRow({ head }: { readonly head: StepsHead }) {
+  const tb = useT(BASKET_NS)
+  return (
+    <div className="fw-bk-fs-h">
+      <RecordPicture source="basket" recordId={head.id} number={head.code} picture={head.picture} held={head.held} size="lineLarge" />
+      <span className="fw-bk-fs-t">
+        <span className="fw-bk-fs-l">
+          <bdi>{head.label ?? head.code}</bdi>
+        </span>
+        <span className="fw-bk-fs-parts">
+          {head.customerCode ? (
+            <>
+              <bdi>{head.customerCode}</bdi>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
+          {head.count !== undefined ? <span>{tb('undo.baskets', { count: head.count })}</span> : <bdi className="fw-bk-code-sm">{head.code}</bdi>}
+        </span>
+      </span>
+    </div>
+  )
 }
+
+/** A row's words: the department's ONE short name (its long name the hint), a step's own name, or "Ready to ship". */
+function RowWords({ dept, name, ready }: { readonly dept: Department | null; readonly name: string; readonly ready: boolean }) {
+  const tb = useT(BASKET_NS)
+  return <span className="fw-bk-sr-w">{ready ? tb('state.READY') : dept ? <span title={dept.name !== dept.shortName ? dept.name : undefined}>{dept.shortName}</span> : <bdi>{name}</bdi>}</span>
+}
+
+/** The tone class of a row (its department's colour; Ready to ship emerald). */
+const rowTone = (dept: Department | null, ready: boolean): string => departmentToneClass(ready ? 'emerald' : dept ? dept.tone : 'slate')
 
 function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWindowModel; readonly rows: readonly StepRow[]; readonly offRoute: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -150,35 +199,40 @@ function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWin
   return (
     <>
       {offRoute ? (
-        <p className="fw-floor-notice" data-tone="warning">
-          {tb('stepBar.offRoute')}
+        <p className="fw-bk-warn">
+          <CircleAlert aria-hidden="true" />
+          <span>{tb('stepBar.offRoute')}</span>
         </p>
       ) : null}
-      <p className="fw-floor-dialog-line fw-floor-muted">{tb('steps.tapStep')}</p>
+      <p className="fw-bk-fs-n">{tb('steps.tapStep')}</p>
       <ul className="fw-bk-srows">
         {rows.map((row) => {
           const ready = row.key === READY_KEY
           if (row.state === 'here') {
             return (
-              <li key={row.key} className="fw-bk-srow-now" aria-current="step">
-                <StepWords dept={row.dept} name={row.name} ready={ready} />
-                <span className="fw-bk-srow-end">
-                  <Flag tone="primary" icon={<MapPin />}>
-                    {tb('steps.itIsHere')}
-                  </Flag>
+              <li key={row.key} className={`fw-bk-srow is-now ${rowTone(row.dept, ready)}`} aria-current="step">
+                <StepDot dept={row.dept} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <span className="fw-bk-chip">
+                  <MapPin aria-hidden="true" />
+                  {tb('steps.itIsHere')}
                 </span>
               </li>
             )
           }
           return (
             <li key={row.key}>
-              <FloorButton size="md" variant="secondary" className="fw-bk-srow" data-state={row.state} icon={row.state === 'done' ? <Check /> : ready ? <Package /> : undefined} heldReason={held} onClick={() => onAction({ type: 'row', key: row.key })}>
-                <StepWords dept={row.dept} name={row.name} ready={ready} />
-                <span className="fw-bk-srow-end">
-                  {row.state === 'next' ? <Flag tone="info" icon={<Check />}>{tb('steps.next')}</Flag> : null}
-                  {row.state === 'done' ? <Flag tone="neutral" icon={<Undo2 className="fw-bk-mirror" />}>{tb('steps.goesBack')}</Flag> : null}
-                </span>
-              </FloorButton>
+              <button type="button" className={`fw-bk-srow ${rowTone(row.dept, ready)}`} data-state={row.state} aria-disabled={held ? true : undefined} aria-description={held ?? undefined} onClick={held ? undefined : () => onAction({ type: 'row', key: row.key })}>
+                <StepDot dept={row.dept} ready={ready} done={row.state === 'done'} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                {row.state === 'next' ? <span className="fw-bk-chip">{tb('steps.next')}</span> : null}
+                {row.state === 'done' ? (
+                  <span className="fw-bk-sr-b">
+                    <RotateCcw className="fw-bk-mirror" aria-hidden="true" />
+                    {tb('steps.goesBack')}
+                  </span>
+                ) : null}
+              </button>
             </li>
           )
         })}
@@ -193,49 +247,59 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
   const choice = many.choice
   return (
     <>
-      <p className="fw-floor-dialog-line">{tb('steps.whichBaskets')}</p>
+      <p className="fw-bk-fs-b">{tb('steps.whichBaskets')}</p>
       <div className="fw-bk-choice" role="group" aria-label={tb('steps.whichBaskets')}>
-        <FloorButton size="md" variant={choice.mode === 'all' ? 'primary' : 'secondary'} aria-pressed={choice.mode === 'all'} onClick={() => onAction({ type: 'choice', choice: { mode: 'all' } })}>
+        <FloorButton size="md" variant="secondary" className="fw-bk-inl" aria-pressed={choice.mode === 'all'} onClick={() => onAction({ type: 'choice', choice: { mode: 'all' } })}>
           {tb('steps.all', { count: many.baskets.length })}
         </FloorButton>
         {many.at.length > 1
           ? many.at.map((at) => (
-              <FloorButton key={at.id} size="md" variant={choice.mode === 'at' && choice.departmentId === at.id ? 'primary' : 'secondary'} aria-pressed={choice.mode === 'at' && choice.departmentId === at.id} onClick={() => onAction({ type: 'choice', choice: { mode: 'at', departmentId: at.id } })}>
-                {at.dept ? <DeptChip dept={at.dept} /> : null}
+              <FloorButton key={at.id} size="md" variant="secondary" className="fw-bk-inl" aria-pressed={choice.mode === 'at' && choice.departmentId === at.id} onClick={() => onAction({ type: 'choice', choice: { mode: 'at', departmentId: at.id } })}>
+                {at.dept ? <span title={at.dept.name}>{at.dept.shortName}</span> : null}
                 <bdi>{at.count}</bdi>
               </FloorButton>
             ))
           : null}
-        <FloorButton size="md" variant={choice.mode === 'chosen' ? 'primary' : 'secondary'} aria-pressed={choice.mode === 'chosen'} icon={<ListChecks />} onClick={() => onAction({ type: 'choice', choice: { mode: 'chosen', ids: choice.mode === 'chosen' ? choice.ids : [] } })}>
+        <FloorButton size="md" variant="secondary" className="fw-bk-inl" aria-pressed={choice.mode === 'chosen'} icon={<Check />} onClick={() => onAction({ type: 'choice', choice: { mode: 'chosen', ids: choice.mode === 'chosen' ? choice.ids : [] } })}>
           {tb('steps.choose')}
         </FloorButton>
       </div>
       {choice.mode === 'chosen' ? (
-        <div className="fw-bk-people" role="group" aria-label={tb('steps.choose')}>
+        <div className="fw-bk-card fw-bk-who" role="group" aria-label={tb('steps.choose')}>
           {many.baskets.map((basket) => (
-            <FloorButton key={basket.bundleId} size="md" variant={basket.chosen ? 'primary' : 'secondary'} aria-pressed={basket.chosen} icon={basket.chosen ? <Check /> : <X />} onClick={() => onAction({ type: 'tick', bundleId: basket.bundleId })}>
+            <button key={basket.bundleId} type="button" className="fw-bk-wrow" aria-pressed={basket.chosen} onClick={() => onAction({ type: 'tick', bundleId: basket.bundleId })}>
               <bdi className="fw-bk-code">{basket.code}</bdi>
-              {basket.here ? <DeptChip dept={basket.here} /> : <StateFlag state="READY" />}
-            </FloorButton>
+              <span className={`fw-bk-chip ${rowTone(basket.here, basket.here === null)}`} data-tone="dept">
+                {basket.here ? (
+                  <>
+                    <b>{basket.here.no}</b> {basket.here.shortName}
+                  </>
+                ) : (
+                  tb('state.READY')
+                )}
+              </span>
+              <span className="fw-bk-tk" aria-hidden="true">
+                <Check />
+              </span>
+            </button>
           ))}
         </div>
       ) : null}
-      <p className="fw-floor-dialog-line fw-floor-muted">{many.chosen > 0 ? tb('steps.tapStepMany') : tb('steps.pickFirst')}</p>
+      <p className="fw-bk-fs-n">{many.chosen > 0 ? tb('steps.tapStepMany') : tb('steps.pickFirst')}</p>
       <ul className="fw-bk-srows">
         {many.rows.map((row) => {
           const ready = row.key === READY_KEY
           return (
             <li key={row.key}>
-              <FloorButton size="md" variant="secondary" className="fw-bk-srow" icon={ready ? <Package /> : undefined} heldReason={held} onClick={() => onAction({ type: 'row', key: row.key })}>
-                <StepWords dept={row.dept} name={row.name} ready={ready} />
+              <button type="button" className={`fw-bk-srow ${rowTone(row.dept, ready)}`} aria-disabled={held ? true : undefined} aria-description={held ?? undefined} onClick={held ? undefined : () => onAction({ type: 'row', key: row.key })}>
+                <StepDot dept={row.dept} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} />
                 {row.here > 0 ? (
-                  <span className="fw-bk-srow-end">
-                    <Flag tone="neutral" icon={<MapPin />}>
-                      {tb('steps.hereCount', { count: row.here })}
-                    </Flag>
+                  <span className="fw-bk-chip" data-tone="dept">
+                    {tb('steps.hereCount', { count: row.here })}
                   </span>
                 ) : null}
-              </FloorButton>
+              </button>
             </li>
           )
         })}
@@ -244,27 +308,35 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
   )
 }
 
+/** A move back asks one thing: why (P: the yellow line with where it goes, three tiles, Back). */
 function WhyBack({ to, busy, onAction }: { readonly to: NonNullable<StepsWindowModel['whyTo']>; readonly busy: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   const held = busy ? tb('homePage.loading') : null
+  const icon = { REDO: <RotateCcw className="fw-bk-mirror" />, MISTAKE: <X />, OTHER: <Ellipsis /> } as const
   return (
     <>
-      <div className="fw-bk-needs" data-tone="warning">
-        <Undo2 className="fw-bk-mirror" aria-hidden="true" />
-        <div className="fw-bk-needs-text">
-          <span className="fw-bk-needs-title">{tb('steps.whyBack')}</span>
-          <StepWords dept={to.dept} name={to.name} ready={to.ready} />
-        </div>
+      <div className="fw-bk-news" data-tone="warning">
+        <RotateCcw className="fw-bk-mirror" aria-hidden="true" />
+        <span className="fw-bk-news-t">{tb('steps.whyBack')}</span>
+        <span className={`fw-bk-chip ${rowTone(to.dept, to.ready)}`} data-tone="dept">
+          {to.ready ? tb('state.READY') : to.dept ? (
+            <>
+              <b>{to.dept.no}</b> {to.dept.shortName}
+            </>
+          ) : (
+            <bdi>{to.name}</bdi>
+          )}
+        </span>
       </div>
-      <div className="fw-bk-why" role="group" aria-label={tb('steps.whyBack')}>
+      <div className="fw-bk-tiles3" role="group" aria-label={tb('steps.whyBack')}>
         {BACK_WHY.map((why) => (
-          <FloorButton key={why} size="lg" variant="secondary" heldReason={held} onClick={() => onAction({ type: 'why', why })}>
+          <FloorButton key={why} size="md" variant="secondary" className="fw-bk-tile" icon={icon[why]} heldReason={held} onClick={() => onAction({ type: 'why', why })}>
             {fw(`steps.why.${why}`)}
           </FloorButton>
         ))}
       </div>
-      <FloorButton size="md" variant="quiet" icon={<Undo2 className="fw-bk-mirror" />} onClick={() => onAction({ type: 'whyBack' })}>
+      <FloorButton size="md" variant="secondary" block className="fw-bk-inl" icon={<ChevronLeft className="fw-bk-mirror" />} onClick={() => onAction({ type: 'whyBack' })}>
         {tb('route.back')}
       </FloorButton>
     </>

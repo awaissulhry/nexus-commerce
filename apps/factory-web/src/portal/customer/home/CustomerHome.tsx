@@ -208,7 +208,8 @@ function HomeContainer() {
             }
           : null,
         work: seesOrders ? { state: orders.state, items: workCardsOf(orders.value, prefix, locale), newOrderHref } : null,
-        waiting: { state: waitingState, items: waitingRows, count: waitingCount },
+        // owb-po-lm1b: "All waiting" — the Waiting for you page, for who may open it (its approvals right).
+        waiting: { state: waitingState, items: waitingRows, count: waitingCount, allHref: pageBuilt('home.waiting') && seesApprovals ? `${prefix}/waiting` : null },
         pictures,
         slow,
         approve: approve
