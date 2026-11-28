@@ -54,7 +54,8 @@ const template = (key: string): readonly Permission[] => templateOf(key)!.permis
 const partner = (partyId: () => string): SessionContext => ({ audience: 'partner', tenantId: T, actorId: newId(), partyId: partyId(), grants: [{ permissions: ['files.read'], companies: 'all', sites: 'all', parties: 'all' }] })
 const SESSIONS: Record<string, () => SessionContext> = {
   // Sales files the sheet (and holds the permission); the production manager and finance as their templates make them.
-  sales: () => office(['files.read', 'files.upload', 'files.manage', 'sales.measurements.view', ...THREADS]),
+  // owb-po-f1b (BASE yes): it posts on SO1's thread, which the order wall (po2.4) opens with orders.view.
+  sales: () => office(['files.read', 'files.upload', 'files.manage', 'sales.measurements.view', 'orders.view', ...THREADS]),
   productionManager: () => office(template('production_manager')),
   finance: () => office(template('finance')),
   // Holds the permission, but only for brand A (RoleAssignment.partyIds).

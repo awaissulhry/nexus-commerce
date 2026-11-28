@@ -1021,8 +1021,12 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   // sales order's note.
   const problems = [...noteProblems(draft), ...(input.amount ? amountProblems(input.amount, { forFloor: draft.forFloor }) : []), ...aboutShapeProblems(record.type, input.about, 'OFFICE')]
   if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope, wallHolds } = await caller.withClient(async (client) => {
+    const found = await officeRecord(client, record)
+    // owb-po-f1b (base ask 13:39): the order wall (po2.4, R20) on a note too, as on the read and the timeline: not on the order = not found.
+    return { scope: found.scope, wallHolds: await orderWallHolds(client, context, record, found.scope) }
+  })
+  if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !wallHolds) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (draft.forFloor && !noteMayGoToFloor(record.type)) throw new ValidationError('The note is not valid.', [{ path: 'body/forFloor', message: FLOOR_NOTE_REFUSAL }])
   // ---- B-TH-049: a note for the floor that looks like it holds a price is held before it goes, with the reason.
