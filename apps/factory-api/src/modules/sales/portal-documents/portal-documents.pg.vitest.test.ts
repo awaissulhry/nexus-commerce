@@ -574,7 +574,9 @@ describe("fix-portal-numbers-1: the customer's Home reads name its own numbers, 
       searchShipment: (await ok(reader, '/portal/search?q=SEED-SH-0001')).groups,
     }
     expect(JSON.stringify(reads.searchOrder)).toContain(`#${order.customerSeq}`)
-    expect(JSON.stringify(reads.searchShipment)).toContain('SEED-SH-0001')
+    // owb-po-f1e (the brand wall): the delivery found by the office's SEED-SH-0001 is shown by its live DDT (144), never by it.
+    expect(JSON.stringify(reads.searchShipment)).toMatch(/"ourRef":"144\//)
+    expect(JSON.stringify(reads.searchShipment)).not.toMatch(/SH-\d/)
     for (const [name, read] of Object.entries(reads)) expect(officeNumbers.filter((number) => words(read).includes(number)), name).toEqual([])
   })
 })

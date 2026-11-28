@@ -78,7 +78,7 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 
 beforeAll(async () => {
-  h = await startHarness('basket-signals')
+  h = await startHarness('basket_signals')
   await seedCore({ db: h.database, namespace: ns })
   await seedReasons({ db: h.database, namespace: ns })
   await seedAndon({ db: h.database, namespace: ns })

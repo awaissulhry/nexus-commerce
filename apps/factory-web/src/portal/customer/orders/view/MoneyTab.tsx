@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Banner, Card, Disclosure, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
@@ -32,6 +32,10 @@ export interface NoticeWindowModel {
   tried: boolean
   busy: boolean
   failed: string | null
+  /** owb-f1d: the proof of payment chosen (its name; its id once uploaded — a retry sends the same file), or null. */
+  file?: { readonly name: string; readonly uploadedId: string | null } | null
+  /** owb-f1d: why no file can be attached (no upload right, offline, a preview), or null. */
+  fileHeld?: string | null
 }
 
 const STATE_TONE: Readonly<Record<PlanStep['state'], 'success' | 'info' | 'warning' | 'danger' | 'neutral'>> = { PAID: 'success', PART_PAID: 'info', DUE: 'warning', LATE: 'danger', LATER: 'neutral' }
@@ -138,6 +142,7 @@ export function MoneyTab({ model, record, actions }: { model: OrderRecordViewMod
 /** "I paid: tell the factory…": the amount, the day, how, a note → the notice (nothing owed changes; the factory records the payment). */
 function NoticeWindow({ window, money, stepName, actions }: { window: NoticeWindowModel; money: (minor: number) => string; stepName: (step: PlanStep) => string; actions?: OrderRecordActions }) {
   const page = usePageWords()
+  const picker = useRef<HTMLInputElement>(null) // owb-f1d
   const draft = window.draft
   const set = (patch: Partial<NoticeDraft>) => actions?.onNoticeDraft?.({ ...draft, ...patch })
   const problem = window.tried && window.problem ? page(window.problem) : null
@@ -163,6 +168,36 @@ function NoticeWindow({ window, money, stepName, actions }: { window: NoticeWind
       </Field>
       <Field label={page('money.field.note')}>
         <Textarea value={draft.note} maxLength={2000} onChange={(event) => set({ note: event.target.value })} />
+      </Field>
+      {/* owb-f1d: the customer's own proof of payment (optional) — today's portal upload on the order; the notice names it. */}
+      <Field label={page('money.field.file')} hint={page('money.file.hint')}>
+        <span className="fw-pord-step-acts">
+          {window.file ? (
+            <>
+              <span className="fw-pord-strong">{window.file.name}</span>
+              <Button size="sm" variant="quiet" heldReason={window.busy ? page('money.file.busy') : null} onClick={() => actions?.onNoticeFile?.(null)}>
+                {page('money.file.remove')}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="secondary" heldReason={window.fileHeld ?? null} onClick={() => picker.current?.click()}>
+              {page('money.file.choose')}
+            </Button>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            className="fw-sr"
+            tabIndex={-1}
+            aria-hidden
+            accept="application/pdf,image/png,image/jpeg,image/webp"
+            onChange={(event) => {
+              const chosen = event.target.files?.[0] ?? null
+              event.target.value = ''
+              if (chosen) actions?.onNoticeFile?.(chosen)
+            }}
+          />
+        </span>
       </Field>
     </WindowShell>
   )

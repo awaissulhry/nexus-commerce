@@ -6,6 +6,7 @@ import { ORDER_PAGE_NS } from '../page-words'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/PortalShellView'
 import { ThreadView, type ThreadViewModel } from '../../../shell/view/ThreadView'
+import { ChatPanelView } from '../../../shell/chat/view/ChatPanelView' // owb-f1d
 import { NS } from '../model'
 import { OrderRecordView, type OrderRecordViewModel } from './OrderRecordView'
 import { OrdersListView, type OrdersListViewModel } from './OrdersListView'
@@ -42,7 +43,15 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
         {body.kind === 'list' ? (
           <OrdersListView model={body.model} />
         ) : body.kind === 'record' ? (
-          <OrderRecordView model={body.model}>{body.thread ? <ThreadView model={body.thread} /> : null}</OrderRecordView>
+          <>
+            {/* owb-po6.4 / owb-f1d: no docked conversation — a case about the conversation draws the top bar's Chat panel open at the order. */}
+            <OrderRecordView model={body.model} />
+            {body.thread ? (
+              <ChatPanelView model={{ open: true, record: { type: 'SalesOrder', id: body.model.record?.order.id ?? 'order', label: model.shell.band?.title ?? null }, state: 'ready', rows: [] }}>
+                <ThreadView model={body.thread} />
+              </ChatPanelView>
+            ) : null}
+          </>
         ) : body.kind === 'request' ? (
           <RequestOrderView model={body.model} />
         ) : (

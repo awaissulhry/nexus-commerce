@@ -7,7 +7,7 @@
  * - Letters: two of the name — the first letters of its first and last words ("Team Noor" → "TN"); a one-word name gives its first two
  *   ("Noor" → "NO"); a one-letter name that letter; no name "?".
  * - ICON with one of the 12 → that icon; an unknown icon (or none) → the letters, never a hole.
- * - The tone: one of the 10 grid tones; an unknown or missing colour → slate. Never colour alone: the letters or the icon, and the
+ * - The tone: one of the 10 grid tones; an unknown or missing colour → the name's own tone (owb-ss-lm3b; no name → slate). Never colour alone: the letters or the icon, and the
  *   name in words beside it or as the picture's name for a screen reader.
  */
 
@@ -75,6 +75,17 @@ export function toneOf(colour: string | null | undefined): PictureTone {
   return isTone(colour) ? colour : 'slate'
 }
 
+/**
+ * owb-ss-lm3b (look match; prototype uPic / avatar: every picture with no colour of its own still has one, kept by its name) — the tone
+ * of a name: the same name always the same of the 10 tones; no name → slate.
+ */
+export function toneOfName(name: string | null | undefined): PictureTone {
+  const text = (name ?? '').trim()
+  if (!text) return 'slate'
+  const hash = [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7)
+  return PICTURE_TONES[hash % PICTURE_TONES.length]!
+}
+
 /** owb-ss7: the API's own letters when they are one or two letters or digits ("TN", "7"), upper case; else null. */
 export function ownLettersOf(letters: string | null | undefined): string | null {
   const chars = [...(letters ?? '').trim()]
@@ -88,7 +99,7 @@ export function pictureOf(source: PictureSource): PictureFace {
     look: icon ? 'icon' : 'letters',
     letters: ownLettersOf(source.letters) ?? lettersOf(source.name),
     icon,
-    tone: toneOf(source.colour),
+    tone: isTone(source.colour) ? source.colour : toneOfName(source.name),
     who: source.who ?? 'person',
     name: source.name?.trim() || '?',
   }

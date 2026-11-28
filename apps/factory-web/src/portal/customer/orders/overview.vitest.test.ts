@@ -189,7 +189,8 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
     const html = draw(IN_PRODUCTION(), { requests: { state: 'ready', items: [] } })
     expect(html.match(/class="fw-so-ov-pair"/g)?.length).toBe(2)
     const view = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('{pairsOf([dates, requests, quality, pay, <FactsCard key="facts" model={cards.facts} />]).map((pair, index) => (')
+    // owb-po5.3 (plan § 5i, on purpose): + Linked records and "Ask the factory designer" after Order facts, in the same pairs.
+    expect(view).toContain('{pairsOf([dates, requests, quality, pay, <FactsCard key="facts" model={cards.facts} />, linked, designer]).map((pair, index) => (')
   })
 
   // pp-fx4 (walk W-09): at 1440 with the dock open the steps stood vertical (≈360 px) beside the promise, ≈450×300 px empty under it —
@@ -222,14 +223,18 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
   it('the tab: the kit’s Overview with its cards in the office’s order; Quality only at its level for a reader who sees production', () => {
     const html = draw(IN_PRODUCTION())
     expect(html).toContain('fw-so-overview')
-    const order = ['Where your order is', 'Progress by line', 'Next dates', 'Requests &amp; changes', 'What you pay', 'Order facts'].map((title) => html.indexOf(title))
+    // owb-po5.3 (plan § 5i, on purpose): "Requests & changes" is "Asks & changes".
+    const order = ['Where your order is', 'Progress by line', 'Next dates', 'Asks &amp; changes', 'What you pay', 'Order facts'].map((title) => html.indexOf(title))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(overviewOf(inputOf(IN_PRODUCTION(), { quality: { state: 'ready', read: null } })).quality).toBe(true)
     expect(overviewOf(inputOf(IN_PRODUCTION(), { production: { state: 'hidden', read: null }, quality: { state: 'ready', read: null } })).quality).toBe(false)
-    // The band holds "Made from" and the health chip (L6, lead 11-25): never the Overview.
+    // The band holds "Made from" and the health chip (L6, lead 11-25). owb-po5.3 (brief po5.3 / plan § 5i, on purpose, after L6): the
+    // Overview's own "Linked records" card names it too — once, and only there; the health chip stays the band's.
     const made = textOf(draw(IN_PRODUCTION(), { madeFrom: { kind: 'request', href: `${PREFIX}/orders/requests/r7`, label: '#7' } }))
-    expect(made).not.toContain('Made from your request')
+    expect(made.match(/Made from your request/g)?.length).toBe(1)
+    expect(made.indexOf('Made from your request')).toBeGreaterThan(made.indexOf('Linked records'))
+    expect(made.indexOf('Linked records')).toBeGreaterThanOrEqual(0)
     expect(made).not.toContain('Late')
     expect(readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain("from '../../../../lib/record-overview/Overview'")
   })
