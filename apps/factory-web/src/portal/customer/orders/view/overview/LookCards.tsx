@@ -212,6 +212,8 @@ export interface DatesLookModel {
   readonly gates: readonly OverviewRow[]
   /** ONE quiet line when the plan says nothing ("No gates or dates planned for this order yet."). */
   readonly none: string | null
+  /** owb-po-lm6 (design `stepsLine()`): the six steps of the order, done or to come; empty: none (before Confirm, cancelled). */
+  readonly steps: readonly { readonly id: string; readonly words: string; readonly done: boolean }[]
 }
 
 export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
@@ -269,6 +271,17 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
           ],
         ]}
       />
+      {model.steps.length > 0 ? (
+        <ol className="fw-plk-gates" aria-label={t('look.dates.steps')}>
+          {model.steps.map((step) => (
+            <li key={step.id} className={step.done ? 'is-done' : undefined}>
+              <span className="fw-plk-gd">{step.done ? <Check size={10} aria-hidden /> : null}</span>
+              {step.words}
+              {step.done ? null : <span className="fw-sr"> · {t('look.dates.toCome')}</span>}
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {model.plan ? (
         <p className="fw-plk-plan">
           <strong>{model.plan.label}</strong> {model.plan.value}

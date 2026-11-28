@@ -92,7 +92,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
   const t = useT(ORDER_STRUCTURES_NS)
   const part = model.part
   const first = part?.lines[0] ?? null
-  const kept = part?.printed ? t('order.kept') : ''
+  const kept = part?.started ? t('order.kept') : ''
   const answer = !part ? undefined : !first ? (
     t('order.noLines')
   ) : part.one ? (
@@ -106,7 +106,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
       {kept}
     </>
   )
-  const oneRow = part?.one && first?.structure && !part.printed ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
+  const oneRow = part?.one && first?.structure && !part.started ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
   // After the first print: what the order kept (its snapshot), never today's structure (owb-ss-lm4c).
   const keptAs = part?.one && first?.kept && first.keptAs ? first.keptAs : null
   const oneKept: FactsRow | null = keptAs ? { teams: keptAs.teams, people: keptAs.people.map((person) => ({ userId: person.id, name: person.name })) } : null

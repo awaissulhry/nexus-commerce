@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
-import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder } from './adapter'
+import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
@@ -223,3 +223,46 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(sheetOrdersOf(rows, ctx, true)).toHaveLength(4)
   })
 })
+
+// ── owb-po-lm2d (look S1 row 2): one count rule, Export at the right, the band's + New order, a sent order never titled Draft ─────────
+describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export last; "+ New order"; a sent order is "Your order"', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [] }
+  const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+
+  it('ONE rule for the tab counts and the rows: All holds every row (drafts + sent + orders), each tab its life words', () => {
+    const lives = ['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'] as const
+    const held = (filter: (typeof PORTAL_SHEET_FILTERS)[number]) => lives.filter((life) => tabHolds(filter, life))
+    expect(held('ALL')).toEqual([...lives])
+    expect(held('OPEN')).toEqual(['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+    expect(held('SHIPPED')).toEqual(['SHIPPED', 'AT_OUR_WAREHOUSE'])
+    expect(held('DELIVERED')).toEqual(['DELIVERED'])
+    // In work + Shipped + Delivered = All: no row counted twice, none left out.
+    expect(held('OPEN').length + held('SHIPPED').length + held('DELIVERED').length).toBe(held('ALL').length)
+    // The page reads every row once (chip ALL) in the Sheet and counts the tabs from those rows — the same rows the tab then shows.
+    expect(page).toContain("const chipNow = sheetMode ? 'ALL' : sheetChipOf(group)")
+    expect(page).toContain('const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))')
+    expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
+    expect(page).not.toContain('read?.chips.some((chip) => chip.chip === id)')
+  })
+
+  it('Export sits last, at the right of the toolbar (the part\u2019s toolbarEnd), not beside the search', () => {
+    const toolbar = page.slice(page.indexOf('toolbar={'), page.indexOf('toolbarEnd={'))
+    expect(toolbar).not.toContain("ts('ordersSheet.export')")
+    expect(page.slice(page.indexOf('toolbarEnd={'))).toMatch(/^toolbarEnd=\{\s*<Button size="sm" heldReason=\{downloading \? ts\('ordersSheet\.busy'\) : null\} onClick=\{\(\) => void downloadAll\(\)\}>\s*\{ts\('ordersSheet\.export'\)\}/)
+  })
+
+  it('the band\u2019s New order carries its plus icon (the prototype\u2019s "+ New order")', () => {
+    const band = readFileSync(new URL('../band.ts', import.meta.url), 'utf8')
+    expect(band).toContain("href: input.newOrder, icon: createElement(Plus, { size: 16, 'aria-hidden': true })")
+  })
+
+  it('a sent order without its number yet is "Your order" (never "Draft"); a draft has no number (the part says Draft); an order its own', () => {
+    expect(sheetOrderOf(row('REQUEST'), ctx).number).toBe('Your order')
+    expect(sheetOrderOf(row('DRAFT'), ctx).number).toBeNull()
+    expect(sheetOrderOf(row('ORDER'), ctx).number).toBe('Your order 12')
+    const it = createTranslator('it', CATALOGUE.it['portal-ordering'] ?? {})
+    expect(sheetOrderOf(row('REQUEST'), { ...ctx, locale: 'it', t: it }).number).toBe('Il vostro ordine')
+  })
+})
+// ── end owb-po-lm2d

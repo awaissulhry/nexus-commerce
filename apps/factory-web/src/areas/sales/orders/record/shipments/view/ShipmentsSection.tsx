@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { Truck } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
@@ -53,7 +54,7 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
   // One quiet line when nothing is shown (an order whose every shipment is cancelled shows the toggle, H2-B1).
   const empty = !plan ? t('ships.empty.warehouse') : where.mode === 'today' ? t('ships.empty.plain') : where.totals.ready > 0 ? t('ships.empty.ready', { count: where.totals.ready }) : t('ships.empty.nothing')
   return (
-    <Section id={kitId('shipments')} title={o('ship.listTitle')} answer={live === 0 ? empty : null} buttons={buttons} more={more} info={info}>
+    <Section id={kitId('shipments')} title={o('ship.listTitle')} answer={live === 0 ? empty : null} buttons={buttons} more={more} info={info} icon={<Truck />} tone={live > 0 ? 'cyan' : 'slate'} count={live} /* owb-ss-lm1e: ship.js sec(truck, cyan, n) */>
       {/* L5: the old Deliveries card's address lands here (its card is in the shipments' pages now). */}
       <span id="deliveries" className="fw-os-alias" tabIndex={-1} />
       {deliveries?.problem ? <PartFailed part={t('ships.deliveriesPart')} problem={deliveries.problem} onRetry={actions?.shipmentsTab?.onRetryDeliveries} /> : null}

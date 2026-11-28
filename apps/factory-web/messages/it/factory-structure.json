@@ -226,7 +226,8 @@
   },
   "history": {
     "title": "Cosa è cambiato",
-    "none": "Ancora nessun cambiamento."
+    "none": "Ancora nessun cambiamento.",
+    "info": "Ogni cambio di questa unità: chi, quando, da cosa a cosa. Niente si cancella."
   },
   "facts": {
     "phone": "Telefono",
@@ -248,7 +249,7 @@
     "answersToNobody": "Non risponde a nessuno: la cima.",
     "facts": "Dati",
     "privacy": "Qui non si tiene nessun numero sul lavoro di una persona: né velocità, né conteggi, né classifiche.",
-    "editTitle": "Modifica la persona",
+    "editTitle": "Modifica il profilo",
     "role": "Il ruolo",
     "roleHint": "Va bene una parola tua (per esempio: Tecnico macchine).",
     "phoneHint": "Per una chiamata dall'ufficio. Personale: lo vede solo chi ha il diritto sui dati personali.",
@@ -272,7 +273,10 @@
     "takeOut": "Togli la persona…",
     "canWorkIn": "Può lavorare in",
     "canWorkInNone": "Ancora nessuna competenza annotata.",
-    "canWorkInInfo": "Le competenze che questa persona ha ora. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità."
+    "canWorkInInfo": "Le competenze che questa persona ha ora. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità.",
+    "newRole": "Un nuovo ruolo…",
+    "name": "Il nome",
+    "roleExample": "Per esempio: tecnico delle macchine"
   },
   "move": {
     "refused": {
@@ -301,8 +305,6 @@
     "pickTeams": "Spunta una o più squadre. Tutte diventano UNA squadra.",
     "pickUnits": "Spunta una o più unità. Tutte diventano UNA unità.",
     "next": "Avanti",
-    "ticked_one": "{count} spuntata",
-    "ticked_other": "{count} spuntate",
     "nothingTicked": "Ancora niente è spuntato",
     "none": "Nessuna unità di questo tipo con cui unire.",
     "confirmTitle_one": "{count} unità diventa una",
@@ -322,7 +324,11 @@
     "held": {
       "pick": "Spunta prima una o più.",
       "name": "Scrivi il nome dell'unica unità."
-    }
+    },
+    "tickedTeams_one": "{count} squadra spuntata",
+    "tickedTeams_other": "{count} squadre spuntate",
+    "tickedUnits_one": "{count} unità spuntata",
+    "tickedUnits_other": "{count} unità spuntate"
   },
   "close": {
     "top": "L'unità in cima non si può chiudere.",
@@ -359,7 +365,8 @@
     "nothing": "Non cambia niente: i livelli sono già così.",
     "changes_one": "Cambia {count} unità:",
     "changes_other": "Cambiano {count} unità:",
-    "note": "Squadre, persone e ordini restano come sono. Si impostano di nuovo solo i livelli sopra le squadre. La cronologia di ogni unità tiene il cambiamento."
+    "note": "Squadre, persone e ordini restano come sono. Si impostano di nuovo solo i livelli sopra le squadre. La cronologia di ogni unità tiene il cambiamento.",
+    "inUse": "in uso"
   },
   "add": {
     "title": "Aggiungi una persona",
@@ -372,7 +379,8 @@
     "held": {
       "name": "Scrivi il nome e il cognome.",
       "unit": "Scegli l'unità."
-    }
+    },
+    "ownRole": "O il tuo ruolo (non serve)"
   },
   "held": {
     "long": "Al massimo {count} caratteri."
@@ -396,7 +404,9 @@
     "person": "Persona",
     "role": "Ruolo",
     "inUnder": "Nelle unità sotto",
-    "open": "Apri"
+    "open": "Apri",
+    "loan": "Prestito",
+    "onLoanUntil": "in prestito a {team} fino al {date}"
   },
   "takeOut": {
     "title": "Togliere {name}?",

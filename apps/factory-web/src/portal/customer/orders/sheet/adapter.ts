@@ -141,7 +141,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
   return {
     key,
     record: { kind: order.kind === 'ORDER' ? 'ORDER' : 'REQUEST', id: page?.id ?? order.id, version: order.version ?? 0 },
-    number: order.yourNumber ? order.yourNumber.words[ctx.locale] : null,
+    // owb-po-lm2d (settle 3): a sent order is "Your order" before Confirm (never titled Draft); a draft has no number.
+    number: order.yourNumber ? order.yourNumber.words[ctx.locale] : order.kind === 'REQUEST' ? ctx.t('ordersSheet.yourOrder') : null,
     subject: rowTitleOf(order),
     customer: null,
     life: lifeOf(order) ?? lifeOfStatus(order.status as OrderStatusCode).life,
@@ -178,6 +179,17 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       asks: [],
     })),
   }
+}
+
+/**
+ * owb-po-lm2d — ONE count rule for the tabs and the rows (drafts + sent requests + orders): the Sheet reads every row once (chip ALL) and a
+ * tab holds the rows of its life words — In work: Draft…Ready to ship · Shipped: Shipped, At our warehouse · Delivered (prototype `P_FILTERS`).
+ */
+export function tabHolds(filter: PortalSheetFilter, life: OrderLife): boolean {
+  if (filter === 'OPEN') return life === 'DRAFT' || life === 'SENT' || life === 'CONFIRMED' || life === 'IN_PRODUCTION' || life === 'READY_TO_SHIP'
+  if (filter === 'SHIPPED') return life === 'SHIPPED' || life === 'AT_OUR_WAREHOUSE'
+  if (filter === 'DELIVERED') return life === 'DELIVERED'
+  return true
 }
 
 /** Every row of the read as the part's orders (withdrawn ones only when their chip is on). */

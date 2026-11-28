@@ -79,6 +79,10 @@ export interface LineRow {
   readonly choices: readonly { readonly routeId: string; readonly name: string }[]
   /** The pick's value: the picked model route, '' for the normal route. */
   readonly pickValue: string
+  /** owb-pd-lm12: the line's small picture (a presigned address); null: the quiet placeholder. */
+  readonly picture: string | null
+  /** owb-pd-lm12: the floor changed the route of one of this line's baskets ("Changed on the floor"). */
+  readonly floorChanged: boolean
 }
 
 /** Every line of the answer as a row: its title, where its route comes from, its departments, its exception, what the person may do. */
@@ -93,6 +97,8 @@ export function lineRowsOf(answer: LineRoutes, looks: readonly DeptLook[], fixed
     may: lineMayOf(answer, line),
     choices: line.choices,
     pickValue: pickValueOf(line),
+    picture: line.picture?.url ?? null,
+    floorChanged: line.floorChanged === true,
   }))
 }
 

@@ -31,10 +31,12 @@
 .fw-pord-sec-tip { max-width: 360px; font-size: var(--nds-font-size-sm); line-height: 1.5; color: var(--nds-text-2); }
 .fw-pord-sec-answer { margin: 0; color: var(--nds-text); line-height: 1.45; overflow-wrap: anywhere; }
 .fw-pord-sec-answer b, .fw-pord-sec-answer strong { font-weight: var(--nds-font-weight-bold); }
+/* owb-po-lm6 (look round 3: on a phone the ⓘ and the head's buttons fell to a second line): in a narrow card the head stays ONE line —
+   the title wraps inside its own place, the buttons and the ⓘ keep the right end (the design's head). */
 @container fw-pord-sec (max-width: 560px) {
-  .fw-pord-sec-head { flex-wrap: wrap; row-gap: var(--nds-space-6); }
-  .fw-pord-sec-h2 { white-space: normal; }
-  .fw-pord-sec-acts { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
+  .fw-pord-sec-head { flex-wrap: nowrap; }
+  .fw-pord-sec-h2 { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
+  .fw-pord-sec-acts { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
 }
 
 /* ── the tab's ONE answer line ── */

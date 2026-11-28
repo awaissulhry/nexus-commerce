@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openDockedChat } from './_harness/ui' // owb-of-lm22
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
@@ -251,6 +252,7 @@ export default defineStage({
       const { page } = sales
       const party = BRAND_ALPHA.legalName
       await sales.go(`/sales/orders/${run.order.id}`)
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
       await seen(dock.getByRole('group', { name: HEAD('label', { record: run.order.number }) }), 60_000)
@@ -350,6 +352,7 @@ export default defineStage({
       const { page } = sales
       const party = BRAND_ALPHA.legalName
       await sales.go(`/sales/quotes/${run.quote.id}`)
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const dock = officeDock(page)
       await seen(dock, 60_000)
       await seen(dock.getByRole('group', { name: HEAD('label', { record: run.quote.number }) }), 60_000)

@@ -98,6 +98,7 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
     /** The order's head in the window (owb-ss-lm4b; prototype oplanModal): its number, status and customer (who sees the order sees it). */
     order: { number: order.number, status: order.status, party: { id: order.partyId, name: customer } },
     printed,
+    started,
     byHand: override ? { structureId: override.structureId, why: override.why, by, at: override.createdAt.toISOString() } : null,
     lines: lines.map((line) => {
       const keep = kept.get(line.id)

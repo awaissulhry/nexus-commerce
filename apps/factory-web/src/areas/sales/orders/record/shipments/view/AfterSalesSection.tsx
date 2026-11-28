@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Pill, Tag } from '@nexus/ui/primitives'
@@ -35,13 +36,13 @@ export function AfterSalesSection({ order, model, actions }: { order: Order; mod
   const info = <p>{t('after.info')}</p>
   if (after.state === 'loading')
     return (
-      <Section id={kitId('after-sales')} title={o('links.title')} answer={o('links.loading')} info={info}>
+      <Section id={kitId('after-sales')} title={o('links.title')} answer={o('links.loading')} info={info} icon={<Undo2 />} tone="slate" /* owb-ss-lm1e: ship.js sec('Complaints & returns', undo) */>
         <PartReading rows={2} height={30} />
       </Section>
     )
   if (after.state === 'error')
     return (
-      <Section id={kitId('after-sales')} title={o('links.title')} info={info}>
+      <Section id={kitId('after-sales')} title={o('links.title')} info={info} icon={<Undo2 />} tone="slate">
         <PartFailed part={t('after.part')} problem={after.problem} onRetry={actions?.links?.onRetry} />
       </Section>
     )
@@ -65,7 +66,7 @@ export function AfterSalesSection({ order, model, actions }: { order: Order; mod
   const title = say(after.title)
   const shown = [...after.open, ...(showClosed ? after.closed : [])]
   return (
-    <Section id={kitId('after-sales')} title={title} answer={sentenceOf(after.answer.map(say))} buttons={buttons} info={info} more={<LineMenuButton label={t('after.more')} items={items} />}>
+    <Section id={kitId('after-sales')} title={title} answer={sentenceOf(after.answer.map(say))} buttons={buttons} info={info} more={<LineMenuButton label={t('after.more')} items={items} />} icon={<Undo2 />} tone={after.open.length > 0 ? 'red' : 'slate'} count={after.open.length + after.closed.length}>
       {shown.length > 0 ? (
         <div className="fw-os-al" role="table" aria-label={title}>
           <div className="fw-os-ar is-hd" role="row">

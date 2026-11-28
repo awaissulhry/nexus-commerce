@@ -1,9 +1,10 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { ArrowRightLeft, Check, Flag, Layers, Lock, Network, Pencil, Plus, Search, UserCheck, X } from 'lucide-react'
+import Link from 'next/link'
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Layers, Lock, Network, Pause, Pencil, Play, Plus, Route, Search, User, UserCheck, Users, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Checkbox, Input, RadioCard, Select, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -27,6 +28,7 @@ import {
   type Drag,
   type MergeDraft,
   type MoveAsk,
+  type MoveChoice,
   type PersonDraft,
   type Tree,
   type UnitDraft,
@@ -203,10 +205,18 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
               <Field label={t('unit.max')} hint={t('unit.maxHint')}>
                 <Input size="sm" inputMode="numeric" value={draft.maxBaskets} maxLength={3} placeholder={t('unit.noLimit')} onChange={(event) => actions.onMax(event.target.value)} />
               </Field>
-              <label className="fw-fs-toggle">
-                <Toggle checked={draft.takesNewOrders} onChange={(next) => actions.onTakesNew(next)} />
-                <span>{t(draft.takesNewOrders ? 'unit.takesNew' : 'unit.takesNoNew')}</span>
-              </label>
+              {/* owb-ss-lm3h (prototype oeSet paused|0 / paused|1): "New orders" as two buttons, the chosen one pressed */}
+              <span className="fw-fs-label">{t('glance.newOrders')}</span>
+              <span className="fw-fs-acts" role="group" aria-label={t('glance.newOrders')}>
+                <Button size="sm" active={draft.takesNewOrders} aria-pressed={draft.takesNewOrders} onClick={() => actions.onTakesNew(true)}>
+                  <Play size={14} aria-hidden />
+                  {t('unit.takesNew')}
+                </Button>
+                <Button size="sm" active={!draft.takesNewOrders} aria-pressed={!draft.takesNewOrders} onClick={() => actions.onTakesNew(false)}>
+                  <Pause size={14} aria-hidden />
+                  {t('unit.takesNoNew')}
+                </Button>
+              </span>
             </>
           ) : null}
           {isNew ? null : (
@@ -234,6 +244,8 @@ export interface MoveWindowModel {
   /** A drop the rules refuse (a unit under a team, under itself…): said, nothing moves. */
   readonly refusal: Words | null
   readonly targets: { readonly top: boolean; readonly units: readonly UnitNode[] }
+  /** owb-ss-lm3h: every unit, the ones it may not go to with the reason (absent: only the targets are listed). */
+  readonly choices?: readonly MoveChoice[]
   readonly query: string
   readonly busy: boolean
   readonly problem: string | null
@@ -251,7 +263,9 @@ export function MoveWindow({ model, actions }: { model: MoveWindowModel; actions
   const t = useT(STRUCTURE_NS)
   if (!model.drag) return null
   const ask = model.ask
-  const shown = filterUnits(model.targets.units, model.query)
+  const choices = model.choices ?? model.targets.units.map((node) => ({ node, refusal: null }))
+  const found = new Set(filterUnits(choices.map((choice) => choice.node), model.query).map((node) => node.unit.id))
+  const shown = choices.filter((choice) => found.has(choice.node.unit.id))
   return (
     <WindowShell
       icon={ArrowRightLeft}
@@ -283,17 +297,31 @@ export function MoveWindow({ model, actions }: { model: MoveWindowModel; actions
                 </button>
               </li>
             ) : null}
-            {shown.map((node) => (
-              <li key={node.unit.id}>
-                <button type="button" className="fw-fs-pick" style={{ paddingInlineStart: `calc(var(--nds-space-10) + ${node.depth} * var(--nds-space-16))` }} onClick={() => actions.onPick(node.unit.id)}>
+            {shown.map(({ node, refusal }) => {
+              const indent = { paddingInlineStart: `calc(var(--nds-space-10) + ${node.depth} * var(--nds-space-16))` }
+              const inner = (
+                <>
                   <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="sm" nameBeside />
                   <span className="fw-fs-card-t">
                     <span className="fw-fs-card-name">{node.unit.name}</span>
-                    <span className="fw-fs-card-sub">{[node.unit.takesOrders ? t('unit.team') : node.unit.kindWord, node.unit.leader?.name ?? t('unit.noLeader')].filter(Boolean).join(' · ')}</span>
+                    <span className="fw-fs-card-sub">{refusal ? [node.unit.takesOrders ? t('unit.team') : node.unit.kindWord, said(t, refusal)].filter(Boolean).join(' · ') : [node.unit.takesOrders ? t('unit.team') : node.unit.kindWord, node.unit.leader?.name ?? t('unit.noLeaderLower'), t('head.people', { count: node.total })].filter(Boolean).join(' · ')}</span>
                   </span>
-                </button>
-              </li>
-            ))}
+                </>
+              )
+              return (
+                <li key={node.unit.id}>
+                  {refusal ? (
+                    <div className="fw-fs-pick is-off" style={indent} aria-disabled="true">
+                      {inner}
+                    </div>
+                  ) : (
+                    <button type="button" className="fw-fs-pick" style={indent} onClick={() => actions.onPick(node.unit.id)}>
+                      {inner}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
           {shown.length === 0 ? <p className="fw-fs-quiet">{t('move.none')}</p> : null}
         </>
@@ -337,7 +365,12 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
   const held = mergeHeldOf(draft)
   const ids = mergeIdsOf(draft)
   if (draft.step === 'pick') {
-    const shown = filterUnits(model.candidates, model.query)
+    // owb-ss-lm3h (prototype unitPickList for a merger): every unit in the order of the tree, the ones it may not merge with greyed
+    // (their kind only); a unit it may merge with is a button that ticks (a check at its right), "Team · leader · n people".
+    const may = new Set(model.candidates.map((node) => node.unit.id))
+    const all = model.tree ? model.tree.order : model.candidates
+    const found = new Set(filterUnits(all, model.query).map((node) => node.unit.id))
+    const shown = all.filter((node) => found.has(node.unit.id))
     return (
       <WindowShell
         icon={Layers}
@@ -346,25 +379,42 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
         onClose={actions.onClose}
         title={t('merge.title', { name: base.unit.name })}
         subtitle={t(team ? 'merge.pickTeams' : 'merge.pickUnits')}
-        act={{ words: t('merge.next'), onAct: actions.onNext, held: said(t, held) }}
-        more={<span className="fw-fs-card-sub">{draft.picked.length ? t('merge.ticked', { count: draft.picked.length }) : t('merge.nothingTicked')}</span>}
+        act={{ words: t('merge.next'), onAct: actions.onNext, held: said(t, held), icon: <ArrowRight size={14} aria-hidden /> }}
+        more={<span className="fw-fs-card-sub">{draft.picked.length ? t(team ? 'merge.tickedTeams' : 'merge.tickedUnits', { count: draft.picked.length }) : t('merge.nothingTicked')}</span>}
       >
         <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions.onQuery(event.target.value)} placeholder={t('move.find')} aria-label={t('move.find')} />
         <ul className="fw-fs-picks">
-          {shown.map((node) => (
-            <li key={node.unit.id}>
-              <label className="fw-fs-pick">
-                <Checkbox checked={draft.picked.includes(node.unit.id)} onChange={() => actions.onTick(node.unit.id)} />
-                <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="sm" nameBeside />
-                <span className="fw-fs-card-t">
-                  <span className="fw-fs-card-name">{node.unit.name}</span>
-                  <span className="fw-fs-card-sub">{[node.unit.leader?.name ?? t('unit.noLeader'), t('head.people', { count: node.total })].join(' · ')}</span>
-                </span>
-              </label>
-            </li>
-          ))}
+          {shown.map((node) => {
+            const indent = { paddingInlineStart: `calc(var(--nds-space-10) + ${node.depth} * var(--nds-space-16))` }
+            const kind = node.unit.takesOrders ? t('unit.team') : node.unit.kindWord
+            if (!may.has(node.unit.id))
+              return (
+                <li key={node.unit.id}>
+                  <div className="fw-fs-pick is-off" style={indent} aria-disabled="true">
+                    <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="sm" nameBeside />
+                    <span className="fw-fs-card-t">
+                      <span className="fw-fs-card-name">{node.unit.name}</span>
+                      {kind ? <span className="fw-fs-card-sub">{kind}</span> : null}
+                    </span>
+                  </div>
+                </li>
+              )
+            const on = draft.picked.includes(node.unit.id)
+            return (
+              <li key={node.unit.id}>
+                <button type="button" className={`fw-fs-pick${on ? ' is-on' : ''}`} style={indent} aria-pressed={on} onClick={() => actions.onTick(node.unit.id)}>
+                  <PeoplePicture source={sourceOfPicture(node.unit.name, node.unit.picture, 'team')} size="sm" nameBeside />
+                  <span className="fw-fs-card-t">
+                    <span className="fw-fs-card-name">{node.unit.name}</span>
+                    <span className="fw-fs-card-sub">{[kind, node.unit.leader?.name ?? t('unit.noLeaderLower'), t('head.people', { count: node.total })].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  {on ? <Check size={16} aria-hidden /> : null}
+                </button>
+              </li>
+            )
+          })}
         </ul>
-        {shown.length === 0 ? <p className="fw-fs-quiet">{t('merge.none')}</p> : null}
+        {model.candidates.length === 0 ? <p className="fw-fs-quiet">{t('merge.none')}</p> : null}
       </WindowShell>
     )
   }
@@ -448,8 +498,15 @@ export function CloseWindow({ model, onClose, onMerge, onConfirm }: { model: Clo
       open={model.open}
       onClose={onClose}
       title={t(blocked ? 'close.blockedTitle' : 'close.title', { name: node.unit.name })}
-      act={blocked || model.reading ? null : { words: t('close.act'), onAct: onConfirm, danger: true, busy: model.busy }}
-      more={blocked && node.unit.parentId !== null ? <Button size="sm" onClick={onMerge}>{t('profile.merge')}</Button> : undefined}
+      act={
+        model.reading
+          ? null
+          : blocked
+            ? node.unit.parentId !== null
+              ? { words: t('profile.merge'), onAct: onMerge, icon: <Layers size={14} aria-hidden /> }
+              : null
+            : { words: t('close.act'), onAct: onConfirm, danger: true, busy: model.busy }
+      }
     >
       <Problem problem={model.problem} />
       {model.reading ? (
@@ -457,9 +514,13 @@ export function CloseWindow({ model, onClose, onMerge, onConfirm }: { model: Clo
       ) : blocked ? (
         <>
           <p className="fw-fs-ask">{t('close.first')}</p>
+          {/* owb-ss-lm3h (prototype uclose): each thing to do first a row with the warning mark; Merge… is the window's act */}
           <ul className="fw-fs-blockers">
             {model.blockers.map((blocker) => (
-              <li key={blocker.key}>{t(blocker.key, blocker.params)}</li>
+              <li key={blocker.key} className="fw-fs-blocker">
+                <AlertTriangle size={16} aria-hidden />
+                <span>{t(blocker.key, blocker.params)}</span>
+              </li>
             ))}
           </ul>
           <p className="fw-fs-quiet">{t('close.orMerge')}</p>
@@ -475,12 +536,16 @@ export function CloseWindow({ model, onClose, onMerge, onConfirm }: { model: Clo
 
 export interface ReadyMadeWindowModel {
   readonly open: boolean
+  /** owb-ss-lm3h: the ready-made structure the factory has now (its preview changes nothing); null: none of the three / not known. */
+  readonly inUse?: ReadyMade | null
   readonly pick: ReadyMade | null
   readonly preview: ReadyMadePreview | null
   readonly reading: boolean
   readonly busy: boolean
   readonly problem: string | null
 }
+
+const READY_ICONS: Readonly<Record<ReadyMade, typeof User>> = { OWNER_TEAMS: User, SUPERVISORS: Users, GENERAL_MANAGER: Route }
 
 export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: ReadyMadeWindowModel; onClose: () => void; onPick: (kind: ReadyMade) => void; onApply: () => void }): ReactElement {
   const t = useT(STRUCTURE_NS)
@@ -497,12 +562,26 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
       act={ready && changes.length > 0 ? { words: t('ready.act'), onAct: onApply, busy: model.busy } : null}
     >
       <Problem problem={model.problem} />
-      <fieldset className="fw-fs-fieldset">
-        <legend className="fw-fs-label">{t('ready.choose')}</legend>
-        {READY_MADE.map((kind) => (
-          <RadioCard key={kind} name="fw-fs-ready" value={kind} checked={model.pick === kind} selected={model.pick === kind} onChange={() => onPick(kind)} title={t(`ready.${kind}.name`)} description={t(`ready.${kind}.does`)} />
-        ))}
-      </fieldset>
+      {/* owb-ss-lm3h (prototype orgtpl): each choice its icon tile (user · users · route), its words, "in use" on the one the factory has */}
+      <ul className="fw-fs-picks" aria-label={t('ready.choose')}>
+        {READY_MADE.map((kind) => {
+          const Icon = READY_ICONS[kind]
+          return (
+            <li key={kind}>
+              <button type="button" className={`fw-fs-choice${model.pick === kind ? ' is-on' : ''}`} aria-pressed={model.pick === kind} onClick={() => onPick(kind)}>
+                <span className="fw-fs-choice-i" aria-hidden>
+                  <Icon size={18} />
+                </span>
+                <span className="fw-fs-card-t">
+                  <span className="fw-fs-card-name">{t(`ready.${kind}.name`)}</span>
+                  <span className="fw-fs-card-sub">{t(`ready.${kind}.does`)}</span>
+                </span>
+                {model.inUse === kind ? <span className="fw-fs-ptag">{t('ready.inUse')}</span> : null}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
       {model.pick === null ? null : model.reading ? (
         <Skeleton height={48} />
       ) : changes.length === 0 ? (
@@ -527,6 +606,10 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
 
 export interface PersonWindowModel {
   readonly open: boolean
+  /** owb-ss-lm3h: the office's role names to pick from (GET /auth/roles, roles.view); absent / empty: the role is typed. */
+  readonly roles?: readonly string[] | null
+  /** owb-ss-lm3h: "A new role…" — Admin › Roles (its New role window). */
+  readonly newRoleHref?: string | null
   readonly name: string
   readonly draft: PersonDraft | null
   /** The phone field (the personal right). */
@@ -551,14 +634,52 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
   if (!draft) return null
   const speaks: readonly string[] = (SPEAKS as readonly string[]).includes(draft.locale) ? SPEAKS : [...SPEAKS, draft.locale]
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Pencil} tone="blue" title={t('person.editTitle')} subtitle={model.name} size="lg" act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Pencil} tone="blue" title={t('person.editTitle')} subtitle={model.name} size="xl" act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
       <div className="fw-fs-cols">
         <section className="fw-fs-col" aria-label={t('unit.whoItIs')}>
           <h3 className="fw-fs-h3">{t('unit.whoItIs')}</h3>
-          <Field label={t('person.role')} hint={t('person.roleHint')}>
-            <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
-          </Field>
+          {/* owb-ss-lm3h (prototype pedit): the person's letters beside the name (the name is changed in People › Employees) */}
+          <div className="fw-fs-who">
+            <span className="fw-fs-bigface">
+              <PeoplePicture source={{ name: model.name, who: 'person' }} size="lg" nameBeside />
+            </span>
+            <span className="fw-fs-card-t">
+              <span className="fw-fs-label">{t('person.name')}</span>
+              <b>{model.name}</b>
+            </span>
+          </div>
+          {model.roles && model.roles.length > 0 ? (
+            // owb-ss-lm3h (prototype personBody "Change the role" + "A new role…"): the office's roles to pick from; a role of the
+            // person's own that is not in the list stays chosen; "A new role…" is Admin › Roles (its New role window).
+            <div className="fw-fs-field">
+              <label className="fw-fs-field">
+                <span className="fw-fs-label">{t('person.role')}</span>
+                <Select size="sm" value={draft.role} onChange={(event) => actions.onRole(event.target.value)}>
+                  <option value="">{t('person.noRole')}</option>
+                  {[...new Set([...(draft.role && !model.roles.includes(draft.role) ? [draft.role] : []), ...model.roles])].map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              {model.newRoleHref ? (
+                <span className="fw-fs-acts">
+                  <Button size="sm" asChild>
+                    <Link href={model.newRoleHref}>
+                      <Plus size={14} aria-hidden />
+                      {t('person.newRole')}
+                    </Link>
+                  </Button>
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <Field label={t('person.role')} hint={t('person.roleHint')}>
+              <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
+            </Field>
+          )}
           {model.phone ? (
             <Field label={t('facts.phone')} hint={t('person.phoneHint')}>
               <Input size="sm" type="tel" inputMode="tel" value={draft.phone} maxLength={PHONE_MAX} onChange={(event) => actions.onPhone(event.target.value)} />
@@ -568,7 +689,13 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
         <section className="fw-fs-col" aria-label={t('person.howWorks')}>
           <h3 className="fw-fs-h3">{t('person.howWorks')}</h3>
           <span className="fw-fs-label">{t('facts.speaks')}</span>
-          <SegmentedControl size="sm" wrap ariaLabel={t('facts.speaks')} value={draft.locale} onChange={actions.onSpeaks} options={speaks.map((code) => ({ value: code, label: t(`speaks.${code}`) === `speaks.${code}` ? code.toUpperCase() : t(`speaks.${code}`) }))} />
+          <span className="fw-fs-acts" role="group" aria-label={t('facts.speaks')}>
+            {speaks.map((code) => (
+              <Button key={code} size="sm" active={draft.locale === code} aria-pressed={draft.locale === code} onClick={() => actions.onSpeaks(code)}>
+                {t(`speaks.${code}`) === `speaks.${code}` ? code.toUpperCase() : t(`speaks.${code}`)}
+              </Button>
+            ))}
+          </span>
           <p className="fw-fs-quiet">{t('person.speaksHint')}</p>
           <div className="fw-fs-field">
             <span className="fw-fs-label" aria-hidden>
@@ -585,6 +712,8 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
 
 export interface AddPersonWindowModel {
   readonly open: boolean
+  /** owb-ss-lm3h: the office's role names (roles.view); absent / empty: the role is typed. */
+  readonly roles?: readonly string[] | null
   readonly draft: AddDraft | null
   readonly units: readonly { readonly id: string; readonly name: string; readonly depth: number }[]
   readonly held: Words | null
@@ -607,7 +736,7 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
   const draft = model.draft
   if (!draft) return null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={UserCheck} tone="emerald" title={t('add.title')} subtitle={t('add.subtitle')} act={{ words: t('add.act'), onAct: actions.onAdd, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={UserCheck} tone="emerald" title={t('add.title')} subtitle={t('add.subtitle')} act={{ words: t('add.act'), onAct: actions.onAdd, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}>
       <Problem problem={model.problem} />
       <div className="fw-fs-two">
         <Field label={t('add.first')}>
@@ -617,9 +746,29 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
           <Input size="sm" value={draft.lastName} maxLength={NAME_MAX} onChange={(event) => actions.onLast(event.target.value)} />
         </Field>
       </div>
-      <Field label={t('person.role')} hint={t('person.roleHint')}>
-        <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
-      </Field>
+      {model.roles && model.roles.length > 0 ? (
+        // owb-ss-lm3h (prototype padd): the role from the office's roles, or your own word below (not needed)
+        <>
+          <label className="fw-fs-field">
+            <span className="fw-fs-label">{t('person.role')}</span>
+            <Select size="sm" value={model.roles.includes(draft.role) ? draft.role : ''} onChange={(event) => actions.onRole(event.target.value)}>
+              <option value="">{t('person.noRole')}</option>
+              {model.roles.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <Field label={t('add.ownRole')}>
+            <Input size="sm" value={model.roles.includes(draft.role) ? '' : draft.role} maxLength={ROLE_MAX} placeholder={t('person.roleExample')} onChange={(event) => actions.onRole(event.target.value)} />
+          </Field>
+        </>
+      ) : (
+        <Field label={t('person.role')} hint={t('person.roleHint')}>
+          <Input size="sm" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
+        </Field>
+      )}
       <label className="fw-fs-field">
         <span className="fw-fs-label">{t('add.unit')}</span>
         <Select size="sm" value={draft.unitId ?? ''} onChange={(event) => actions.onUnit(event.target.value)}>

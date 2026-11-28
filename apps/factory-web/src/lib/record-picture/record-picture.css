@@ -85,18 +85,33 @@ button.fw-rpic {
   color: var(--nds-text-link);
   cursor: pointer;
 }
+/* owb-po-lm2d (look S1 PICTURES (a), prototype `.pic .more`): the "+N" is a dark round badge INSIDE the picture's bottom-right corner
+   (Home, the sheet, the band, the lines) — no longer a light pill hanging under it. */
 .fw-rpic-more {
   position: absolute;
-  right: -6px;
-  bottom: -4px;
+  right: 2px;
+  bottom: 2px;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   border-radius: var(--nds-radius-pill);
-  background: var(--nds-surface);
-  border: 1px solid var(--nds-border-subtle);
-  color: var(--nds-text-strong);
-  font-size: 10px;
+  background: var(--nds-chrome-bg);
+  color: var(--nds-chrome-fg-strong);
+  font-size: 10.5px;
+  line-height: 18px;
+  font-weight: var(--nds-font-weight-bold);
+  text-align: center;
+}
+/* The log's 30 px mark: a smaller badge, still inside the corner. */
+.fw-rpic-log .fw-rpic-more {
+  right: 1px;
+  bottom: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
   line-height: 14px;
-  font-weight: var(--nds-font-weight-medium);
 }
 
 .fw-rpic-viewer {

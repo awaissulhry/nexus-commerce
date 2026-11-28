@@ -18,6 +18,7 @@ import {
   teamsRightsOf,
   type Words,
 } from './model'
+import { TeamAsksPart } from '../baskets/parts/TeamAsksPart'
 import { useGiveWindow } from './use-give'
 import { useLendWindow } from './use-lend'
 import { GiveTeamsWindow } from './view/GiveTeamsWindow'
@@ -112,6 +113,7 @@ function TeamsContainer() {
   return (
     <>
       <TeamsBoardView
+        asks={<TeamAsksPart siteId={siteId} />}
         model={model}
         actions={{
           onRetry: load,

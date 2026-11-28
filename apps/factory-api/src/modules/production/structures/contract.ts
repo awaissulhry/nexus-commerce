@@ -170,6 +170,8 @@ export const orderStructureOut = output({
   order: output({ number: z.string(), status: z.string(), party: output({ id: id(), name: z.string() }) }),
   /** Its FIRST print happened: the work started, it keeps its structure. */
   printed: z.boolean(),
+  /** The work started (a FIRST print, or the order is past Confirmed): nothing changes its structure (owb-ss-lm4d). */
+  started: z.boolean(),
   byHand: output({ structureId: id().nullable(), why: z.string(), by: z.string(), at: z.string() }).nullable(),
   lines: z.array(
     output({

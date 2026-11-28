@@ -13,6 +13,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { dateOf, dayOf, todayOf } from '../../people/employees/access'
 import { faceOnly, teamFaces, type TeamFace } from '../../people/teams/faces'
 import { loansOfDay } from '../../people/teams/teams'
+import { missingTodayOf } from '../baskets/team-day-read'
 import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
 import { departmentBarsOf } from './progress'
 
@@ -123,6 +124,9 @@ export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, Tea
   const memberIds = [...new Set(members.map((member) => member.employeeId))]
   const absent = new Set(memberIds.length === 0 ? [] : (await client.absenceEntry.findMany({ where: { employeeId: { in: memberIds }, date: dateOf(today) }, select: { employeeId: true } })).map((row) => row.employeeId))
   const loans = memberIds.length === 0 ? [] : await loansOfDay(client, today, { employeeId: { in: memberIds } })
+  // owb-ss-lm3g (S5 ask, owb-fl-lm4): the number the team leader set for today (the Team card's People missing today − / +) wins over the
+  // count from absences and loans; a team below the minimum group still shows no figure.
+  const setByLeader = await missingTodayOf(client, ids, today)
   for (const team of teams) {
     const face = faces.get(team.id)!
     const shown = face.people !== null
@@ -135,7 +139,7 @@ export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, Tea
     const people = members.filter((member) => member.teamId === team.id).map((member) => member.employeeId)
     const missing = people.filter((employeeId) => absent.has(employeeId) || loans.some((loan) => loan.employeeId === employeeId && loan.toTeamId !== team.id)).length
     const late = own.filter((row) => isLate(orders.get(row.salesOrderId)!, today)).length
-    const facts = { inWork: shown ? inWork : null, maxBaskets: team.maxBaskets, takesNewOrders: team.takesNewOrders, missingToday: shown ? missing : null, late: shown ? late : null }
+    const facts = { inWork: shown ? inWork : null, maxBaskets: team.maxBaskets, takesNewOrders: team.takesNewOrders, missingToday: shown ? (setByLeader.get(team.id) ?? missing) : null, late: shown ? late : null }
     result.set(team.id, { ...facts, overLimit: isOverLimit(facts), marks: teamMarks(facts) })
   }
   return result
