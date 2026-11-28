@@ -252,7 +252,7 @@
     "info": "Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente, la struttura dell'ordine o solo questo ordine. Lo vedono solo le persone della fabbrica; il cliente non vede mai un percorso.",
     "answer": {
       "open": "Le vendite scelgono il modello di una riga. Il percorso viene con lui. Un altro percorso è un'eccezione del responsabile di produzione.",
-      "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo."
+      "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo. Si vede qui."
     },
     "source": {
       "REVISION": "Dal prodotto",
@@ -271,6 +271,7 @@
     "normal": "Normale",
     "another": "Un altro percorso per questo ordine…",
     "back": "Torna al percorso normale",
-    "none": "Ancora nessuna riga con un prodotto."
+    "none": "Ancora nessuna riga con un prodotto.",
+    "floorChanged": "Cambiato in produzione"
   }
 }
