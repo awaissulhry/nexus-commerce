@@ -121,9 +121,10 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
 }
 
 /** The answer with each line's garment picture (./pictures.ts), presigned outside every read and transaction (a command's stored answer never holds an address). */
-async function withPictures<Answer extends { readonly lines: readonly { readonly salesOrderLineId: string }[] }>(caller: CommandCaller, order: Pick<OrderRow, 'id' | 'partyId'>, answer: Answer) {
+async function withPictures(caller: CommandCaller, order: Pick<OrderRow, 'id' | 'partyId'>, answer: Awaited<ReturnType<typeof orderStructureAnswer>>) {
   const pictures = await linePicturesOf(caller, order)
-  return { ...answer, lines: answer.lines.map((line) => ({ ...line, picture: pictures.get(line.salesOrderLineId) ?? null })) }
+  const { lines, ...head } = answer
+  return { ...head, lines: lines.map((line) => ({ ...line, picture: pictures.get(line.salesOrderLineId) ?? null })) }
 }
 
 /** GET /production/orders/:orderId/structure. */
