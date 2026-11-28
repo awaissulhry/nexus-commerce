@@ -18,7 +18,9 @@
     "problem": "Problema",
     "late": "In ritardo",
     "lateDays_one": "In ritardo di {count} giorno",
-    "lateDays_other": "In ritardo di {count} giorni"
+    "lateDays_other": "In ritardo di {count} giorni",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi"
   },
   "state": {
     "WAITING": "In attesa",

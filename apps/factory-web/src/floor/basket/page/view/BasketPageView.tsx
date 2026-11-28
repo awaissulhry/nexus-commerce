@@ -19,6 +19,7 @@ import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
+import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
 import '../../basket.css'
@@ -327,6 +328,12 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             <Calendar aria-hidden="true" />
             <span className="nds-vh">{tb('facts.due', { date: due })}</span>
             <bdi aria-hidden="true">{due}</bdi>
+          </li>
+        ) : null}
+        {/* owb-fl-lm8 (look G6; P/floor.js floorBasket `spec`): who holds it now ("Mine" for the reader's own), only where the site names workers. */}
+        {basket.worker ? (
+          <li className="fw-bk-fact">
+            <WorkerMark name={basket.worker.name} mine={basket.worker.mine} full />
           </li>
         ) : null}
         {words.size ? (

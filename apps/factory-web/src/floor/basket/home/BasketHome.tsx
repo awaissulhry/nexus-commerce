@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zxingCamera } from '../../camera'
 import { readFloorChain } from '../../chains/api'
-import { lineOf } from '../../chains/model'
+import { chainCustomerOf, chainPicturesOf, lineOf } from '../../chains/model'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
@@ -73,7 +73,9 @@ export function BasketHome() {
       if (!live || !answer.ok) return
       const last = answer.value.steps[answer.value.steps.length - 1]
       const total = answer.value.lots.reduce<number | null>((sum, lot) => (sum === null || lot.quantity === undefined ? null : sum + lot.quantity), 0)
-      setChain({ name: answer.value.line.name, done: last ? last.done : null, total: answer.value.lots.length > 0 ? total : null })
+      // owb-fl-lm8 (look row 31): its customers' code and its first model's picture ("+n" more models).
+      const [picture, ...others] = chainPicturesOf(answer.value)
+      setChain({ name: answer.value.line.name, done: last ? last.done : null, total: answer.value.lots.length > 0 ? total : null, customer: chainCustomerOf(answer.value), picture: picture ?? null, more: others.length })
     })
     return () => {
       live = false

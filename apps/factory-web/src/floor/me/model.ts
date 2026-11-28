@@ -66,3 +66,14 @@ export function onRecord(items: readonly Pick<QueueItem, 'state' | 'workerId'>[]
 
 /** The net strip stands when the network is gone or something waits; else the page stays short. */
 export const netStripShown = (online: boolean, waiting: number): boolean => !online || waiting > 0
+
+// ---- owb-fl-lm8 (look row 14; P/floor.js floorMe `day`): My day's three tiles ------------------------------------------------------
+
+export const DAY_TILES = ['started', 'done', 'problems'] as const
+export type DayTile = (typeof DAY_TILES)[number]
+
+/** The tone of a tile with something in it (P/floor.js floorMe: cyan · emerald · red); a zero is slate. */
+export const DAY_TONE: Readonly<Record<DayTile, 'cyan' | 'emerald' | 'red'>> = { started: 'cyan', done: 'emerald', problems: 'red' }
+
+/** A tile's tone now: its own with a number above zero, else slate (no number known: slate). */
+export const dayToneOf = (tile: DayTile, count: number | null): 'cyan' | 'emerald' | 'red' | 'slate' => (count !== null && count > 0 ? DAY_TONE[tile] : 'slate')

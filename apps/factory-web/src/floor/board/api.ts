@@ -33,9 +33,12 @@ const card = z.object({
   customer: z.object({ code: z.string().nullable().optional() }).passthrough().nullable().optional(),
   step: z.object({ operationId: z.string().nullable().optional(), department: department.nullable().optional() }).nullable().optional(),
   state: z.string().nullable().optional(),
-  flags: z.object({ first: z.boolean().optional(), late: z.boolean().optional(), problem: z.object({ callId: z.string() }).passthrough().nullable().optional() }).nullable().optional(),
+  flags: z.object({ first: z.boolean().optional(), late: z.boolean().optional(), problem: z.object({ callId: z.string() }).passthrough().nullable().optional(), newDesign: z.boolean().optional() }).nullable().optional(),
   team: z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() }).nullable().optional(),
-  worker: z.object({ name: z.string().nullable() }).nullable().optional(),
+  worker: z.object({ name: z.string().nullable(), mine: z.boolean().optional() }).nullable().optional(),
+  /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
+  label: z.string().nullable().optional(),
+  pieces: z.number().int().nullable().optional(),
 })
 export type FloorBoardCard = z.infer<typeof card>
 

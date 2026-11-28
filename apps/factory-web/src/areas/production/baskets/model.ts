@@ -126,3 +126,12 @@ export function cardPictureOf(code: string, id: string, picture: { readonly file
 /** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). */
 export const basketWordsOf = (words: { readonly label?: string | null; readonly size?: string | null; readonly leather?: string | null } | null | undefined): string =>
   [words?.label ?? null, words?.size ? words.size : null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')
+
+/** owb-fl-lm8 (look G6; P/ui.js basketCard `.bt`): what the basket is under its number — "Race suit No. 19", "Knee slider, molded · 20
+ * pieces" (`piecesWord` says the pieces in the page's language); '' when the read names nothing. */
+export const cardWhatOf = (card: Pick<BoardCard, 'label' | 'pieces'>, piecesWord: (count: number) => string): string =>
+  [card.label?.trim() ?? '', typeof card.pieces === 'number' ? piecesWord(card.pieces) : ''].filter((part) => part !== '').join(' · ')
+
+/** owb-fl-lm8 (look row 29): the number the window's facts line starts with — the order's office number, else the work order's. */
+export const windowNumberOf = (read: { readonly basket: { readonly salesOrderNumber?: string | null; readonly workOrderNumber?: string } } | null): string | null =>
+  read?.basket.salesOrderNumber ?? read?.basket.workOrderNumber ?? null

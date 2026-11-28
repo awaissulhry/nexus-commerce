@@ -1,4 +1,4 @@
-import type { FloorChain, FloorChainLot, ReportBody } from './api'
+import type { ChainPicture, FloorChain, FloorChainLot, ReportBody } from './api'
 
 /**
  * owb-fl9 step 3 — a chain on the floor, pure (design § 4.8; P/lines.js chainSteps; settle 10): ONE step on the screen (a chip per step:
@@ -53,3 +53,9 @@ export const lineOf = (me: { readonly line?: { readonly id: string } | null } | 
 
 /** owb-fl-lm3b: all pieces of the chain (the head card's "· n pieces", each step's "done / all"); 0 when the server names no quantity. */
 export const chainPieces = (chain: Pick<FloorChain, 'lots'>): number => chain.lots.reduce((sum, lot) => sum + (lot.quantity ?? 0), 0)
+
+/** owb-fl-lm8 (look row 31): the chain's customers as its head card says them ("SEED-C4", several joined by " · "); '' for none. */
+export const chainCustomerOf = (chain: Pick<FloorChain, 'customerCodes'>): string => (chain.customerCodes ?? []).join(' · ')
+
+/** owb-fl-lm8: the chain's model pictures (its orders' pictures the floor may see); none when the read names none. */
+export const chainPicturesOf = (chain: Pick<FloorChain, 'pictures'>): ChainPicture[] => chain.pictures ?? []

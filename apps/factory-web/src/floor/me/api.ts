@@ -40,6 +40,16 @@ export type FloorProfile = z.infer<typeof profileSchema>
 
 export const readProfile = (api: ApiClient): Promise<TaskOutcome<FloorProfile>> => floorRead(api, PROFILE_PATH, { schema: profileSchema })
 
+/**
+ * owb-fl-lm8 (look row 14; the lead's settle: counts only, no money, no PIN) — GET /floor/me/day: My day's three numbers for the
+ * signed-in worker's own eyes (Started · Done · Problems, today); `counts` null at a site that records stations (no person's count).
+ */
+export const MY_DAY_PATH = '/floor/me/day'
+export const myDaySchema = z.object({ counts: z.object({ started: z.number().int(), done: z.number().int(), problems: z.number().int() }).nullable() })
+export type MyDayCounts = NonNullable<z.infer<typeof myDaySchema>['counts']>
+
+export const readMyDay = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof myDaySchema>>> => floorRead(api, MY_DAY_PATH, { schema: myDaySchema })
+
 // owb-fl-lm1: ONE kept profile per person on this phone (page memory only): Me draws it at once, the floor head takes the team badge.
 let kept: { readonly person: string; readonly profile: FloorProfile } | null = null
 

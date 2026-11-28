@@ -56,7 +56,21 @@ const WORK = ['WAITING', 'WORKING', 'PAUSED'] as const
 export function lookOf(card: FloorBoardCard, ready: boolean, locale: string): RowLook {
   const state = ready ? 'READY' : ((WORK as readonly string[]).includes(card.state ?? '') ? (card.state as (typeof WORK)[number]) : 'WAITING')
   const department = card.step?.department ?? null
-  return { key: card.bundleId, code: card.code, picture: card.picture ?? null, state, first: Boolean(card.flags?.first), problem: Boolean(card.flags?.problem), worker: card.worker?.name ?? null, dept: department ? boardDeptOf(department, locale) : null }
+  return {
+    key: card.bundleId,
+    code: card.code,
+    picture: card.picture ?? null,
+    state,
+    first: Boolean(card.flags?.first),
+    problem: Boolean(card.flags?.problem),
+    worker: card.worker?.name ?? null,
+    dept: department ? boardDeptOf(department, locale) : null,
+    // owb-fl-lm8 (G6): what the basket is, a new design, "Mine".
+    label: card.label ?? null,
+    pieces: card.pieces ?? null,
+    newDesign: Boolean(card.flags?.newDesign),
+    mine: Boolean(card.worker?.mine),
+  }
 }
 
 export interface BoardColumn {

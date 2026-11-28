@@ -13,7 +13,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/v
 import { FloorState } from '../../frame/view/FloorState'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
-import { TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
+import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 import '../leader.css'
 import '../../basket/basket.css'
@@ -146,7 +146,12 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
           ))}
         </div>
       ) : null}
-      <ForYouList items={model.forYou} onOpen={(item) => onAction({ type: 'open', code: item.code!, item })} />
+      <ForYouList
+        items={model.forYou}
+        onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
+        // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
+        pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
+      />
       {model.filter ? (
         <SectionHead title={tb(`leader.filter.${model.filter}`)} count={shown} tone="purple">
           <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => onAction({ type: 'filter', filter: null })}>
@@ -163,19 +168,26 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : (
         <div className="fw-ld-groups">
           {model.groups.map(({ group, late, rows }) => (
-            <section key={group.key} className="fw-ld-group" aria-label={group.order.customerCode}>
+            <section key={group.key} className="fw-ld-group" aria-label={groupTitleOf(group.order) || group.order.customerCode}>
               <div className="fw-ld-group-head">
                 <BasketPic id={group.key} code={group.order.customerCode} picture={group.order.picture} size="line" now={model.readAt} />
                 <span className="fw-ld-group-name">
                   <span className="fw-ld-group-l1">
-                    <bdi className="fw-ld-group-code">{group.order.customerCode}</bdi>
+                    <bdi className="fw-ld-group-code">{groupTitleOf(group.order)}</bdi>
                     {late ? (
                       <ToneChip tone="red" icon={<Clock />} className="is-small">
                         {tb('flag.late')}
                       </ToneChip>
                     ) : null}
                   </span>
-                  <span className="fw-ld-group-l2">{tb('leader.orderBaskets', { count: group.rows.length })}</span>
+                  {/* owb-fl-lm8 (look row 17): the office number · n baskets · the promised day, each only when the order has it. */}
+                  <span className="fw-ld-group-l2">
+                    {[group.order.number, tb('leader.orderBaskets', { count: group.rows.length }), orderDayOf(group.order.due ?? null, model.locale)]
+                      .filter((part): part is string => Boolean(part))
+                      .map((part, index) => (
+                        <bdi key={index}>{index > 0 ? ` · ${part}` : part}</bdi>
+                      ))}
+                  </span>
                 </span>
                 {group.rows.length > 1 ? (
                   <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>

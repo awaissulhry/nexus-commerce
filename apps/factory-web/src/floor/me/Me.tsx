@@ -16,7 +16,7 @@ import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
-import { keptProfileOf, postSuggestion, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile } from './api'
+import { keptProfileOf, postSuggestion, readMyDay, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile, type MyDayCounts } from './api'
 import { mayQueueSuggestion, NEW_SUGGESTION, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
@@ -29,6 +29,7 @@ import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOff
  * out: the next person signs in), and Tell the office (named: online first, else kept on the phone; without the name: online only).
  * owb-fl-lm1 (look match): the language is the frame's (one tap: the other language, or the language window), this phone's department
  * comes from the head, and the phone's own jobs (Clock in & out, Report an incident) stand here — the home's "Other jobs" went.
+ * owb-fl-lm8 (look row 14): My day's tiles carry today's numbers (GET /floor/me/day: counts only, no money, no PIN).
  */
 
 export function FloorMe() {
@@ -49,6 +50,8 @@ export function FloorMe() {
   const [tell, setTell] = useState<TellStep>({ kind: 'draft' })
   const [keptId, setKeptId] = useState<string | null>(null)
   const [voiceOpenedAt, setVoiceOpenedAt] = useState(0)
+  // owb-fl-lm8 (look row 14): My day's three numbers (counts only, no money, no PIN), read when Me opens and when the network is back.
+  const [day, setDay] = useState<MyDayCounts | null>(null)
 
   const read = useCallback(async () => {
     if (!person) return
@@ -64,6 +67,17 @@ export function FloorMe() {
   useEffect(() => {
     if (me) void read()
   }, [me, online, read])
+
+  useEffect(() => {
+    if (!me || !online) return
+    let live = true
+    void readMyDay(api).then((answer) => {
+      if (live && answer.ok) setDay(answer.value.counts)
+    })
+    return () => {
+      live = false
+    }
+  }, [api, me, online])
 
   // A named suggestion kept on the phone: its ticks.
   useEffect(() => {
@@ -198,6 +212,7 @@ export function FloorMe() {
           recorded: onRecord(queueSnapshot.items, me.worker.id),
           // My day is the page's own tiles: the other jobs of the phone stand as tiles.
           jobs: phoneJobsOf(me).filter((key) => key !== 'myday'),
+          day,
         }}
         onAction={onAction}
       />

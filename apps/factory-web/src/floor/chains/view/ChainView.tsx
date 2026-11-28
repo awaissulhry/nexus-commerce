@@ -4,13 +4,15 @@ import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, WifiOff } from '
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentOfAnswer, departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainCustomerOf, chainPicturesOf, chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
 import '../../board/board.css'
+import '../chain-pictures.css'
 
 /**
  * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8; P/lines.js chainHead + chainSteps; P/css/v2.css .herocard, .dchip, .lotrow) —
@@ -19,6 +21,8 @@ import '../../board/board.css'
  * done of all, the slowest says "Slowest" and how many wait), then ONE step's lots as big rows: the size in a dark box, the model, done
  * of pieces, what waits, a bar, **+12** (one report of the cell's next bundle) and **−12** (the worker's own Undo of that report: two
  * minutes; otherwise held, with its reason). Never colour alone.
+ * owb-fl-lm8 (look row 31; P/lines.js chainHead): the head card shows the line's model pictures on top (its orders' pictures, as
+ * the floor may see them) and its customers' CODE above the name; each lot row its model's picture first.
  */
 
 export interface ChainModel {
@@ -57,13 +61,24 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
   const toneOf = (entry: FloorChain['steps'][number]): DepartmentTone => departmentToneOf(entry.department?.tone)
   const nameOf = (entry: FloorChain['steps'][number]): string => (entry.department ? departmentOfAnswer({ ...entry.department, shortName: entry.department.shortName ?? null, nameI18n: entry.department.nameI18n ?? null }, locale).shortName : entry.name)
   const stepTone = toneOf(step)
+  const customer = chainCustomerOf(chain)
+  const pictures = chainPicturesOf(chain)
   return (
     <div className="fw-floor-stack fw-fb fw-fc">
-      <section className="fw-fc-hero" aria-labelledby="fw-fc-name">
-        <span className="fw-fc-hero-icon" aria-hidden="true">
-          <Route />
-        </span>
+      <section className="fw-fc-hero" data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-fc-name">
+        {pictures.length > 0 ? (
+          <span className="fw-fc-pics">
+            {pictures.map((picture) => (
+              <BasketPic key={picture.fileId} id={picture.fileId} code={chain.line.name} picture={picture} size="board" now={model.now} />
+            ))}
+          </span>
+        ) : (
+          <span className="fw-fc-hero-icon" aria-hidden="true">
+            <Route />
+          </span>
+        )}
         <span className="fw-fc-hero-text">
+          {customer ? <bdi className="fw-fc-cust">{customer}</bdi> : null}
           <h2 id="fw-fc-name" className="fw-fc-hero-name">
             {pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: pieces }) : chain.line.name}
           </h2>
@@ -113,7 +128,12 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           const held = !model.online ? t('chain.offline') : model.busy ? t('chain.sending') : null
           const back = canUndo && model.last ? model.last.quantity : plus
           return (
-            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined}>
+            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined} data-picture={lot.picture ? true : undefined}>
+              {lot.picture ? (
+                <span className="fw-fc-lotpic">
+                  <BasketPic id={lot.workOrderSizeId} code={lot.model} picture={lot.picture} size="board" now={model.now} />
+                </span>
+              ) : null}
               <div className="fw-fc-lottext">
                 <span className="fw-fc-lothead">
                   <span className="fw-fc-size">{lot.size}</span>

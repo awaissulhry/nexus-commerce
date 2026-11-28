@@ -37,7 +37,8 @@
     "problem": "Problema",
     "newDesign": "Nuovo disegno",
     "late": "In ritardo",
-    "rush": "Urgente"
+    "rush": "Urgente",
+    "mine": "Mio"
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
