@@ -11,25 +11,29 @@ import type { ScanRefusal } from '../scans/rules'
  *
  *   [ ] TRIM_THREADS Trim the threads        a required step
  *   [o] POCKET_ZIP Close the pocket zip      a step that may stay open
+ *   [p] PHOTO_FRONT Photo of the front       a required step proved by a photo (owb-fl-f1a: the quality step's photos)
  *
  * Any other line is plain instructions. An operation with no such line has no checklist and nothing changes for it.
  * W2b-4 replaces only `stepsOfInstructions` (one call in the API's checklists/store.ts).
  *
  * A wrong tick is never removed (append-only): the latest tick of a step stands, so a step ticked DONE by mistake is ticked
  * NOT_APPLICABLE and both stay on the record. The same outcome again writes nothing. After the bundle's report at the
- * operation the steps are closed. Both outcomes satisfy a required step.
+ * operation the steps are closed. Both outcomes satisfy a required step — but a photo step only by a tick WITH its photo
+ * (`fileId`, the basket's QC photo route); a plain tick on it is refused in words, so the report waits for the photos.
  */
 
 export const CHECKLIST_OUTCOMES = ['DONE', 'NOT_APPLICABLE'] as const
 export type ChecklistOutcome = (typeof CHECKLIST_OUTCOMES)[number]
 
 export const STEP_CODE = /^[A-Z0-9][A-Z0-9_-]{0,39}$/
-const STEP_LINE = /^\s*\[( |o)\]\s+([A-Z0-9][A-Z0-9_-]{0,39})\s+(\S.{0,199}?)\s*$/
+const STEP_LINE = /^\s*\[( |o|p)\]\s+([A-Z0-9][A-Z0-9_-]{0,39})\s+(\S.{0,199}?)\s*$/
 
 export interface ChecklistStep {
   readonly code: string
   readonly words: string
   readonly required: boolean
+  /** true: a required step proved by a photo (`[p]`); only a tick with its photo meets it. Left out: a plain step. */
+  readonly photo?: boolean
 }
 
 /** The steps written in a routing step's instructions, in their order; a code named twice counts once, the first. */
@@ -37,7 +41,7 @@ export function stepsOfInstructions(instructions: string | null): ChecklistStep[
   const steps = new Map<string, ChecklistStep>()
   for (const line of (instructions ?? '').split(/\r?\n/)) {
     const found = STEP_LINE.exec(line)
-    if (found && !steps.has(found[2]!)) steps.set(found[2]!, { code: found[2]!, words: found[3]!, required: found[1] === ' ' })
+    if (found && !steps.has(found[2]!)) steps.set(found[2]!, { code: found[2]!, words: found[3]!, required: found[1] !== 'o', ...(found[1] === 'p' ? { photo: true } : {}) })
   }
   return [...steps.values()]
 }
@@ -56,21 +60,36 @@ export function standingTicks<Tick extends Pick<StepTick, 'stepCode'>>(ticks: re
   return new Map(ticks.map((tick) => [tick.stepCode, tick]))
 }
 
-/** The required steps no tick stands for. */
-export function openSteps(steps: readonly ChecklistStep[], ticks: readonly Pick<StepTick, 'stepCode'>[]): ChecklistStep[] {
+/** A tick as the steps read it: its step, and its photo when it carries one (OperationChecklistResult.fileId). */
+export type StepTickFact = Pick<StepTick, 'stepCode'> & { readonly fileId?: string | null }
+
+/** The step is met by the tick that stands for it: any tick, but for a photo step only one with its photo. */
+export const stepMet = (step: Pick<ChecklistStep, 'photo'>, standing: StepTickFact | undefined): boolean => standing !== undefined && (step.photo !== true || (standing.fileId ?? null) !== null)
+
+/** The required steps the standing tick does not meet (none, or for a photo step one without its photo). */
+export function openSteps(steps: readonly ChecklistStep[], ticks: readonly StepTickFact[]): ChecklistStep[] {
   const standing = standingTicks(ticks)
-  return steps.filter((step) => step.required && !standing.has(step.code))
+  return steps.filter((step) => step.required && !stepMet(step, standing.get(step.code)))
 }
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string, final: boolean): ScanRefusal => ({ code, message, fix, final })
 
-/** Finish is held while a required step is open; not final: it passes once they are ticked. */
+/** Finish is held while a required step is open; not final: it passes once they are ticked (a photo step: photographed). */
 export function checklistHold(open: readonly ChecklistStep[], place: { readonly bundleCode: string }): ScanRefusal | null {
   if (open.length === 0) return null
   const named = open.slice(0, 3).map((step) => step.words).join(', ')
   const more = open.length > 3 ? ` and ${open.length - 3} more` : ''
-  return refused('CHECKLIST_OPEN', `Bundle ${place.bundleCode}: ${open.length === 1 ? 'one step is' : `${open.length} steps are`} not ticked yet (${named}${more}).`, 'Tick the steps, then Finish.', false)
+  const photos = open.some((step) => step.photo === true)
+  return refused(
+    'CHECKLIST_OPEN',
+    `Bundle ${place.bundleCode}: ${open.length === 1 ? 'one step is' : `${open.length} steps are`} not ${photos ? 'done' : 'ticked'} yet (${named}${more}).`,
+    photos ? 'Tick the steps and take the photos, then Finish.' : 'Tick the steps, then Finish.',
+    false,
+  )
 }
+
+/** A plain tick on a photo step: refused, final (a photo tick is another request: the step's camera). */
+export const photoNeededRefusal = (step: Pick<ChecklistStep, 'words'>): ScanRefusal => refused('CHECKLIST_PHOTO_NEEDED', `${step.words}: this step is proved by a photo, not a tick.`, 'Take its photo with the camera on the step.', true)
 
 export const stepUnknownRefusal = (code: string): ScanRefusal => refused('CHECKLIST_STEP_UNKNOWN', `${code} is not a step of this operation.`, 'Open the steps of the operation again.', true)
 
