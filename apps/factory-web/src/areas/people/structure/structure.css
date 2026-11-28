@@ -754,7 +754,7 @@
   outline-offset: 2px;
 }
 .fw-fs-prow {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1fr) auto;
 }
 .fw-fs-prow.is-head {
   padding-top: 0;
@@ -815,4 +815,89 @@
   display: inline-block;
   padding: var(--nds-space-2) var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
+}
+/* owb-ss-lm3h (prototype .choice.opk.off): a unit Move… may not go to — greyed, with the reason in its line */
+.fw-fs-pick.is-off {
+  cursor: default;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-fs-pick.is-off:hover {
+  background: var(--nds-surface-sunken);
+}
+.fw-fs-pick.is-off .fw-ppic {
+  opacity: 0.6;
+}
+/* owb-ss-lm3h (prototype .choice with .ch-i): a ready-made choice — its icon tile, its words, "in use"; the chosen one in the primary's tint */
+.fw-fs-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-fs-choice:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-fs-choice:focus-visible {
+  outline: 2px solid var(--nds-text-link);
+  outline-offset: 2px;
+}
+.fw-fs-choice.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-fs-choice > .fw-fs-card-t {
+  flex: 1 1 auto;
+}
+.fw-fs-choice-i {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
+/* owb-ss-lm3h: on a phone a people row stacks; Can work in and Loan say their names (prototype .lt2.cstk data-l) */
+@media (max-width: 719px) {
+  .fw-fs-prow > [data-l]::before {
+    content: attr(data-l) ': ';
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-xs);
+  }
+}
+.fw-fs-pick.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-fs-pick > .fw-fs-card-t {
+  flex: 1 1 auto;
+}
+.fw-fs-blocker {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-raised);
+}
+.fw-fs-blocker > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-fs-who {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
 }

@@ -248,7 +248,7 @@
     "answersToNobody": "Answers to nobody: the top.",
     "facts": "Facts",
     "privacy": "No figure about the work of one person is kept here: no speed, no count, no rank.",
-    "editTitle": "Edit the person",
+    "editTitle": "Edit the profile",
     "role": "The role",
     "roleHint": "Your own word is fine (for example: Machine technician).",
     "phoneHint": "For a call from the office. Personal: only people with the personal right see it.",
@@ -272,7 +272,10 @@
     "takeOut": "Take the person out…",
     "canWorkIn": "Can work in",
     "canWorkInNone": "No skill is noted yet.",
-    "canWorkInInfo": "The skills this person holds now. It shows who can stand in for a person who is away. It is not a mark for speed or quality."
+    "canWorkInInfo": "The skills this person holds now. It shows who can stand in for a person who is away. It is not a mark for speed or quality.",
+    "newRole": "A new role…",
+    "name": "The name",
+    "roleExample": "For example: Machine technician"
   },
   "move": {
     "refused": {
@@ -301,8 +304,6 @@
     "pickTeams": "Tick one team or more. All of them become ONE team.",
     "pickUnits": "Tick one unit or more. All of them become ONE unit.",
     "next": "Next",
-    "ticked_one": "{count} ticked",
-    "ticked_other": "{count} ticked",
     "nothingTicked": "Nothing is ticked yet",
     "none": "No unit of this kind to merge with.",
     "confirmTitle_one": "{count} unit becomes one",
@@ -322,7 +323,11 @@
     "held": {
       "pick": "Tick one or more first.",
       "name": "Type the name of the one unit."
-    }
+    },
+    "tickedTeams_one": "{count} team ticked",
+    "tickedTeams_other": "{count} teams ticked",
+    "tickedUnits_one": "{count} unit ticked",
+    "tickedUnits_other": "{count} units ticked"
   },
   "close": {
     "top": "The top unit cannot be closed.",
@@ -359,7 +364,8 @@
     "nothing": "Nothing changes: the levels are like this already.",
     "changes_one": "{count} unit changes:",
     "changes_other": "{count} units change:",
-    "note": "Teams, people and orders stay as they are. Only the levels above the teams are set again. The history of each unit keeps the change."
+    "note": "Teams, people and orders stay as they are. Only the levels above the teams are set again. The history of each unit keeps the change.",
+    "inUse": "in use"
   },
   "add": {
     "title": "Add a person",
@@ -372,7 +378,8 @@
     "held": {
       "name": "Type the first name and the family name.",
       "unit": "Choose the unit."
-    }
+    },
+    "ownRole": "Or your own role (not needed)"
   },
   "held": {
     "long": "At most {count} characters."
@@ -396,7 +403,9 @@
     "person": "Person",
     "role": "Role",
     "inUnder": "In the units under it",
-    "open": "Open"
+    "open": "Open",
+    "loan": "Loan",
+    "onLoanUntil": "on loan to {team} until {date}"
   },
   "takeOut": {
     "title": "Take {name} out?",
