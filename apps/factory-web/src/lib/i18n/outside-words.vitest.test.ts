@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import LinksLayout from '../../app/(links)/layout'
 import PortalLayout from '../../app/(portal)/layout'
 import { designScreen as officeChangeRecord } from '../../areas/products/changes/record/fixtures'
-import { designScreen as portalNewOrder } from '../../portal/customer/neworder/fixtures'
+import { templateHref } from '../../portal/customer/neworder/api'
+import { UploadPanel } from '../../portal/customer/neworder/view/UploadPanel'
 import { usePhotoWords } from '../ds-words/photo-capture'
 import { LastMessageCell } from '../last-message-cell/view/LastMessageCell'
 import { pdfViewerLabels } from '../pdf/labels'
@@ -110,7 +111,10 @@ describe('the portal reads voi, the office today’s word — the same key', () 
 
   it('screens: the portal New order’s drop zone and the New messages cell in voi; the office’s change request drop zone as today', () => {
     // (The step-up pop-up draws only in a browser: its words are read above, as the DS part gets them.)
-    const portal = textOf(render(createElement(PortalLayout, { children: view(portalNewOrder, 'upload') }), 'it'))
+    // owb-po-f2b: the New order PAGE form (its design case 'upload') went in f1c; the drop zone is now the New order window's
+    // "Add from: a sheet" panel (NewOrderPage → the window's panels), drawn here as the window draws it, before a file.
+    const sheetPanel = createElement(UploadPanel, { model: { sheet: { state: 'idle' }, templateHref: templateHref('it'), writeHeld: null } })
+    const portal = textOf(render(createElement(PortalLayout, { children: sheetPanel }), 'it'))
     expect(portal).toContain('Trascinate qui un file o fate clic per caricarlo')
     expect(portal).not.toContain('Trascina qui un file')
     const office = textOf(render(view(officeChangeRecord, 'request'), 'it'))
