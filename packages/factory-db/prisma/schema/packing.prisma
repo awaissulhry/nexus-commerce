@@ -117,6 +117,10 @@ model PackagingDefault {
   sizeScaleId     String?       @db.Uuid
   fromSize        String?
   toSize          String?
+  /// owb-pd-f5: how many garments one carton of this default holds (a CARTON default: the live cost's carton share is its cost
+  /// ÷ this number, unless a number typed under More wins); 1 to 10 000 (the CHECK of …_packaging_garments_per_carton_guards);
+  /// null: not said. No Prisma default: an insert leaves it out.
+  garmentsPerCarton Int?
   active          Boolean       @default(true)
   version         Int           @default(1)
   createdAt       DateTime      @default(now()) @db.Timestamptz(3)

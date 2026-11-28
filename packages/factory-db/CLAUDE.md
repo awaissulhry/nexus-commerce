@@ -723,7 +723,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    schema and policy folders; no earlier function redefined: `factory_style_other_cost_guard` on StyleOtherCost (born at version
    1, company, style and creation fixed, the version up by one, a name of 1 to 80 on one line, an amount above 0 and at most
    99999, the style's own company or any company for a style of the whole factory; deleted freely) and the partial unique
-   `StyleOtherCost_one_name` (a name once per style and company, whatever its case)):
+   `StyleOtherCost_one_name` (a name once per style and company, whatever its case)),
+   `…_packaging_garments_per_carton_guards` (owb-pd-f5, between its generated schema and policy folders: the CHECK
+   `PackagingDefault_garments_per_carton_range`, a default's garments per carton null or 1 to 10 000; no function redefined):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
