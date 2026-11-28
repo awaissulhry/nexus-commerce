@@ -33,7 +33,8 @@ export const otherCostsView = output({ otherCosts: notMoney(z.array(otherCostVie
 export type OtherCostsView = z.infer<typeof otherCostsView>
 
 export const otherCostsParams = input({ styleId: id() })
-export const otherCostParams = input({ styleId: id(), costId: id() })
+/** `costId` is the row's id, not an amount (check-money-grains: a name that only looks like money). */
+export const otherCostParams = input({ styleId: id(), costId: notMoney(id()) })
 /** A tenant-wide style: the company whose costs these are (else the company the page works in). */
 export const otherCostsQuery = input({ companyId: id().optional() })
 export type OtherCostsQuery = z.output<typeof otherCostsQuery>

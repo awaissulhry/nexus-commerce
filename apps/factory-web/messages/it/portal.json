@@ -424,5 +424,8 @@
     "new_other": "{count} nuovi",
     "rowNew_one": "{name}, {count} messaggio nuovo",
     "rowNew_other": "{name}, {count} messaggi nuovi"
+  },
+  "a11y": {
+    "skip": "Vai al contenuto"
   }
 }

@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
+import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
+import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { FileX, ShieldOff } from 'lucide-react'
@@ -182,6 +184,7 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
+  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -439,7 +442,6 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
                 <>
                   {order.number}
                   {subject ? <span className="fw-so-title-sub"> · {subject}</span> : null}
-                  {order.party ? <span className="fw-so-title-cust">{order.party.legalName}</span> : null}
                 </>
               ) : (
                 <>
@@ -516,8 +518,13 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           primary,
           more,
           moreLabel: t('record.more'),
+          // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items, the
+          // shell's Live and Print move to the Overview (BandDoors: Order facts' Print + More ▾, Where it is now's Live).
+          ...(model.flow ? { design: true, ref: order.party?.legalName } : {}),
         }}
       >
+        <BandDoorsContext.Provider value={model.flow ? { print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
         {/* F-OP-210: the factory's TabLink (no prefetch: a pick re-writes every tab's href). */}
@@ -624,6 +631,7 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           {/* F-SA-237: Files — every file of the order by where it comes from (the thread's Files window draws the same body). */}
           {model.tab === 'files' && <FilesTab order={order} model={model} actions={actions} />}
         </div>
+        </BandDoorsContext.Provider>
       </RecordFrame>
 
       <OrderDialogs order={order} model={model} actions={actions} />

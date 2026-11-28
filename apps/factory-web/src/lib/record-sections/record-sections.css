@@ -77,19 +77,20 @@
 .fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); }
 .fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); }
 
-.fw-pt-head.is-marked { align-items: center; flex-wrap: nowrap; }
+/* owb-of-lm20 (prototype v2.css:952 "the title is never cut"): a short room sends the head's buttons to a second line; the title wraps, never "Wa…" */
+.fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }
 .fw-pt-head-t.is-marked { flex-direction: row; align-items: center; gap: var(--nds-space-10); flex: 1 1 auto; }
-.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }
+/* owb-of-lm20 (prototype .s2h): a marked head keeps its ⓘ and buttons at the right of the title in a narrow room too; they wrap only when they do not fit */
+@container pt (max-width: 719px) {
+  .fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }
+  .fw-pt-head.is-marked .fw-pt-head-r .fw-pt-asof { flex: none; order: 0; }
+}
 .fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
 .fw-sec-tile > svg { width: 15px; height: 15px; }
 .fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .fw-pt-answer.is-lead { color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .fw-pt-answer.is-lead b, .fw-pt-answer.is-lead strong { font-weight: var(--nds-font-weight-bold); }
-@container sec (max-width: 520px) {
-  .fw-pt-head.is-marked { flex-wrap: wrap; }
-  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
-  .fw-pt-head-t.is-marked .fw-pt-h2 { white-space: normal; }
-}
 
 /* the tab's ONE answer line */
 .fw-sec-ans { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); border-radius: var(--nds-radius-xl); background: color-mix(in srgb, var(--fw-sec-bg) 60%, var(--nds-surface)); border: 1px solid var(--fw-sec-rule); min-width: 0; }

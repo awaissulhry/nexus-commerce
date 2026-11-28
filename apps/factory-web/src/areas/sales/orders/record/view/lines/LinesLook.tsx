@@ -67,12 +67,13 @@ export function LinesAnswer({ order, head, writes, held, busy, mayPromise, promi
 }
 
 /** The two cards under the lines (prototype: Charges | Totals), side by side from 900 px of the tab, one under the other below. */
-export function LinesFoot({ order, pieces, prices, charges, totals }: { readonly order: Order; readonly pieces: number; /** the price grain */ readonly prices: boolean; /** today's charges block body (each charge), drawn inside the card */ readonly charges: ReactNode; /** today's totals (the sums) for who sees prices */ readonly totals: ReactNode }) {
+export function LinesFoot({ order, pieces, prices, charges, totals, readOnly = false }: { readonly order: Order; readonly pieces: number; /** the price grain */ readonly prices: boolean; /** owb-of-lm20: the lines are only read here (prototype, Dina: "You read the lines. Prices are not part of your access.") */ readonly readOnly?: boolean; /** today's charges block body (each charge), drawn inside the card */ readonly charges: ReactNode; /** today's totals (the sums) for who sees prices */ readonly totals: ReactNode }) {
   const t = useT('orders')
   const f = useFlowWords()
   const none = chargesOf(order).length === 0
+  // owb-of-lm20: its own class — fw-lt-foot is the table foot's inline row (it made the pair an inline-flex: Totals one letter a line)
   return (
-    <div className="fw-pt-pairs fw-lt-foot">
+    <div className="fw-pt-pairs fw-lt-cards">
       <Section id="charges" title={t('lines.charges.title')} icon={<TagIcon aria-hidden />} tone="slate" answer={none ? f('lm.lines.noCharge') : null} info={<p>{f('lm.lines.chargesInfo')}</p>}>
         {none ? null : charges}
       </Section>
@@ -84,7 +85,7 @@ export function LinesFoot({ order, pieces, prices, charges, totals }: { readonly
         answer={
           prices ? null : (
             <>
-              <b>{t('lines.head.pieces', { count: pieces })}</b>. {t('lines.head.salesHow')}
+              <b>{t('lines.head.pieces', { count: pieces })}</b>. {readOnly ? f('lm.lines.readHow') : t('lines.head.salesHow')}
             </>
           )
         }

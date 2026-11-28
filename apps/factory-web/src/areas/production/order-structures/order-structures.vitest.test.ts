@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { CHANGES, designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, RULES, STRUCTURES } from './fixtures'
+import { CHANGES, designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, ORDER_STARTED, RULES, STRUCTURES } from './fixtures'
 import {
   aboveIds,
   CATEGORIES,
@@ -166,7 +166,7 @@ describe('8.4 the order\'s part and the customer\'s part — per right and after
 
   it('after the first print: kept, each line its own structure, the rules read only', () => {
     const part = orderPartOf(ORDER_MANY_PRINTED)
-    expect(part).toMatchObject({ one: false, count: 2, printed: true, button: 'READ', back: false })
+    expect(part).toMatchObject({ one: false, count: 2, started: true, button: 'READ', back: false })
   })
 
   it('by hand: "Back to the rules" is offered; the source says why; the normal way said in words; the tag of each source', () => {
@@ -413,5 +413,43 @@ describe('walls and seams', () => {
     const en = Object.keys(CATALOGUE.en['order-structures'] ?? {}).sort()
     expect(en.length).toBeGreaterThan(120)
     expect(Object.keys(CATALOGUE.it['order-structures'] ?? {}).sort()).toEqual(en)
+  })
+})
+
+describe('lm4d what :3300 showed (rows R12, R18, R20)', () => {
+  const orderPart = (read: typeof ORDER_ONE, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(read), rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }), locale))
+
+  it('an order in work that kept nothing started before the rules (prototype from "before"), kept since; an older answer reads its first print', () => {
+    expect(orderPartOf(ORDER_STARTED)).toMatchObject({ one: true, started: true, button: 'READ', back: false })
+    expect(orderPartOf(ORDER_STARTED).lines[0]!.from).toBe('BEFORE')
+    expect(fromTagOf({ from: 'BEFORE' })).toBe('from.before')
+    const text = orderPart(ORDER_STARTED)
+    expect(text).toContain('The normal way — this order started before the rules. Kept since the work started.')
+    expect(text).toContain('How the rules read it')
+    expect(text).not.toContain('no rule fits')
+    expect(orderPart(ORDER_STARTED, 'it')).not.toMatch(/\b(order|from|fromIn|rules|rule|structures|common|error)\.[A-Za-z]/)
+    const older = { orderId: ORDER_ONE.orderId, printed: true, byHand: null, lines: ORDER_ONE.lines, may: ORDER_ONE.may }
+    expect(orderPartOf(older).started).toBe(true)
+    expect(orderPartOf({ ...ORDER_ONE, started: undefined }).started).toBe(false)
+    expect(source('./view/Windows.tsx')).toContain("t(first.kept ? 'order.keptSince' : 'order.startedBefore')")
+  })
+
+  it('every hook comes before a component\'s first return (React #310 broke the page as "How the rules read it" opened)', () => {
+    for (const file of ['./view/Windows.tsx', './view/Parts.tsx', './view/OrderStructuresView.tsx', './parts/OrderStructurePart.tsx', './parts/CustomerStructurePart.tsx']) {
+      for (const body of source(file).split(/\n(?=export function |function )/)) {
+        const stop = body.search(/\n {2}if \([^\n]*\) return null/)
+        if (stop < 0) continue
+        expect(body.slice(stop).match(/\buse[A-Z]\w*\(/), `${file}: ${body.slice(0, 60)}`).toBeNull()
+      }
+    }
+  })
+
+  it('the structure window says "could not be read" only after a failed read — never while the teams and people are being read', () => {
+    const page = source('./OrderStructuresPage.tsx')
+    expect(page).toMatch(/\| null \| undefined>\(undefined\)/)
+    expect(page.match(/\.catch\(\(\) => set(Teams|People)\(null\)\)/g)).toHaveLength(2)
+    const windows = source('./view/Windows.tsx')
+    expect(windows).toContain("model.teams === null ? <span className=\"fw-os-sub\">{t('structure.teamsUnread')}</span> : null")
+    expect(windows).toContain("model.people === null ? <span className=\"fw-os-sub\">{t('structure.peopleUnread')}</span> : null")
   })
 })

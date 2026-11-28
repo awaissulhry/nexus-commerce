@@ -4,8 +4,9 @@
 .fw-ol-mode, .fw-ol-quiet { margin: 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-ol-scroll { overflow-x: auto; max-width: 100%; }
 .fw-ol-grid {
-  --fw-ol-template: 2.75rem minmax(11rem, 2fr) repeat(var(--fw-ol-rest, 3), minmax(7.5rem, 1fr)) 5rem;
-  display: flex; flex-direction: column; min-width: calc(7.75rem + 11rem + var(--fw-ol-rest, 3) * 7.5rem);
+  /* owb-po-lm2d: the columns come from the table (`gridStyleOf`: each column's least width, the Material select whole); this is the fallback. */
+  --fw-ol-template: 2.75rem minmax(11rem, 2fr) repeat(3, minmax(7.5rem, 1fr)) 5rem;
+  display: flex; flex-direction: column; min-width: var(--fw-ol-least, calc(7.75rem + 11rem + 3 * 7.5rem));
 }
 .fw-ol-row { display: grid; grid-template-columns: var(--fw-ol-template); gap: var(--nds-space-8); align-items: center; padding: var(--nds-space-6) 0; border-bottom: 1px solid var(--nds-border-subtle); }
 .fw-ol-head { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }

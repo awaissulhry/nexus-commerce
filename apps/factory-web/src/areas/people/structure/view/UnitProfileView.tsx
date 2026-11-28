@@ -49,6 +49,10 @@ export interface UnitProfileModel {
   readonly notice: Words | null
   /** owb-ss-lm3d: the History tab (the histories are read with people.view); false hides it. Absent: shown. */
   readonly historyTab?: boolean
+  /** owb-ss-lm3h (prototype People tab table): each member's skill names (people.skills.view; never a level) and today's loan (people.view);
+   * null: not read or no right (the cell says "—"). */
+  readonly canWorkIn?: ReadonlyMap<string, readonly string[]> | null
+  readonly loans?: ReadonlyMap<string, { readonly to: string; readonly until: string }> | null
 }
 
 export interface UnitProfileActions {
@@ -319,6 +323,7 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
 
 function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record: UnitRecord; actions?: UnitProfileActions }): ReactElement {
   const t = useT(STRUCTURE_NS)
+  const locale = useLocale()
   const node = model.node
   const own = record.members.length
   const total = node?.total ?? own
@@ -350,6 +355,8 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
             <li className="fw-fs-prow is-head" aria-hidden>
               <span>{t('people.person')}</span>
               <span>{t('people.role')}</span>
+              <span>{t('person.canWorkIn')}</span>
+              <span>{t('people.loan')}</span>
               <span />
             </li>
             {rows.map((row) => (
@@ -361,6 +368,16 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
                 <span className="fw-fs-prow-r">
                   {row.role ?? '—'}
                   {row.isLeader ? <span className="fw-fs-ptag">{t('unit.leadsThis')}</span> : null}
+                </span>
+                <span className="fw-fs-prow-r" data-l={t('person.canWorkIn')}>
+                  {model.canWorkIn?.get(row.employeeId)?.length ? model.canWorkIn.get(row.employeeId)!.map((name) => <span key={name} className="fw-fs-ptag fw-fs-skill">{name}</span>) : <span className="fw-fs-card-sub">—</span>}
+                </span>
+                <span className="fw-fs-prow-r" data-l={t('people.loan')}>
+                  {model.loans?.get(row.employeeId) ? (
+                    <Tag tone="info">{t('people.onLoanUntil', { team: model.loans.get(row.employeeId)!.to, date: formatDate(model.loans.get(row.employeeId)!.until, { locale }) })}</Tag>
+                  ) : (
+                    <span className="fw-fs-card-sub">—</span>
+                  )}
                 </span>
                 {model.people ? (
                   <span className="fw-fs-unit-acts">
@@ -451,14 +468,12 @@ export function HistoryList({ history }: { history: UnitProfileModel['history'] 
   const t = useT(STRUCTURE_NS)
   const locale = useLocale()
   return (
-    <Section id="history" title={t('history.title')} icon={<History size={16} aria-hidden />} tone="blue" count={history.rows?.length || null} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined}>
+    <Section id="history" title={t('history.title')} icon={<History size={16} aria-hidden />} tone="blue" count={history.rows?.length || null} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined} info={t('history.info')}>
       {history.problem ? (
         <Quiet>{t(history.problem)}</Quiet>
       ) : !history.rows ? (
         <Skeleton height={48} />
-      ) : history.rows.length === 0 ? (
-        <Quiet>{t('history.none')}</Quiet>
-      ) : (
+      ) : history.rows.length === 0 ? null : (
         <ul className="fw-fs-hist">
           {history.rows.map((row, index) => (
             <li key={`${row.at}-${index}`} className="fw-fs-hist-row">
