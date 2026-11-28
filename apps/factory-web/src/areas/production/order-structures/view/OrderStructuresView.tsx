@@ -9,6 +9,7 @@ import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { PageBand } from '../../../people/structure/parts/PageBand'
 import type { RuleRow, RulesRead, StructureRow } from '../api'
 import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
 import '../order-structures.css'
@@ -120,6 +121,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
   const ready = model.state === 'ready' && model.structures && model.rules
   return (
     <div className="fw-os">
+      <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
       {ready ? <HeadLine model={model} actions={actions} /> : null}
       {model.notice ? (
         <Banner
