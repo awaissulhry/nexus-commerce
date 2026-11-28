@@ -1,5 +1,6 @@
 import type { Department } from '../../../lib/department/model'
 import type { QueueItem } from '../../queue/model'
+import type { BasketPicture } from '../api'
 
 /**
  * owb-fl6 (design § 5zg "3. Undo — ONE bar at the foot of every floor page"; P/fsteps.js fundoBar, undoLast) — the last change THIS
@@ -7,6 +8,14 @@ import type { QueueItem } from '../../queue/model'
  * frame and runs the Undo; the server keeps the rule (the own move while nobody moved it since). A screen that shows baskets reads
  * again when `changes` moves (an Undo went through). Nothing here is sent or stored: it lives in this tab, for this person.
  */
+
+/** owb-fl-lm6 row 24 (P/fsteps.js fundoBar `basketPic(b, 40)`): ONE basket's picture at the start of the bar; `at`: when its read came. */
+export interface UndoPicture {
+  readonly id: string
+  readonly label: string | null
+  readonly picture: BasketPicture | null
+  readonly at: number
+}
 
 export type UndoEntry =
   | {
@@ -24,6 +33,8 @@ export type UndoEntry =
       /** Where it went; null with `toReady`: Ready to ship. */
       readonly to: Department | null
       readonly toReady: boolean
+      /** One basket's picture (many: none). */
+      readonly pic?: UndoPicture | null
     }
   | {
       readonly kind: 'give'
@@ -33,6 +44,7 @@ export type UndoEntry =
       readonly assignment: { readonly id: string; readonly version: number }
       /** Who held it before (the give goes back to them); null: nobody — today's API takes a give back only to a person. */
       readonly backTo: string | null
+      readonly pic?: UndoPicture | null
     }
 
 export interface UndoState {

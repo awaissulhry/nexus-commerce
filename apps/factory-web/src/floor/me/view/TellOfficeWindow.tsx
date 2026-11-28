@@ -17,7 +17,7 @@ import '../me.css'
  * the worker, and it goes only with the network. A named one with no network waits on this phone (one tick → two ticks).
  * owb-fl-lm1 (look match; P/fplus.js 'fsay'): the three kinds as tiles in ONE row, then Voice beside one line of "A few words", then
  * the two send tiles side by side (dashed until they can go); the window's × closes it (no second Close). Why a send waits is said to
- * a screen reader on the tile; the line under the tiles keeps what "without my name" means.
+ * a screen reader on the tile. owb-fl-lm6 row 15: no line under the tiles (the prototype has none; the tile says "without my name").
  */
 
 export type TellStep =
@@ -109,7 +109,6 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
             {t('tell.withoutName')}
           </FloorButton>
         </div>
-        <p className="fw-floor-muted">{t('tell.privacy')}</p>
       </>
     )
   }

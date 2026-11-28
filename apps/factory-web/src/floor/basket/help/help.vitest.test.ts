@@ -46,14 +46,12 @@ describe('owb-fl8 — the red card of a problem (Told → The team leader comes 
     expect(cardStateOf(null)).toBeNull()
   })
 
-  it('says each state in words, the escalated one as "It is at the office now", and a lost page as the office\'s print', () => {
-    expect(word(en, cardWordsKey('TOLD', 'MATERIAL'))).toBe('Told')
-    expect(word(en, cardWordsKey('COMES', 'MATERIAL'))).toBe('The team leader comes')
-    expect(word(en, cardWordsKey('OFFICE', 'MATERIAL'))).toBe('It is at the office now')
-    expect(word(en, cardWordsKey('SOLVED', 'MATERIAL'))).toBe('Solved')
-    expect(word(en, cardWordsKey('TOLD', 'PAPER'))).toBe('The office prints it again')
-    expect(word(en, cardWordsKey('SOLVED', 'PAPER'))).toBe('Solved')
-    for (const state of ['TOLD', 'COMES', 'OFFICE', 'SOLVED'] as const) expect(word(it_, cardWordsKey(state, 'MACHINE'))).toBeTruthy()
+  it('says each state in words, the escalated one as "It is at the office now"; a lost page says "Told" as every kind (owb-fl-lm6)', () => {
+    expect(word(en, cardWordsKey('TOLD'))).toBe('Told')
+    expect(word(en, cardWordsKey('COMES'))).toBe('The team leader comes')
+    expect(word(en, cardWordsKey('OFFICE'))).toBe('It is at the office now')
+    expect(word(en, cardWordsKey('SOLVED'))).toBe('Solved')
+    for (const state of ['TOLD', 'COMES', 'OFFICE', 'SOLVED'] as const) expect(word(it_, cardWordsKey(state))).toBeTruthy()
     // Never colour alone: each state has a tone AND its icon and words on the card.
     expect(CARD_TONE).toEqual({ TOLD: 'warning', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' })
   })

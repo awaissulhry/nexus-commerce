@@ -5,7 +5,8 @@ import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import en from '../../../messages/en/floor-help2.json'
 import { PROFILE_PATH, SUGGESTION_KIND, profileSchema } from './api'
-import { mayQueueSuggestion, NEW_SUGGESTION, netStripShown, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
+import { readFileSync } from 'node:fs'
+import { mayQueueSuggestion, meJobsOf, NEW_SUGGESTION, netStripShown, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
 import { DEFAULT_SETTINGS, floorSettings, readSettings, resetFloorSettings, setFloorSetting, SETTINGS_KEY } from './settings'
 import { MeView, type MeModel } from './view/MeView'
 
@@ -103,17 +104,31 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     online: true,
     waiting: 0,
     recorded: 0,
-    jobs: ['clock', 'incident'],
+    jobs: ['lineview'],
   }
   const draw = (element: ReturnType<typeof createElement>) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, element))
 
   it('in order: the card, My day (three tiles, only you), Settings (Language, Large words, Sound), Tell · Change person, the jobs, My record; no test switch', () => {
     const html = draw(createElement(MeView, { model, onAction: () => undefined }))
-    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Clock in &amp; out', 'Report an incident', 'My record', 'Nothing yet.'].map((word) => html.indexOf(word))
+    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Line view', 'My record', 'Nothing yet. Your scans show here.'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(html).not.toContain('network')
     expect(html).not.toContain('My day is for your eyes only')
+  })
+
+  it('owb-fl-lm6 row 14: the phone\'s Me leaves out Clock in & out and Report an incident (the prototype has neither) and My day\'s job', () => {
+    expect(meJobsOf(['clock', 'myday', 'incident', 'lineview'])).toEqual(['lineview'])
+    expect(meJobsOf(['clock', 'myday', 'incident'])).toEqual([])
+    const html = draw(createElement(MeView, { model: { ...model, jobs: meJobsOf(['clock', 'myday', 'incident']) }, onAction: () => undefined }))
+    expect(html).not.toContain('Clock in')
+    expect(html).not.toContain('Report an incident')
+  })
+
+  it('owb-fl-lm6 row 14: the tiles are half tiles, two a row — an odd last one (Sound and vibration) does not take the whole row', () => {
+    const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
+    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(css).not.toContain(':last-child:nth-child(odd)')
   })
 
 })

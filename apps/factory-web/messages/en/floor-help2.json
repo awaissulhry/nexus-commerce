@@ -93,8 +93,7 @@
       "TOLD": "Told",
       "COMES": "The team leader comes",
       "OFFICE": "It is at the office now",
-      "SOLVED": "Solved",
-      "reprint": "The office prints it again"
+      "SOLVED": "Solved"
     },
     "sent": {
       "photo": "Photo sent to the office.",
@@ -148,7 +147,7 @@
     "problems": "Problems",
     "onlyYou": "Only you see this.",
     "settings": "Settings",
-    "recordNone": "Nothing yet. Work saved on this phone shows here.",
+    "recordNone": "Nothing yet. Your scans show here.",
     "recordOpen": "Open my record"
   },
   "tell": {
@@ -168,7 +167,6 @@
     "sendGroup": "Send",
     "withName": "Send with my name",
     "withoutName": "Send without my name",
-    "privacy": "Without your name, the office does not see who sent it.",
     "sent": "The office got it.",
     "held": {
       "kind": "First tap what it is about.",

@@ -3,7 +3,7 @@
 import { ArrowRight, Undo2, UserRound, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../../lib/i18n/provider'
-import { BASKET_NS } from '../../parts'
+import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
@@ -15,6 +15,7 @@ import '../../basket.css'
  * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
  * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
  * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
+ * owb-fl-lm6 row 24: ONE basket's picture (40 px) at the start of the bar; many baskets: none.
  * View only: the floor app runs the Undo.
  */
 export interface UndoBarModel {
@@ -29,6 +30,11 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
   const canUndo = entry !== null && (entry.kind === 'move' || entry.backTo !== null)
   return (
     <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
+      {entry?.pic && entry.code ? (
+        <span className="fw-bk-undo-pic">
+          <BasketPic id={entry.pic.id} code={entry.code} label={entry.pic.label} picture={entry.pic.picture} size="line" now={entry.pic.at} />
+        </span>
+      ) : null}
       {entry ? (
         <span className="fw-bk-undo-what">
           <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ?? tb('undo.baskets', { count: entry.count })) : entry.code}</bdi>
