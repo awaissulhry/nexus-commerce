@@ -13,8 +13,9 @@ import type { CostingStyleRow, RevisionRow } from '../store'
  * owb-pd3 (S4) — the reads price against cost and Keep share, so both count with ONE number:
  *   costNowOf   the cost of one piece now, in the style's base size (else its first size), for one company: the revision's live
  *               components (B-W2b-418's computation, the same one Keep writes as a cost sheet version); a part missing → no total
- *   keptOf      the kept standard cost: the dearest FROZEN StandardCost in force today of the style's finished items for the
- *               company, in EUR (what owb-pd1's list margin reads as KEPT), with its number and the day it was kept
+ *   keptOf      the kept standard cost: the FROZEN StandardCost in force today of the style's finished items for the company, in
+ *               EUR — of the base size (the size the cost now is counted in, so the two compare: owb-pd-f1a), else the dearest —
+ *               with its number and the day it was kept
  *   targetOf    the margin target: SalesSettings.marginFloorPct of the company (its own row, else the tenant's), as data
  */
 
@@ -62,15 +63,17 @@ export interface KeptCost {
 
 const dayValue = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
-/** The finished items of a style (its SKUs' FINISHED items). */
-export async function finishedItemsOf(db: Reader, styleId: string): Promise<{ id: string; variantId: string | null }[]> {
-  const variants = await db.variant.findMany({ where: { styleId }, select: { id: true } })
+/** The finished items of a style (its SKUs' FINISHED items), with their SKU's size. */
+export async function finishedItemsOf(db: Reader, styleId: string): Promise<{ id: string; variantId: string | null; size: string | null }[]> {
+  const variants = await db.variant.findMany({ where: { styleId }, select: { id: true, size: true } })
   if (variants.length === 0) return []
-  return db.item.findMany({ where: { variantId: { in: variants.map((variant) => variant.id) }, kind: 'FINISHED' }, select: { id: true, variantId: true } })
+  const sizeOf = new Map(variants.map((variant) => [variant.id, variant.size]))
+  const items = await db.item.findMany({ where: { variantId: { in: variants.map((variant) => variant.id) }, kind: 'FINISHED' }, select: { id: true, variantId: true } })
+  return items.map((item) => ({ ...item, size: item.variantId ? (sizeOf.get(item.variantId) ?? null) : null }))
 }
 
-/** The kept standard cost of a style for a company on a day (see the module comment); null: none kept. */
-export async function keptOf(db: Reader, styleId: string, companyId: string, day: BusinessDate): Promise<KeptCost | null> {
+/** The kept standard cost of a style for a company on a day, in `baseSize` when one is kept there (see the module comment); null: none kept. */
+export async function keptOf(db: Reader, styleId: string, companyId: string, day: BusinessDate, baseSize: string | null = null): Promise<KeptCost | null> {
   const items = await finishedItemsOf(db, styleId)
   if (items.length === 0) return null
   const on = dayValue(day)
@@ -79,7 +82,9 @@ export async function keptOf(db: Reader, styleId: string, companyId: string, day
     select: { id: true, itemId: true, unitCost: true, frozenAt: true, validFrom: true, breakdown: true },
   })
   if (standards.length === 0) return null
-  const dearest = standards.reduce((top, row) => (new Dec(row.unitCost.toString()).gt(new Dec(top.unitCost.toString())) ? row : top))
+  const inBase = new Set(items.filter((item) => baseSize !== null && item.size === baseSize).map((item) => item.id))
+  const base = standards.filter((row) => inBase.has(row.itemId))
+  const dearest = (base.length > 0 ? base : standards).reduce((top, row) => (new Dec(row.unitCost.toString()).gt(new Dec(top.unitCost.toString())) ? row : top))
   return { amount: text(dearest.unitCost), version: await numberOf(db, dearest, companyId), keptAt: (dearest.frozenAt ?? dearest.validFrom).toISOString(), standardId: dearest.id }
 }
 
