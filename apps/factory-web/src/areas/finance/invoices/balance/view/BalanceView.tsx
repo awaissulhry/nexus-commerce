@@ -42,10 +42,10 @@ export interface BalanceActions {
 
 /**
  * Balance before shipping on Deposits & payments (design finance.invoices rec:Invoice deposits/payments "Balance before
- * shipping (W2b): shipment held until paid"; FIN-079): for each order of the invoice whose before-shipping step is still
- * open, what is left to pay (by grain) and every shipment the system holds until it is paid; Record a payment opens
- * Payments; finance may let a shipment go with the reason (the system then does not hold it again for that step), the
- * others see the button held with why. Nothing is drawn when no order has a balance before shipping.
+ * shipping"; FIN-079): for each order of the invoice whose before-shipping step is still open, what is left to pay (by grain)
+ * and, owb- (R39 (a)), that the warehouse is warned when a shipment leaves to the customer (the system holds none); a shipment a
+ * person held for the balance is listed and finance may let it go with the reason, the others see the button held with why;
+ * Record a payment opens Payments. Nothing is drawn when no order has a balance before shipping.
  */
 export function BalanceView({ model, actions }: { model: BalanceModel; actions?: BalanceActions }) {
   if (model.orders !== null && model.orders.length === 0 && !model.problem && !model.notice) return null

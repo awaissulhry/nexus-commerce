@@ -227,6 +227,8 @@ describe('the teams board of a site', () => {
     expect(board.columns[0].orders.map((order: Json) => order.orderId)).toContain(waiting)
     const code = (await admin(`SELECT code FROM "Party" WHERE id = $1`, [T.party]))[0]!.code
     expect(board.columns[0].orders.find((order: Json) => order.orderId === waiting)).toMatchObject({ customerCode: code })
+    // owb-ss-lm3c: a waiting order has no share; `started` follows its status.
+    expect(board.columns[0].orders.find((order: Json) => order.orderId === waiting)).toMatchObject({ share: null, started: expect.any(Boolean) })
     const name = (await admin(`SELECT "legalName" AS name FROM "Party" WHERE id = $1`, [T.party]))[0]!.name
     expect(JSON.stringify(board)).not.toContain(name)
     // A team that takes no orders has no column.

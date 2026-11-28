@@ -1,4 +1,5 @@
 import { departmentOfAnswer, type Department } from '../../../lib/department/model'
+import type { RowPicture } from '../../../lib/record-picture/model'
 import type { Board, BoardCard, DepartmentRow, RouteStep } from './api'
 
 /**
@@ -6,7 +7,8 @@ import type { Board, BoardCard, DepartmentRow, RouteStep } from './api'
  * in use", § 6; P/ui.js boardHTML, basketCard; P/office.js the page `board` and the basket window).
  *
  *   columns      one per department IN USE (the server's: the six and every other on the route of a running basket), in the server's
- *                order, then Ready to ship; an empty column says so (one dash), never vanishes (the board keeps its shape)
+ *                order, then Ready to ship; an empty column says so (one dash), never vanishes (the board keeps its shape). owb-fl-lm3b:
+ *                no filter row (the prototype has none)
  *   the card     the office names the customer (only for people allowed that customer: the server leaves the name out otherwise);
  *                the floor names the CODE, never the name; no price anywhere
  *   Move it to   only a step of ITS route (a skipped step is not offered) and Ready to ship; the step it is at is not a target; back
@@ -57,30 +59,6 @@ export function cardStateOf(card: BoardCard, ready: boolean): CardState {
 export const hasProblem = (card: BoardCard): boolean => Boolean(card.flags?.problem)
 export const isLate = (card: BoardCard): boolean => Boolean(card.late) || card.flags?.late === true
 
-// ---- the filters (team · department · order), taken from what the board holds -----------------------------------------------------
-
-export interface FilterOption {
-  readonly id: string
-  readonly label: string
-}
-
-/** The teams, the departments and the orders the board's baskets carry (each once, by its words). */
-export function filterOptions(board: Board, locale: string): { teams: FilterOption[]; departments: FilterOption[]; orders: FilterOption[] } {
-  const cards = allCards(board)
-  const teams = new Map<string, string>()
-  const orders = new Map<string, string>()
-  for (const card of cards) {
-    if (card.team) teams.set(card.team.id, card.team.name)
-    if (card.salesOrderId) orders.set(card.salesOrderId, card.customer?.name?.trim() || card.customer?.code || card.customerCode || card.code)
-  }
-  const byLabel = (a: FilterOption, b: FilterOption) => a.label.localeCompare(b.label)
-  return {
-    teams: [...teams].map(([id, label]) => ({ id, label })).sort(byLabel),
-    departments: board.columns.map((column) => ({ id: column.department.id, label: `${column.department.number} · ${departmentOf(column.department, locale).shortName}` })),
-    orders: [...orders].map(([id, label]) => ({ id, label })).sort(byLabel),
-  }
-}
-
 // ---- Move it to (the window) -----------------------------------------------------------------------------------------------
 
 export interface MoveTarget {
@@ -105,6 +83,27 @@ export function moveTargets(steps: readonly RouteStep[], placeOperationId: strin
   return targets
 }
 
+/** One button of the window's "Move it to" row (P/office.js the basket window): every department of ITS route, then Ready to ship. */
+export interface MoveEntry {
+  /** null: Ready to ship. */
+  readonly operationId: string | null
+  readonly step: RouteStep | null
+  /** The basket is here now: drawn filled in its department's colour, not a button. */
+  readonly here: boolean
+  /** Where a tap moves it (null: here). */
+  readonly target: MoveTarget | null
+}
+
+/** "Move it to" as the prototype draws it: the route's steps in order (never a skipped one), the one it is at filled, then Ready to ship. */
+export function moveRow(steps: readonly RouteStep[], placeOperationId: string | null): MoveEntry[] {
+  const targets = moveTargets(steps, placeOperationId)
+  const targetOf = (operationId: string | null) => targets.find((target) => target.operationId === operationId) ?? null
+  return [
+    ...steps.filter((step) => step.state !== 'SKIPPED').map((step) => ({ operationId: step.operationId, step, here: step.operationId === placeOperationId, target: step.operationId === placeOperationId ? null : targetOf(step.operationId) })),
+    { operationId: null, step: null, here: placeOperationId === null, target: placeOperationId === null ? null : targetOf(null) },
+  ]
+}
+
 /** The window's "Move it to" offers the route's steps only: the test holds that nothing else is a target. */
 export const targetIds = (targets: readonly MoveTarget[]): (string | null)[] => targets.map((target) => target.operationId)
 
@@ -115,3 +114,15 @@ export const printAgainReady = (slot: Readonly<Record<string, unknown>>): boolea
 
 /** The order's page, at a tab (the office's address of an order). */
 export const orderHref = (prefix: string, salesOrderId: string, tab?: string): string => `${prefix}/sales/orders/${encodeURIComponent(salesOrderId)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`
+
+// ---- owb-fl-lm3b (look match): the pictures and the card's words ----------------------------------------------------------------
+
+/** The picture part's row picture of a basket (its order's picture), with the address the read holds. */
+export function cardPictureOf(code: string, id: string, picture: { readonly fileId?: string | null; readonly src: string } | null | undefined): { readonly picture: RowPicture; readonly held: { readonly url: string; readonly expiresAt: string } } | null {
+  if (!picture) return null
+  return { picture: { styleId: id, styleCode: code, styleName: '', fileId: picture.fileId ?? id, small: true }, held: { url: picture.src, expiresAt: new Date(Date.now() + 60_000).toISOString() } }
+}
+
+/** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). */
+export const basketWordsOf = (words: { readonly label?: string | null; readonly size?: string | null; readonly leather?: string | null } | null | undefined): string =>
+  [words?.label ?? null, words?.size ? words.size : null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')

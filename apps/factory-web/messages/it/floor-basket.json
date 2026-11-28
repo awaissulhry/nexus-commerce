@@ -5,13 +5,12 @@
     "scanHint": "Inquadra il cartellino del cesto, o scrivi il suo numero.",
     "here": "In questo reparto",
     "next": "In arrivo",
-    "nothingHere": "Nessun cesto qui ora. Scansiona il cartellino di un cesto per iniziare.",
+    "nothingHere": "Nessun cesto qui ora",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
     "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",
     "unavailable": "Non è stato possibile leggere i cesti.",
     "retry": "Riprova",
-    "otherJobs": "Altri lavori",
     "flash": {
       "done": "{code} → {dept}",
       "moved": "{code}: passato a {dept}",
@@ -36,21 +35,19 @@
   "flag": {
     "first": "Prima",
     "problem": "Problema",
+    "newDesign": "Nuovo disegno",
     "late": "In ritardo",
-    "lateDays_one": "In ritardo: {count} giorno",
-    "lateDays_other": "In ritardo: {count} giorni",
     "rush": "Urgente"
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
     "none": "Scegli un reparto",
     "title": "Reparto",
-    "note": "Scegli il reparto in cui lavora questo telefono.",
+    "note": "Questo telefono sta in un reparto. Tocca per cambiarlo.",
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
     "offline": "Niente rete: il reparto cambia quando torna.",
-    "failed": "Il reparto non è cambiato. Riprova.",
-    "close": "Chiudi"
+    "failed": "Il reparto non è cambiato. Riprova."
   },
   "page": {
     "title": "Cesto {code}",
@@ -78,11 +75,13 @@
       "FIRST_PIECE": "Attende il controllo del primo pezzo"
     },
     "changed": "Il disegno è cambiato",
-    "seen": "Visto su questo telefono"
+    "seeDesign": "Vedi il disegno",
+    "gotIt": "Ho capito"
   },
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
-    "OTHER_TEAM": "Questo cesto è di un'altra squadra."
+    "OTHER_TEAM": "Questo cesto è di un'altra squadra.",
+    "askLeader": "Chiedi al caposquadra"
   },
   "stepBar": {
     "step": "Fase {at} / {total}",
@@ -214,8 +213,8 @@
   "late": {
     "title": "Sarà in ritardo · {code}",
     "howLate": "Quanti giorni di ritardo?",
-    "days_one": "{count} giorno",
-    "days_other": "{count} giorni",
+    "days_one": "giorno",
+    "days_other": "giorni",
     "why": "Perché?",
     "reason": {
       "MATERIAL": "Manca materiale",
@@ -261,5 +260,9 @@
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
     "handover": "Nota di passaggio turno"
+  },
+  "scanPage": {
+    "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
+    "open": "Apri"
   }
 }

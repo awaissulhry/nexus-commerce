@@ -10,7 +10,8 @@ import { readProblem, writeProblem } from '../../../../warehouse/shipments/model
 import { ourWarehouses } from './legs/api'
 import { shipRightsOf } from './legs/model'
 import { shipmentHref } from './view/hrefs'
-import { defaultSiteOf, joinableIds, makeHeld, piecesOf, shipBodyOf, togetherRowsOf, waysOf, type WarehouseChoice, type WaysChoice } from './ways/model'
+import { pictureReader } from '../../../../../lib/record-picture/api'
+import { defaultSiteOf, joinableIds, piecesOf, SHIP_WAYS, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type ShipWay, type WarehouseChoice, type WaysChoice } from './ways/model'
 import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
 
 /**
@@ -87,27 +88,24 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
   const order = orders?.find((row) => row.salesOrderId === orderId) ?? null
   const others = useMemo(() => (orders ?? []).filter((row) => row.salesOrderId !== orderId), [orders, orderId])
   const rows = useMemo(() => togetherRowsOf(others, orderId), [others, orderId])
-  // The other ready orders that may go with it are ticked once, when they are read.
-  const tickedOnce = useRef(false)
-  useEffect(() => {
-    if (tickedOnce.current || orders === null) return
-    tickedOnce.current = true
-    setChoice((current) => ({ ...current, ticked: joinableIds(rows) }))
-  }, [orders, rows])
-
   const ways = waysOf({ rows, warehouses })
-  const held = makeHeld({ rights, order, ways, choice, busy })
+  // owb-ss-lm1b (look match, office.js modal 'ship'): a press on a way makes the shipment at once — each tile says why it waits.
+  const heldOf = (way: ShipWay) => wayHeld({ rights, order, ways, rows, siteId: choice.siteId, busy }, way)
+  const held = Object.fromEntries(SHIP_WAYS.map((way) => [way, heldOf(way)])) as Record<ShipWay, ReturnType<typeof heldOf>>
+  const pictures = useMemo(() => pictureReader(api), [api])
 
-  const make = async () => {
-    if (!order || held || busy) return
-    const body = shipBodyOf({ order, others, choice })
+  const make = async (way: ShipWay) => {
+    if (!order || heldOf(way) || busy) return
+    const now: WaysChoice = { way, ticked: joinableIds(rows), siteId: choice.siteId }
+    setChoice(now)
+    const body = shipBodyOf({ order, others, choice: now })
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
     setProblem(null)
     try {
       const shipment = await createShipment(api, body, key.current.key)
-      setMade({ number: shipment.number, href: shipmentHref(prefix, shipment.companyId || companyId, { id: shipment.id, number: shipment.number }), way: choice.way ?? 'ALONE' })
+      setMade({ number: shipment.number, href: shipmentHref(prefix, shipment.companyId || companyId, { id: shipment.id, number: shipment.number }), way })
     } catch (error) {
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
@@ -121,7 +119,7 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
     state: made ? 'made' : readFailed ? 'failed' : orders === null ? 'reading' : 'ready',
     readProblem: readFailed,
     // An order with nothing released on no shipment is not in the read: the window says so (the act stays held with its words).
-    order: order ? { number: order.number, customer: order.party.legalName, pieces: piecesOf(order) } : orders !== null ? { number: '', customer: '', pieces: 0 } : null,
+    order: order ? { id: order.salesOrderId, number: order.number, title: titleOf(order), customer: order.party.legalName, pieces: piecesOf(order) } : orders !== null ? { number: '', customer: '', pieces: 0 } : null,
     ways,
     rows,
     warehouses,
@@ -130,6 +128,7 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
     busy,
     writeProblem: problem,
     made,
+    pictures,
   }
   return (
     <ShipWaysView
@@ -142,7 +141,7 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
           setChoice(next)
           setProblem(null)
         },
-        onMake: () => void make(),
+        onMake: (way) => void make(way),
       }}
     />
   )

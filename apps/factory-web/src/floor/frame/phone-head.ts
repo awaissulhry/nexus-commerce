@@ -1,0 +1,159 @@
+'use client'
+
+import { useState, useSyncExternalStore } from 'react'
+import { useConfirmFeedback } from '@nexus/ui/floor'
+import type { ApiClient } from '../../lib/api/client'
+import type { Department } from '../../lib/department/model'
+import { useDepartments } from '../../lib/department/use-departments'
+import { pickDepartment, type DepartmentLook } from '../basket/api'
+import { deptOf } from '../basket/model'
+import type { DepartmentPickAction, DepartmentPickModel } from '../basket/home/view/DepartmentPick'
+
+/**
+ * owb-fl-lm1 (look match; P/floor.js floorApp `fl-top`: "ONE bar in the department's colour") — what the phone's head knows on EVERY
+ * floor page: this person's department (the session's, lead settle 2), their team (the badge beside their letters) and whether the
+ * department window is open. One small store, so the basket home, the leader's home, the basket page, the Board, Chains, Scan and Me
+ * draw the same head: the basket home's read and every department pick write it; the frame's host (PhoneHeadHost) reads it once when
+ * a page opens cold, and opens the window from any page. Per person: another person on the phone starts empty.
+ *
+ * The department pick itself (one tap; several stations → their names once; none → the words of settle 3) lives here too, without the
+ * floor app's context, so the frame's host and the homes share it (basket/home/home-kit.ts wraps it).
+ */
+
+export interface PhoneHeadState {
+  /** Whose head this is (the signed-in worker's id); null: nobody yet. */
+  readonly person: string | null
+  /** The session's department as the server last named it; null: none picked (or not read yet: `known`). */
+  readonly look: DepartmentLook | null
+  /** The server named the department (a read or a pick) for this person. */
+  readonly known: boolean
+  /** Picks made on this phone for this person: a page reads its lists again when it grows. */
+  readonly picks: number
+  /** The person's team (the badge beside their letters); null: none, or not read yet. */
+  readonly team: { readonly id: string; readonly name: string } | null
+  /** The department window is open. */
+  readonly open: boolean
+}
+
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false })
+
+let state: PhoneHeadState = EMPTY
+const listeners = new Set<() => void>()
+const set = (next: PhoneHeadState) => {
+  state = next
+  for (const listener of listeners) listener()
+}
+const forPerson = (person: string): PhoneHeadState => (state.person === person ? state : { ...EMPTY, person })
+
+export const phoneHead = {
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  },
+  get: (): PhoneHeadState => state,
+  /** The server named this person's department (`picked`: a pick on this phone, so the lists are read again). */
+  noteDepartment(person: string, look: DepartmentLook | null, picked = false): void {
+    const now = forPerson(person)
+    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0) })
+  },
+  noteTeam(person: string, team: PhoneHeadState['team']): void {
+    set({ ...forPerson(person), team })
+  },
+  openPick(): void {
+    set({ ...state, open: true })
+  },
+  closePick(): void {
+    set({ ...state, open: false })
+  },
+  /** Tests; a new person on the phone. */
+  reset(): void {
+    set(EMPTY)
+  },
+}
+
+/** The head of this person (another person's state reads as empty). */
+export function usePhoneHead(person: string | null): PhoneHeadState {
+  // The server's snapshot is the same store: only the browser writes it (reads and picks), so a server render draws it empty.
+  const now = useSyncExternalStore(phoneHead.subscribe, phoneHead.get, phoneHead.get)
+  return person && now.person === person ? now : { ...EMPTY, person, open: now.open }
+}
+
+/** This person's department in a language, or null. */
+export const headDepartmentOf = (head: PhoneHeadState, locale: string): Department | null => deptOf(head.look, locale)
+
+// ---- the department pick ---------------------------------------------------------------------------------------------------------
+
+export interface PickDeps {
+  readonly api: ApiClient
+  readonly online: boolean
+  readonly sessionEnded: () => Promise<void> | void
+  /** The floor's own language (department names). */
+  readonly locale: string
+  /** The signed-in worker (the head of this person learns the pick). */
+  readonly person: string | null
+}
+
+type Pick = { readonly open: boolean; readonly stations: DepartmentPickModel['stations']; readonly problem: DepartmentPickModel['problem']; readonly busy: boolean; readonly departmentId: string | null }
+const CLOSED: Pick = { open: false, stations: null, problem: null, busy: false, departmentId: null }
+
+/**
+ * The department pick: one tap; several stations → their names once; none → the words of settle 3. `after`: read the home again.
+ * `window`: who opens and closes the window (the frame's host: the head's store; a home: its own state).
+ */
+export function useDepartmentPickWith(
+  deps: PickDeps,
+  current: Department | null,
+  after: () => void,
+  window?: { readonly open: boolean; readonly setOpen: (open: boolean) => void },
+): { readonly model: DepartmentPickModel; readonly act: (action: DepartmentPickAction) => void } {
+  const { api, online, sessionEnded, locale, person } = deps
+  const feedback = useConfirmFeedback()
+  const { departments } = useDepartments(api)
+  const [pick, setPick] = useState<Pick>(CLOSED)
+  // The department picked here (a read that names none — the leader's — shows it until the next read names one).
+  const [picked, setPicked] = useState<Department | null>(null)
+  const open = window ? window.open : pick.open
+  const setOpen = (next: boolean) => (window ? window.setOpen(next) : undefined)
+
+  const choose = async (departmentId: string, stationId?: string) => {
+    if (!online) return setPick((now) => ({ ...now, problem: 'offline' }))
+    setPick((now) => ({ ...now, busy: true, problem: null }))
+    const answer = await pickDepartment(api, departmentId, stationId)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setPick((now) => ({ ...now, busy: false, problem: answer.problem.kind === 'offline' ? 'offline' : 'failed' }))
+    }
+    const { station, choose: names } = answer.value
+    if (!station && names.length > 1) return setPick({ open: true, stations: names, problem: null, busy: false, departmentId })
+    feedback('success')
+    setPicked(deptOf(answer.value.department, locale))
+    if (person) phoneHead.noteDepartment(person, answer.value.department, true)
+    // A department with no station at this site is picked all the same; the window says so in words (lead settle 3).
+    if (station) {
+      setPick(CLOSED)
+      setOpen(false)
+    } else setPick({ open: true, stations: null, problem: 'noStation', busy: false, departmentId })
+    after()
+  }
+
+  const act = (action: DepartmentPickAction) => {
+    switch (action.type) {
+      case 'pickOpen':
+        setOpen(true)
+        return setPick({ ...CLOSED, open: true })
+      case 'pickClose':
+        setOpen(false)
+        return setPick(CLOSED)
+      case 'pick':
+        return void choose(action.departmentId)
+      case 'station':
+        return pick.departmentId ? void choose(pick.departmentId, action.stationId) : undefined
+    }
+  }
+
+  return {
+    model: { current: current ?? picked, open: window ? open : pick.open, departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed), stations: pick.stations, problem: pick.problem, busy: pick.busy },
+    act,
+  }
+}

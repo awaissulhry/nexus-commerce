@@ -9,6 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { createLoan, listTeams, type Team } from '../../people/_shared/api'
 import { TIME_ZONE, todayIn, zonedInstant } from '../../people/_shared/model'
+import { pictureReader } from '../../../lib/record-picture/api'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import {
   BOARD_NS,
@@ -24,6 +25,7 @@ import {
   problemKeyOf,
   teamsRightsOf,
   type LendDraft,
+  type LendUntil,
   type Words,
 } from './model'
 import { useGiveWindow } from './use-give'
@@ -55,12 +57,12 @@ function TeamsContainer() {
   const pathname = usePathname()
   const prefix = pathname.replace(/\/production\/teams\/?$/, '')
   const rights = useMemo(() => teamsRightsOf(session.permissions), [session.permissions])
+  const readPictures = useMemo(() => pictureReader(api), [api])
   const siteId = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
   const mustChoose = siteId === null && scope.sites.length > 1
 
   const [board, setBoard] = useState<{ value: TeamsBoard | null; problem: string | null }>({ value: null, problem: null })
   const [teams, setTeams] = useState<readonly Team[] | null>(null)
-  const [filter, setFilter] = useState('all')
   const [notice, setNotice] = useState<Words | null>(null)
   const readId = useRef(0)
 
@@ -93,24 +95,30 @@ function TeamsContainer() {
 
   // ---- Lend a person (today's loans API) ----
   const today = todayIn(TIME_ZONE)
-  const [lend, setLend] = useState<{ draft: LendDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
+  const [lend, setLend] = useState<{ draft: LendDraft | null; busy: boolean; problem: string | null; held: Words | null }>({ draft: null, busy: false, problem: null, held: null })
   const people = useMemo(() => peopleByTeamOf(teams), [teams])
   const lineOf = (teamId: string | null) => (teamId ? (people?.get(teamId)?.lineId ?? null) : null)
-  const lendTeams = lend.draft ? lendTeamsOf(lend.draft, board.value) : []
-  const lendHeld = lend.draft ? lendHeldOf(lend.draft, lineOf(lend.draft.toTeamId), today) : null
-  const setDraft = (patch: Partial<LendDraft>) => setLend((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
-  const doLend = () => {
-    const draft = lend.draft
-    const lineId = draft ? lineOf(draft.toTeamId) : null
-    if (!draft || !lineId || lend.busy || lendHeld) return
+  const inWorkOf = new Map((board.value?.columns ?? []).flatMap((column) => (column.team ? [[column.team.id, column.load.inWork] as const] : [])))
+  const lendTeams = lend.draft ? lendTeamsOf(lend.draft, board.value).map((team) => ({ ...team, inWork: inWorkOf.get(team.id) ?? null })) : []
+  const setDraft = (patch: Partial<LendDraft>) => setLend((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null, held: null } : current))
+  // owb-ss-lm3c (prototype lendSet): ONE press lends to that team until that choice; what waits is said in the window.
+  const doLend = (teamId: string, until: LendUntil) => {
+    if (!lend.draft || lend.busy) return
+    const draft: LendDraft = { ...lend.draft, toTeamId: teamId, until, picked: until === 'DAY' ? lend.draft.picked || today : lend.draft.picked }
+    const lineId = lineOf(teamId)
+    const held = lendHeldOf(draft, lineId, today)
+    if (held || !lineId) {
+      setLend((current) => ({ ...current, draft, held: held ?? null, problem: null }))
+      return
+    }
     const startsAt = new Date(Math.ceil(Date.now() / 900_000) * 900_000).toISOString()
     const body = lendBodyOf(draft, lineId, today, startsAt, (day) => zonedInstant(day, '23:59', TIME_ZONE))
     if (!body) return
-    setLend((current) => ({ ...current, busy: true, problem: null }))
+    setLend((current) => ({ ...current, draft, busy: true, problem: null, held: null }))
     createLoan(api, body)
       .then((loan) => {
         const team = board.value?.teams.find((each) => each.id === draft.toTeamId)
-        setLend({ draft: null, busy: false, problem: null })
+        setLend({ draft: null, busy: false, problem: null, held: null })
         setNotice({ key: 'lend.done', params: { name: draft.name, team: team?.name ?? '', date: formatDate(loan.endsAt, { locale, timeZone: TIME_ZONE }) } })
         load()
       })
@@ -124,9 +132,9 @@ function TeamsContainer() {
     problem: board.problem,
     board: board.value ? boardModelOf(board.value, people) : null,
     sites: scope.sites.map((site) => ({ id: site.id, name: site.name })),
-    filter,
     notice,
     newTeamHref: `${prefix}/people/structure?new=team`,
+    readPictures,
   }
 
   const homeName = lend.draft?.homeTeamId ? (board.value?.teams.find((team) => team.id === lend.draft!.homeTeamId)?.name ?? null) : null
@@ -138,22 +146,19 @@ function TeamsContainer() {
         actions={{
           onRetry: load,
           onSite: (id) => scope.setSite(id),
-          onFilter: setFilter,
-          onGive: (card) => give.open(card.orderId, card.number),
-          onLend: (member, teamId) => setLend({ draft: lendDraftOf(member, teamId), busy: false, problem: null }),
+          onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
+          onLend: (member, teamId) => setLend({ draft: lendDraftOf(member, teamId), busy: false, problem: null, held: null }),
           onDismissNotice: () => setNotice(null),
         }}
       />
       <GiveTeamsWindow model={give.model} actions={give.actions} />
       <LendWindow
-        model={{ open: lend.draft !== null, draft: lend.draft, homeName, teams: lendTeams, today, maxDay: lendMaxDayOf(today), held: lendHeld, busy: lend.busy, problem: lend.problem }}
+        model={{ open: lend.draft !== null, draft: lend.draft, homeName, teams: lendTeams, today, maxDay: lendMaxDayOf(today), held: lend.held, busy: lend.busy, problem: lend.problem }}
         actions={{
-          onClose: () => setLend((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
-          onTeam: (teamId) => setDraft({ toTeamId: teamId }),
-          onUntil: (until) => setDraft({ until }),
+          onClose: () => setLend((current) => (current.busy ? current : { draft: null, busy: false, problem: null, held: null })),
           onPick: (day) => setDraft({ picked: day }),
           onReason: (reason) => setDraft({ reason }),
-          onLend: doLend,
+          onPress: doLend,
         }}
       />
     </>

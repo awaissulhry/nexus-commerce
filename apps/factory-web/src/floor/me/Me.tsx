@@ -4,17 +4,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { departmentOfAnswer } from '../../lib/department/model'
 import { newIdempotencyKey } from '../../lib/api/client'
+import { FLOOR_LOCALE_NAMES } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
+import { phoneJobsOf } from '../basket/home/home-kit'
 import { mediaName } from '../basket/help/model'
 import { measureVoice } from '../basket/help/media'
 import { problemWords } from '../basket/help/view/HelpWindowView'
+import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
-import { TASK_ROUTES } from '../tasks/routes'
-import { postSuggestion, readProfile, sendNamedSuggestion, uploadSuggestionVoice, type FloorProfile } from './api'
-import { floorLanguages, mayQueueSuggestion, NEW_SUGGESTION, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
+import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
+import { keptProfileOf, postSuggestion, sendNamedSuggestion, uploadSuggestionVoice, wantProfile, type FloorProfile } from './api'
+import { mayQueueSuggestion, NEW_SUGGESTION, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload, type SuggestionDraft } from './model'
 import { setFloorSetting, useFloorDeviceSettings } from './settings'
 import { MeView, type MeAction } from './view/MeView'
 import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOfficeWindow'
@@ -24,9 +27,9 @@ import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOff
  * the language through the frame's own switch (the person's language for this session), Large words and Sound on this phone only,
  * My day (its own page, behind the PIN), My record (the queue's page: one tick on this phone, two at the office), Change person (sign
  * out: the next person signs in), and Tell the office (named: online first, else kept on the phone; without the name: online only).
+ * owb-fl-lm1 (look match): the language is the frame's (one tap: the other language, or the language window), this phone's department
+ * comes from the head, and the phone's own jobs (Clock in & out, Report an incident) stand here — the home's "Other jobs" went.
  */
-
-let keptProfile: FloorProfile | null = null
 
 export function FloorMe() {
   const store = useFloor()
@@ -37,8 +40,10 @@ export function FloorMe() {
   // owb-fl7: the floor's own language (Urdu where offered): the department names and the language buttons.
   const { api, me, online, floorLocale: locale, queue, queueSnapshot, sessionEnded } = store
   const settings = useFloorDeviceSettings()
-  const [profile, setProfile] = useState<FloorProfile | null>(keptProfile)
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>(keptProfile ? 'ready' : 'loading')
+  const person = me?.worker.id ?? null
+  const head = usePhoneHead(person)
+  const [profile, setProfile] = useState<FloorProfile | null>(() => keptProfileOf(person))
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>(() => (keptProfileOf(person) ? 'ready' : 'loading'))
   const [tellOpen, setTellOpen] = useState(false)
   const [draft, setDraft] = useState<SuggestionDraft>(NEW_SUGGESTION)
   const [tell, setTell] = useState<TellStep>({ kind: 'draft' })
@@ -46,15 +51,15 @@ export function FloorMe() {
   const [voiceOpenedAt, setVoiceOpenedAt] = useState(0)
 
   const read = useCallback(async () => {
-    const answer = await readProfile(api)
+    if (!person) return
+    const answer = await wantProfile(api, person)
     if (answer.ok) {
-      keptProfile = answer.value
       setProfile(answer.value)
       return setState('ready')
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
-    setState(keptProfile ? 'ready' : 'failed')
-  }, [api, sessionEnded])
+    setState(keptProfileOf(person) ? 'ready' : 'failed')
+  }, [api, sessionEnded, person])
 
   useEffect(() => {
     if (me) void read()
@@ -157,8 +162,16 @@ export function FloorMe() {
         return router.push('/floor/sync')
       case 'person':
         return onFrame({ type: 'sign-out' })
-      case 'language':
-        return onFrame({ type: 'locale', locale: action.locale })
+      case 'language': {
+        // The frame's language: two → the other one at once; more → the language window (as the head's button).
+        const locales = frame.locales ?? []
+        const other = locales.length === 2 ? locales.find((option) => option !== frame.locale) : undefined
+        return other ? onFrame({ type: 'locale', locale: other }) : onFrame({ type: 'language', open: true })
+      }
+      case 'job': {
+        const task = taskOfTile(action.key)
+        return task ? router.push(TASK_ROUTES[task]) : undefined
+      }
       case 'retry':
         setState('loading')
         return void read()
@@ -177,11 +190,14 @@ export function FloorMe() {
           profile,
           state,
           departments,
-          locale,
-          languages: floorLanguages(profile?.floorLocales ?? []),
+          department: headDepartmentOf(head, locale),
+          languageName: FLOOR_LOCALE_NAMES[locale],
           settings,
           online,
           waiting: savedHere(queueSnapshot.items, me.worker.id),
+          recorded: onRecord(queueSnapshot.items, me.worker.id),
+          // My day is the page's own tiles: the other jobs of the phone stand as tiles.
+          jobs: phoneJobsOf(me).filter((key) => key !== 'myday'),
         }}
         onAction={onAction}
       />

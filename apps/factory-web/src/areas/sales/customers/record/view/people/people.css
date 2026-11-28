@@ -202,3 +202,7 @@
   align-items: center;
   gap: var(--nds-space-4);
 }
+
+/* owb-of-lm8 (LOOK MATCH; prototype v2.css .pplrow .ppl): the factory's people as face chips (letters only). */
+.fw-ca-factory.fw-flow-ppl { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.fw-ca-factory .fw-flow-ppl-chip { display: inline-flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4); border-radius: var(--nds-radius-pill); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }

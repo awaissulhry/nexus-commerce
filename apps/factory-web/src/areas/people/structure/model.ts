@@ -507,6 +507,18 @@ export const PERSON_TABS = ['overview', 'history'] as const
 export type UnitTab = (typeof UNIT_TABS)[number]
 export type PersonTab = (typeof PERSON_TABS)[number]
 
+/**
+ * owb-ss-lm3d (S3 lead): the History tab only for a reader of the histories (people.view — GET /people/units/:id/history and
+ * /people/employees/:id/history). Sales opens the structure with people.structure.view alone: no History tab, never a 403.
+ */
+export const HISTORY_RIGHT = 'people.view'
+export function unitTabsOf(history: boolean): readonly UnitTab[] {
+  return history ? UNIT_TABS : UNIT_TABS.filter((tab) => tab !== 'history')
+}
+export function personTabsOf(history: boolean): readonly PersonTab[] {
+  return history ? PERSON_TABS : PERSON_TABS.filter((tab) => tab !== 'history')
+}
+
 export function tabOf<T extends string>(param: string | null | undefined, tabs: readonly T[]): T {
   return (tabs as readonly string[]).includes(param ?? '') ? (param as T) : tabs[0]!
 }
@@ -518,11 +530,13 @@ export interface StructureTerms {
   readonly tab: string | null
   /** `?new=team` (the Teams page's "New team…"): the window "A new unit" opens as a team. */
   readonly newTeam: boolean
+  /** owb-ss-lm3c: `?unit=<id>&edit=1` (the Teams page's pencil, prototype unitEditOpen): the unit's "Edit the profile" opens once. */
+  readonly edit: boolean
 }
 
 export function termsOf(params: { get(name: string): string | null } | null | undefined): StructureTerms {
   const view = params?.get('view')
-  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team' }
+  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team', edit: Boolean(params?.get('unit')) && params?.get('edit') === '1' }
 }
 
 /** The address of the page, a unit's or a person's profile (one at a time) and its tab. */

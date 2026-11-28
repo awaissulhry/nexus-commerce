@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-baskets.json'
+import { boardSchema } from './api'
 import { board, card, route, step } from './fixtures'
-import { allCards, cardStateOf, columnsOf, customerWords, filterOptions, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
+import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
 import { isEmpty, lateOpen, mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
 
 describe('owb-fl9 — the Baskets board (office)', () => {
@@ -27,11 +28,17 @@ describe('owb-fl9 — the Baskets board (office)', () => {
     expect(cardStateOf(card(), true)).toBe('READY')
   })
 
-  it('offers the filters the board carries: its teams, its departments, its orders', () => {
-    const options = filterOptions(board, 'en')
-    expect(options.teams).toEqual([{ id: 'team-blue', label: 'Team Blue' }])
-    expect(options.departments.map((option) => option.id)).toEqual(['dept-1', 'dept-2', 'dept-8'])
-    expect(options.orders.map((option) => option.id).sort()).toEqual(['order-100', 'order-101'])
+  it('owb-fl-lm3b: a picture with no address yet (src null) is no picture, never a failed read of the whole board', () => {
+    const answer = boardSchema.parse({ ...board, columns: [{ department: board.columns[1]!.department, baskets: [{ ...card(), picture: { fileId: 'file-1', src: null } }] }] })
+    expect(answer.columns[0]!.baskets[0]!.picture).toBeNull()
+    expect(cardPictureOf('B-0431', 'bundle-0431', null)).toBeNull()
+    expect(cardPictureOf('B-0431', 'bundle-0431', { fileId: 'file-1', src: 'https://example.com/p.png' })?.held.url).toBe('https://example.com/p.png')
+  })
+
+  it('owb-fl-lm3b: the card\'s words are "label · size · leather", each only when named', () => {
+    expect(basketWordsOf({ label: 'Suit', size: '50', leather: 'Kangaroo' })).toBe('Suit · 50 · Kangaroo')
+    expect(basketWordsOf({ label: 'Suit', size: null, leather: '' })).toBe('Suit')
+    expect(basketWordsOf(null)).toBe('')
   })
 })
 
@@ -50,6 +57,16 @@ describe('owb-fl9 — "Move it to" offers only the steps of ITS route', () => {
     const packed = [...route.slice(0, 5), step('op-pack', 60, 'DONE')]
     expect(moveTargets(packed, 'op-quality').at(-1)).toMatchObject({ operationId: null, held: null })
     expect(en.window.packFirst).toBe('Pack it first: Packed at Packing makes it ready to ship.')
+  })
+
+  it('owb-fl-lm3b: the row draws EVERY department of its route (the one it is at filled, not a button), then Ready to ship', () => {
+    const row = moveRow(route, 'op-cut')
+    expect(row.map((entry) => entry.operationId)).toEqual(['op-pattern', 'op-cut', 'op-stitch', 'op-quality', 'op-pack', null])
+    expect(row.find((entry) => entry.operationId === 'op-cut')).toMatchObject({ here: true, target: null })
+    expect(row.find((entry) => entry.operationId === 'op-pattern')?.target?.kind).toBe('BACK')
+    expect(row.at(-1)).toMatchObject({ here: false, target: { held: 'PACK_FIRST' } })
+    expect(moveRow(route, null).at(-1)).toMatchObject({ here: true, target: null })
+    expect(en.window.moveHint).toBe('Forward or back, to a department of its route. The history keeps who moved it.')
   })
 
   it('from Ready to ship, every step of its route is back', () => {

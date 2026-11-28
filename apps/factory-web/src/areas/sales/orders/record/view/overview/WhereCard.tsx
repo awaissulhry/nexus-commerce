@@ -36,7 +36,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
-import { SendDesignDoor, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
+import { LinesWhere, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
@@ -44,6 +44,19 @@ import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row 
 // ---- F-CO-K1 (the shared overview kit): the card's frame and its headline are the kit's parts. F-CO-K2: the strips' list too (its cap,
 // "Show {n} more", the reading and the failed rows). No stylesheet order decides a look any more (the dead align-items went). ----
 import { Headline, OverviewCard, Strips } from '../../../../../../lib/record-overview/Overview'
+// ---- owb-of-lm2 (LOOK MATCH): the design's head (tile, tone, answer) and its doors ----
+import { Factory, List, Route } from 'lucide-react'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
+import { TabLink } from '../../../../../../lib/tab-link/TabLink'
+import { useCellWords } from '../../../../../../lib/order-cells/words'
+import { recordTabs } from '../../../model'
+import { changesBadgeOf } from '../../overview/model'
+import { useFlowWords } from '../../flow-words'
+
+/** owb-of-lm2 (prototype ui.js lifeTone): the tone of "Where it is now" by the order's life (in production: the department's own). */
+const LIFE_TONE: Record<OrderLife, SectionTone> = { DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'orange', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' }
+// ---- end owb-of-lm2
 // ---- end F-CO-K1
 
 /**
@@ -94,14 +107,12 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
   // never say a stale "Waiting on us · 5 d" beside a card that says nothing waits — and it never reads the headline's kept waiting list
   // (end check fix wave: named in words, so the source test that no such read exists reads only code).
   // F-OO-104: its strips name what stops the order (holds, the yes, the deposit) — the ONE list's HOLD rows, never a "waiting on".
+  // ---- owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody "Where it is now"): with the flow's reads the card is the design's
+  // (FlowWhere, below); without them — a design case — the card is today's.
+  if (model.flow) return <FlowWhere order={order} model={model} actions={actions} waiting={waiting} x={{ loading, state, words, strip, hand, handDoor, stepPicks, onPick }} />
   return (
     <OverviewCard lead title={t('overview.where')} aside={<FreshnessLine mode={model.liveState === 'live' ? 'live' : model.liveState === 'offline' ? 'offline' : 'connecting'} asOf={read?.asOf ?? null} />}>
       <Headline sentence={loading ? null : sentence} quiet={quiet} />
-      {/* owb-of5 step 2 (design § 5i; prototype mockViewer + nextBox + deptStrip): the mockup (the whole A4 page, never cut) beside the next
-          step in plain words and, in production, the departments with their baskets (S5's board read). */}
-      {model.flow ? <WhereHero orderId={order.id} number={order.number} read={model.flow.picture.read} life={lifeOfOrder(order, model.flow.legs).life} departments={model.flow.departments} /> : null}
-      {/* owb-of7 step 2: Send the design for approval (the one door; drawn only for who may). */}
-      {model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} /> : null}
       {/* ---- F-OO-103: the strips slot — one strip per hold or wait, most blocking first, each with its real door (F-OO-104, F-OO-105) ---- */}
       {/* F-OO-106: the credit strip names what its check found in the Finance page's own words (sales-credit finding.*). */}
       <WithMessages namespaces={CREDIT_NS}>
@@ -152,6 +163,132 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
     </OverviewCard>
   )
 }
+
+// ---- owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody "Where it is now") ------------------------------------------------------------
+/** What WhereCard worked out that the design's card reuses (the stage set by hand stays for who may set it, or while one stands). */
+interface FlowWhereX {
+  readonly loading: boolean
+  readonly state: OrderRecordModel['production'] | null
+  readonly words: ReturnType<typeof headlineOf>
+  readonly strip: ReturnType<typeof stageStripOf>
+  readonly hand: HandRow | null
+  readonly handDoor: HandDoor | null
+  readonly stepPicks: { stage: PlainStage; label: string }[] | null
+  readonly onPick: (stage: PlainStage) => void
+}
+
+/**
+ * The design's "Where it is now": the tile in the life's tone, ONE answer ("Confirmed: waits for the print.", "In production ·
+ * Cutting."), Open production in the head, the hero (the mockup | the five steps, the next box with Pieces · Promised · Open points, the
+ * departments or the lines). What stops the order (the strips), the stage set by hand (only for who may set it, or while one stands)
+ * and the order's own moves (only when one can run) stay under it.
+ */
+function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; waiting: WaitingState; x: FlowWhereX }) {
+  const t = useT('orders')
+  const w = useProductionWords()
+  const locale = useLocale()
+  const search = useSearchParams()?.toString() ?? ''
+  const sayHand = useSayHand()
+  const f = useFlowWords()
+  const cells = useCellWords() // the nine words of a life (L9)
+  const { loading, state, words, strip, hand, handDoor, stepPicks, onPick } = x
+  if (!model.flow) return null
+  const life = lifeOfOrder(order, model.flow.legs)
+  const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
+  const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
+  const place = life.life === 'CONFIRMED' ? cells.life('note.WAITS_FOR_PRINT') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
+  const production = recordTabs(model.can).includes('production')
+  const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
+  const open = waiting.status === 'ready' ? changesBadgeOf(waiting.card) : null
+  const facts = [
+    { label: f('lm.facts.pieces'), value: String(order.progress.ordered) },
+    { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
+    { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
+  ]
+  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
+  const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
+  return (
+    <OverviewCard
+      lead
+      icon={<Route aria-hidden />}
+      tone={tone}
+      title={t('overview.where')}
+      answer={<b>{place}.</b>}
+      aside={
+        production && life.life === 'IN_PRODUCTION' ? (
+          <Button size="sm" variant="secondary" asChild>
+            <TabLink href={tabOf('production')}>
+              <Factory size={14} aria-hidden /> {f('lm.where.openProduction')}
+            </TabLink>
+          </Button>
+        ) : null
+      }
+    >
+      <WhereHero orderId={order.id}
+        number={order.number}
+        read={model.flow.picture.read}
+        life={life.life}
+        departments={model.flow.departments}
+        stage={lead?.shortName ?? null}
+        facts={facts}
+        tone={tone}
+        printsNot={!model.can.printStart /* owb-of-lm8 (prototype nextBox): who does not print reads "Sales prints …" */}
+        lines={
+          <LinesWhere
+            lines={lines}
+            life={life.life}
+            onAll={
+              <Button size="sm" variant="secondary" asChild>
+                <TabLink href={tabOf('lines')}>
+                  <List size={14} aria-hidden /> {f('lm.where.allLines')}
+                </TabLink>
+              </Button>
+            }
+          />
+        }
+      />
+      <WithMessages namespaces={CREDIT_NS}>
+        <WhereStrips order={order} model={model} actions={actions} waiting={waiting} retry={!stagesShown(words.state)} />
+      </WithMessages>
+      {showStages && stagesShown(words.state) ? (
+        <div className="fw-so-where-stages">
+          <StageStrip
+            face="office"
+            layout="auto"
+            label={t('overview.where')}
+            {...strip}
+            note={hand ? t(hand.stripNote.key) : strip.note}
+            stageHref={`${tabOf('production')}#work-orders`}
+            stageLinkLabel={words.state === 'ALL_DONE' ? t('where.stagesDone') : hand && strip.stage ? t('where.manual.stagesLink', { stage: w.t(`parts.stage.${strip.stage}`) }) : t('doors.stages', { stage: strip.stage ? w.t(`parts.stage.${strip.stage}`) : w.t('parts.stage.unknown') })}
+            picks={stepPicks}
+            onPick={onPick}
+            loading={loading}
+            problem={state?.status === 'failed'}
+            onRetry={() => actions?.onRetryProduction?.()}
+          />
+          {!loading && state?.status !== 'failed' ? (
+            <>
+              {handDoor?.kind === 'set' ? (
+                <div className="fw-so-where-setby">
+                  <p className="fw-so-hint">{w.t('parts.stage.office.setBy')}</p>
+                  <span className="fw-so-where-hand-door">
+                    <Button size="sm" heldReason={sayHand(handDoor.held)} onClick={() => actions?.onDialog?.({ kind: 'stageByHand', mode: 'set' })}>
+                      {t('where.manual.open')}
+                    </Button>
+                  </span>
+                </div>
+              ) : null}
+              {hand ? <HandRowView order={order} row={hand} door={handDoor?.kind === 'standing' ? handDoor : null} actions={actions} /> : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      <Moves order={order} model={model} actions={actions} quietWhenHeld />
+      <CreditDialogs order={order} model={model} actions={actions} />
+    </OverviewCard>
+  )
+}
+// ---- end owb-of-lm2
 
 // ---- F-MS-102 (set the stage by hand, 04 §2.2–2.5, §8): the hand stage's row — the card's shared row, ONE place ----------------------
 // F-MS-103: its words (useSayHand) are the dialog's, shared from StageByHandDialog.tsx.
@@ -257,7 +394,7 @@ function WhereStrips({ order, model, actions, waiting, retry }: { order: Order; 
  * the band (the page's one dialog slot; made elsewhere: its container's dialog, mounted once by the page). A move the reader may not run
  * is held with words (a held menu item says why). Read-only: no row.
  */
-function Moves({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+function Moves({ order, model, actions, quietWhenHeld = false }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; /** owb-of-lm2: the design's Overview has no moves row — drawn only when a move can run now */ quietWhenHeld?: boolean }) {
   const t = useT('orders')
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
   const locale = useLocale()
@@ -265,6 +402,7 @@ function Moves({ order, model, actions }: { order: Order; model: OrderRecordMode
   const read = readOf(model.production)
   const moves = whereMovesOf(order, { can: model.can, readOnly, elsewhere: model.elsewhere, work: read ? (read.work ?? null) : undefined, acts: model.workOrderActs?.can ?? null })
   if (!moves) return null
+  if (quietWhenHeld && moves.shown.every((move) => move.held)) return null // owb-of-lm2
   // A held move says why: the band's words (a phrase), or the hold plan's own words (both languages, the domain's).
   const heldOf = (move: WhereMove): string | null => (move.held ? ('key' in move.held ? t(move.held.key, move.held.params) : say(move.held, locale)) : model.busy ? t('held.busy') : null)
   const run = (move: WhereMove): void => {

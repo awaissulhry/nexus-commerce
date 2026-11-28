@@ -1,6 +1,7 @@
 'use client'
 
 import { CheckCircle2, Eye, ShieldAlert } from 'lucide-react'
+import { Lock } from 'lucide-react' // owb-of-lm8: the design's section mark
 import Link from 'next/link'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -38,7 +39,7 @@ export function PrivacySection({ model, actions }: { model: PeopleTabModel; acti
       <p>{say(said('keys'))}</p>
     </>
   )
-  const head = { id: peopleKitId('personal-data'), title, info, more: <LineMenuButton label={say(said('privacy.more'))} items={more} /> }
+  const head = { id: peopleKitId('personal-data'), icon: <Lock aria-hidden />, tone: 'slate' as const, title, info, more: <LineMenuButton label={say(said('privacy.more'))} items={more} /> }
   if (privacy.reading)
     return (
       <Section {...head} answer={say(said('privacy.reading'))}>

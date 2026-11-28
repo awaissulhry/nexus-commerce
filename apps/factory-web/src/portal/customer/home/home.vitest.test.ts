@@ -12,6 +12,7 @@ import { backOnFrequency, emailTopicNoteKey } from '../../shell/model'
 import { fetchHomeOrders, homeOrdersSchema, type ApprovalRead, type HomeOrder, type HomeOrdersRead } from './api'
 import { greetingKeyOf, homeBandOf, hourIn } from './band'
 import { designScreen } from './fixtures'
+import { CustomerHomeView } from './view/CustomerHomeView'
 import {
   answerProblem,
   answerRefusal,
@@ -130,6 +131,26 @@ describe('Your orders in work', () => {
     ])
     expect(cards[0]!.note).toEqual({ kind: 'WAITS_FOR_PRINT' })
     expect(workCardsOf(read, PREFIX, 'it')[0]!.number).toBe('Il vostro ordine 14')
+  })
+
+  // owb-po-lm1b: the server's department bar of an ORDER row (numbers and states only).
+  it('the department bar of an order as the server says it; none for an empty or absent bar, nor for a draft or a sent order', () => {
+    const steps = [
+      { no: 1, state: 'DONE' as const },
+      { no: 2, state: 'NOW' as const },
+      { no: 4, state: 'TO_COME' as const },
+    ]
+    const read = readOf([
+      row(13, { life: 'IN_PRODUCTION', status: 'IN_PRODUCTION', departments: steps }),
+      row(14, { departments: [] }),
+      row(15, { departments: null }),
+      row(16),
+      row(30, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', departments: steps }),
+    ])
+    expect(workCardsOf(read, PREFIX, 'en').map((card) => card.departments)).toEqual([steps, null, null, null, null])
+    // An unknown state is no bar (never a failed read).
+    const parsed = homeOrdersSchema.parse({ ...read, items: [{ ...row(17), departments: [{ no: 1, state: 'SOMEWHERE' }] }] })
+    expect(parsed.items[0]!.departments).toBeUndefined()
   })
 })
 
@@ -269,6 +290,25 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     for (const gone of ['Find anything', 'A question for us', 'Draft orders', 'At a glance', 'New documents', 'Your next deliveries', 'Invoices to pay', 'Updated ']) expect(text, gone).not.toContain(gone)
     // The legal block stays: the frame's foot (the law asks for it).
     expect(text).toContain('Registered office')
+  })
+
+  // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.
+  it('each order card draws its department bar (names and tones by number); Waiting for you’s head has "All waiting" — it and en', () => {
+    const html = caseHtml('lm-home', 'en')
+    expect(html).toContain('aria-label="The route: 6 steps: Pattern done · Cutting done · Patch &amp; print here now · Stitching to come · Quality to come · Packing to come"')
+    expect(html).toContain('aria-label="The route: 6 steps: Pattern to come · Cutting to come · Patch &amp; print to come · Stitching to come · Quality to come · Packing to come"')
+    expect(html).toContain('aria-label="The route: 5 steps: Design done · Molding here now · Assembly to come · Quality to come · Packing to come"')
+    expect(html.match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
+    expect(html).toContain('class="fw-dept-tone-pink" data-state="NOW"')
+    expect(html).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>All waiting</a>`))
+    expect(caseHtml('lm-home', 'it')).toMatch(new RegExp(`<a[^>]*href="${PREFIX}/waiting"[^>]*>Tutto ciò che vi aspetta</a>`))
+    // A draft or a sent order has no bar; who may not open the Waiting for you page has no door.
+    expect(caseHtml('lm-before-confirm', 'en').match(/class="fw-pch-deptbar"/g)).toHaveLength(3)
+    const entry = designScreen.cases.find((item) => item.id === 'lm-home')!
+    const model = entry.model('en')
+    const noDoor = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-customer-home', 'ds-words']) }, createElement(CustomerHomeView, { model: { ...model.home, waiting: { ...model.home.waiting, allHref: null } } })))
+    expect(noDoor).not.toContain('/waiting"')
+    expect(noDoor).toContain('fw-pch-deptbar')
   })
 
   it('empty: "No order in work." and "Nothing waits for you."; the tiles say 0 — it and en', () => {
