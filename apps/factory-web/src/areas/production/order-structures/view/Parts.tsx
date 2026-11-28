@@ -2,28 +2,78 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { Pencil, Plus, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { ChevronRight, Pencil, Plus, Search, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
-import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
-import type { RuleRow } from '../api'
-import { FROM_TONE, fromWordsOf, ORDER_STRUCTURES_NS, type OrderPartModel } from '../model'
-import { RuleSentence } from './RuleSentence'
+import { sourceOfPicture } from '../../../../lib/people-picture/schema'
+import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
+import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
+import { PartReading, Section } from '../../../../lib/record-sections/Kit'
+import type { RuleRow, StructureRow } from '../api'
+import { FROM_TONE, fromTagOf, fromWordsOf, ORDER_STRUCTURES_NS, type OrderPartModel, type Words } from '../model'
+import { RuleChips, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
+import { WithBold } from './Windows'
 import '../order-structures.css'
 
 /**
- * owb-ss8 (8.4; design § 5zj C "on every order: the part Structure names the structure of each line and its rule"; "the customer: Terms
- * & requirements › How its orders are handled") — the order's part "Order structure" (each line's structure and why, kept after the first
- * print; "Another structure for this order…" and "Back to the rules" before it, with the right) and the customer's part (the rules that
- * name this customer, in reading order; "New rule for this customer…"). Office only. They draw; they fetch nothing.
+ * owb-ss8 + owb-ss-lm4b (design § 5zj C; prototype rules.js structSec, custStructSec, LOOK MATCH) — the order's part "Order structure"
+ * ("**Seed Racing · race team** — by rule 3 (Seed Racing · any category)." and, for one structure, its route, team and people; for
+ * several, one row a line with its source; "Another structure for this order…" before the first print with the right, else "How the
+ * rules read it"; "Back to the rules"; "Order structures ›") and the customer's part "How its orders are handled" (the rules that name
+ * this customer AND the rules for every customer, in reading order: chips → structure · summary). Office only. They draw; they fetch
+ * nothing.
  */
+
+type T = (key: string, params?: Words['params']) => string
+
+/** One line's source in a sentence, with its rule's "when" ("by rule 3 (Seed Racing · any category)"). */
+const fromOf = (t: T, line: OrderPartModel['lines'][number], open: readonly RuleRow[]): string => {
+  const rule = line.rule ? (open.find((each) => each.id === line.rule!.id) ?? null) : null
+  const words = fromWordsOf(line, rule ? open.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
+  return t(words.key, words.params)
+}
+
+/** A structure's route, team and people in one row (the part's body for one structure; the card's rows). */
+export function StructureFacts({ row }: { row: Pick<StructureRow, 'teams' | 'people'> }): ReactElement {
+  const t = useT(ORDER_STRUCTURES_NS)
+  return (
+    <div className="fw-os-facts">
+      <span className="fw-os-sub">{t('structures.steps')}</span>
+      <span className="fw-os-chips">
+        {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
+      </span>
+      {row.people.length ? (
+        <span className="fw-os-people">
+          <span className="fw-os-stack">
+            {row.people.map((person) => (
+              <PeoplePicture key={person.userId} source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
+            ))}
+          </span>
+          <span className="fw-os-sub">{row.people.map((person) => person.name).join(', ')}</span>
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+const PageLink = ({ href, words }: { href: string; words: string }): ReactElement => (
+  <Button size="sm" asChild>
+    <Link href={href}>
+      {words}
+      <ChevronRight size={14} aria-hidden />
+    </Link>
+  </Button>
+)
 
 export interface OrderStructurePartViewModel {
   readonly state: 'reading' | 'failed' | 'ready'
   readonly problem: string | null
   readonly part: OrderPartModel | null
-  readonly ruleNo: (ruleId: string) => number
+  /** The open rules in their order (each line's rule number and its "when"); [] when not read. */
+  readonly rules: readonly RuleRow[]
+  /** The structures (one structure's route, team and people); null: not read (no right) — the name alone. */
+  readonly structures: readonly StructureRow[] | null
   /** Order structures' address. */
   readonly pageHref: string
 }
@@ -32,7 +82,21 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
   const t = useT(ORDER_STRUCTURES_NS)
   const part = model.part
   const first = part?.lines[0] ?? null
-  const firstFrom = first ? fromWordsOf(first, first.rule ? model.ruleNo(first.rule.id) : 0) : null
+  const kept = part?.printed ? t('order.kept') : ''
+  const answer = !part ? undefined : !first ? (
+    t('order.noLines')
+  ) : part.one ? (
+    <>
+      <WithBold text={(marker) => t('order.oneLine', { name: marker, why: fromOf(t, first, model.rules) })} bold={first.structure?.name ?? t('rules.normalWay')} />
+      {kept}
+    </>
+  ) : (
+    <>
+      <WithBold text={(marker) => t('order.manyLine', { what: marker })} bold={t('order.structures', { count: part.count })} />
+      {kept}
+    </>
+  )
+  const oneRow = part?.one && first?.structure && !part.printed ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
   const buttons = [
     ...(part?.button === 'CHANGE'
       ? [
@@ -41,7 +105,14 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
             {t('order.another')}
           </Button>,
         ]
-      : []),
+      : part?.button === 'READ'
+        ? [
+            <Button key="read" size="sm" onClick={() => actions?.onChange()}>
+              <Search size={14} aria-hidden />
+              {t('order.read')}
+            </Button>,
+          ]
+        : []),
     ...(part?.back
       ? [
           <Button key="back" size="sm" onClick={() => actions?.onBack()}>
@@ -50,12 +121,10 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           </Button>,
         ]
       : []),
-    <Button key="page" size="sm" variant="quiet" asChild>
-      <Link href={model.pageHref}>{t('order.page')}</Link>
-    </Button>,
+    <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structure" title={t('order.title')} answer={part ? `${t(part.answer.key, part.answer.params)}${part.one && firstFrom ? ` ${t(firstFrom.key, firstFrom.params)}` : ''}` : undefined} buttons={buttons}>
+    <Section id="order-structure" title={t('order.title')} answer={answer} buttons={buttons} info={t('order.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' || !part ? (
@@ -70,18 +139,23 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
         >
           {t(model.problem ?? 'error.read')}
         </Banner>
-      ) : part.one ? null : (
+      ) : part.one ? (
+        oneRow ? (
+          <StructureFacts row={oneRow} />
+        ) : null
+      ) : (
         <ul className="fw-os-lines">
-          {part.lines.map((line) => {
-            const from = fromWordsOf(line, line.rule ? model.ruleNo(line.rule.id) : 0)
-            return (
-              <li key={line.salesOrderLineId}>
-                <span className="fw-os-line-l">{line.label}</span>
-                <span className="fw-os-sub">{line.structure?.name ?? t('rules.normalWay')}</span>
-                <Tag tone={FROM_TONE[line.from]}>{t(from.key, from.params)}</Tag>
-              </li>
-            )
-          })}
+          {part.lines.map((line) => (
+            <li key={line.salesOrderLineId}>
+              <span className="fw-os-grow">
+                <b className="fw-os-line-l">{line.label}</b>
+                <small className="fw-os-sub">
+                  {line.structure?.name ?? t('rules.normalWay')} — {fromOf(t, line, model.rules)}
+                </small>
+              </span>
+              <Tag tone={FROM_TONE[line.from]}>{t(fromTagOf(line))}</Tag>
+            </li>
+          ))}
         </ul>
       )}
     </Section>
@@ -91,15 +165,30 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
 export interface CustomerStructurePartViewModel {
   readonly state: 'reading' | 'failed' | 'ready'
   readonly problem: string | null
-  /** The rules that name this customer (and their place in the list). */
+  /** The customer's read: the rules that name this customer and the open rules for every customer. */
   readonly rules: readonly RuleRow[]
-  readonly ruleNo: (ruleId: string) => number
+  /** The whole list, open rules in their order (each rule's number; the rules for every customer); [] when not read. */
+  readonly all: readonly RuleRow[]
+  /** The structures (each rule's summary); null: not read — the structure's name alone. */
+  readonly structures: readonly StructureRow[] | null
   readonly write: boolean
   readonly pageHref: string
 }
 
 export function CustomerStructurePartView({ model, actions }: { model: CustomerStructurePartViewModel; actions?: { onNewRule: () => void; onEditRule: (rule: RuleRow) => void; onRetry: () => void } }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
+  const ruleNo = (rule: RuleRow) => model.all.findIndex((each) => each.id === rule.id) + 1
+  // The customer's read holds its own rules and the open rules for every customer; the whole list may hold more of the latter.
+  const named = model.rules.filter((rule) => rule.party !== null)
+  const wide = [...model.rules, ...model.all].filter((rule, index, list) => rule.party === null && rule.active && !rule.structure.closed && list.findIndex((each) => each.id === rule.id) === index)
+  const rows = [...named, ...wide].sort((a, b) => (ruleNo(a) || 999) - (ruleNo(b) || 999))
+  const byId = new Map((model.structures ?? []).map((row) => [row.id, row]))
+  const answer =
+    model.state !== 'ready' ? undefined : named.length ? (
+      <WithBold text={(marker) => t(wide.length ? 'customer.rulesAndWide' : 'customer.rulesLine', { what: marker, count: wide.length })} bold={t('customer.rules', { count: named.length })} />
+    ) : (
+      <WithBold text={(marker) => t(wide.length ? 'customer.noneWide' : 'customer.noneLine', { what: marker, count: wide.length })} bold={t('customer.none')} />
+    )
   const buttons = [
     ...(model.write
       ? [
@@ -109,12 +198,10 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
           </Button>,
         ]
       : []),
-    <Button key="page" size="sm" variant="quiet" asChild>
-      <Link href={model.pageHref}>{t('order.page')}</Link>
-    </Button>,
+    <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structures" title={t('customer.title')} answer={model.state === 'ready' ? (model.rules.length ? t('customer.rules', { count: model.rules.length }) : t('customer.none')) : undefined} buttons={buttons}>
+    <Section id="order-structures" title={t('customer.title')} answer={answer} buttons={buttons} info={t('customer.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' ? (
@@ -129,26 +216,29 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
         >
           {t(model.problem ?? 'error.read')}
         </Banner>
-      ) : model.rules.length === 0 ? (
-        <Quiet>{t('customer.noneHint')}</Quiet>
-      ) : (
-        <ol className="fw-os-rules">
-          {model.rules.map((rule) => (
-            <li key={rule.id} className={`fw-os-rule${rule.dead || rule.structure.closed ? ' is-dead' : ''}`}>
-              <span className="fw-os-no">{model.ruleNo(rule.id) || '–'}</span>
-              <span className="fw-os-rule-t">
-                <RuleSentence rule={rule} />
-              </span>
-              <span className="fw-os-rule-m">{rule.dead ? <Tag tone="warning">{t('rules.neverUsed')}</Tag> : rule.structure.closed ? <Tag tone="warning">{t('rules.closedStructure')}</Tag> : null}</span>
-              {model.write ? (
-                <span className="fw-os-rule-acts">
-                  <Button size="xs" variant="quiet" className="icon" aria-label={t('rules.edit', { n: model.ruleNo(rule.id) })} title={t('rules.edit', { n: model.ruleNo(rule.id) })} onClick={() => actions?.onEditRule(rule)}>
+      ) : rows.length === 0 ? null : (
+        <ol className="fw-os-crows">
+          {rows.map((rule) => {
+            const row = byId.get(rule.structure.id)
+            return (
+              <li key={rule.id} className="fw-os-crow">
+                <span className="fw-os-no">{ruleNo(rule) || '–'}</span>
+                <span className="fw-os-grow">
+                  <RuleChips rule={rule} />
+                  <small className="fw-os-sub">
+                    → <b>{rule.structure.name}</b>
+                    {row ? ` · ${summaryWordsOf(t, row)}` : ''}
+                  </small>
+                </span>
+                {rule.active ? null : <Tag tone="neutral">{t('rules.off')}</Tag>}
+                {model.write ? (
+                  <Button size="xs" variant="quiet" className="icon" aria-label={t('customer.edit')} title={t('customer.edit')} onClick={() => actions?.onEditRule(rule)}>
                     <Pencil size={14} aria-hidden />
                   </Button>
-                </span>
-              ) : null}
-            </li>
-          ))}
+                ) : null}
+              </li>
+            )
+          })}
         </ol>
       )}
     </Section>

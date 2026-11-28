@@ -1,3 +1,4 @@
+import { ruleFor, ruleLive, type StructureRuleFacts } from '@nexus/factory-domain/production/structures/rules'
 import type { OrderStructure, RuleRow, StructureRow, StructureFrom } from './api'
 
 /**
@@ -36,11 +37,6 @@ export function rulesOf(rules: readonly RuleRow[]): { readonly open: readonly Ru
 
 /** A rule's number in the list (1 = read first); 0 when it is not an open rule. */
 export const ruleNoOf = (open: readonly RuleRow[], ruleId: string): number => open.findIndex((rule) => rule.id === ruleId) + 1
-
-/** The parts of a rule's sentence (the view says them): its customer (null = any), its category (null = any), its structure. */
-export function sentenceOf(rule: Pick<RuleRow, 'party' | 'category' | 'structure'>): { readonly customer: string | null; readonly category: string | null; readonly structure: string } {
-  return { customer: rule.party?.name ?? null, category: rule.category, structure: rule.structure.name }
-}
 
 /** A rule's mark: its structure is closed · never used (a rule above takes all its orders) · it fits n open orders now. */
 export type RuleMark = { readonly kind: 'closedStructure' } | { readonly kind: 'dead'; readonly above: number } | { readonly kind: 'fits'; readonly count: number }
@@ -169,41 +165,122 @@ export function structureBodyOf(draft: StructureDraft): { name: string; teamIds:
 
 // ── the page's head ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function headOf(structures: readonly StructureRow[], rules: readonly RuleRow[], neverUsed: number): { readonly structures: number; readonly rules: number; readonly neverUsed: number } {
-  return { structures: structures.filter((row) => !row.closed).length, rules: rulesOf(rules).open.length, neverUsed }
+/**
+ * The answer line on top (prototype rulesPage answerLine): "3 structures and 3 rules. 1 open order follows a rule[, 1 by hand]; 1 goes the
+ * normal way." — the open orders a rule gives now are the rules' `fitsNow` orders (each once); by hand and the normal way when the server
+ * counts them (null: not said).
+ */
+export function headOf(
+  structures: readonly StructureRow[],
+  rules: readonly RuleRow[],
+  neverUsed: number,
+  counts: { readonly byHand?: number | null; readonly normalNow?: number | null } = {},
+): { readonly structures: number; readonly rules: number; readonly neverUsed: number; readonly byRule: number; readonly byHand: number | null; readonly normalNow: number | null } {
+  const open = rulesOf(rules).open
+  const byRule = new Set(open.flatMap((rule) => rule.fitsNow.orders.map((order) => order.id))).size
+  return { structures: structures.filter((row) => !row.closed).length, rules: open.length, neverUsed, byRule, byHand: counts.byHand ?? null, normalNow: counts.normalNow ?? null }
+}
+
+// ── one rule's row: the structure's summary, the parts a rule above takes, Try an order ────────────────────────────────────────
+
+/** A rule as the domain's rules read it (packages/factory-domain production/structures/rules: the ONE reading, also the server's). */
+export const factsOf = (rule: RuleRow): StructureRuleFacts => ({
+  id: rule.id,
+  sortOrder: rule.sortOrder,
+  partyId: rule.party?.id ?? null,
+  category: rule.category,
+  structureId: rule.structure.id,
+  active: rule.active,
+  closed: rule.closed,
+  structureClosed: rule.structure.closed,
+})
+
+/** What a structure gives, for its one-line summary ("route as the product says · Team Tilde + Team Lena · Sam, Dina"); v1: the route is the product's. */
+export function summaryOf(row: Pick<StructureRow, 'teams' | 'people'> | null | undefined): { readonly teams: readonly string[]; readonly people: readonly string[] } {
+  return { teams: (row?.teams ?? []).map((team) => team.name), people: (row?.people ?? []).map((person) => person.name) }
+}
+
+/** One part of a rule's orders that a rule ABOVE takes first (prototype ruleParts): that rule, and whose orders of which category. */
+export interface RulePart {
+  readonly ruleId: string
+  readonly partyId: string | null
+  readonly category: string | null
+}
+
+/**
+ * A used rule that is not "Never used" but that rules above take a PART of: every customer × category it is written for is read with
+ * the rules as they are (the same reading as Try); a rule above that wins takes that part. In list order, each rule once.
+ */
+export function rulePartsOf(open: readonly RuleRow[], rule: RuleRow, customerIds: readonly string[], categories: readonly string[] = CATEGORIES): readonly RulePart[] {
+  const facts = open.map(factsOf)
+  const self = factsOf(rule)
+  if (!ruleLive(self) || rule.dead) return []
+  const at = open.findIndex((each) => each.id === rule.id)
+  const took: string[] = []
+  for (const partyId of self.partyId ? [self.partyId] : customerIds)
+    for (const category of self.category ? [self.category] : categories) {
+      const winner = ruleFor({ partyId, category }, facts)
+      if (winner && winner.id !== rule.id && open.findIndex((each) => each.id === winner.id) < at && !took.includes(winner.id)) took.push(winner.id)
+    }
+  return took
+    .map((id) => open.find((each) => each.id === id)!)
+    .sort((a, b) => open.indexOf(a) - open.indexOf(b))
+    .map((above) => ({ ruleId: above.id, partyId: above.party?.id ?? self.partyId, category: above.category ?? self.category }))
+}
+
+/** Why a rule does not win a try (prototype rulesPage trace): off · its structure closed · another customer · another category · a rule above fits first. */
+export type TryReason = 'wins' | 'off' | 'closed' | 'customer' | 'category' | 'above'
+
+/**
+ * "Try an order": a customer and a category → the rule that wins (the first used rule that fits; none: the normal way) and, for EVERY
+ * open rule in its order, why it wins or does not. Nothing is saved; the page reads it from the rules it shows.
+ */
+export function tryOf(open: readonly RuleRow[], terms: { readonly partyId: string | null; readonly category: string | null }): { readonly winner: RuleRow | null; readonly rows: readonly { readonly rule: RuleRow; readonly reason: TryReason }[] } {
+  const facts = open.map(factsOf)
+  const hit = ruleFor(terms, facts)
+  const winner = hit ? (open.find((rule) => rule.id === hit.id) ?? null) : null
+  const rows = open.map((rule, index) => {
+    const fact = facts[index]!
+    const reason: TryReason = winner?.id === rule.id ? 'wins' : !rule.active ? 'off' : fact.structureClosed ? 'closed' : fact.partyId && fact.partyId !== terms.partyId ? 'customer' : fact.category && fact.category !== terms.category ? 'category' : 'above'
+    return { rule, reason }
+  })
+  return { winner, rows }
 }
 
 // ── one order: the part "Order structure" and "Another structure for this order…" ───────────────────────────────────────────
 
 export const FROM_TONE: Readonly<Record<StructureFrom, 'info' | 'warning' | 'neutral'>> = { RULE: 'info', ORDER: 'warning', NORMAL: 'neutral' }
 
-export type OrderPartButton = 'CHANGE' | null
+export type OrderPartButton = 'CHANGE' | 'READ' | null
 
 export interface OrderPartModel {
   /** Every line has the same structure from the same source: one sentence, no line list. */
   readonly one: boolean
-  readonly answer: Words
+  /** How many structures the lines follow (the normal way counts as one). */
+  readonly count: number
   readonly lines: OrderStructure['lines']
   readonly printed: boolean
+  /** CHANGE: "Another structure for this order…" (with the right, before the first print); READ: "How the rules read it" (else). */
   readonly button: OrderPartButton
   /** "Back to the rules" (an order chosen by hand, before the print, with the right). */
   readonly back: boolean
 }
 
-/** The words of one line's source: by rule n · chosen by hand for this order (why) · no rule fits. */
-export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number): Words {
-  if (line.from === 'RULE') return ruleNo > 0 ? words('from.ruleN', { n: ruleNo }) : words('from.rule')
-  if (line.from === 'ORDER') return line.why ? words('from.orderWhy', { why: line.why }) : words('from.order')
-  return words('from.normal')
+/** The tag of one line's source (prototype FROM_WORD): By a rule · By hand, for this order · No rule fits. */
+export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): string => (line.from === 'RULE' ? 'from.rule' : line.from === 'ORDER' ? 'from.order' : 'from.normal')
+
+/** The words of one line's source inside a sentence (prototype structSec word): by rule n (its when) · chosen by hand for this order: why · no rule fits this order. */
+export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number, when: string | null = null): Words {
+  if (line.from === 'RULE') return ruleNo > 0 ? (when ? words('fromIn.ruleWhen', { n: ruleNo, when }) : words('fromIn.ruleN', { n: ruleNo })) : words('fromIn.rule')
+  if (line.from === 'ORDER') return line.why ? words('fromIn.orderWhy', { why: line.why }) : words('fromIn.order')
+  return words('fromIn.normal')
 }
 
 export function orderPartOf(read: OrderStructure): OrderPartModel {
   const kinds = new Set(read.lines.map((line) => `${line.structure?.id ?? ''}|${line.from}`))
   const one = read.lines.length > 0 && kinds.size === 1
-  const first = read.lines[0]
   const may = read.may.change && !read.printed
-  const answer = read.lines.length === 0 ? words('order.noLines') : one && first ? (first.structure ? words(read.printed ? 'order.oneKept' : 'order.one', { name: first.structure.name }) : words(read.printed ? 'order.normalKept' : 'order.normal')) : words(read.printed ? 'order.manyKept' : 'order.many', { count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size })
-  return { one, answer, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : null, back: may && read.byHand !== null }
+  return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : read.lines.length ? 'READ' : null, back: may && read.byHand !== null }
 }
 
 /** The order window's draft: a structure, the normal way (null), or nothing chosen yet (undefined); the why is needed. */
