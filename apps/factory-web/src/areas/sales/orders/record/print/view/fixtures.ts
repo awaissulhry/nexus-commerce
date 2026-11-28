@@ -10,8 +10,8 @@ import { PrintAgainView, type PrintAgainViewModel } from './PrintAgainView'
 
 const card = (n: number, printNo = 1): SheetCard => ({ bundleId: `bn-${n}`, code: `BN-0000${n}`, basketNo: `B-04${String(n).padStart(2, '0')}`, pieces: 1, styleCode: 'DEMO-SUIT-01', label: n > 4 ? 'Gloves' : 'Race suit', pictureFileId: null, customerCode: 'C-ALPHA', dueDate: '2026-12-15', printNo, steps: [] })
 const PAGES = againPagesOf([
-  { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true },
-  { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: 1, placed: false },
+  { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2 },
+  { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: 1 },
 ])
 const CARDS = [card(1), card(2), card(3, 2), card(4), card(5)]
 const model = (form: AgainForm, over: Partial<PrintAgainViewModel> = {}): PrintAgainViewModel => ({ open: true, state: 'ready', readProblem: null, pages: PAGES, cards: CARDS, cardsMissing: false, form, held: againHeldOf({ may: true, form, busy: false }), busy: false, writeProblem: null, ...over })
