@@ -60,9 +60,26 @@ export const leaderForYouOf = (team: Pick<BasketTeam, 'forYou'>, seen: readonly 
 
 // ---- owb-fl-lm3a (look match): the rows as the prototype draws them -------------------------------------------------------------
 
-/** A team row as the leader's rows draw it (its department in the page's language; the worker only where the team read names him). */
+/**
+ * A team row as the leader's rows draw it (its department in the page's language; the worker only where the team read names him).
+ * owb-fl-lm8 (G6): what the basket is (label, pieces), a new design, and who holds it — the row's own worker first ("Mine" for the
+ * leader's own), else the one Who has what names.
+ */
 export function rowLookOf(row: BasketRow, locale: string, worker: string | null = null): RowLook {
-  return { key: row.bundleId, code: row.code, picture: row.picture, state: row.state, first: row.flags.first, problem: row.flags.problem, worker, dept: deptOf(row.step.department, locale) }
+  return {
+    key: row.bundleId,
+    code: row.code,
+    picture: row.picture,
+    state: row.state,
+    first: row.flags.first,
+    problem: row.flags.problem,
+    worker: row.worker?.name ?? worker,
+    dept: deptOf(row.step.department, locale),
+    label: row.label ?? null,
+    pieces: row.pieces ?? null,
+    newDesign: row.flags.newDesign ?? false,
+    mine: row.worker?.mine ?? false,
+  }
 }
 
 /** Who holds which basket (bundle id → the person's name), where the site names workers: the rows say it. */
@@ -111,4 +128,15 @@ export function handoverSeenOf(team: Pick<BasketTeam, 'handover'>, seen: readonl
 export function orderScopes(salesOrderId: string | null, count: number | null | undefined): boolean {
   if (!salesOrderId || count === undefined) return false
   return count === null || count > 1
+}
+
+// ---- owb-fl-lm8 (look row 17; P/fsteps.js ordGroups `og-h`): an order's group head -----------------------------------------------
+
+/** The group head's first line: "SEED-C1 · Team suit — riders" (the customer's CODE, then the order's subject when it has one). */
+export const groupTitleOf = (order: Pick<TeamOrder, 'customerCode' | 'subject'>): string => [order.customerCode, order.subject ?? ''].map((word) => word.trim()).filter((word) => word !== '').join(' · ')
+
+/** The promised day as the floor reads it: "24/11/2026" (dd/mm/yyyy, the day itself whatever the time zone); '' for none. */
+export function orderDayOf(due: string | null, locale: string): string {
+  if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return ''
+  return new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${due}T00:00:00.000Z`))
 }

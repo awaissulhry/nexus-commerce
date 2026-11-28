@@ -2,7 +2,8 @@
 
 import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Hand, History, Hourglass, Minus, Package, Plus, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { departmentToneClass, type DepartmentTone } from '../../../lib/department/model'
+import { departmentIconOf } from '../../../lib/department/icons'
+import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
@@ -11,12 +12,14 @@ import { ForYouList, handoverTimeOf } from '../../basket/home/view/ForYouList'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import type { HomeChain } from '../../chains/model'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
-import { TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
+import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 import '../leader.css'
 import '../../basket/basket.css'
+import '../../chains/chain-pictures.css'
 
 /**
  * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
@@ -70,6 +73,8 @@ export interface LeaderHomeViewModel {
   readonly asks: number
   /** The chain this phone belongs to (its name), or null: no chain part. */
   readonly chain: string | null
+  /** owb-fl-lm8 (look row 31; P/floor.js linesCard): the chain's card — its picture, customers' code, this device's step done / all. */
+  readonly chainCard?: HomeChain | null
   /** The handover note can be written here (the line view's note). */
   readonly canHandover: boolean
   /** owb-fl-lm7: the team's handover note was marked Seen on this device (the Team part shows the chip, not the button). */
@@ -154,7 +159,14 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
           ))}
         </div>
       ) : null}
-      <ForYouList items={model.forYou} locale={model.locale} onOpen={(item) => onAction({ type: 'open', code: item.code!, item })} onSeen={(item) => onAction({ type: 'seen', item })} />
+      <ForYouList
+        items={model.forYou}
+        locale={model.locale}
+        onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
+        onSeen={(item) => onAction({ type: 'seen', item })}
+        // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
+        pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
+      />
       {model.filter ? (
         <SectionHead title={tb(`leader.filter.${model.filter}`)} count={shown} tone="purple">
           <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => onAction({ type: 'filter', filter: null })}>
@@ -171,19 +183,26 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : (
         <div className="fw-ld-groups">
           {model.groups.map(({ group, late, rows }) => (
-            <section key={group.key} className="fw-ld-group" aria-label={group.order.customerCode}>
+            <section key={group.key} className="fw-ld-group" aria-label={groupTitleOf(group.order) || group.order.customerCode}>
               <div className="fw-ld-group-head">
                 <BasketPic id={group.key} code={group.order.customerCode} picture={group.order.picture} size="line" now={model.readAt} />
                 <span className="fw-ld-group-name">
                   <span className="fw-ld-group-l1">
-                    <bdi className="fw-ld-group-code">{group.order.customerCode}</bdi>
+                    <bdi className="fw-ld-group-code">{groupTitleOf(group.order)}</bdi>
                     {late ? (
                       <ToneChip tone="red" icon={<Clock />} className="is-small">
                         {tb('flag.late')}
                       </ToneChip>
                     ) : null}
                   </span>
-                  <span className="fw-ld-group-l2">{tb('leader.orderBaskets', { count: group.rows.length })}</span>
+                  {/* owb-fl-lm8 (look row 17): the office number · n baskets · the promised day, each only when the order has it. */}
+                  <span className="fw-ld-group-l2">
+                    {[group.order.number, tb('leader.orderBaskets', { count: group.rows.length }), orderDayOf(group.order.due ?? null, model.locale)]
+                      .filter((part): part is string => Boolean(part))
+                      .map((part, index) => (
+                        <bdi key={index}>{index > 0 ? ` · ${part}` : part}</bdi>
+                      ))}
+                  </span>
                 </span>
                 {group.rows.length > 1 ? (
                   <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>
@@ -285,11 +304,19 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
             {tl('leader.chains')}
           </span>
           <FloorButton className={`fw-ld-card fw-ld-chain ${departmentToneClass('cyan')}`} onClick={() => onAction({ type: 'chain' })}>
-            <span className="fw-ld-chain-icon" aria-hidden="true">
-              <Route />
-            </span>
+            {model.chainCard?.picture ? (
+              <span className="fw-hchain-pic">
+                <BasketPic id={model.chainCard.picture.fileId} code={model.chain} picture={model.chainCard.picture} size="lineLarge" now={model.readAt} />
+                {model.chainCard.more ? <span className="fw-hchain-more">{`+${model.chainCard.more}`}</span> : null}
+              </span>
+            ) : (
+              <span className="fw-ld-chain-icon" aria-hidden="true">
+                <Route />
+              </span>
+            )}
             <span className="fw-ld-row-text">
-              <bdi className="fw-ld-chain-name">{model.chain}</bdi>
+              <bdi className="fw-ld-chain-name">{model.chainCard?.customer ? `${model.chainCard.customer} · ${model.chain}` : model.chain}</bdi>
+              {model.chainCard ? <ChainChips chain={model.chainCard} /> : null}
             </span>
             <span className="fw-ld-go" aria-hidden="true">
               <ChevronRight />
@@ -396,5 +423,21 @@ function TeamCardWrites({ card, onAction }: { readonly card: TeamCardModel; read
         </p>
       ) : null}
     </>
+  )
+}
+
+/** owb-fl-lm8 (look row 31; P/floor.js linesCard): this device's step of the chain and its done / all, else the steps done of all. */
+function ChainChips({ chain }: { readonly chain: HomeChain }) {
+  const step = chain.step
+  if (!step) return chain.steps > 0 ? <span className="fw-ld-chips"><ToneChip tone="cyan" icon={<Route />}>{`${chain.stepsDone}/${chain.steps}`}</ToneChip></span> : null
+  const tone = departmentToneOf(step.department?.tone)
+  const StepIcon = departmentIconOf(step.department?.icon) ?? Route
+  return (
+    <span className="fw-ld-chips">
+      <ToneChip tone={tone} icon={<StepIcon />}>
+        <bdi>{step.name}</bdi>
+      </ToneChip>
+      <ToneChip tone={tone}>{`${step.done}/${step.total}`}</ToneChip>
+    </span>
   )
 }

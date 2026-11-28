@@ -1,7 +1,6 @@
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { StyleDetail } from '../api'
-import { sizeMatrix, styleName } from '../model'
-import { storeUrl } from '../../../../record-panels/store'
+import { pictureSrc, sizeMatrix, styleName } from '../model'
 import type { PortalOrderRow, PortalProductSizes } from './api'
 
 /**
@@ -37,6 +36,22 @@ export interface PortalProductPage {
   picture: string | null
   /** The size table, how to measure and the protectors; null: the read failed or is not there yet (the page says so). */
   measures: PortalMeasures | null
+  // ---- owb-pd-lm18 (look match A9, prototype prodBody portal "Design"): the sheet page's pictures, front first ----
+  sheet: { pictures: Array<{ src: string; side: 'FRONT' | 'BACK' | null }> }
+}
+
+/**
+ * The sheet page's pictures: the product's own design pictures as its read sends them (lm18s: with their addresses), front first; none
+ * (a read without them, or no design picture) → the main picture of the Sizes read as the front, else none. Only this product's read
+ * feeds it: another customer's product answers 404 before any picture.
+ */
+export function sheetPicturesOf(detail: StyleDetail, main: string | null): PortalProductPage['sheet']['pictures'] {
+  const named = (detail.style.pictures ?? []).flatMap((picture) => {
+    const src = pictureSrc(picture.url)
+    return src ? [{ src, side: picture.side }] : []
+  })
+  const ordered = [...named.filter((picture) => picture.side !== 'BACK'), ...named.filter((picture) => picture.side === 'BACK')]
+  return ordered.length > 0 ? ordered : main ? [{ src: main, side: 'FRONT' }] : []
 }
 
 export interface PortalMeasures {
@@ -63,13 +78,7 @@ export function measuresOf(read: PortalProductSizes): PortalMeasures {
 
 /** The picture's address through this app (the API's own path); null: none, or an address this app does not show. */
 export function pictureOf(read: PortalProductSizes | null): string | null {
-  if (!read?.picture) return null
-  if (read.picture.url.startsWith('data:image/')) return read.picture.url
-  try {
-    return storeUrl(read.picture.url)
-  } catch {
-    return null
-  }
+  return read?.picture ? pictureSrc(read.picture.url) : null
 }
 
 /** The order's own words in the customer's language: its number ("Your order 12"), else its PO, else the request's subject. */
@@ -103,6 +112,7 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
           })),
     picture: pictureOf(sizes),
     measures: sizes ? measuresOf(sizes) : null,
+    sheet: { pictures: sheetPicturesOf(detail, pictureOf(sizes)) },
   }
 }
 

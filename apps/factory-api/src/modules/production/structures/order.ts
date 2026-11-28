@@ -11,6 +11,7 @@ import { teamFaces } from '../../people/teams/faces'
 import { mayOn, officeContextOf } from '../../sales/orders/access'
 import { readOrder, type OrderRow } from '../order-teams/read'
 import { isOpenStatus, isPrinted, madeLinesOf, namesFor, openOverridesOf, partyNames, readsAt, rulesOfCompany, structuresByIds, userNames } from './facts'
+import { linePicturesOf } from './pictures'
 import { replanInCommand } from './replan'
 
 /**
@@ -19,7 +20,8 @@ import { replanInCommand } from './replan'
  * order's FIRST print (OrderLineStructureKept, written by the print command). From then on nothing changes it.
  *
  *   GET    /production/orders/:orderId/structure   each line: structure, rule, from, why, kept and what it kept (owb-ss-lm4c: the
- *                                                  snapshot's name, rule when, teams, people); the order's open structure by hand;
+ *                                                  snapshot's name, rule when, teams, people), its garment picture (owb-ss-lm4e,
+ *                                                  ./pictures.ts); the order's head with its subject; the order's open structure by hand;
  *                                                  read by whoever sees the order (orders.view) or holds production.structures
  *                                                  .rules / .manage over its company and customer
  *   PUT    /production/orders/:orderId/structure   { structureId | null (the normal way), why }: the open one by hand is ended and
@@ -82,6 +84,9 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
   const names = namesFor(context, order.companyId, await partyNames(client, rules.map((rule) => rule.partyId)))
   const by = override?.createdById ? ((await userNames(client, [override.createdById])).get(override.createdById) ?? 'Office') : 'Office'
   const customer = (await partyNames(client, [order.partyId])).get(order.partyId) ?? ''
+  // owb-ss-lm4e (prototype oplanModal head "SEED-SO-0107 · Race suits 2027"): the order's subject — its request's, else the customer's reference.
+  const request = await client.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, subject: { not: null } }, orderBy: [{ createdAt: 'asc' }], select: { subject: true } })
+  const subject = request?.subject?.trim() || order.customerRef?.trim() || null
   // owb-ss-lm4c (prototype planKeptHTML): what each kept line kept, its teams with today's picture when the team still exists.
   const snapshots = new Map([...kept.values()].map((row) => [row.salesOrderLineId, keptSnapshotOf(row.snapshot)]))
   const faces = await teamFaces(client, [...snapshots.values()].flatMap((snapshot) => snapshot.teams.map((team) => team.id)))
@@ -96,7 +101,7 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
   return {
     orderId: order.id,
     /** The order's head in the window (owb-ss-lm4b; prototype oplanModal): its number, status and customer (who sees the order sees it). */
-    order: { number: order.number, status: order.status, party: { id: order.partyId, name: customer } },
+    order: { number: order.number, subject, status: order.status, party: { id: order.partyId, name: customer } },
     printed,
     started,
     byHand: override ? { structureId: override.structureId, why: override.why, by, at: override.createdAt.toISOString() } : null,
@@ -115,14 +120,22 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
   }
 }
 
+/** The answer with each line's garment picture (./pictures.ts), presigned outside every read and transaction (a command's stored answer never holds an address). */
+async function withPictures(caller: CommandCaller, order: Pick<OrderRow, 'id' | 'partyId'>, answer: Awaited<ReturnType<typeof orderStructureAnswer>>) {
+  const pictures = await linePicturesOf(caller, order)
+  const { lines, ...head } = answer
+  return { ...head, lines: lines.map((line) => ({ ...line, picture: pictures.get(line.salesOrderLineId) ?? null })) }
+}
+
 /** GET /production/orders/:orderId/structure. */
 export async function orderStructure(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
-  return caller.withClient(async (client) => {
+  const { order, answer } = await caller.withClient(async (client) => {
     const order = await readOrder(client, orderId)
     if (!order || !seesOrderStructure(context, order)) throw new NotFoundError(NOT_FOUND)
-    return orderStructureAnswer(client, context, order)
+    return { order, answer: await orderStructureAnswer(client, context, order) }
   })
+  return withPictures(caller, order, answer)
 }
 
 /** The order the caller sees (else 404) and may choose the structure of (else 403). */
@@ -145,7 +158,7 @@ async function stillOpen(tx: CommandTx, orderId: string): Promise<OrderRow> {
 /** PUT /production/orders/:orderId/structure. */
 export async function putOrderStructure(caller: CommandCaller, orderId: string, body: { readonly structureId: string | null; readonly why: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  await changeableOrder(caller, context, orderId)
+  const seen = await changeableOrder(caller, context, orderId)
   const { result } = await command(caller, { name: 'production.setOrderStructure', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const order = await stillOpen(tx, orderId)
@@ -172,7 +185,7 @@ export async function putOrderStructure(caller: CommandCaller, orderId: string, 
     await replanInCommand(tools, { orderId }, context.actorId, 'production.setOrderStructure')
     return orderStructureAnswer(tx, context, order)
   })
-  return result
+  return withPictures(caller, seen, result)
 }
 
 /** DELETE /production/orders/:orderId/structure. */
@@ -181,7 +194,7 @@ export async function endOrderStructure(caller: CommandCaller, orderId: string, 
   const seen = await changeableOrder(caller, context, orderId)
   const open = await caller.withClient((client) => openOverridesOf(client, [orderId]))
   // Nothing by hand: the order follows the rules already.
-  if (!open.has(orderId)) return caller.withClient((client) => orderStructureAnswer(client, context, seen))
+  if (!open.has(orderId)) return withPictures(caller, seen, await caller.withClient((client) => orderStructureAnswer(client, context, seen)))
   const { result } = await command(caller, { name: 'production.endOrderStructure', idempotencyKey, input: { orderId } }, async (tools) => {
     const { tx, now } = tools
     const order = await stillOpen(tx, orderId)
@@ -198,5 +211,5 @@ export async function endOrderStructure(caller: CommandCaller, orderId: string, 
     await replanInCommand(tools, { orderId }, context.actorId, 'production.endOrderStructure')
     return orderStructureAnswer(tx, context, order)
   })
-  return result
+  return withPictures(caller, seen, result)
 }

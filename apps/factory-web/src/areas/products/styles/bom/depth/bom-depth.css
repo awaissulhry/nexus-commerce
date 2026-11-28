@@ -197,7 +197,59 @@ ol.fw-pd-mat-rows { list-style: none; padding-left: 0; gap: var(--nds-space-8); 
 .fw-pd-mat-rows li.fw-pd-mat-row { flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .fw-pd-mat-row > svg { flex: none; color: var(--nds-text-2); }
 .fw-pd-mat-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.fw-pd-mat-add { display: flex; justify-content: flex-end; }
 .fw-pd-mat-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--nds-space-2) var(--nds-space-12); }
 ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
 .fw-pd-mat-need { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--nds-space-12); max-width: 420px; }
+
+/* owb-pd-lm15 (look match A6, prototype mat.js .bomt + .bomadd): the material list as ONE table, its fields typed in place */
+.fw-pd-mt-wrap { min-width: 0; }
+.fw-pd-mt { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--nds-font-size-sm); }
+.fw-pd-mt-c-name { width: 24%; }
+.fw-pd-mt-c-qty { width: 15%; }
+.fw-pd-mt-c-num { width: 9%; }
+.fw-pd-mt-c-step { width: 10%; }
+.fw-pd-mt-c-who { width: 18%; }
+.fw-pd-mt-c-cost { width: 11%; }
+.fw-pd-mt-c-x { width: 52px; }
+.fw-pd-mt th { text-align: left; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); padding: 0 var(--nds-space-8) var(--nds-space-8); border-bottom: 1px solid var(--nds-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw-pd-mt td { padding: var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); vertical-align: middle; font-variant-numeric: tabular-nums; min-width: 0; }
+.fw-pd-mt .is-num { text-align: right; }
+.fw-pd-mt-namebox { display: flex; gap: var(--nds-space-6); align-items: flex-start; padding-left: calc(var(--fw-pd-mt-level, 0) * var(--nds-space-16)); min-width: 0; }
+.fw-pd-mt-namebox > svg { flex: none; margin-top: var(--nds-space-2); color: var(--nds-text-muted); }
+.fw-pd-mt-names { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-pd-mt-open { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; text-align: left; cursor: pointer; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-pd-mt-open:hover { text-decoration: underline; }
+.fw-pd-mt-open:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); border-radius: var(--nds-radius-sm); }
+.fw-pd-mt-sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); overflow-wrap: anywhere; }
+.fw-pd-mt-ce { display: inline-flex; align-items: center; gap: var(--nds-space-2); margin-left: var(--nds-space-6); padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; background: var(--nds-grid-tone-purple-bg); color: var(--nds-grid-tone-purple-fg); border: 1px solid var(--nds-grid-tone-purple-rule); }
+.fw-pd-mt-q { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
+.fw-pd-mt-q > :first-child { flex: 1 1 auto; min-width: 0; }
+.fw-pd-mt-q > .fw-pd-mt-val { flex: 1 1 auto; text-align: right; } /* a frozen line: the value right, the unit beside it (owb-pd-lm18) */
+.fw-pd-mt-unit { flex: none; color: var(--nds-text-muted); white-space: nowrap; }
+.fw-pd-mt-in, .fw-pd-mt-fill { width: 100%; min-width: 0; }
+.fw-pd-mt-in, .fw-pd-mt-in input { text-align: right; font-variant-numeric: tabular-nums; }
+.fw-pd-mt-who > *, .fw-pd-mt-who select { width: 100%; min-width: 0; }
+.fw-pd-mt-sent { color: var(--nds-text-2); }
+.fw-pd-mt-x { text-align: right; }
+.fw-pd-mt-problem { margin: var(--nds-space-8) 0 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+.fw-pd-mt-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-top: var(--nds-space-12); }
+.fw-pd-mt-add-name { display: flex; flex: 1 1 320px; min-width: 0; }
+.fw-pd-mt-add-name > * { flex: 1 1 auto; min-width: 0; }
+.fw-pd-mt-add-q { display: flex; gap: var(--nds-space-8); flex: 0 1 220px; min-width: 0; }
+.fw-pd-mt-add-q > * { flex: 1 1 0; min-width: 0; }
+.fw-pd-mt-keys { margin: var(--nds-space-8) 0 0; padding: 0; list-style: none; display: grid; gap: var(--nds-space-4); }
+.fw-pd-mt-total { display: flex; align-items: center; gap: var(--nds-space-10); margin-top: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm); }
+.fw-pd-mt-total > svg { flex: none; color: var(--nds-text-2); }
+/* Under the table's own width (the prototype's data-stackw): one card a line, each field with its label. */
+@container pt (max-width: 899px) {
+  .fw-pd-mt, .fw-pd-mt tbody { display: block; }
+  .fw-pd-mt colgroup, .fw-pd-mt thead { display: none; }
+  .fw-pd-mt tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-8) var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); margin-bottom: var(--nds-space-8); position: relative; }
+  .fw-pd-mt td { display: block; padding: 0; border: 0; }
+  .fw-pd-mt td.is-num { text-align: left; }
+  .fw-pd-mt td.fw-pd-mt-name { grid-column: 1 / -1; padding-right: var(--nds-space-32); }
+  .fw-pd-mt td.fw-pd-mt-x { position: absolute; top: var(--nds-space-6); right: var(--nds-space-6); }
+  .fw-pd-mt td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--nds-space-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
+  .fw-pd-mt-in, .fw-pd-mt-in input { text-align: left; }
+  .fw-pd-mt-q > .fw-pd-mt-val { flex: 0 1 auto; text-align: left; }
+}

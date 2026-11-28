@@ -5,15 +5,16 @@ import { Card } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import type { StyleCard } from '../api'
-import { styleName, typeKey } from '../model'
+import { cardFaceOf, styleName, typeKey } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 
 /**
  * owb-pd-lm8 (look match A8, prototype prod.js prodCatalogue): the customer's Products as two cards — "Your designs" (the products made
  * for this customer) and "The factory's range" (the open range) — each a head (name · count · one line) and its products: a tall picture,
  * the name (it opens the product's page), "Race suit · sizes S–XXL", the price chip (price grain) and "Order it…" (New order with it).
+ * owb-pd-lm18 (A8): the card's picture (its own file only), its edge in the product's first colour, "Order it again…" once ordered.
  */
-export function ProductGroups({ styles, currency, seesPrices, addHeld, onOpen, onAdd }: { styles: readonly StyleCard[]; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
+export function ProductGroups({ styles, pictures, currency, seesPrices, addHeld, onOpen, onAdd }: { styles: readonly StyleCard[]; pictures: Readonly<Record<string, string>>; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
   const t = useT('portal-product')
   const mine = styles.filter((style) => style.ownLabel)
   const range = styles.filter((style) => !style.ownLabel)
@@ -30,7 +31,7 @@ export function ProductGroups({ styles, currency, seesPrices, addHeld, onOpen, o
         <ul className="fw-pcat-pgrid">
           {list.map((style) => (
             <li key={style.id}>
-              <ProductCard style={style} currency={currency} seesPrices={seesPrices} addHeld={addHeld} onOpen={onOpen} onAdd={onAdd} />
+              <ProductCard style={style} pictures={pictures} currency={currency} seesPrices={seesPrices} addHeld={addHeld} onOpen={onOpen} onAdd={onAdd} />
             </li>
           ))}
         </ul>
@@ -49,16 +50,18 @@ export function ProductGroups({ styles, currency, seesPrices, addHeld, onOpen, o
   )
 }
 
-function ProductCard({ style, currency, seesPrices, addHeld, onOpen, onAdd }: { style: StyleCard; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
+function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, onAdd }: { style: StyleCard; pictures: Readonly<Record<string, string>>; currency: string; seesPrices: boolean; addHeld: string | null; onOpen?: (id: string) => void; onAdd?: (ids: readonly string[]) => void }) {
   const t = useT('portal-product')
   const words = useOrderingWords()
   const name = styleName(style, words.locale)
   const price = seesPrices ? words.price(style.priceFrom, currency) : null
+  const face = cardFaceOf(style, pictures)
   return (
-    <div className="fw-pcat-pcard">
+    // The edge is the product's own colour (data from the colour library, a checked six-digit hex), never a design colour.
+    <div className="fw-pcat-pcard" style={face.edge ? { ['--fw-pcat-edge' as string]: face.edge } : undefined}>
       <div className="fw-pcat-pcard-top">
         <span className="fw-pcat-pic" aria-hidden>
-          <Shirt size={30} />
+          {face.picture ? <img src={face.picture} alt="" loading="lazy" decoding="async" /> : <Shirt size={30} />}
         </span>
         <span className="fw-pcat-pcard-text">
           <button type="button" className="fw-pcat-name" onClick={() => onOpen?.(style.id)}>
@@ -70,7 +73,7 @@ function ProductCard({ style, currency, seesPrices, addHeld, onOpen, onAdd }: { 
       <div className="fw-pcat-pcard-foot">
         {price ? <Pill tone="success">{t('list.from', { price })}</Pill> : <span />}
         <Button size="sm" heldReason={addHeld} onClick={() => onAdd?.([style.id])}>
-          <Plus size={14} aria-hidden /> {t('list.orderIt')}
+          <Plus size={14} aria-hidden /> {t(face.again ? 'list.orderAgain' : 'list.orderIt')}
         </Button>
       </div>
     </div>

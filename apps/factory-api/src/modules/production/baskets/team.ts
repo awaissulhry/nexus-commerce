@@ -41,6 +41,11 @@ import { missingTodayOf, openTeamAskOf } from './team-day-read'
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows)
  *
  * Read in the tenant's system view after the floor's checks (the floor role reads no People, OrderTeam or Party).
+ *
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 17): each row says what the basket is, a changed design and who holds it now
+ * (a name only where the site names workers; `mine` for the leader's own); each For-you line carries its basket's picture; each
+ * order its group head — the subject (the order request's, as the office's order page says it), the office number and the
+ * promised day. No money, no customer name.
  */
 
 /** The team the signed-in worker leads at the device's site now, or null. */
@@ -55,6 +60,17 @@ export async function leaderTeam(db: Reader, context: FloorContext, now: Date) {
     select: { team: { select: { id: true, name: true, siteId: true, companyId: true, lineId: true, pictureKind: true, pictureIcon: true, pictureColour: true } } },
   })
   return lead?.team ?? null
+}
+
+/**
+ * owb-fl-lm8 (look row 17): each order's group head — its subject (its first order request's, as the office's order page and the
+ * Design desk read it), its office number and its promised day (YYYY-MM-DD). Read in the system view: the floor role reads no order.
+ */
+export async function orderHeadsOf(db: Reader, salesOrderIds: readonly string[]): Promise<Map<string, { readonly subject: string | null; readonly number: string; readonly due: string | null }>> {
+  const ids = [...new Set(salesOrderIds)]
+  if (ids.length === 0) return new Map()
+  const rows = await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, promiseDate: true, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } } })
+  return new Map(rows.map((row) => [row.id, { subject: row.portalOrderRequests[0]?.subject?.trim() || null, number: row.number, due: row.promiseDate ? row.promiseDate.toISOString().slice(0, 10) : null }]))
 }
 
 /** GET /production/baskets/team. */
@@ -90,21 +106,36 @@ export async function teamHome(caller: CommandCaller) {
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
-    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt }] : [] }
+    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null }] : [] }
 
     const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now)
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
+    // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
+    const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId)]) : new Map<string, string>()
+    const workerOf = (fact: (typeof facts)[number]) => {
+      const name = fact.workerId && fact.state !== 'WAITING' ? (names.get(fact.workerId) ?? null) : null
+      return name ? { name, mine: fact.workerId === context.actorId } : null
+    }
+    const heads = await orderHeadsOf(db, facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))
     const byOrder = new Map<string | null, typeof facts>()
     for (const fact of facts) byOrder.set(fact.salesOrderId, [...(byOrder.get(fact.salesOrderId) ?? []), fact])
     const orders = [...byOrder.entries()].map(([salesOrderId, baskets]) => ({
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
       picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null,
-      baskets: baskets.filter((fact) => !fact.ready).map((fact) => rowOf(fact, pictures)),
+      baskets: baskets.filter((fact) => !fact.ready).map((fact) => rowOf(fact, pictures, workerOf(fact))),
+      subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
+      number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
+      due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,
     }))
 
     // For you: the open problems and asks on the team's baskets (the leader's), and the line's newest handover note.
     const codeOf = new Map(facts.map((fact) => [fact.bundleId, fact.code]))
+    const orderOfBasket = new Map(facts.map((fact) => [fact.bundleId, fact.salesOrderId]))
+    const pictureOfBasket = (bundleId: string | null) => {
+      const salesOrderId = bundleId ? (orderOfBasket.get(bundleId) ?? null) : null
+      return salesOrderId ? (pictures.get(salesOrderId) ?? null) : null
+    }
     const calls = facts.length === 0
       ? []
       : await db.helpCall.findMany({
@@ -121,12 +152,12 @@ export async function teamHome(caller: CommandCaller) {
         code: call.bundleId ? (codeOf.get(call.bundleId) ?? null) : null,
         words: words.get(call.type.code)?.labelEn ?? call.type.code,
         at: toUtcIso(call.sentAt),
+        picture: pictureOfBasket(call.bundleId),
       })),
-      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt }] : []),
+      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null }] : []),
     ]
 
-    // Who has what: a name and a basket only where the site names workers.
-    const names = subject === 'WORKER' ? await workerNames(db, workers.map((worker) => worker.id)) : new Map<string, string>()
+    // Who has what: a name and a basket only where the site names workers (the names read above).
     const people = workers.map((worker, index) => {
       const held = subject === 'WORKER' ? (facts.find((fact) => fact.workerId === worker.id && fact.state !== 'WAITING') ?? null) : null
       return { key: subject === 'WORKER' ? worker.id : `member-${index + 1}`, name: subject === 'WORKER' ? (names.get(worker.id) ?? null) : null, holds: held ? { bundleId: held.bundleId, code: held.code } : null }

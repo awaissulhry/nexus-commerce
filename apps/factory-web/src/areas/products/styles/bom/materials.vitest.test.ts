@@ -6,7 +6,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, customerSent, isCeLine, lineFactsOf, longestWaits, mainOf, needOf, orderNeedOf, piecesOf, stepOf, topLineOf, typedSizesOf } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, customerSent, isCeLine, leatherPick, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -111,7 +111,9 @@ describe('owb-pd8b — the BOM\'s own refusals (pd3 as landed) in the Materials 
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain('const bomRefused = bomRefusalOf(model.refused)')
     expect(tab).toContain('td(`mat.refusal.${bomRefused}`)')
-    expect(readFileSync(new URL('./depth/view/LinesGrid.tsx', import.meta.url), 'utf8')).toContain('onEditLine?.(data.id, { isMain: true })')
+    // owb-pd-lm15: the line in depth marks it; a leather chip of Main material marks the line that has it.
+    expect(readFileSync(new URL('./depth/view/DepthDialogs.tsx', import.meta.url), 'utf8')).toContain('recordActions?.onEditLine?.(lineId, { isMain: true })')
+    expect(tab).toContain('actions?.onEditLine?.(plan.lineId, { isMain: true })')
   })
 })
 
@@ -144,13 +146,15 @@ describe('step 5.2 — CE: check the certificate again', () => {
 // owb-pd-lm7 (look match A6, prototype prodMaterialsTab): the list's face and its ONE lock line.
 describe('the Materials tab as the prototype draws it', () => {
   it('the material list shows Material · For one piece · Waste % · Each size up · Who brings it · Wait · Cost, in that order', () => {
-    const grid = readFileSync(new URL('./depth/view/LinesGrid.tsx', import.meta.url), 'utf8')
-    expect(grid).toContain("(['step', 'supply', 'wait', 'cost', 'more'] as const)")
-    expect(grid).toContain("t('mat.list.col.waste')")
+    // owb-pd-lm15: ONE plain table (MaterialTable), its heads in the prototype's order.
+    const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+    const heads = ["tp('bom.col.material')", "t('mat.list.col.qty')", "t('mat.list.col.waste')", "t('mat.list.col.step')", "t('mat.list.col.who')", "t('mat.list.col.wait')", "t('mat.list.col.cost')", "t('mat.list.col.out')"].map((head) => table.indexOf(head))
+    expect(heads.every((at) => at > 0)).toBe(true)
+    expect([...heads].sort((a, b) => a - b)).toEqual(heads)
     for (const locale of LOCALES) {
       const mat = (CATALOGUE[locale]['products-bom-depth'] ?? {}) as Record<string, unknown>
       const nested = ((mat.mat as { list?: { col?: Record<string, string> } } | undefined)?.list?.col ?? {}) as Record<string, string>
-      for (const column of ['qty', 'waste', 'step', 'wait', 'cost']) expect(`mat.list.col.${column}` in mat || column in nested, `${locale} ${column}`).toBe(true)
+      for (const column of ['qty', 'waste', 'step', 'who', 'wait', 'cost', 'out']) expect(`mat.list.col.${column}` in mat || column in nested, `${locale} ${column}`).toBe(true)
     }
   })
   it('a released revision says it in one quiet line (no banner), with the way to the draft or the next revision', () => {
@@ -158,5 +162,58 @@ describe('the Materials tab as the prototype draws it', () => {
     expect(tab).toContain('<LockLine style={style} model={model} actions={actions} words="mat.lock" />')
     const record = readFileSync(new URL('../record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(record).not.toMatch(/frozenTab = \(tab === 'bom'/)
+  })
+})
+
+// owb-pd-lm15 (look match A6, prototype mat.js prodBom / prodBomAdd / "Main material"): the fields typed in the list, the add row, the leather chips.
+describe('the fields typed in the material list', () => {
+  const sizes = ['48', '50', '52', '54']
+  const one = { qty: '2', wastagePct: '5', sizeDependent: false, bySize: [] }
+  const sized = { qty: '1', wastagePct: '5', sizeDependent: true, bySize: sizes.map((size, index) => ({ size, qty: String(1.8 + index * 0.1), gross: null, base: null })) }
+  it('every size from the base and the step; a size of 0 or less refuses it by name', () => {
+    expect(sizesFrom(sizes, '52', 2, 0.5)).toEqual({ sizes: [{ size: '48', qty: '1' }, { size: '50', qty: '1.5' }, { size: '52', qty: '2' }, { size: '54', qty: '2.5' }] })
+    expect(sizesFrom(sizes, '52', 1, 0.5)).toEqual({ refused: '48' })
+  })
+  it('For one piece: one quantity, or the base size\'s with the step kept; a wrong number is said, never turned into another', () => {
+    expect(onePieceWrite(one, sizes, '52', '2,5')).toEqual({ input: { qty: '2.5' } })
+    expect(onePieceWrite(one, sizes, '52', '2')).toBeNull()
+    expect(onePieceWrite(one, sizes, '52', '0')).toMatchObject({ problem: 'mat.list.problem.qty' })
+    expect(onePieceWrite(one, sizes, '52', 'abc')).toMatchObject({ problem: 'mat.list.problem.qty' })
+    expect(onePieceWrite(sized, sizes, '52', '3')).toEqual({ sizes: [{ size: '48', qty: '2.8' }, { size: '50', qty: '2.9' }, { size: '52', qty: '3' }, { size: '54', qty: '3.1' }] })
+    expect(onePieceWrite(sized, sizes, null, '3')).toMatchObject({ problem: 'mat.list.problem.noBase' })
+  })
+  it('Each size up: every size from the base; 0 makes the line one quantity again; a line of one quantity becomes size-dependent', () => {
+    expect(stepWrite(one, sizes, '52', '0.25')).toEqual({ input: { sizeDependent: true, sizes: [{ size: '48', qty: '1.5' }, { size: '50', qty: '1.75' }, { size: '52', qty: '2' }, { size: '54', qty: '2.25' }] } })
+    expect(stepWrite(one, sizes, '52', '0')).toBeNull()
+    expect(stepWrite(sized, sizes, '52', '0')).toEqual({ input: { sizeDependent: false, qty: '2' } })
+    expect(stepWrite(sized, sizes, '52', '0.2')).toEqual({ sizes: [{ size: '48', qty: '1.6' }, { size: '50', qty: '1.8' }, { size: '52', qty: '2' }, { size: '54', qty: '2.2' }] })
+    expect(stepWrite(one, sizes, '52', '1')).toEqual({ problem: 'mat.list.problem.belowZero', params: { size: '48' } })
+    expect(stepWrite({ ...sized, bySize: [] }, sizes, '52', '1')).toMatchObject({ problem: 'mat.list.problem.qtyFirst' })
+  })
+  it('Waste %: from 0 to 60', () => {
+    expect(wasteWrite(one, '12')).toEqual({ input: { wastagePct: '12' } })
+    expect(wasteWrite(one, '5')).toBeNull()
+    expect(wasteWrite(one, '61')).toMatchObject({ problem: 'mat.list.problem.waste' })
+  })
+  it('Add a material: the name typed names a found material by "CODE · Name", its code or its name; its units are the material\'s', () => {
+    const found = [{ id: 'a', code: 'LEA-1', name: 'Cowhide' }, { id: 'b', code: 'ZIP-1', name: 'Zip' }]
+    expect(typedMaterial('LEA-1 · Cowhide', found)?.id).toBe('a')
+    expect(typedMaterial('zip-1', found)?.id).toBe('b')
+    expect(typedMaterial('cowhide', found)?.id).toBe('a')
+    expect(typedMaterial('Reflective tape', found)).toBeNull()
+    expect(typedMaterial('Zip', null)).toBeNull()
+    expect(unitsFor({ baseUom: 'M', consumptionUom: 'M', purchaseUom: 'M' })[0]).toBe('M')
+  })
+  it('a leather chip: the main line has it (nothing), a line has it (marked main), a main leather line (takes it), else a new line', () => {
+    const item = (id: string, kind: string) => ({ id, code: id, name: id, kind, status: 'ACTIVE', baseUom: 'M2' }) as unknown as BomLine['item']
+    const lines = [
+      { id: 'l1', isMain: true, item: item('cow', 'LEATHER') },
+      { id: 'l2', isMain: false, item: item('kang', 'LEATHER') },
+    ]
+    expect(leatherPick(lines, 'cow')).toEqual({ kind: 'none' })
+    expect(leatherPick(lines, 'kang')).toEqual({ kind: 'mark', lineId: 'l2' })
+    expect(leatherPick(lines, 'goat')).toEqual({ kind: 'swap', lineId: 'l1' })
+    expect(leatherPick([{ id: 'l3', isMain: true, item: item('jersey', 'TEXTILE') }], 'goat')).toEqual({ kind: 'add' })
+    expect(leatherPick([], 'goat')).toEqual({ kind: 'add' })
   })
 })

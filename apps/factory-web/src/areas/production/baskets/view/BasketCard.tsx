@@ -7,13 +7,14 @@ import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BoardCard } from '../api'
-import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, customerWords, hasProblem, isLate, type CardState } from '../model'
+import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, customerWords, hasProblem, isLate, type CardState } from '../model'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/ui.js basketCard, the office door; P/css/q-office.css `.office .board .bb .bcard`) — one
  * basket on the office's Baskets board: the department's colour on its edge, its picture on top, its B-number on ONE line, the
  * customer's NAME (only for people allowed that customer; else its code), its team's picture, its state, a problem, late, the person
  * who has it (only where the site names workers). A button: it opens the basket window. Never a price.
+ * owb-fl-lm8 (look G6; P/ui.js basketCard `.bt`): under the number what the basket is ("Race suit No. 19 · 20 pieces"), bold.
  */
 
 const STATE_LOOK: Readonly<Record<CardState, { readonly tone: DepartmentTone; readonly icon: ReactNode }>> = {
@@ -39,10 +40,12 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
   const look = STATE_LOOK[state]
   const tone: DepartmentTone = ready ? 'emerald' : departmentToneOf(card.step?.department?.tone)
   const picture = cardPictureOf(card.code, card.bundleId, card.picture)
+  const what = cardWhatOf(card, (count) => t('card.pieces', { count }))
   return (
     <button type="button" className={`fw-bb-card ${departmentToneClass(tone)}`} data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: card.code })}>
       <RecordPicture source="basket" recordId={card.bundleId} number={card.code} picture={picture?.picture ?? null} held={picture?.held ?? null} size="line" />
       <bdi className="fw-bb-code">{card.code}</bdi>
+      {what ? <bdi className="fw-bb-what">{what}</bdi> : null}
       <span className="fw-bb-who">{customerWords(card, 'office')}</span>
       <span className="fw-bb-chips">
         {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}

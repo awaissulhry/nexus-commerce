@@ -399,7 +399,7 @@
       "PO_NOT_CONFIRMED.HOURS_one": "L'ordine d'acquisto {number} a {supplier} non è confermato {count} ora dopo l'invio.",
       "PO_NOT_CONFIRMED.HOURS_other": "L'ordine d'acquisto {number} a {supplier} non è confermato {count} ore dopo l'invio.",
       "PO_NOT_CONFIRMED.blocks": "La merce serve entro il {neededDate}.",
-      "SCAN_CORRECTION.PENDING": "Una correzione della scansione del mazzetto {bundle} in {operation} ({workOrder}) aspetta una decisione.",
+      "SCAN_CORRECTION.PENDING": "Una correzione della scansione del cesto {bundle} in {operation} ({workOrder}) aspetta una decisione.",
       "SCAN_CORRECTION.blocks": "L'avanzamento di {workOrder} conta la dichiarazione com'era finché la correzione non è decisa.",
       "SCAN_REFUSAL.REFUSED": "Una scansione inviata da {device} è stata rifiutata: {message}",
       "SCAN_REFUSAL.blocks": "All'avanzamento di {workOrder} manca finché non viene scansionata di nuovo o scartata.",

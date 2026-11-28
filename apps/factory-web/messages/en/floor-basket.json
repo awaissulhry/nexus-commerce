@@ -37,7 +37,8 @@
     "problem": "Problem",
     "newDesign": "New design",
     "late": "Late",
-    "rush": "Rush"
+    "rush": "Rush",
+    "mine": "Mine"
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",

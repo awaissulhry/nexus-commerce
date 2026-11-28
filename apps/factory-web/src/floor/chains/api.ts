@@ -14,10 +14,32 @@ import { floorRead, floorWrite, type TaskOutcome } from '../tasks/shared/task-ap
 
 const department = z.object({ id: z.string(), number: z.number().int(), name: z.string(), shortName: z.string().nullable().optional(), nameI18n: z.record(z.string(), z.string()).nullable().optional(), tone: z.string(), icon: z.string() })
 
+/** owb-fl-lm8 (look row 31): an order's picture as the floor may see it; one with no address yet (`src` null) is no picture. */
+const chainPicture = z.object({ fileId: z.string(), src: z.string().nullable() })
+const pictureOrNull = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), z.object({ fileId: z.string(), src: z.string() }).nullable())
+export type ChainPicture = { readonly fileId: string; readonly src: string }
+
 export const floorChainSchema = z.object({
   line: z.object({ id: z.string(), name: z.string() }).passthrough(),
+  /** owb-fl-lm8: the line's customers by CODE (never a name), and its orders' pictures (the head card's models); absent: none. */
+  customerCodes: z.array(z.string()).optional(),
+  pictures: z
+    .array(chainPicture)
+    .transform((list) => list.flatMap((picture): ChainPicture[] => (picture.src ? [{ fileId: picture.fileId, src: picture.src }] : [])))
+    .optional(),
   steps: z.array(z.object({ operationId: z.string(), name: z.string(), department: department.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
-  lots: z.array(z.object({ workOrderSizeId: z.string(), model: z.string(), size: z.string(), quantity: z.number().optional(), bundleSize: z.number().optional(), perStep: z.array(z.object({ operationId: z.string(), done: z.number(), waiting: z.number() })) })),
+  lots: z.array(
+    z.object({
+      workOrderSizeId: z.string(),
+      model: z.string(),
+      size: z.string(),
+      quantity: z.number().optional(),
+      bundleSize: z.number().optional(),
+      perStep: z.array(z.object({ operationId: z.string(), done: z.number(), waiting: z.number() })),
+      /** owb-fl-lm8: the lot's picture (its order's). */
+      picture: pictureOrNull.optional(),
+    }),
+  ),
 })
 export type FloorChain = z.infer<typeof floorChainSchema>
 export type FloorChainLot = FloorChain['lots'][number]

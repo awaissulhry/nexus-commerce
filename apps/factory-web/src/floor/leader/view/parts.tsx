@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Package, Pause, Pin, Play } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Image as ImageIcon, Package, Pause, Pin, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { useT } from '../../../lib/i18n/provider'
-import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import type { BasketPicture, WorkState } from '../../basket/api'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
+import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
 import '../leader.css'
 
 /**
@@ -31,6 +31,19 @@ export interface RowLook {
   readonly worker: string | null
   /** The department of its step now (null: an outside step, or Ready to ship). */
   readonly dept: Department | null
+  /** owb-fl-lm8 (look G6; P/fsteps.js lbRow `fLab(b)`): what the basket is and its pieces when not one garment (the sub-line). */
+  readonly label?: string | null
+  readonly pieces?: number | null
+  /** owb-fl-lm8: the basket's design changed lately ("New design"). */
+  readonly newDesign?: boolean
+  /** owb-fl-lm8: the reader holds it ("Mine" in place of the name). */
+  readonly mine?: boolean
+}
+
+/** owb-fl-lm8: the row's sub-line under its number ("Race suit No. 19", "Knee slider, molded · 20 pieces"); nothing when it says nothing. */
+function RowSub({ look }: { readonly look: RowLook }) {
+  const sub = subLineOf({ label: look.label ?? null, pieces: look.pieces ?? null }, usePiecesWord())
+  return sub ? <BasketSub sub={sub} /> : null
 }
 
 /** The colour of a row: its department's tone; Ready to ship emerald; a step of no department slate. */
@@ -64,17 +77,7 @@ export function WorkChip({ state }: { readonly state: WorkState | 'READY' }) {
   )
 }
 
-/** A person: the letters and the first name (the site names workers). */
-export function PersonMark({ name }: { readonly name: string }) {
-  return (
-    <span className="fw-ld-person">
-      <PeoplePicture source={{ name }} size="sm" nameBeside />
-      <bdi>{name.split(' ')[0]}</bdi>
-    </span>
-  )
-}
-
-/** The chips of a row: Do this first, the state, a problem, the person who holds it. */
+/** The chips of a row: Do this first, the state, a problem, a new design (owb-fl-lm8), the person who holds it ("Mine": the reader). */
 function RowChips({ look }: { readonly look: RowLook }) {
   const tb = useT(BASKET_NS)
   return (
@@ -90,7 +93,12 @@ function RowChips({ look }: { readonly look: RowLook }) {
           {tb('flag.problem')}
         </ToneChip>
       ) : null}
-      {look.worker ? <PersonMark name={look.worker} /> : null}
+      {look.newDesign ? (
+        <ToneChip tone="yellow" icon={<ImageIcon />}>
+          {tb('flag.newDesign')}
+        </ToneChip>
+      ) : null}
+      {look.worker ? <WorkerMark name={look.worker} mine={look.mine} /> : null}
     </span>
   )
 }
@@ -117,6 +125,7 @@ export function LeadRow({ look, now, stepLabel, readyWord, onOpen, onStep }: { r
         <BasketPic id={look.key} code={look.code} picture={look.picture} size="lineLarge" now={now} />
         <span className="fw-ld-row-text">
           <bdi className="fw-ld-code">{look.code}</bdi>
+          <RowSub look={look} />
           <RowChips look={look} />
         </span>
       </FloorButton>
@@ -138,6 +147,7 @@ export function BasketCardRow({ look, now, label, onOpen, held }: { readonly loo
       <BasketPic id={look.key} code={look.code} picture={look.picture} size="board" now={now} />
       <span className="fw-ld-row-text">
         <bdi className="fw-ld-code is-big">{look.code}</bdi>
+        <RowSub look={look} />
         <RowChips look={look} />
       </span>
       <span className="fw-ld-go" aria-hidden="true">

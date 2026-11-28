@@ -11,10 +11,12 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { holdOnScan } from '../../quality/holds/checks'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { readBundle } from '../bundles/store'
@@ -22,13 +24,13 @@ import { bundleFlowOf } from '../bundles/flow'
 import { readTicks, stepsOfOperation } from '../checklists/store'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
-import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, type OperationRow, type Reader } from '../scans/store'
+import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { BasketView, HISTORY_KINDS } from './contract'
-import { asUnknownBasket, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
+import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -46,11 +48,17 @@ import { asUnknownBasket, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, ord
  *            the quality step's ticks and photos, the office's notes for the floor of its work order, its history in the
  *            floor's words (the base's floorFaceOf: "You", "Office", a department, never a name), the design page link
  *   walls    the customer's CODE only, never its name, and no price (the floor role reads no party: the order facts come
- *            through the tenant's system view after these checks); no worker's name anywhere in this read; a restricted
+ *            through the tenant's system view after these checks); a worker's name only in `basket.worker`, where the site allows it (owb-fl-lm8); a restricted
  *            order (SalesOrder.floorRestricted, "need to know") shows its basket to the team leader and to the people given it
  *            by name — anyone else reads `restricted: 'RESTRICTED'` with no picture, no notes and no design page
  *
  * The office reads the same answer (no phone department, no notes: the office has the work order's thread).
+ *
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 29): `basket.words.label` says what the basket is (the product's name and
+ * the part it carries: factory-domain baskets/label, as every basket row says it); `basket.salesOrderNumber` is its order's
+ * office number (the office window shows it, not the work order's); `basket.worker` who holds it now — a name only where the
+ * site names workers (the floor: scanSubject WORKER; the office: the people worker gate, as the Board's card), `mine` for the
+ * reader's own.
  */
 
 const IN_CALLS = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
@@ -166,11 +174,22 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const ticks = place.operationId && steps.length > 0 ? await readTicks(db, bundleId, place.operationId) : []
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     const given = floor ? (await db.dispatchAssignment.findFirst({ where: { workerId: floor.actorId, bundleIds: { has: bundleId } }, select: { id: true } })) !== null : false
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, workerTeam, given, scanSubject }
+    // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
+    const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
+    const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, smallParts, here, calls, late, first, timing, steps, ticks, workerTeam, given, scanSubject, label, holderId }
   })
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   const order = await (floor ? systemView(caller) : caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId, siteId: card.workOrder.siteId }))
+  // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
+  const holderName = !facts.holderId
+    ? null
+    : await systemView(caller).withClient(async (db: Reader) => {
+        if (floor) return facts.scanSubject === 'WORKER' ? ((await workerNames(db, [facts.holderId])).get(facts.holderId!) ?? null) : null
+        const gate = (await workerGatesFor(db, [card.workOrder.siteId])).at(card.workOrder.siteId)
+        return gate.open ? gate.name(facts.holderId, await workerNames(db, [facts.holderId])) : null
+      })
   const basketTeamId = order.teams.find((team) => team.bundleIds.includes(bundleId))?.teamId ?? order.teams.find((team) => team.inCharge)?.teamId ?? null
   const team = basketTeamId ? await caller.withClient((db: Reader) => teamLook(db, basketTeamId)) : null
 
@@ -233,12 +252,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       workOrderId,
       workOrderNumber: card.workOrder.number,
       salesOrderId: order.salesOrderId,
+      salesOrderNumber: order.salesOrderNumber,
       customerCode: order.customerCode ?? '',
       due: facts.header?.dueDate ? facts.header.dueDate.toISOString().slice(0, 10) : null,
-      // The cell's size and colour; the label is the piece a small-parts basket holds. The leather is not on the card (null).
-      words: { size: label.size, colour: label.colourwayName, label: label.part, leather: null },
+      // The cell's size and colour; the label says what the basket is (owb-fl-lm8: the product's name and the part it carries,
+      // as every basket row says it). The leather is not on the card (null).
+      words: { size: label.size, colour: label.colourwayName, label: facts.label, leather: null },
       team: team ? { id: team.id, name: team.name, picture: { kind: team.picture.kind, icon: team.picture.icon, colour: team.picture.colour } } : null,
       rush: card.workOrder.rush,
+      worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
     },
     picture,
     route: {

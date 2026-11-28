@@ -482,7 +482,7 @@
     "nextTitle": "What happens next",
     "next1": "The factory reads your order.",
     "next2": "It confirms the order and the date.",
-    "next3": "Until then you can change everything, or take it back.",
+    "next3": "Until then you can change everything.",
     "sentTitle": "Sent",
     "sentLine": "Your order · {subject} is with the factory.",
     "sentWanted": "wanted for {day}",
@@ -495,7 +495,8 @@
     "saveClose": "Save and close",
     "smallLabel": "New order (small)",
     "openSmall": "Open the new order",
-    "closeSmall": "Close. It stays in your drafts."
+    "closeSmall": "Close. It stays in your drafts.",
+    "draftsTip": "Your other drafts"
   },
   "review": {
     "title": "Review and send to the factory",

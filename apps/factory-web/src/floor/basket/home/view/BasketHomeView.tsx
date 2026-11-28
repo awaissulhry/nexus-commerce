@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow, ForYouItem } from '../../api'
 import { deptOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
+import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { BasketCard } from './BasketCard'
@@ -17,6 +18,7 @@ import { ForYouList } from './ForYouList'
 import { HomeSection } from './HomeSection'
 import '../../basket.css'
 import './home.css'
+import '../../../chains/chain-pictures.css'
 
 /**
  * owb-fl5 step 1 — the basket home of a PHONE (lead settle 9; design § 5zf B, § 5zg C; P/floor.js floorHome, fbRow, nextRows): in this
@@ -43,7 +45,8 @@ export interface BasketHomeViewModel {
   readonly readAt: number
   /** The line after a Done, once. */
   readonly flash: DoneFlash | null
-  /** The device's chain (its line), as the home's Chains part draws it; null: none. */
+  /** The device's chain (its line), as the home's Chains part draws it; null: none. owb-fl-lm8 (look row 31): its customers' code,
+   * its first model's picture and "+n" more models (HomeChain). */
   readonly chain?: HomeChain | null
   /** A badge scanned here did not open this phone. */
   readonly badgeRefused?: boolean
@@ -66,6 +69,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   const phone = Boolean(model.frame.phone)
   const department = model.pick.current
   const rtl = model.frame.locale === 'ur'
+  const piecesWord = usePiecesWord()
   // The baskets the page knows, for a For you line's picture and a card's "New design".
   const known = new Map<string, BasketRow>([...(lists?.here ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
   const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
@@ -80,8 +84,10 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             locale={model.locale}
             onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
             pictureOf={(item) => {
+              // owb-fl-lm8 (look row 1): the line's own picture (the read sends it), else the row's the page knows.
               const row = item.bundleId ? known.get(item.bundleId) : undefined
-              return row ? <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="lineLarge" now={model.readAt} /> : null
+              const picture = item.picture ?? row?.picture ?? null
+              return item.bundleId && picture ? <BasketPic id={item.bundleId} code={item.code ?? row?.code ?? ''} picture={picture} size="lineLarge" now={model.readAt} /> : null
             }}
           />
         ) : null}
@@ -115,16 +121,20 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         {lists && lists.next.length > 0 ? (
           <HomeSection id="fw-bk-next" words={tb('homePage.next')} count={lists.next.length} tone={deptOf(lists.next[0]!.step.department, model.locale)?.tone ?? null}>
             <ul className="fw-next" aria-label={tb('homePage.next')}>
-              {lists.next.map((row) => (
+              {lists.next.map((row) => {
+                // owb-fl-lm8 (G6; P/floor.js nextRows `fLab(b)`): what the basket is, else its customer's code.
+                const sub = subLineOf({ label: row.label ?? null, pieces: row.pieces ?? null }, piecesWord) ?? subLineOf({ code: row.customerCode, label: null, pieces: null }, piecesWord)
+                return (
                 <li key={row.bundleId} className="fw-next-row">
                   <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="line" now={model.readAt} />
                   <span className="fw-next-text">
                     <bdi className="fw-bk-code">{row.code}</bdi>
-                    {row.customerCode ? <bdi className="fw-next-sub">{row.customerCode}</bdi> : null}
+                    {sub ? <BasketSub sub={sub} className="fw-next-sub" /> : null}
                   </span>
                   <StepName dept={deptOf(row.step.department, model.locale)} name="" />
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </HomeSection>
         ) : null}
@@ -183,9 +193,15 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly
         <Route aria-hidden="true" />
         {t('nav.chains')}
       </h2>
-      <button type="button" className={`fw-bkc fw-bkc-chain ${departmentToneClass('cyan')}`} onClick={onOpen}>
+      <button type="button" className={`fw-bkc fw-bkc-chain ${departmentToneClass('cyan')}`} data-picture={chain.picture ? true : undefined} onClick={onOpen}>
+        {chain.picture ? (
+          <span className="fw-bkc-pic fw-hchain-pic">
+            <BasketPic id={chain.picture.fileId} code={chain.name} picture={chain.picture} size="lineLarge" now={0} />
+            {chain.more ? <span className="fw-hchain-more">{`+${chain.more}`}</span> : null}
+          </span>
+        ) : null}
         <span className="fw-bkc-text">
-          <bdi className="fw-bkc-sub fw-hchain-name">{chain.name}</bdi>
+          <bdi className="fw-bkc-sub fw-hchain-name">{chain.customer ? `${chain.customer} · ${chain.name}` : chain.name}</bdi>
           {step ? (
             <span className={`fw-bkc-chips ${departmentToneClass(tone)}`}>
               <span className="fw-hchain-count fw-hchain-op">

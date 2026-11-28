@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
 import { REVISIONS } from '../../demo/fixtures'
 import { demoProtectors, PLACEMENTS, PROTECTOR } from './fixtures'
-import { cellPatch, draftOf, draftPatch, draftProblems, findingWords, markKey, movedOrder, overlapWith, protectorsHeld, shownValue, sizesText, withProtector } from './protectors-model'
+import { cellPatch, draftOf, draftPatch, draftProblems, findingWords, markKey, overlapWith, protectorsHeld, shownValue, sizesText, withProtector } from './protectors-model'
 import { placementProblem } from './use-protectors'
 
 /** B-W2b-233 (SCR-287): the Protector placement section's rules and words, with made-up data. */
@@ -86,8 +87,15 @@ describe('the placement dialog and the order', () => {
     expect(draftPatch({ ...draft, level: '2' }, elbow, false)).toEqual({ level: '2' })
   })
 
-  it('moves one up or down, never past an end', () => {
-    expect(movedOrder(view.placements, elbow.id, -1)).toEqual([elbow.id, shoulder.id, back.id])
-    expect(movedOrder(view.placements, shoulder.id, -1)).toBeNull()
+})
+
+// owb-pd-lm16 (look match A5, prototype prod.js prodSizesTab "Protectors"): one row per pocket with Level 2 │ Level 1 │ None.
+describe('Protectors as the prototype draws them', () => {
+  it('the section kit head says how many zones have a protector; None asks before it takes a placement out; no grid', () => {
+    const view = readFileSync(new URL('./view/ProtectorsSection.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("t('protectors.zone.answer', { have: used.length, count: zones })")
+    expect(view).toContain("actions?.onDialog?.({ kind: 'remove', ids: [row.id] })")
+    expect(view).toContain("actions?.onCell?.(row, 'level', next)")
+    expect(view).not.toContain('ListFrame')
   })
 })
