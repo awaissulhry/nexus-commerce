@@ -416,3 +416,33 @@ describe('owb-fl-lm8 — what a basket is, its order number, who holds it, a cha
     if (startId) await replica('DELETE FROM "OperationScan" WHERE id = $1', [startId])
   })
 })
+
+describe('owb-fl-lm11 — what a basket is made of (look row 4)', () => {
+  /** What the read should say: the name of the colourway its cell is made in, trimmed (blank: nothing). */
+  const colourwayOf = async (bundleId: string) =>
+    (
+      await admin<{ name: string; colourwayId: string }>(
+        `SELECT cw.name, cw.id::text AS "colourwayId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "Colourway" cw ON cw.id = c."colourwayId" WHERE b.id = $1`,
+        [bundleId],
+      )
+    )[0]!
+
+  it('words.leather is its cell’s colourway’s name, as the order page says a line’s Material — the floor and the office alike', async () => {
+    const want = await colourwayOf(A.bundle1)
+    expect(want.name.trim()).not.toBe('')
+    expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket.words.leather).toBe(want.name.trim())
+    expect((await ok('manager', 'GET', `/production/baskets/${A.bundle1}`)).basket.words.leather).toBe(want.name.trim())
+  })
+
+  it('a colourway that names nothing: words.leather null (the phone’s open "Not decided yet"); no price key', async () => {
+    const want = await colourwayOf(A.bundle1)
+    await replica('UPDATE "Colourway" SET name = $2 WHERE id = $1', [want.colourwayId, '   '])
+    try {
+      const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.basket.words.leather).toBeNull()
+      expect(JSON.stringify(read)).not.toMatch(PRICE_KEY)
+    } finally {
+      await replica('UPDATE "Colourway" SET name = $2 WHERE id = $1', [want.colourwayId, want.name])
+    }
+  })
+})

@@ -83,6 +83,22 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* owb-fl-lm11 (look row 30; P chainHead `.herocard t-<life tone>` + `.row wrap` lifeChip · facts): the order's life chip beside the
+   facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
+.fw-ch-hero[data-tone] {
+  border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
+.fw-ch-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+}
+.fw-ch-life .fw-dept-dot > svg {
+  width: 0.85em;
+  height: 0.85em;
+}
 .fw-ch-hero-bar {
   display: flex;
   gap: var(--nds-space-4);

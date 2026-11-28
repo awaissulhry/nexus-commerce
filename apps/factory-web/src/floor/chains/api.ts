@@ -1,11 +1,13 @@
 import { z } from 'zod'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, floorWrite, type TaskOutcome } from '../tasks/shared/task-api'
 
 /**
  * owb-fl9 step 3 — a chain on the floor (server B's fl4; settle 10): ONE step of the device's chain, its lots as big rows.
  *
- *   read    GET /production/chains/:lineId?operationId= → { line, steps, lots } (the same answer the office reads)
+ *   read    GET /production/chains/:lineId?operationId= → { line, order, steps, lots } (the same answer the office reads; owb-fl-lm11:
+ *           `order`, each lot's `quantity` and `bundleSize`)
  *   +12     POST /production/chains/report { lineId, operationId, workOrderSizeId, clientEventId } → { scan: { id }, bundle: { id, code,
  *           quantity }, operationId }: the server reports the cell's next bundle not yet reported at that step through today's REPORT
  *           (pay, cost and guards unchanged); nothing left → refusal NOTHING_LEFT "Every bundle of this size is done here."
@@ -23,6 +25,11 @@ export const floorChainSchema = z.object({
   line: z.object({ id: z.string(), name: z.string() }).passthrough(),
   /** owb-fl-lm8: the line's customers by CODE (never a name), and its orders' pictures (the head card's models); absent: none. */
   customerCodes: z.array(z.string()).optional(),
+  /**
+   * owb-fl-lm11 (look row 31; P/lines.js chainHead): the ONE order every lot belongs to — its number, its customer's CODE (never a
+   * name), its subject, its life word; null: none or several (the head says the line's name); absent: an older answer.
+   */
+  order: z.object({ salesOrderId: z.string(), number: z.string(), customerCode: z.string().nullable(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) }).nullable().optional(),
   pictures: z
     .array(chainPicture)
     .transform((list) => list.flatMap((picture): ChainPicture[] => (picture.src ? [{ fileId: picture.fileId, src: picture.src }] : [])))
@@ -34,7 +41,8 @@ export const floorChainSchema = z.object({
       model: z.string(),
       size: z.string(),
       quantity: z.number().optional(),
-      bundleSize: z.number().optional(),
+      /** One bundle's pieces (the "+12"); owb-fl-lm11: null when the lot has no bundle yet ("+ a bundle"). */
+      bundleSize: z.number().nullable().optional(),
       perStep: z.array(z.object({ operationId: z.string(), done: z.number(), waiting: z.number() })),
       /** owb-fl-lm8: the lot's picture (its order's). */
       picture: pictureOrNull.optional(),

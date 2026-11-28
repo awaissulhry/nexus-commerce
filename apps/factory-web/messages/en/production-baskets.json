@@ -20,7 +20,8 @@
     "lateDays_one": "Late {count} day",
     "lateDays_other": "Late {count} days",
     "pieces_one": "{count} piece",
-    "pieces_other": "{count} pieces"
+    "pieces_other": "{count} pieces",
+    "leatherNone": "Leather not decided"
   },
   "state": {
     "WAITING": "Waiting",
@@ -52,7 +53,9 @@
     "itsCard": "Its card",
     "qrOf": "The QR of {code}",
     "cardDue": "{code} · due {date}",
-    "cardRoute": "The departments of its route"
+    "cardRoute": "The departments of its route",
+    "leatherNone": "Leather not decided yet",
+    "cardLeatherNone": "Leather: not decided yet"
   },
   "reason": {
     "REDO": "Work again",

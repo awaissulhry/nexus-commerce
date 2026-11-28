@@ -12,14 +12,14 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
-import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
+import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, leatherWordOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
 import '../../../../lib/dept-solid/dept-solid.css'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
  * sheet on a phone):
  *   the head      the window's tinted icon tile (the shell's, owb-of-lm6) and "Basket B-…"
- *   the basket    its picture, its words ("label · leather"), the work order · customer, where it is (its department's chip)
+ *   the basket    its picture, its label, the order · customer · leather, where it is (its department's chip)
  *                 and who has it · **Design page** · **Open the order** · **Problem solved** (today's call answer)
  *   Move it to    EVERY department of ITS route in order, the one it is at filled in its colour, then Ready to ship (back asks why:
  *                 Work again · Moved by mistake · Other; Ready to ship waits until the last step is done)
@@ -28,6 +28,9 @@ import '../../../../lib/dept-solid/dept-solid.css'
  *                 words, the customer's code and due day, its picture, the departments of its route (with their Urdu names)
  * A person without the right reads the basket.
  * owb-fl-lm7 (P/office.js `.modal.wide`, 860 px): the window is the DS's wide size (xl), not lg (660 px).
+ * owb-fl-lm11 (look rows 28, 29; P/office.js the basket window, P/ui.js basketCardPrint): the read names what the basket is made of
+ * (`words.leather`), so its big line says the label only (`.b.big`), the facts line "order no. · customer · leather" ("Leather not
+ * decided yet" when it names nothing) and the card "label · leather" ("Leather: not decided yet").
  */
 
 export interface BasketWindowModel {
@@ -80,9 +83,11 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const problem = read?.flags?.problem ?? card.flags?.problem ?? null
   const picture = read?.picture?.src ?? card.picture?.src ?? null
   const hereDept = card.step?.department ? departmentOf(card.step.department, locale) : null
-  const words = basketWordsOf(read?.basket.words)
+  // owb-fl-lm11: the big line is the label only (P `.b.big`); the card says "label · leather" (P basketCardPrint `.cl`).
+  const title = read?.basket.words?.label?.trim() || null
+  const words = basketWordsOf(read ? { label: read.basket.words?.label ?? null, leather: leatherWordOf(read.basket.words?.leather, t('window.cardLeatherNone')) } : null)
   // owb-fl-lm8 (look row 29): the order's office number first (the work order's only where the basket has no order).
-  const facts = [windowNumberOf(read), customerWords(card, 'office'), read?.basket.words?.leather ?? null].filter((part): part is string => Boolean(part))
+  const facts = [windowNumberOf(read), customerWords(card, 'office'), leatherWordOf(read?.basket.words?.leather, t('window.leatherNone'))].filter((part): part is string => Boolean(part))
   const due = read?.basket.due ? new Date(read.basket.due) : null
   const dueWords = due && !Number.isNaN(due.getTime()) ? due.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : null
   const tiles = steps.filter((step) => step.state !== 'SKIPPED' && step.department).map((step) => ({ key: step.operationId, dept: departmentOf(step.department!, locale), ur: step.department!.nameI18n?.ur ?? null }))
@@ -103,7 +108,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
             {picture ? <img src={picture} alt="" /> : <ImageIcon />}
           </span>
           <div className="fw-bb-wtext">
-            {words ? <p className="fw-bb-wwords">{words}</p> : null}
+            {title ? <p className="fw-bb-wwords">{title}</p> : null}
             {facts.length > 0 ? <p className="fw-bb-wfacts">{facts.join(' · ')}</p> : null}
             <p className="fw-bb-wwhere">
               {hereDept ? <DeptChip dept={hereDept} /> : <span className={`fw-bb-flag ${departmentToneClass('emerald')}`}><Package aria-hidden /> {t('column.ready')}</span>}

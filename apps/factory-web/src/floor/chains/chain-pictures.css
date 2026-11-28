@@ -43,3 +43,15 @@
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.5;
 }
+/* owb-fl-lm11 (look row 31; P chainHead `.herocard t-<life tone>` + `.row wrap` lifeChip · facts): the order's life chip beside the
+   facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
+.fw-fc-hero[data-tone] {
+  border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
+.fw-fc-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+}
