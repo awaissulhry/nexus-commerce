@@ -43,7 +43,7 @@ export function PeopleAnswer({ answer, filter, reading, onChip }: { answer: Answ
           us), its chips at its end. */}
       <AnswerLine
         icon={answer.tone === 'warning' ? <Clock aria-hidden /> : <Users aria-hidden />}
-        tone={answer.tone === 'warning' ? 'yellow' : answer.tone === 'danger' ? 'red' : 'blue'}
+        tone={answer.tone === 'warning' ? 'yellow' : 'blue'}
         doors={
           answer.chips.length > 0 ? (
             <span className="fw-ca-chips" role="group" aria-label={say(said('answer.chipsLabel'))}>
