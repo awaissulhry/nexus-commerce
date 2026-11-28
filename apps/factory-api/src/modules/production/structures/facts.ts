@@ -1,10 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, NO_ROWS, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { roleWordsOf } from '@nexus/factory-domain/people/by-customer/rules'
 import { PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES } from '@nexus/factory-domain/production/structures/permissions'
 import { openRules, ruleDead, ruleLive, structureOf, type RuleNames, type StructureOverrideFacts, type StructureRuleFacts } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { liveAssignment } from '../../../platform/auth/roles/access'
 import { teamFaces } from '../../people/teams/faces'
 
 /**
@@ -32,13 +35,13 @@ export function readsAt(context: OfficeContext, scope: { readonly companyId: str
 }
 
 /**
- * The caller reaches this customer with one of these rights, in any company (owb-ss-f1c, the B-PR-10 sweep): checked BEFORE the
+ * The caller reaches this customer with .manage or .rules, in any company (owb-ss-f1c, the B-PR-10 sweep): checked BEFORE the
  * company is worked out, so another brand's customer is "not found" in the words of an unknown id — never the 400 "Open this
  * from the page of one company" that only a known customer could earn.
  */
-export function reachesCustomer(context: OfficeContext, partyId: string, permissions: readonly Permission[] = [PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES]): boolean {
+export function reachesCustomer(context: OfficeContext, partyId: string): boolean {
   const actor = actorOf(context)
-  return permissions.some((permission) => can(actor, permission, { partyId }))
+  return can(actor, PRODUCTION_STRUCTURES_MANAGE, { partyId }) || can(actor, PRODUCTION_STRUCTURES_RULES, { partyId })
 }
 
 /** The caller changes the rules (and one order by hand) over this company and customer. */
@@ -46,7 +49,7 @@ export const writesRulesAt = (context: OfficeContext, scope: { readonly companyI
   can(actorOf(context), PRODUCTION_STRUCTURES_RULES, { companyId: scope.companyId, partyId: scope.partyId ?? null })
 
 /**
- * The company a list, a try or a new structure is about: the screen's (`x-factory-company`), else `fallback` (a team's, a
+ * The company a list or a new structure is about: the screen's (`x-factory-company`), else `fallback` (a team's, a
  * customer's), else the only company the caller reaches with these rights; none: a 400 in words.
  */
 export async function companyOf(client: Client, context: OfficeContext, permissions: readonly Permission[], fallback: string | null): Promise<string> {
@@ -196,10 +199,28 @@ export async function userNames(client: Client, ids: readonly (string | null)[])
   return new Map((await client.user.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
 }
 
+/**
+ * An office person's role word, keyed by user id (owb-ss-lm4c; prototype planModal's people chips "Sam · Sales"): the names of the
+ * office roles they hold now ("Sales · Night shift lead"; an extra right is no main role) — never a personal field. '' when none.
+ */
+export async function roleWordsFor(client: Client, ids: readonly (string | null)[], now: Date = serverClock.now()): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((value): value is string => value !== null))]
+  if (wanted.length === 0) return new Map()
+  const rows = await client.roleAssignment.findMany({
+    where: { userId: { in: wanted }, ...liveAssignment(now), role: { audience: 'OFFICE', archivedAt: null } },
+    orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
+    select: { userId: true, role: { select: { key: true, name: true } } },
+  })
+  const held = new Map<string, { roleKey: string; roleName: string }[]>()
+  for (const row of rows) held.set(row.userId, [...(held.get(row.userId) ?? []), { roleKey: row.role.key, roleName: row.role.name }])
+  return new Map(wanted.map((userId) => [userId, roleWordsOf(held.get(userId) ?? [])]))
+}
+
 /** The answer rows of these structures (StructureRow of the Shape). */
 export async function structureRows(client: Client, structures: readonly StructureRecord[]) {
   const faces = await teamFaces(client, structures.flatMap((structure) => structure.teamIds))
   const people = await userNames(client, structures.flatMap((structure) => structure.peopleUserIds))
+  const roles = await roleWordsFor(client, [...people.keys()])
   const ids = structures.map((structure) => structure.id)
   const naming = ids.length === 0 ? [] : await client.orderStructureRule.findMany({ where: { structureId: { in: ids }, closedAt: null }, select: { structureId: true } })
   return structures.map((structure) => ({
@@ -211,7 +232,7 @@ export async function structureRows(client: Client, structures: readonly Structu
     }),
     people: structure.peopleUserIds.flatMap((userId) => {
       const name = people.get(userId)
-      return name === undefined ? [] : [{ userId, name }]
+      return name === undefined ? [] : [{ userId, name, role: roles.get(userId) ?? '' }]
     }),
     note: structure.note,
     closed: structure.closed,
@@ -282,12 +303,9 @@ export async function openOrdersOf(client: Client, companyId: string, rules: rea
   return { fits, byStructure, byHand, normalNow }
 }
 
-/** The words' names: customers the caller reaches, structures by id. */
-export function namesFor(context: OfficeContext, companyId: string, parties: ReadonlyMap<string, string>, structures: ReadonlyMap<string, StructureRecord>): RuleNames {
-  return {
-    party: (partyId) => (readsAt(context, { companyId, partyId }) ? (parties.get(partyId) ?? null) : null),
-    structure: (structureId) => structures.get(structureId)?.name ?? null,
-  }
+/** The words' names: customers the caller reaches. */
+export function namesFor(context: OfficeContext, companyId: string, parties: ReadonlyMap<string, string>): RuleNames {
+  return { party: (partyId) => (readsAt(context, { companyId, partyId }) ? (parties.get(partyId) ?? null) : null) }
 }
 
 /**
