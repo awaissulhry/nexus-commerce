@@ -103,6 +103,13 @@ export const WHAT_KEY = {
   'inventory.substitute.issue': 'substituteIssue',
   // B-W2b-384: a garment scanned into a carton at the packing bench (the Pack screen in depth is B-W2b-387's).
   'shipping.carton.scan': 'cartonScan',
+  // owb-fl-f1c (S5's offline kinds, owb-fl2 / fl3): a basket moved by hand and its Undo, the leader's Do this first and Will be late,
+  // Tell the office with the name (one without the name never queues).
+  'production.baskets.move': 'basketMove',
+  'production.baskets.moveUndo': 'basketMoveUndo',
+  'production.baskets.flag': 'basketFlag',
+  'production.baskets.late': 'basketLate',
+  'floor.suggestion': 'suggestion',
 } as const
 
 export type WhatKey = (typeof WHAT_KEY)[keyof typeof WHAT_KEY]
