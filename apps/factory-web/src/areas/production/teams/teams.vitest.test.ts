@@ -5,6 +5,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { ownLettersOf, pictureOf } from '../../../lib/people-picture/model'
 import { pictureSchema, sourceOfPicture } from '../../../lib/people-picture/schema'
+import type { TeamsBoard } from './api'
 import { BOARD, BY_RULE_SALES, designScreen, KIAN, LIA, NO_TEAM, NOOR, PEOPLE, SPLIT_PRINTED, TOGETHER } from './fixtures'
 import { designScreen as partScreen } from './parts/fixtures'
 import {
@@ -293,6 +294,21 @@ describe('7.2 "Give to a team…" — the window model', () => {
     expect(suggestionOf(giveDraftOf(NO_TEAM), stranger)).not.toBe(LIA.id)
     expect(suggestionOf(giveDraftOf(NO_TEAM), null)).toBeNull()
     expect(suggestionOf(giveDraftOf(TOGETHER), BOARD)).toBeNull()
+  })
+
+  it('"worked for this customer" reads the board\'s history: a team with no order of the customer now is marked, the most recent is suggested (fix list item 3)', () => {
+    // order-107 is C-ALPHA's; Team Kian has no C-ALPHA order now, but made one in August: marked, not suggested (Noor's is newer).
+    const draft = giveDraftOf(NO_TEAM)
+    const list = candidatesOf(draft, BOARD, '')
+    expect(list.find((candidate) => candidate.facts.face.id === KIAN.id)).toMatchObject({ suggested: false, facts: { workedForCustomer: true } })
+    expect(list.find((candidate) => candidate.facts.face.id === LIA.id)!.facts.workedForCustomer).toBe(false)
+    // Kian's C-ALPHA order is the newest: Kian is suggested and first.
+    const newer: TeamsBoard = { ...BOARD, teams: BOARD.teams.map((team) => (team.id === KIAN.id ? { ...team, workedFor: [{ customerCode: 'C-ALPHA', last: '2026-11-25T08:00:00.000Z' }] } : team)) }
+    expect(candidatesOf(draft, newer, '').map((candidate) => [candidate.facts.face.id, candidate.suggested])).toEqual([
+      [KIAN.id, true],
+      [NOOR.id, false],
+      [LIA.id, false],
+    ])
   })
 
   it('a team that takes no new order is never suggested, but it stays in the list with its mark', () => {

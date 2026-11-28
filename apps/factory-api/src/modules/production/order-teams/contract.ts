@@ -75,7 +75,8 @@ export const teamsBoardContract = defineContract({
           orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean(), started: z.boolean(), share: z.number().int().nullable() })),
         }),
       ),
-      teams: z.array(teamFaceOut.extend({ takesNewOrders: z.boolean() })),
+      /** workedFor: the customers (codes) the team was ever given an order of, each with its last time, the most recent first. */
+      teams: z.array(teamFaceOut.extend({ takesNewOrders: z.boolean(), workedFor: z.array(output({ customerCode: z.string(), last: z.string() })) })),
     }),
   },
 })

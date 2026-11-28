@@ -408,6 +408,9 @@ export function customerCodeOf(board: TeamsBoard | null, orderId: string): strin
   return null
 }
 
+/** When the team last got an order of this customer (ISO; the board's `workedFor`, its history), else null. */
+const workedLast = (team: BoardTeam, customerCode: string | null): string | null => (customerCode ? (team.workedFor.find((entry) => entry.customerCode === customerCode)?.last ?? null) : null)
+
 const factsOfBoard = (team: BoardTeam, board: TeamsBoard, orderId: string, customerCode: string | null): RowFacts => {
   const column = board.columns.find((each) => each.team?.id === team.id)
   const marks = column ? marksOf(column.marks) : []
@@ -417,7 +420,9 @@ const factsOfBoard = (team: BoardTeam, board: TeamsBoard, orderId: string, custo
     leaderName: team.leader?.name ?? null,
     people: team.people,
     load: column ? loadOf(column.load) : { kind: 'small' },
-    workedForCustomer: !!customerCode && !!column && column.orders.some((order) => order.orderId !== orderId && order.customerCode === customerCode),
+    // Its history (an order it no longer has counts too; the API names its 50 latest customers), or another order of the customer in
+    // its column now.
+    workedForCustomer: workedLast(team, customerCode) !== null || (!!customerCode && !!column && column.orders.some((order) => order.orderId !== orderId && order.customerCode === customerCode)),
     takesNewOrders: team.takesNewOrders,
     overLimit: marks.some((mark) => mark.code === 'OVER_LIMIT'),
     missingToday: count('MISSING_TODAY'),
@@ -440,7 +445,7 @@ export function rowFactsOf(draft: GiveDraft, read: OrderTeams, board: TeamsBoard
 
 export interface Candidate {
   readonly facts: RowFacts
-  /** The team that worked for this customer (now) and takes new orders: first in the list, marked "Suggested". */
+  /** The team that worked for this customer most recently and takes new orders: first in the list, marked "Suggested". */
   readonly suggested: boolean
 }
 
@@ -466,15 +471,17 @@ export function openDraftOf(draft: GiveDraft, board: TeamsBoard | null): GiveDra
 }
 
 /**
- * "Add a team": every team of the board not on the order yet, the suggested one first (it worked for this customer and takes new
- * orders; a team that takes no new order is never suggested, but it stays in the list), then the API's order; the search keeps the
- * names that hold every word typed (letter case and accents aside).
+ * "Add a team": every team of the board not on the order yet, the suggested one first (it worked for this customer most recently —
+ * the board's `workedFor` — and takes new orders; a team that takes no new order is never suggested, but it stays in the list), then
+ * the API's order; the search keeps the names that hold every word typed (letter case and accents aside).
  */
 export function candidatesOf(draft: GiveDraft, board: TeamsBoard | null, query: string): readonly Candidate[] {
   if (!board) return []
   const customerCode = customerCodeOf(board, draft.orderId)
   const all = board.teams.filter((team) => !draft.rows.some((row) => row.teamId === team.id)).map((team) => factsOfBoard(team, board, draft.orderId, customerCode))
-  const pick = all.find((facts) => facts.workedForCustomer && facts.takesNewOrders)?.face.id ?? null
+  // The most recent "worked for" wins (the API's order breaks a tie; a team known only from its column now comes after).
+  const lastOf = (facts: RowFacts) => workedLast(board.teams.find((team) => team.id === facts.face.id)!, customerCode) ?? ''
+  const pick = all.filter((facts) => facts.workedForCustomer && facts.takesNewOrders).reduce<RowFacts | null>((best, facts) => (best === null || lastOf(facts) > lastOf(best) ? facts : best), null)?.face.id ?? null
   const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
   const terms = fold(query).split(/\s+/).filter(Boolean)
   const shown = all.filter((facts) => terms.every((term) => fold(facts.face.name).includes(term)))

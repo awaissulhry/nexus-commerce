@@ -22,7 +22,9 @@ import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/acce
  *                                             the order makes (planned), whether it was printed, and what the caller may do
  *   GET /production/teams/board?siteId=       one column per open team of the site that takes orders, its load and marks and
  *                                             its open orders; first "No team yet": the confirmed and in-production orders
- *                                             made at the site that no team has
+ *                                             made at the site that no team has; and per team the customers it was ever
+ *                                             given an order of (`workedFor`, codes, the most recent first: "Give to a team…"
+ *                                             marks "worked for this customer" and suggests from it — fix list item 3)
  *
  * Who reads: the order's teams, whoever sees the order (orders.view) or gives its work (production.teams.assign) over its company
  * and customer — the designer (orders.view.own only) and the floor do not; the board, workorders.view over the site (the Teams
@@ -35,6 +37,9 @@ type Client = FactoryClient | CommandTx
 
 /** An order no team works on any more (it left, or it ended). */
 export const ORDER_DONE_STATUSES = ['SHIPPED', 'CLOSED', 'CANCELLED', 'DELIVERED'] as const
+/** The most customers a team's `workedFor` names on the board (the most recent first). */
+export const WORKED_FOR_MAX = 50
+
 /** The orders "No team yet" lists. */
 const WAITING_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'] as const
 const isDone = (status: string): boolean => (ORDER_DONE_STATUSES as readonly string[]).includes(status)
@@ -204,7 +209,16 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     // Only the orders the caller's grants reach (its company, the site, its customers): a customer-limited role sees its own.
     const reach = (order: OrderRow): boolean => can(actor, WORKORDERS_VIEW, { companyId: order.companyId, siteId, partyId: order.partyId })
     const shown = new Map([...waiting, ...ordersOfTeams].filter((order) => !isDone(order.status) && reach(order as OrderRow)).map((order) => [order.id, order as OrderRow]))
-    const codes = new Map((await client.party.findMany({ where: { id: { in: [...new Set([...shown.values()].map((order) => order.partyId))] } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+    // Worked for: every order a team was ever given (open or ended rows), one line a customer with its last time; only the customers
+    // the caller's grants reach at this site, by code.
+    const worked = teams.length === 0 ? [] : (await client.orderTeam.groupBy({ by: ['teamId', 'partyId'], where: { teamId: { in: teams.map((team) => team.id) } }, _max: { createdAt: true } })).filter((row) => can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId, partyId: row.partyId }))
+    const codes = new Map((await client.party.findMany({ where: { id: { in: [...new Set([...[...shown.values()].map((order) => order.partyId), ...worked.map((row) => row.partyId)])] } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+    const workedFor = (teamId: string) =>
+      worked
+        .filter((row) => row.teamId === teamId && (codes.get(row.partyId) ?? '') !== '' && row._max.createdAt !== null)
+        .sort((a, b) => b._max.createdAt!.getTime() - a._max.createdAt!.getTime())
+        .slice(0, WORKED_FOR_MAX)
+        .map((row) => ({ customerCode: codes.get(row.partyId)!, last: row._max.createdAt!.toISOString() }))
     const baskets = await basketsOfOrders(client, [...shown.keys()])
     // owb-ss-lm3c (look match; prototype teamsPage card: "not started" and "split · 3 baskets"): past Confirmed or not, and the share
     // of the column's team when the teams split the order's baskets.
@@ -241,7 +255,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     })
     return {
       columns: [noTeam, ...columns],
-      teams: teams.flatMap((team) => { const face = faces.get(team.id); return face ? [{ ...faceOnly(face), takesNewOrders: team.takesNewOrders }] : [] }),
+      teams: teams.flatMap((team) => { const face = faces.get(team.id); return face ? [{ ...faceOnly(face), takesNewOrders: team.takesNewOrders, workedFor: workedFor(team.id) }] : [] }),
     }
   })
 }

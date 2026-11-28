@@ -58,6 +58,15 @@ export function minutesOf(value: string, rounding: Rounding = 'HALF_UP'): Minute
   return { ok: true, minutes: text }
 }
 
+/**
+ * A stored operation's (or routing step's) names in the library's languages only (LOCALES): owb-pd-f1b — a row written before the
+ * fix may hold a department's Urdu name, which no operation contract carries.
+ */
+export function libraryNamesOf(stored: unknown): LocalisedNames | null {
+  if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) return null
+  return Object.fromEntries(Object.entries(stored).filter(([language, name]) => (LOCALES as readonly string[]).includes(language) && typeof name === 'string')) as LocalisedNames
+}
+
 /** Two minute values are the same number ("4.200" is "4.2"). */
 export const sameMinutes = (a: string, b: string): boolean => decimalOf(a, 'standardMinutes').eq(decimalOf(b, 'standardMinutes'))
 
