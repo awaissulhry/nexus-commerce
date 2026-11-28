@@ -12,8 +12,12 @@ import type { PortalReader } from './access'
  *   departments of the baskets' routes, in their order; NOW where a basket is, DONE where every basket whose route has it is past
  *   it (or ready to ship), else TO_COME.
  *   No basket yet (not printed), or none left (made): the route of its lines (S4's lineRouteFacts / routeOfLine: the departments
- *   of their steps, outside work left out), every one TO_COME — or DONE once the order is ready, shipped, delivered or closed.
- *   null: a cancelled order, one waiting for our yes, or one without a route yet.
+ *   of their steps by number, outside work left out), its state from the order's work orders (owb-po-lms3): every one DONE once
+ *   the order is ready, shipped, delivered or closed, or once its work orders are all done (COMPLETED, CLOSED); while one is live
+ *   (RELEASED, IN_PROGRESS, ON_HOLD) the first department NOW and the rest TO_COME — an operation is reported done only on a basket
+ *   (OperationScan names its bundle), so without baskets none is done yet; no work order (not started): every one TO_COME.
+ *   null: a cancelled order, one waiting for our yes, or one whose lines have no route (S4's rule: the line's fixed revision, else
+ *   the style's RELEASED one — a style with a draft revision only has none).
  */
 
 export type DepartmentState = 'DONE' | 'NOW' | 'TO_COME'
@@ -24,6 +28,9 @@ export interface OrderDepartment {
 
 const NO_BAR: ReadonlySet<string> = new Set(['CANCELLED', 'PENDING_APPROVAL'])
 const MADE: ReadonlySet<string> = new Set(['READY', 'SHIPPED', 'DELIVERED', 'CLOSED'])
+/** owb-po-lms3: a work order the floor works on now, and one whose work is done. */
+const LIVE_WORK: ReadonlySet<string> = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
+const DONE_WORK: ReadonlySet<string> = new Set(['COMPLETED', 'CLOSED'])
 
 /** The departments of a list of routes, each once, in the order they first come. */
 function mergedRoute(routes: readonly (readonly string[])[]): string[] {
@@ -66,13 +73,17 @@ export async function orderDepartmentsOf(reader: PortalReader, orderIds: readonl
         out.set(order.id, route.length > 0 ? route.map((id) => ({ no: numberOf.get(id)!, state: stateOf(id, baskets) })) : null)
         continue
       }
-      // No basket: the route of its lines (outside work, a department not known: left out).
+      // No basket: the route of its lines by department number (outside work left out), its state from its work orders.
       const lines = await lineRouteFacts(client, order.id)
-      const steps = lines.flatMap((line) => line.route.steps.flatMap((step) => (step.departmentId && step.departmentNo !== null ? [{ id: step.departmentId, no: step.departmentNo }] : [])))
-      const route = mergedRoute([steps.map((step) => step.id)])
-      const noOf = new Map(steps.map((step) => [step.id, step.no]))
-      const state: DepartmentState = MADE.has(order.status) ? 'DONE' : 'TO_COME'
-      out.set(order.id, route.length > 0 ? route.map((id) => ({ no: noOf.get(id)!, state })) : null)
+      const route = [...new Set(lines.flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]
+      if (route.length === 0) {
+        out.set(order.id, null)
+        continue
+      }
+      const work = await client.workOrder.findMany({ where: { partyId, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { orderId: order.id } } } }, select: { status: true } })
+      const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
+      const started = work.some((row) => LIVE_WORK.has(row.status))
+      out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))
     }
     return out
   })

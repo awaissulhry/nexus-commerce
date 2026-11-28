@@ -238,6 +238,27 @@ describe('own columns (owb- po1.4)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 })
 
+// ---- owb-po-lms3 (design § 5zi C, the prototype's round 34): a new draft starts with the own columns of the last order or draft.
+describe('owb-po-lms3: a new draft starts with the last order’s or draft’s own columns', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the 2nd draft gets the 1st draft’s columns in their order (a closed one skipped, never a value); another customer’s new draft never', async () => {
+    const x = await column('Start one (made up)')
+    const y = await column('Start two (made up)')
+    const z = await column('Start closed (made up)')
+    const first = await draftWithLine('Made-up first with columns')
+    const used = await ok(browsers.buyer, 'PUT', `/portal/order-requests/${first.request.id}/own-columns`, { version: first.request.version, columnIds: [y.id, x.id, z.id] })
+    const lineId = used.request.customLines[0].id as string
+    await ok(browsers.buyer, 'PUT', '/portal/own-values', { line: { kind: 'REQUEST_LINE', id: lineId }, columnId: x.id, value: 'Made-up 46' })
+    await ok(browsers.buyer, 'POST', `/portal/own-columns/${z.id}/close`, { version: z.version })
+    const second = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up second' }, 201)
+    expect(second.request.ownColumns.used.map((entry: Json) => entry.id)).toEqual([y.id, x.id])
+    // Only the columns: the new draft holds no value (it has no line; none was copied anywhere).
+    expect(await admin('SELECT v.id FROM "OrderLineOwnValue" v JOIN "PortalOrderRequestLine" l ON l.id = v."portalOrderRequestLineId" WHERE l."requestId" = $1', [second.request.id])).toEqual([])
+    // Another customer's new draft starts with none of A's columns.
+    const theirs = await ok(browsers.other, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up other customer' }, 201)
+    expect(theirs.request.ownColumns.used.map((entry: Json) => entry.id).filter((id: string) => [x.id, y.id, z.id].includes(id))).toEqual([])
+  })
+})
+
 describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const quietOf = (recordId: string) => admin<{ eventKey: string; eventArgs: Json; authorKind: string; audience: string; direction: string }>(`SELECT m."eventKey", m."eventArgs", m."authorKind"::text AS "authorKind", m.audience::text AS audience, m.direction::text AS direction FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" IS NOT NULL ORDER BY m.at`, [recordId])
 
