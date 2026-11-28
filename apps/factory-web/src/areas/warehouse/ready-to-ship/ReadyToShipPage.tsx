@@ -9,7 +9,10 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { addLines, createShipment, getShipment, joinableShipments, listShipments, readyToShip, type ReadyOrder } from '../shipments/api'
 import { joinHeld, readProblem, writeProblem } from '../shipments/model'
 import { shipRightsOf } from '../../sales/orders/record/shipments/legs/model'
-import { addLinesOf, byCustomer, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, shipmentLinesOf, toggled, toggledCustomer, type ShipmentChip } from './model'
+// owb-ss-lm1a (look match): each order's own act opens the window "Ship the whole order…"; the order's picture.
+import { ShipWholeOrderWindow } from '../../sales/orders/record/shipments/ShipWholeOrderWindow'
+import { pictureReader } from '../../../lib/record-picture/api'
+import { addLinesOf, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
@@ -33,12 +36,16 @@ function Container(): ReactElement {
   const session = useOfficeSession()
   const router = useRouter()
   const prefix = session.company ? companyPrefix(session.company.code) : ''
-  const plan = useMemo(() => shipRightsOf(session.permissions).plan, [session.permissions])
+  const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
+  const plan = rights.plan
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const [shipping, setShipping] = useState<{ readonly orderId: string; readonly companyId: string } | null>(null)
   const [orders, setOrders] = useState<Part<ReadyOrder[]>>({ state: 'reading' })
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [drafts, setDrafts] = useState<ReadyToShipViewModel['drafts']>([])
   const [chip, setChip] = useState<ShipmentChip>('open')
-  const [shipments, setShipments] = useState<ReadyToShipViewModel['shipments']>({ state: 'reading' })
+  // owb-ss-lm1a (ship.js: every chip counts): each chip's first page, read once together; a chip shows its own page.
+  const [pages, setPages] = useState<Part<Readonly<Record<ShipmentChip, { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }>>>>({ state: 'reading' })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ReadyToShipViewModel['problem']>(null)
   const key = useRef<{ body: string; key: string } | null>(null)
@@ -49,19 +56,22 @@ function Container(): ReactElement {
       .then((rows) => setOrders({ state: 'ready', value: rows }))
       .catch((error: unknown) => setOrders({ state: 'failed', problem: readProblem(error) }))
   }, [api])
-  const chipSeq = useRef(0)
-  const loadShipments = useCallback(
-    (which: ShipmentChip) => {
-      const mine = ++chipSeq.current
-      setShipments({ state: 'reading' })
-      listShipments(api, chipQuery(which))
-        .then((page) => mine === chipSeq.current && setShipments({ state: 'ready', value: shipmentLinesOf(page.shipments) }))
-        .catch((error: unknown) => mine === chipSeq.current && setShipments({ state: 'failed', problem: readProblem(error) }))
-    },
-    [api],
-  )
+  const pageSeq = useRef(0)
+  const loadShipments = useCallback(() => {
+    const mine = ++pageSeq.current
+    setPages({ state: 'reading' })
+    Promise.all(SHIPMENT_CHIPS.map((which) => listShipments(api, { ...chipQuery(which), limit: CHIP_PAGE })))
+      .then((answers) => {
+        if (mine !== pageSeq.current) return
+        const value = Object.fromEntries(SHIPMENT_CHIPS.map((which, index) => [which, { rows: shipmentLinesOf(answers[index]!.shipments), count: chipCountOf(answers[index]!) }])) as Record<ShipmentChip, { rows: ShipmentLine[]; count: ChipCount }>
+        setPages({ state: 'ready', value })
+      })
+      .catch((error: unknown) => mine === pageSeq.current && setPages({ state: 'failed', problem: readProblem(error) }))
+  }, [api])
   useEffect(() => loadOrders(), [loadOrders])
-  useEffect(() => loadShipments(chip), [loadShipments, chip])
+  useEffect(() => loadShipments(), [loadShipments])
+  const shipments: ReadyToShipViewModel['shipments'] = pages.state === 'ready' ? { state: 'ready', value: pages.value[chip].rows } : pages
+  const counts = pages.state === 'ready' ? (Object.fromEntries(SHIPMENT_CHIPS.map((which) => [which, pages.value[which].count])) as Record<ShipmentChip, ChipCount>) : undefined
 
   const rows = orders.state === 'ready' ? orders.value : []
   const groups = useMemo(() => byCustomer(rows), [rows])
@@ -123,6 +133,7 @@ function Container(): ReactElement {
   const model: ReadyToShipViewModel = {
     prefix,
     plan,
+    send: rights.send,
     groups: orders.state === 'ready' ? { state: 'ready', value: groups } : orders,
     ticked,
     picked: { orders: selection.orderIds.length, customers: selection.customers.length, pieces: selection.pieces },
@@ -132,8 +143,11 @@ function Container(): ReactElement {
     problem,
     chip,
     shipments,
+    counts,
+    pictures,
   }
   return (
+    <>
     <ReadyToShipView
       model={model}
       actions={{
@@ -145,11 +159,33 @@ function Container(): ReactElement {
           setTicked((current) => toggledCustomer(current, group))
           setProblem(null)
         },
+        onClear: () => {
+          setTicked(new Set())
+          setProblem(null)
+        },
+        onShip: (salesOrderId) => {
+          const order = rows.find((row) => row.salesOrderId === salesOrderId)
+          if (order) setShipping({ orderId: order.salesOrderId, companyId: order.companyId })
+        },
         onOneShipment: () => void oneShipment(),
         onAddTo: (id) => void addTo(id),
         onChip: setChip,
-        onRetry: (part) => (part === 'orders' ? loadOrders() : loadShipments(chip)),
+        onRetry: (part) => (part === 'orders' ? loadOrders() : loadShipments()),
       }}
     />
+    {shipping ? (
+      <ShipWholeOrderWindow
+        open
+        companyId={shipping.companyId}
+        orderId={shipping.orderId}
+        onClose={() => {
+          // The window made a DRAFT (or nothing): both parts read again.
+          setShipping(null)
+          loadOrders()
+          loadShipments()
+        }}
+      />
+    ) : null}
+    </>
   )
 }

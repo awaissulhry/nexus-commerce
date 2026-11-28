@@ -8,6 +8,7 @@ import { readProblem } from '../shipments/model'
 import { ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
 import { LEG_NS, LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
 import { shipRightsOf, type LegAct } from '../../sales/orders/record/shipments/legs/model'
+import { pictureReader } from '../../../lib/record-picture/api'
 import { actsOf, sectionsOf } from './model'
 import { OurWarehousesView, type OurWarehousesViewModel } from './view/OurWarehousesView'
 
@@ -40,7 +41,9 @@ function Container(): ReactElement {
   }, [api])
   useEffect(() => load(), [load])
 
-  const model: OurWarehousesViewModel = { prefix, sections, acts: actsOf(rights) }
+  // owb-ss-lm1a (look match): each card shows its first order's picture.
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const model: OurWarehousesViewModel = { prefix, sections, acts: actsOf(rights), pictures }
   return (
     <>
       <OurWarehousesView
