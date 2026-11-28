@@ -179,9 +179,9 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-portal .fw-od-actionbar {\n    bottom: calc(56px + env(safe-area-inset-bottom));')
     expect(css).toContain('.fw-office-main .fw-od-actionbar {\n    bottom: calc(64px + env(safe-area-inset-bottom));')
-    expect(css).toMatch(/\.fw-od-trow input,\n\.fw-od-trow select \{\n[^}]*width: 100%;\n  min-width: 0;/)
     expect(css).toContain('grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));')
-    expect(css).toContain("'n product product more'")
+    // owb-po-f1c: the old products table's rules went with it (the ONE lines table, lib/order-lines, draws the lines now).
+    expect(css).not.toMatch(/\.fw-od-(trow|table|c-product)\b/)
   })
 })
 
