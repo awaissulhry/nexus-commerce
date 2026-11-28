@@ -35,7 +35,9 @@
       "OWNER_TEAMS": "Il titolare e le squadre: i livelli sono impostati di nuovo.",
       "SUPERVISORS": "Con supervisori: i livelli sono impostati di nuovo.",
       "GENERAL_MANAGER": "Con un direttore generale: i livelli sono impostati di nuovo."
-    }
+    },
+    "lent": "{name} lavora con {team} fino al {date}.",
+    "takenOut": "{name} ora non è in nessuna unità. La storia lo tiene."
   },
   "tools": {
     "view": "Vista",
@@ -265,7 +267,12 @@
     "makeLeaderOf": "Fai capo di {unit}",
     "pictureTitle": "Immagine",
     "pictureLetters": "Nessuna foto: si vedono le lettere del nome.",
-    "noFact": "Ancora nessun dato."
+    "noFact": "Ancora nessun dato.",
+    "lend": "Presta…",
+    "takeOut": "Togli la persona…",
+    "canWorkIn": "Può lavorare in",
+    "canWorkInNone": "Ancora nessuna competenza annotata.",
+    "canWorkInInfo": "Le competenze che questa persona ha ora. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità."
   },
   "move": {
     "refused": {
@@ -390,5 +397,12 @@
     "role": "Ruolo",
     "inUnder": "Nelle unità sotto",
     "open": "Apri"
+  },
+  "takeOut": {
+    "title": "Togliere {name}?",
+    "body": "{name} lascia {unit} e poi non è in nessuna unità. La persona resta nella fabbrica; la storia tiene il cambio.",
+    "why": "Perché (non serve)",
+    "whyHint": "Per esempio: ora lavora in magazzino",
+    "act": "Togli"
   }
 }

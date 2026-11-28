@@ -23,9 +23,9 @@ const TEAMS = [
   { id: 'team-lia', name: 'Team Lia', picture: { kind: 'LETTERS' as const, icon: null, colour: 'violet', letters: '' } },
 ]
 const PEOPLE = [
-  { id: 'user-sam', name: 'Sam Sales' },
-  { id: 'user-dina', name: 'Dina Designer' },
-  { id: 'user-sara', name: 'Sara Sales' },
+  { id: 'user-sam', name: 'Sam Sales', role: 'Sales' },
+  { id: 'user-dina', name: 'Dina Designer', role: 'Designer' },
+  { id: 'user-sara', name: 'Sara Sales', role: 'Sales' },
 ]
 
 type Model = { readonly rule: RuleWindowModel | null; readonly structure: StructureWindowModel | null; readonly order?: OrderWindowModel }

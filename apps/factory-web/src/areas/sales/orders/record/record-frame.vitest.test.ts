@@ -604,9 +604,10 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     for (const call of ['sendDepositLink(', 'recordDepositPayment(', 'sendToSdi(', 'useScheduleSteps(']) expect(money, call).toContain(call)
     expect(source('./use-production-acts.ts')).toContain('useBrandHealth(')
     expect(source('./use-overview-acts.ts')).toContain('onOpenLine: setOverviewLine')
-    // F-OS-101 (L5): the deliveries READ (each row's Dates cell) and, on a Parcels (n) fold's opening, Warehouse's cartons read.
+    // F-OS-101 (L5): the deliveries READ (each row's Dates cell). owb-of-lm16 (pin moved): the Parcels (n) fold's cartons read went with
+    // its unused door (S3 18:36: nothing unused may stay).
     expect(source('./use-shipments-acts.ts')).toContain('readDeliveries(api, orderId, abort.signal)')
-    expect(source('./use-shipments-acts.ts')).toContain('readCartons(api, shipmentId)')
+    expect(source('./use-shipments-acts.ts')).not.toContain('readCartons(')
     expect(source('./use-shipments-acts.ts')).not.toContain('createElement(Deliveries')
   })
 

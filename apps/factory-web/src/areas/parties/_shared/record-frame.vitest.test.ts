@@ -73,7 +73,7 @@ describe('the customer on RecordFrame', () => {
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toContain('Projects (2)')
     expect(band).toContain(`/products/projects?party=${CUSTOMERS.find((item) => item.code === 'MODA-DEMO')!.id}`)
-    expect(textOf(band)).toContain('Thread')
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
     expect(textOf(bandOf(customer('projects-none')))).not.toContain('Projects (')
   })
 

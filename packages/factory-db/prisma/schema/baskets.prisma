@@ -328,3 +328,49 @@ enum FloorSuggestionKind {
   THANKS
 }
 // ── end owb-fl0
+
+// ── owb-fl-lm4 (order workflow build, S5 LM round; lead 88's yes, LF/shared-asks.md 18:30; design prototype teams.js
+// leaderTeamCard, teamShort): the team leader's "People missing today"
+
+/// "People missing today" (owb-fl-lm4; design prototype teams.js leaderTeamCard: − / + on the leader's Team card): how many of a
+/// team are missing on one business day of its site, as its team leader says it, 0 to 9 (the CHECK constraint
+/// TeamDayMissing_missing_range). A NUMBER of the team, never who. One row per team and day (the leader's − / + change it; the
+/// last tap stands). Set on the floor by the team's own lead (floor.lead; the offline kind production.team.missing); read by the
+/// leader's home and the office's Teams board in place of the counted number. Never deleted; its team, site, company and day never
+/// change (the …_floor_team_day_guards trigger).
+model TeamDayMissing {
+  id            String   @id @db.Uuid
+  tenantId      String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The team's company and site (the floor role's policy key) and the team.
+  companyId     String   @db.Uuid
+  siteId        String   @db.Uuid
+  teamId        String   @db.Uuid
+  /// The site's business day (its time zone) the number is for.
+  day           DateTime @db.Date
+  /// How many of the team are missing that day: 0 to 9.
+  missing       Int
+  /// Who set it last: the team leader (only where the site names workers) and their employee, or an office person
+  /// (setByUserId); the floor device it was set on (null: the office).
+  setByWorkerId String?  @db.Uuid
+  employeeId    String?  @db.Uuid
+  setByUserId   String?  @db.Uuid
+  deviceId      String?  @db.Uuid
+  /// The device's id for the last tap (A1 §3.8; the offline floor queue keys the command with it): a resent tap changes nothing.
+  clientEventId String?
+  version       Int      @default(1)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  site        Site      @relation("TeamDayMissingSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  team        Team      @relation("TeamDayMissingTeam", fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and siteId.
+  setByWorker Worker?   @relation("TeamDayMissingSetBy", fields: [tenantId, siteId, setByWorkerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  employee    Employee? @relation("TeamDayMissingEmployee", fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  device      Device?   @relation("TeamDayMissingDevice", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, teamId, day])
+  // A site's numbers of a day (the Teams board); a person's (the privacy export).
+  @@index([tenantId, siteId, day])
+  @@index([tenantId, employeeId])
+}
+// ── end owb-fl-lm4

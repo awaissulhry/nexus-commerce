@@ -512,6 +512,10 @@ export type PersonTab = (typeof PERSON_TABS)[number]
  * /people/employees/:id/history). Sales opens the structure with people.structure.view alone: no History tab, never a 403.
  */
 export const HISTORY_RIGHT = 'people.view'
+/** owb-ss-lm3e: the person band's acts and "Can work in" on today's reads and commands (their own rights). */
+export const SKILLS_RIGHT = 'people.skills.view'
+export const LOANS_RIGHT = 'people.loans.manage'
+export const TAKE_OUT_REASON_MAX = 140
 export function unitTabsOf(history: boolean): readonly UnitTab[] {
   return history ? UNIT_TABS : UNIT_TABS.filter((tab) => tab !== 'history')
 }

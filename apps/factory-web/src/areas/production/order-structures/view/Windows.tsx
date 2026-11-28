@@ -53,8 +53,8 @@ export interface StructureWindowModel {
   readonly rules: readonly RuleRow[]
   /** The teams it may name (the board's); null: not read. */
   readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture }[] | null
-  /** The office people it may name; null: not read. */
-  readonly people: readonly { readonly id: string; readonly name: string }[] | null
+  /** The office people it may name, each with its role word (owb-ss-lm4c: the office roles' names); null: not read. */
+  readonly people: readonly { readonly id: string; readonly name: string; readonly role?: string | undefined }[] | null
   readonly manage: boolean
   readonly write: boolean
   readonly held: Words | null
@@ -180,6 +180,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
                 <Button key={person.id} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
                   <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                   {person.name}
+                  {person.role ? <small className="fw-os-pick-s">{person.role}</small> : null}
                 </Button>
               )
             })}
@@ -191,6 +192,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
               <Tag key={person.userId} tone="info" className="fw-os-chip">
                 <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                 {person.name}
+                {person.role ? <small className="fw-os-pick-s">{person.role}</small> : null}
               </Tag>
             ))}
           </span>

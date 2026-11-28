@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
 import Link from 'next/link'
-import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail, ChevronDown, ChevronRight } from 'lucide-react'
+import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
@@ -11,7 +11,7 @@ import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, Tag, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, Pill, ToolbarButton } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -25,7 +25,7 @@ import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
 import { badgeOf, type BadgeWords, type PortalNotice } from '../model'
-import { portalPlace, translatePortalNav } from '../nav/portal-nav'
+import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
@@ -87,7 +87,21 @@ export interface PortalShellViewModel {
   pictures?: ReadPictures | null
   /** owb-po5.4: the top bar's Chat — the new messages of every chat (null: not read: no number); absent: no Chat button. */
   chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null } | null
+  /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
+  phonePlaces?: readonly PhonePlace[]
 }
+
+/** The company's first letter for the logo tile (the design's square "S"). */
+const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'
+/** A person's letters ("Bianca Brand" → "BB"): the design's avatar (person photos are OUT). */
+export const initialsOf = (name: string): string =>
+  name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toLocaleUpperCase())
+    .join('') || '·'
 
 export type PortalDialog = 'search' | 'notifications' | 'email' | 'shortcuts' | 'access' | 'display' | 'chat' /* owb-po5.4 */
 
@@ -123,6 +137,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const onScroll = (event: UIEvent<HTMLDivElement>) => setFolded(event.currentTarget.scrollTop > 8)
   const brand = model.brand ? checkBranding(model.brand) : null
   const nav = useMemo(() => translatePortalNav(model.nav, t), [model.nav, t])
+  const phoneBar = useMemo(() => phoneBarOf(nav).bar, [nav])
   const place = portalPlace(nav, model.path)
   const area = place?.area ?? null
   const pages = area?.sections?.flatMap((section) => section.items) ?? []
@@ -178,9 +193,15 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bell = model.bell
   const bellLabel = bell ? (bell.unread > 0 ? t(bell.complete ? 'bell.unread' : 'bell.unreadMore', { count: bell.unread }) : t('bell.none')) : t('bell.label')
 
+  // owb-po-lm5: on a phone the bar has no More — its places (Products, People, Documents …) are the person menu's first rows.
+  const places: MenuItemDef[] = (model.phonePlaces ?? []).map((place) => {
+    const Icon = place.icon
+    return { id: `place-${place.id}`, label: t(place.label), ...(Icon ? { icon: <Icon size={15} aria-hidden /> } : {}), href: toHref(place.href) }
+  })
   const personItems: MenuItemDef[] = [
     { id: 'who', label: model.person.displayName, description: model.person.email, icon: <UserRound size={15} aria-hidden />, disabled: true },
     { id: 'sep-1', separator: true },
+    ...(places.length > 0 ? [...places, { id: 'sep-places', separator: true }] : []),
     { id: 'access', label: t('menu.access'), icon: <ShieldCheck size={15} aria-hidden />, onSelect: () => onOpen?.('access') },
     ...(model.preview ? [] : [{ id: 'email', label: t('menu.email'), icon: <Mail size={15} aria-hidden />, onSelect: () => onOpen?.('email') }]),
     { id: 'display', label: t('menu.display'), icon: <Palette size={15} aria-hidden />, onSelect: () => onOpen?.('display') },
@@ -234,43 +255,16 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           <span className="fw-pband-meta">
             {band.refs ? <RefPair theirs={band.refs.theirs ?? null} ours={band.refs.ours ?? null} size="sm" labels={ds.refPair} /> : null}
             {band.status ? band.status.life ? <StateChip life={band.status.life} note={band.status.note ?? null} /> : <Pill tone={band.status.tone}>{band.status.label}</Pill> : null}
-            {/* pp-w1 (w1.2): the office band's twins after the status — health (Late / At risk), urgency, made from. */}
+            {/* pp-w1 (w1.2) + owb-po-lm3: after the status, Late only (the design's band). */}
             {band.chips?.health ? <HealthPill face="customer" computed={band.chips.health.computed} raised={band.chips.health.raised ?? null} /> : null}
-            {band.chips?.urgent ? <Tag tone="warning">{band.chips.urgent}</Tag> : null}
-            {band.chips?.madeFrom ? (
-              <Button asChild size="sm" variant="link" inline>
-                <Link href={band.chips.madeFrom.href} onClick={(event) => follow(event, band.chips!.madeFrom!.href)}>
-                  {band.chips.madeFrom.label}
-                  <ChevronRight size={14} aria-hidden />
-                </Link>
-              </Button>
-            ) : null}
           </span>
         ) : undefined
       }
       status={liveStatus}
       actions={
+        // owb-po-lm5 (design `orderBand('portal')`): the right side in the design's order — Chat · People · the ONE primary (its icon
+        // before its words); the ⋯ keeps the page's other acts at the end.
         <span className="fw-pband-actions">
-          <span className="fw-pband-buttons">
-            {actions.map((action) =>
-              action.href ? (
-                <Button key={action.id} asChild size="sm" variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
-                  <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
-                    {action.label}
-                  </Link>
-                </Button>
-              ) : (
-                <Button key={action.id} size="sm" variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
-                  {action.label}
-                </Button>
-              ),
-            )}
-          </span>
-          {band.people ? (
-            <Button size="sm" variant="tonal" className="fw-pband-people" aria-label={`${t('band.peopleLabel')}: ${t('band.people', { count: band.people.count })}`} onClick={band.people.onOpen}>
-              <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
-            </Button>
-          ) : null}
           {bandChatWords ? (
             <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(bandChatWords.key, bandChatWords.count === undefined ? undefined : { count: bandChatWords.count })}</span>
@@ -281,6 +275,28 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(threadWords.key, threadWords.count === undefined ? undefined : { count: threadWords.count })}</span>
             </Button>
           ) : null}
+          {band.people ? (
+            <Button size="sm" variant="tonal" className="fw-pband-people" aria-label={`${t('band.peopleLabel')}: ${t('band.people', { count: band.people.count })}`} onClick={band.people.onOpen}>
+              <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
+            </Button>
+          ) : null}
+          <span className="fw-pband-buttons">
+            {actions.map((action) =>
+              action.href ? (
+                <Button key={action.id} asChild size="sm" variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
+                  <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
+                    {action.icon}
+                    {action.label}
+                  </Link>
+                </Button>
+              ) : (
+                <Button key={action.id} size="sm" variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
+                  {action.icon}
+                  {action.label}
+                </Button>
+              ),
+            )}
+          </span>
           <Menu className="fw-pmore" align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('band.more') }} items={moreItems} />
         </span>
       }
@@ -292,6 +308,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   return (
     <div className="fw-portal" {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
       <header ref={topBar} className="fw-ptop" role="banner">
+        {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
+            the customer's name (the company's own logo, when it has one, stands for tile and name). */}
         <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
           {brand?.logoUrl ? (
             <>
@@ -299,9 +317,15 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? <img className="fw-ptop-logo for-dark" src={brand.logoDarkUrl} alt="" /> : null}
             </>
           ) : (
-            <span className="fw-ptop-name">{homeName}</span>
+            <>
+              <span className="fw-ptop-mark" aria-hidden="true">
+                {initialOf(model.companyName)}
+              </span>
+              <span className="fw-ptop-name">{model.companyName}</span>
+            </>
           )}
         </Link>
+        <span className="fw-ptop-sep" aria-hidden="true" />
         <span className="fw-ptop-party" title={model.partyName}>
           {model.partyName}
         </span>
@@ -321,15 +345,17 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           </div>
         ) : null}
         <div className="fw-ptop-utility">
+          {/* owb-po-lm5 (design `chatTopBtn('portal')`): Chat WITH its word and a red count badge (on a phone: the icon and the badge). */}
           {model.chat ? (
-            <ToolbarButton
-              icon={<MessageSquare size={18} />}
-              label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')}
-              description={t('chat.open')}
-              badge={model.chat.count ? model.chat.count : undefined}
-              active={model.chat.open}
-              onClick={() => onOpen?.('chat')}
-            />
+            <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} title={t('chat.open')} onClick={() => onOpen?.('chat')}>
+              <MessageSquare size={16} aria-hidden />
+              <span className="fw-ptop-chat-words">{t('chat.title')}</span>
+              {model.chat.count ? (
+                <span className="fw-ptop-badge" aria-hidden="true">
+                  {model.chat.count > 99 ? '99+' : model.chat.count}
+                </span>
+              ) : null}
+            </Button>
           ) : null}
           <span ref={bellRef} className="fw-ptop-bell">
             <ToolbarButton icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} badge={bell && bell.unread > 0 ? bell.unread : undefined} onClick={() => onOpen?.('notifications')} />
@@ -338,10 +364,12 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             className="fw-pmenu"
             align="right"
             label={
+              // owb-po-lm5 (design: the person button = the letters avatar + the name; person photos are OUT — letters are the design).
               <>
-                <UserRound size={16} aria-hidden />
+                <span className="fw-pavatar" aria-hidden="true">
+                  {initialsOf(model.person.displayName)}
+                </span>
                 <span className="fw-pmenu-name">{model.person.displayName}</span>
-                <ChevronDown size={14} aria-hidden />
               </>
             }
             triggerProps={{ 'aria-label': t('menu.label', { name: model.person.displayName }) }}
@@ -400,21 +428,25 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           <main id="main-content" tabIndex={-1} className="fw-pmain">
             {children}
           </main>
+          {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
+              end; on a phone it wraps. */}
           <footer className="fw-pfoot">
-            <div className="fw-pfoot-legal">
+            <p className="fw-pfoot-line">
               <span className="fw-pfoot-name">{model.legal.name}</span>
               {model.legal.lines.map((line) => (
-                <span key={line}>{line}</span>
+                <span key={line} className="fw-pfoot-part">
+                  {line}
+                </span>
               ))}
-            </div>
-            <nav className="fw-pfoot-links" aria-label={t('foot.label')}>
-              <a href={model.privacyHref} target="_blank" rel="noopener">
-                {t('foot.privacy')}
-              </a>
-              <a href={model.termsHref} target="_blank" rel="noopener">
-                {t('foot.terms')}
-              </a>
-            </nav>
+              <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
+                <a href={model.privacyHref} target="_blank" rel="noopener">
+                  {t('foot.privacy')}
+                </a>
+                <a href={model.termsHref} target="_blank" rel="noopener">
+                  {t('foot.terms')}
+                </a>
+              </span>
+            </p>
             {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
           </footer>
         </div>
@@ -427,7 +459,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         />
       ) : null}
       <BottomBar
-        nav={nav}
+        /* owb-po-lm5 (design `bottomBar('portal', …)`): the four tabs and NO More — its places are rows of the person menu on a phone. */
+        nav={phoneBar}
         /* owb-po4.1: a card's page (Waiting for you) lights its area's slot; owb-po4.4: a slot's count adds up its moved pages'. */
         pathname={place?.card ? place.area.href : model.path}
         LinkComponent={BarLink}

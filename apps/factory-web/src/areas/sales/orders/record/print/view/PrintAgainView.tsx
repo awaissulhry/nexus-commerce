@@ -81,6 +81,7 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
     model.state === 'ready'
       ? {
           words: t('again.actCount', { pages: t('again.n.pages', { count: form.pages.size }), cards: t('again.n.cards', { count: form.cards.size }) }),
+          icon: <Printer size={14} aria-hidden />,
           onAct: () => actions.onPrint?.(),
           held: model.held ? t(model.held.key, model.held.params) : null,
           busy: model.busy,
@@ -94,7 +95,7 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
       </span>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('again.title')} act={act} more={missing} size="xl">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t('again.title')} act={act} more={missing} size="xl" icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('again.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
