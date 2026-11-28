@@ -493,7 +493,7 @@ function VariantsSection({ style, model, actions, depth }: { style: StyleView; m
 
 /** owb-pd-lm2 (A4): the facts the prototype's Product facts leave out — season, numbering, customs, SKUs, last change, description. */
 function MoreFacts({ style }: { style: StyleView }) {
-  const { t, tp } = useProductWords()
+  const { tp } = useProductWords()
   const locale = useLocale()
   const hydrated = useHydrated()
   return (
