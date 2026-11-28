@@ -23,7 +23,6 @@
   "now": {
     "title": "Costo di un pezzo, oggi",
     "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
-    "keep": "Fissa {amount} come costo standard…",
     "failed": "Non è stato possibile calcolare il costo attuale",
     "empty": "Niente da calcolare: la distinta o il percorso sono vuoti.",
     "barLabel": "Le parti del costo: {parts}",
@@ -83,16 +82,13 @@
     }
   },
   "keep": {
-    "title": "Fissa il costo standard",
     "counts": "La fabbrica conta con {amount}.",
     "countsRough": "La fabbrica conta con lo standard indicativo del suo tipo.",
-    "body": "Il costo attuale è {amount}. Fissalo come costo standard: da ora il margine di ogni ordine e della lista prodotti lo legge.",
     "reason": "Perché",
-    "reasonHint": "Resta con la versione (lo leggono solo le persone con il diritto sui costi).",
-    "reasonPlaceholder": "Per esempio: la pelle è aumentata",
-    "alone": "Lo fissi tu: l'azienda permette a una persona sola di fissare un costo (registrato con il motivo).",
-    "fourEyes": "Va alla Finanza per l'approvazione: una seconda persona approva un costo standard.",
-    "actAlone": "Fissa {amount}",
+    "reasonPlaceholder": "Perché? Per esempio: la pelle è aumentata",
+    "alone": "Lo fissi tu (registrato con il perché).",
+    "fourEyes": "Va alla Finanza per l’approvazione.",
+    "actAlone": "Fissa {amount} come costo standard",
     "actSend": "Invia {amount} per l'approvazione",
     "held": {
       "busy": "In corso…",
@@ -106,7 +102,10 @@
     "done": {
       "kept": "Fissato: versione {version}, {amount}. Ora gli ordini contano con questo.",
       "sent": "Inviato alla Finanza per l'approvazione. Gli ordini contano con il vecchio costo standard finché non è approvato."
-    }
+    },
+    "same": "Il costo standard è il costo attuale: {amount}.",
+    "sameRead": "Il margine di ogni ordine con questo prodotto lo legge.",
+    "differs": "Il costo attuale è {amount}. Il margine di ogni ordine con questo prodotto legge il costo standard."
   },
   "whatif": {
     "title": "E se",
@@ -199,5 +198,9 @@
     "signedOut": "Sei uscito: accedi di nuovo.",
     "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
     "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla."
+  },
+  "ratesCard": {
+    "title": "Le tariffe della fabbrica",
+    "answer": "Il costo di un minuto di ogni reparto, l’efficienza prevista e i costi generali. Sono della fabbrica: un cambio muove il costo attuale di ogni prodotto. Un costo standard fissato resta."
   }
 }

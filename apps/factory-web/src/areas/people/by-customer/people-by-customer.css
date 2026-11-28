@@ -2,13 +2,118 @@
 .fw-pbc {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-16);
   min-width: 0;
 }
-.fw-pbc-title {
+/* owb-of-lm1 (LOOK MATCH, prototype peoplePage): the card "Extra rights — your yes for one person", a row per person. */
+.fw-pbc-rights {
+  min-width: 0;
+  padding: var(--nds-space-16) var(--nds-space-18);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-pbc-rights-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-4) var(--nds-space-10);
+  margin-bottom: var(--nds-space-8);
+}
+.fw-pbc-rights-title {
   margin: 0;
-  font-size: var(--nds-font-size-lg);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-pbc-rights-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-pbc-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12) 0;
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-pbc-right:first-child {
+  border-top: 0;
+}
+.fw-pbc-right > .fw-pbc-who {
+  flex: 1 1 14rem;
+}
+.fw-pbc-right-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  margin-left: auto;
+}
+.fw-pbc-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pbc-strong {
   font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pbc-muted {
+  color: var(--nds-text-2);
+}
+.fw-pbc-small {
+  font-size: var(--nds-font-size-xs);
+}
+.fw-pbc-ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-pbc-selcount {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.fw-pbc-person,
+.fw-pbc-tick,
+.fw-pbc-extra {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  height: 100%;
+}
+.fw-pbc-extra {
+  gap: var(--nds-space-10);
+}
+.fw-pbc-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  white-space: nowrap;
+}
+.fw-pbc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-pbc-who {
+  flex: 1 1 14rem;
+}
+.fw-pbc-right-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  margin-left: auto;
 }
 .fw-pbc-quiet {
   display: inline-flex;
@@ -101,9 +206,4 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.fw-pbc-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-4);
 }

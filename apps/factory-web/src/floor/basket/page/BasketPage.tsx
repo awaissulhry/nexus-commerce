@@ -304,7 +304,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: view?.changedDesign?.words ?? note?.text ?? null,
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, canAsk: HELP_READY, busy, problem },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,

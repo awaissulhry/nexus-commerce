@@ -213,7 +213,12 @@ button.fw-os-use:focus-visible {
   justify-content: flex-end;
 }
 .fw-os-meta .nds-tag {
+  border: 1px solid transparent;
   white-space: nowrap;
+}
+.fw-os-meta .nds-tag.neutral {
+  border-color: var(--nds-border-subtle);
+  background: var(--nds-surface);
 }
 .fw-os-acts {
   display: flex;
@@ -307,6 +312,16 @@ button.fw-os-use:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-10);
+}
+@media (max-width: 719px) {
+  .fw-os-try {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container fwroom (max-width: 520px) {
+  .fw-os-try {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .fw-os-form {
   display: grid;

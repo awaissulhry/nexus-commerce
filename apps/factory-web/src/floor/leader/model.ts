@@ -1,6 +1,9 @@
+import type { Department } from '../../lib/department/model'
 import type { BasketRow, BasketTeam, TeamOrder } from '../basket/api'
 import { unseenForYou } from '../basket/home/seen'
 import type { ForYouItem } from '../basket/api'
+import { deptOf } from '../basket/model'
+import type { RowLook } from './view/parts'
 
 /**
  * owb-fl6 step 3 (design § 5zf C "My team today: four numbers of the TEAM … never a number of one person"; § 5zg C "the team's baskets
@@ -54,3 +57,29 @@ export const teamBasketsOf = (team: Pick<BasketTeam, 'orders'>): number => team.
 
 /** For you of the leader: the same ONE list (news hidden once opened here; problems and asks while they wait), newest first. */
 export const leaderForYouOf = (team: Pick<BasketTeam, 'forYou'>, seen: readonly string[]): ForYouItem[] => unseenForYou(team.forYou, seen).sort((a, b) => b.at.localeCompare(a.at))
+
+// ---- owb-fl-lm3a (look match): the rows as the prototype draws them -------------------------------------------------------------
+
+/** A team row as the leader's rows draw it (its department in the page's language; the worker only where the team read names him). */
+export function rowLookOf(row: BasketRow, locale: string, worker: string | null = null): RowLook {
+  return { key: row.bundleId, code: row.code, picture: row.picture, state: row.state, first: row.flags.first, problem: row.flags.problem, worker, dept: deptOf(row.step.department, locale) }
+}
+
+/** Who holds which basket (bundle id → the person's name), where the site names workers: the rows say it. */
+export const holdersOf = (team: Pick<BasketTeam, 'people'>): ReadonlyMap<string, string> =>
+  new Map(team.people.flatMap((person) => (person.name && person.holds ? [[person.holds.bundleId, person.name] as const] : [])))
+
+/** The department of a basket of the team (its step now), for the colour of the chip that names it (Who has what). */
+export function deptOfBasket(team: Pick<BasketTeam, 'orders'>, bundleId: string, locale: string): Department | null {
+  const row = team.orders.flatMap((order) => order.baskets).find((one) => one.bundleId === bundleId)
+  return row ? deptOf(row.step.department, locale) : null
+}
+
+/** An order is late when one of its baskets is (the order's head says "Late"). */
+export const groupLate = (group: Pick<OrderGroup, 'order'>): boolean => group.order.baskets.some((row) => row.flags.late)
+
+/** The asks that wait for the leader (For you's ASK lines): the Team part's "Asks n". */
+export const asksOf = (team: Pick<BasketTeam, 'forYou'>): number => team.forYou.filter((item) => item.kind === 'ASK').length
+
+/** The team's orders and baskets (the team card's "🛍 n · 📦 n"). */
+export const loadOf = (team: Pick<BasketTeam, 'orders'>): { readonly orders: number; readonly baskets: number } => ({ orders: team.orders.length, baskets: teamBasketsOf(team) })

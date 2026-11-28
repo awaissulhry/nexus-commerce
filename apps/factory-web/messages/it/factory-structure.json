@@ -139,7 +139,8 @@
       "until": "L'ultimo giorno della sostituzione è una data."
     },
     "leadsShort": "guida",
-    "noLeaderLower": "ancora nessun capo"
+    "noLeaderLower": "ancora nessun capo",
+    "thisUnit": "questa unità"
   },
   "icon": {
     "factory": "Una fabbrica",
@@ -196,22 +197,30 @@
   },
   "overview": {
     "leads": "Chi la guida",
-    "leadsName": "La guida {name}.",
-    "noLeader": "Ancora nessuno la guida. Le sue persone rispondono al capo dell'unità sopra.",
     "changeLeader": "Cambia il capo…",
     "chooseLeader": "Scegli un capo…",
     "glance": "In breve",
     "people": "Persone",
     "nobody": "Ancora nessuno.",
     "under": "Unità sotto",
-    "noneUnder": "Nessuna unità sotto."
+    "noneUnder": "Nessuna unità sotto.",
+    "leadsIt": "la guida.",
+    "leadsItRole": "la guida ({role}).",
+    "noLeaderB": "Ancora nessuno la guida.",
+    "noLeaderRest": "Le sue persone rispondono al capo dell'unità sopra.",
+    "allPeople": "Tutte le persone"
   },
   "work": {
     "now": "Ordini ora",
     "before": "Ordini prima",
     "noneTeam": "Nessun ordine ora. Assegnane uno nella pagina Squadre.",
     "noneUnit": "Nessun ordine nelle squadre sotto ora.",
-    "openTeams": "Apri Squadre"
+    "openTeams": "Apri Squadre",
+    "nowTitle": "Lavoro adesso",
+    "ordersN_one": "{count} ordine",
+    "ordersN_other": "{count} ordini",
+    "small": "Nessun altro numero: la squadra ha meno di 3 persone (privacy dei lavoratori).",
+    "itsOrders": "I suoi ordini"
   },
   "history": {
     "title": "Cosa è cambiato",
@@ -234,9 +243,6 @@
     "loose": "Ancora in nessuna unità.",
     "putIn": "Metti in un'unità…",
     "where": "Dove lavora questa persona",
-    "inUnit": "{role} in {unit}.",
-    "inUnitLeads": "{role} in {unit} (la guida).",
-    "answersTo": "Risponde a {name}.",
     "answersToNobody": "Non risponde a nessuno: la cima.",
     "facts": "Dati",
     "privacy": "Qui non si tiene nessun numero sul lavoro di una persona: né velocità, né conteggi, né classifiche.",
@@ -249,7 +255,17 @@
     "held": {
       "since": "Con noi dal: scegli una data.",
       "speaks": "Scegli la lingua che la persona legge e parla."
-    }
+    },
+    "in": "in",
+    "leadsItParen": "(la guida)",
+    "answersToWord": "Risponde a",
+    "looseTag": "ancora in nessuna unità",
+    "roleTitle": "Ruolo",
+    "changeRole": "Cambia il ruolo…",
+    "makeLeaderOf": "Fai capo di {unit}",
+    "pictureTitle": "Immagine",
+    "pictureLetters": "Nessuna foto: si vedono le lettere del nome.",
+    "noFact": "Ancora nessun dato."
   },
   "move": {
     "refused": {
@@ -365,5 +381,14 @@
     "notFound": "Non c'è più.",
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto. Controlla e riprova.",
     "invalid": "È stato rifiutato così com'è: controlla cosa hai scritto."
+  },
+  "people": {
+    "split": "{own} in questa unità, {under} nelle unità sotto",
+    "inThis": "In questa unità",
+    "nobodyHere": "Nessuno è in questa unità stessa.",
+    "person": "Persona",
+    "role": "Ruolo",
+    "inUnder": "Nelle unità sotto",
+    "open": "Apri"
   }
 }

@@ -2,29 +2,33 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Factory, History } from 'lucide-react'
-import { MetricStrip } from '@nexus/ui/components'
+import { Factory, Hand, History, Kanban } from 'lucide-react'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { formatNumber } from '../../../../lib/i18n/format'
-import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { DeptStrip } from '../../../../lib/department/view/DeptStrip'
-import { fixedDepartments } from '../../../../lib/department/model'
+import { departmentOfAnswer, fixedDepartments } from '../../../../lib/department/model'
+import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
+import { orderLogPath, readOrderLog, type ReadOrderLog } from '../../../../lib/change-log/api'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { pictureReader } from '../../../../lib/record-picture/api'
+import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { readBoard, type Board } from '../../../production/baskets/api'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
-import { TODAY_NS, lastChangedOf, piecesByDepartmentOf, rowHrefOf, todayTilesOf } from './model'
+import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
+import { NEED_TONE, TODAY_NS, basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, todayTilesOf } from './model'
 import './orders-now.css'
 
 type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'failed' }
 
-const ACCENT = { neutral: 'var(--nds-text-3)', info: 'var(--nds-info)', success: 'var(--nds-success)', warning: 'var(--nds-warning)', danger: 'var(--nds-danger)' } as const
-
 /**
- * owb-of4 step 2 — the orders on Today, above today's own lists ("Needs you": the queue, waiting-on and my asks, as they are): the six
- * tiles (doors to the Orders sheet's filters), "The factory now" (the base's DeptStrip: pieces in production by department) and "Last
- * changes" (the orders changed last, each a door). Two reads of the sheet (`GET /sales/orders/sheet`): the first page (tiles + the
- * newest changes) and the production page. A read that did not answer says so in one quiet line.
+ * owb-of4 step 2, re-faced in owb-of-lm1 (LOOK MATCH: prototype office.js officeToday, exactly) — Today of a person who reads every
+ * order: the six counter tiles (the Orders sheet's, each a door to its filter) → "The factory now · Every basket, by department." with
+ * "Open the baskets board" (S5's board read, one tile per department with the baskets' pictures; a reader without the board counts the
+ * pieces of the orders in production, from the sheet) → "Needs you" (the orders' next acts: Confirm the order · Print and start the
+ * work · a problem · Choose how to ship · the label) beside "Last changes" (the logs of the orders changed last, merged, newest first).
+ * Nothing else: the prototype's Today. Reads: the sheet (first 100, newest change first), the board, five order logs.
  */
 export function OrdersNow() {
   return (
@@ -44,81 +48,140 @@ function Now() {
   const locale = useLocale()
   const [first, setFirst] = useState<Read<{ tiles: SheetTiles; rows: readonly SheetRowRead[] }>>({ status: 'loading' })
   const [production, setProduction] = useState<Read<{ rows: readonly SheetRowRead[]; partial: boolean }>>({ status: 'loading' })
+  const [board, setBoard] = useState<Read<Board>>({ status: 'loading' })
 
   useEffect(() => {
     const control = new AbortController()
-    readSheet(api, { life: 'all', q: '', partyId: null, cursor: null, limit: 5 }, control.signal)
+    readSheet(api, { life: 'all', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
       .then((answer) => !control.signal.aborted && setFirst({ status: 'ready', value: { tiles: answer.tiles, rows: answer.rows } }))
       .catch(() => !control.signal.aborted && setFirst({ status: 'failed' }))
-    readSheet(api, { life: 'production', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
-      .then((answer) => !control.signal.aborted && setProduction({ status: 'ready', value: { rows: answer.rows, partial: answer.nextCursor !== null } }))
-      .catch(() => !control.signal.aborted && setProduction({ status: 'failed' }))
+    readBoard(api, {}, control.signal)
+      .then((answer) => !control.signal.aborted && setBoard({ status: 'ready', value: answer }))
+      .catch(() => {
+        if (control.signal.aborted) return
+        setBoard({ status: 'failed' })
+        // No board for this reader: the pieces of the orders in production, by department (the sheet's own read).
+        readSheet(api, { life: 'production', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
+          .then((answer) => !control.signal.aborted && setProduction({ status: 'ready', value: { rows: answer.rows, partial: answer.nextCursor !== null } }))
+          .catch(() => !control.signal.aborted && setProduction({ status: 'failed' }))
+      })
     return () => control.abort()
   }, [api])
 
   const departments = useMemo(() => fixedDepartments(say), [say])
-  const strip = production.status === 'ready' ? piecesByDepartmentOf(production.value.rows) : null
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const rows = first.status === 'ready' ? first.value.rows : null
+  // "Last changes": one port over the logs of the five orders changed last (merged, newest first, seven rows).
+  const changed = useMemo(() => (rows ? lastChangedOf(rows) : null), [rows])
+  const changes = useMemo<ReadOrderLog | null>(
+    () =>
+      changed
+        ? async (_cursor, signal) => {
+            const pages = await Promise.all(changed.map((row) => readOrderLog(api, orderLogPath('office', row.kind === 'ORDER' ? 'order' : 'request', row.id), null, signal, 7).then((page) => page.rows).catch(() => [])))
+            return { rows: mergedChangesOf(pages), nextCursor: null }
+          }
+        : null,
+    [api, changed],
+  )
+  const needs = rows ? needsOf(rows) : []
+  const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'log' = 'board') => (
+    <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
+  )
+
+  const factory = (() => {
+    if (board.status === 'loading' || (board.status === 'failed' && production.status === 'loading')) return <p className="fw-onow-quiet">{t('orders.reading')}</p>
+    if (board.status === 'ready') {
+      const by = basketsByDepartmentOf(board.value.columns)
+      const tiles = board.value.columns.map((column) => {
+        const here = by.get(column.department.number) ?? []
+        return {
+          dept: departmentOfAnswer(column.department, locale),
+          count: here.length,
+          pictures: here.length ? (
+            <>
+              {here.slice(0, 4).map((basket) => (
+                <RecordPicture key={basket.bundleId} source="order" recordId={basket.salesOrderId ?? basket.bundleId} number="" size="log" read={basket.salesOrderId ? pictures : null} />
+              ))}
+            </>
+          ) : undefined,
+        }
+      })
+      return tiles.length ? <DeptStrip kind="baskets" tiles={tiles} /> : <OfficeEmpty>{t('orders.factoryNone')}</OfficeEmpty>
+    }
+    if (production.status !== 'ready') return <p className="fw-onow-quiet">{t('orders.factoryFailed')}</p>
+    const strip = piecesByDepartmentOf(production.value.rows)
+    if (!strip) return <OfficeEmpty>{t('orders.factoryNone')}</OfficeEmpty>
+    return (
+      <>
+        <DeptStrip kind="pieces" tiles={departments.filter((dept) => strip.has(dept.no)).map((dept) => ({ dept, count: strip.get(dept.no) ?? 0 }))} />
+        {production.value.partial && <p className="fw-onow-quiet">{t('orders.factoryPartial')}</p>}
+      </>
+    )
+  })()
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
       {first.status === 'failed' ? (
         <p className="fw-onow-quiet">{t('orders.tilesFailed')}</p>
       ) : first.status === 'ready' ? (
-        <MetricStrip
-          size="sm"
-          metrics={todayTilesOf(first.value.tiles, prefix).map((tile) => ({ label: sheet(`office.tile.${tile.id}`), value: formatNumber(tile.count, locale), accent: ACCENT[tile.tone], href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
+        <OfficeTiles
+          label={t('orders.tiles')}
+          tiles={todayTilesOf(first.value.tiles, prefix).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
         />
       ) : (
         <p className="fw-onow-quiet">{t('orders.reading')}</p>
       )}
 
-      <div className="fw-onow-parts">
-        <div className="fw-onow-part">
-          <h3 className="fw-onow-head">
-            <Factory size={16} aria-hidden /> {t('orders.factoryNow')}
-          </h3>
-          {production.status === 'failed' ? (
-            <p className="fw-onow-quiet">{t('orders.factoryFailed')}</p>
-          ) : production.status === 'loading' ? (
-            <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : strip === null ? (
-            <p className="fw-onow-quiet">{t('orders.factoryNone')}</p>
-          ) : (
-            <>
-              <DeptStrip kind="pieces" tiles={departments.filter((dept) => strip.has(dept.no)).map((dept) => ({ dept, count: strip.get(dept.no) ?? 0 }))} />
-              {production.value.partial && <p className="fw-onow-quiet">{t('orders.factoryPartial')}</p>}
-            </>
-          )}
-        </div>
+      <OfficeCard
+        icon={Factory}
+        tone="orange"
+        title={t('orders.factoryNow')}
+        sub={board.status === 'failed' ? t('orders.factoryPieces') : t('orders.factorySub')}
+        end={
+          board.status === 'ready' ? (
+            <Link className="nds-btn sm" href={`${prefix}/production/baskets`}>
+              <Kanban size={14} aria-hidden />
+              <span>{t('orders.openBoard')}</span>
+            </Link>
+          ) : null
+        }
+      >
+        {factory}
+      </OfficeCard>
 
-        <div className="fw-onow-part">
-          <h3 className="fw-onow-head">
-            <History size={16} aria-hidden /> {t('orders.lastChanges')}
-          </h3>
+      <div className="fw-onow-grid2">
+        <OfficeCard icon={Hand} tone="yellow" quiet={needs.length === 0} title={t('orders.needs')} count={rows ? needs.length : null}>
           {first.status === 'failed' ? (
             <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
           ) : first.status === 'loading' ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
-          ) : first.value.rows.length === 0 ? (
-            <p className="fw-onow-quiet">{t('orders.changesNone')}</p>
+          ) : needs.length === 0 ? (
+            <OfficeEmpty>{t('orders.needsNone')}</OfficeEmpty>
           ) : (
-            <ul className="fw-onow-list">
-              {lastChangedOf(first.value.rows).map((row) => (
-                <li key={`${row.kind}:${row.id}`}>
-                  <Link className="fw-onow-row" href={rowHrefOf(prefix, row)}>
-                    <span className="fw-onow-strong">{row.number ?? sheet('part.noNumber')}</span>
-                    <span className="fw-onow-ell">{row.subject ?? sheet('part.noSubject')}</span>
-                    <span className="fw-onow-muted fw-onow-ell">{row.party.name}</span>
-                    <StateChip life={row.life} />
-                  </Link>
-                </li>
+            <RowCards>
+              {needs.map((need) => (
+                <RowCard
+                  key={`${need.kind}:${need.row.kind}:${need.row.id}`}
+                  tone={NEED_TONE[need.kind]}
+                  picture={picture(need.row)}
+                  href={rowHrefOf(prefix, need.row)}
+                  title={need.kind === 'problem' ? t('orders.need.problem', { count: need.problems ?? 1 }) : t(`orders.need.${need.kind}`)}
+                  sub={`${need.row.number ?? sheet('part.noNumber')} · ${need.row.party.name}`}
+                />
               ))}
-            </ul>
+            </RowCards>
           )}
-          <Link className="fw-onow-more" href={`${prefix}/sales/orders`}>
-            {t('orders.openSheet')}
-          </Link>
-        </div>
+        </OfficeCard>
+
+        <OfficeCard icon={History} tone="blue" title={t('orders.lastChanges')}>
+          {first.status === 'failed' ? (
+            <p className="fw-onow-quiet">{t('orders.changesFailed')}</p>
+          ) : changes ? (
+            <OrderChangeLog read={changes} departmentsApi={api} />
+          ) : (
+            <p className="fw-onow-quiet">{t('orders.reading')}</p>
+          )}
+        </OfficeCard>
       </div>
     </section>
   )
