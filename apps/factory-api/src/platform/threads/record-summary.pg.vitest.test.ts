@@ -142,7 +142,10 @@ describe('B-TH-076 / T09: the portal’s summary row, through the partner views 
   it('brand A reads its own delivery: our number, the state, and its order opened through the order’s own partner view', async () => {
     const answer = await asPortal(alpha, 'Shipment', ids.shipment)
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    expect(answer.body.summary).toMatchObject({ recordType: 'Shipment', recordId: ids.shipment, type: { en: 'Shipment' }, label: 'SEED-SH-0001', state: { code: 'SHIPPED' } })
+    // owb-po-f2a: "our number" is the delivery's live DDT (144; the cancelled 143 never) since owb-po-f1e — the partner view's ourRef —
+    // never the office's shipment series (SEED-SH-0001): the brand wall (owb-po2c / f1b / f1e).
+    expect(answer.body.summary).toMatchObject({ recordType: 'Shipment', recordId: ids.shipment, type: { en: 'Shipment' }, label: expect.stringMatching(/^144\//), state: { code: 'SHIPPED' } })
+    expect(JSON.stringify(answer.body)).not.toMatch(/SH-\d/)
     expect(answer.body.summary.parent).toMatchObject({ recordType: 'SalesOrder', recordId: ids.order })
   })
 
