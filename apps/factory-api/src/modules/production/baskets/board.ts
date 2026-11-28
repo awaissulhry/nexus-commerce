@@ -31,6 +31,7 @@ import { leaderTeam } from './team'
  * floor) or also its name (the office, for a customer it reaches), the team, the worker only where the site allows names (the
  * office: the PERFORMANCE worker gate; the floor: scanSubject WORKER), "k of n" steps, the late warning, Do this first, an open
  * problem. S2's order Production tab reads this with `salesOrderId` — keep the answer stable.
+ * owb-fl-lm11 (look rows 26, 28): a card also says what the basket is made of (`material`, additive): its cell's colourway's name.
  */
 
 export const FLOOR_LEAD = 'floor.lead' as Permission
@@ -167,6 +168,8 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         team: fact.team,
         progress: fact.progress,
         late: fact.late ? { days: fact.late.days, reason: fact.late.reason, state: fact.late.state } : null,
+        // owb-fl-lm11 (look rows 26, 28): what it is made of (the order page's Material); null: it names nothing.
+        material: fact.material,
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,

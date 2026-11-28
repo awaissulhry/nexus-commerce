@@ -25,13 +25,13 @@
   overflow-wrap: anywhere;
   font-size: var(--nds-font-size-md);
 }
-/* Problem: outlined red, red words (P `.fbtn2.red`) */
+/* Problem: outlined red, red words (P `.fbtn2.red`: the red's solid step, `#b91c1c`) */
 .fw-h2-tile[data-tone='danger'].nds-floor-btn {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
   color: var(--nds-danger-text);
 }
 .fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
 /* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) */
 .fw-h2-tile[data-tone='ask'].nds-floor-btn {
@@ -356,7 +356,7 @@
 
 /* The tile's icon repeats its meaning in colour (the word says it): a problem red, an ask blue. */
 .fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
 
 /* ── owb-fl-lm2b: the Problem and Ask windows (P/floor.js floorModal: `.acts2.c2 .fbtn2`, `.fbtn2.red`) ─────────────────────────── */
@@ -405,11 +405,11 @@
   hyphens: manual;
 }
 .fw-h2-wtile[data-tone='danger'].nds-floor-btn {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
   color: var(--nds-danger-text);
 }
 .fw-h2-wtile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
 /* Whom do you ask? the designer (violet) and the team leader (purple), the chosen one ringed with a tick (P `.fbtn2.tone`) */
 .fw-h2-whom.nds-floor-btn {
@@ -455,7 +455,7 @@
   display: grid;
   gap: var(--nds-space-12);
   padding: var(--nds-space-14);
-  border: 2px solid var(--nds-danger);
+  border: 2px solid var(--nds-danger-strong);
   border-radius: var(--nds-radius-3xl);
   background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
@@ -516,4 +516,8 @@
   border-color: var(--nds-success);
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
+}
+/* owb-fl-lm10 row 12: inside the red card they stand on the card's white with their tone's line and words (P `.fprob2 .fbtn2`) */
+.fw-h2-prob .fw-h2-inl[data-tone].nds-floor-btn {
+  background: var(--nds-surface);
 }

@@ -53,6 +53,9 @@ describe('My day\'s numbers (look row 14)', () => {
     expect(html).toContain('fw-dept-tone-cyan')
     expect(html).toContain('fw-dept-tone-emerald')
     expect(html).not.toContain('fw-dept-tone-red')
+    // owb-fl-lm10 row 14: Problems wears the triangle (P `alert`), as the basket's Problem tile.
+    expect(html).toContain('lucide-triangle-alert')
+    expect(html).not.toContain('lucide-circle-alert')
   })
 
   it('no number known: the tiles without a number (never a zero that is not true)', () => {

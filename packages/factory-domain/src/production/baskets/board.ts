@@ -13,6 +13,7 @@ import { standingKey } from '../scans/rules'
  *   slowestStep     the step of a chain where the most garments wait (ties: the earlier step); null when nothing waits
  *   nextToReport    "+12" on a chain (settle 10): the cell's next ACTIVE bundle not reported yet at the step, one that reached it
  *                   first (the step before it is reported, or it is the first step), oldest first
+ *   bundleSizeOf    owb-fl-lm11: one bundle's pieces of a size lot (the chain's "+12", "bundles of 12")
  */
 
 export interface ColumnDepartment {
@@ -98,6 +99,19 @@ export function nextToReport<Bundle extends ChainBundle>(bundles: readonly Bundl
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const arrived = left.find((bundle) => input.previousOperationIds.every((operationId) => input.standing.has(standingKey(bundle.id, operationId))))
   return arrived ?? left[0] ?? null
+}
+
+/**
+ * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 30, 31; P/lines.js chainHead "bundles of 12", chainSteps "+12"): one bundle's pieces
+ * of a size lot — the usual size of its ACTIVE bundles: the most common one (a tie: the larger, so a short last bundle never wins);
+ * null when the lot has no ACTIVE bundle yet (the floor says "+ a bundle").
+ */
+export function bundleSizeOf(bundles: readonly { readonly quantity: number; readonly status: string }[]): number | null {
+  const counts = new Map<number, number>()
+  for (const bundle of bundles) if (bundle.status === 'ACTIVE' && bundle.quantity > 0) counts.set(bundle.quantity, (counts.get(bundle.quantity) ?? 0) + 1)
+  let best: { readonly size: number; readonly count: number } | null = null
+  for (const [size, count] of counts) if (best === null || count > best.count || (count === best.count && size > best.size)) best = { size, count }
+  return best?.size ?? null
 }
 
 /** The words when nothing is left to report at the step (settle 10). */

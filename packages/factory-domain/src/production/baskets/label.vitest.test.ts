@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basketWordsOf } from './label'
+import { basketMaterialOf, basketWordsOf } from './label'
 
 describe("a basket's label and pieces (owb-fl-lm8, look G6)", () => {
   it('one garment: the product name, no count', () => {
@@ -18,5 +18,19 @@ describe("a basket's label and pieces (owb-fl-lm8, look G6)", () => {
   it('no name and no part: no label (blank words count as none)', () => {
     expect(basketWordsOf({ styleName: '  ', part: null, quantity: 1, smallParts: false })).toEqual({ label: null, pieces: null })
     expect(basketWordsOf({ styleName: null, part: ' SLEEVES ', quantity: 2, smallParts: false })).toEqual({ label: 'SLEEVES', pieces: 2 })
+  })
+})
+
+describe("a basket's material (owb-fl-lm11, look rows 4, 26, 28)", () => {
+  it('the name of its cell’s colourway, as the order page says a line’s Material; trimmed', () => {
+    expect(basketMaterialOf('Black')).toBe('Black')
+    expect(basketMaterialOf('  Kangaroo ')).toBe('Kangaroo')
+  })
+
+  it('a blank or missing name names nothing (the open "Not decided yet")', () => {
+    expect(basketMaterialOf('')).toBeNull()
+    expect(basketMaterialOf('   ')).toBeNull()
+    expect(basketMaterialOf(null)).toBeNull()
+    expect(basketMaterialOf(undefined)).toBeNull()
   })
 })

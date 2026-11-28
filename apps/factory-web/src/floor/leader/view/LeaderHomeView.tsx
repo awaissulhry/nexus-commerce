@@ -433,9 +433,9 @@ function ChainChips({ chain }: { readonly chain: HomeChain }) {
   const tone = departmentToneOf(step.department?.tone)
   const StepIcon = departmentIconOf(step.department?.icon) ?? Route
   return (
-    <span className="fw-ld-chips">
-      <ToneChip tone={tone} icon={<StepIcon />}>
-        <bdi>{step.name}</bdi>
+    <span className="fw-ld-chips is-one">
+      <ToneChip tone={tone} icon={<StepIcon />} className="is-cut">
+        <bdi className="fw-ld-chip-cut">{step.name}</bdi>
       </ToneChip>
       <ToneChip tone={tone}>{`${step.done}/${step.total}`}</ToneChip>
     </span>
