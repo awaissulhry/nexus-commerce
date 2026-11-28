@@ -110,7 +110,8 @@ describe('where a product is used: its open order lines (owb-pd1 1.1)', () => {
   it('shows a person with only orders.view.own the orders they are on, and no other', async () => {
     const before = await ordersOf('designer', jacket)
     expect(before).toEqual({ lines: [], totals: { openOrders: 0, openPieces: 0 } })
-    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdAt", "updatedAt") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', now(), now())`, [newId(), tenant, orderA, member])
+    // The person follows the order by their own choice (CHOSE: an ADDED row names who added them, the followers' guard).
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdAt", "updatedAt") VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', now(), now())`, [newId(), tenant, orderA, member])
     const after = await ordersOf('designer', jacket)
     expect(new Set(after.lines.map((line: Json) => line.orderId))).toEqual(new Set([orderA]))
     expect(after.totals).toEqual({ openOrders: 1, openPieces: 12 })
