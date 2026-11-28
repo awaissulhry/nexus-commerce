@@ -437,14 +437,23 @@ describe('the basket home at 390 px', () => {
   }
 
   it('a phone: For you → the big Scan a basket → In this department (cards) → Coming next → Chains; no "Other jobs", no scan field', () => {
-    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', done: 36, total: 96 } }), onAction: () => undefined }), 'en')
+    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', step: { name: 'Sleeves and finish', department: STITCHING, done: 36, total: 96 }, stepsDone: 1, steps: 6 } }), onAction: () => undefined }), 'en')
     const order = ['For you', 'fw-scanbtn', 'In this department', 'fw-bkc-list', 'Coming next', 'Team wear'].map((word) => html.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // owb-fl-lm7 (P/floor.js linesCard): this device's step, then that step's done / all pieces.
+    expect(html).toContain('Sleeves and finish')
     expect(html).toContain('36/96')
+    expect(html.indexOf('Sleeves and finish')).toBeLessThan(html.indexOf('36/96'))
     expect(html).not.toContain('nds-floor-scan')
     expect(html).not.toContain('Other jobs')
     expect(html).toContain('fw-bkc-go')
+  })
+
+  it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {
+    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', step: null, stepsDone: 1, steps: 6 } }), onAction: () => undefined }), 'en')
+    expect(html).toContain('1/6')
+    expect(html).not.toContain('fw-hchain-op')
   })
 
   it('the department window: the note, three tiles a row in each department\'s colour, the one in force ringed, no second Close', () => {

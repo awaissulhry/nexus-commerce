@@ -263,7 +263,8 @@
     "missing": "Persone assenti: {count}",
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
-    "handover": "Nota di passaggio turno"
+    "handover": "Nota di passaggio turno",
+    "seen": "Visto"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",

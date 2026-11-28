@@ -553,7 +553,15 @@ describe('owb-b8: the office designer sends a design for approval on an order it
   })
 
   it('on the order: an ARTWORK is asked without orders.manage; any other kind is refused (403); a measurement sheet never goes with it', async () => {
-    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED') ON CONFLICT DO NOTHING`, [newId(), tenant, orderId(), designerId])
+    // owb-of-f2 (F2, the test's setup was wrong, the wall right): put ON the order as S2's people writer does (people-writer.ts) — a
+    // follow row ADDED by someone else, who is named: the RecordFollower guard refuses an ADDED row without its adder (createdById), so
+    // the old row never landed and the designer, never on the order, got the wall's 404 below.
+    await admin(
+      `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById")
+       SELECT $1::uuid, $2::uuid, 'SalesOrder', $3::uuid, $4::uuid, 'ADDED'::"FollowReason", u.id FROM "User" u WHERE u."tenantId" = $2::uuid AND u.email = $5 ON CONFLICT DO NOTHING`,
+      [newId(), tenant, orderId(), designerId, people.owner],
+    )
+    expect(await one('SELECT reason::text AS reason, "createdById" IS NOT NULL AS named FROM "RecordFollower" WHERE "tenantId" = $1 AND "recordType" = \'SalesOrder\' AND "recordId" = $2 AND "userId" = $3', [tenant, orderId(), designerId])).toEqual({ reason: 'ADDED', named: true })
     // Another kind on the same order keeps the order's write right.
     await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), kind: 'SAMPLE', question: 'Approve the sample (made up).' }, 403)
     await as(designer, 'POST', '/approvals-out', { ...artwork(orderId()), kind: 'COLOUR', question: 'Approve the red (made up).' }, 403)

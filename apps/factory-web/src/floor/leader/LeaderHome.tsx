@@ -13,9 +13,11 @@ import { BASKET_NS } from '../basket/parts'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { useT } from '../../lib/i18n/provider'
+import { readPhoneChain } from '../chains/api'
+import { usePhoneHead } from '../frame/phone-head'
 import { GiveWindow } from './GiveWindow'
 import { givePeopleOf, namesNoWorkers } from './give'
-import { asksOf, deptOfBasket, groupLate, groupsOf, holdersOf, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf, type TeamFilter } from './model'
+import { asksOf, deptOfBasket, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf, teamOrderCountOf, type TeamFilter } from './model'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
@@ -30,6 +32,9 @@ import { TeamAskWindowView } from './view/TeamAskWindowView'
  * owb-fl-lm4 (P/teams.js leaderTeamCard, teamShort, teamAsk): the team card's writes — − / + on People missing today (the number it
  * shows, sent online first and kept on the phone with no network; one tap at a time) and Ask the office for help (the window of three
  * asks; one tap sends it and closes it). The ticks follow a tap kept on this phone; the team is read again once the office has it.
+ * owb-fl-lm7: "✓ Seen" on a handover note marks it on this device only (For you hides it; the Team part shows the chip); a row's step
+ * and Change all tell the Steps window how many baskets of the team the order has (the route window's "All baskets of the order (n)").
+ * A PHONE has no line of its own: the Team part's chain is the site's first chain with a step in the phone's department.
  */
 
 /** What this phone holds of the team card's last tap. */
@@ -56,6 +61,21 @@ export function LeaderHome() {
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
+  const head = usePhoneHead(person)
+  const [phoneChain, setPhoneChain] = useState<string | null>(null)
+  const phoneDepartment = phone && !me?.line ? (head.look?.id ?? null) : null
+
+  // owb-fl-lm7: a phone with no line — the site's chain with a step in its department (its name on the Team part).
+  useEffect(() => {
+    if (!phone || me?.line || !online) return
+    let live = true
+    void readPhoneChain(api, phoneDepartment).then((answer) => {
+      if (live && answer.ok) setPhoneChain(answer.value?.chain.line.name ?? null)
+    })
+    return () => {
+      live = false
+    }
+  }, [api, phone, me?.line, online, phoneDepartment])
 
   const read = useCallback(async () => {
     if (!navigator.onLine) return setLoad({ state: 'offline' })
@@ -197,10 +217,16 @@ export function LeaderHome() {
         if (action.item) mark(action.item)
         return router.push(basketPath(action.code))
       case 'step':
-        return setSteps({ kind: 'code', code: action.code })
+        return setSteps({ kind: 'code', code: action.code, orderBaskets: team ? teamOrderCountOf(team, { code: action.code }) : null })
       case 'changeAll': {
         const group = groups.find((one) => one.key === action.key)
         return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, codes: group.order.baskets.map((row) => row.code) }) : undefined
+      }
+      case 'seen':
+        return mark(action.item)
+      case 'handoverSeen': {
+        const item = team ? handoverSeenItemOf(team) : null
+        return item ? mark(item) : undefined
       }
       case 'person':
         return setGiveTo(action.key)
@@ -239,8 +265,9 @@ export function LeaderHome() {
           noNames: team ? namesNoWorkers(team) : false,
           load: team ? loadOf(team) : { orders: 0, baskets: 0 },
           asks: team ? asksOf(team) : 0,
-          chain: me.line?.name ?? null,
+          chain: me.line?.name ?? phoneChain,
           canHandover: jobs.includes('lineview'),
+          handoverSeen: team ? handoverSeenOf(team, seen) : false,
           locale,
           teamCard,
         }}

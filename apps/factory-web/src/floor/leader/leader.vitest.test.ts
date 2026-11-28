@@ -11,7 +11,8 @@ import { basketHome, FRAME, PATCH, QUALITY, STITCHING } from '../basket/fixtures
 import type { BasketTeam } from '../basket/api'
 import { deptOf } from '../basket/model'
 import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers } from './give'
-import { asksOf, groupLate, groupsOf, holdersOf, keeps, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf } from './model'
+import { asksOf, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, keeps, leaderForYouOf, loadOf, orderScopes, rowLookOf, teamBasketsOf, teamNumbersOf, teamOrderCountOf } from './model'
+import { seenKeyOf } from '../basket/home/seen'
 import { basketTeamSchema } from '../basket/api'
 import { isAskOpen, nextMissing, TEAM_NEEDS, teamCardOf } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
@@ -148,10 +149,10 @@ describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', ()
     expect(html).toMatch(/fw-ld-num-tile fw-dept-tone-red/)
   })
 
-  it('no basket: the empty card says it and the next step', () => {
+  it('no basket: the empty card says only "No basket here now" (owb-fl-lm7, P/fsteps.js leaderHome: no second line)', () => {
     const html = draw(model({ groups: [] }), 'en')
     expect(html).toContain('No basket here now')
-    expect(html).toContain(CATALOGUE.en['floor-board']!['leader.emptyNext']!)
+    expect(html).not.toContain('fw-ld-empty-next')
   })
 
   it('Team: the team card, people missing today, Done today, Who has what (a free person says Free), the handover note; no old tablet links', () => {
@@ -249,5 +250,54 @@ describe('the words', () => {
       return key in words || (`${key}_one` in words && `${key}_other` in words)
     })
     expect([...keys, ...built].filter((key) => !has(key))).toEqual([])
+  })
+})
+
+// ---- owb-fl-lm7: the look of the leader's home (P/fsteps.js leaderHome, P/fplus.js handCard, P/fsteps.js fsEditModal) ---------------
+
+describe('owb-fl-lm7 — the leader\'s home as the prototype', () => {
+  const HAND = { kind: 'HANDOVER' as const, bundleId: null, code: null, words: 'Needle 3 is slow.', at: '2026-11-28T06:00:00.000Z' }
+
+  it('"Baskets" is its own word in the part (it stays on one line beside its count)', () => {
+    const html = draw(model(), 'en')
+    expect(html).toMatch(/fw-ld-seg-word">Baskets</)
+  })
+
+  it('For you: a handover note new for this leader is purple, says when it was written, and ends with "✓ Seen"', () => {
+    const html = draw(model({ forYou: [HAND] }), 'en')
+    expect(html).toMatch(/fw-fy fw-dept-tone-purple/)
+    expect(html).toMatch(/Handover note(?:<!-- -->)? · <bdi>/)
+    expect(html).toContain('fw-fy-seen')
+    expect(html).toContain(CATALOGUE.en['floor-basket']!['leader.seen']!)
+    // a line that opens a basket has no Seen
+    expect(draw(model(), 'en')).not.toContain('fw-fy-seen')
+  })
+
+  it('"✓ Seen" lives on this device only: the key of the team\'s note, and For you hides it once seen', () => {
+    const item = handoverSeenItemOf(TEAM)
+    expect(item).toEqual({ kind: 'HANDOVER', bundleId: null, at: '2026-11-28T06:00:00.000Z' })
+    expect(handoverSeenOf(TEAM, [])).toBe(false)
+    expect(handoverSeenOf(TEAM, [seenKeyOf(item!)])).toBe(true)
+    expect(handoverSeenItemOf({ handover: null })).toBeNull()
+    expect(leaderForYouOf({ forYou: [HAND] }, [seenKeyOf(HAND)])).toEqual([])
+  })
+
+  it('Team: the handover note ends with a "✓ Seen" button, then the chip once seen', () => {
+    const fresh = draw(model({ part: 'team', handoverSeen: false }), 'en')
+    expect(fresh).toMatch(/fw-ld-note[\s\S]*fw-fy-seen/)
+    const seen = draw(model({ part: 'team', handoverSeen: true }), 'en')
+    expect(seen).not.toContain('fw-fy-seen')
+    expect(seen).toMatch(/fw-ld-note[\s\S]*fw-dept-tone-emerald[\s\S]*Seen/)
+  })
+
+  it('the route window counts the team\'s baskets of the order, and offers "All baskets of the order" only when there are two or more', () => {
+    expect(teamOrderCountOf(TEAM, { salesOrderId: 'so-1' })).toBe(rows.length)
+    expect(teamOrderCountOf(TEAM, { code: 'B-0502' })).toBe(1)
+    expect(teamOrderCountOf(TEAM, { salesOrderId: 'so-9' })).toBeNull()
+    expect(orderScopes('so-1', 2)).toBe(true)
+    expect(orderScopes('so-1', 1)).toBe(false)
+    expect(orderScopes('so-1', null)).toBe(true)
+    expect(orderScopes('so-1', undefined)).toBe(false)
+    expect(orderScopes(null, 3)).toBe(false)
   })
 })

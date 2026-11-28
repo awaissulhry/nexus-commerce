@@ -11,6 +11,7 @@ import { undoGroupsOf, UndoStore } from '../undo/store'
 import { UndoBar } from '../undo/view/UndoBar'
 import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type ManyBasket } from './model'
 import { StepsBody, StepsFoot, type StepsWindowModel } from './view/StepsWindowView'
+import { RouteEditorView, type RouteEditorModel } from '../route/view/RouteEditorView'
 
 /**
  * owb-fl6 — the Steps window, Change all, the route editor and the Undo bar (written, run at the end: Owner rule). The rules of design
@@ -204,5 +205,22 @@ describe('ONE Undo bar', () => {
     expect(both({ ...base, leader: true, canRoute: true })).toContain('Change the route')
     const why = both({ ...base, leader: true, mode: 'why', whyTo: { dept: deptOf(CUTTING, 'en'), ready: false, name: 'Cutting' } })
     for (const words of ['Work again', 'Moved by mistake', 'Other']) expect(why).toContain(words)
+  })
+})
+
+describe('owb-fl-lm7 — the route window\'s "for whom" (P/fsteps.js fsEditModal)', () => {
+  const draw = (model: RouteEditorModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket']) }, createElement(RouteEditorView, { model, onAction: () => undefined })))
+  const base: RouteEditorModel = { view: routeViewOf(route(2), EMPTY_DRAFT, 'en'), draft: EMPTY_DRAFT, scopes: ['one', 'order'], chosen: 0, addOpen: false, departments: [], added: [], own: false, busy: false }
+
+  it('"All baskets of the order (2)": the count of the order\'s baskets beside the words', () => {
+    const html = draw({ ...base, orderCount: 2 })
+    expect(html).toContain('Only this basket')
+    expect(html).toMatch(/All baskets of the order(?:<!-- -->)? <bdi>\(2\)<\/bdi>/)
+  })
+
+  it('no count known: the words alone (as before)', () => {
+    const html = draw({ ...base, orderCount: null })
+    expect(html).toContain('All baskets of the order')
+    expect(html).not.toMatch(/All baskets of the order[^<]*<bdi>/)
   })
 })
