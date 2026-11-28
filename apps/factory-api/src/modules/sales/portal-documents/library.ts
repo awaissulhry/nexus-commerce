@@ -29,6 +29,7 @@ import { contentWalledFor } from '../../../platform/files/content-wall' // fix-p
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { portalReader, type PortalReader } from '../portal-orders/access'
+import { liveDdts } from '../portal-orders/store' // owb-po-f1a: a shipment's live DDT (the ONE rule of the portal's Shipments tab)
 import {
   lastVisitOf,
   openedBy,
@@ -238,6 +239,18 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   const styleOf = new Map(tenant.styles.map((row) => [row.id, row]))
   const styleByCode = new Map(tenant.byCode.map((row) => [row.code, row.id]))
   const ddtNumber = new Map(ddts.map((row) => [row.id, row.number]))
+  // owb-po-f1a (the brand wall, plan §0.5): a document made for a shipment that prints the office's shipment number (SH-…: its
+  // certificate of conformity, inspection report) is titled by the shipment's DDT, else by its order's own number. A document with a
+  // number of its own (a proforma's PF-…) keeps it.
+  const shipmentIds = uniq([...own.shipments.map((row) => row.id), ...tenant.generated.filter((row) => row.recordType === 'Shipment').map((row) => row.recordId)])
+  const { ddtOfShipment, officeNumberOf } = await reader.inTenant(async (client) => ({
+    ddtOfShipment: await liveDdts(client, shipmentIds),
+    officeNumberOf: new Map((shipmentIds.length > 0 ? await client.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number] as const)),
+  }))
+  const shipmentRef = (shipmentId: string): string | null => {
+    const ddt = ddtOfShipment.get(shipmentId)
+    return ddt ? `DDT ${ddt.number}` : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
+  }
   const orderRef = (id: string | null | undefined): OrderRef | null => {
     const order = id ? orderOf.get(id) : undefined
     return order ? { id: order.id, number: order.number, customerRef: order.customerRef, yourNumber: customerNumberOf('ORDER', order.customerSeq) /* fix-portal-numbers-1 */ } : null
@@ -279,7 +292,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
           ? (ownOrderRef(forRecord?.order) ?? ownQuoteRef(quote)) // fix-portal-numbers-1: the customer's own numbers
           : kind === 'QUOTE'
             ? ownQuoteRef(quote) // fix-portal-numbers-1
-            : (compliance?.number ?? generated?.number ?? null)
+            : (compliance?.number ?? (generated?.recordType === 'Shipment' && generated.number === officeNumberOf.get(generated.recordId) ? shipmentRef(generated.recordId) : (generated?.number ?? null))) // owb-po-f1a
     // What it is of: its number or style (and a declaration's revision); a document with neither is named by its file.
     const byFile = kind === 'OTHER' || kind === 'PROOF' || kind === 'FISCAL_DOCUMENT' || (reference === null && style === null)
     const titleParts = byFile ? [file.originalName] : [reference, style?.code, revision !== null && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? `rev ${revision}` : null]
