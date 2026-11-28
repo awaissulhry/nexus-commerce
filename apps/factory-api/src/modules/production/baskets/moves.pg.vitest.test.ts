@@ -89,6 +89,9 @@ let cid = 0
 const clientId = () => `evt-${run}-${String(++cid).padStart(4, '0')}`
 const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': freshKey() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+// A scan's Idempotency-Key is its clientScanId (the scans route refuses any other value).
+const scan = (session: string, payload: { readonly code: string; readonly good: number; readonly clientScanId: string }) =>
+  app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': session, 'idempotency-key': payload.clientScanId }, payload })
 async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
@@ -106,7 +109,7 @@ const counts = async () =>
 const placeOf = async (bundleId: string) => (await ok('lead', 'GET', `/production/baskets/${bundleId}`)).place
 
 beforeAll(async () => {
-  h = await startHarness('basket-moves')
+  h = await startHarness('basket_moves')
   await seedCore({ db: h.database, namespace: ns })
   await seedReasons({ db: h.database, namespace: ns })
   await seedProduct({ db: h.database, namespace: ns })
@@ -115,6 +118,8 @@ beforeAll(async () => {
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) =>
     applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: newId() }),
   )
+  // A1 names workers: the team leader acknowledged the information notice too (the seeds acknowledge it for the operator only).
+  await admin('INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2', [A.lead, A.operator])
   await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Operator phone', 'HANDHELD', 'ACTIVE', now())`, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator])
   await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, 'Leader phone', 'HANDHELD', 'ACTIVE', now())`, [A.leadPhone, A.tenant, A.companyA, A.siteA1, A.lead])
   await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', 'B1 tablet', 'TABLET', 'ACTIVE', now())`, [A.otherSiteTablet, A.tenant, A.companyB, A.siteB1])
@@ -166,11 +171,16 @@ describe('POST /production/baskets/move', () => {
 
 describe('the second Done (POST /production/scans after a move back)', () => {
   it('Done at a step reported before the move: a FORWARD move, no second scan, no pay (200 moved, the next step)', async () => {
-    // Bundle 2 stands reported at 20 sew (seed/production.ts); "Take it here" puts it back there by hand.
-    await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)
+    // Bundle 2 stands reported at 20 sew (seed/production.ts); "Take it here" puts it back there by hand. The report is made
+    // older than the move, as this test means: the seeds' calendar moves its 17 November on by whole weeks (seed-calendar.ts),
+    // so on the test day it may lie AFTER the move, and a report newer than the move moves the basket on (place.ts).
+    await replica(`UPDATE "OperationScan" SET "serverTime" = now() - interval '1 day' WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND kind = 'REPORT'`, [A.bundle2, A.sew])
+    expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)).toMatchObject({ moved: 1 })
     const before = await counts()
     const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [A.bundle2]))[0]!.code
-    const done = await ok('worker', 'POST', '/production/scans', { code, good: 1, clientScanId: clientId() }, 201)
+    const sent = await scan('worker', { code, good: 1, clientScanId: clientId() })
+    expect(sent.statusCode, sent.body).toBe(201)
+    const done = sent.json()
     expect(done).toMatchObject({ scan: null, moved: true, to: A.qc })
     expect(await counts()).toEqual(before)
     expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.qc, how: 'MOVE' })
@@ -181,7 +191,7 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     await replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: leather check', "heldAt" = now() WHERE id = $1`, [A.wo1])
     try {
       const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [A.bundle1]))[0]!.code
-      expect((await call('worker', 'POST', '/production/scans', { code, good: 1, clientScanId: clientId() })).statusCode).toBe(409)
+      expect((await scan('worker', { code, good: 1, clientScanId: clientId() })).statusCode).toBe(409)
       // And a held basket stays where it is when moved.
       const stay = await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: A.qc, kind: 'FORWARD', clientEventId: clientId() }, 201)
       expect(stay).toMatchObject({ moved: 0, stay: 1 })

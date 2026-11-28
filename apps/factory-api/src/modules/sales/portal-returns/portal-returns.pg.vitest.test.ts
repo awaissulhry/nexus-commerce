@@ -358,6 +358,9 @@ describe('"Report a problem" by a claim link', { timeout: SLOW_TEST_TIMEOUT_MS }
     // The page's own label (and the claim mail's subject) names the delivery note and the customer's own order, never the office order number.
     const orderNumber = (await admin<{ number: string }>(`SELECT so.number FROM "Shipment" s JOIN "SalesOrder" so ON so."tenantId" = s."tenantId" AND so.id = s."salesOrderId" WHERE s."tenantId" = $1 AND s.id = $2`, [T, shipmentId]))[0]?.number ?? null
     if (orderNumber) expect(String(body.record.label)).not.toContain(orderNumber)
+    // owb-po-f1b (the brand wall): the delivery by its live DDT (144; the cancelled 143 never), never the office's SEED-SH-0001.
+    expect(String(body.record.label)).toMatch(/^DDT 144\//)
+    expect(String(body.record.label)).not.toMatch(/SH-\d/)
   })
 
   it('sends a return and a complaint: each a counted use, the draft dropped, the cases on the page; a refused one uses nothing', async () => {

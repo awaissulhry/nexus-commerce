@@ -177,5 +177,27 @@
   },
   "org": {
     "floor": "Floor"
+  },
+  "quiet": {
+    "office": {
+      "pictureSet": "{who} changed the picture of the order",
+      "lineAdded": "{who} added a line",
+      "lineChanged": "{who} changed a line",
+      "lineTakenOut": "{who} took out a line",
+      "ownColumnAdded": "{who} added one of the customer's columns",
+      "promiseSet": "{who} set the promised date",
+      "fileShared": "{who} shared a file"
+    },
+    "side": {
+      "CUSTOMER": "The customer",
+      "FACTORY": "The factory"
+    },
+    "detail": {
+      "words": ": {words}",
+      "pieces_one": ", {count} piece",
+      "pieces_other": ", {count} pieces",
+      "count_one": " · {count} change",
+      "count_other": " · {count} changes"
+    }
   }
 }

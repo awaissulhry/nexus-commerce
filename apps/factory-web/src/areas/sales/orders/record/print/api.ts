@@ -78,6 +78,8 @@ export function printAgain(api: ApiClient, orderId: string, body: AgainBody, ide
 
 export const sheetStepSchema = z.object({ departmentNumber: z.number(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), tone: z.string(), icon: z.string() })
 export const sheetPageSchema = z.object({
+  /** owb-ss-f1d (fix list 1): a design page, or the line's measurement page (sent to a reader of measurements only). */
+  kind: z.enum(['DESIGN', 'MEASUREMENTS']).optional(),
   salesOrderLineId: z.string(),
   label: z.string(),
   styleCode: z.string(),
@@ -99,6 +101,8 @@ export const sheetCardSchema = z.object({
   styleCode: z.string(),
   label: z.string(),
   pictureFileId: z.string().nullable(),
+  /** owb-ss-f1d (fix list 2): the picture's content type — a PDF picture is drawn from its first page. */
+  pictureContentType: z.string().nullable().optional(),
   customerCode: z.string(),
   dueDate: z.string().nullable(),
   printNo: z.number(),
@@ -157,9 +161,18 @@ export const placementSchema = z.object({
 })
 export type Placement = z.infer<typeof placementSchema>
 
-/** The order's saved places (production.print.start, or the Factory designer on the order; anyone else: 404). */
-export function listPlacements(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<Placement[]> {
-  return api.get(`/production/orders/${enc(orderId)}/placements`, { schema: z.object({ placements: z.array(placementSchema) }), signal }).then((answer) => answer.placements)
+export const placementsSchema = z.object({
+  placements: z.array(placementSchema),
+  /** owb-ss-f1d (fix list 13): the order's design pages, for the same readers (the designer on the order reads no preview). */
+  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })),
+  /** The order was printed: "Print this page again…" is offered to the people who print. */
+  printed: z.boolean(),
+})
+export type Placements = z.infer<typeof placementsSchema>
+
+/** The order's saved places, its design pages and whether it was printed (production.print.start, or the Factory designer on the order; anyone else: 404). */
+export function readPlacements(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<Placements> {
+  return api.get(`/production/orders/${enc(orderId)}/placements`, { schema: placementsSchema, signal })
 }
 
 export interface PlacementBody {

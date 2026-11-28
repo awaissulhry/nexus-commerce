@@ -207,13 +207,19 @@ describe('pt-w2 W2.3 — the portal thread’s host on the partner face', () => 
   })
 
   it('every mount draws the ONE face: no showRecord, no DS PartnerThread draw in the portal or the links page', () => {
-    const mounts = ['../record/RecordPage.tsx', '../../supplier/orders/OrderPage.tsx', '../../supplier/jobs/JobPage.tsx', '../../supplier/deliveries/NoticePage.tsx', '../../guest/accountant/AccountantPage.tsx', '../../customer/projects/ProjectPage.tsx', '../../customer/requests/RequestPage.tsx', '../../customer/returns/CasePage.tsx', '../../customer/returns/repair/RepairPage.tsx', '../../customer/orders/OrderPage.tsx', '../../customer/neworder/NewOrderPage.tsx']
+    const mounts = ['../record/RecordPage.tsx', '../../supplier/orders/OrderPage.tsx', '../../supplier/jobs/JobPage.tsx', '../../supplier/deliveries/NoticePage.tsx', '../../guest/accountant/AccountantPage.tsx', '../../customer/projects/ProjectPage.tsx', '../../customer/requests/RequestPage.tsx', '../../customer/returns/CasePage.tsx', '../../customer/returns/repair/RepairPage.tsx']
     for (const file of mounts) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       expect(source, file).toContain('<PortalThread ')
       expect(source, file).not.toContain('showRecord')
     }
     expect(thread).not.toContain('showRecord')
+    // owb-po3 (web A, on purpose): the New order window is a window — it docks no conversation (the draft's chat is the top bar's panel).
+    expect(readFileSync(new URL('../../customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).not.toContain('<PortalThread')
+    // owb-po6.4 (lead decision, design § 5d, on purpose): the order page docks no conversation — the band's Chat opens the top bar's
+    // panel, whose ONE PortalThread (PortalShell) is the same face.
+    expect(readFileSync(new URL('../../customer/orders/OrderPage.tsx', import.meta.url), 'utf8')).not.toContain('<PortalThread')
+    expect(readFileSync(new URL('../PortalShell.tsx', import.meta.url), 'utf8')).toContain('{chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}')
     for (const file of ['../view/ThreadView.tsx', './PortalThread.tsx', '../../../links/invite/view/InviteView.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/patterns\/PartnerThread/)
     // A19: the supplier's price talk is said inside the column, in its ⓘ — never a box above it.
     const supplier = readFileSync(new URL('../../supplier/orders/OrderPage.tsx', import.meta.url), 'utf8')

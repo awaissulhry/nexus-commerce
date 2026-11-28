@@ -449,7 +449,8 @@ describe('F-OF-103: Add files… — the ONE upload, "Where it goes", no "Fiscal
     const hook = source('./use-file-upload.ts')
     expect(hook).toContain("if (done.file.status !== 'AVAILABLE') held.push(file.name)")
     expect(source('../../../areas/sales/orders/record/OrderRecord.tsx')).toContain("canUpload: session.permissions.includes('files.upload'),")
-    expect(source('../../../areas/sales/orders/record/view/FilesTab.tsx')).toContain("const buttons = files.may?.upload && actions?.onOrderAdd && !files.problem")
+    // owb-of6 (on purpose): the head's buttons became a list (Add files… and the ONE Download all zip); Add files keeps its three conditions.
+    expect(source('../../../areas/sales/orders/record/view/FilesTab.tsx')).toContain("...(files.may?.upload && actions?.onOrderAdd && !files.problem")
   })
 })
 

@@ -272,6 +272,7 @@ async function expectedFor(partyId: string, types: readonly string[]): Promise<s
     await admin<{ id: string }>(
       `SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId"
         WHERE t."tenantId" = $1 AND t."partyId" = $2 AND t."recordType" = ANY($3) AND t."lastMessageAt" IS NOT NULL AND m.held = false
+          AND m."eventKey" IS NULL -- owb-po-f1b: a quiet line is never a feed card
         ORDER BY m.at DESC, m.id DESC`,
       [w.tenantId, partyId, types],
     )
@@ -337,6 +338,19 @@ describe('B-SA-060 the merge: one list newest first, in pages without gaps or re
     expect(byId.get(m.p1!)!.message).toMatchObject({ direction: 'INBOUND', audience: 'PARTNER', channel: 'PORTAL', body: 'Alpha general: a question about the new season', author: { kind: 'PARTY', name: 'Madeup Buyer' } })
     // Erased after a privacy request: said so, never an empty card.
     expect(byId.get(m.p3!)!.message).toMatchObject({ erased: true, body: '' })
+  })
+
+  it('owb-po-f1b: a quiet line (a small shared line of the order chat) is never a feed card, in any view', async () => {
+    const [thread] = await admin<{ id: string }>('SELECT id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = $2 AND "recordId" = $3', [w.tenantId, 'SalesOrder', w.a.salesOrderId])
+    const quiet = newId()
+    await db.admin.query(
+      `BEGIN;
+       SET LOCAL session_replication_role = replica;
+       INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "bodyText", at, "createdAt", "eventKey", "eventArgs")
+         VALUES (${sql(quiet)}, ${sql(w.tenantId)}, ${sql(thread!.id)}, 'OUTBOUND', 'PARTNER', 'APP', 'SYSTEM', 'The picture of the order changed.', '${at(30).toISOString()}', '${at(30).toISOString()}', 'quiet.pictureSet', '{"by":"FACTORY","fileId":""}');
+       COMMIT;`,
+    )
+    for (const query of ['', 'audience=PARTNER', 'kinds=ORDERS']) expect(messageIds((await everyPage('office.all', w.a.partyId, query)).entries), query).not.toContain(quiet)
   })
 })
 

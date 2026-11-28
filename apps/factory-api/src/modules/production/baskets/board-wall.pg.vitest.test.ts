@@ -77,13 +77,16 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
-const keysOf = (value: unknown): string[] =>
-  Array.isArray(value) ? value.flatMap(keysOf) : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => [key, ...keysOf(item)]) : []
+/** Every key of a JSON value with its path ("columns.baskets.progress.total"; array places left out). */
+const pathsOf = (value: unknown, at = ''): string[] =>
+  Array.isArray(value) ? value.flatMap((item) => pathsOf(item, at)) : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => [`${at}${key}`, ...pathsOf(item, `${at}${key}.`)]) : []
+/** The one key the contract marks notMoney although its name looks like money (owb-fl10): a card's step count "k of n". */
+const STEP_COUNT = /(^|\.)progress\.total$/
 const cardsOf = (board: Json): Json[] => [...board.columns.flatMap((column: Json) => column.baskets), ...board.readyToShip, ...board.elsewhere]
 const PRICE_KEYS = /price|amount|cost|money|currency|total$/i
 
 beforeAll(async () => {
-  h = await startHarness('board-wall')
+  h = await startHarness('board_wall')
   await seedCore({ db: h.database, namespace: ns })
   await seedReasons({ db: h.database, namespace: ns })
   await seedAndon({ db: h.database, namespace: ns })
@@ -140,7 +143,9 @@ describe('the floor board (floor.lead)', () => {
       expect(card.customer.name).toBeNull()
       expect(card.customerCode === null || typeof card.customerCode === 'string').toBe(true)
     }
-    expect(keysOf(board).filter((key) => PRICE_KEYS.test(key))).toEqual([])
+    // No price key anywhere; a card's progress.total is its step count (a whole number, never below what is done).
+    expect(pathsOf(board).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!) && !STEP_COUNT.test(path))).toEqual([])
+    for (const card of cards) expect(Number.isInteger(card.progress.total) && card.progress.total >= card.progress.done).toBe(true)
     expect(board.people).toBeNull()
   })
 

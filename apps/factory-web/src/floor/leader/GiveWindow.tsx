@@ -7,11 +7,11 @@ import { useFloor } from '../FloorApp'
 import { fetchTeam, giveBasket, type BasketTeam } from '../basket/api'
 import { BASKET_NS } from '../basket/parts'
 import { undoStore } from '../basket/undo/store'
-import { giveBasketsOf, givePeopleOf, holderOf, namesNoWorkers, personLabel } from './give'
+import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers, personLabel } from './give'
 import { GiveWindowView, type GiveAction } from './view/GiveWindowView'
 
 /**
- * owb-fl6 step 3 — Give to…'s container: from a basket (its leader row: the people) or from a person (Who has what: the baskets). It uses
+ * owb-fl6 step 3, owb-fl-lm3a — Give to…'s container: from a basket (its leader row: the people) or from a person (Who has what: the baskets). It uses
  * the team read the leader's home has, or reads it (`GET /production/baskets/team`); one tap sends today's
  * `POST /production/dispatch/assignments` naming the basket only (fl4's seam), puts the Undo bar's entry (back to who held it) and closes.
  * Online only, as today's reassign.
@@ -20,19 +20,22 @@ import { GiveWindowView, type GiveAction } from './view/GiveWindowView'
 export type GiveFrom = { readonly kind: 'basket'; readonly bundleId: string; readonly code: string } | { readonly kind: 'person'; readonly key: string }
 
 export function GiveWindow({ open, onClose, from, team: given, onChanged }: { readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
-  const { api, me, sessionEnded } = useFloor()
+  const { api, me, sessionEnded, floorLocale: locale } = useFloor()
   const tb = useT(BASKET_NS)
+  const tl = useT('floor-board')
   const feedback = useConfirmFeedback()
   const [team, setTeam] = useState<BasketTeam | null>(given ?? null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(given ? 'ready' : 'loading')
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [readAt, setReadAt] = useState(() => Date.now())
   const givenNow = useRef(given)
   givenNow.current = given
 
   useEffect(() => {
     if (!open) return
     setSaid(null)
+    setReadAt(Date.now())
     if (givenNow.current) {
       setTeam(givenNow.current)
       return setState('ready')
@@ -100,10 +103,11 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
     <GiveWindowView
       model={{
         open,
-        title: from.kind === 'basket' ? tb('give.title', { code: from.code }) : tb('give.titlePerson', { name: personOf ? personLabel(personOf, team!.people.indexOf(personOf), words) : '' }),
+        title: from.kind === 'basket' ? tl('give.title', { code: from.code }) : tb('give.titlePerson', { name: personOf ? personLabel(personOf, team!.people.indexOf(personOf), words) : '' }),
         state,
-        people: team && from.kind === 'basket' ? givePeopleOf(team, from.bundleId, words) : null,
-        baskets: team && from.kind === 'person' ? giveBasketsOf(team, from.key) : null,
+        people: team && from.kind === 'basket' ? givePeopleOf(team, from.bundleId, words).map((person) => ({ ...person, holdsTone: holdsToneOf(team, person.key, locale) })) : null,
+        baskets: team && from.kind === 'person' ? giveBasketsOf(team, from.key, locale) : null,
+        readAt,
         said,
         busy,
         noNames: team ? namesNoWorkers(team) : false,
