@@ -3,9 +3,7 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Order } from '../api'
 // F-OS-101 (18-lead-settles L5): the deliveries READ stays (each Shipments row draws its delivery); its card "Delivered (from carrier)" went.
-import { podDownload, readDeliveries, type Deliveries } from './shipments/delivered/api'
-import { readCartons, type Bench } from '../../../warehouse/shipments/cartons/api' // F-OS-103: the Parcels (n) fold, read on open
-import { storeUrl } from '../../../../record-panels/store'
+import { readDeliveries, type Deliveries } from './shipments/delivered/api'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { readProblem } from '../model'
 import type { Part } from './record-model'
@@ -93,7 +91,6 @@ export function useShipmentsActs(input: {
     /* F-OP-122 */ joinable: JoinableRow[] | null
     /* F-OP-123 */ elsewhere: { readonly held: Phrase | null; readonly dialog: ReactNode | null } | null
     /* F-OS-101 */ shipmentDeliveries: Part<Deliveries> | null
-    /* F-OS-103 */ shipmentParcels: Readonly<Record<string, Part<Bench>>>
     /* F-OS-303 */ afterSalesDoor: ReactNode | null
     /* os-fx7 (W-06, W-07, W-12); os-fx8: declared */ shipmentFacts: Readonly<Record<string, ShipmentFacts>> | null
   }
@@ -102,7 +99,7 @@ export function useShipmentsActs(input: {
     /* F-OP-121 */ onCreateShipment: () => void
     /* F-OP-122 */ onJoinShipment: (shipmentId: string) => void
     /* F-OP-123 */ onRecordElsewhere: () => void
-    /* F-OS-101 */ shipmentsTab: { readonly onRetryDeliveries: () => void; readonly onOpenParcels: (shipmentId: string) => void; readonly onDownloadProof: (shipmentId: string) => void; /* F-OS-202 */ readonly onAct: (shipmentId: string, act: RowActId, holdId?: string) => void; /* F-OS-303 */ readonly onAfterSales: (kind: AfterSalesKind, shipmentId?: string) => void }
+    /* F-OS-101 */ shipmentsTab: { readonly onRetryDeliveries: () => void; /* F-OS-202 */ readonly onAct: (shipmentId: string, act: RowActId, holdId?: string) => void; /* F-OS-303 */ readonly onAfterSales: (kind: AfterSalesKind, shipmentId?: string) => void }
   }
 } {
   const { order, prefix, permissions, reload, api, setNotice, shipmentsOpen } = input
@@ -242,23 +239,6 @@ export function useShipmentsActs(input: {
   })
   const onRetryDeliveries = useCallback(() => setDeliveriesAttempt((count) => count + 1), [])
   const shipmentDeliveries = deliveries && deliveries.orderId === orderId ? deliveries.part : orderId ? { value: null, problem: null } : null
-  // The proof's image: the tab opens at the click (a browser opens no window after an await), then goes to the address.
-  const onDownloadProof = useCallback(
-    (shipmentId: string) => {
-      const tab = window.open('', '_blank')
-      if (tab) tab.opener = null
-      podDownload(api, shipmentId)
-        .then((url) => {
-          if (tab) tab.location.href = storeUrl(url)
-          else window.location.assign(storeUrl(url))
-        })
-        .catch((error: unknown) => {
-          tab?.close()
-          setNotice({ tone: 'danger', words: { key: readProblem(error) } })
-        })
-    },
-    [api, setNotice],
-  )
   // ---- end F-OS-101
 
   // ---- os-fx7 (W-06, W-07, W-12) → os-fx9 (N-01): what a row says beyond the order read — read only while the Shipments tab is open,
@@ -305,22 +285,9 @@ export function useShipmentsActs(input: {
   const shipmentFacts = facts && facts.orderId === orderId ? facts.byId : null
   // ---- end os-fx7
 
-  // ---- F-OS-103: each row's Parcels (n) fold — Warehouse's cartons of that shipment, read when it opens (again on Try again) ----
-  const [parcels, setParcels] = useState<{ readonly orderId: string | null; readonly parts: Readonly<Record<string, Part<Bench>>> }>({ orderId: null, parts: {} })
-  const onOpenParcels = useCallback(
-    (shipmentId: string) => {
-      setParcels((current) => ({ orderId, parts: { ...(current.orderId === orderId ? current.parts : {}), [shipmentId]: { value: current.orderId === orderId ? (current.parts[shipmentId]?.value ?? null) : null, problem: null } } }))
-      readCartons(api, shipmentId)
-        .then((bench) => setParcels((current) => (current.orderId === orderId ? { orderId, parts: { ...current.parts, [shipmentId]: { value: bench, problem: null } } } : current)))
-        .catch((error: unknown) => setParcels((current) => (current.orderId === orderId ? { orderId, parts: { ...current.parts, [shipmentId]: { value: null, problem: readProblem(error) } } } : current)))
-    },
-    [api, orderId],
-  )
-  const shipmentParcels = parcels.orderId === orderId ? parcels.parts : {}
-  // ---- end F-OS-103
   return {
-    model: { shipmentDoor, newShipment, joinable: joinableShown, elsewhere /* F-OP-123 */, shipmentDeliveries /* F-OS-101 */, shipmentParcels /* F-OS-103 */, afterSalesDoor /* F-OS-303 */, shipmentFacts /* os-fx7 */ },
-    actions: { onShipmentTracking, onCreateShipment, onJoinShipment, onRecordElsewhere /* F-OP-123 */, shipmentsTab: { onRetryDeliveries, onOpenParcels, onDownloadProof, onAct /* F-OS-202 */, onAfterSales /* F-OS-303 */ } /* F-OS-101 */ },
+    model: { shipmentDoor, newShipment, joinable: joinableShown, elsewhere /* F-OP-123 */, shipmentDeliveries /* F-OS-101 */, afterSalesDoor /* F-OS-303 */, shipmentFacts /* os-fx7 */ },
+    actions: { onShipmentTracking, onCreateShipment, onJoinShipment, onRecordElsewhere /* F-OP-123 */, shipmentsTab: { onRetryDeliveries, onAct /* F-OS-202 */, onAfterSales /* F-OS-303 */ } /* F-OS-101 */ },
   }
 }
 

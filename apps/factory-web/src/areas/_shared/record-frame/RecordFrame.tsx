@@ -332,7 +332,7 @@ export function RecordFrame(props: RecordFrameProps) {
   )
 }
 
-function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = false /* B-TH-269 */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */ }: RecordFrameProps) {
+function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */ }: RecordFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
   const printing = usePrintMode()
@@ -618,10 +618,6 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       {/* B-TH-229: "Thread · 2 new" (99+ above 99), the same number as the thread's Head. F-SA-279: narrower, the page's name of the
           conversation it holds ("Thread · SO-…"). */}
       <MessageSquare size={14} aria-hidden /> <span>{mode === 'stacked' && namedButton ? namedButton : t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
-      <span className="fw-rcf-keys" aria-hidden>
-        <Kbd>⌘</Kbd>
-        <Kbd>J</Kbd>
-      </span>
     </Button>
   ) : null
   const header = (

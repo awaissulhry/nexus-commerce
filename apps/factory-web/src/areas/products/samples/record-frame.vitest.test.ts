@@ -56,7 +56,7 @@ describe('the sample round on RecordFrame', () => {
     const band = html.slice(html.indexOf('fw-rcf-hdr'), html.indexOf('class="fw-rcf has-thread'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toContain('Made from revision')
-    expect(textOf(band)).toContain('Thread')
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
   })
 
   it('one notice: the most serious shows, the rest wait behind "N more notices" (never above the thread)', () => {

@@ -82,9 +82,10 @@ describe('B-TH-229 — the band says how many messages are new to the reader', (
     expect(threadButtonWords(140)).toMatchObject({ key: 'thread.buttonMany', count: 99 })
     const en = CATALOGUE.en['record-frame']!
     const it = CATALOGUE.it['record-frame']!
-    expect(en['thread.buttonNew_other']).toBe('Thread · {count} new')
-    expect(en['thread.buttonNewLabel_other']).toBe('Thread, {count} new messages')
-    expect(it['thread.buttonNew_other']).toBe('Conversazione · {count} nuovi')
+    // owb-of-lm16 (LOOK MATCH, pin moved: the prototype's band says "Chat · 2 new").
+    expect(en['thread.buttonNew_other']).toBe('Chat · {count} new')
+    expect(en['thread.buttonNewLabel_other']).toBe('Chat, {count} new messages')
+    expect(it['thread.buttonNew_other']).toBe('Chat · {count} nuovi')
   })
 })
 // ---- end B-TH-229
@@ -102,7 +103,7 @@ describe('the frame on the page', () => {
     expect(html).toContain('class="fw-rcf-band"')
     expect(html).toContain('class="fw-rcf has-thread"')
     expect(textOf(html)).toContain('The body')
-    expect(textOf(html)).toContain('Thread')
+    expect(textOf(html)).toContain('Chat') // owb-of-lm16: the prototype's word
   })
 
   it('no thread for this person: no dock and no Thread button', () => {
@@ -614,8 +615,10 @@ describe('F-OP-302 — the band’s pills fold whole behind "+N", never cut; no 
     expect(frame).not.toContain("t('details.open')")
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rcf-meta > \.fw-rcf-meta-more \{\s*flex: 0 1 auto;\s*flex-wrap: wrap;\s*align-content: flex-start;\s*row-gap: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);/)
-    // On a phone the pills stay (folded behind "+N"): only the keys and the live state give way.
-    expect(css).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-keys,\s*\.fw-rcf-live \{\s*display: none;/)
+    // On a phone the pills stay (folded behind "+N"): only the live state gives way. owb-of-lm16: the button draws no keys hint any more
+    // (the prototype's "Chat · 2 new"; ⌘J stays its key and its hint).
+    expect(css).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-live \{\s*display: none;/)
+    expect(css).not.toContain('.fw-rcf-keys')
     // The project page's own Details button keeps the frame's word (record-frame details.open).
     for (const locale of ['it', 'en'] as const) expect(CATALOGUE[locale]['record-frame']?.['details.open'], locale).toBeTruthy()
   })
