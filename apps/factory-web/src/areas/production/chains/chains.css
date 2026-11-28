@@ -1,6 +1,8 @@
 /*
- * owb-fl9 step 3 — Production › Chains: layout only. Semantic `--nds-*` roles, the console's sizes; logical properties only. The table
- * scrolls inside its frame (a narrow window), never the page; on a wide one the columns share the width (no dead space).
+ * owb-fl9 step 3, owb-fl-lm3b (look match: P/lines.js chainHead, chainMatrix; P/css/v2.css .herocard, .lmx, .lc) — Production › Chains:
+ * layout only. A step's colour is its department's DS group tone through the department's tone class (`--fw-dept-bg` / `-fg` /
+ * `-rule`, light and dark from the tokens); the console's sizes; logical properties only. The table scrolls inside its frame (a narrow
+ * window), never the page; on a wide one the columns share the width (no dead space).
  */
 .fw-ch-page {
   display: flex;
@@ -18,111 +20,253 @@
   min-width: min(100%, 16rem);
 }
 .fw-ch-muted {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
-.fw-ch-frame {
-  overflow-x: auto;
-  border: 1px solid var(--nds-border);
+.fw-ch-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+/* ── the chain's head card ─────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-ch-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  padding: var(--nds-space-16) var(--nds-space-18);
+  border: 1px solid var(--nds-border-subtle);
+  border-top: 3px solid var(--nds-primary);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-ch-hero-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 5.25rem;
+  height: 5.25rem;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-ch-hero-icon > svg {
+  width: 2rem;
+  height: 2rem;
+}
+.fw-ch-hero-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-ch-hero-code {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-ch-hero-name {
+  margin: 0;
+  font-size: var(--nds-font-size-2xl);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fw-ch-hero-facts {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-ch-hero-bar {
+  display: flex;
+  gap: var(--nds-space-4);
+  margin-block-start: var(--nds-space-4);
+}
+.fw-ch-hero-bar > i {
+  flex: 1 1 0;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+}
+.fw-ch-hero-bar > i > b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fw-dept-fg);
+}
+
+/* ── the matrix: a tinted head a step, a cell a lot at a step ─────────────────────────────────────────────────────── */
+.fw-ch-card {
+  display: grid;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  padding: var(--nds-space-16) var(--nds-space-18);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-ch-cardhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-10);
+}
+.fw-ch-cardtitle {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ch-frame {
+  overflow-x: auto;
 }
 .fw-ch-table {
   width: 100%;
-  min-width: max-content;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: var(--nds-space-8);
   font-variant-numeric: tabular-nums;
-}
-.fw-ch-caption {
-  padding: var(--nds-space-10) var(--nds-space-12);
-  font-weight: var(--nds-font-weight-semibold);
-  text-align: start;
 }
 .fw-ch-table th,
 .fw-ch-table td {
-  padding: var(--nds-space-8) var(--nds-space-10);
-  border-block-start: 1px solid var(--nds-border-subtle);
+  padding: 0;
   text-align: start;
+  vertical-align: middle;
+}
+.fw-ch-table thead th:not(.fw-ch-lot) {
+  min-width: 7rem;
+  padding: var(--nds-space-10);
+  border: 1px solid var(--fw-dept-rule);
+  border-bottom: 3px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-md);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
   vertical-align: top;
 }
-.fw-ch-table thead th {
-  background: var(--nds-surface-sunken);
+.fw-ch-table thead th[data-slowest] {
+  border-color: var(--nds-danger);
+  box-shadow: inset 0 0 0 1px var(--nds-danger);
 }
-.fw-ch-table [data-slowest] {
-  background: var(--nds-danger-soft);
+.fw-ch-lot {
+  min-width: 12rem;
+  padding-inline: var(--nds-space-8);
+  font-weight: var(--nds-font-weight-normal);
+}
+thead .fw-ch-lot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  vertical-align: top;
 }
 .fw-ch-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
 }
 .fw-ch-no {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.5rem;
-  height: 1.5rem;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
   border-radius: var(--nds-radius-full);
-  background: var(--nds-surface);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
   font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
+  font-weight: var(--nds-font-weight-extrabold);
 }
-.fw-ch-total,
-.fw-ch-wait,
-.fw-ch-of {
+.fw-ch-stepname {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-ch-total {
   display: block;
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-xs);
-}
-.fw-ch-of {
-  display: inline;
+  margin-block-start: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-ch-slow {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
-  margin-block-start: var(--nds-space-4);
+  margin-block-start: var(--nds-space-6);
+  padding: var(--nds-space-2) var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
+  box-shadow: inset 0 0 0 1px var(--nds-danger);
   font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
+  font-weight: var(--nds-font-weight-bold);
 }
-.fw-ch-slow > svg,
-.fw-ch-tick {
-  width: 1em;
-  height: 1em;
-}
-.fw-ch-tick {
-  color: var(--nds-success);
-}
-.fw-ch-lot {
-  min-width: 10rem;
+.fw-ch-slow svg {
+  width: 0.85rem;
+  height: 0.85rem;
 }
 .fw-ch-model {
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-ch-size {
-  padding-inline: var(--nds-space-6);
+  display: inline-block;
+  padding: 0 var(--nds-space-6);
   border-radius: var(--nds-radius-sm);
-  background: var(--nds-surface-sunken);
+  background: var(--nds-text);
+  color: var(--nds-surface);
   font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ch-pieces {
+  display: block;
+  color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
 }
 .fw-ch-cell {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: baseline;
+  justify-content: center;
   gap: var(--nds-space-4);
-}
-.fw-ch-bar-track {
-  display: block;
-  height: 4px;
-  margin-block-start: var(--nds-space-4);
-  border-radius: var(--nds-radius-pill);
-  background: var(--nds-surface-sunken);
+  min-height: 2.75rem;
+  padding: var(--nds-space-10) var(--nds-space-8);
   overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
 }
-.fw-ch-bar-track > i {
-  display: block;
-  height: 100%;
-  background: var(--nds-success);
+.fw-ch-cell[data-full] {
+  border-color: var(--fw-dept-rule);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-ch-cell > b {
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.fw-ch-of {
+  color: inherit;
+  font-size: var(--nds-font-size-sm);
+  opacity: 0.8;
+}
+.fw-ch-tick {
+  align-self: center;
+  width: 1rem;
+  height: 1rem;
+}
+.fw-ch-cell > i {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  height: 4px;
+  background: var(--fw-dept-fg);
 }

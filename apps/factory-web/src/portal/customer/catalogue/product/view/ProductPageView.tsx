@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { ChevronRight, Shirt } from 'lucide-react'
 import { KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -60,25 +61,37 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
   )
   return (
     <>
+      {/* owb-pd-lm8 (look match A9, prototype prodBody portal): the tinted answer card with its icon tile; Facts │ Sizes, Your price │ Your
+          orders with it, side by side; the orders as rows with a chevron. */}
       <p className="fw-pprod-answer">
-        <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
-        {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
+        <span className="fw-pprod-answer-ic" aria-hidden>
+          <Shirt size={16} />
+        </span>
+        <span>
+          <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
+          {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
+        </span>
       </p>
       <div className="fw-pt-pairs">
         <Section id="pp-facts" title={t('overview.facts.title')} buttons={[sheet]} info={<p>{t('overview.facts.info')}</p>}>
           {/* owb-pd5 (step 5.0): the main picture from the product's Sizes read (pd4s). */}
           {page.picture ? <img className="fw-pprod-pic" src={page.picture} alt={t('overview.picture', { name: page.name })} loading="lazy" decoding="async" /> : null}
           <KeyValue
-            labelCase="sentence"
+            columns={2}
             items={[
+              { label: t('overview.facts.name'), value: page.name },
               { label: t('overview.facts.type'), value: `${words.t(typeKey(page.type))}${page.season ? ` · ${page.season}` : ''}` },
               { label: t('overview.facts.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
-              { label: t('overview.facts.sizes'), value: page.sizes.range || '—', hint: page.sizes.base ? t('sizes.base', { size: page.sizes.base }) : undefined },
               { label: t('overview.facts.protection'), value: ppeWords(page.ppe, words.t) },
             ]}
           />
           {page.description ? <p className="fw-pprod-text">{page.description}</p> : null}
         </Section>
+        <Section id="pp-sizes-short" title={t('overview.sizes.title')} answer={page.sizes.range ? t('overview.sizes.range', { range: page.sizes.range }) : t('sizes.noRange')} info={<p>{t('overview.sizes.info')}</p>}>
+          {page.sizes.base ? <Quiet>{t('sizes.base', { size: page.sizes.base })}</Quiet> : null}
+        </Section>
+      </div>
+      <div className="fw-pt-pairs">
         <Section
           id="pp-price"
           title={t('overview.price.title')}
@@ -95,40 +108,29 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
             />
           ) : null}
         </Section>
-      </div>
-      {page.orders !== null ? (
-        <Section id="pp-orders" title={t('overview.orders.title')} answer={page.orders.length === 0 ? undefined : t('overview.orders.answer', { count: page.orders.length })} info={<p>{t('overview.orders.info')}</p>}>
-          {page.orders.length === 0 ? (
-            <Quiet>{t('overview.orders.none')}</Quiet>
-          ) : (
-            <table className="fw-pt-table">
-              <thead>
-                <tr>
-                  <th>{t('overview.orders.col.order')}</th>
-                  <th>{t('overview.orders.col.state')}</th>
-                  <th className="fw-pt-x">{t('overview.orders.col.pieces')}</th>
-                </tr>
-              </thead>
-              <tbody>
+        {page.orders !== null ? (
+          <Section id="pp-orders" title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : t('overview.orders.answer', { count: page.orders.length })} info={<p>{t('overview.orders.info')}</p>}>
+            {page.orders.length > 0 ? (
+              <ul className="fw-pprod-rows">
                 {page.orders.map((row) => (
-                  <tr key={row.id}>
-                    <td className="fw-pt-first">
-                      <Link className="fw-pt-link" href={row.href}>
-                        {row.label}
-                      </Link>
-                      {row.on ? <span className="fw-pt-sub">{words.day(row.on)}</span> : null}
-                    </td>
-                    <td data-label={t('overview.orders.col.state')}>{row.state}</td>
-                    <td className="fw-pt-x" data-label={t('overview.orders.col.pieces')}>
-                      {row.pieces}
-                    </td>
-                  </tr>
+                  <li key={row.id}>
+                    <Link className="fw-pprod-row" href={row.href}>
+                      <span className="fw-pprod-rowtext">
+                        <b>{row.label}</b>
+                        <span className="fw-pprod-rowsub">
+                          {row.state}
+                          {row.on ? ` · ${words.day(row.on)}` : ''} · {t('overview.orders.pieces', { count: row.pieces })}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} aria-hidden />
+                    </Link>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          )}
-        </Section>
-      ) : null}
+              </ul>
+            ) : null}
+          </Section>
+        ) : null}
+      </div>
       {/* owb-pd7 (web B, only if design round 38 is done): the "Tech pack" card of the customer's OWN design goes HERE — after Your
           orders with it, before Ask for a change (prototype prodBody: techPortalCard, then prodChanges); web B adds its part in this
           folder and one line at this spot. */}

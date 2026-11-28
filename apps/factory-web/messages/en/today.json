@@ -24,6 +24,8 @@
       "ship": "Choose how to ship",
       "labelHere": "The label is here: send it on",
       "labelWaits": "Waits for the customer’s label"
-    }
+    },
+    "needsFailed": "What needs you could not be read now.",
+    "showMore": "Show more"
   }
 }

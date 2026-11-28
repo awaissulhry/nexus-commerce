@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { Layers } from 'lucide-react'
 import { type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -120,7 +121,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   const customer = order.party?.legalName ?? ''
 
   return (
-    <Section id="dates" title={t('productionTab.dates.title')} answer={answer} info={<p>{t('productionTab.dates.infoBody')}</p>}>
+    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={answer} info={<p>{t('productionTab.dates.infoBody')}</p>}>
       <div className="fw-pt-tiles">
         {tiles.map((tile) => (
           <div key={tile.id} className="fw-pt-tile">

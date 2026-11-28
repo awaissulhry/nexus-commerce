@@ -24,6 +24,8 @@
       "ship": "Scegli come spedire",
       "labelHere": "L’etichetta è arrivata: inoltra",
       "labelWaits": "Attende l’etichetta del cliente"
-    }
+    },
+    "needsFailed": "Ciò che serve a te non si può leggere ora.",
+    "showMore": "Mostra altro"
   }
 }

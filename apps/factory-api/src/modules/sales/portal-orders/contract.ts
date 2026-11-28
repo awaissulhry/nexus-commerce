@@ -137,6 +137,13 @@ const line = output({
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  /**
+   * owb-po-lms1 (B-SA-046d's shape, the change rules' lines): the line's small picture (its colourway's, else its style's main) through
+   * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
+   */
+  picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
+  /** owb-po-lms1: the line's newest artwork file the customer may open — its name and pages (no page count is stored: 1); null: none. */
+  mockup: output({ name: z.string(), pages: z.number().int() }).nullable().optional(),
 })
 
 export const recordContract = defineContract({
@@ -150,6 +157,12 @@ export const recordContract = defineContract({
         customerRef: z.string().nullable(),
         /** owb- po2 (S1 lead add): the subject of the Draft/Sent order it was confirmed from (its title); null: none. */
         subject: z.string().nullable(),
+        /** owb-po-lms1: WAITING_YOU while a design approval (ARTWORK / PROOF) waits for the person (portal.approvals.view); null: none. HELP never comes (no such state is kept). */
+        design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
+        /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
+        remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+        /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
+        delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own
         // number (`yourNumber`) and its PO name it. A key left out here is stripped from the answer.
         // B-TH-105
@@ -286,6 +299,11 @@ export const shipmentsContract = defineContract({
       /** Nothing shipped yet: the first day expected (the earliest open line's). */
       firstExpected: day.nullable(),
       live,
+      /**
+       * owb-po-lms1: the order's returns and complaints, newest first (absent: the person reads neither). `words` the customer's own,
+       * never an office series; `by` YOU (the portal, a claim link) or FACTORY; `state` OPEN or SOLVED.
+       */
+      claims: z.array(output({ id: id(), kind: z.enum(['COMPLAINT', 'RETURN']), words: z.string(), at: instant(), by: z.enum(['YOU', 'FACTORY']), state: z.enum(['OPEN', 'SOLVED']) })).optional(),
     }),
   },
 })
@@ -358,7 +376,9 @@ export const sheetContract = defineContract({
       columns: z.array(portalColumn),
       /** The list's rows (`number` null: the customer reads its own `yourNumber`, never an office series), each with its cells by column id. */
       // owb- po1.1: + kind DRAFT (status null: no customer status yet) and every row's facts.
-      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts })),
+      // owb-po-lms1 (item 12): an ORDER row's department bar — each department of its route by NUMBER (the web names it) and where the
+      // work is: DONE · NOW · TO_COME; null: cancelled, waiting for our yes, or no route yet. Never a worker, team or basket number.
+      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,
@@ -389,7 +409,8 @@ export const moneyContract = defineContract({
   response: {
     200: output({
       currency: z.string(),
-      totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount })),
+      // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, not money).
+      totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** How it adds up: lines, charges, VAT, credit notes (negative), paid (negative). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */

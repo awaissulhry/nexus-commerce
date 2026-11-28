@@ -273,9 +273,6 @@ export function viewQuery(view: StyleListView): { status: 'OPEN' | 'DRAFT' | 'AC
   }
 }
 
-/** The tiles above the list: each a saved filter whose number is the list's total under it. */
-export const STYLE_TILES: readonly StyleListView[] = ['drafts', 'waiting', 'active', 'archived']
-
 /** "44–60, base 52" — the range as the list shows it (sizes are in the scale's order). */
 export function rangeWords(sizes: readonly string[]): string {
   if (sizes.length === 0) return ''
