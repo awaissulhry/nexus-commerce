@@ -18,10 +18,9 @@ export type OrderLife = 'sent' | 'confirmed' | 'production' | 'ready' | 'shipped
 export const LIFE_STEPS = ['sent', 'confirmed', 'production', 'shipped', 'delivered'] as const
 export type LifeStep = (typeof LIFE_STEPS)[number]
 
-/** `inProduction`: the production read says pieces are still being made — a partly shipped order then stands on In production (the
- * design's lines say "2 of 7 shipped"), else on Shipped. */
-export function lifeOf(status: OrderRecord['order']['status'], inProduction = false): OrderLife {
-  if (status === 'PARTLY_SHIPPED' && inProduction) return 'production'
+/** owb-po-lm6: a partly shipped order stands on Shipped, as its chip says ("Shipped · 2 of 7"); the pieces still made show under In
+ * production (`lifeSteps`' `productionNow`). */
+export function lifeOf(status: OrderRecord['order']['status']): OrderLife {
   switch (status) {
     case 'REQUESTED':
       return 'sent'
@@ -54,11 +53,14 @@ export interface LifeStepModel {
  * The five steps; `stage` = the department's name while in production (null at the share level Status, or unknown); `stageNote` = the
  * same with its count from + Progress ("Sewing · 32 of 40 sewn · 1 line ahead"), said under "In production" when known.
  */
-export function lifeSteps(input: { life: OrderLife; stage: string | null; stageNote?: string | null; shipped: number; total: number; partly: boolean }, words: Pick<OrderWords, 't'>): LifeStepModel[] {
+export function lifeSteps(input: { life: OrderLife; stage: string | null; stageNote?: string | null; shipped: number; total: number; partly: boolean; /** owb-po-lm6: part shipped while the rest is still made: In production is "now" too, with its note. */ productionNow?: boolean }, words: Pick<OrderWords, 't'>): LifeStepModel[] {
   const { t } = words
   const at = STEP_AT[input.life]
   const delivered = input.life === 'delivered'
   return LIFE_STEPS.map((key, index) => {
+    if (key === 'production' && input.productionNow && input.life === 'shipped') {
+      return { key, state: 'now', label: t('look.life.production'), sub: input.stageNote ?? input.stage ?? t('look.step.now') }
+    }
     const done = index < at || delivered
     const now = !done && index === at
     const sub = done
@@ -77,9 +79,9 @@ export function lifeSteps(input: { life: OrderLife; stage: string | null; stageN
 }
 
 /** "Confirmed." — the bold head of Where your order is; then its one sentence ("The factory prepares the work."). */
-export function whereAnswerOf(input: { life: OrderLife; stage: string | null }, words: Pick<OrderWords, 't'>): { readonly head: string; readonly line: string | null } {
+export function whereAnswerOf(input: { life: OrderLife; stage: string | null; /** owb-po-lm6: part shipped — the chip's words "Shipped · 2 of 7". */ partly?: { readonly shipped: number; readonly total: number } | null }, words: Pick<OrderWords, 't'>): { readonly head: string; readonly line: string | null } {
   const { t } = words
-  const head = input.life === 'production' && input.stage ? `${t('look.life.production')} · ${input.stage}` : t(`look.place.${input.life}`)
+  const head = input.life === 'production' && input.stage ? `${t('look.life.production')} · ${input.stage}` : input.life === 'shipped' && input.partly ? t('look.where.partly', { shipped: input.partly.shipped, total: input.partly.total }) : t(`look.place.${input.life}`)
   return { head, line: input.life === 'confirmed' ? t('look.where.confirmed') : null }
 }
 
