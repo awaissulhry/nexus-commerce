@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowDown, ArrowUp, Search, Trash2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { SizeFill } from '@nexus/ui/grid/size-columns/index'
-import { Button, Input, Radio, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { SECTION_OF_KIND, type BomSection } from '@nexus/factory-domain/product/bom-structure/rules'
 import { CellSaveMark, Modal, Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -36,7 +36,6 @@ import {
   sizeQty,
   subAssemblyHeld,
   subRevisions,
-  supplyBlocked,
   type BomDepthActions,
   type BomDepthModel,
   type CellMark,
@@ -101,12 +100,6 @@ function body(props: Shared): ReactNode {
   switch (dialog.kind) {
     case 'line':
       return <LineDrawer {...props} lineId={dialog.lineId} part={dialog.part} />
-    case 'section':
-      return <SectionDialog {...props} lineIds={dialog.lineIds} />
-    case 'group':
-      return <GroupDialog {...props} lineIds={dialog.lineIds} />
-    case 'supply':
-      return <SupplyDialog {...props} lineIds={dialog.lineIds} />
     case 'fill':
       return <FillDialog {...props} lineId={dialog.lineId} />
     case 'removeAlternate':
@@ -167,6 +160,10 @@ function LineDrawer(props: Shared & { lineId: string; part: LinePart }) {
           <Button size="sm" variant="quiet" heldReason={at >= rows.length - 1 ? t('line.held.last') : null} onClick={() => go(1)} aria-keyshortcuts="Meta+ArrowDown">
             <ArrowDown size={13} aria-hidden /> {t('line.next')}
           </Button>
+          {/* owb-pd-lm15: the main material is marked here (the list's row has no ⋯ any more; a leather is picked in Main material). */}
+          {held === null && row.line.isMain !== true ? (
+            <Button onClick={() => void recordActions?.onEditLine?.(lineId, { isMain: true })}>{t('mat.main.make')}</Button>
+          ) : null}
           <Button
             heldReason={held && held !== 'hold.busy' ? t(held) : null}
             onClick={() => {
@@ -745,167 +742,6 @@ function RemoveAlternateDialog({ model, actions, lineId, alternateId }: Shared &
     >
       <RefusalBanner />
       <p>{t('alt.removeBody')}</p>
-    </Modal>
-  )
-}
-
-// ---- the selection --------------------------------------------------------------------------------------------------------------
-
-function namesOf(bom: BomView, lineIds: readonly string[]): string {
-  return bom.lines
-    .filter((line) => lineIds.includes(line.id))
-    .map((line) => lineName(line))
-    .join(', ')
-}
-
-function SectionDialog({ bom, model, actions, lineIds }: Shared & { lineIds: string[] }) {
-  const t = useT('products-bom-depth')
-  const [section, setSection] = useState<string>('')
-  const held = depthHeld(ready(model.structure), model.canManage, model.offline, model.busy)
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onDialog?.(null)}
-      size="md"
-      title={t('bulk.sectionTitle', { count: lineIds.length })}
-      footer={
-        <>
-          <Button onClick={() => actions?.onDialog?.(null)}>{t('common.back')}</Button>
-          <Button variant="primary" heldReason={held ? t(held) : null} onClick={() => void actions?.onChangeStructure?.(lineIds, { section: (section || null) as BomSection | null })}>
-            {t('bulk.apply', { count: lineIds.length })}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-bmd-stack">
-        <RefusalBanner />
-        <p className="fw-bmd-hint">{namesOf(bom, lineIds)}</p>
-        <Field label={t('line.section')} hint={t('bulk.sectionHint')}>
-          <Select value={section} onChange={(event) => setSection(event.target.value)}>
-            <option value="">{t('bulk.sectionKind')}</option>
-            {BOM_SECTIONS.map((one) => (
-              <option key={one} value={one}>
-                {t(`section.${one}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </Modal>
-  )
-}
-
-function GroupDialog({ bom, model, actions, lineIds }: Shared & { lineIds: string[] }) {
-  const t = useT('products-bom-depth')
-  const structure = ready(model.structure)
-  const choices = structure ? groupChoices(structure.lines, lineIds) : []
-  const [parent, setParent] = useState<string>('')
-  const held = depthHeld(structure, model.canManage, model.offline, model.busy)
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onDialog?.(null)}
-      size="md"
-      title={t('bulk.groupTitle', { count: lineIds.length })}
-      footer={
-        <>
-          <Button onClick={() => actions?.onDialog?.(null)}>{t('common.back')}</Button>
-          <Button variant="primary" heldReason={held ? t(held) : null} onClick={() => void actions?.onChangeStructure?.(lineIds, { parentLineId: parent || null })}>
-            {parent ? t('bulk.groupApply', { count: lineIds.length }) : t('bulk.ungroupApply', { count: lineIds.length })}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-bmd-stack">
-        <RefusalBanner />
-        <p className="fw-bmd-hint">{namesOf(bom, lineIds)}</p>
-        <Field label={t('line.group')} hint={t('bulk.groupHint')}>
-          <Select value={parent} onChange={(event) => setParent(event.target.value)}>
-            <option value="">{t('line.notGrouped')}</option>
-            {choices.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {lineName(choice)} {choice.item.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-    </Modal>
-  )
-}
-
-type Who = 'keep' | 'we' | 'customer'
-type Mark = 'keep' | 'yes' | 'no'
-
-function SupplyDialog({ bom, model, actions, lineIds }: Shared & { lineIds: string[] }) {
-  const t = useT('products-bom-depth')
-  const locale = useLocale()
-  const [who, setWho] = useState<Who>('keep')
-  const [partyId, setPartyId] = useState<string | null>(null)
-  const [workshop, setWorkshop] = useState<Mark>('keep')
-  const structure = ready(model.structure)
-  const rows = lineRows(bom, structure, ready(model.depth), null, locale).filter((row) => lineIds.includes(row.id))
-  const blocked = who === 'customer' ? supplyBlocked(rows) : []
-  const party = model.customers.results?.find((entry) => entry.id === partyId) ?? null
-  const base = depthHeld(structure, model.canManage, model.offline, model.busy)
-  const held = base
-    ? t(base)
-    : who === 'keep' && workshop === 'keep'
-      ? t('bulk.supplyNothing')
-      : who === 'customer' && !partyId
-        ? t('bulk.supplyChoose')
-        : blocked.length > 0
-          ? t('bulk.supplyBlocked', { lines: blocked.join(', ') })
-          : null
-  const apply = () =>
-    void actions?.onChangeSupply?.(lineIds, {
-      ...(who === 'we' ? { customerSuppliedByPartyId: null } : who === 'customer' && partyId ? { customerSuppliedByPartyId: partyId } : {}),
-      ...(workshop === 'keep' ? {} : { issueToSubcontract: workshop === 'yes' }),
-    })
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onDialog?.(null)}
-      size="lg"
-      title={t('bulk.supplyTitle', { count: lineIds.length })}
-      footer={
-        <>
-          <Button onClick={() => actions?.onDialog?.(null)}>{t('common.back')}</Button>
-          <Button variant="primary" heldReason={held} onClick={apply}>
-            {t('bulk.apply', { count: lineIds.length })}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-bmd-stack">
-        <RefusalBanner />
-        <p className="fw-bmd-hint">{namesOf(bom, lineIds)}</p>
-        <fieldset className="fw-bmd-choices">
-          <legend className="fw-bmd-legend">{t('line.supply.title')}</legend>
-          {(['keep', 'we', 'customer'] as const).map((value) => (
-            <Radio key={value} name="fw-bmd-who" value={value} checked={who === value} onChange={() => setWho(value)} label={t(`bulk.who.${value}`)} />
-          ))}
-        </fieldset>
-        {who === 'customer' &&
-          (party ? (
-            <div className="fw-bmd-chosen">
-              <span>
-                <b>{party.code}</b> {party.tradeName ?? party.legalName}
-              </span>
-              <Button size="sm" variant="quiet" onClick={() => setPartyId(null)}>
-                {t('line.sub.change')}
-              </Button>
-            </div>
-          ) : (
-            <CustomerPicker model={model} actions={actions} onPick={setPartyId} />
-          ))}
-        <fieldset className="fw-bmd-choices">
-          <legend className="fw-bmd-legend">{t('line.workshop')}</legend>
-          {(['keep', 'yes', 'no'] as const).map((value) => (
-            <Radio key={value} name="fw-bmd-workshop" value={value} checked={workshop === value} onChange={() => setWorkshop(value)} label={t(`bulk.workshop.${value}`)} />
-          ))}
-        </fieldset>
-      </div>
     </Modal>
   )
 }
