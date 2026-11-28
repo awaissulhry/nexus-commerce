@@ -59,7 +59,7 @@ export interface TeamsBoardViewActions {
 
 const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
 
-export function TeamsBoardView({ model, actions }: { model: TeamsBoardViewModel; actions?: TeamsBoardViewActions }): ReactElement {
+export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardViewModel; actions?: TeamsBoardViewActions; /** owb-ss-lm3g: the page's "Asked by a team leader" part (S5's TeamAsksPart), after the answer line and the readers' note. */ asks?: ReactNode }): ReactElement {
   const t = useT(BOARD_NS)
   const room = useRoomWidth(roomOf, 'wide')
   const board = model.board
@@ -109,6 +109,7 @@ export function TeamsBoardView({ model, actions }: { model: TeamsBoardViewModel;
           {t('head.readNoteMore')}
         </Banner>
       )}
+      {asks}
       {model.notice ? (
         <Banner
           tone="success"

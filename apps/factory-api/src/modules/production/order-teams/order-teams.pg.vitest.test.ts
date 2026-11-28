@@ -14,6 +14,7 @@ import { seed as seedPortalAuth } from '../../../../../../packages/factory-db/se
 import { seed as seedProduction, type ProductionSeed } from '../../../../../../packages/factory-db/seed/production'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { todayOf } from '../../people/employees/access'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 
@@ -192,6 +193,16 @@ describe('an order’s teams (GET, PUT)', () => {
     // A share added after the print is still refused.
     const shareAdded = await no('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: off.version, rows: [...shares, { teamId: third, inCharge: false, basketShare: 1 }] }, 409)
     expect(pathsOf(shareAdded)).toContain('refusal/SHARES_FIXED')
+  })
+
+  it('owb-ss-lm3g: the number the team leader set for today wins on the board (S5 TeamDayMissing); a small team still shows none', async () => {
+    const day = todayOf(new Date())
+    const small = await newTeam(`T-${run}-M`, [people.employeeIds.e4])
+    for (const [teamId, missing] of [[people.teamIds.a, 4], [small, 2]] as const)
+      await admin(`INSERT INTO "TeamDayMissing" (id, "tenantId", "companyId", "siteId", "teamId", day, missing) VALUES ($1, $2, $3, $4, $5, $6::date, $7)`, [newId(), T.tenant, T.companyA, T.siteA1, teamId, day, missing])
+    const board = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
+    expect(board.columns.find((entry: Json) => entry.team?.id === people.teamIds.a).marks).toContain('MISSING_TODAY:4')
+    expect(board.columns.find((entry: Json) => entry.team?.id === small).marks.some((mark: string) => mark.startsWith('MISSING_TODAY'))).toBe(false)
   })
 
   it('a team smaller than the smallest group shows no figure; the leader and the picture still show', async () => {
