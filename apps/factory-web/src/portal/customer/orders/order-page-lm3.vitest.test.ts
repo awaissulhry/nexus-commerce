@@ -41,9 +41,13 @@ describe('the five steps and the next step (design lifeLine, nextBox)', () => {
 
   it('every status has its place; the answer and the next step are the design’s words', () => {
     expect(CUSTOMER_ORDER_STATUSES.map((status) => lifeOf(status))).toEqual(['sent', 'confirmed', 'production', 'ready', 'shipped', 'shipped', 'delivered', 'gone'])
-    // A partly shipped order whose pieces are still being made stands on In production (its lines say how many left).
-    expect(lifeOf('PARTLY_SHIPPED', true)).toBe('production')
-    expect(lifeOf('SHIPPED', true)).toBe('shipped')
+    // owb-po-lm6 (look round 3, on purpose): a partly shipped order stands on Shipped as its chip says ("Shipped · 2 of 7"); the pieces
+    // still made keep In production "now" with their note.
+    expect(lifeOf('PARTLY_SHIPPED')).toBe('shipped')
+    expect(whereAnswerOf({ life: 'shipped', stage: 'Sewing', partly: { shipped: 2, total: 7 } }, en).head).toBe('Shipped · 2 of 7')
+    const steps = lifeSteps({ life: 'shipped', stage: 'Sewing', stageNote: 'Sewing · 32 of 40 sewn', shipped: 2, total: 7, partly: true, productionNow: true }, en)
+    expect(steps[2]).toMatchObject({ state: 'now', sub: 'Sewing · 32 of 40 sewn' })
+    expect(steps[3]).toMatchObject({ state: 'now', sub: '2 of 7 shipped' })
     expect(whereAnswerOf({ life: 'confirmed', stage: null }, en)).toEqual({ head: 'Confirmed', line: 'The factory prepares the work.' })
     expect(whereAnswerOf({ life: 'production', stage: 'Sewing' }, en).head).toBe('In production · Sewing')
     expect(nextStepOf('confirmed', false, en)).toBe('The factory prints the pages and starts the work.')
