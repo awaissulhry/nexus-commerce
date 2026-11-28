@@ -238,7 +238,7 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
 
   // owb-po-lm6b (look S1 row 4; design `orderBand('portal')` at 390): G10's chevron-only back link and icon-only Messages gave way to the
   // design's phone band — "‹ Orders" with its word, the title on its own line, the buttons with their words, the order's primary in the band.
-  it('phone band: ‹ Orders keeps its word, the title has a line of its own (room for the pages button), buttons keep their words', () => {
+  it('phone band: ‹ Orders keeps its word, the title has a line of its own, buttons keep their words', () => {
     const css = readFileSync(new URL('../../shell/portal-shell.css', import.meta.url), 'utf8')
     const phone = css.slice(css.indexOf('@media (max-width: 719px)'))
     expect(phone).not.toContain('.fw-pband .nds-detailhdr.dense .back {')
@@ -249,7 +249,6 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     expect(css).not.toContain('.fw-ppages')
     expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-row {\n    flex-wrap: wrap;')
     expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {\n    flex-basis: 100%;\n  }')
-    expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .fw-pband-pages) h1 {\n    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-10));')
     expect(phone).not.toMatch(/\.nds-detailhdr-title h1 \{\s*flex-basis: calc\(/)
     expect(phone).toContain('.fw-pband-actions .nds-btn {\n    min-height: 44px;')
     // A primary in the action bar (`phone` absent or `bar`): only then the band's buttons step aside.

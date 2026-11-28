@@ -11,7 +11,7 @@ import { designScreen as recordScreen } from '../customer/orders/record/fixtures
 import { designScreen } from './fixtures'
 
 /**
- * owb-po-lm6b — the portal's last look points (look/S1.md rows 0, 1, 4, final round) and the Owner's rule of 2026-11-28 22:14 ("the
+ * owb-po-lm6b (+ owb-po-lm6c: the pages button is the office's part) — the portal's last look points (look/S1.md rows 0, 1, 4, final round) and the Owner's rule of 2026-11-28 22:14 ("the
  * sub-sidebar isn't supposed to be a vertical bar along the left side … a button just next to the heading, like it's on
  * nexus-commerce"): band buttons with a size, the area's pages from ONE button beside the title, the search's ellipsis, the design's
  * phone band, the Lines card head on one line, no ⋯ on the Home. Run through heavy.sh.
@@ -40,25 +40,27 @@ describe('item 1 — a band button has a size (S1-webA’s ask): lg for the desi
   })
 })
 
-describe('Owner rule 22:14 — the area’s pages open from ONE button beside the band’s title, no vertical bar anywhere', () => {
-  it('a page of Orders: the button sits right after the title, named "Pages of Orders"; no column, no drawer, no toggle', () => {
+// owb-po-lm6c (one part, both doors): the portal mounts the office's part (owb-of-lm23, OfficeShellView) — the DS WorkspaceSubheader,
+// never pinned — and its own temporary title-menu button is gone.
+describe('Owner rule 22:14 — the area’s pages open from ONE button right before the band’s title, no column at any size', () => {
+  it('a page of Orders: the DS subheader (not pinned), its ONE button first in the band, then the title; no own button', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('po4-sub-sidebar', locale)
-      expect(html.indexOf('</h1>'), locale).toBeLessThan(html.indexOf('fw-pband-pages'))
-      expect(html, locale).not.toContain('nds-workspace-subheader')
-      expect(html, locale).not.toContain('nds-secondary-navigation')
+      expect(html.match(/<div class="nds-workspace-subheader">/g), locale).toHaveLength(1)
+      expect(html, locale).not.toContain('nds-workspace-subheader pinned')
+      expect(html, locale).not.toContain('nds-drawer-embedded')
+      expect(html.indexOf('nds-workspace-subheader-toggle'), locale).toBeLessThan(html.indexOf('</h1>'))
+      expect(html, locale).not.toContain('fw-pband-pages')
     }
-    expect(draw('po4-sub-sidebar', 'en')).toMatch(/class="nds-menu-wrap fw-pband-pages"><button[^>]*class="nds-tbtn"[^>]*aria-label="Pages of Orders"/)
-    expect(draw('po4-sub-sidebar', 'it')).toMatch(/class="nds-menu-wrap fw-pband-pages"><button[^>]*class="nds-tbtn"[^>]*aria-label="Pagine di Ordini"/)
     const shell = read('./view/PortalShellView.tsx')
-    expect(shell).not.toMatch(/<WorkspaceSubheader|import \{[^}]*WorkspaceSubheader|useDockedNav|matchMedia/)
-    expect(shell).toContain('titleMenu={pagesMenu}')
-    // ONE part for both doors: the temporary form says whose part takes its place.
-    expect(shell).toContain("until S2's shared part for both doors (owb-of-lm23,")
+    expect(shell.match(/<WorkspaceSubheader\b/g)).toHaveLength(1)
+    expect(shell).not.toMatch(/<WorkspaceSubheader\s[^>]*\bpinned\b|useDockedNav|matchMedia|pagesMenu|titleMenu|TEMPORARY/)
+    expect(shell).toContain('header={bandHeader}')
+    expect(read('./portal-shell.css')).not.toMatch(/fw-ppin|fw-pband-pages/)
   })
 
   it('Home is one page: no pages button', () => {
-    expect(draw('customer')).not.toContain('fw-pband-pages')
+    expect(draw('customer')).not.toContain('nds-workspace-subheader')
   })
 })
 

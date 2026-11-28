@@ -1,17 +1,17 @@
 'use client'
 
-import { forwardRef, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
 import Link from 'next/link'
-import { Bell, Camera, ChevronDown, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
+import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { DetailHeader, DETAIL_HEADER_FOLD } from '@nexus/ui/patterns'
+import { DetailHeader, DETAIL_HEADER_FOLD, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, Tag, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, Pill, ToolbarButton } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -39,8 +39,9 @@ import '../portal-shell.css'
  *  - ONE notice under it, the most serious first (an office preview, the connection, the end of access, a read-only record);
  *  - owb-po4.2 (order workflow plan § 5 "the office's sidebar + sub-sidebar"): the rail is the office's DS `AppRail` (66 px,
  *    labels on hover or focus) with the badges of the one task list (a row's count adds up its moved pages', `badgeOf`); an area
- *    with two or more pages opens them from ONE button beside the band's title (owb-po-lm6b, Owner rule 2026-11-28 22:14: no
- *    column, no drawer — nexus-commerce's DetailHeader `titleMenu`);
+ *    with two or more pages opens them from ONE button right before the band's title — the office's part, the DS
+ *    `WorkspaceSubheader` NEVER `pinned` (owb-po-lm6c; Owner rule 2026-11-28 22:14: no column at any size, as nexus-commerce): its
+ *    toggle at the band's start, its pages over the page from the left, under the top bar and beside the rail;
  *  - the band: ‹ back, the title, their reference first and ours second (RefPair), the lifecycle pill, at most two buttons
  *    (primary last) and ⋯ ending with "Ask a question"; record pages: link tabs below;
  *  - the page (`children`, `<main id="main-content">`), and the foot: the company's legal block (c.c. art. 2250), the privacy
@@ -151,38 +152,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // ── owb-po4.2: the rail and the sub-sidebar ──
   // The badge of a row, a slot or a sub-sidebar row: one task-list area or several joined (owb-po4.4).
   const countOf = (key: string): number | undefined => badgeOf(model.badges, key)?.count
-  // owb-po-lm6b (Owner rule 2026-11-28 22:14, LM.md: "a button just next to the heading, like it's on nexus-commerce"): an area of two
-  // or more pages opens them from ONE button beside the band's title — no column, no drawer, no toggle. TEMPORARY: the DS
-  // WorkspaceSubheader's own title-menu form (Menu · ChevronDown on `nds-tbtn`), until S2's shared part for both doors (owb-of-lm23,
-  // shared-asks 2026-11-28 22:26) is on main and takes its place.
-  const pageGroups = area && pages.length >= 2 ? areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf }).filter((group) => group.items.length > 0) : []
-  const pageRows = pageGroups.flatMap((group) => group.items)
-  const pagesMenu =
-    area && pageRows.length >= 2 ? (
-      <Menu
-        className="fw-pband-pages"
-        label={<ChevronDown size={14} aria-hidden />}
-        items={pageGroups.flatMap((group): MenuItemDef[] => [
-          ...(pageGroups.length > 1 && !group.hideLabel ? [{ id: `group-${group.id}`, label: group.label, heading: true }] : []),
-          ...group.items.map((item) => ({
-            id: item.id,
-            label: item.badge ? (
-              <>
-                {item.label} <Tag>{item.badge}</Tag>
-              </>
-            ) : (
-              item.label
-            ),
-            href: item.href,
-            ...(item.icon ? { icon: item.icon } : {}),
-            ...(item.target ? { target: item.target } : {}),
-          })),
-        ])}
-        selectedId={pageRows.find((item) => item.active)?.id}
-        onNavigate={(event, item) => (item.href && !item.target ? follow(event, item.href) : undefined)}
-        triggerProps={{ className: 'nds-tbtn', 'aria-label': t('band.pagesOf', { area: area.label }) }}
-      />
-    ) : undefined
   // The rail lights the area the frame places the page in (the band and the bottom bar read the same place): a moved page lights its
   // new area (My production → Orders), a card's page its own (Waiting for you → Home), a page of no area nothing.
   const railPath = place ? toHref(place.area.href) : ''
@@ -210,6 +179,13 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   )
   const band = model.band ?? {}
   // pp-fx7 (re-walk R2-01): a band's tab row keeps the tab you are on whole in view, as the order's body tabs (the one shared part).
+  // The area's pages open under the top bar and beside the rail: the subheader measures them (as the office's does).
+  const topBar = useRef<HTMLElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
+  useEffect(() => {
+    setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
+  }, [])
   const bandRef = useRef<HTMLDivElement>(null)
   useActiveTabInView(bandRef, band.tabs ? `${band.tabs.active}:${band.tabs.items.length}` : null)
   const title = band.title ?? place?.item?.label ?? area?.label ?? t('band.portal')
@@ -281,7 +257,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       }
       badge={bandPicture}
       title={title}
-      titleMenu={pagesMenu}
       meta={
         band.refs || band.status || band.chips ? (
           <span className="fw-pband-meta">
@@ -347,7 +322,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <a href="#main-content" className="fw-skip">
         {t('a11y.skip')}
       </a>
-      <header className="fw-ptop" role="banner">
+      <header ref={topBar} className="fw-ptop" role="banner">
         {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
             the customer's name (the company's own logo, when it has one, stands for tile and name). */}
         <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
@@ -435,7 +410,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
-      <div className="fw-pbody">
+      <div ref={body} className="fw-pbody">
         <AppRail
           navItems={nav.areas.map((entry) => {
             const count = entry.badge ? countOf(entry.badge) : undefined
@@ -446,11 +421,26 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           labels={railWords}
         />
         <div className="fw-ppage" onScroll={onScroll}>
-          {/* owb-po-lm6b (Owner rule 2026-11-28 22:14): no sub-sidebar column and no drawer — the area's pages open from the button beside
-              the band's title (`pagesMenu`). */}
+          {/* owb-po-lm6c (one part, both doors — the office's owb-of-lm23): an area of two or more pages draws the DS WorkspaceSubheader,
+              never pinned — its ONE button right before the band's title opens the pages; no column at any size. */}
           <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
-            {bandHeader}
-            {bandTabs}
+            {area && pages.length >= 2 ? (
+              <WorkspaceSubheader
+                chrome={chrome}
+                navigationLabel={t('band.pagesOf', { area: area.label })}
+                title={area.label}
+                groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
+                onNavigate={(event, item) => follow(event, item.href)}
+                labels={ds.workspaceSubheader}
+                header={bandHeader}
+                tabs={bandTabs}
+              />
+            ) : (
+              <>
+                {bandHeader}
+                {bandTabs}
+              </>
+            )}
           </div>
           <main id="main-content" tabIndex={-1} className="fw-pmain">
             {children}
