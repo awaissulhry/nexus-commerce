@@ -36,8 +36,11 @@ describe('owb-of7 step 1: the designer\'s page lists only his orders (what the r
     expect(drawn).toContain('I take it')
     // owb-of-f1c: the page's intro is the design's own sentence "… You see no price." (prototype office.js designDesk) — the ONE place
     // the word stands, saying the wall. Everything else the page draws (every row of the read) holds no price word; no euro sign at all.
-    const intro = CATALOGUE.en[DESK_NS]?.['intro'] ?? ''
+    // owb-of-lm1 (LOOK MATCH): the prototype's note is a bold lead + its body; the body ends "… You see no price." (pin moved: the
+    // prototype says the new truth, office.js designDesk).
+    const intro = CATALOGUE.en[DESK_NS]?.['intro.body'] ?? ''
     expect(intro).toMatch(/You see no price\.$/)
+    expect(drawn).toContain('Your work: renderings, graphics, and the talk about them.')
     expect(drawn).toContain(intro)
     expect(drawn).not.toMatch(/€/)
     expect(drawn.replace(intro, '')).not.toMatch(/€|price/i)
@@ -50,6 +53,24 @@ describe('owb-of7 step 1: the designer\'s page lists only his orders (what the r
   })
 })
 
+describe('owb-of-lm1: the prototype\'s face (LOOK MATCH)', () => {
+  it('cards in the prototype order with its words; a refused design is "The customer asks a change" under Asked for graphics help', () => {
+    const changed: DeskRead = { ...MINE, approvals: [{ ...MINE.approvals[0]!, approvalId: 'a-2', state: 'REFUSED' }] }
+    const drawn = html(createElement(DesignDeskView, { model: model(changed) }))
+    const at = (words: string) => drawn.indexOf(words)
+    expect(at('role="group"')).toBeLessThan(at('Your work: renderings'))
+    expect(at('Your work: renderings')).toBeLessThan(at('id="desk-floor"'))
+    expect(at('id="desk-floor"')).toBeLessThan(at('id="desk-asked"'))
+    expect(at('id="desk-asked"')).toBeLessThan(at('id="desk-approvals"'))
+    expect(at('id="desk-approvals"')).toBeLessThan(at('id="desk-codes"'))
+    expect(drawn).toContain('The customer asks a change')
+    expect(drawn).toContain('A worker asked with one tap. Take it, do it, tell the worker.')
+    expect(drawn).toContain('Confirmed orders, before the print.')
+    expect(drawn).not.toContain('Print and start the work')
+    expect(html(createElement(DesignDeskView, { model: model(MINE, { mayPrint: true }) }))).toContain('Print and start the work…')
+  })
+})
+
 describe('owb-of7 step 1: empty lists = one quiet line each', () => {
   it('four quiet lines; codes null says the placements come with the print part', () => {
     const drawn = html(createElement(DesignDeskView, { model: model(EMPTY) }))
@@ -57,9 +78,13 @@ describe('owb-of7 step 1: empty lists = one quiet line each', () => {
     expect(html(createElement(DesignDeskView, { model: model({ ...EMPTY, codes: null }) }))).toContain('The scan code places come with the print part')
   })
   it('the tiles count each section (codes: the orders not yet all placed; null before the placements), in the design order', () => {
-    expect(DESK_SECTIONS).toEqual(['asked', 'approvals', 'codes', 'floor'])
-    expect(deskTilesOf(MINE).map((tile) => tile.count)).toEqual([1, 1, 1, 1])
-    expect(deskTilesOf({ ...EMPTY, codes: null })[2]!.count).toBeNull()
+    // owb-of-lm1 (LOOK MATCH, prototype designDesk): the floor first; "A change is asked" beside "Asked for graphics help"; "Ready for
+    // the print" only for one who prints (pins moved: the prototype's order).
+    expect(DESK_SECTIONS).toEqual(['floor', 'asked', 'approvals', 'codes'])
+    expect(deskTilesOf(MINE).map((tile) => tile.key)).toEqual(['floor', 'asked', 'change', 'approvals', 'codes'])
+    expect(deskTilesOf(MINE).map((tile) => tile.count)).toEqual([1, 1, 0, 1, 1])
+    expect(deskTilesOf(MINE, true).map((tile) => tile.key)).toEqual(['floor', 'asked', 'change', 'approvals', 'codes', 'print'])
+    expect(deskTilesOf({ ...EMPTY, codes: null })[4]!.count).toBeNull()
     expect(placedOf({ placed: 3, pages: 3 }).done).toBe(true)
   })
   it('doors only for who may: Place the scan code (print.start or the designer), the floor\'s acts (production.calls.answer)', () => {

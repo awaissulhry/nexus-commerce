@@ -8,7 +8,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
-import { mayAnswerFloor, mayPlaceCode } from './model'
+import { mayAnswerFloor, mayPlaceCode, mayPrintStart } from './model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
 
 /**
@@ -34,6 +34,7 @@ function DeskContainer() {
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [place, setPlace] = useState<string | null>(null)
+  const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
   const words = (error: unknown): string => (isApiError(error) && error.message ? error.message : t('failed'))
 
   const load = useCallback(
@@ -57,7 +58,7 @@ function DeskContainer() {
 
   return (
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), answer, taking, problem, place }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -86,6 +87,7 @@ function DeskContainer() {
         },
         onAnswerClose: () => setAnswer((now) => (now?.busy ? now : null)),
         onPlace: (orderId) => setPlace(orderId),
+        onPrint: (orderId) => setPrint(orderId),
       }}
     />
   )

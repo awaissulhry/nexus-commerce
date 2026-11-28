@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Info, Lock, X } from 'lucide-react'
-import { Button, Checkbox, Tag, Toggle } from '@nexus/ui/primitives'
+import { Check, Lock, Plus, Users, X } from 'lucide-react'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { Banner, Modal } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
@@ -26,20 +26,18 @@ import { useOfficeApi } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
 import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
-import { useRoomWidth } from '../../../lib/order-cells/use-room-width'
-import { isPhoneRoom } from '../../../lib/orders-sheet/rows'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { EXTRA_RIGHTS, readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customersOf, customersOfPerson, givenKey, givenSetOf, hasExtra, nextGiven, withEvery, withExtra, withTick } from './model'
+import { NS, bulkStepOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, withEvery, withExtra, withTick } from './model'
 import './people-by-customer.css'
 
 /**
- * owb-of4 steps 3–4 — People › People by customer (design § 5f, § 5h; the base's declared page): a NexusGrid of office people ×
- * customers, a tick per cell (given / not), each person's picture as letters, the column "Extra rights" with three switches (Allow
- * production · Pack and send · Print and start), and bulk over the selected people: Give to every customer · Take out for every
- * customer… (asks first). Read only for a person without `may.write` (only the owner and admin write it). On a phone: one card per
- * person, its customers as chips.
+ * owb-of4 steps 3–4, re-faced in owb-of-lm1 (LOOK MATCH, prototype chat.js peoplePage) — People › People by customer: the note, a
+ * NexusGrid "Factory people for each customer" of office people × customers ("✓ Works for it" / "+ Add" per cell, the picture as
+ * letters, the role as a tag), bulk over the selected people (Give to every customer · Take out for every customer…, asks first), and
+ * the card "Extra rights — your yes for one person" (a button per right). Read only without `may.write` (only the owner and admin
+ * write it). On a phone the same grid scrolls sideways, as the prototype's.
  */
 export function PeopleByCustomerPage() {
   return (
@@ -76,7 +74,6 @@ function Page() {
   const api = useOfficeApi()
   const t = useT(NS)
   const lists = useT('lists')
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -181,7 +178,6 @@ function Page() {
   const columnDefs = useMemo(() => {
     const customers = customersRef.current
     const person: ColDef<PoolPerson> = { colId: 'person', headerName: t('col.person'), pinned: 'left', lockPinned: true, width: 260, minWidth: 200, valueGetter: (params) => params.data?.name ?? '', cellRenderer: PersonCell }
-    const extra: ColDef<PoolPerson> = { colId: 'extra', headerName: t('col.extra'), width: 300, minWidth: 220, valueGetter: (params) => params.data?.extra.join(' ') ?? '', cellRenderer: ExtraCell }
     const ticks: Array<ColDef<PoolPerson>> = customers.map((customer) => ({
       colId: `party:${customer.partyId}`,
       headerName: customer.name,
@@ -193,7 +189,7 @@ function Page() {
       cellRendererParams: { customer },
     }))
     const bands: Array<ColGroupDef<PoolPerson>> = [
-      { groupId: 'who', headerName: t('group.person'), headerClass: groupToneClasses('slate'), children: [person, extra] },
+      { groupId: 'who', headerName: t('group.person'), headerClass: groupToneClasses('slate'), children: [person] },
       { groupId: 'customers', headerName: t('group.customers'), headerClass: groupToneClasses('blue'), children: ticks },
     ]
     return bands
@@ -229,11 +225,9 @@ function Page() {
     ) : null
 
   return (
-    <div className="fw-pbc" ref={ref}>
-      <div className="fw-pbc-head">
-        <h2 className="fw-pbc-title">{t('title')}</h2>
-      </div>
-      <Banner tone="info" icon={<Info size={16} aria-hidden />} title={t('intro.title')}>
+    <div className="fw-pbc">
+      {/* owb-of-lm1 (LOOK MATCH, prototype chat.js peoplePage): the note, the grid card, then the card of the extra rights. */}
+      <Banner tone="info" icon={<Users size={18} aria-hidden />} title={t('intro.title')}>
         {t('intro.body')}
       </Banner>
       {value && !write && <p className="fw-pbc-quiet"><Lock size={12} aria-hidden /> {t('readOnly')}</p>}
@@ -241,21 +235,28 @@ function Page() {
       {read.status === 'failed' && <Banner tone="danger" title={read.words} action={<Button size="sm" onClick={() => { setRead({ status: 'loading' }); load() }}>{t('retry')}</Button>} />}
       {read.status === 'loading' && <p className="fw-pbc-quiet">{t('reading')}</p>}
 
-      {value && context && (phone ? (
-        <>
-          {bulkBar && <div className="fw-pbc-cards-bar">{bulkBar}</div>}
-          <PeopleCards read={value} write={write} selected={selected} onSelect={(userId, on) => setSelected((current) => (on ? [...current, userId] : current.filter((id) => id !== userId)))} t={t} />
-        </>
-      ) : (
+      {/* owb-of-lm1 (LOOK MATCH, prototype peoplePage): the grid on every size — on a phone it scrolls sideways, as the prototype's. */}
+      {value && context && (
         <GridSheet
           density="compact"
           gutter={0}
-          toolbar={<GridToolbar count={t('count', { people: value.people.length, customers: value.customers.length })}>{bulkBar}</GridToolbar>}
+          toolbar={
+            <GridToolbar
+              count={<span className="fw-pbc-strong">{t('sheetTitle')}</span>}
+              right={
+                <span className="fw-pbc-quiet">
+                  <Lock size={12} aria-hidden /> {t('floorNote')}
+                </span>
+              }
+            >
+              {bulkBar}
+            </GridToolbar>
+          }
           footer={
             <GridFooterStrip>
-              <span className="fw-pbc-quiet">
-                <Lock size={12} aria-hidden /> {t('foot')}
-              </span>
+              <span>{t('count', { people: value.people.length, customers: value.customers.length })}</span>
+              <GridFooterSpacer />
+              <span className="fw-pbc-quiet">{t('foot')}</span>
               <GridFooterSpacer />
               <ListKeysInfo keys={keys} />
             </GridFooterStrip>
@@ -276,7 +277,9 @@ function Page() {
             onSelectionChanged={onSelectionChanged}
           />
         </GridSheet>
-      ))}
+      )}
+
+      {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
 
       {asking && value && (
         <Modal
@@ -314,29 +317,45 @@ function PersonCell(params: CellParams) {
     <span className="fw-pbc-person">
       <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
       <span className="fw-pbc-strong fw-pbc-ell">{person.name}</span>
-      <span className="fw-pbc-muted fw-pbc-ell">{person.roleWords}</span>
+      <Tag>{person.roleWords}</Tag>
     </span>
   )
 }
 
-function ExtraCell(params: CellParams) {
-  const person = params.data
-  const ctx = params.context
-  if (!person || !ctx) return null
-  const write = ctx.read.may.write
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype chat.js peoplePage) — "Extra rights — your yes for one person": one row per person (letters, name,
+ * what the person may do now in one line) and a button per extra right: "+ Allow production" to give it, "✓ Allow production" (green)
+ * when given — a press takes it back. Read only without `may.write` (the buttons hold).
+ */
+function ExtraRights({ read, write, busy, t, onExtra }: { read: ByCustomer; write: boolean; busy: ReadonlySet<string>; t: Translate; onExtra: (userId: string, right: ExtraRight, on: boolean) => void }) {
   return (
-    <span className="fw-pbc-extra">
-      {EXTRA_RIGHTS.map((right) => {
-        const on = hasExtra(person, right)
-        const words = ctx.t(`extra.${right}`)
-        return (
-          <span key={right} className="fw-pbc-switch" title={ctx.t(`extraHint.${right}`)}>
-            <Toggle size="xs" checked={on} disabled={!write || ctx.busy.has(`extra:${person.userId}:${right}`)} aria-label={ctx.t('extra.aria', { right: words, name: person.name })} onChange={(next) => ctx.onExtra(person.userId, right, next)} />
-            <span className="fw-pbc-small">{words}</span>
-          </span>
-        )
-      })}
-    </span>
+    <section className="fw-pbc-rights" aria-label={t('rights.title')}>
+      <header className="fw-pbc-rights-head">
+        <h2 className="fw-pbc-rights-title">{t('rights.title')}</h2>
+        <span className="fw-pbc-muted">{t('rights.sub')}</span>
+      </header>
+      <ul className="fw-pbc-rights-list">
+        {read.people.map((person) => (
+          <li key={person.userId} className="fw-pbc-right">
+            <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
+            <span className="fw-pbc-who">
+              <span className="fw-pbc-strong">{person.name}</span>
+              <span className="fw-pbc-muted">{rightsLineOf(person, t)}</span>
+            </span>
+            <span className="fw-pbc-right-acts">
+              {EXTRA_RIGHTS.map((right) => {
+                const on = hasExtra(person, right)
+                return (
+                  <Button key={right} size="sm" active={on} tone="success" aria-pressed={on} title={t(`extraHint.${right}`)} heldReason={!write ? t('readOnly') : busy.has(`extra:${person.userId}:${right}`) ? t('reading') : null} onClick={() => onExtra(person.userId, right, !on)}>
+                    {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(`extra.${right}`)}
+                  </Button>
+                )
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -346,50 +365,20 @@ function TickCell(params: CellParams & { readonly customer: PoolCustomer }) {
   if (!person || !ctx) return null
   const key = givenKey(params.customer.partyId, person.userId)
   const on = ctx.given.has(key)
+  // owb-of-lm1 (LOOK MATCH, prototype peoplePage): "✓ Works for it" (green) or "+ Add"; a press gives or takes out.
   return (
     <span className="fw-pbc-tick">
-      <Checkbox
-        checked={on}
-        disabled={!ctx.read.may.write || ctx.busy.has(key)}
+      <Button
+        size="xs"
+        active={on}
+        tone="success"
+        aria-pressed={on}
         aria-label={ctx.t(on ? 'tick.on' : 'tick.off', { name: person.name, customer: params.customer.name })}
-        onChange={() => ctx.onTick(params.customer.partyId, person.userId)}
-      />
-      <span className={on ? 'fw-pbc-small' : 'fw-pbc-small fw-pbc-muted'}>{ctx.t(on ? 'tick.given' : 'tick.notGiven')}</span>
+        heldReason={!ctx.read.may.write ? ctx.t('readOnly') : ctx.busy.has(key) ? ctx.t('reading') : null}
+        onClick={() => ctx.onTick(params.customer.partyId, person.userId)}
+      >
+        {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {ctx.t(on ? 'tick.given' : 'tick.add')}
+      </Button>
     </span>
-  )
-}
-
-/** The phone (its room under 640 px): one card per person — the picture as letters, the role, its customers as chips, its extra rights. */
-export function PeopleCards({ read, write, selected, onSelect, t }: { read: ByCustomer; write: boolean; selected: readonly string[]; onSelect: (userId: string, on: boolean) => void; t: Translate }) {
-  return (
-    <ul className="fw-pbc-cards" aria-label={t('cards.label')}>
-      {read.people.map((person) => {
-        const mine = customersOfPerson(read, person.userId)
-        return (
-          <li key={person.userId} className="fw-pbc-card">
-            <div className="fw-pbc-card-head">
-              {write && <Checkbox checked={selected.includes(person.userId)} onChange={(event) => onSelect(person.userId, event.target.checked)} aria-label={t('cards.select', { name: person.name })} />}
-              <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
-              <span className="fw-pbc-who">
-                <span className="fw-pbc-strong">{person.name}</span>
-                <span className="fw-pbc-muted">{person.roleWords}</span>
-              </span>
-            </div>
-            <div className="fw-pbc-chips">
-              {mine.length === 0 ? <span className="fw-pbc-muted">{t('cards.none')}</span> : mine.map((customer) => <Tag key={customer.partyId}>{customer.name}</Tag>)}
-            </div>
-            {person.extra.length > 0 && (
-              <div className="fw-pbc-chips">
-                {person.extra.map((right) => (
-                  <Tag key={right} tone="info">
-                    {t(`extra.${right}`)}
-                  </Tag>
-                ))}
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
   )
 }
