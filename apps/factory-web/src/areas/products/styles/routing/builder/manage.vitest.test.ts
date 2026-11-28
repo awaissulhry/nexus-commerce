@@ -43,10 +43,13 @@ describe('who sees Manage', () => {
     expect(read('../route/RouteContainer.tsx')).toContain('mayManage={mayManage(can)}')
   })
 
-  it('the switch is a real switch with its word', () => {
-    const html = render(createElement(ManageSwitch, { on: false, onChange: () => undefined }))
-    expect(html).toContain('role="switch"')
-    expect(textOf(html)).toContain('Manage')
+  // owb-pd-lm9r (LOOK MATCH, prototype `rbManage`): a button that stays pressed, not a switch.
+  it('Manage is a button that says whether it is pressed, with its word', () => {
+    const off = render(createElement(ManageSwitch, { on: false, onChange: () => undefined }))
+    expect(off).toContain('aria-pressed="false"')
+    expect(off).not.toContain('role="switch"')
+    expect(textOf(off)).toContain('Manage')
+    expect(render(createElement(ManageSwitch, { on: true, onChange: () => undefined }))).toContain('aria-pressed="true"')
   })
 })
 

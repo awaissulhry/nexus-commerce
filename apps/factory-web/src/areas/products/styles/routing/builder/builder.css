@@ -52,9 +52,11 @@
 }
 .fw-rb-h {
   margin: 0;
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
 }
 .fw-rb-count {
   min-width: 1.5em;
@@ -71,9 +73,15 @@
   min-width: 0;
 }
 .fw-rb-total {
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
   white-space: nowrap;
+}
+/* owb-pd-lm9r (prototype routeBuilder): a department's name beside its flag; a step's name in bold. */
+.fw-rb-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fw-rb-hint,
 .fw-rb-note,
@@ -131,16 +139,6 @@
   flex: none;
   color: var(--nds-text-3);
 }
-.fw-rb-dept .fw-dept-chip,
-.fw-rb-step .fw-dept-chip {
-  min-width: 0;
-  overflow: hidden;
-}
-.fw-rb-dept .fw-dept-name,
-.fw-rb-step .fw-dept-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .fw-rb-times {
   flex: none;
   color: var(--nds-text-muted);
@@ -162,14 +160,6 @@
   height: 2.5rem;
   min-width: 0;
 }
-.fw-rb-no {
-  flex: none;
-  min-width: 1.5em;
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
 .fw-rb-old {
   min-width: 0;
   overflow: hidden;
@@ -179,7 +169,23 @@
 }
 .fw-rb-min {
   flex: none;
-  width: 6.5rem;
+  width: 4.25rem;
+}
+.fw-rb-min input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* owb-pd-lm9r: the step takes the row's room and its name gives way first (no sideways scroll at 375 px). */
+.fw-rb-step {
+  flex: 1 1 auto;
+}
+.fw-rb-step .fw-rt-flag {
+  flex: none;
+}
+.fw-rb-step .fw-rb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fw-rb-end {
   display: flex;
@@ -262,20 +268,6 @@
 }
 .fw-rb-mrow[data-closed] {
   background: var(--nds-surface-sunken);
-}
-.fw-rb-mdot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5em;
-  height: 1.5em;
-  border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
-  font-variant-numeric: tabular-nums;
 }
 .fw-rb-mname {
   flex: 1 1 8rem;

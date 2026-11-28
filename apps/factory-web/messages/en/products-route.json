@@ -207,7 +207,8 @@
       "nameNeeded": "Type a name for the ready-made route first.",
       "nameTaken": "A ready-made route with this name is there already. Type another name.",
       "nameClosed": "A closed ready-made route has this name. Open it again under “Closed routes”, or type another name."
-    }
+    },
+    "total": "{minutes} minutes for one piece"
   },
   "refusal": {
     "NAME_EMPTY": "A department needs a name.",
