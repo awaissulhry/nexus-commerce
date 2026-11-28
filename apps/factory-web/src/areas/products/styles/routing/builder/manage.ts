@@ -26,8 +26,6 @@ export interface ManageRow {
   readonly rename: boolean
   /** The lock (close / open) is drawn. */
   readonly lock: boolean
-  /** Open: it may be added to the route at once (+). */
-  readonly add: boolean
   /** Made in this window: the mark "new". */
   readonly fresh: boolean
 }
@@ -41,7 +39,6 @@ export function manageRowsOf(looks: readonly DeptLook[], fresh: ReadonlySet<stri
     floorReady: look.floorReady,
     rename: !look.floorReady && !look.closed,
     lock: !look.floorReady,
-    add: !look.closed,
     fresh: fresh.has(look.id),
   }))
 }
