@@ -600,7 +600,8 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           )}
           {order.status === 'CLOSED' && notMoney && <Banner tone="info" title={order.closedAt ? t('record.closed', { date: formatDate(order.closedAt, { locale }) }) : t('record.closedNoDate')} />}
           {/* F-OP-303 (walk #6): only for a reader who can change nothing here (shipping, invoices, a quote copy … counted too). */}
-          {readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold }) && !isFinal(order) && <Banner tone="info" title={t('record.readOnly')} />}
+          {/* owb-of-lm12 (B9/B10; prototype: the designer's order page has no read-only notice — her scope is the order she is on) */}
+          {readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold }) && !isFinal(order) && !model.can.viewOwn && <Banner tone="info" title={t('record.readOnly')} />}
         </RecordNotices>
 
         <div className="fw-so-main">

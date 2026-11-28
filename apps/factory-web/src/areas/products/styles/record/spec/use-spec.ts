@@ -221,6 +221,7 @@ export function useSpec({
       if (ok) done(words.key, words.params)
       return ok
     },
+    onRowCells: async (cells) => (await run((revision, version) => writeCells(api, styleId, revision, version, cells))).ok,
     onRemove: async (ids) => {
       const { ok } = await run((revision, version) => removePoints(api, styleId, revision, version, ids))
       if (ok) {

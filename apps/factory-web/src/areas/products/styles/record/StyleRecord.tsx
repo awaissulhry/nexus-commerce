@@ -77,6 +77,7 @@ import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, rev
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
 import { isSheet, routeSummaryOf } from './product-model'
 import { productSheetOf } from '../sheet/sheet-model'
+import { isMainLine } from '../bom/materials-model'
 import { ProductSheetView } from '../sheet/view/ProductSheetView'
 // ---- end owb-pd4
 import { readProblem, writeProblem } from '../problems'
@@ -423,9 +424,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // B-W2b-233: the Sizes & measurements tab's prepacks (the style's read) and protector placement (the BOM's), read while the tab is open.
   const prepacks = usePrepacks({ api, styleId, loadKey: value ? `${value.id}:${value.version}` : null, enabled: tab === 'sizes' && can.view && !sheet, canManage: session.permissions.includes('product.prepacks.manage'), write: run })
-  // owb-pd4: the protectors are on the Product sheet too.
   // owb-pd5 (step 5.0; pd4s s.2): the protector placement reads with product.styles.view too (Sales reads the Sizes tab).
-  const protectors = useProtectors({ api, styleId, revisionId, loadKey: versionKey, enabled: (tab === 'sizes' || sheet) && can.view, write: run })
+  const protectors = useProtectors({ api, styleId, revisionId, loadKey: versionKey, enabled: tab === 'sizes' && can.view, write: run })
   sizesReload.current = () => {
     prepacks.reload()
     protectors.reload()
@@ -461,7 +461,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // owb-pd4 (S4 settle 6): the designer changes the size table and how to measure of a DRAFT (the spec's own rule holds a released one).
   const specCan = useMemo(() => ({ manage: mayEditDraftParts(can), release: session.permissions.includes('product.bom.release'), library: can.view }), [can, session.permissions])
   // owb-pd5 (step 5.0; pd4s s.2): the spec and its how-to words read with product.styles.view too.
-  const spec = useSpec({ api, styleId, revisionId, scaleId: value?.sizeScale?.id ?? null, loadKey: versionKey, enabled: (tab === 'sizes' || sheet) && can.view, can: specCan, write: run })
+  const spec = useSpec({ api, styleId, revisionId, scaleId: value?.sizeScale?.id ?? null, loadKey: versionKey, enabled: tab === 'sizes' && can.view, can: specCan, write: run })
   specReload.current = spec.reload
 
   // B-W2b-241: the BOM in depth — the structure and its check with the BOM's read (the tab's mark), the lines in depth and
@@ -747,10 +747,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           value
             ? productSheetOf({
                 style: value,
-                revisionId,
                 gallery: gallery.model.part.status === 'ready' ? gallery.model.part.value : null,
-                spec: spec.model.part.status === 'ready' ? spec.model.part.value : null,
-                protectors: protectors.model.part.status === 'ready' ? protectors.model.part.value : null,
+                // owb-pd-lm2 (A7): the main material's name (the BOM's main line) for a person who reads the BOM; else no Material line.
+                material: bom.status === 'ready' ? (bom.value.lines.find(isMainLine)?.item.name ?? null) : null,
                 locale,
               })
             : null

@@ -247,7 +247,7 @@
   "standards": {
     "title": "Standard cost per item",
     "hint": "The frozen standards in force on {day}.",
-    "costSheets": "Cost sheets (Products › Styles)",
+    "costSheets": "Cost sheets (Products › Products)",
     "count_one": "{count} standard",
     "count_other": "{count} standards",
     "failed": "Couldn't load standard cost per item",

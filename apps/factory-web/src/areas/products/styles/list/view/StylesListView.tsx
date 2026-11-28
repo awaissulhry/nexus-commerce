@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { Archive, CalendarRange, CheckCheck, Copy, Download, FileText, ImageOff, Lock, Plus, Search, Upload } from 'lucide-react'
+import { Archive, CalendarRange, CheckCheck, Copy, Download, ImageOff, Plus, Search, Upload } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -18,12 +18,13 @@ import { settlePpe } from '../../forms'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
 import { CommerceImport } from '../../import/commerce/view/CommerceImport'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_TYPES, CHIP_VIEWS, codeFromName, extraFilterCount, familyWords, marginHintKey, NO_FILTERS, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_TYPES, CHIP_VIEWS, codeFromName, extraFilterCount, familyWords, marginHintKey, NO_FILTERS, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, withTypeChoice, type ListWords, type NewStyleModel, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // owb-pd-lm1 (look match A1): the page's head in the shell's band row, and the card drawn with the section kit (its head, its one ⓘ).
 import { useBandSlot } from '../../../../../shell/office/band-slot'
 import { Section } from '../../../../../lib/record-sections/Kit'
 import { StyleCards } from './StyleCards'
+import { StatusPill } from './StatusPill'
 // B-W2b-236 (SCR-303): List · Gallery.
 import { StylesGallery, ViewSwitch } from '../../gallery/view/StylesGallery'
 import { cardsOf } from '../../gallery/gallery-model'
@@ -36,7 +37,6 @@ import '../../styles.css'
 
 export type { StylesListViewModel, StylesListActions } from '../list-model'
 
-const STATUS_ICON = { checks: CheckCheck, file: FileText, lock: Lock } as const
 
 /**
  * SCR-040 — Styles (Products; design products.styles, 00 §2.1 list frame): the saved-filter tiles (each sets the saved
@@ -140,13 +140,9 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     const StatusCell = ({ data }: ICellRendererParams<ProductRow>) => {
       if (!data) return null
       const things = thingsBefore(data, gate)
-      const look = STATUS_LOOK[data.status]
-      const Icon = STATUS_ICON[look.icon]
       return (
         <span className="fw-st-cell">
-          <Pill tone={look.tone} icon={<Icon size={12} aria-hidden />}>
-            {t(`status.${data.status}`)}
-          </Pill>
+          <StatusPill status={data.status} label={t(`status.${data.status}`)} />
           {things !== null && things > 0 ? <span className="fw-st-row-sub">{t('list.things', { count: things })}</span> : null}
           {things === 0 ? <span className="fw-st-row-sub">{t('list.readyToRelease')}</span> : null}
         </span>

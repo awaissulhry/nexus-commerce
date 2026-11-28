@@ -30,7 +30,6 @@ import {
   changedCells,
   changeHeld,
   confirmationFileOf,
-  documentsInOrder,
   EMPTY_CANCEL,
   EMPTY_CHANGE,
   emptiedLines,
@@ -282,11 +281,9 @@ describe('Pay the deposit', () => {
 })
 
 describe('documents', () => {
-  it('the current versions first, each earlier one after the version that replaced it; the confirmation’s PDF', () => {
+  // owb-po-lm4: the versions list left the Files tab (the design's Files groups every file once); the confirmation's PDF stays (the band).
+  it('the confirmation’s PDF', () => {
     const read = documentsRead()
-    const ordered = documentsInOrder(read.items)
-    const current = ordered.findIndex((doc) => doc.kind === 'ORDER_CONFIRMATION' && doc.current)
-    expect(ordered[current + 1]).toMatchObject({ kind: 'ORDER_CONFIRMATION', current: false })
     expect(confirmationFileOf(read.items)).toBe(read.items.find((doc) => doc.kind === 'ORDER_CONFIRMATION' && doc.current)!.files[0]!.fileId)
     expect(confirmationFileOf([])).toBeNull()
   })
@@ -312,14 +309,12 @@ describe('words', () => {
         ...VERDICT_CODES.map((code) => `problem.verdict.${code}`),
         ...DEPOSIT_KINDS.map((kind) => `deposit.kind.${kind}`),
         ...['OPEN', 'PAID', 'WAIVED', 'CANCELLED'].map((status) => `deposit.state.${status}`),
-        ...['PDF', 'XML', 'FILE'].map((format) => `docs.format.${format}`),
         ...['CARD', 'SEPA_DEBIT'].flatMap((method) => [`pay.method.${method}`, `pay.methodHint.${method}`]),
         ...FAKE_SCENARIOS.map((scenario) => `pay.scenario.${scenario}`),
         ...['NOT_OPEN', 'NO_PROVIDER', 'CURRENCY', 'NOT_PAYABLE', 'PROVIDER', 'IN_PROGRESS'].map((code) => `pay.problem.${code}`),
         ...['APPROVED', 'REFUSED'].flatMap((decision) => [`reconfirm.done.${decision}`, `reconfirm.done.next.${decision}`, `reconfirm.go.${decision}`]),
         ...['ADDED', 'REMOVED', 'CHANGED'].map((change) => `revision.change.${change}`),
         ...['customerRef', 'requestedDate'].map((field) => `revision.field.${field}`),
-        ...['SENDER', 'RECIPIENT', 'CARRIER'].map((by) => `shipments.by.${by}`),
         ...['held.preview', 'held.mayAsk', 'held.reading', 'held.verdict', 'held.offline', 'held.busy', 'held.mayApprove', 'held.mayPay', 'change.problem.emptied', 'change.problem.nothing', 'change.problem.long'],
         ...['cancel.problem.lines', 'cancel.problem.reason', 'cancel.problem.note', 'cancel.problem.long', 'reconfirm.problem.choose', 'reconfirm.problem.why', 'reconfirm.problem.long', 'reconfirm.problem.name', 'reconfirm.problem.changed'],
         ...['reconfirm.held.answered', 'reconfirm.held.closed', 'deposit.card.unavailable', 'deposit.card.notPayable', 'notice.changeSent', 'notice.cancelSent', 'notice.withdrawn'],
@@ -540,7 +535,7 @@ describe('F-SA-238 — the portal Documents tab: the customer’s own shared fil
     expect(tab).toContain("t('docs.filesNotFound')")
     for (const locale of ['en', 'it'] as const) {
       const t = createTranslator(locale, messagesFor(locale, ['portal-orders'])['portal-orders']!)
-      for (const key of ['docs.filesTitle', 'docs.filesNotFound', 'docs.versionsTitle']) expect(t(key), `${locale}: ${key}`).not.toBe(key)
+      for (const key of ['docs.filesNotFound'] /* owb-po-lm4: the Files tab's heads are the order page's own words now */) expect(t(key), `${locale}: ${key}`).not.toBe(key)
     }
   })
 })
@@ -558,7 +553,7 @@ describe('F-OP-124: the typed tracking number ("No live tracking")', () => {
   it('says it in both languages, the same words to every customer', () => {
     for (const locale of ['it', 'en'] as const) {
       const t = createTranslator(locale, messagesFor(locale, ['portal-orders'])['portal-orders']!)
-      for (const key of ['shipments.typed.label', 'shipments.typed.noLive']) expect(t(key), `${locale}: ${key}`).not.toBe(key)
+      for (const key of ['shipments.typed.noLive'] /* owb-po-lm4: the number reads "tracking …" (the order page's words) */) expect(t(key), `${locale}: ${key}`).not.toBe(key)
     }
     expect(createTranslator('en', messagesFor('en', ['portal-orders'])['portal-orders']!)('shipments.typed.noLive')).toBe('No live tracking')
   })

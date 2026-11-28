@@ -183,7 +183,7 @@
       "notSold": "Questo modello si vende in {markets}: {market} non chiede nulla e non conta mai come mancanza.",
       "everyMarket": "Questo modello non indica mercati, quindi si controllano tutti i mercati.",
       "change": "Cambia dove si vende (Panoramica del modello)",
-      "changeHeld": "Dove si vende si cambia nella Panoramica del modello (Prodotti › Modelli)."
+      "changeHeld": "Dove si vende si cambia nella Panoramica del modello (Prodotti › Prodotti)."
     }
   },
   "labCost": {

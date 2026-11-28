@@ -2,20 +2,19 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, FileText, Hand, Lock, Shirt } from 'lucide-react'
+import { Hand, Shirt } from 'lucide-react'
 import { Button, Checkbox, Pill } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText, type Grains } from '../../model'
 import type { LooksState } from '../../gallery/gallery-model'
-import { productCardOf, revisionWords, STATUS_LOOK, type ListWords } from '../list-model'
+import { productCardOf, revisionWords, type ListWords } from '../list-model'
+import { StatusPill } from './StatusPill'
 
 /** The product type's sign on a card whose product has no picture yet. */
 function TypeIcon({ type }: { type: StyleRow['productType'] }) {
   return type === 'GLOVES' ? <Hand size={18} aria-hidden /> : <Shirt size={18} aria-hidden />
 }
-
-const STATUS_ICON = { checks: CheckCheck, file: FileText, lock: Lock } as const
 
 export interface StyleCardsProps {
   rows: readonly ProductRow[] | null
@@ -65,8 +64,6 @@ export function StyleCards({ rows, state, count, search, selected, onSelected, b
             const card = productCardOf(row, { grains, looks, locale })
             const open = things?.(row) ?? null
             const on = selected.includes(row.id)
-            const look = STATUS_LOOK[row.status]
-            const Icon = STATUS_ICON[look.icon]
             const revision = revisionWords(row)
             return (
               <li key={row.id} className={on ? 'fw-stc-card is-on' : 'fw-stc-card'}>
@@ -93,9 +90,7 @@ export function StyleCards({ rows, state, count, search, selected, onSelected, b
                   <div>
                     <dt>{t('list.col.status')}</dt>
                     <dd>
-                      <Pill tone={look.tone} icon={<Icon size={12} aria-hidden />}>
-                        {t(`status.${row.status}`)}
-                      </Pill>
+                      <StatusPill status={row.status} label={t(`status.${row.status}`)} />
                       {open !== null && open > 0 && <span className="fw-st-row-sub">{t('list.things', { count: open })}</span>}
                     </dd>
                   </div>

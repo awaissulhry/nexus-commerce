@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
-import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Locale } from '../../../lib/i18n/locales'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
 import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
@@ -124,7 +124,6 @@ export interface WorkCard {
   readonly number: string | null
   readonly subject: string | null
   readonly life: OrderLife
-  readonly note: LifeNote | null
   /** The promise passed and pieces are still to ship (the server's LATE). */
   readonly late: boolean
   /** owb-po-lm1b: the department bar (each department of the route by its number and where the work stands); null: no bar. */
@@ -142,7 +141,7 @@ export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale:
   return (read?.items ?? []).flatMap((row): WorkCard[] => {
     const life = lifeOfRow(row)
     if (life === null || !WORK_LIVES.includes(life)) return []
-    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), subject: subjectOfRow(row), life, note: row.lifeNote ?? null, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
+    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
   })
 }
 
@@ -183,7 +182,8 @@ export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale
   })
 }
 
-const SALES_ORDER_LINK = /\/open\/SalesOrder\/([0-9a-f-]{36})/i
+/** A task's order: its link names the order (the API's `/open/SalesOrder/<id>`, or the order page `/orders/<id>`). */
+const SALES_ORDER_LINK = /\/(?:open\/SalesOrder|orders)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
 
 /**
  * The frame's task list as rows, in its reading order: an approval names its request (answered in the Approve pop-up — only for who
@@ -196,6 +196,20 @@ export function taskWaitsOf<T extends WaitingTask>(groups: readonly { readonly r
       return { kind: 'task', key: `task:${task.id}`, task, approval: answersHere ? approvalOfTask(task) : null, picture: order ? { source: 'customerOrder', id: order[1]! } : null }
     }),
   )
+}
+
+/** The record word the API writes for a record with no number of its own (platform/portal/tasks/partner-label.ts NO_NUMBER). */
+const NO_NUMBER = '—'
+
+/**
+ * owb-po-lm1c: a task's words as a row says them — its title without a dangling "—" (the API's "Accept quote —" for a quote with no
+ * number of its own: the row says "Accept quote") and the record it names under it, when the title does not say it already.
+ */
+export function taskWordsOf(task: { readonly title: string; readonly record: string }): { readonly title: string; readonly record: string | null } {
+  const record = task.record.trim()
+  const bare = record === '' || record === NO_NUMBER
+  const title = bare ? task.title.replace(/\s*[—–-]\s*$/, '').trim() : task.title
+  return { title, record: bare || title.includes(record) ? null : record }
 }
 
 /** How many rows wait (a task just marked done stays where it is and counts no more): the card's pill and the tile say the same. */
