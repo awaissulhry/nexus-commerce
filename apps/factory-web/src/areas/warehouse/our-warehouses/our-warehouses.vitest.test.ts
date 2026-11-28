@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OurWarehouse } from '../../sales/orders/record/shipments/legs/api'
-import { actsOf, answerOf, daysWaiting, sectionsOf } from './model'
+import { actsOf, daysWaiting, rowsOf, sectionsOf } from './model'
 
 /**
  * owb-ss3 step 3.4 (design plan § 7) — Warehouse › Our warehouses, pure: one section per warehouse (by name), At our warehouse and On the
@@ -18,7 +18,7 @@ const MILAN: OurWarehouse = {
     { shipmentId: 'sh-2', number: 'SEED-SH-0042', customer, salesOrders: [{ id: 'so-2', number: 'SO-2026-0102' }], pieces: 6, arrivedAt: '2026-11-24T09:00:00.000Z', labelSentAt: '2026-11-25T09:00:00.000Z' },
     { shipmentId: 'sh-1', number: 'SEED-SH-0041', customer, salesOrders: [{ id: 'so-1', number: 'SO-2026-0101' }], pieces: 4, arrivedAt: '2026-11-20T09:00:00.000Z', labelSentAt: null },
   ],
-  onTheWay: [{ shipmentId: 'sh-3', number: 'SEED-SH-0043', customer, pieces: 2, shippedAt: '2026-11-26T09:00:00.000Z' }],
+  onTheWay: [{ shipmentId: 'sh-3', number: 'SEED-SH-0043', customer, salesOrders: [{ id: 'so-3', number: 'SO-2026-0103' }], pieces: 2, shippedAt: '2026-11-26T09:00:00.000Z', labelSentAt: '2026-11-26T10:00:00.000Z' }],
 }
 const LISBON: OurWarehouse = { siteId: 'wh-2', code: 'WH-RT', name: 'Lisbon warehouse', city: null, country: 'PT', atWarehouse: [], onTheWay: [] }
 
@@ -33,10 +33,14 @@ describe('one section per warehouse', () => {
     expect(milan.pieces).toEqual({ at: 10, onTheWay: 2 })
   })
 
-  it('the answer: "2 at our warehouse · 1 on the way", else "Nothing here now"', () => {
+  it('owb-ss-lm1a: ONE list of cards (office.js officeWarehouse) — there the oldest first, then on the way; each with its orders and label', () => {
     const [lisbon, milan] = sectionsOf([MILAN, LISBON])
-    expect(answerOf(milan!)).toEqual({ key: 'section.answer', params: { at: 2, onTheWay: 1 } })
-    expect(answerOf(lisbon!)).toEqual({ key: 'section.nothing' })
+    expect(rowsOf(milan!).map((row) => [row.number, row.where, row.label, row.salesOrders.map((order) => order.number)])).toEqual([
+      ['SEED-SH-0041', 'here', false, ['SO-2026-0101']],
+      ['SEED-SH-0042', 'here', true, ['SO-2026-0102']],
+      ['SEED-SH-0043', 'way', true, ['SO-2026-0103']],
+    ])
+    expect(rowsOf(lisbon!)).toEqual([])
   })
 
   it('the acts are pack and send (shipping.manage); a planner or a reader sees none', () => {

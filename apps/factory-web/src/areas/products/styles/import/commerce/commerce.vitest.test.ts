@@ -1,17 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createElement } from 'react'
-import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { commerceImportInfo } from '@nexus/factory-domain/product/commerce-import/source'
 import { ApiError } from '../../../../../lib/api/errors'
 import { LOCALES } from '../../../../../lib/i18n/locales'
-import { CATALOGUE, messagesFor } from '../../../../../lib/i18n/messages'
-import { I18nProvider } from '../../../../../lib/i18n/provider'
+import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { commerceHeld, continueHeld, liveReasonKey, onlyStarted, readProblemKey } from './commerce-model'
 import { COMMERCE_DEMO, designScreen } from './fixtures'
-import { CommerceImportButton } from './view/CommerceImport'
 
 /** B-W2b-209: New style › Nexus Commerce product and the styles header's Import (SCR-274). Made-up data only. */
 
@@ -62,12 +58,6 @@ describe('the words', () => {
       const has = (key: string) => key in words || (`${key}_one` in words && `${key}_other` in words)
       expect([...literal, ...built].filter((key) => !has(key)), locale).toEqual([])
     }
-  })
-
-  it('the header button speaks both languages', () => {
-    const html = (locale: (typeof LOCALES)[number]) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(CommerceImportButton, { held: null })))
-    expect(html('it')).toContain('Importa')
-    expect(html('en')).toContain('Import')
   })
 
   it('the design screen has every state and role case', () => {

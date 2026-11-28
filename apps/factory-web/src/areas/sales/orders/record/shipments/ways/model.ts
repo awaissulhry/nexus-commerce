@@ -56,6 +56,13 @@ export interface TogetherRow {
 /** The released garments of an order on no shipment (what "the whole order" ships now). */
 export const piecesOf = (order: Pick<ReadyOrder, 'cells'> | null | undefined): number => (order?.cells ?? []).reduce((sum, cell) => sum + Math.max(0, cell.shippable), 0)
 
+/** owb-ss-lm1a (look match, ship.js: "SEED-SO-0106 · Gloves reorder"): the order in a few words — its first style's name, "+N" with more styles. */
+export function titleOf(order: Pick<ReadyOrder, 'cells'>): string {
+  const names = [...new Set(order.cells.map((cell) => cell.styleName).filter((name) => name.trim() !== ''))]
+  if (names.length === 0) return ''
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]!
+}
+
 /** The other ready orders of the customer, each with its verdict; an order with nothing to ship is not offered. */
 export function togetherRowsOf(others: readonly ReadyOrder[], salesOrderId: string): TogetherRow[] {
   return others
@@ -69,12 +76,15 @@ export function togetherRowsOf(others: readonly ReadyOrder[], salesOrderId: stri
 /** The rows that may go with it (ticked by default). */
 export const joinableIds = (rows: readonly TogetherRow[]): string[] => rows.filter((row) => row.held === null).map((row) => row.salesOrderId)
 
-/** The three ways, each with its line and why it waits. */
+/**
+ * The three ways, each with its line and why it waits. owb-ss-lm1a (look match, office.js modal 'ship'): Together names the orders that go
+ * with it ("With SO-… (ready now)."), else "No other order of this customer is ready now." (and waits).
+ */
 export function waysOf(input: { readonly rows: readonly TogetherRow[]; readonly warehouses: readonly WarehouseChoice[] | null }): WayModel[] {
-  const joinable = joinableIds(input.rows).length
+  const joinable = input.rows.filter((row) => row.held === null).map((row) => row.number)
   return [
     { id: 'ALONE', sub: { key: 'ways.alone.sub' }, held: null },
-    { id: 'TOGETHER', sub: joinable > 0 ? { key: 'ways.together.sub', params: { count: joinable } } : { key: 'ways.together.none' }, held: joinable > 0 ? null : { key: 'ways.together.none' } },
+    { id: 'TOGETHER', sub: joinable.length > 0 ? { key: 'ways.together.with', params: { orders: joinable.join(', ') } } : { key: 'ways.together.none' }, held: joinable.length > 0 ? null : { key: 'ways.together.none' } },
     {
       id: 'OUR_WAREHOUSE',
       sub: { key: 'ways.warehouse.sub' },
@@ -130,5 +140,13 @@ export function shipBodyOf(input: { readonly order: ReadyOrder; readonly others:
   return { salesOrderId: order.salesOrderId, destination, lines: linesOf(order.cells) }
 }
 
-/** The warehouse chosen for the person: the only one, else none (the person picks). */
-export const defaultSiteOf = (warehouses: readonly WarehouseChoice[] | null): string | null => (warehouses && warehouses.length === 1 ? warehouses[0]!.siteId : null)
+/**
+ * The warehouse chosen for the person: the first (owb-ss-lm1a, as the prototype's "To our warehouse first" takes its first warehouse);
+ * with several, the person may press another under the ways before pressing "To our warehouse first".
+ */
+export const defaultSiteOf = (warehouses: readonly WarehouseChoice[] | null): string | null => warehouses?.[0]?.siteId ?? null
+
+/** owb-ss-lm1a: why ONE way's tile waits (the window acts when a way is pressed): the act's own reasons, for that way, with every joinable order. */
+export function wayHeld(input: { readonly rights: Pick<ShipRights, 'plan'>; readonly order: ReadyOrder | null; readonly ways: readonly WayModel[]; readonly rows: readonly TogetherRow[]; readonly siteId: string | null; readonly busy: boolean }, way: ShipWay): Said | null {
+  return makeHeld({ rights: input.rights, order: input.order, ways: input.ways, choice: { way, ticked: joinableIds(input.rows), siteId: input.siteId }, busy: input.busy })
+}

@@ -146,7 +146,7 @@ function Summary({ order, model, where, plan }: { order: Order; model: OrderReco
       }
       case 'ready':
         return model.can.createShipment || plan ? (
-          <a className="fw-pt-link" href="#shipments">
+          <a className="fw-pt-link" href="#ship-answer" /* owb-ss-lm1c: Create shipment… stands in the answer line above */>
             {t('where.door.create')}
           </a>
         ) : (

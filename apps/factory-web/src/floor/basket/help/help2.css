@@ -6,27 +6,84 @@
  * right to left: logical properties only).
  */
 
-/* ── the four tiles of a basket: icon above its word, one height for the row ───────────────────────────────────────── */
+/* ── the four tiles of a basket: icon above its word, one height for the row (owb-fl-lm2a, P `.bkacts .fbtn2`) ─────────────── */
 .fw-h2-tile.nds-floor-btn {
   flex-direction: column;
   gap: var(--nds-space-4);
   width: 100%;
   min-width: 0;
   height: auto;
-  min-height: var(--nds-density-control-h-primary);
-  padding-block: var(--nds-space-8);
-  padding-inline: var(--nds-space-4);
+  min-height: 4.5rem;
+  padding: var(--nds-space-6) var(--nds-space-4);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-h2-tile .nds-floor-btn-label {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--nds-density-font-label);
+  overflow-wrap: anywhere;
+  font-size: var(--nds-font-size-md);
+}
+/* Problem: outlined red, red words (P `.fbtn2.red`) */
+.fw-h2-tile[data-tone='danger'].nds-floor-btn {
+  border-color: var(--nds-danger);
+  color: var(--nds-danger-text);
+}
+.fw-h2-tile[data-tone='danger'] .nds-floor-icon {
+  color: var(--nds-danger);
+}
+/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) */
+.fw-h2-tile[data-tone='ask'].nds-floor-btn {
+  border-color: var(--nds-grid-tone-purple-fg);
+  background: var(--nds-grid-tone-purple-bg);
+  color: var(--nds-grid-tone-purple-fg);
 }
 .fw-h2-tile-count {
   margin-inline-start: var(--nds-space-4);
   font-variant-numeric: tabular-nums;
+}
+
+/* ── the ask on the basket: ONE tinted row in the colour of who answers (owb-fl-lm2a, P `.fask`) ──────────────────────────── */
+.fw-h2-ask {
+  display: grid;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1.5px solid var(--nds-grid-tone-violet-rule);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-text);
+}
+.fw-h2-ask[data-to='TEAM_LEADER'] {
+  border-color: var(--nds-grid-tone-purple-rule);
+  background: var(--nds-grid-tone-purple-bg);
+}
+.fw-h2-ask-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-h2-ask-row > .fw-h2-card-text {
+  flex: 1 1 8.75rem;
+  gap: var(--nds-space-2);
+}
+.fw-h2-ask-row > .fw-h2-chip {
+  flex: none;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-h2-ask-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--nds-grid-tone-violet-fg);
+}
+.fw-h2-ask[data-to='TEAM_LEADER'] .fw-h2-ask-icon {
+  color: var(--nds-grid-tone-purple-fg);
+}
+.fw-h2-ask-icon > svg {
+  width: 1.625rem;
+  height: 1.625rem;
 }
 
 /* ── a card on the basket: the red card of a problem, the ask, the answer ───────────────────────────────────────────── */
