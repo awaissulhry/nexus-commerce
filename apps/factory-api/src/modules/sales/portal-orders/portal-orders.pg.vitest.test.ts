@@ -235,6 +235,20 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
     expect(designer.order).not.toHaveProperty('netAmount')
   })
 
+  it('owb-po-lms1: each line says its small picture (the change rules’ shape): null or { small: address | null }; the designer the same', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    for (const reader of [browsers.buyer, browsers.designer]) {
+      const record = await ok(reader, `/portal/sales-orders/${so2}`)
+      for (const line of record.lines as Json[]) {
+        expect(line).toHaveProperty('picture')
+        if (line.picture !== null) {
+          expect(Object.keys(line.picture)).toEqual(['small'])
+          if (line.picture.small !== null) expect(line.picture.small).toEqual({ url: expect.any(String), expiresAt: expect.any(String) })
+        }
+      }
+    }
+  })
+
   // ── pp-s s.1 PG-O1 (O3-W1; plan §0.5 "counts do not leak"): the customer's order names itself by its PO and the customer's own number,
   // never the office's series (a count across every customer of the factory); another customer's order is as unknown as a wrong id ──
   it('PG-O1: the customer reads its own order with no office series anywhere in the answer; another customer gets 404 and no series', async () => {

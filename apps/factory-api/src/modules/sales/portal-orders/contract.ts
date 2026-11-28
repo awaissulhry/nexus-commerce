@@ -137,6 +137,11 @@ const line = output({
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  /**
+   * owb-po-lms1 (B-SA-046d's shape, the change rules' lines): the line's small picture (its colourway's, else its style's main) through
+   * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
+   */
+  picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
 })
 
 export const recordContract = defineContract({
@@ -286,6 +291,11 @@ export const shipmentsContract = defineContract({
       /** Nothing shipped yet: the first day expected (the earliest open line's). */
       firstExpected: day.nullable(),
       live,
+      /**
+       * owb-po-lms1: the order's returns and complaints, newest first (absent: the person reads neither). `words` the customer's own,
+       * never an office series; `by` YOU (the portal, a claim link) or FACTORY; `state` OPEN or SOLVED.
+       */
+      claims: z.array(output({ id: id(), kind: z.enum(['COMPLAINT', 'RETURN']), words: z.string(), at: instant(), by: z.enum(['YOU', 'FACTORY']), state: z.enum(['OPEN', 'SOLVED']) })).optional(),
     }),
   },
 })
@@ -389,7 +399,8 @@ export const moneyContract = defineContract({
   response: {
     200: output({
       currency: z.string(),
-      totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount })),
+      // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, not money).
+      totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** How it adds up: lines, charges, VAT, credit notes (negative), paid (negative). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */

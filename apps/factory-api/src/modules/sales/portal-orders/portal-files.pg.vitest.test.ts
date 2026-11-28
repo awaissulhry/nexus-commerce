@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -246,5 +247,75 @@ describe('B-SA-037 GET /portal/sales-orders/:orderId/files — the customer’s 
     expect(seenByB.length).toBeGreaterThan(0)
     const found = seenByB.flatMap((entry) => findMarkers(entry.body, aMarkers).map((marker) => `${entry.url} → ${marker}`))
     expect(found).toEqual([])
+  })
+})
+
+// ---- owb-po-lms1 (LOOK MATCH, the Files tab): the factory's asks, what the person may do, "Add a file…" and "Download all".
+describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (the walls)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+  const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the lms1 test: ${text}\n%%EOF\n`)
+  const post = (who: keyof typeof people, url: string, body: unknown = {}) => browsers[who].send('POST', url, body, { headers: { 'idempotency-key': `lms1-${newId()}` } })
+  const meta = (name: string, bytes: Buffer, group: 'ORDER' | 'LINES', lineId?: string) => ({ originalName: name, contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes), group, ...(lineId ? { lineId } : {}) })
+  let added = ''
+
+  it('asks: the factory’s open document asks on the order, by the customer’s own number (never the office’s); may', async () => {
+    const [order] = await admin<{ number: string; companyId: string }>('SELECT number, "companyId" FROM "SalesOrder" WHERE id = $1', [w.a.salesOrderId])
+    const taskId = newId()
+    const due = new Date(h.clock.now().getTime() - 2 * 86_400_000).toISOString()
+    await admin(
+      `BEGIN;
+       SET LOCAL session_replication_role = replica;
+       INSERT INTO "PartnerTask" (id, "tenantId", "companyId", "partyId", kind, "recordType", "recordId", "recordLabel", "sourceKey", "dueAt", status, version, "createdAt", "updatedAt")
+         VALUES (${lit(taskId)}, ${lit(T)}, ${lit(order!.companyId)}, ${lit(ids.a)}, 'UPLOAD_DOCUMENT', 'SalesOrder', ${lit(w.a.salesOrderId)}, '${order!.number}', 'lms1:test', '${due}', 'OPEN', 1, now(), now());
+       COMMIT;`,
+    )
+    const answer = await get('alpha', filesOf(w.a.salesOrderId))
+    const ask = (answer.asks as Json[]).find((entry) => entry.id === taskId)
+    expect(ask).toMatchObject({ from: 'FACTORY', state: 'OPEN', words: { en: expect.any(String), it: expect.any(String) } })
+    expect(ask!.lateDays).toBeGreaterThanOrEqual(1)
+    expect(JSON.stringify(answer.asks)).not.toContain(order!.number)
+    expect(answer.may).toEqual({ add: true, ask: false, zip: true })
+    // Beta's own order holds none of Alpha's asks.
+    expect(JSON.stringify((await get('beta', filesOf(w.b.salesOrderId))).asks ?? [])).not.toContain(taskId)
+  })
+
+  it('Add a file: on the order (two steps, shared, a quiet line); a line of another order and Beta on Alpha’s order: 404', async () => {
+    const bytes = pdf('the order')
+    const base = filesOf(w.a.salesOrderId)
+    const announced = await post('alpha', base, meta('T-LMS1-A added.pdf', bytes, 'ORDER'))
+    expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+    expect(announced.body.file).toMatchObject({ originalName: 'T-LMS1-A added.pdf', lineId: null, status: 'PENDING_UPLOAD' })
+    const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    const done = await post('alpha', `${base}/${announced.body.file.id}/complete`)
+    expect(done.status, JSON.stringify(done.body)).toBe(200)
+    expect(done.body.file).toMatchObject({ id: announced.body.file.id, status: 'AVAILABLE' })
+    added = announced.body.file.id
+    expect(everyFile(await get('alpha', base)).map((file) => file.id)).toContain(added)
+    expect(await admin('SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1', [added])).toEqual([{ visibility: ['OFFICE', 'PARTNER'], partyId: ids.a }])
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "eventKey" = 'quiet.fileShared' AND "eventArgs"->>'fileId' = $1`, [added]))[0]!.n).toBe(1)
+    // LINES needs its line; a line of Beta's order on Alpha's: not found; Beta on Alpha's order: not found (as an unknown order).
+    expect((await post('alpha', base, meta('x.pdf', bytes, 'LINES'))).status).toBe(400)
+    expect((await post('alpha', base, meta('x.pdf', bytes, 'LINES', w.b.salesOrderLineId))).status).toBe(404)
+    expect((await post('alpha', base, meta('x.pdf', bytes, 'LINES', w.a.salesOrderLineId))).status).toBe(201)
+    const beta = await post('beta', base, meta('x.pdf', bytes, 'ORDER'))
+    seenByB.push({ url: base, body: beta.body })
+    expect(beta.status).toBe(404)
+    expect((await post('beta', `${base}/${added}/complete`)).status).toBe(404)
+  })
+
+  it('Download all: ONE zip of what the tab lists (x-files + x-missing = the listed files), its audit row; Beta: 404', async () => {
+    const listed = await get('alpha', filesOf(w.a.salesOrderId))
+    const answer = await post('alpha', `${filesOf(w.a.salesOrderId)}/zip`)
+    expect(answer.status, String(answer.response.body).slice(0, 300)).toBe(200)
+    expect(String(answer.response.headers['content-type'])).toMatch(/application\/zip/)
+    expect(answer.response.rawPayload.subarray(0, 2).toString('latin1')).toBe('PK')
+    const inIt = Number(answer.response.headers['x-files'])
+    expect(inIt).toBeGreaterThanOrEqual(1)
+    expect(inIt + Number(answer.response.headers['x-missing'])).toBe(listed.total)
+    expect(String(answer.response.headers['content-disposition'])).not.toMatch(/SO-|SEED-/)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'portalOrders.files.zip' AND "recordId" = $1`, [w.a.salesOrderId]))[0]!.n).toBe(1)
+    const beta = await post('beta', `${filesOf(w.a.salesOrderId)}/zip`)
+    expect(beta.status).toBe(404)
   })
 })

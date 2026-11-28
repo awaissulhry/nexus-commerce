@@ -19,6 +19,9 @@ import { progressFor } from './progress'
 // owb- po1.4 (order workflow): the customer's own columns on its order (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
 import { pictureOf } from '../portal-ordering/requests' // owb- po1.5: the chosen picture as the Shape says it
+// owb-po-lms1: the lines' small pictures, the portal's own walled read (B-SA-046d's: never an office route).
+import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
+import { systemCallerOf } from '../../../platform/files/files'
 import {
   dayOf,
   dayOrNull,
@@ -341,6 +344,15 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // partner read found it), read in the tenant's scope, with the price grain only ──
     money: reader.seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
   }))
+  // owb-po-lms1: each goods line's small picture — read in the tenant's scope after the partner read found the order, through the
+  // content wall (portalLinePictureFiles); the small previews presigned as the system (the change rules' way, B-SA-046d).
+  const goods = read.lines.filter((line) => line.kind !== 'FEE')
+  const pictureFiles = await reader.inTenant((client) => portalLinePictureFiles(client, reader.session.partyId, goods))
+  const pictureAddresses = pictureFiles.size > 0 ? await smallAddresses(systemCallerOf(request)(reader.session.tenantId), [...pictureFiles.values()]) : new Map<string, { url: string; expiresAt: string }>()
+  const linePicture = (line: { readonly kind: string; readonly styleId: string; readonly colourwayId: string }) => {
+    const file = line.kind === 'FEE' ? undefined : pictureFiles.get(linePictureKey(line))
+    return file ? { small: pictureAddresses.get(file.id) ?? null } : null
+  }
   const status = statusOfOrder(order, read.shipments)
   const left = read.shipments.filter((row) => hasLeft(row.status))
   const firstShipped = left.reduce<Date | null>((first, row) => (row.shippedAt && (first === null || row.shippedAt < first) ? row.shippedAt : first), null)
@@ -395,6 +407,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
+      picture: linePicture(line), // owb-po-lms1
     }
   })
   return {
