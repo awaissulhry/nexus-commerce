@@ -97,6 +97,6 @@ const customerRulesSchema = z.object({ rules: z.array(ruleRowSchema), may: z.obj
 export type CustomerRules = z.infer<typeof customerRulesSchema>
 export const getCustomerRules = (api: ApiClient, partyId: string, signal?: AbortSignal) => api.get(`/production/customers/${seg(partyId)}/structure-rules`, { schema: customerRulesSchema, signal })
 
-/** The office people a structure may name (today's task assignees: the company's office users). */
+/** The office people a structure may name (its own read, under production.structures.manage: active office users, by name). */
 export const officePeople = (api: ApiClient, signal?: AbortSignal) =>
-  api.get('/tasks/assignees', { schema: z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) }), signal }).then((answer) => answer.people)
+  api.get('/production/order-structures/people', { schema: z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) }), signal }).then((answer) => answer.people)
