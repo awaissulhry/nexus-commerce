@@ -17,6 +17,10 @@
 .fw-ol-cell.fw-ol-num { align-items: flex-end; }
 .fw-ol-acts { display: flex; gap: var(--nds-space-2); justify-content: flex-end; }
 .fw-ol-strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
+/* owb-po-lm2f (prototype `rec.js linesTab`): the line's name at body size (never the host's larger type), a small grey line under it. */
+.fw-ol-name { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-ol-name > .fw-ol-strong { font-size: var(--nds-font-size-base); line-height: 1.3; }
+.fw-ol-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .fw-ol-cellbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--nds-space-4); min-height: 2rem; border-radius: var(--nds-radius-sm); overflow-wrap: anywhere; }
 .fw-ol-cellbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-ol-open { color: var(--nds-text-muted); }

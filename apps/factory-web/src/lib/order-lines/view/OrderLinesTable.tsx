@@ -366,6 +366,12 @@ function Later({ words }: { words: LinesWords }) {
 }
 
 /** The Sizes cell's words: the size run · made to measure · n people · in the size file; null = can come later. */
+/** owb-po-lm2f: the line name's small second line — "4 pieces", "1 piece · made to measure"; null: nothing to say yet. */
+export function lineSubOf(row: Pick<LineRow, 'pieces' | 'sizes'>, words: Pick<LinesWords, 't' | 'count'>): string | null {
+  const parts = [row.pieces.count !== null ? words.t('name.pieces', { count: row.pieces.count, n: words.count(row.pieces.count) }) : null, row.sizes.mode === 'MTM' ? words.t('name.mtm') : null].filter((part): part is string => part !== null)
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
 export function sizesWords(row: Pick<LineRow, 'sizes'>, words: Pick<LinesWords, 't'>): string | null {
   switch (row.sizes.mode) {
     case 'SIZES':
@@ -385,7 +391,17 @@ function ModelCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow | null; se
   const { words, model, actions, lineHeld, draft, asks } = ctx
   const { t } = words
   // A catalogue line keeps its style (its model is fixed: take it out and add another to change it); a confirmed order asks.
-  if (row?.model.fixed || (!draft && !asks)) return <span className="fw-ol-strong">{row?.model.words ?? (row?.model.kind === 'TEXT' ? t('model.text') : '—')}</span>
+  if (row?.model.fixed || (!draft && !asks)) {
+    // owb-po-lm2f (prototype `rec.js linesTab`: "Race suit 1 · No. 27" + "1 piece · made to measure"): the name at body size, a small
+    // grey line under it with the pieces (and "made to measure").
+    const sub = row ? lineSubOf(row, words) : null
+    return (
+      <span className="fw-ol-name">
+        <span className="fw-ol-strong">{row?.model.words ?? (row?.model.kind === 'TEXT' ? t('model.text') : '—')}</span>
+        {sub ? <span className="fw-ol-sub">{sub}</span> : null}
+      </span>
+    )
+  }
   const groups = modelGroupsOf(model.styles, model.kinds)
   const value = row?.model.value ?? ''
   // The line's own style or kind, when the catalogue read does not list it (never an empty select for a chosen model).

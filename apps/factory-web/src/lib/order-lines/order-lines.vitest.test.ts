@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
@@ -9,7 +10,7 @@ import { cellEscape, cellFocus, cellLeave, cellOnModel, cellStart, cellType, hel
 import { OwnColumnsBody, type OwnColumnsWindowModel } from './own-columns/OwnColumnsWindow'
 import { ownChipsOf } from './own-columns/OwnChips'
 import { choicesOf, cleanOwnValue, newColumnProblem, OWN_COLUMNS_MAX, switchOff, toggledColumns } from './own-columns/rules'
-import { COLUMN_MIN_REM, gridStyleOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
+import { COLUMN_MIN_REM, gridStyleOf, lineSubOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
 import { ORDER_LINES_NS } from './words'
 
 /**
@@ -274,3 +275,25 @@ describe('owb-po-lm2e — in a draft every row shows its Sizes and Pieces as fie
   })
 })
 // ── end owb-po-lm2e
+
+// ── owb-po-lm2f (web B's ask; prototype `rec.js linesTab`): the line cell — the name at body size, a small grey line under it ──────────
+describe('owb-po-lm2f — the line cell: the name at body size and "n pieces · made to measure" under it', () => {
+  const en = { t: t('en'), count: (n: number) => String(n) }
+  it('the small line says the pieces, and "made to measure" for such a line; nothing when there is nothing to say', () => {
+    expect(lineSubOf({ pieces: { count: 4, typed: false }, sizes: { mode: 'SIZES', run: '1 × 50', people: 0 } }, en)).toBe('4 pieces')
+    expect(lineSubOf({ pieces: { count: 1, typed: false }, sizes: { mode: 'MTM', run: null, people: 1 } }, en)).toBe('1 piece · made to measure')
+    expect(lineSubOf({ pieces: { count: null, typed: true }, sizes: { mode: 'MTM', run: null, people: 0 } }, en)).toBe('made to measure')
+    expect(lineSubOf({ pieces: { count: null, typed: true }, sizes: { mode: 'NONE', run: null, people: 0 } }, en)).toBeNull()
+    expect(lineSubOf({ pieces: { count: 2, typed: false }, sizes: { mode: 'MTM', run: null, people: 2 } }, { t: t('it'), count: (n: number) => String(n) })).toBe('2 pezzi · su misura')
+  })
+  it('the order page (record, read) and a fixed line in the New order window draw it: name + small line; CSS keeps the name at body size', () => {
+    const record = table({ layout: 'record', mode: 'confirmed' })
+    expect(record).toContain('<span class="fw-ol-name"><span class="fw-ol-strong">Alpha race suit</span><span class="fw-ol-sub">3 pieces</span></span>')
+    const fixed = table({ rows: [{ ...ROWS[0]!, model: { ...ROWS[0]!.model, fixed: true } }] })
+    expect(fixed).toContain('<span class="fw-ol-name"><span class="fw-ol-strong">Alpha race suit</span><span class="fw-ol-sub">3 pieces</span></span>')
+    const css = readFileSync(new URL('./order-lines.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-ol-name > .fw-ol-strong { font-size: var(--nds-font-size-base); line-height: 1.3; }')
+    expect(css).toContain('.fw-ol-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }')
+  })
+})
+// ── end owb-po-lm2f

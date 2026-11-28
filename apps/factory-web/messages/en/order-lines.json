@@ -150,5 +150,10 @@
     "pieces": {
       "counted": "Counted from the sizes or the people: change them there."
     }
+  },
+  "name": {
+    "pieces_one": "{n} piece",
+    "pieces_other": "{n} pieces",
+    "mtm": "made to measure"
   }
 }
