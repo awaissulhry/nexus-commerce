@@ -1,0 +1,254 @@
+/*
+ * owb-fl-lm1 (look match; P css v2 `.fl-top`, `.fl-nav`, `.fl-bottom`, `.fl-foot`) — the phone's floor frame: layout and DS tokens only.
+ * The department's colour is its DS group tone, set on the frame by its tone class (lib/department: `--fw-dept-bg|fg|rule`); the head
+ * draws the tone's strong colour (`--fw-dept-fg`) with the page surface as its words, as the department chip's number dot does (AA in
+ * light and dark, no raw colour). With no department picked yet: the primary colour. Every control 48 px or more.
+ */
+
+/* ── G3: no part of the frame widens it — the frame's one column is the phone's width; a wide row scrolls in its own box ── */
+.fw-floor-phone > :is(.nds-floor-frame-header, .nds-floor-frame-banner, .nds-floor-frame-main, .nds-floor-frame-actions),
+.fw-floor-phone .fw-floor-job {
+  min-width: 0;
+}
+.fw-floor-phone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── the head: ONE bar in the department's colour ─────────────────────────────────────────────────────────────────────── */
+.fw-floor-phone > .nds-floor-frame-header {
+  background: var(--fw-dept-fg, var(--nds-primary));
+  color: var(--nds-surface);
+  border-bottom: 0;
+  box-shadow: 0 2px 10px rgb(var(--nds-shadow-rgb) / 0.22);
+}
+.fw-fhead {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  min-height: 68px;
+  padding: var(--nds-space-8) var(--nds-space-16);
+}
+.fw-fhead .nds-floor-btn.quiet {
+  min-height: 48px;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: transparent;
+  color: inherit;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fhead .fw-fhead-btn {
+  flex: none;
+  min-width: 48px;
+  padding: 0 var(--nds-space-12);
+  gap: var(--nds-space-8);
+}
+.fw-fhead .fw-fhead-btn .nds-floor-icon,
+.fw-fhead .fw-fhead-dept .nds-floor-icon {
+  width: 22px;
+  height: 22px;
+}
+/* the department pill: white number disc · icon · short name · ▾ */
+.fw-fhead .fw-fhead-dept {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 var(--nds-space-14) 0 var(--nds-space-8);
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 18px;
+}
+.fw-fhead-dept .nds-floor-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  overflow-wrap: normal;
+}
+.fw-fhead-dn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface);
+  color: var(--fw-dept-fg, var(--nds-primary));
+  font-size: 18px;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-fhead-dicon,
+.fw-fhead-chev {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.fw-fhead-dname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-fhead-grow {
+  flex: 1 1 auto;
+}
+/* the person: their letters, their team's badge on them (beside them on a PC), their name on a PC */
+.fw-fhead-who {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fhead-face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-fhead-face > .fw-ppic:first-child {
+  width: 40px;
+  height: 40px;
+  font-size: var(--nds-font-size-md);
+  box-shadow: 0 0 0 2px var(--nds-surface);
+}
+.fw-fhead-team {
+  display: inline-flex;
+}
+.fw-fhead-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── the tab row of a PC (760 px or more) ─────────────────────────────────────────────────────────────────────────────── */
+.fw-ftabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  padding-bottom: var(--nds-space-8);
+}
+.fw-ftabs .fw-ftab {
+  min-height: 56px;
+  padding: 0 var(--nds-space-20);
+  border-width: 2px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ftabs .fw-ftab[aria-current='page'] {
+  border-color: var(--fw-dept-fg, var(--nds-primary));
+  background: var(--fw-dept-bg, var(--nds-primary-soft));
+  color: var(--fw-dept-fg, var(--nds-primary));
+}
+
+/* ── the foot: the screen's actions (the dock), then the bottom bar ───────────────────────────────────────────────────── */
+.fw-floor-phone > .nds-floor-frame-actions {
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+}
+.fw-fdock {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border);
+}
+.fw-fbar {
+  display: flex;
+  gap: var(--nds-space-4);
+  padding: var(--nds-space-6) var(--nds-space-6) max(var(--nds-space-6), env(safe-area-inset-bottom));
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border);
+}
+.fw-fbar .fw-fbar-item {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 60px;
+  padding: var(--nds-space-4) 2px;
+  border: 0;
+  border-radius: var(--nds-radius-lg);
+  background: transparent;
+  color: var(--nds-text-2);
+  font-size: 13px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fbar .fw-fbar-item .nds-floor-icon {
+  width: 26px;
+  height: 26px;
+}
+.fw-fbar .fw-fbar-item .nds-floor-btn-label {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.fw-fbar .fw-fbar-item[aria-current='page'] {
+  background: var(--fw-dept-bg, var(--nds-primary-soft));
+  color: var(--fw-dept-fg, var(--nds-primary));
+}
+.fw-fbar .fw-fbar-item[data-scan='true'] {
+  color: var(--fw-dept-fg, var(--nds-primary));
+}
+.fw-fbar .fw-fbar-item[data-scan='true'][aria-current='page'] {
+  background: var(--fw-dept-bg, var(--nds-primary-soft));
+}
+
+/* ── a phone-wide frame: a lower head, the words of Back, the person and the language give way to their icons ────────── */
+@container nds-floor-frame (max-width: 759.98px) {
+  .fw-ftabs {
+    display: none;
+  }
+  .fw-floor-phone > .nds-floor-frame-banner:not(:has(.nds-floor-offline:not([hidden]))) {
+    display: none;
+  }
+  .fw-fhead {
+    gap: var(--nds-space-8);
+    min-height: 60px;
+    padding: var(--nds-space-6) var(--nds-space-10);
+  }
+  .fw-fhead .fw-fhead-dept {
+    min-height: 48px;
+    padding: 0 var(--nds-space-10) 0 var(--nds-space-6);
+    font-size: 16px;
+  }
+  .fw-fhead-dicon {
+    display: none;
+  }
+  .fw-fhead .fw-fhead-word {
+    display: none;
+  }
+  .fw-fhead-team {
+    position: absolute;
+    inset-inline-end: -6px;
+    bottom: -6px;
+  }
+  .fw-fhead-team .fw-ppic {
+    width: 20px;
+    height: 20px;
+    box-shadow: 0 0 0 2px var(--nds-surface);
+  }
+}
+/* a 360 px phone: the department's name stays whole (two lines when it must), the ▾ gives way */
+@container nds-floor-frame (max-width: 379.98px) {
+  .fw-fhead .fw-fhead-dept {
+    gap: var(--nds-space-6);
+    font-size: 15px;
+  }
+  .fw-fhead-chev {
+    display: none;
+  }
+  .fw-fhead-dname {
+    overflow: visible;
+    line-height: 1.1;
+    text-align: start;
+    white-space: normal;
+  }
+}
+@container nds-floor-frame (min-width: 760px) {
+  .fw-fbar {
+    display: none;
+  }
+}

@@ -64,7 +64,6 @@ function recordModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = 
     record,
     // B-TH-275: docked beside the body (the 1440 picture); the narrow cases say `stacked`.
     frame: { mode: 'docked' },
-    madeFrom: null,
     tab: 'overview', // pp-w1 (w1.3): the first tab
     prefix: PREFIX,
     offlineSince: null,
@@ -109,7 +108,6 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
       reconfirm: model.revision.page?.content.revisedOrder && record.order.reconfirmNeeded ? { revision: model.revision.page.content.revisedOrder.revision, held: model.reconfirmHeld } : null,
       confirmation: true,
       pay: Object.values(model.pay)[0] ?? null,
-      madeFrom: model.madeFrom ?? null, // pp-w1 (w1.2): "Made from your request #7" in the band
       production: bandProductionOf(model.production?.read ?? null, model.production?.state === 'ready'), // pp-w2: the band's chips
       ...(input.facts?.(locale) ?? {}),
     }
@@ -233,10 +231,9 @@ const NO_PRODUCTION = { state: 'hidden' as const, read: null }
 const say2 = (en: string, it: string) => ({ en, it })
 const LINE_DONE = (n: number) => progressRead().lines.map((line) => ({ ...line, cut: line.ordered, sewn: line.ordered, inspected: line.ordered, packed: n === 2 ? line.ordered : 0, sizes: line.sizes.map((size) => ({ ...size, cut: size.ordered, sewn: size.ordered, inspected: size.ordered, packed: n === 2 ? size.ordered : 0 })) }))
 const PIECES_DONE = (n: number) => ({ ...productionReadOf().progress!, lines: LINE_DONE(n) })
-const MADE = { kind: 'request' as const, href: `${PREFIX}/orders/requests/0190f0e2-1910-7000-8000-000000000901`, label: '#7' }
 const IN_PRODUCTION = orderRecord({ status: 'IN_PRODUCTION', words: say2('In production', 'In produzione') })
 const OVERVIEW_CASES = [
-  { id: 'ov-prod', label: 'Overview · in production with progress (Buyer)', model: recordCase({ record: IN_PRODUCTION, model: (locale) => ({ production: PRODUCTION(), madeFrom: MADE, problem: { chip: problemChipOf(productionReadOf().problem, words(locale, 'portal-production'), orderWords(locale).day), report: { held: null } } }) }), note: 'The band: Late, Urgent, “Made from your request #7 ›”. Strips: we wait for you, a problem you reported. Progress by line, Next dates with the plan, gates and approvals.' },
+  { id: 'ov-prod', label: 'Overview · in production with progress (Buyer)', model: recordCase({ record: IN_PRODUCTION, model: (locale) => ({ production: PRODUCTION(), problem: { chip: problemChipOf(productionReadOf().problem, words(locale, 'portal-production'), orderWords(locale).day), report: { held: null } } }) }), note: 'The band: Late, Urgent, “Made from your request #7 ›”. Strips: we wait for you, a problem you reported. Progress by line, Next dates with the plan, gates and approvals.' },
   { id: 'ov-prod-viewer', label: 'Overview · in production (Viewer: production, no prices)', model: recordCase({ record: withoutPrices(IN_PRODUCTION), model: (locale) => ({ production: PRODUCTION(), withdrawHeld: words(locale)('held.mayAsk') }), facts: (locale) => ({ ask: { held: words(locale)('held.mayAsk') } }) }), note: 'Production as today; no What you pay; Withdraw and Ask held with the words.' },
   { id: 'ov-prod-finance', label: 'Overview · in production (Finance: prices, no production)', model: recordCase({ record: IN_PRODUCTION, model: () => ({ production: NO_PRODUCTION, progress: { state: 'ready', read: progressRead() } }) }), note: 'L7: no stage, strips, gates or Quality; Progress by line from its old progress read, the same grid; What you pay.' },
   { id: 'ov-prod-designer', label: 'Overview · in production (Designer: no prices, no production)', model: recordCase({ record: withoutPrices(IN_PRODUCTION), model: () => ({ production: NO_PRODUCTION, progress: { state: 'ready', read: progressRead() } }) }), note: 'L7: as Finance without What you pay.' },
@@ -309,27 +306,20 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'files-error', label: 'Files: documents could not be read', model: recordCase({ tab: 'files', model: () => ({ documents: { state: 'error', read: null } }) }) },
     { id: 'preview', label: 'A document’s preview opening', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'loading', bytes: null } } }) }) },
     { id: 'preview-error', label: 'A document that could not be opened', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'error', bytes: null } } }) }) },
-    // ── B-TH-275: the state line, "Made from your request" (owb-f1d: the dock's narrow cases live on the return page, SCR-187-record) ──
+    // ── B-TH-275: the state line (owb-f1d: the dock's narrow cases live on the return page, SCR-187-record) ──
     {
       id: 'th-275-confirmed',
-      label: 'A confirmed order: “Your order is confirmed”, made from your request',
+      label: 'A confirmed order: “Confirmed. The factory prepares the work.”',
       model: recordCase({
         record: orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseMoved: false }, { promiseHistory: [] }),
-        model: () => ({ madeFrom: { kind: 'request', href: `${PREFIX}/orders/requests/0190f0e2-1910-7000-8000-000000000901`, label: '#7' } }),
       }),
-      note: 'The sentence only for a CONFIRMED order (L2-G06); the request named by the customer’s own number.',
+      note: 'owb-po-lm3: the five steps with Confirmed now; NEXT STEP “The factory prints the pages and starts the work.”; no “Made from” (the design draws none).',
     },
     {
       id: 'th-275-waits',
       label: 'An order waiting for our approval',
       model: recordCase({ record: orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, promiseMoved: false, promiseDate: null, originalPromiseDate: null }, { promiseHistory: [] }) }),
       note: '“We received your order: it waits for our approval” — never “confirmed” before our yes.',
-    },
-    {
-      id: 'th-275-made-quote',
-      label: 'An order made from a quote',
-      model: recordCase({ model: () => ({ madeFrom: { kind: 'quote', href: `${PREFIX}/open/Quote/0190f0e2-1910-7000-8000-000000000902?view=conversation`, label: '#3' } }) }),
-      note: 'No request of theirs behind the quote: the quote is named (its conversation page).',
     },
     // ── pop:change-request ──
     { id: 'change', label: 'pop:change-request — Ask for a change', model: recordCase({ model: () => ({ dialog: changeDialog() }) }), note: 'Per line the sizes as ordered (stacked on a phone); line 1 is held with its reason (“the leather was cut on …”); the date, the delivery address, a note. Review waits until something is changed.' },
@@ -388,6 +378,18 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     },
     { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid: tell the factory…" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },
+    // ---- owb-po-lm3 (LOOK MATCH): the reads asked of the S1 lead, as the page draws them the day they come (made-up data).
+    {
+      id: 'lm3-asked-reads',
+      label: 'owb-po-lm3 · The design waits for your approval; the lines’ pictures and mockups; Remake of; the delivery way',
+      model: recordCase({
+        record: orderRecord(
+          { status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, design: 'WAITING_YOU', remakeOf: { id: '0190f0e2-1910-7000-8000-000000000909', yourNumber: { seq: 9, words: { en: 'Your order 9', it: 'Il vostro ordine 9' } } }, delivery: 'ALONE' } as Partial<OrderRecord['order']>,
+          { lines: RECORD.lines.map((line, index) => ({ ...line, picture: { small: { url: `https://files.example.com/line-${index + 1}.png`, expiresAt: dayAt(1) } }, mockup: { name: `Race-suits-mockup-${index + 1}.pdf`, pages: 1 } })) },
+        ),
+      }),
+      note: 'A pink dot after Overview; ONE notice “The designer waits for your approval of the design.”; Linked records “Remake of Your order 9”; Delivery “Alone, in its own box”.',
+    },
     {
       id: 'po6-warehouse',
       label: 'owb-po6 · Shipments: "At the factory’s warehouse" with Send the shipping label; the customer’s own shipment count (never SH-)',

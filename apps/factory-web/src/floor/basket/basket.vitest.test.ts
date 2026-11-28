@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import { Camera, Image as ImageIcon, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -13,10 +14,13 @@ import { readScan } from '../scan/scan-model'
 import { basketPageFor, FLOOR_NAMESPACES, TASK_ROUTES } from '../tasks/routes'
 import { basketHomeSchema, basketReadSchema, FOR_YOU_KINDS, WORK_STATES } from './api'
 import { BasketDock, dockDraws, type BasketDockModel } from './dock/BasketDock'
+import { qcPointIcon } from './dock/QcCard'
 import { atQuality, basketHome, basketRead, FRAME, PACKING, QUALITY, route, STITCHING } from './fixtures'
 import { HELP_READY } from './help'
 import { memorySeenStore, SEEN_KEPT, seenKeyOf, unseenForYou, withSeen } from './home/seen'
 import { BasketHomeView, type BasketHomeViewModel } from './home/view/BasketHomeView'
+import { DepartmentTiles } from './home/view/DepartmentPick'
+import { phoneNavOf } from '../frame/phone-nav'
 import { basketHomeOf, basketPath, deptOf, dockOf, elsewhereOf, homeOf, previousStepOf, qualityOf, readyOf, stepBarOf, stepDone, peekFlash, clearFlash, putFlash, viewOf, type BasketView, type DockInput } from './model'
 import { BasketPageView, type BasketPageViewModel } from './page/view/BasketPageView'
 import { STEPS_READY } from './steps'
@@ -196,6 +200,13 @@ describe('the quality check', () => {
     expect(qualityOf(read.quality, [])).toEqual({ done: 6, total: 8, complete: false })
     expect(qualityOf(null, [])).toBeNull()
   })
+
+  it('each point has its own icon, as the prototype; a published step its own; a photo the camera (owb-fl-lm5)', () => {
+    const icons = atQuality(0).quality!.steps.map((step) => qcPointIcon(step))
+    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, Shield, Camera, Camera])
+    expect(qcPointIcon({ code: 'SEAMS', icon: null, photo: false })).toBe(ShieldCheck)
+    expect(qcPointIcon({ code: 'STITCH', icon: 'zip', photo: false })).toBe(UnfoldVertical)
+  })
 })
 
 describe('the read', () => {
@@ -358,24 +369,48 @@ describe('the basket home at 390 px', () => {
     locale: 'en',
     readAt: 0,
     flash: null,
-    jobs: ['clock', 'incident'],
     ...extra,
   })
+  // owb-fl-lm1: a PHONE's frame (the head, the bar) — the home's big Scan a basket in place of the tablet's scan field.
+  const PHONE_FRAME = { ...FRAME, phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor', from: null }), person: 'w-1' } }
 
   for (const locale of LOCALES) {
-    it(`draws in ${locale}: For you, the scan, the baskets here, Coming next, other jobs; no key left`, () => {
+    it(`draws in ${locale}: For you, the scan, the baskets here, Coming next; no key left`, () => {
       const html = draw(createElement(BasketHomeView, { model: homeModel(), onAction: () => undefined }), locale)
       expect(html.match(LEFT_KEY)?.[0] ?? null).toBeNull()
       const words = CATALOGUE[locale]['floor-basket']!
-      const order = ['homePage.forYou', 'homePage.scan', 'homePage.here', 'homePage.next', 'homePage.otherJobs'].map((key) => html.indexOf(words[key]!))
+      const order = ['homePage.forYou', 'homePage.scan', 'homePage.here', 'homePage.next'].map((key) => html.indexOf(words[key]!))
       expect(order.every((at) => at > 0)).toBe(true)
       expect([...order].sort((a, b) => a - b)).toEqual(order)
     })
   }
 
+  it('a phone: For you → the big Scan a basket → In this department (cards) → Coming next → Chains; no "Other jobs", no scan field', () => {
+    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', done: 36, total: 96 } }), onAction: () => undefined }), 'en')
+    const order = ['For you', 'fw-scanbtn', 'In this department', 'fw-bkc-list', 'Coming next', 'Team wear'].map((word) => html.indexOf(word))
+    expect(order.every((at) => at > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(html).toContain('36/96')
+    expect(html).not.toContain('nds-floor-scan')
+    expect(html).not.toContain('Other jobs')
+    expect(html).toContain('fw-bkc-go')
+  })
+
+  it('the department window: the note, three tiles a row in each department\'s colour, the one in force ringed, no second Close', () => {
+    const pick = { ...homeModel().pick, open: true }
+    // The DS window draws into <body> in a browser only: its body is drawn here; its note is the catalogue's.
+    const html = draw(createElement(DepartmentTiles, { model: pick, onAction: () => undefined }), 'en')
+    expect(CATALOGUE.en['floor-basket']!['dept.note']).toBe('This phone stands in one department. Tap to change it.')
+    expect(CATALOGUE.en['floor-basket']!['dept.close']).toBeUndefined()
+    expect(html).toContain('fw-dpick')
+    expect(html.match(/fw-dpick-tile/g)?.length).toBe(3)
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('fw-dpick-on')
+  })
+
   it('an empty department says what it is and the next step; no department says to pick one', () => {
     const empty = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], here: [], next: [] } }), onAction: () => undefined }), 'en')
-    expect(empty).toContain('No basket here now. Scan a basket card to start.')
+    expect(empty).toContain('No basket here now')
     const none = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], here: [], next: [] }, pick: { ...homeModel().pick, current: null } }), onAction: () => undefined }), 'en')
     expect(none).toContain('Pick your department first')
   })

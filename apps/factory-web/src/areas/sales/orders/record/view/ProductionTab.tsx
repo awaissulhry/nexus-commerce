@@ -37,13 +37,30 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
         <WorkOrdersSection order={order} model={model} actions={actions} />
         {/* owb-b5 (w5.5; design rec.js productionTab): From the floor, right after the baskets. */}
         <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
-        <DatesSection order={order} model={model} actions={actions} />
-        {/* F-PT-101 (L10): Problems & holds and What we make it to, a pair by the tab's room. */}
-        <div className="fw-pt-pairs">
-          <ProblemsSection order={order} model={model} actions={actions} />
-          <MakeToSection order={order} model={model} actions={actions} />
-        </div>
-        <MaterialsSection order={order} model={model} actions={actions} />
+        {model.flow ? (
+          // owb-of-lm8 (LOOK MATCH; prototype rec.js productionTab): on the real page two columns, each from the top — Problems & holds
+          // over Dates & plan | What we make it to over Materials (one column under 900 px of the tab, in that order).
+          <div className="fw-pt-pairs fw-pt-cols">
+            <div className="fw-pt-col">
+              <ProblemsSection order={order} model={model} actions={actions} />
+              <DatesSection order={order} model={model} actions={actions} />
+            </div>
+            <div className="fw-pt-col">
+              <MakeToSection order={order} model={model} actions={actions} />
+              <MaterialsSection order={order} model={model} actions={actions} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <DatesSection order={order} model={model} actions={actions} />
+            {/* F-PT-101 (L10): Problems & holds and What we make it to, a pair by the tab's room. */}
+            <div className="fw-pt-pairs">
+              <ProblemsSection order={order} model={model} actions={actions} />
+              <MakeToSection order={order} model={model} actions={actions} />
+            </div>
+            <MaterialsSection order={order} model={model} actions={actions} />
+          </>
+        )}
         {/* owb-b5 (w5.5; design rec.js orderBody › production): Order structure · Team · Route of each line, after the tab's sections. */}
         <OrderStructurePart companyId={order.companyId} orderId={order.id} />
         <OrderTeamPart companyId={order.companyId} orderId={order.id} />

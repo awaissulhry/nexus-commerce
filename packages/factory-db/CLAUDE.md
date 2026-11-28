@@ -718,7 +718,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `RouteTemplate_open_name(_factory)`) and its steps, SalesOrderLineRoute (fixed once the order has an OrderPrint FIRST; a
    picked route of the line's product and revision, never another customer's; "Only this order" with steps, why and when),
    `LabourRate_department_check` with the partial uniques `LabourRate_one_company_rate_per_kind_and_day` and
-   `LabourRate_one_tenant_rate_per_department_and_day`, `BomLine_one_main`, and `CostingSettings_one_keeper_check`):
+   `LabourRate_one_tenant_rate_per_department_and_day`, `BomLine_one_main`, and `CostingSettings_one_keeper_check`),
+   `…_product_other_costs_guards` (order workflow build owb-pd-lm7s, S4 look-match wave 'other costs', between its generated
+   schema and policy folders; no earlier function redefined: `factory_style_other_cost_guard` on StyleOtherCost (born at version
+   1, company, style and creation fixed, the version up by one, a name of 1 to 80 on one line, an amount above 0 and at most
+   99999, the style's own company or any company for a style of the whole factory; deleted freely) and the partial unique
+   `StyleOtherCost_one_name` (a name once per style and company, whatever its case)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

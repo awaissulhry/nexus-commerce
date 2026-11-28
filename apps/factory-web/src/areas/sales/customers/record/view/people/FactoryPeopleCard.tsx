@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm8: letters, never a photo (K)
 import { Users } from 'lucide-react'
 import { Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { useFlowWords } from '../../../../orders/record/flow-words'
@@ -16,6 +17,9 @@ export function FactoryPeopleCard({ card, prefix }: { readonly card: Card; reado
   return (
     <Section
       id="factory-people"
+      icon={<Users aria-hidden />}
+      tone="violet"
+      count={card.people.length}
       title={f('factoryPeople.title')}
       answer={card.people.length > 0 ? f('factoryPeople.count', { count: card.people.length }) : null}
       more={
@@ -30,10 +34,11 @@ export function FactoryPeopleCard({ card, prefix }: { readonly card: Card; reado
       {card.people.length === 0 ? (
         <Quiet>{f('factoryPeople.none')}</Quiet>
       ) : (
-        <ul className="fw-ca-factory">
+        // owb-of-lm8 (LOOK MATCH; prototype rec.js custBody people .ppl): the factory's people as face chips — letters only (K).
+        <ul className="fw-ca-factory fw-flow-ppl">
           {card.people.map((person) => (
-            <li key={person.userId}>
-              <Users size={14} aria-hidden /> <strong>{person.name}</strong>
+            <li key={person.userId} className="fw-flow-ppl-chip">
+              <Avatar name={person.name} size="sm" /> <strong>{person.name}</strong>
             </li>
           ))}
         </ul>

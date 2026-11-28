@@ -227,12 +227,32 @@ export interface FitsNow {
 }
 
 /**
- * Each rule's "fits now" over the company's open orders that are not printed yet (PENDING_APPROVAL, CONFIRMED; no FIRST print)
- * and that `reach` lets the caller see — only this customer's when `partyId` is given. A line given by hand counts for no rule.
+ * What the company's open orders not printed yet (PENDING_APPROVAL, CONFIRMED; no FIRST print) that `reach` lets the caller see — only
+ * this customer's when `partyId` is given — take now (owb-ss-lm4b; prototype rulesPage, planUse):
+ *   fits         each rule: the orders it gives a structure (a line given by hand counts for no rule)
+ *   byStructure  each structure: the orders a line of which follows it (by a rule or by hand)
+ *   byHand       the orders chosen by hand (an open structure by hand whose structure is open)
+ *   normalNow    the other orders no rule gives anything: they go the normal way
  */
-export async function fitsNowOf(client: Client, companyId: string, rules: readonly RuleRecord[], reach: (order: { readonly companyId: string; readonly partyId: string }) => boolean, partyId?: string): Promise<Map<string, FitsNow>> {
-  const result = new Map<string, FitsNow>()
-  if (!rules.some(ruleLive)) return result
+export interface OpenOrders {
+  readonly fits: ReadonlyMap<string, FitsNow>
+  readonly byStructure: ReadonlyMap<string, FitsNow>
+  readonly byHand: number
+  readonly normalNow: number
+}
+
+const counted = (map: Map<string, FitsNow>, key: string, order: { readonly id: string; readonly number: string }): void => {
+  const entry = map.get(key) ?? { count: 0, orders: [] }
+  entry.count += 1
+  if (entry.orders.length < FITS_NOW_SHOWN) entry.orders.push({ id: order.id, number: order.number })
+  map.set(key, entry)
+}
+
+export async function openOrdersOf(client: Client, companyId: string, rules: readonly RuleRecord[], reach: (order: { readonly companyId: string; readonly partyId: string }) => boolean, partyId?: string): Promise<OpenOrders> {
+  const fits = new Map<string, FitsNow>()
+  const byStructure = new Map<string, FitsNow>()
+  let byHand = 0
+  let normalNow = 0
   const orders = await client.salesOrder.findMany({
     where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: { kind: 'FIRST' } }, ...(partyId ? { partyId } : {}) },
     orderBy: [{ number: 'asc' }, { id: 'asc' }],
@@ -240,7 +260,7 @@ export async function fitsNowOf(client: Client, companyId: string, rules: readon
     select: { id: true, number: true, companyId: true, partyId: true },
   })
   const seen = orders.filter(reach)
-  if (seen.length === 0) return result
+  if (seen.length === 0) return { fits, byStructure, byHand, normalNow }
   const ids = seen.map((order) => order.id)
   const linesOf = new Map<string, MadeLine[]>()
   for (const line of await madeLinesOf(client, ids)) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line])
@@ -248,18 +268,18 @@ export async function fitsNowOf(client: Client, companyId: string, rules: readon
   for (const order of seen) {
     const override = overrides.get(order.id) ?? null
     const winners = new Set<string>()
+    const followed = new Set<string>()
     for (const line of linesOf.get(order.id) ?? []) {
       const taken = structureOf({ partyId: order.partyId, category: line.category }, rules, override)
       if (taken.from === 'RULE' && taken.ruleId !== null) winners.add(taken.ruleId)
+      if (taken.structureId !== null) followed.add(taken.structureId)
     }
-    for (const ruleId of winners) {
-      const entry = result.get(ruleId) ?? { count: 0, orders: [] }
-      entry.count += 1
-      if (entry.orders.length < FITS_NOW_SHOWN) entry.orders.push({ id: order.id, number: order.number })
-      result.set(ruleId, entry)
-    }
+    if (override !== null && !override.structureClosed) byHand += 1
+    else if (winners.size === 0) normalNow += 1
+    for (const ruleId of winners) counted(fits, ruleId, order)
+    for (const structureId of followed) counted(byStructure, structureId, order)
   }
-  return result
+  return { fits, byStructure, byHand, normalNow }
 }
 
 /** The words' names: customers the caller reaches, structures by id. */
@@ -273,12 +293,12 @@ export function namesFor(context: OfficeContext, companyId: string, parties: Rea
 /**
  * The answer rows of a company's rules (RuleRow of the Shape): the open ones in their place, then the closed ones; a rule naming a
  * customer the caller does not reach is left out (its place still counts: "never used" and "fits now" read the whole list).
- * `only` keeps some rows; `partyId` limits "fits now" to that customer's orders.
+ * `only` keeps some rows; `partyId` limits "fits now" to that customer's orders; `open` is the open orders read already (the list's).
  */
-export async function ruleRows(client: Client, context: OfficeContext, companyId: string, rules: readonly RuleRecord[], options: { readonly only?: (rule: RuleRecord) => boolean; readonly partyId?: string } = {}) {
+export async function ruleRows(client: Client, context: OfficeContext, companyId: string, rules: readonly RuleRecord[], options: { readonly only?: (rule: RuleRecord) => boolean; readonly partyId?: string; readonly open?: OpenOrders } = {}) {
   const shown = rules.filter((rule) => (rule.partyId === null || readsAt(context, { companyId, partyId: rule.partyId })) && (options.only ? options.only(rule) : true))
   const dead = ruleDead(rules)
-  const fits = shown.length === 0 ? new Map<string, FitsNow>() : await fitsNowOf(client, companyId, rules, (order) => readsAt(context, order), options.partyId)
+  const fits: ReadonlyMap<string, FitsNow> = shown.length === 0 || !rules.some(ruleLive) ? new Map() : (options.open ?? (await openOrdersOf(client, companyId, rules, (order) => readsAt(context, order), options.partyId))).fits
   const structures = await structuresByIds(client, shown.map((rule) => rule.structureId))
   const parties = await partyNames(client, shown.map((rule) => rule.partyId))
   const closed = shown.filter((rule) => rule.closed).sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1))

@@ -201,3 +201,83 @@ describe('owb-ss3: the "At our warehouse" part (the legs read) adds up', () => {
     expect(whereAnswer(where, all)[0]).toMatchObject({ key: 'where.allOut', words: { garments: { key: 'where.garments', params: { count: 4 } } } })
   })
 })
+
+// ---- owb-ss-lm1d (look match, ship.js shipmentsTab; the S3 lead's yes): the prototype's bar, chips, piece table and shipment lines ----
+describe('owb-ss-lm1d: the prototype\'s tab — one bar, chips that filter, the piece table, one line per shipment', () => {
+  it('the bar: Delivered split out of Shipped by what each shipment carries; the parts add up to what was ordered; empty parts are left out', async () => {
+    const { barOf } = await import('./look')
+    const where = whereOf(ORDER, RECEIVED)
+    const bar = barOf(where, ORDER.chain.shipments)
+    expect(bar).toEqual([
+      { part: 'delivered', n: 16 },
+      { part: 'shipped', n: 4 },
+      { part: 'packed', n: 2 },
+      { part: 'draft', n: 1 },
+      { part: 'back', n: 4 },
+      { part: 'ready', n: 2 },
+      { part: 'making', n: 7 },
+      { part: 'closed', n: 4 },
+    ])
+    expect(bar.reduce((sum, part) => sum + part.n, 0)).toBe(where.ordered)
+  })
+
+  it('the piece table: what each shipment carries (by its parcels), then ready, still to make and closed short; a chip filters it', async () => {
+    const { pieceRowsOf, filteredRows } = await import('./look')
+    const { cellsOf } = await import('./where')
+    const rows: ShipmentRow[] = ROWS.map((row) => (row.id === 'sh-5' ? { ...row, parcels: [{ id: 'p1', seq: 1, number: 'BRT-1', url: null, source: 'LABEL', live: true, contents: [{ lineId: 'red', size: '50', pieces: 6 }] }] } : row))
+    const order = { ...ORDER, chain: { ...ORDER.chain, shipments: rows } }
+    const where = whereOf(order, RECEIVED)
+    const pieces = pieceRowsOf(order, where, cellsOf(order, rows, RECEIVED), null, RECEIVED)
+    const brief = pieces.map((row) => [row.part, row.size, row.pieces, row.shipment?.number ?? null, row.parcel ? `${row.parcel.seq}:${row.parcel.number}` : null])
+    expect(brief).toEqual([
+      ['shipped', '50', 4, 'SEED-SH-0011', null],
+      ['packed', '50', 2, 'SEED-SH-0012', null],
+      ['draft', '50', 1, 'SEED-SH-0013', null],
+      ['back', '52', 4, 'SEED-SH-0014', null],
+      ['delivered', '50', 6, 'SEED-SH-0015', '1:BRT-1'],
+      ['delivered', '52', 10, 'SEED-SH-0015', null],
+      ['ready', '50', 2, null, null],
+      ['making', '50', 1, null, null],
+      ['making', '52', 6, null, null],
+      ['closed', '50', 4, null, null],
+    ])
+    expect(filteredRows(pieces, 'making').map((row) => row.size)).toEqual(['50', '52'])
+    expect(filteredRows(pieces, 'all')).toHaveLength(pieces.length)
+    // A returned shipment received back: its pieces count as ready again, never twice.
+    expect(pieceRowsOf(order, where, cellsOf(order, rows, new Map([['sh-4', true]])), null, new Map([['sh-4', true]])).some((row) => row.part === 'back')).toBe(false)
+  })
+
+  it('a line per shipment: "To our <warehouse>" with its leg, else the customer; the other orders it carries; its tracking; held', async () => {
+    const { shipLineOf } = await import('./look')
+    const row: ShipmentRow = { ...ROWS[0]!, shippedAt: '2026-11-25T09:00:00.000Z', carrier: { code: 'dhl', name: 'DHL' }, orders: [{ id: ORDER.id, number: ORDER.number, customerRef: null }, { id: 'so-x', number: 'SO-2026-0151', customerRef: null }], otherPieces: 3, parcels: [{ id: 'p', seq: 1, number: '1Z9', url: null, source: 'LABEL', live: true }], holds: [] }
+    const line = shipLineOf(row, ORDER, null)
+    expect(line).toMatchObject({ number: 'SEED-SH-0011', mine: 4, all: 7, parcels: 1, to: { kind: 'customer' }, carrier: 'DHL', others: ['SO-2026-0151'], leftAt: '2026-11-25T09:00:00.000Z', tracking: ['1Z9'], held: false, atWarehouse: false })
+    const leg = { state: 'AT_OUR_WAREHOUSE' as const, warehouse: { siteId: 'wh', name: 'Milan warehouse', city: 'Milan' }, arrivedAt: '2026-11-26T09:00:00.000Z' }
+    expect(shipLineOf(row, ORDER, leg)).toMatchObject({ to: { kind: 'warehouse', name: 'Milan warehouse' }, atWarehouse: true, arrivedAt: '2026-11-26T09:00:00.000Z' })
+    expect(shipLineOf({ ...row, holds: [{ reason: 'CREDIT', words: null, bySystem: true, placedAt: '2026-11-25T09:00:00.000Z' }] }, ORDER, null).held).toBe(true)
+  })
+
+  it('its ONE next step: Pack it… / Open the plan… (draft), Warehouse\'s own step (packed), It arrived (leg), Mark delivered… (row act); held: none', async () => {
+    const { nextActOf } = await import('./look')
+    const none = { plan: true, send: true, legActs: [] as const, rowActs: [], step: null }
+    expect(nextActOf({ status: 'DRAFT', held: false }, none)).toEqual({ kind: 'open', word: 'pack' })
+    expect(nextActOf({ status: 'DRAFT', held: false }, { ...none, send: false })).toEqual({ kind: 'open', word: 'plan' })
+    expect(nextActOf({ status: 'DRAFT', held: true }, none)).toBeNull()
+    expect(nextActOf({ status: 'PACKED', held: false }, { ...none, step: { kind: 'step', step: 'labels', tab: 'carrier' } })).toEqual({ kind: 'step', step: 'labels', tab: 'carrier' })
+    expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, legActs: ['ARRIVED'] })).toEqual({ kind: 'leg', act: 'ARRIVED' })
+    const delivered = { id: 'delivered' as const, group: 'arrive' as const, label: { key: 'ships.act.delivered' }, held: null }
+    expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, rowActs: [delivered] })).toEqual({ kind: 'row', act: delivered })
+    expect(nextActOf({ status: 'SHIPPED', held: false }, { ...none, rowActs: [{ ...delivered, held: { key: 'x' } }] })).toBeNull()
+  })
+
+  it('the note under a shipment at our warehouse: it waits for the label, or the label is here; elsewhere none', async () => {
+    const { warehouseNoteOf, makingWordOf } = await import('./look')
+    const warehouse = { siteId: 'wh', name: 'Milan warehouse', city: 'Milan' }
+    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: null })).toEqual({ kind: 'waits', place: 'Milan warehouse' })
+    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: { sentAt: '2026-11-26T09:00:00.000Z', byCustomer: true, fileId: 'f' } })).toEqual({ kind: 'label', place: 'Milan warehouse' })
+    expect(warehouseNoteOf({ state: 'ON_THE_WAY', warehouse, label: null })).toBeNull()
+    expect(warehouseNoteOf(null)).toBeNull()
+    expect(makingWordOf({ status: 'CONFIRMED' })).toBe('waits')
+    expect(makingWordOf({ status: 'IN_PRODUCTION' })).toBe('making')
+  })
+})
