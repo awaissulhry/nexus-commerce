@@ -210,7 +210,7 @@ export function LinesGrid({ bom, model, actions, recordActions, prefix, extras }
       ]
       return <Menu label={<MoreHorizontal size={16} aria-hidden />} items={items} align="right" triggerProps={{ 'aria-label': t('menu.more', { line: lineName(data.line) }) }} />
     }
-    return [
+    const full: ColDef<LineRow>[] = [
       { colId: 'seq', headerName: tp('bom.col.seq'), width: 76, minWidth: 64, valueGetter: (params) => params.data?.seq ?? '', cellClass: 'fw-bmd-num', ...plain },
       { colId: 'material', headerName: tp('bom.col.material'), minWidth: 240, flex: 2, cellRenderer: MaterialCell, valueGetter: (params) => (params.data ? `${'↳ '.repeat(params.data.level)}${params.data.line.item.code} ${params.data.line.item.name} · ${materialSub(params.data)}${latest.current.extras?.facts.find((fact) => fact.id === params.data!.id)?.main ? ` · ${t('mat.main.tag')}` : ''}` : ''), ...plain },
       { colId: 'section', headerName: t('col.section'), minWidth: 130, flex: 0.9, cellRenderer: SectionCell, valueGetter: (params) => (params.data?.structure ? `${t(`section.${params.data.structure.section}`)}${params.data.structure.filed ? '' : ` · ${t('lines.fromKind')}`}` : ''), ...plain },
@@ -253,6 +253,17 @@ export function LinesGrid({ bom, model, actions, recordActions, prefix, extras }
       { colId: 'option', headerName: t('col.option'), minWidth: 150, flex: 1, cellRenderer: OptionCell, valueGetter: (params) => params.data?.option?.label ?? (params.data?.structure ? t('option.every') : ''), ...plain },
       { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
     ]
+    // owb-pd-lm7 (look match A6, prototype prodMaterialsTab "Material list"): the Materials tab's face — Material · For one piece · Waste %
+    // · Each size up · Who brings it · Wait · Cost, one piece (cost grain) · ⋯. Section, placement, operation, alternates and options
+    // open from the row (Enter or ⋯ › Open), as before.
+    if (extras)
+      return [
+        full.find((column) => column.colId === 'material')!,
+        { colId: 'qty', headerName: t('mat.list.col.qty'), minWidth: 120, flex: 0.8, valueGetter: (params: { data?: LineRow }) => (params.data ? qtyText(params.data) : ''), cellClass: 'fw-bmd-num', ...plain },
+        { colId: 'waste', headerName: t('mat.list.col.waste'), minWidth: 90, flex: 0.5, valueGetter: (params: { data?: LineRow }) => (params.data ? `${decimalText(params.data.line.wastagePct, locale)} %` : ''), cellClass: 'fw-bmd-num', ...plain },
+        ...(['step', 'supply', 'wait', 'cost', 'more'] as const).flatMap((id) => full.filter((column) => column.colId === id)),
+      ]
+    return full
   }, [t, tp, locale, base, prefix, extrasKey, costsShown])
 
   const picked = rows.filter((row) => model.selected.includes(row.id))

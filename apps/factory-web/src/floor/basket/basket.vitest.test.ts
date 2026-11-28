@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import { Camera, Image as ImageIcon, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, UnfoldVertical } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -13,6 +14,7 @@ import { readScan } from '../scan/scan-model'
 import { basketPageFor, FLOOR_NAMESPACES, TASK_ROUTES } from '../tasks/routes'
 import { basketHomeSchema, basketReadSchema, FOR_YOU_KINDS, WORK_STATES } from './api'
 import { BasketDock, dockDraws, type BasketDockModel } from './dock/BasketDock'
+import { qcPointIcon } from './dock/QcCard'
 import { atQuality, basketHome, basketRead, FRAME, PACKING, QUALITY, route, STITCHING } from './fixtures'
 import { HELP_READY } from './help'
 import { memorySeenStore, SEEN_KEPT, seenKeyOf, unseenForYou, withSeen } from './home/seen'
@@ -197,6 +199,13 @@ describe('the quality check', () => {
     expect(qualityOf(read.quality, stepDone(stepDone(steps, 'front'), 'back'))).toEqual({ done: 8, total: 8, complete: true })
     expect(qualityOf(read.quality, [])).toEqual({ done: 6, total: 8, complete: false })
     expect(qualityOf(null, [])).toBeNull()
+  })
+
+  it('each point has its own icon, as the prototype; a published step its own; a photo the camera (owb-fl-lm5)', () => {
+    const icons = atQuality(0).quality!.steps.map((step) => qcPointIcon(step))
+    expect(icons).toEqual([Spline, Ruler, ImageIcon, Layers, SlidersHorizontal, Shield, Camera, Camera])
+    expect(qcPointIcon({ code: 'SEAMS', icon: null, photo: false })).toBe(ShieldCheck)
+    expect(qcPointIcon({ code: 'STITCH', icon: 'zip', photo: false })).toBe(UnfoldVertical)
   })
 })
 

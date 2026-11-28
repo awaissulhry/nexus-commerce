@@ -232,6 +232,27 @@
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "promiseTitle": "You promise this day. The customer sees it."
+    },
+    "draft": {
+      "where": "Where it is now",
+      "asks": "Asks & changes",
+      "onUs": "Waiting on us",
+      "waitsConfirm": "The order waits for your confirmation",
+      "yourTurn": "your turn",
+      "stillOpen": "Still open",
+      "openLines": "Open Lines",
+      "dates": "Next dates",
+      "wanted": "Wanted for",
+      "notGiven": "Not given",
+      "promisedLater": "Set when the order is confirmed",
+      "linked": "Linked records",
+      "customer": "Customer",
+      "facts": "Order facts",
+      "order": "Order",
+      "theirPo": "Their PO",
+      "overview": "Overview",
+      "lines": "Lines",
+      "tabs": "The order’s tabs"
     }
   }
 }

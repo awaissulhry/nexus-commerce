@@ -73,7 +73,7 @@ const heldOffer = demoOffer({ held: true, dropped: ['58'] })
 
 export const designScreen = defineDesignScreen<StylesListViewModel>({
   screen: 'SCR-040',
-  title: 'Styles',
+  title: 'Products',
   view: StylesListView,
   cases: [
     { id: 'owner', label: 'Owner: the open styles', model: base, note: 'Tiles = saved filters; the code is a real link; Revision shows "Rev 2 released · Rev 3 draft"; "Ready to make" counts what each style still lacks.' },

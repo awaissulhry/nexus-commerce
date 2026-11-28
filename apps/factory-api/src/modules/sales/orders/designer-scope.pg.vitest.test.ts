@@ -14,7 +14,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { PRODUCTION_NEEDS_ALLOW } from './production-read'
+import { OWN_ORDER_PARTS, PRODUCTION_NEEDS_ALLOW } from './production-read'
 
 /**
  * owb-of1a (order workflow, plan.md § 5 D R20 "the designer sees only his orders"; the base swapped orders.view → orders.view.own
@@ -31,6 +31,8 @@ import { PRODUCTION_NEEDS_ALLOW } from './production-read'
  *   DS-5  Incoming: orders.view.own alone → 403; a command that writes stays orders.manage → 403
  *   DS-6  Sales (orders.view) unchanged: every order of its scope; someone with neither right is refused 403 as before
  *   DS-7  the customer's Factory designer slot opens every order of that customer to its designer
+ *   DS-8  owb-of-lm12: on the order, the Overview's parts asked by name are read with orders.view.own alone (people and the
+ *         headline's office notes withheld, no work orders, no amount); any other part, or every part, still needs "Allow production"
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -201,5 +203,33 @@ describe('DS-7: the Factory designer slot', () => {
     for (const orderId of [seeded.so1, seeded.so2, seeded.so3]) expect((await get('slot', `/sales/orders/${orderId}`)).statusCode).toBe(200)
     const ids = ((await get('slot', '/sales/orders?limit=100')).json().orders as Json[]).map((row) => row.id)
     expect(ids).toEqual(expect.arrayContaining([seeded.so1, seeded.so2, seeded.so3]))
+  })
+})
+
+describe('DS-8: the Overview\'s parts of an order the designer is on (owb-of-lm12, LOOK MATCH B9/B10)', () => {
+  it('asked by name: 200 with orders.view.own alone — people and the office notes withheld, no work orders, no amount', async () => {
+    const read = await get('designer', `/sales/orders/${seeded.so1}/production?parts=${OWN_ORDER_PARTS.join(',')}`)
+    expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
+    const body = read.json()
+    expect(body.parts).toEqual([...OWN_ORDER_PARTS])
+    expect(body.withheld).toEqual(expect.arrayContaining(['people', 'headline.notes']))
+    expect(body.people).toBeNull()
+    expect('work' in body).toBe(false)
+    expect('quality' in body).toBe(false)
+    expect(body.headline).toBeTruthy()
+    expect(body.dates).toBeTruthy()
+    expect(read.body).not.toMatch(/"(?:amount|unitPrice|netAmount|grossAmount|cost)"/)
+  })
+  it('the work orders, quality, or every part (the Production tab): still 403 in words without "Allow production"', async () => {
+    for (const parts of ['work', 'quality', 'headline,work', '']) {
+      const url = `/sales/orders/${seeded.so1}/production${parts ? `?parts=${parts}` : ''}`
+      const refused = await get('designer', url)
+      expect(refused.statusCode, `${url}: ${refused.body.slice(0, 200)}`).toBe(403)
+      expect(refused.json().error.message).toBe(PRODUCTION_NEEDS_ALLOW.en)
+    }
+  })
+  it('not on the order: still not found, whatever the parts', async () => {
+    const refused = await get('designer', `/sales/orders/${seeded.so3}/production?parts=headline`)
+    expect(refused.statusCode, refused.body.slice(0, 200)).toBe(404)
   })
 })

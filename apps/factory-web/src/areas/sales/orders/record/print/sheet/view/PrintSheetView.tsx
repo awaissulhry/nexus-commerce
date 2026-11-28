@@ -4,7 +4,7 @@ import type { CSSProperties, ReactElement } from 'react'
 import { Printer, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { DeptChip } from '../../../../../../../lib/department/view/DeptChip'
+import { BasketCardPrint } from '../../card/BasketCardPrint'
 import { formatDate } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { codeBoxOf, codePlaceOf, frameOf, type PercentBox, type SheetCardModel, type SheetPageModel } from '../model'
@@ -23,6 +23,8 @@ export interface PrintSheetViewModel {
   /** Why it could not be read (a `shipments` word: problem.read.*). */
   readonly problem: string | null
   readonly title: { readonly key: string; readonly params: Readonly<Record<string, string>> } | null
+  /** owb-ss-lm2d: the customer's CODE (never the name), at the head of each page, as the prototype's printed page. */
+  readonly customerCode: string
   /** owb-ss4b: `pageMm` — the design page's own size, once drawn (the code is placed in it, as Place the scan code places it). */
   readonly pages: readonly (SheetPageModel & { readonly src: string | null; readonly pageMm: { readonly widthMm: number; readonly heightMm: number } | null; readonly failed: boolean; readonly qrSrc: string | null })[]
   readonly cardSheets: readonly (readonly (SheetCardModel & { readonly pictureSrc: string | null; readonly qrSrc: string | null })[])[]
@@ -75,7 +77,7 @@ export function PrintSheetView({ model, actions = {} }: { model: PrintSheetViewM
       {model.state === 'ready' ? (
         <div className="fw-psheet-paper-list">
           {model.pages.map((page) => (
-            <DesignPage key={page.key} page={page} />
+            <DesignPage key={page.key} page={page} customerCode={model.customerCode} />
           ))}
           {model.cardSheets.map((sheet, index) => (
             <section key={`cards-${index}`} className="fw-psheet-paper fw-psheet-cards" aria-label={t('sheet.cardSheet', { n: index + 1 })}>
@@ -90,7 +92,7 @@ export function PrintSheetView({ model, actions = {} }: { model: PrintSheetViewM
   )
 }
 
-function DesignPage({ page }: { page: PrintSheetViewModel['pages'][number] }): ReactElement {
+function DesignPage({ page, customerCode }: { page: PrintSheetViewModel['pages'][number]; customerCode: string }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   // owb-ss4b: the design page whole and centred on the paper (its own shape), the code at its place in the page's own millimetres.
@@ -105,6 +107,14 @@ function DesignPage({ page }: { page: PrintSheetViewModel['pages'][number] }): R
           {page.qrSrc ? <img className="fw-psheet-qr" style={pct(codeBoxOf(codePlaceOf(page.placement, pageMm), pageMm))} src={page.qrSrc} alt={t('sheet.qrOf', { code: page.workOrderNumber })} /> : null}
         </div>
       ) : null}
+      {/* owb-ss-lm2d (prototype ui.js mockPage .mk-top): the customer's CODE and the piece at the head of the page. */}
+      <span className="fw-psheet-head">
+        <b>{customerCode}</b>
+        <span>
+          {page.label}
+          {page.measurements ? ` · ${t('sheet.measurementPage')}` : ''}
+        </span>
+      </span>
       {!page.src && !page.failed ? <span className="fw-psheet-wait">{t('sheet.drawing')}</span> : null}
       {page.failed ? <span className="fw-psheet-wait">{t('sheet.pageFailed')}</span> : null}
       <span className="fw-psheet-foot">
@@ -118,44 +128,24 @@ function DesignPage({ page }: { page: PrintSheetViewModel['pages'][number] }): R
   )
 }
 
+/** owb-ss-lm2d (prototype ui.js basketCardPrint): the ONE basket card part, at its paper size. */
 function BasketCard({ card }: { card: PrintSheetViewModel['cardSheets'][number][number] }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   return (
     <article className="fw-psheet-card" aria-label={card.basketNo}>
-      <div className="fw-psheet-card-top">
-        {card.qrSrc ? <img className="fw-psheet-card-qr" src={card.qrSrc} alt={t('sheet.qrOf', { code: card.code })} /> : <span className="fw-psheet-card-qr" />}
-        <div className="fw-psheet-card-id">
-          <span className="fw-psheet-basket">{card.basketNo}</span>
-          <span className="fw-psheet-card-l">
-            {card.styleCode} · {card.label}
-          </span>
-          <span className="fw-psheet-card-l">
-            <b>{card.customerCode}</b>
-            {card.dueDate ? ` · ${t('sheet.due', { day: formatDate(card.dueDate, { locale }) })}` : ''} · {t('sheet.pieces', { count: card.pieces })}
-            {card.mark ? (
-              <>
-                {' · '}
-                <b>{t('sheet.mark', { n: card.mark.printNo, day: formatDate(card.mark.at, { locale }) })}</b>
-              </>
-            ) : null}
-          </span>
-        </div>
-        {card.pictureSrc ? <img className="fw-psheet-card-pic" src={card.pictureSrc} alt="" /> : null}
-      </div>
-      <ol className="fw-psheet-steps">
-        {card.steps.map((step) => (
-          <li key={step.no} className="fw-psheet-step">
-            <span className="fw-psheet-tick" aria-hidden />
-            <DeptChip dept={step} />
-            {step.nameUr ? (
-              <bdi className="fw-psheet-ur" dir="rtl" lang="ur">
-                {step.nameUr}
-              </bdi>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      <BasketCardPrint
+        paper
+        code={card.qrSrc ? <img src={card.qrSrc} alt={t('sheet.qrOf', { code: card.code })} /> : null}
+        basketNo={card.basketNo}
+        label={card.pieces > 1 ? `${card.label} · ${t('sheet.pieces', { count: card.pieces })}` : card.label}
+        customerCode={card.customerCode}
+        due={card.dueDate ? t('sheet.due', { day: formatDate(card.dueDate, { locale }) }) : null}
+        mark={card.mark ? t('sheet.mark', { n: card.mark.printNo, day: formatDate(card.mark.at, { locale }) }) : null}
+        picture={card.pictureSrc ? <img src={card.pictureSrc} alt="" /> : null}
+        steps={card.steps}
+        routeLabel={t('start.card.route')}
+      />
     </article>
   )
 }

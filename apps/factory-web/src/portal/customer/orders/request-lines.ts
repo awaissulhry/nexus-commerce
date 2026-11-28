@@ -103,7 +103,7 @@ export function useRequestLines(input: RequestLinesInput): { readonly model: Ord
   const request = record.request
   const kinds: NewDesignKind[] = (request.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   const rows = lineRowsOfDraft(request, { styles: styles ?? [], kinds })
-  const prices: LinePrices | null = record.seesPrices ? { currency: request.currency, edit: false, byLine: Object.fromEntries(request.lines.map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }])) } : null
+  const prices: LinePrices | null = record.seesPrices ? { currency: request.currency, edit: false, factory: true /* owb-po-lm2b: Factory price + Line total for a price holder */, byLine: Object.fromEntries(request.lines.map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }])) } : null
   const draft = request.status === 'DRAFT'
   const model: OrderLinesModel = {
     rows,
@@ -120,6 +120,7 @@ export function useRequestLines(input: RequestLinesInput): { readonly model: Ord
     columnsDoor: draft && enabled,
     refusals,
     door: 'portal',
+    layout: 'record', // owb-po-lm2b: the order page's column order on the request page too
   }
   if (!draft || !enabled) return { model, actions: undefined }
   const choicesOf = (rowId: string) => [...request.lines, ...(request.customLines ?? [])].find((line) => line.id === rowId)?.choices ?? []

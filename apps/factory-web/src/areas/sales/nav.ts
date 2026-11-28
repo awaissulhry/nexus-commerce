@@ -13,8 +13,8 @@ import { Ruler } from 'lucide-react'
  */
 export const officeArea: OfficeAreaNav = {
   order: 2,
-  // owb- (order workflow, R20): the Factory designer (orders.view.own) opens Sales › Orders too, and sees there only the orders he is on.
-  alsoOpens: { 'sales-orders': ['orders.view.own'] },
+  // owb-of-lm15 (LOOK MATCH, lead 88 YES): the Factory designer (orders.view.own) has no Sales › Orders list, as the prototype — she opens
+  // her orders from the Design desk (was alsoOpens orders.view.own, owb-lead-end #2098).
   area: {
     id: 'sales',
     label: 'shell:nav.sales.area',

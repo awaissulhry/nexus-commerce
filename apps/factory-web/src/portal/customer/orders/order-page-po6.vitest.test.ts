@@ -28,6 +28,13 @@ describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an as
     expect(JSON.stringify(rows)).not.toMatch(/unitPrice|netAmount|vatAmount/)
     expect(orderLinePricesOf({ ...orderRecord(), seesPrices: false })).toBeNull()
     expect(orderLinePricesOf(orderRecord())).toMatchObject({ edit: false, currency: orderRecord().order.currency })
+    // owb-po-lm2b: a price holder reads Factory price + Line total too (never a Designer: no prices at all); the order-page column order;
+    // the line's small picture from the record.
+    expect(orderLinePricesOf(orderRecord())?.factory).toBe(true)
+    const record = orderRecord()
+    const withPicture = { ...record, lines: record.lines.map((line, index) => (index === 0 ? { ...line, picture: { small: { url: 'https://store.example/p1.webp', expiresAt: '2026-11-28T10:01:00Z' } } } : line)) }
+    expect(orderLineRowsOf(withPicture)[0]?.picture).toEqual({ url: 'https://store.example/p1.webp' })
+    expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain("layout: 'record',")
   })
 
   it('the table\'s mode: confirmed (asks) until it left the factory; shipped reads', () => {
@@ -94,7 +101,7 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     expect(textOf(draw('po6-money'))).toContain('I paid: tell the factory…')
     const told = textOf(draw('po6-money-told'))
     expect(told).not.toContain('I paid: tell the factory…')
-    expect(told).toContain('You told the factory on')
+    expect(told).toContain('You told the factory ·') // owb-po-lm4: the design's flag on the step ("You told the factory · <day>")
   })
 
   it('the money read parses the Shape (the rest step\'s id is REST) and never a margin or a cost', () => {

@@ -56,9 +56,26 @@ function withAlsoOpens(nav: AreaNav, can: (permission: string) => boolean): Area
   return { ...nav, areas: nav.areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.map(row) })) } : area)) }
 }
 
+/**
+ * owb-of-lm15 (LOOK MATCH, prototype office.js officeApp; lead 88 YES 2026-11-28 18:30): the office Factory designer — orders.view.own
+ * without orders.view — has the prototype's menu: the Design desk is her start (no Today), no Sales › Orders list (her order pages open
+ * from the desk and its links: the read walls them, not the menu), no Purchasing door. Every other person's menu stays the same.
+ */
+export const isOfficeDesigner = (can: (permission: string) => boolean): boolean => can('orders.view.own') && !can('orders.view')
+/** The rows the designer's menu leaves out (Sales › Orders goes with its alsoOpens, gone from areas/sales/nav.ts). */
+export const DESIGNER_HIDDEN_ROWS: ReadonlySet<string> = new Set(['home-today'])
+/** The areas the designer's menu leaves out unless she holds the area's own reading right. */
+export const DESIGNER_HIDDEN_AREAS: Readonly<Record<string, string>> = Object.freeze({ purchasing: 'purchasing.view' })
+
+function forDesigner(nav: AreaNav, can: (permission: string) => boolean): AreaNav {
+  if (!isOfficeDesigner(can)) return nav
+  const areas = nav.areas.filter((area) => !(area.id in DESIGNER_HIDDEN_AREAS && !can(DESIGNER_HIDDEN_AREAS[area.id]!)))
+  return { ...nav, areas: areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.filter((item) => !DESIGNER_HIDDEN_ROWS.has(item.id)) })) } : area)) }
+}
+
 /** The Office navigation this person may open. */
 export function officeNavFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav {
-  return areaNavForPerson(withAlsoOpens(nav, can), { can })
+  return areaNavForPerson(withAlsoOpens(forDesigner(nav, can), can), { can })
 }
 
 /** The manifest with every label (and screen-reader name) drawn by `t`. Ids, addresses and icons stay. */

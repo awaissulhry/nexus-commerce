@@ -1,62 +1,124 @@
 'use client'
 
-import { Card, Disclosure, SummaryTable } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { BarChart3, Columns3, Info, List, Shirt, Tag } from 'lucide-react'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { OrderLinesTable, ownColumnsOfRecord } from '../../../../lib/order-lines'
 import type { OrderRecord } from '../api'
-import { shownLinesOf, totalsOf, unitPriceText } from '../model'
+import { shownLinesOf } from '../model'
 import { linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf } from '../order-lines'
+import { chargesOf, lineGroupsOf, linesAnswerOf } from '../overview/look'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
-import { PricesNote, SizeRunTable } from './parts'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
+import { AnswerLine, Flow, Row, Section } from './sections'
+import { KeyValues } from './overview/LookCards'
+import './overview/look.css' // owb-po-lm3
 
 /**
- * owb-po6.1 (plan § 5j; design `linesTab`, `lineMay`) — Order › Lines on the ONE lines table (lib/order-lines, web A's: mounted, never
- * edited). After Confirm typing a line's pieces makes an ASK (nothing changes before the factory answers): the save bar says "n changes
- * not saved · Undo · Discard · Review and ask…" (⌘ S), and Review opens today's Ask window at its change step with the asks in its note
- * (today's change-request path: sizes / pieces, colourway, date, address, note — a material change is a note ask). The customer's own
- * columns apply at once (no price, no promise moves). After shipping: read only ("It left the factory. A change now is a return.").
- * Below: each line's size run with its doors (ask on this line, reorder it), the lines' options and artwork, the totals (money only).
+ * owb-po6.1 (plan § 5j; the ONE lines table, web A's: mounted, never edited) + owb-po-lm3 (LOOK MATCH, design `rec.js linesTab()`) —
+ * Order › Lines as the prototype draws it: ONE answer band ("3 pieces · 3 lines · 0 charges · promised … · total …") with "Add a
+ * column…" and the chip "After Confirm a change is an ask"; ONE card per product + material (its material, or "Material: not
+ * decided"; its pieces) holding A's table for those lines; then Charges and Totals side by side. After Confirm typing a line's pieces
+ * makes an ASK (nothing changes before the factory answers): the save bar says how many wait, with Undo · Discard · Review and ask….
+ * Money only for a price holder.
  */
 export function LinesTab({ model, record, actions }: { model: OrderRecordViewModel; record: OrderRecord; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const page = usePageWords()
-  const { t, locale } = words
-  const seesPrices = record.seesPrices
+  const { t } = words
+  const money = record.seesPrices
   const currency = record.order.currency
   const rows = orderLineRowsOf(record)
   const mode = linesModeOf(record.order.status)
   const asks = model.lineAsks ?? NO_ASKS
   const asked = asks.order.length
-  const totals = seesPrices ? totalsOf(record) : null
-  const lines = shownLinesOf(record.lines)
+  const columns = ownColumnsOfRecord(record.ownColumns)
+  const groups = lineGroupsOf(record.lines, words)
+  const answer = linesAnswerOf(record, words)
+  const charges = chargesOf(record.lines)
+  const pieces = shownLinesOf(record.lines).reduce((sum, line) => sum + line.quantity, 0)
+  const linesTotal = money ? shownLinesOf(record.lines).reduce((sum, line) => sum + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) : null
+  const chargesTotal = money ? charges.reduce((sum, charge) => sum + (charge.amount ?? 0), 0) : null
+  const table = (ids: ReadonlySet<string>) => (
+    <OrderLinesTable
+      model={{
+        rows: rows.filter((row) => ids.has(row.id)),
+        mode,
+        columns,
+        styles: [],
+        kinds: [],
+        prices: orderLinePricesOf(record),
+        pending: false,
+        removed: [],
+        // Asking is the band's right too: who may not ask reads the lines, with why.
+        writeHeld: mode === 'confirmed' ? model.changeHeld : null,
+        saving: [],
+        columnsDoor: false,
+        door: 'portal',
+        // owb-po-lm2b: the order page's column order — Line · Sizes · Pieces · Material · Factory price · Line total · Your price.
+        layout: 'record',
+      }}
+      actions={{
+        onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),
+        onOwnValue: (rowId, columnId, value, version) => actions?.onOwnValue?.(rowId, columnId, value, version),
+      }}
+    />
+  )
   return (
-    <div className="fw-pord-tab">
-      <h2 className="fw-pord-h2">{t('lines.title')}</h2>
-      {!seesPrices ? <PricesNote /> : null}
-      <OrderLinesTable
-        model={{
-          rows,
-          mode,
-          columns: ownColumnsOfRecord(record.ownColumns),
-          styles: [],
-          kinds: [],
-          prices: orderLinePricesOf(record),
-          pending: false,
-          removed: [],
-          // Asking is the band's right too: who may not ask reads the lines, with why.
-          writeHeld: mode === 'confirmed' ? model.changeHeld : null,
-          saving: [],
-          columnsDoor: false,
-          door: 'portal',
-        }}
-        actions={{
-          onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),
-          onOwnValue: (rowId, columnId, value, version) => actions?.onOwnValue?.(rowId, columnId, value, version),
-        }}
-      />
+    <div className="fw-pord-tab is-lm">
+      <AnswerLine
+        icon={<List size={16} aria-hidden />}
+        tone="orange"
+        doors={
+          <>
+            {actions?.onColumns && mode !== 'shipped' ? (
+              <Button size="sm" variant="secondary" onClick={actions.onColumns}>
+                <Columns3 size={14} aria-hidden /> {columns.length > 0 ? t('look.lines.columnsN', { count: columns.length }) : t('look.lines.addColumn')}
+              </Button>
+            ) : null}
+            {mode === 'confirmed' && model.changeHeld === null ? (
+              <Pill tone="info">
+                <Info size={12} aria-hidden /> {t('look.lines.afterConfirm')}
+              </Pill>
+            ) : null}
+          </>
+        }
+      >
+        <strong>{answer.pieces}</strong> · {answer.rest}
+        {answer.promised ? (
+          <>
+            {' · '}
+            {t('look.lines.promised')} <strong>{answer.promised}</strong>
+          </>
+        ) : null}
+        {answer.total ? (
+          <>
+            {' · '}
+            {t('look.lines.total')} <strong>{answer.total}</strong>
+          </>
+        ) : null}
+        .
+      </AnswerLine>
+      {groups.map((group, index) => (
+        <Section
+          key={group.key}
+          id={`line-group-${index + 1}`}
+          title={group.product}
+          icon={<Shirt size={16} aria-hidden />}
+          tone="orange"
+          count={group.pieces}
+          // The design's head carries the material tag and "1 piece" after the title; the kit's head has no slot for them (yet): the
+          // answer line says them.
+          answer={
+            <>
+              {group.material ? <span className="fw-plk-szb">{group.material}</span> : <Pill tone="warning">{t('look.lines.materialOpen')}</Pill>} {t('look.lines.pieces', { count: group.pieces })}
+            </>
+          }
+        >
+          {table(new Set(group.lines.map((line) => line.id)))}
+        </Section>
+      ))}
       <p className="fw-pord-quiet">{page('lines.notes')}</p>
       {asked > 0 ? (
         <EditModeBar
@@ -76,63 +138,55 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
           saveShortcut
         />
       ) : null}
-      <section className="fw-pord-section" aria-labelledby="fw-pord-sizes">
-        <h2 id="fw-pord-sizes" className="fw-pord-h2">
-          {t('lines.sizesTitle')}
-        </h2>
-        {lines.map((line) => (
-          <Disclosure key={line.id} id={`line-${line.id}`} open={model.openLine === line.id ? true : undefined} summary={t('lines.sizesOf', { seq: line.seq, style: line.style?.code ?? line.description ?? '—', colour: line.colourway?.name ?? '' })}>
-            {line.kind === 'MADE_TO_MEASURE' ? (
-              <p className="fw-pord-hint">{line.measurement ? t('lines.mtmUnit', { rider: line.measurement.riderName, revision: line.measurement.revision, size: line.baseSize ?? '—' }) : t('lines.mtmUnitNone')}</p>
-            ) : (
-              <SizeRunTable
-                label={t('lines.sizesOf', { seq: line.seq, style: line.style?.code ?? '—', colour: line.colourway?.name ?? '' })}
-                run={{
-                  heads: [t('sizes.ordered'), t('sizes.shipped'), t('sizes.open'), ...(line.sizes.some((size) => size.closedShort > 0) ? [t('sizes.closedShort')] : []), ...(seesPrices && line.sizes.some((size) => size.unitPrice && size.unitPrice !== line.unitPrice) ? [t('sizes.price')] : [])],
-                  rows: line.sizes.map((size) => ({
-                    size: size.size ?? '—',
-                    cells: [
-                      size.ordered,
-                      size.shipped,
-                      size.open,
-                      ...(line.sizes.some((entry) => entry.closedShort > 0) ? [size.closedShort] : []),
-                      ...(seesPrices && line.sizes.some((entry) => entry.unitPrice && entry.unitPrice !== line.unitPrice) ? [unitPriceText(size.unitPrice ?? line.unitPrice, currency, locale) ?? '—'] : []),
-                    ],
-                  })),
-                }}
-              />
-            )}
-            {/* The line's own doors (were its ⋯): ask on this line; reorder it (a person who may order). */}
-            <span className="fw-pord-doors">
-              {mode === 'confirmed' ? (
-                <Button size="sm" variant="quiet" heldReason={model.changeHeld} onClick={() => actions?.onChangeLine?.(line.id)}>
-                  {t('lines.askChange')}
-                </Button>
-              ) : null}
-              {model.reorderHref && line.style && !line.measurement ? (
-                <Button asChild size="sm" variant="quiet">
-                  <a href={`${model.reorderHref}&line=${encodeURIComponent(line.id)}`}>{t('lines.reorder')}</a>
-                </Button>
-              ) : null}
-            </span>
-          </Disclosure>
-        ))}
-      </section>
-      {model.options /* B-W2b-374: the lines' options and artwork */}
-      {totals ? (
-        <Card header={t('totals.title')} headingLevel={2}>
-          <SummaryTable
-            label={t('totals.title')}
-            columns={[t('totals.what'), t('totals.amount')]}
-            rows={[
-              { id: 'net', cells: [t('totals.net'), words.money(totals.net, currency)] },
-              { id: 'vat', cells: [t('totals.vat'), words.money(totals.vat, currency)] },
-              { id: 'gross', cells: [t('totals.gross'), words.money(totals.gross, currency)] },
-              ...(record.deposits.length > 0 ? [{ id: 'deposit', cells: [t('totals.depositPaid'), words.money(totals.depositPaid, currency)] }, { id: 'toPay', cells: [t('totals.toPay'), words.money(totals.toPay, currency)] }] : []),
-            ]}
-          />
-        </Card>
-      ) : null}
+      {model.options /* B-W2b-374: the lines' options and artwork (drawn only when a line has some) */}
+      <Flow>
+        <Section
+          id="charges"
+          wide={false}
+          title={t('look.charges.title')}
+          icon={<Tag size={16} aria-hidden />}
+          tone="slate"
+          count={charges.length}
+          info={t('look.charges.info')}
+          answer={charges.length === 0 ? t('look.charges.none') : undefined}
+        >
+          {charges.length > 0
+            ? charges.map((charge) => (
+                <Row key={charge.id} icon={<Tag size={16} aria-hidden />} end={money ? <strong>{words.money(charge.amount, currency)}</strong> : undefined}>
+                  {charge.label}
+                </Row>
+              ))
+            : null}
+        </Section>
+        <Section
+          id="totals"
+          wide={false}
+          title={t('look.totals.title')}
+          icon={<BarChart3 size={16} aria-hidden />}
+          tone="emerald"
+          info={t('look.totals.info')}
+          answer={
+            money ? undefined : (
+              <>
+                <strong>{t('look.lines.pieces', { count: pieces })}</strong>. {t('look.totals.noPrices')}
+              </>
+            )
+          }
+        >
+          {money ? (
+            <KeyValues
+              rows={[
+                [t('look.totals.pieces'), String(pieces)],
+                [t('look.totals.lines'), words.money(linesTotal, currency)],
+                [t('look.totals.charges'), words.money(chargesTotal, currency)],
+                // The order's VAT, so the total is what the customer pays (the design's sum has no VAT line; the order has one).
+                [t('look.totals.vat'), words.money(typeof record.order.vatAmount === 'number' ? record.order.vatAmount : null, currency)],
+                [t('look.totals.total'), <strong key="total">{words.money(typeof record.order.grossAmount === 'number' ? record.order.grossAmount : null, currency)}</strong>],
+              ]}
+            />
+          ) : null}
+        </Section>
+      </Flow>
     </div>
   )
 }

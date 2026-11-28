@@ -43,7 +43,6 @@ const PORTAL = words('portal-projects')
 const SAMPLES = words('portal-samples')
 const BOX = words('record-thread-composer')
 const HEAD = words('record-thread-head')
-const HOME = words('home')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -220,17 +219,19 @@ export default defineStage({
       await flow.shot(page, 'office-thread')
     })
 
-    await flow.step('the colleague finds it on Today › My projects and opens it: the office note and the message', async () => {
+    // owb-of-lm11/lm15 (lead 88 YES 2026-11-28 18:30): Today is the prototype's parts only — My projects left Today; it is Products ›
+    // Projects' own first view ("My projects", the list's default), where the colleague finds the project now.
+    await flow.step('the colleague finds it on Products › Projects › My projects and opens it: the office note and the message', async () => {
       const desk = await flow.desk('manager')
       const { page } = desk
-      await desk.go('/home/today')
-      await seen(page.getByRole('heading', { name: HOME('myProjects.title'), exact: true }), 60_000)
-      const mine = page.getByRole('list', { name: HOME('myProjects.title') })
-      await mine.getByRole('link', { name: new RegExp(escape(PROJECT_NAME)) }).first().click()
+      await desk.go('/products/projects')
+      const views = page.getByRole('radiogroup', { name: PROJECTS('view.label') })
+      await expect(views.getByRole('radio', { name: PROJECTS('view.mine'), exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 })
+      await page.getByRole('link', { name: new RegExp(escape(PROJECT_NAME)) }).first().click()
       await page.waitForURL(new RegExp(`/products/projects/${run.id}`), { timeout: 60_000 })
       await seen(page.getByText(NOTE).first(), 60_000)
       await seen(page.getByText(TO_ALPHA).first())
-      await flow.shot(page, 'manager-today-project')
+      await flow.shot(page, 'manager-projects-mine')
     })
 
     await flow.step('Brand Alpha’s buyer opens it from Samples & tech packs: the message, never the note, the goal or the PRJ number; it answers', async () => {

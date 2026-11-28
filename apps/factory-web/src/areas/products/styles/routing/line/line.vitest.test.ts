@@ -143,12 +143,14 @@ describe('the section draws its model', () => {
   })
   const actions = { onPick: () => undefined, onException: () => undefined, onBack: () => undefined, onRetry: () => undefined }
 
-  it('before the print: the source words, the department bars, the pick, "Another route for this order…", "Back to the normal route"', () => {
+  // owb-pd-lm10 (LOOK MATCH, prototype lineRoutesSec): the steps as words "A → B → …", the model as chips "Normal | <model>".
+  it('before the print: the source words, the steps as words, the model chips, "Another route for this order…", "Back to the normal route"', () => {
     const html = render(createElement(LineRoutesView, { model: model(answer()), actions }))
     const text = textOf(html)
-    for (const part of ['Route of each line', 'From the product', 'Model', 'Only this order', 'Why: The customer sends the finished shells', 'Another route for this order…', 'Back to the normal route', 'Normal (the product\'s route)']) expect(text, part).toContain(part)
-    expect(html.match(/<ol class="fw-dept-bar"/g)?.length).toBe(4)
-    expect(html.match(/<select/g)?.length).toBe(2)
+    for (const part of ['Route of each line', 'From the product', 'Model', 'Only this order', 'Why: The customer sends the finished shells', 'Another route for this order…', 'Back to the normal route', 'Normal', ' → ']) expect(text, part).toContain(part)
+    expect(html.match(/class="fw-lr-steps"/g)?.length).toBe(4)
+    expect(html.match(/class="fw-lr-pick" role="group"/g)?.length).toBe(2)
+    expect(html).not.toContain('fw-dept-bar')
   })
 
   it('without may.pick no select is drawn', () => {

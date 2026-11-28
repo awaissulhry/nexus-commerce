@@ -525,6 +525,7 @@
     "showMore": "Mostrate altri",
     "typeDraftOnly": "Qui si scrive solo in una bozza: dopo l’invio aprite l’ordine (dopo la conferma chiedete una modifica).",
     "typeInWindow": "Cambiatelo nella finestra della bozza: apritela dal suo oggetto.",
-    "typePieces": "Pezzi: scrivete un numero intero da 1, oppure lasciate vuoto."
+    "typePieces": "Pezzi: scrivete un numero intero da 1, oppure lasciate vuoto.",
+    "find": "Cercate un ordine…"
   }
 }

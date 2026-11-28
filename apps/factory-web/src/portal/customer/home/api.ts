@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
-import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orders/status'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { previewLink } from '../../../record-panels/files/api'
@@ -17,13 +17,6 @@ import { readFromStore } from '../../../record-panels/store'
 const words = z.object({ it: z.string(), en: z.string() })
 
 // ── the customer's own orders (owb-po-lm1) ─────────────────────────────────────────────────────────────────────────────
-/** The base's note beside the life word (StateChip `{ life, note }`). */
-const lifeNoteSchema = z
-  .union([z.object({ kind: z.literal('PARTLY_SHIPPED'), shipped: z.number(), total: z.number() }), z.object({ kind: z.enum(LIFE_NOTE_KINDS).exclude(['PARTLY_SHIPPED']) })])
-  .nullable()
-  .optional()
-  .catch(undefined)
-
 /** A line as Home reads it: what it is and whether its leather and its sizes are told (never its price). */
 const homeLineSchema = z.object({
   id: z.string(),
@@ -46,7 +39,6 @@ export const homeOrderSchema = z.object({
   status: z.enum(CUSTOMER_ORDER_STATUSES).nullable().catch(null),
   page: z.object({ kind: z.enum(['order', 'request']), id: z.string() }).optional().catch(undefined),
   life: z.enum(ORDER_LIFE).optional().catch(undefined),
-  lifeNote: lifeNoteSchema,
   lines: z.array(homeLineSchema).optional().catch(undefined),
   /** "Waits · news": a kind Home does not draw is kept and left alone. */
   waits: z.array(z.object({ kind: z.string(), count: z.number().nullable() })).optional().catch(undefined),
