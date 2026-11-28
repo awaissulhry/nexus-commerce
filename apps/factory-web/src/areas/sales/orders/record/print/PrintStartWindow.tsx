@@ -8,13 +8,12 @@ import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/conte
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { fileBytes, printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
+import { printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
 import { PRINT_NS, mayPrintOf, startBodyOf, startHeldOf, startPiecesOf } from './model'
-import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
-import { isPdfBytes, savedOf } from './place/model'
+import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
-import { isPdf } from './sheet/model'
 import { PrintSheet } from './sheet/PrintSheet'
+import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
 /**
@@ -62,7 +61,6 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
   const key = useRef<{ body: string; key: string } | null>(null)
   // owb-ss-lm2a: the saved places, the pages drawn, the first line's route, Place the scan code at a piece.
   const [placements, setPlacements] = useState<readonly Placement[]>([])
-  const [drawn, setDrawn] = useState<ReadonlyMap<string, DrawnPage | 'failed'>>(new Map())
   const [routeNos, setRouteNos] = useState<readonly number[]>([])
   const [placing, setPlacing] = useState<string | null>(null)
   const { departments } = useDepartments(api)
@@ -108,40 +106,15 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
     return dept ? [dept] : []
   }), [routeNos, departments])
 
-  // Each page drawn once: a PDF's first page (small), or the picture as it is.
-  const fileKeys = pieces.flatMap((piece) => piece.pages.map((page) => `${page.fileId}|${page.contentType ?? ''}`)).join(',')
-  useEffect(() => {
-    let live = true
-    for (const piece of pieces) {
-      for (const page of piece.pages) {
-        if (drawn.has(page.fileId)) continue
-        fileBytes(api, page.fileId)
-          .then((data) => {
-            if ((page.contentType ? isPdf(page.contentType) : false) || isPdfBytes(data)) return pdfPageDrawn(data, 1, 640)
-            const copy = new Uint8Array(data.byteLength)
-            copy.set(data)
-            return imageDrawn(URL.createObjectURL(new Blob([copy])))
-          })
-          .then((value) => {
-            if (live) setDrawn((current) => new Map(current).set(page.fileId, value))
-          })
-          .catch(() => {
-            if (live) setDrawn((current) => new Map(current).set(page.fileId, 'failed'))
-          })
-      }
-    }
-    return () => {
-      live = false
-    }
-    // A new set of files draws the new ones; the ones drawn stay.
-  }, [api, fileKeys]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Each page drawn once, small (a PDF's first page, or the picture as it is).
+  const drawn = useDrawnPages(api, useMemo(() => pieces.flatMap((piece) => piece.pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 }))), [pieces]))
 
   const pieceViews = useMemo<StartPieceView[]>(
     () =>
       pieces.map((piece) => ({
         ...piece,
         pages: piece.pages.map((page) => {
-          const value = drawn.get(page.fileId)
+          const value = drawn.get(drawKeyOf({ fileId: page.fileId, page: 1 }))
           return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(placements, page.salesOrderLineId, page.fileId, 1) }
         }),
       })),

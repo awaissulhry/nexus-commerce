@@ -148,32 +148,25 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   border: 0;
   min-width: 0;
 }
-.fw-print-chips,
-.fw-print-ticks {
+.fw-print-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-6) var(--nds-space-10);
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-8);
   min-width: 0;
 }
-.fw-print-piece {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-@container fwroom (min-width: 520px) {
-  .fw-print-piece { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); align-items: center; }
-}
-.fw-print-piece-t { font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
-.fw-print-cards {
-  display: grid;
-  gap: var(--nds-space-6) var(--nds-space-12);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-@container fwroom (min-width: 560px) {
-  .fw-print-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+
+/* owb-ss-lm2b — Print again as the prototype draws it (reprint.js, v2.css .rp-*): the field label of "Why do you print again?", a row
+   with its words at both ends, a page not ticked faded and grey, the basket card chips, "Printed again before", the foot's hint. */
+.fw-print-label { margin: 0 0 var(--nds-space-6); padding: 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.fw-print-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-6) var(--nds-space-12); min-width: 0; }
+.fw-print-pg[data-off] .fw-print-thumb { opacity: 0.38; filter: grayscale(1); }
+.fw-print-mono { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-bold); }
+.fw-print-card-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-muted); font-weight: var(--nds-font-weight-medium); }
+.fw-print-before { display: flex; flex-direction: column; gap: var(--nds-space-4); padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
+.fw-print-before-row { display: flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-xs); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-print-before-row > svg { flex: none; }
+.fw-print-foot-hint { display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); }
 
 /* owb-ss4b — "Place the scan code" (place/view/PlaceScanCodeView.tsx): the page big beside the size, the place and the quick places; a
    narrow window stacks them. The square follows the pointer (touch-action none) and the keys; its corner resizes it. */

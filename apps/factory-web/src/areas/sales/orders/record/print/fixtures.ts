@@ -2,6 +2,7 @@ import type { Department } from '../../../../../lib/department/model'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import type { PrintPreview } from './api'
 import { startHeldOf, startPiecesOf } from './model'
+import { DEMO_DESIGN_PAGE as DESIGN, DEMO_SIZES_PAGE as SIZES } from './demo-pages'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
 /**
@@ -10,11 +11,6 @@ import { PrintStartView, type PrintStartViewModel, type StartPieceView } from '.
  * material warning that asks for a reason, refused (the deposit), the switch off at this site, printed already, reading. The pages are
  * made-up drawings (the index reads no file). Made-up data only (example numbers, style codes, the customer CODE).
  */
-
-const svg = (body: string, w: number, h: number) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'><rect width='${w}' height='${h}' fill='white'/>${body}</svg>`)}`
-const suit = (x: number) => `<path d='M${x} 60 l18 -14 h24 l18 14 l10 70 h-16 l-6 -44 v84 h-18 l-3 -60 l-3 60 h-18 v-84 l-6 44 h-16 z' fill='#2b2f36'/><path d='M${x + 18} 46 h24 l-12 40 z' fill='#d0d4da'/>`
-const DESIGN = svg(`<text x='10' y='16' font-size='8' font-family='sans-serif' font-weight='700'>C-ALPHA</text><text x='50' y='16' font-size='6' font-family='sans-serif'>Race suits 2027 · Race suit 1</text><line x1='8' y1='22' x2='289' y2='22' stroke='#2b2f36'/>${suit(60)}${suit(180)}<text x='85' y='200' font-size='6' font-family='sans-serif'>FRONT</text><text x='207' y='200' font-size='6' font-family='sans-serif'>BACK</text>`, 297, 210)
-const SIZES = svg(`<text x='10' y='16' font-size='8' font-family='sans-serif' font-weight='700'>C-ALPHA</text><text x='60' y='16' font-size='6' font-family='sans-serif'>Measurements · Race suit 1</text><line x1='8' y1='22' x2='202' y2='22' stroke='#2b2f36'/>${['Chest 104', 'Waist 88', 'Hips 100', 'Inside leg 82', 'Arm 64', 'Height 178'].map((row, index) => `<text x='14' y='${40 + index * 12}' font-size='6' font-family='sans-serif'>${row} cm</text><line x1='12' y1='${43 + index * 12}' x2='198' y2='${43 + index * 12}' stroke='#d0d4da'/>`).join('')}`, 210, 297)
 
 const PREVIEW: PrintPreview = {
   orderId: 'so-1',

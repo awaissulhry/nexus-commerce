@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { Fragment, type ReactElement, type ReactNode } from 'react'
 import { AlertTriangle, CircleAlert, QrCode, ScanLine } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -13,7 +13,7 @@ import type { PrintPreview } from '../api'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
-import { codeBoxOf } from '../sheet/model'
+import { PageThumb } from './PageThumb'
 import '../print.css'
 
 /**
@@ -74,8 +74,6 @@ function withParts(text: string, parts: Readonly<Record<string, ReactNode>>): Re
   return text.split(MARK).map((piece, index) => (index % 2 === 1 ? <Fragment key={index}>{parts[piece] ?? piece}</Fragment> : <Fragment key={index}>{piece}</Fragment>))
 }
 const marked = (name: string) => `${MARK}${name}${MARK}`
-
-const pct = (box: { left: number; top: number; width: number; height: number }): CSSProperties => ({ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` })
 
 export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintStartViewModel; actions?: PrintStartViewActions }): ReactElement {
   const t = useT('print-start')
@@ -203,21 +201,11 @@ function PiecePicture({ page }: { page: StartPageView | null }): ReactElement {
 function PageTile({ page, label, mayPlace, onPlace }: { page: StartPageView; label: string; mayPlace: boolean; onPlace: () => void }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
-  const pageMm = page.drawn ?? A4_UPRIGHT
-  const code = codeWordsOf(page.saved, pageMm)
+  const code = codeWordsOf(page.saved, page.drawn ?? A4_UPRIGHT)
   const name = page.kind === 'DESIGN' ? t('start.page.design') : t('start.page.measurements')
   const where = t(`place.region.${code.region}`).toLocaleLowerCase(locale)
   const placeable = mayPlace && page.kind === 'DESIGN'
-  const paper = (
-    <span className="fw-print-fit">
-      <span className="fw-print-paper" style={{ aspectRatio: `${pageMm.widthMm} / ${pageMm.heightMm}`, ...(pageMm.heightMm >= pageMm.widthMm ? { height: '100%' } : { width: '100%' }) }}>
-        {page.drawn ? <img className="fw-print-paper-img" src={page.drawn.src} alt="" /> : <span className="fw-print-paper-wait">{page.drawFailed ? t('sheet.pageFailed') : label}</span>}
-        <span className="fw-print-qrbox" style={pct(codeBoxOf(code.place, pageMm))}>
-          <QrCode aria-hidden />
-        </span>
-      </span>
-    </span>
-  )
+  const paper = <PageThumb drawn={page.drawn} fallback={A4_UPRIGHT} code={code.place} waiting={page.drawFailed ? t('sheet.pageFailed') : label} />
   return (
     <div className="fw-print-pg">
       {placeable ? (

@@ -11,7 +11,7 @@ import { todayNow } from '../work-orders/work-orders'
 import { basketsAtPrintBySite, basketsOfCell, designFilesOf, draftGroupsOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from './store'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
-import { placeKey, placementsOf } from '../prints/placements'
+import { namesOf, placeKey, placementsOf } from '../prints/placements'
 // owb-ss-lm2a (look match): the measurement page is body data (as the print sheet reads it); the card's customer CODE.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
@@ -31,6 +31,7 @@ import { actorOf } from '../../../core/context'
  * rule) · `card` — what the sample basket card prints: the customer's CODE (never the name) and the due day · each page's
  * `contentType`, and the line's `measurement` page (its newest measurement sheet) for a reader of measurements only (body data, as the
  * print sheet sends it).
+ * owb-ss-lm2b: `printedAgain` — Print again's "Printed again before": the order's last three prints again, newest first.
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -90,6 +91,9 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       }
     })
     const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
+    // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
+    const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
+    const printers = await namesOf(db, agains.map((row) => row.createdById))
     const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
     const due = order.promiseDate ?? order.requestedDate
     const basketLines = lines.filter((line) => (basketsByLine.get(line.id) ?? 0) > 0).map((line) => ({ salesOrderLineId: line.id, label: line.label, baskets: basketsByLine.get(line.id)! }))
@@ -111,6 +115,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       designWaits,
+      printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
     }
   })

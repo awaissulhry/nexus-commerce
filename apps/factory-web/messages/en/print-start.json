@@ -61,7 +61,7 @@
   "again": {
     "title": "Print again",
     "act": "Print again",
-    "actCount": "Print again · pages: {pages} · cards: {cards}",
+    "actCount": "Print again · {pages}, {cards}",
     "readFailed": "The pages could not be read",
     "nothingStarts": "Nothing starts, and no basket moves.",
     "sameCodes": "The scan codes stay the same. An old page that comes back still opens the same basket.",
@@ -72,15 +72,11 @@
       "SMALL_CHANGE": "A small change",
       "ONE_MORE_COPY": "One more copy"
     },
-    "note": "What changed?",
-    "noteHint": "The baskets of this piece show “The design changed” on the floor, with these words.",
+    "note": "What changed? The floor reads these words on the basket.",
+    "noteHint": "The baskets of these pieces show “The design changed”. The worker taps “I saw the new design” before the next start. The new page says “Print 2”, so the old page is easy to find.",
     "notePlaceholder": "For example: the chest logo is 2 cm bigger",
-    "pages_one": "The page ({count})",
-    "pages_other": "The pages ({count})",
     "noPages": "No piece of this order has a mockup page.",
     "page": "Page {n}",
-    "cards_one": "The basket card ({count})",
-    "cards_other": "The basket cards ({count})",
     "allCards": "All",
     "noCards": "None",
     "cardsMissing": "The basket cards could not be read. The pages still print.",
@@ -92,6 +88,29 @@
       "why": "Choose why",
       "note": "Type what changed",
       "noteLong": "At most {max} characters"
+    },
+    "pagesTitle": "The pages",
+    "ticked": "{n} of {of} ticked · tap a page to tick it",
+    "basketsOnFloor_one": "{count} basket on the floor",
+    "basketsOnFloor_other": "{count} baskets on the floor",
+    "tile": {
+      "on": "{page}: it prints again",
+      "off": "{page}: it does not print",
+      "printsAs": "prints as print {n}",
+      "stays_one": "printed once · stays as it is",
+      "stays_other": "printed {count} times · stays as it is"
+    },
+    "print": "Print",
+    "moveCode": "Move the code",
+    "moveCodeHint": "Move the scan code on this page first",
+    "cardsTitle": "The basket cards",
+    "pageLost": "page lost",
+    "before": "Printed again before",
+    "n": {
+      "pages_one": "{count} page",
+      "pages_other": "{count} pages",
+      "cards_one": "{count} card",
+      "cards_other": "{count} cards"
     }
   },
   "sheet": {

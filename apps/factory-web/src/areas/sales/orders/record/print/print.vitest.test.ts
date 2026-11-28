@@ -6,6 +6,7 @@ import {
   againFormOf,
   againHeldOf,
   againPagesOf,
+  againPiecesOf,
   A4_UPRIGHT,
   codeWordsOf,
   mayPrintOf,
@@ -139,6 +140,17 @@ describe('Print again: ticks, one-tap reason, the words of a small change, the b
     expect(againHeldOf({ may: true, form: { ...form, reason: 'SMALL_CHANGE', note: 'The chest logo is 2 cm bigger' }, busy: false })).toBeNull()
     expect(againHeldOf({ may: true, form: { ...form, reason: 'LOST' }, busy: false })).toBeNull()
     expect(againHeldOf({ may: false, form: { ...form, reason: 'LOST' }, busy: false })).toEqual({ key: 'held.noRight' })
+  })
+
+  it('owb-ss-lm2b — the floor said a page is lost: the window opens on "Lost"; each piece counts its baskets on the floor', () => {
+    const lost = [card('1', { salesOrderLineId: 'line-1' }), card('3', { salesOrderLineId: 'line-1', pageLost: true }), card('5', { salesOrderLineId: 'line-2' })]
+    expect(againFormOf(pages, lost).reason).toBe('LOST')
+    expect(againFormOf(pages, cards).reason).toBeNull()
+    expect(againPiecesOf(pages, lost).map((piece) => [piece.salesOrderLineId, piece.pages.map((page) => page.key), piece.baskets])).toEqual([
+      ['line-1', ['line-1:1', 'line-1:2'], 2],
+      ['line-2', ['line-2:1'], 1],
+    ])
+    expect(pages[0]).toMatchObject({ fileId: 'file-1', contentType: 'application/pdf' })
   })
 
   it('the body: the reason, the words only on a small change, the ticked pages and cards in order', () => {

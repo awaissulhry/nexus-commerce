@@ -49,6 +49,8 @@ export const previewSchema = z.object({
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
+  /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
+  printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
 })
@@ -125,6 +127,10 @@ export const sheetCardSchema = z.object({
   steps: z.array(sheetStepSchema),
   /** Not in the Shape: when the server says it, a shipped basket's card is never offered again (L7). */
   shipped: z.boolean().optional(),
+  /** owb-ss-lm2b: the order line it makes (Print again counts the baskets of each piece). */
+  salesOrderLineId: z.string().nullable().optional(),
+  /** owb-ss-lm2b: the floor said "Page lost or damaged" (an open PAPER help call): Print again marks it and knows "Lost". */
+  pageLost: z.boolean().optional(),
 })
 export const sheetSchema = z.object({
   printId: z.string(),

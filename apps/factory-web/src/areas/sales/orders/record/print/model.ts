@@ -137,17 +137,21 @@ export interface AgainPage {
   readonly salesOrderLineId: string
   readonly label: string
   readonly page: number
+  /** owb-ss-lm2b: the design file (the window draws the page small) and its type. */
+  readonly fileId: string
+  readonly contentType: string | null
 }
 
 /** The pages of each piece that can print again (a piece with no mockup file has none). */
 /** A piece's page as Print again reads it (the preview's page, its owb-ss-lm2a fields aside). */
-type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'>
+type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null }
 
 export function againPagesOf(pages: readonly AgainPiece[]): AgainPage[] {
   return pages.flatMap((piece) => {
     if (!piece.fileId) return []
     const count = Math.max(1, piece.pageCount ?? 1)
-    return Array.from({ length: count }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1 }))
+    const fileId = piece.fileId
+    return Array.from({ length: count }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, fileId, contentType: piece.contentType ?? null }))
   })
 }
 
@@ -161,9 +165,23 @@ export interface AgainForm {
   readonly note: string
 }
 
-/** What is ticked when the window opens from the order: every page and every card offered; no reason yet. */
+/**
+ * What is ticked when the window opens from the order: every page and every card offered; no reason yet — owb-ss-lm2b: "Lost" when
+ * the floor said a page of a basket is lost (the window knows why it was opened: walk 118).
+ */
 export function againFormOf(pages: readonly AgainPage[], cards: readonly SheetCard[]): AgainForm {
-  return { pages: new Set(pages.map((page) => page.key)), cards: new Set(cards.map((card) => card.bundleId)), reason: null, note: '' }
+  return { pages: new Set(pages.map((page) => page.key)), cards: new Set(cards.map((card) => card.bundleId)), reason: cards.some((card) => card.pageLost === true) ? 'LOST' : null, note: '' }
+}
+
+/** owb-ss-lm2b: the pieces of Print again — their pages (in the window's order) and how many of their baskets are on the floor. */
+export function againPiecesOf<P extends AgainPage>(pages: readonly P[], cards: readonly SheetCard[]): { readonly salesOrderLineId: string; readonly label: string; readonly pages: readonly P[]; readonly baskets: number }[] {
+  const out: { salesOrderLineId: string; label: string; pages: P[]; baskets: number }[] = []
+  for (const page of pages) {
+    const piece = out.find((entry) => entry.salesOrderLineId === page.salesOrderLineId)
+    if (piece) piece.pages.push(page)
+    else out.push({ salesOrderLineId: page.salesOrderLineId, label: page.label, pages: [page], baskets: cards.filter((card) => card.salesOrderLineId === page.salesOrderLineId).length })
+  }
+  return out
 }
 
 /**
@@ -174,7 +192,7 @@ export function againPagesWith(pages: readonly AgainPage[], pieces: readonly Aga
   if (!only || pages.some((page) => page.key === pageKey(only.salesOrderLineId, only.page))) return [...pages]
   const piece = pieces.find((entry) => entry.salesOrderLineId === only.salesOrderLineId && entry.fileId)
   if (!piece || only.page < 1) return [...pages]
-  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page }
+  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, fileId: piece.fileId!, contentType: piece.contentType ?? null }
   const last = pages.map((page) => page.salesOrderLineId).lastIndexOf(only.salesOrderLineId)
   return last < 0 ? [...pages, added] : [...pages.slice(0, last + 1), added, ...pages.slice(last + 1)]
 }
