@@ -54,7 +54,9 @@ describe('item 1 — a partly shipped order says what its chip says', () => {
 
 describe('items 2, 3 — the band’s primary at the design’s size; the open tab’s thick bar', () => {
   it('the primary is DS lg; the order’s tabs are the DS lg strip (a bar under the open tab, the hairline under the strip)', () => {
-    expect(read('../../shell/view/PortalShellView.tsx')).toContain("size={action.variant === 'primary' ? 'lg' : 'sm'}")
+    // owb-po-lm6b (S1-webA's ask): the size is the band action's own (`size`), lg on the order's primary.
+    expect(read('../../shell/view/PortalShellView.tsx')).toContain("size={action.size ?? 'sm'}")
+    expect(read('./band.ts')).toContain("variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight,")
     for (const file of ['./view/OrderRecordView.tsx', './view/RequestOrderView.tsx']) expect(read(file), file).toContain('size="lg" overflow="scroll" linkAs={TabLink}')
     expect(draw('overview')).toContain('nds-tabs lg')
   })
@@ -103,10 +105,13 @@ describe('items 5, 6, 7 — the phone head, the skip link, the sub-sidebar', () 
     expect(orderWords('en').t('look.dates.toCome')).toBe('to come')
   })
 
-  it('from 1280 px the area’s pages are an OPEN column (the DS pinned sub-sidebar), the Orders row with its count', () => {
+  // owb-po-lm6b (Owner rule 2026-11-28 22:14: "it isn't supposed to be a vertical bar along the left side"): lm6's open column is undone.
+  it('no open column of the area’s pages at any width — they open from the band’s title button; the Orders row keeps its count', () => {
     const shell = read('../../shell/view/PortalShellView.tsx')
-    expect(shell).toContain('const pinned = docked && !!area && pages.length >= 2')
-    expect(shell).toMatch(/<WorkspaceSubheader\s+pinned\s+chrome=\{chrome\}/)
+    expect(shell).not.toContain('useDockedNav')
+    expect(shell).not.toContain('WorkspaceSubheader pinned')
+    expect(shell).toContain('titleMenu={pagesMenu}')
+    expect(read('../../shell/portal-shell.css')).not.toContain('.fw-ppinrow')
     expect(read('../../shell/nav/portal-nav.ts')).toContain("{ id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true }")
   })
 })

@@ -353,7 +353,7 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
       id: 'po4-sub-sidebar',
       label: 'Customer on Returns & claims: Orders\' sub-sidebar (a row of Orders now)',
       model: caseOf((locale) => ({ shell: shell(locale, { path: '/returns', band: { title: words(locale)('nav.returns') } }), page: home(locale) })),
-      note: 'Orders holds Orders, Prices, Agreed prices, New order, Production, Returns & claims: the sub-sidebar\'s toggle sits beside the band and opens its pages from the left, under the top bar and beside the rail; the rail lights Orders. (The page\'s body here is a stand-in.)',
+      note: 'Orders holds Orders, Prices, Agreed prices, New order, Production, Returns & claims: owb-po-lm6b (Owner rule 2026-11-28 22:14) — its pages open from ONE button beside the band\'s title (no column, no drawer); the rail lights Orders. (The page\'s body here is a stand-in.)',
     },
     {
       id: 'po4-card-page',

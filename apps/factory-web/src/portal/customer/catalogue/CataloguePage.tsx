@@ -11,9 +11,9 @@ import { newOrderHref } from '../neworder/model'
 import { NotInAccess } from '../neworder/view/parts'
 import { useOrderingWords } from '../neworder/words'
 import { useT } from '../../../lib/i18n/provider'
-import { fetchCatalogue, fetchStyle, type CatalogueRead, type StyleDetail } from './api'
+import { fetchCatalogue, fetchCataloguePictures, fetchStyle, type CatalogueRead, type StyleDetail } from './api'
 import { catalogueBandOf } from './band'
-import { catalogueHref, filtersOf, NO_FILTERS, NS, orderHeld, resultIds, viewOf, type CatalogueFilters, type CatalogueViewMode } from './model'
+import { cardStyleIds, catalogueHref, filtersOf, NO_FILTERS, NS, orderHeld, picturesOf, resultIds, viewOf, type CatalogueFilters, type CatalogueViewMode } from './model'
 // ---- B-TH-276: "Ask about this style" (New order with the style carried in) and "Ask us" (the account conversation's page).
 import { accountConversationHref } from '../../shell/record/model'
 import { askStyleHeld, askStyleHref } from './model'
@@ -64,6 +64,19 @@ function CatalogueContainer() {
   const [offlineSince, setOfflineSince] = useState<string | null>(null)
   const [detail, setDetail] = useState<{ id: string; state: StyleDetailModel['state']; detail: StyleDetail | null } | null>(null)
   const [detailTry, setDetailTry] = useState(0)
+  // owb-pd-lm18 (look match A8): the cards' pictures (their small copies), read once per set of files the catalogue names.
+  const [pictures, setPictures] = useState<Record<string, string>>({})
+  const styleKey = read ? cardStyleIds(read.styles).join(',') : ''
+  const styles = read?.styles
+  useEffect(() => {
+    if (!styleKey || !styles) return
+    const control = new AbortController()
+    fetchCataloguePictures(api, styleKey.split(','), control.signal)
+      .then((answer) => setPictures(picturesOf(styles, answer, true)))
+      .catch(() => undefined)
+    return () => control.abort()
+    // The styles' pictures are read again only when the set of styles with a picture changes.
+  }, [api, styleKey])
   const readRef = useRef<CatalogueRead | null>(null)
   readRef.current = read
 
@@ -186,6 +199,7 @@ function CatalogueContainer() {
         addHeld: held,
         offlineSince,
         updated: pending !== null,
+        pictures,
         detail: detail
           ? {
               state: detail.state,

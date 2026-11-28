@@ -224,7 +224,8 @@
       "answer_one": "{have} of {count} zone has a protector.",
       "answer_other": "{have} of {count} zones have a protector.",
       "levels": "The protector at the {pocket}",
-      "none": "None"
+      "none": "None",
+      "empty": "No protector is placed in this revision."
     }
   }
 }

@@ -851,11 +851,6 @@ span.fw-pband-pic {
     display: flex;
   }
 
-  /* The primary action moves to the action bar above the bottom bar (thumb reach); the band keeps the title, pill and ⋯. */
-  .fw-pband-buttons {
-    display: none;
-  }
-
   /* B-W2b-F17: a record's band stacks its reference (RefPair) and status pill BELOW the title, on a line of their own,
      instead of squeezing them beside a long title (the reference wrapped letter by letter at 390 px). The band grows by
      that line; the title keeps its one line beside the ⋯. The frame's own rules: the DS band is untouched. */
@@ -884,32 +879,54 @@ span.fw-pband-pic {
     max-width: 100%;
   }
 
-  /* pp-w1 (G10; 10-design § 8): row 1 holds only ‹ · the title · Messages · ⋯ — at 375 the title was cut to "Your…" beside the back link's
-     words and Pages. The back link keeps its chevron (its words stay for a screen reader, clipped out of sight); the title fills
-     row 1; the reference, the pills and Pages share row 2. One rule for every portal page with a band. */
-  .fw-pband .nds-detailhdr.dense .back {
-    flex: 0 0 var(--nds-control-h-sm);
-    width: var(--nds-control-h-sm);
-    height: var(--nds-control-h-sm);
-    overflow: hidden;
-    white-space: nowrap;
-    color: transparent;
+  /* owb-po-lm6b (design's phone band, `orderBand('portal')` at 390): "‹ Orders" with its word and the picture on row 1, the title on a
+     line of its own under them (never cut: it wraps, pp-fx7), the reference and the pills under it, then the buttons with their words
+     and the primary — in the band when its `phone` is `band` (the order's, Orders'), else in the action bar. The title's line keeps room for the pages button beside it (the area's pages,
+     Owner rule 2026-11-28). The band's row wraps (the DS keeps a page band on one row). */
+  .fw-pband .nds-detailhdr.dense .nds-detailhdr-row {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
   }
 
-  .fw-pband .nds-detailhdr.dense .back > svg {
-    flex: none;
-    color: var(--nds-text-link);
+  .fw-pband .nds-detailhdr.dense .nds-detailhdr-title {
+    flex: 1 0 100%;
   }
 
-  /* pp-fx2 (W-02): the title fills row 1 whole: beside the back link when there is one, alone when there is none (a list, Home), so
-     nothing else fits there. Before, a page with no back link left the back link's 44 px free: the meta took it, and its "Updated"
-     pill ran under ⋯ and past the screen's edge. */
   .fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {
     flex-basis: 100%;
   }
 
-  .fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .back) h1 {
-    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-12));
+  .fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .fw-pband-pages) h1 {
+    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-10));
+  }
+
+  .fw-pband .nds-detailhdr-right {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .fw-pband-actions,
+  .fw-pband-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  /* A primary that moves to the action bar above the bottom bar (`phone` absent or `bar`): the band's buttons step aside. */
+  .fw-pband-buttons.is-barred {
+    display: none;
+  }
+
+  .fw-pband-actions {
+    width: 100%;
+  }
+
+  /* The design's phone band button: at least 44 px high (`.portal .band .acts .btn { min-height: 44px }`), the ⋯ at the row's end. */
+  .fw-pband-actions .nds-btn {
+    min-height: 44px;
+  }
+
+  .fw-pband-actions > .fw-pmore {
+    margin-left: auto;
   }
 
   /* pp-fx7 (re-walk R2-02): no cut word — on a phone the title wraps to a second line instead of the DS ellipsis ("Quality claim
@@ -933,11 +950,6 @@ span.fw-pband-pic {
   .fw-pband .nds-ref-value {
     overflow-wrap: normal;
     white-space: nowrap;
-  }
-
-  /* Row 1's Messages: the thread button's icon alone (its name stays: aria-label). */
-  .fw-pband-thread-words {
-    display: none;
   }
 
   .fw-pmain {
@@ -967,19 +979,4 @@ span.fw-pband-pic {
     transform: none;
     pointer-events: auto;
   }
-}
-
-/* owb-po-lm6: the area's sub-sidebar as an open column beside the page from 1280 px (the DS pinned subheader, as the office's) */
-.fw-ppinrow {
-  display: flex;
-  align-items: stretch;
-  min-height: 100%;
-  min-width: 0;
-}
-
-.fw-ppincol {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
 }

@@ -302,7 +302,6 @@ button.fw-pcat-name:focus-visible {
 .fw-pprod-rowsub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .fw-pprod-text { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 /* owb-pd5 (step 5.0): the product's main picture and the how-to / protector lists. */
-.fw-pprod-pic { display: block; width: 100%; max-width: 360px; max-height: 300px; object-fit: contain; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); }
 .fw-pprod-howto { margin: 0; padding-left: var(--nds-space-20); display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pprod-howto b { color: var(--nds-text-strong); }
 
@@ -315,9 +314,10 @@ button.fw-pcat-name:focus-visible {
 @media (max-width: 719px) {
   .fw-pcat-pgrid { grid-template-columns: minmax(0, 1fr); }
 }
-.fw-pcat-pcard { display: flex; flex-direction: column; gap: var(--nds-space-12); height: 100%; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-left: 4px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.fw-pcat-pcard { display: flex; flex-direction: column; gap: var(--nds-space-12); height: 100%; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-left: 4px solid var(--fw-pcat-edge, var(--nds-border)); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-pcat-pcard-top { display: flex; align-items: flex-start; gap: var(--nds-space-12); min-width: 0; }
 .fw-pcat-pic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 104px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-pcat-pic img { width: 100%; height: 100%; object-fit: contain; border-radius: var(--nds-radius-lg); } /* owb-pd-lm18: the product's own picture */
 .fw-pcat-pcard-text { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
 .fw-pcat-pcard-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-pcat-pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); margin-top: auto; padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
