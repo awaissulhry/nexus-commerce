@@ -71,7 +71,8 @@ import { dayBeforeAt } from '../../../shell/panels/remind-me/model'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { fetchIncomingCounts } from './incoming/api'
 import { incomingLinesOf, incomingWants, mayReadIncoming, type IncomingToday } from './incoming/model'
-import { OrdersNow } from './orders-now/OrdersNow' // owb-of4 step 2: the orders on Today
+import { OrdersNow } from './orders-now/OrdersNow' // owb-of4 step 2, owb-of-lm11: Today is the prototype's
+import { showsTodayList } from './orders-now/model'
 
 interface QueueState {
   readonly answer: TodayAnswer
@@ -94,6 +95,18 @@ interface QueueState {
  * (GET /home/today/handled) and "Arrange Today" (GET|PUT /home/today/layout: the person's own, its version as read).
  */
 export function Today() {
+  const session = useOfficeSession()
+  const search = useSearchParams()
+  // owb-of-lm11 (LOOK MATCH, lead 88 YES 2026-11-28: "Today = the prototype's parts ONLY"): Home › Today is the prototype's
+  // officeToday — the tiles, The factory now, Needs you (the orders' next acts AND every row that needs the person: approvals, alerts,
+  // tasks, mentions), Last changes. Today's own list stays reachable by its deep links only (`?open=` an alert's review, `?kind=`,
+  // `?tile=`), and for a person without home.view (it says so).
+  if (!session.permissions.includes('home.view') || showsTodayList(search)) return <TodayLists />
+  return <OrdersNow />
+}
+
+/** Today's own list (the deep links: an alert's review, a kind, a tile). */
+function TodayLists() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -563,7 +576,6 @@ export function Today() {
   return (
     <TodayView
       model={model}
-      top={permissions.has('orders.view') ? <OrdersNow /> : null /* owb-of4: the designer (orders.view.own) has no Today orders part */}
       actions={{
         onTile: (next) => {
           setNotice(null)

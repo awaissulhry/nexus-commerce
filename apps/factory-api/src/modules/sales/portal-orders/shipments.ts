@@ -18,6 +18,11 @@ import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' 
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking' // B-OP-034: a typed link, https only
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules' // B-OS-006
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
+// owb-po-lms1: the order's returns and complaints (the cases' own rights and open rule).
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_COMPLAINTS_VIEW, PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
+import { isOpenReturn } from '@nexus/factory-domain/sales/portal-returns/rules'
+import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 
 /**
  * Shipments and tracking for the customer (B-W2b-175; SAL-080, SAL-081; design portal.customer.orders › Shipments &
@@ -194,11 +199,51 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
     dayOrNull(order.promiseDate),
   )
   const expected = open.map((row) => row.expected).filter((day): day is string => day !== null)
+  const claims = await claimsOf(reader, order)
   return {
     asOf: toUtcIso(now),
     shipments,
+    ...(claims ? { claims } : {}), // owb-po-lms1
     stillToShip: open.map((row) => ({ ...row, style: styleOf(row.lineId), colourway: colourwayOf(row.lineId) })),
     firstExpected: shipments.length === 0 && expected.length > 0 ? expected.sort()[0]! : null,
     live: LIVE,
   }
 }
+
+// ---- owb-po-lms1 (LOOK MATCH: the Shipments tab's "Returns and complaints") -------------------------------------------------------
+const CLAIM_WORDS_MAX = 120
+const said = (text: string | null | undefined): string => {
+  const words = (text ?? '').replace(/\s+/g, ' ').trim()
+  return words.length > CLAIM_WORDS_MAX ? `${words.slice(0, CLAIM_WORDS_MAX - 1)}…` : words
+}
+
+/**
+ * The order's returns and complaints, newest first, for a person of the party who may read them (the cases' own rights: returns and
+ * the complaints' existence with portal.returns.view, as on the Returns page; complaints alone with portal.complaints.view); none
+ * of the two: no `claims` at all. Read in the tenant's scope for THIS party's order only (the partner read found it). Words: the
+ * customer's own (the complaint's description, the return's note, else its first line's description) — never the office's series
+ * (RMA-…, CMP-…), never an office person. `by`: YOU when the customer opened it (the portal, a claim link), else FACTORY. `state`:
+ * SOLVED once closed (a return: no longer open by the cases' rule).
+ */
+async function claimsOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }) {
+  const place = { companyId: order.companyId, partyId: reader.session.partyId }
+  const returns = can(reader.actor, PORTAL_RETURNS_VIEW, place)
+  const complaints = returns || can(reader.actor, PORTAL_COMPLAINTS_VIEW, place)
+  if (!complaints) return null
+  const read = await reader.inTenant(async (client) => {
+    const where = { companyId: place.companyId, partyId: place.partyId, salesOrderId: order.id }
+    const rmas = returns ? await client.returnAuthorisation.findMany({ where, select: { id: true, status: true, channel: true, requestedAt: true, customerNote: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], take: 50 }) : []
+    const lines = rmas.length > 0 ? await client.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) } }, select: { returnId: true, seq: true, description: true }, orderBy: [{ seq: 'asc' }] }) : []
+    const cases = await client.complaint.findMany({ where, select: { id: true, status: true, channel: true, receivedAt: true, description: true }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: 50 })
+    return { rmas, lines, cases }
+  })
+  const firstLine = new Map<string, string>()
+  for (const line of read.lines) if (!firstLine.has(line.returnId)) firstLine.set(line.returnId, line.description ?? '')
+  return [
+    ...read.rmas.map((row) => ({ id: row.id, kind: 'RETURN' as const, words: said(row.customerNote?.trim() ? row.customerNote : firstLine.get(row.id)), at: row.requestedAt, by: row.channel === 'OFFICE' ? ('FACTORY' as const) : ('YOU' as const), state: isOpenReturn(row.status as ReturnStatus) ? ('OPEN' as const) : ('SOLVED' as const) })),
+    ...read.cases.map((row) => ({ id: row.id, kind: 'COMPLAINT' as const, words: said(row.description), at: row.receivedAt, by: row.channel === 'PORTAL' || row.channel === 'LINK' ? ('YOU' as const) : ('FACTORY' as const), state: row.status === 'CLOSED' ? ('SOLVED' as const) : ('OPEN' as const) })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
+    .map((claim) => ({ ...claim, at: toUtcIso(claim.at) }))
+}
+// ---- end owb-po-lms1

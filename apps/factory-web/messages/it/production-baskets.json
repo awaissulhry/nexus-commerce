@@ -1,29 +1,19 @@
 {
   "board": {
+    "title": "Tabellone dei cesti",
+    "line": "Tocca un cesto per spostarlo, darlo a una persona o stamparne la scheda.",
     "label": "Cesti per reparto",
-    "count_one": "{count} cesto",
-    "count_other": "{count} cesti",
     "keys": "Tab passa da un cesto all'altro · Invio apre il cesto · Esc chiude la sua finestra",
     "loading": "Lettura dei cesti…",
-    "retry": "Riprova",
-    "empty": "Nessun cesto è in reparto ora.",
-    "emptyHint": "Un cesto appare qui quando il suo ordine è stampato e il lavoro parte. Cambia un filtro per vederne di più."
-  },
-  "filter": {
-    "team": "Squadra",
-    "allTeams": "Tutte le squadre",
-    "department": "Reparto",
-    "allDepartments": "Tutti i reparti",
-    "order": "Ordine",
-    "allOrders": "Tutti gli ordini"
+    "retry": "Riprova"
   },
   "column": {
     "ready": "Pronto da spedire",
-    "none": "—"
+    "none": "—",
+    "empty": "Nessun cesto qui ora"
   },
   "card": {
     "open": "Apri il cesto {code}",
-    "progress": "{done} di {total} passi",
     "first": "Prima",
     "problem": "Problema",
     "late": "In ritardo",
@@ -42,14 +32,12 @@
     "loading": "Lettura del suo percorso…",
     "routeFailed": "Il suo percorso non si può leggere ora. Chiudi e riapri il cesto.",
     "readOnly": "Puoi leggere questo cesto. Lo sposta il responsabile di produzione o il caposquadra.",
-    "has": "Ce l'ha {name}",
     "designPage": "Pagina del disegno",
     "openOrder": "Apri l'ordine",
     "solved": "Problema risolto",
     "solvedDone": "Il problema è risolto. Il reparto è avvisato.",
     "moveTo": "Spostalo a",
-    "moveHint": "Avanti o indietro, a un passo del suo percorso. Indietro chiede perché. Lo storico tiene chi l'ha spostato.",
-    "back": "indietro",
+    "moveHint": "Avanti o indietro, a un reparto del suo percorso. Lo storico tiene chi l'ha spostato.",
     "why": "Perché indietro?",
     "packFirst": "Prima imballalo: Imballato in Imballaggio lo rende pronto da spedire.",
     "backLeader": "Solo il responsabile di produzione o il caposquadra riporta indietro un cesto.",
@@ -58,7 +46,11 @@
     "giveTo": "Dallo a",
     "given": "Assegnato. La persona lo vede per primo.",
     "printAgain": "Ristampa la sua scheda e le pagine…",
-    "failed": "Non è andato. Riprova."
+    "failed": "Non è andato. Riprova.",
+    "itsCard": "La sua scheda",
+    "qrOf": "Il QR di {code}",
+    "cardDue": "{code} · consegna {date}",
+    "cardRoute": "I reparti del suo percorso"
   },
   "reason": {
     "REDO": "Da rifare",
