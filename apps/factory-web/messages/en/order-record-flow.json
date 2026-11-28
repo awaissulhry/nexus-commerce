@@ -40,17 +40,17 @@
     "none": "No mockup yet. Its picture shows here."
   },
   "next": {
-    "title": "What happens next",
+    "title": "Next step",
     "yours": "Your step: {act}",
-    "DRAFT": "The order is still a draft. Confirm it when every line has its product.",
-    "SENT": "The customer sent it. Check it and confirm the order.",
-    "CONFIRMED": "Confirmed: waits for the print. Print and start the work, then the baskets go to the floor.",
-    "IN_PRODUCTION": "The baskets are on the floor. Each department passes them on.",
-    "READY_TO_SHIP": "Everything is made. Ship it.",
-    "SHIPPED": "It left the factory and is on its way.",
-    "AT_OUR_WAREHOUSE": "It waits at our warehouse. Send it on to the customer.",
-    "DELIVERED": "The customer has it.",
-    "WITHDRAWN": "The order was withdrawn. Nothing more happens."
+    "DRAFT": "The customer still writes it.",
+    "SENT": "Read it and confirm the order.",
+    "CONFIRMED": "Print and start the work: the pages and the basket cards.",
+    "IN_PRODUCTION": "Each basket follows the route of its line.",
+    "READY_TO_SHIP": "Choose how it ships.",
+    "SHIPPED": "The carrier brings it.",
+    "AT_OUR_WAREHOUSE": "Send it on to the customer.",
+    "DELIVERED": "Nothing more: it is delivered.",
+    "WITHDRAWN": "Nothing more: it is withdrawn."
   },
   "floor": {
     "label": "On the floor",
@@ -172,5 +172,48 @@
     "door": "People by customer ›",
     "info": "The office people given to this customer: they are put on its orders, and the customer reads their names.",
     "none": "Nobody of the factory is given to this customer yet."
+  },
+  "lm": {
+    "steps": {
+      "list": "The steps of the order",
+      "done": "Done",
+      "now": "Now",
+      "todo": "To come"
+    },
+    "where": {
+      "notStarted": "Not started",
+      "waitsPrint": "Waits for the print",
+      "lines": "Progress by line",
+      "picture": "Picture",
+      "piece": "Piece",
+      "where": "Where it is",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "openProduction": "Open production",
+      "allLines": "All lines"
+    },
+    "facts": {
+      "pieces": "Pieces",
+      "promised": "Promised",
+      "open": "Open points"
+    },
+    "asks": {
+      "yours_one": "{count} thing is your turn.",
+      "yours_other": "{count} things are your turn.",
+      "nothing": "Nothing waits.",
+      "all": "All changes"
+    },
+    "people": {
+      "nobody": "Nobody is on this order yet."
+    },
+    "dates": {
+      "late": "It is late.",
+      "promised": "Promised for",
+      "none": "No promised date yet."
+    },
+    "band": {
+      "people_one": "{count} person",
+      "people_other": "{count} people"
+    }
   }
 }

@@ -16,6 +16,11 @@ export const manifest = defineManifest({
   'GET /portal/sales-orders/:orderId/shipments': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   // B-SA-037 (Sales page plan N9, P14): the order's files shared with the customer, in the office's groups (the content wall).
   'GET /portal/sales-orders/:orderId/files': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  // owb-po-lms1 (LOOK MATCH): "Download all" = ONE zip of what that read lists (who reads the order's files; its audit row), and
+  // "Add a file…" on the order or one of its lines (portal.upload; the handler checks it over the order and the party).
+  'POST /portal/sales-orders/:orderId/files/zip': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/files': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/files/:fileId/complete': { audiences: ['partner'], permission: 'portal.upload', scope: 'party' },
   // B-CP-019 (customer page plan C3, D2, D3; Owner O4): the customer's own price check (and the price grain: the handler), and its
   // own line prices given by the Buyer or the Admin (portal.salesOrders.ask; the price grain: the grain filter and the handler).
   'GET /portal/sales-orders/:orderId/price-check': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
