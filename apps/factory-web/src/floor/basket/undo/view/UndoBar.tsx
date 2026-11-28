@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Undo2, UserRound, X } from 'lucide-react'
+import { ArrowRight, RotateCcw, UserRound, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS, BasketPic } from '../../parts'
@@ -15,7 +15,8 @@ import '../../basket.css'
  * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
  * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
  * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
- * owb-fl-lm6 row 24: ONE basket's picture (40 px) at the start of the bar; many baskets: none.
+ * owb-fl-lm6 row 24: ONE basket's picture (40 px) at the start of the bar; many baskets: none. owb-fl-lm10 row 24: Undo wears ↻
+ * (`RotateCcw`, P `rotate-ccw`, the Steps window's Back).
  * View only: the floor app runs the Undo.
  */
 export interface UndoBarModel {
@@ -66,7 +67,7 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
       <span className="fw-bk-undo-acts">
         {canUndo ? (
-          <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Undo2 className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
+          <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
             {tb('undo.undo')}
           </FloorButton>
         ) : null}

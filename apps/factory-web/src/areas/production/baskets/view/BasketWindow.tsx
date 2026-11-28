@@ -13,12 +13,13 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
 import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
+import '../dept-solid.css'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
  * sheet on a phone):
  *   the head      the window's tinted icon tile (the shell's, owb-of-lm6) and "Basket B-…"
- *   the basket    its picture, its words ("label · size · leather"), the work order · customer, where it is (its department's chip)
+ *   the basket    its picture, its words ("label · leather"), the work order · customer, where it is (its department's chip)
  *                 and who has it · **Design page** · **Open the order** · **Problem solved** (today's call answer)
  *   Move it to    EVERY department of ITS route in order, the one it is at filled in its colour, then Ready to ship (back asks why:
  *                 Work again · Moved by mistake · Other; Ready to ship waits until the last step is done)

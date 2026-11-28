@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { DEPARTMENT_TONES } from '../../../lib/department/model'
 import en from '../../../../messages/en/production-baskets.json'
 import { boardSchema, teamAsksSchema } from './api'
 import { board, card, route, step } from './fixtures'
@@ -37,9 +39,11 @@ describe('owb-fl9 — the Baskets board (office)', () => {
     expect(cardPictureOf('B-0431', 'bundle-0431', { fileId: 'file-1', src: 'https://example.com/p.png' })?.held.url).toBe('https://example.com/p.png')
   })
 
-  it('owb-fl-lm3b: the card\'s words are "label · size · leather", each only when named', () => {
-    expect(basketWordsOf({ label: 'Suit', size: '50', leather: 'Kangaroo' })).toBe('Suit · 50 · Kangaroo')
-    expect(basketWordsOf({ label: 'Suit', size: null, leather: '' })).toBe('Suit')
+  it('owb-fl-lm10 row 29: the window\'s title and the card print say "label · leather", each only when named — never the size', () => {
+    const words = { label: 'Suit', size: '50', leather: 'Kangaroo' }
+    expect(basketWordsOf(words)).toBe('Suit · Kangaroo')
+    expect(basketWordsOf({ label: 'Suit', leather: '' })).toBe('Suit')
+    expect(basketWordsOf({ label: null, leather: 'Kangaroo' })).toBe('Kangaroo')
     expect(basketWordsOf(null)).toBe('')
   })
 })
@@ -140,5 +144,21 @@ describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
     }
     expect(en.teamAsks.title).toBe('Asked by a team leader')
     expect(en.teamAsks.kind.PEOPLE).toBe('more people today')
+  })
+
+  it('owb-fl-lm10 G1: the office draws the same solid step as the phone, tone by tone; the window\'s current step fills with it', () => {
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    const phone = read('../../../floor/frame/phone.css')
+    const office = read('./dept-solid.css')
+    for (const tone of DEPARTMENT_TONES) {
+      const step = (css: string, scope: string) => new RegExp(`${scope} \\.fw-dept-tone-${tone} \\{\\n  --fw-dept-solid: ([^;]+);`).exec(css)?.[1]
+      expect(step(office, '\\.fw-ch-page'), tone).toBeTruthy()
+      expect(step(office, '\\.fw-ch-page'), tone).toBe(step(phone, '\\.fw-floor-phone'))
+      expect(office, tone).toContain(`.fw-bb-mstep.fw-dept-tone-${tone},\n.fw-ch-page .fw-dept-tone-${tone} {`)
+    }
+    expect(office).toContain('--fw-dept-solid: var(--fw-dept-rule);')
+    expect(office).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+    expect(read('./baskets.css')).toContain('.fw-bb-mstep[data-here] {\n  border-color: var(--fw-dept-solid, var(--fw-dept-fg));\n  background: var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(read('./view/BasketWindow.tsx')).toContain("import '../dept-solid.css'")
   })
 })

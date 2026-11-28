@@ -5,7 +5,7 @@ import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow } from '../../api'
 import { deptOf } from '../../model'
-import { BASKET_NS, BasketPic, Flag, RowFlags, StateFlag } from '../../parts'
+import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import './home.css'
 
@@ -15,6 +15,7 @@ import './home.css'
  * a problem, a new design, late) and the round "›" — the whole card is ONE tap that opens the basket. View only.
  * owb-fl-lm8 (G6): under the number the prototype's sub-line "SEED-C1 · Race suit No. 19" (the code, what the basket is, its pieces);
  * "New design" also from the row's own flag; the person who holds it now (letters + first name, or "Mine") at the end of the chips.
+ * owb-fl-lm10 (look row 1): "New design" in the yellow group tone (P `.fstate.t-yellow`); the picture 80 px (home.css).
  */
 export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
   const tb = useT(BASKET_NS)
@@ -33,9 +34,9 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
           <StateFlag state={row.state} />
           {row.flags.problem ? <RowFlags problem /> : null}
           {newDesign || row.flags.newDesign ? (
-            <Flag tone="warning" icon={<ImageIcon />}>
+            <ToneFlag tone="yellow" icon={<ImageIcon />}>
               {tb('flag.newDesign')}
-            </Flag>
+            </ToneFlag>
           ) : null}
           {row.flags.late ? <RowFlags late /> : null}
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}

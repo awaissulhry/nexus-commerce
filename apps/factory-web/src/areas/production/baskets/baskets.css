@@ -307,10 +307,11 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
+/* owb-fl-lm10 G1: where it is now, filled with its department's solid step (dept-solid.css; P `--t-solid`), white words */
 .fw-bb-mstep[data-here] {
-  border-color: var(--fw-dept-fg);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-bb-mstep > svg,
