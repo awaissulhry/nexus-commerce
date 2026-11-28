@@ -26,7 +26,7 @@ const has = (locale: (typeof LOCALES)[number], key: string) => key in words(loca
 const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
 
 const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, newName: '', addHeld: { key: 'manage.nameFirst' }, busy: false, problem: null, done: null, ...over })
-const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined, onAddToRoute: () => undefined }
+const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined }
 
 describe('who sees Manage', () => {
   it('only production.departments.manage: the designer and sales have no switch', () => {
@@ -58,11 +58,18 @@ describe('what each row allows', () => {
 
   it('a floor department keeps its name and has no lock; the others are renamed and close; a closed one opens again, is not renamed', () => {
     const cutting = rows.find((row) => row.id === 'dept-2')!
-    expect(cutting).toMatchObject({ floorReady: true, rename: false, lock: false, add: true })
-    expect(rows.find((row) => row.id === 'dept-7')).toMatchObject({ floorReady: false, rename: true, lock: true, add: true })
+    expect(cutting).toMatchObject({ floorReady: true, rename: false, lock: false })
+    expect(rows.find((row) => row.id === 'dept-7')).toMatchObject({ floorReady: false, rename: true, lock: true })
     expect(rows.find((row) => row.id === 'dept-9')!.fresh).toBe(true)
     const closed = manageRowsOf(deptLooksOf(DEPT_ROWS.map((row) => (row.id === 'dept-8' ? { ...row, status: 'CLOSED' as const } : row)), 'en'), new Set())
-    expect(closed.find((row) => row.id === 'dept-8')).toMatchObject({ closed: true, rename: false, lock: true, add: false })
+    expect(closed.find((row) => row.id === 'dept-8')).toMatchObject({ closed: true, rename: false, lock: true })
+  })
+
+  // owb-pd-lm14 (LOOK MATCH, the S4 lead's yes): the prototype draws no "+" on a department row while Manage is pressed.
+  it('drawn while managing: no "+ Add … to the route" on any department row (only "+ Add" of a new department)', () => {
+    const html = render(createElement(ManageDepartments, { model: view(), actions }))
+    expect(html).not.toMatch(/to the route/)
+    expect(textOf(html)).toContain('Add')
   })
 
   it('drawn: "on the floor" on the six, no name field and no lock on them; a lock and a name field on the three others', () => {
@@ -73,8 +80,8 @@ describe('what each row allows', () => {
     expect(html.match(/aria-label="The name of the department /g)?.length).toBe(3)
     expect(html).not.toContain('aria-label="Close the department Cutting"')
     expect(html).not.toContain('aria-label="The name of the department Cutting"')
-    // Every open department may go into the route at once, a new one too.
-    expect(html.match(/aria-label="Add [^"]+ to the route"/g)?.length).toBe(9)
+    // owb-pd-lm14: while managing no department row goes into the route (the prototype: Manage off for that).
+    expect(html.match(/aria-label="Add [^"]+ to the route"/g)).toBeNull()
   })
 
   it('Add is held with words until a name is typed', () => {

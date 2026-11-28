@@ -79,6 +79,10 @@ describe('a new line, copy, take out, put back', () => {
     const own = rows.find((row) => row.seq === 2)!
     expect(own.model.value).toBe('')
     expect(own.pieces).toEqual({ count: 4, typed: true })
+    // owb-po-lm2c (#2187): a draft line's small picture reaches the table's picture place (catalogue and custom lines alike).
+    const pictured = kindsRecord({ custom: [describedLine({ seq: 2, picture: { small: { url: 'https://store.example/d2.webp', expiresAt: '2026-11-28T10:01:00Z' } } })] })
+    expect(lineRowsOfDraft(pictured.request).find((row) => row.seq === 2)!.picture).toEqual({ url: 'https://store.example/d2.webp' })
+    expect(lineRowsOfDraft(record.request).find((row) => row.seq === 1)!.picture).toBeNull()
   })
 })
 

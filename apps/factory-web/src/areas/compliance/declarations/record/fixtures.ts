@@ -97,6 +97,6 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'leaflet-loading', label: 'Loading', model: base('quality', recordOfLeaflet(leafletDetail()), { read: { status: 'loading' } }) },
     { id: 'not-found', label: 'Not found (another company, or removed)', model: base('quality', RECORD_DRAFT, { read: { status: 'error', problem: 'problem.notFound' } }) },
     { id: 'error', label: 'Failed read: Try again', model: base('quality', RECORD_DRAFT, { read: { status: 'error', problem: 'problem.unavailable' } }) },
-    { id: 'no-permission', label: 'Sales: no compliance read', model: base('sales', RECORD_DRAFT) },
+    { id: 'no-permission', label: 'Finance: no compliance read', model: base('finance', RECORD_DRAFT) }, // owb-b6: Sales reads compliance now
   ],
 })

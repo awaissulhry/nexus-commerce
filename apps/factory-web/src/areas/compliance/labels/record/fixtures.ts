@@ -91,7 +91,7 @@ export const designScreen = defineDesignScreen<LabelRecordModel>({
     { id: 'loading', label: 'Loading', model: { ...base, detail: reading(), draft: null, preview: reading() } },
     { id: 'error', label: 'Could not load', model: { ...base, detail: failedRead('problem.unavailable'), draft: null } },
     { id: 'not-found', label: 'Not found', model: { ...base, detail: failedRead('problem.notFound'), draft: null } },
-    { id: 'no-permission', label: 'Sales: no access', model: { ...base, can: CAN.sales, draft: null } },
+    { id: 'no-permission', label: 'Warehouse: no access', model: { ...base, can: CAN.warehouse, draft: null } }, // owb-b6: Sales reads labels now
     // ---- B-W2b-270: Labels & marking in depth ----
     {
       id: 'w2b-builder',

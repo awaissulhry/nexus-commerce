@@ -90,7 +90,12 @@ describe('rules & markets: the address and who may do what', () => {
     const readOnly = rulesCan(perms('read_only'))
     expect(tabOf(EMPTY_ADDRESS, readOnly)).toBe(readOnly.crViView ? 'cr6' : 'gates')
     expect(tabOf({ ...EMPTY_ADDRESS, tab: 'cr6' }, { ...quality, crViView: false })).toBe('gates')
-    expect(tabOf(EMPTY_ADDRESS, rulesCan(perms('sales')))).toBeNull()
+    // owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view (the Compliance reader right): it opens on
+    // Gates (no lots read: no Chromium VI tab) and changes nothing; a role with neither read (finance) gets no tab.
+    const sales = rulesCan(perms('sales'))
+    expect(sales).toMatchObject({ view: true, crViManage: false, rulesManage: false, phrasesManage: false, phrasesApprove: false, requirementsManage: false })
+    expect(tabOf(EMPTY_ADDRESS, sales)).toBe(sales.crViView ? 'cr6' : 'gates')
+    expect(tabOf(EMPTY_ADDRESS, rulesCan(perms('finance')))).toBeNull()
     const nav = officeNavFor(permissionCheck([...perms('quality_inspector'), 'home.view']))
     const compliance = nav.areas.find((area) => area.id === 'compliance')!
     expect((compliance.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).toContain('/compliance/settings')
