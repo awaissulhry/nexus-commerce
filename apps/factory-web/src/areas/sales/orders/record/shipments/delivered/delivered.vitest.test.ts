@@ -35,9 +35,10 @@ describe('B-SA-0xxb: the proof of delivery opens in the thread\'s ONE viewer whe
     expect(proofFileOf({ pod: null })).toBeNull()
   })
 
-  it('the row\'s Proof › hands the proof to the frame\'s viewer (openFiles), as the order\'s other files; the card is gone', () => {
-    const row = readFileSync(new URL('../view/ShipmentRow.tsx', import.meta.url), 'utf8')
-    expect(row).toContain('openFiles({ files: [proof], fileId: proof.id, returnTo: document.activeElement as HTMLElement | null })')
+  it('owb-ss-lm1d: the proof of delivery lives on the shipment\'s Warehouse page (Carrier › Proof of delivery), one click from the line; the card is gone', () => {
+    // The prototype's line: no Proof › on the tab — its open button leads to the shipment's page, where the proof is shown and downloaded.
+    expect(existsSync(new URL('../view/ShipmentRow.tsx', import.meta.url))).toBe(false)
+    expect(readFileSync(new URL('../view/ShipmentLine.tsx', import.meta.url), 'utf8')).toContain("aria-label={t('line.open', { number: line.number })}")
     expect(existsSync(new URL('./Deliveries.tsx', import.meta.url))).toBe(false)
     expect(existsSync(new URL('./view/DeliveriesView.tsx', import.meta.url))).toBe(false)
   })

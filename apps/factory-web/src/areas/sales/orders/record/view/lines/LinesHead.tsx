@@ -12,6 +12,7 @@ import { dayInstant, isFinal, promiseHeld, type Phrase } from '../../../model'
 import { MAKE_STATUSES } from '../../line-moves'
 import type { LinesHead as HeadFigures, LinesReader, TaxBasis, TotalRow } from '../../lines-table'
 import { makeHeldOf } from '../../production'
+import { LinesAnswer } from './LinesLook' // owb-of-lm4: the design's answer line
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 
 /** The "Add a style" button's id (the key n focuses it). */
@@ -47,6 +48,31 @@ export function LinesHead({ order, model, actions, head, total, basis, reader, h
     items.push({ id: 'make', label: t('bandMenu.makeWorkOrders'), disabled: !!makeWait, description: say(makeWait) ?? undefined, onSelect: () => actions?.makeWorkOrders?.onOpen?.() })
   }
   const showMore = items.length > 0 && !isFinal(order)
+  // owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab): on the real page (the flow's reads) the head is the design's ONE answer line —
+  // the same figures, Add a line and the same ⋯ at its end; the held words stay under it (the sales words move to Totals).
+  if (model.flow) {
+    return (
+      <>
+        <LinesAnswer
+          order={order}
+          head={head}
+          writes={reader.writes}
+          held={say(held)}
+          busy={busyWords}
+          mayPromise={model.can.manage}
+          promiseHeld={say(promiseWait) ?? busyWords}
+          onAdd={() => actions?.linesTab?.onAddStyleOpen?.()}
+          onPromise={() => actions?.onDialog?.({ kind: 'promise' })}
+          more={showMore ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
+        />
+        {reader.writes && held && held.key !== 'held.noManage' && (
+          <p className="fw-lt-quiet">
+            <Lock size={13} aria-hidden /> {say(held)}
+          </p>
+        )}
+      </>
+    )
+  }
   const totalWords = total && reader.prices ? t(basis.kind === 'vatNone' ? 'lines.head.total' : 'lines.head.totalVat', { amount: money(total.amount, order.currency, locale) }) : null
   return (
     <>

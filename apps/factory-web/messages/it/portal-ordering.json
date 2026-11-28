@@ -217,7 +217,6 @@
     "title": "Catalogo",
     "updated": "Aggiornato alle {time}",
     "start": "Inizia un ordine",
-    "stylesTitle": "Prodotti che potete acquistare",
     "stylesLabel": "Prodotti che potete acquistare",
     "count_one": "{count} prodotto",
     "count_other": "{count} prodotti",

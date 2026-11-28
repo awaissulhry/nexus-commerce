@@ -15,8 +15,9 @@ import {
   candidatesOf,
   canSplitOf,
   evenShares,
-  filterColumns,
   giveDraftOf,
+  openDraftOf,
+  suggestionOf,
   giveHeldOf,
   lastDayOf,
   lendBodyOf,
@@ -103,12 +104,6 @@ describe('7.1 the Teams page — the board model', () => {
     expect(peopleByTeamOf(null)).toBeNull()
   })
 
-  it('the phone\'s filter: all, No team yet, one team; a team that is gone shows every column', () => {
-    expect(filterColumns(board.columns, 'all')).toHaveLength(4)
-    expect(filterColumns(board.columns, 'none').map((column) => column.key)).toEqual(['none'])
-    expect(filterColumns(board.columns, KIAN.id).map((column) => column.key)).toEqual([KIAN.id])
-    expect(filterColumns(board.columns, 'team-gone')).toHaveLength(4)
-  })
 
   it('rights from the session: give = production.teams.assign, lend = people.loans.manage, new team = people.structure.manage', () => {
     expect(teamsRightsOf(['workorders.view', 'orders.view'])).toEqual({ give: false, lend: false, newTeam: false, people: false })
@@ -124,7 +119,8 @@ describe('7.1 the Teams page — what a reader sees', () => {
     const text = textOf(page)
     expect(text).toContain('No team yet')
     expect(text).toContain('Team Noor')
-    expect(text).toContain('9 of 12 baskets')
+    // owb-ss-lm3c (look match): the facts in the prototype's words, the number in bold — "9 of 12 baskets in work".
+    expect(text).toMatch(/9\s+of 12 baskets in work/)
     expect(text).toContain('2 missing today')
     expect(text).toContain('Over its limit')
     expect(text).toContain('1 late')
@@ -133,11 +129,22 @@ describe('7.1 the Teams page — what a reader sees', () => {
     expect(page).toContain('aria-label="Small teams show no numbers."')
     expect(text).not.toContain('SOMETHING_NEW')
     expect(text).toContain('Give to a team…')
-    expect(text).toContain('Change…')
+    expect(text).toContain('Change the team…')
     expect(text).toContain('New team…')
     expect(page).toContain('/w/demo/sales/orders/order-104?tab=production')
     expect(page).toContain('aria-label="Lend Omar Ortis…"')
     expect(page).not.toContain('aria-label="Lend Noor Nadir…"') // the leader is not lent from the board
+  })
+
+  it('owb-ss-lm3c look match: the answer line, the facts, not started, "2 teams · in charge", the readers\' note; no phone filter', () => {
+    const text = textOf(html('manager'))
+    expect(text).toMatch(/3 teams\s*· 4 orders with a team\s*·\s*1 order with no team yet\s*\./)
+    expect(text).toMatch(/2\s+orders/)
+    expect(text).toContain('C-ALPHA · not started')
+    expect(text).toContain('2 teams · in charge')
+    expect(text).not.toContain('All teams')
+    expect(textOf(html('sales'))).toContain('The production manager gives orders to teams.')
+    expect(html('manager')).toContain('/w/demo/people/structure?unit=')
   })
 
   it('sales reads: no Give, no New team, no lend, "You read this page"', () => {
@@ -278,6 +285,17 @@ describe('7.2 "Give to a team…" — the window model', () => {
     expect(candidatesOf(draft, null, '')).toEqual([])
   })
 
+  it('owb-ss-lm3c: an order with no team opens with the suggestion on it (worked for the customer, else the least work); never after a team is on it', () => {
+    expect(suggestionOf(giveDraftOf(NO_TEAM), BOARD)).toBe(NOOR.id)
+    expect(openDraftOf(giveDraftOf(NO_TEAM), BOARD).rows.map((row) => row.teamId)).toEqual([NOOR.id])
+    expect(openDraftOf(giveDraftOf(NO_TEAM), BOARD).inCharge).toBe(NOOR.id)
+    // No team worked for the customer: the team that takes new orders with the least baskets in work.
+    const stranger = { ...BOARD, columns: BOARD.columns.map((column) => ({ ...column, orders: column.orders.map((order) => ({ ...order, customerCode: order.orderId === 'order-107' ? 'C-NEW' : order.customerCode })) })) }
+    expect(suggestionOf(giveDraftOf(NO_TEAM), stranger)).not.toBe(LIA.id)
+    expect(suggestionOf(giveDraftOf(NO_TEAM), null)).toBeNull()
+    expect(suggestionOf(giveDraftOf(TOGETHER), BOARD)).toBeNull()
+  })
+
   it('"worked for this customer" reads the board\'s history: a team with no order of the customer now is marked, the most recent is suggested (fix list item 3)', () => {
     // order-107 is C-ALPHA's; Team Kian has no C-ALPHA order now, but made one in August: marked, not suggested (Noor's is newer).
     const draft = giveDraftOf(NO_TEAM)
@@ -398,9 +416,10 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     const together = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'manager-together')!.model })))
     expect(together).toContain('Team Noor')
     expect(together).toContain('In charge')
-    expect(together).toContain('Change…')
+    expect(together).toContain('Change the team…')
     const asked = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'sales-asked')!.model })))
-    expect(asked).toContain('Asked: the production manager answers.')
+    // owb-ss-lm3c (look match, prototype teamSec): an ask already sent is the yellow "asked" flag where the button was.
+    expect(asked).toMatch(/\basked\b/)
     expect(asked).not.toContain('Ask for another team')
   })
 })
@@ -457,5 +476,8 @@ describe('walls and seams', () => {
   it('the page replaces the base\'s stub and the window speaks through the window shell', () => {
     expect(source('../../../app/(office)/w/[company]/production/teams/page.tsx')).toContain('<TeamsPage />')
     for (const file of ['./view/GiveTeamsWindow.tsx', './view/LendWindow.tsx', './view/AskTeamWindow.tsx']) expect(source(file), file).toContain('<WindowShell')
+    // owb-ss-lm3c (look match, prototype lendModal): Lend = one press a team row (Until that day first), the date and Why above; foot Close.
+    expect(source('./view/LendWindow.tsx')).toContain("const CHOICES: readonly LendUntil[] = ['DAY', ...LEND_UNTIL.filter((until) => until !== 'DAY')]")
+    expect(source('./view/LendWindow.tsx')).not.toContain('act={')
   })
 })

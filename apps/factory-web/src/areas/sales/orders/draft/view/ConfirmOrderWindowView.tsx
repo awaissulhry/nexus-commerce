@@ -1,9 +1,9 @@
 'use client'
 
-import { CircleAlert, Hourglass } from 'lucide-react'
+import { CalendarDays, Check, CircleAlert, Hourglass, Shirt } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
-import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { Input, Select, Tag } from '@nexus/ui/primitives'
+import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell' // owb-of-lm10: THE window frame
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { draftTitleOf, productRowsOf, rowLabelOf } from '../../../../../lib/order-draft/model'
@@ -60,25 +60,30 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     (product ? f('cf.pickProduct', { seq: product.seq }) : null) ??
     (promise ? f(promise) : null) ??
     (held ? (held.seq === 0 ? t('cf.noRows') : t('cf.heldRow', { seq: held.seq, list: held.needs.map((key) => t(key)).join(', ') })) : null)
+  // owb-of-lm10 (LOOK MATCH; prototype office.js officeModal confirm + ui.js modalShell): THE window frame with the design's head (the
+  // check in a blue tile, "Confirm the order"), the act "✓ Confirm the order" last, Cancel before it; ⌘ Enter, Escape and the phone sheet
+  // (its foot stacked) are the frame's own.
   return (
-    <Modal
+    <WindowShell
       open
-      sheet
       size="lg"
+      icon={Check}
+      tone="blue"
       onClose={() => actions?.onClose?.()}
-      title={t(quote ? 'cf.windowQuote' : 'cf.window', { title })}
-      footer={
-        <>
-          <Button variant="secondary" onClick={() => actions?.onClose?.()} disabled={confirm.busy}>
-            {t('pc.cancel')}
-          </Button>
-          <Button variant="primary" heldReason={actHeld} onClick={() => actions?.onSend?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {quote ? t('cf.goQuote') : t('cf.title')}
-          </Button>
-        </>
-      }
+      title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}
+      closeHeld={confirm.busy ? t('save.saving') : null}
+      act={{ words: quote ? t('cf.goQuote') : f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}
     >
       <div className="fw-od-dialog">
+        <div className="fw-od-cfcard">
+          <span className="fw-od-cfcard-pic" aria-hidden="true">
+            <Shirt size={26} />
+          </span>
+          <span className="fw-od-cfcard-said">
+            <strong>{[record.request.number, title].filter(Boolean).join(' · ')}</strong>
+            <span className="fw-od-quiet">{f('lm.confirm.pieces', { count: record.request.summary.pieces })}</span>
+          </span>
+        </div>
         {confirm.failed ? <Banner tone="danger" title={confirm.failed === 'cf.failed' ? f('cf.failed') : confirm.failed} /> : null}
         {/* A-5 (the one stop that stays): a line without a product — pick it here, or in the sheet; the main button waits. */}
         {product ? (
@@ -87,20 +92,11 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           </Banner>
         ) : null}
         {quote ? <Banner tone="info" title={t('cf.quote', { seq: rows.find((row) => row.sizing === 'MADE_TO_MEASURE')!.seq })} /> : null}
-        {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
-        <div className="fw-od-fields">
-          <Field label={f('cf.promised')} error={promise ? f(promise) : undefined} hint={f('cf.promiseHint')}>
-            <Input type="date" value={confirm.promise} min={model.today} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promise ? true : undefined} />
-          </Field>
-          <Field label={f('cf.wanted')}>
-            <span>{wanted ? formatDate(`${wanted.slice(0, 10)}T12:00:00Z`, { locale }) : f('cf.wantedNone')}</span>
-          </Field>
-        </div>
         {/* The open details: yellow lines — what is still open and does NOT stop the confirm (the history keeps it). */}
         {open.length > 0 ? (
-          // owb-of7 step 4: the open details are THE yellow line (lib/record-sections YellowLine): the words, then "Go on" = confirm
-          // with them open (the same act and the same held words as the window's main button).
-          <YellowLine onGoOn={() => actions?.onSend?.()} held={actHeld}>
+          // owb-of7 step 4: the open details are THE yellow line (lib/record-sections YellowLine). owb-of-lm10 (prototype): words only —
+          // the window's ONE act confirms with them open (no second "Go on").
+          <YellowLine>
             <strong>{f('cf.openTitle', { count: open.length })}</strong>
             <ul className="fw-od-notes">
               {open.map((entry) => (
@@ -113,6 +109,19 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             <p className="fw-od-quiet">{f('cf.openWhy')}</p>
           </YellowLine>
         ) : null}
+        {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
+        <div className="fw-od-fields">
+          <Field label={f('cf.promised')} error={promise ? f(promise) : undefined}>
+            <Input type="date" value={confirm.promise} min={model.today} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promise ? true : undefined} />
+          </Field>
+          <Field label={f('cf.wanted')}>
+            <span className="fw-od-cfwanted">{wanted ? formatDate(`${wanted.slice(0, 10)}T12:00:00Z`, { locale }) : f('cf.wantedNone')}</span>
+          </Field>
+        </div>
+        {/* owb-of-lm10 (prototype): the promise said once, in a blue note under the two days. */}
+        <Banner tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('lm.confirm.promiseTitle')}>
+          {f('cf.promiseHint')}
+        </Banner>
         {rows.map((row) => {
           const entry = confirm.entries[row.id]
           if (!entry) return null
@@ -195,6 +204,6 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         })}
         {travel.length > 0 ? <p className="fw-od-quiet">{t(quote ? 'cf.travelQuote' : 'cf.travel', { words: travel.join(' · ') })}</p> : null}
       </div>
-    </Modal>
+    </WindowShell>
   )
 }

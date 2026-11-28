@@ -12,9 +12,9 @@ import { balanceOrdersOf, HOLD_REFUSALS, type BalanceOrder } from './model'
 import { BalanceView } from './view/BalanceView'
 
 /**
- * Balance before shipping's container (B-W2b-417 on B-W2b-386's holds and the payments' open items): the customer's open
- * items of the invoice's company (payments.view) and the shipments held for an unpaid balance (shipping.view), matched to
- * the invoice's orders; lets one go with the reason (one write, an Idempotency-Key). Without payments.view nothing is
+ * Balance before shipping's container (B-W2b-417 on the payments' open items): the customer's open items of the invoice's company
+ * (payments.view) and the shipments a person held for an unpaid balance (shipping.view; owb- R39 (a): the system holds none),
+ * matched to the invoice's orders; lets one go with the reason (one write, an Idempotency-Key). Without payments.view nothing is
  * read (the open balance is a payment's read); without shipping.view the holds are said as not readable.
  */
 export function BalanceBeforeShipping({ invoice, related, prefix }: { invoice: Invoice; related: Related | null; prefix: string }) {

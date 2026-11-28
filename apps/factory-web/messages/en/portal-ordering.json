@@ -217,7 +217,6 @@
     "title": "Catalogue",
     "updated": "Updated {time}",
     "start": "Start an order",
-    "stylesTitle": "Products you can buy",
     "stylesLabel": "Products you can buy",
     "count_one": "{count} product",
     "count_other": "{count} products",
