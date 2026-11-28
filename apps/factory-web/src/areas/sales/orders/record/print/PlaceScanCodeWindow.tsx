@@ -8,9 +8,11 @@ import { readProblem, writeProblem } from '../../../../warehouse/shipments/model
 import { fileBytes, readPlacements, savePlacement, type Placement, type Placements } from './api'
 import { mayPrintOf, PRINT_NS } from './model'
 import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
-import { isPdfBytes, placeBodyOf, saveHeldOf, savedOf, startPlaceOf, withSaved, type Place, type Said } from './place/model'
+import { isPdfBytes, placeBodyOf, savedOf, samePlace, startPlaceOf, withSaved, type Place, type Said } from './place/model'
 import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './place/view/PlaceScanCodeView'
 import { PrintAgainWindow } from './PrintAgainWindow'
+import { PrintStartWindow } from './PrintStartWindow'
+import { isPdf } from './sheet/model'
 
 /**
  * SLOT — owner: S3 (owb-ss4); filled by ss4 step 4.4 (the window "Place the scan code": the page, the code dragged and sized, ≥ 20 mm).
@@ -22,6 +24,12 @@ import { PrintAgainWindow } from './PrintAgainWindow'
  * the print-start preview — places the code from the Design desk too), draws one page of one piece at a time with its own size in mm (`page-image.ts`, the SAME rule as the print
  * sheet), and saves the place ONE time per press (`PUT …/placements/:salesOrderLineId` with the page's sides and the version of a saved
  * place). "Print this page again…" opens Print again with only that page ticked. Mounted only while open.
+ *
+ * owb-ss-lm2c (look match; prototype ui.js `qrModal`): the place is saved by itself when a move ends (a drag let go, a key, a quick
+ * place, the slider at rest — once, a moment later), as the prototype does: no "Save" press. The design page only: the database keeps a
+ * scan code off body data, so a measurement page keeps its code at the usual place (the print sheet). At the foot: ‹ 1 of 3 › and ONE act —
+ * opened from a print window, "Go to the print…" back to it (Print and start) or Close (Print again); else "Print this page again…"
+ * once the order is printed, "Go to the print…" before (it opens Print and start), for the people who print.
  */
 export interface PlaceScanCodeWindowProps {
   readonly open: boolean
@@ -30,6 +38,10 @@ export interface PlaceScanCodeWindowProps {
   readonly companyId: string
   /** The order (SalesOrder id). */
   readonly orderId: string
+  /** owb-ss-lm2a: open at this piece (an order line; a tap on its page in a print window); absent: the first piece. */
+  readonly atPiece?: string
+  /** owb-ss-lm2c: opened from a print window, which stays open under it ("Go to the print…" goes back to Print and start). */
+  readonly back?: 'print' | 'again'
 }
 
 export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactElement | null {
@@ -41,7 +53,10 @@ export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactEleme
   )
 }
 
-function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowProps): ReactElement {
+/** A moment after a move ends, the place is saved (a key held or the slider dragged saves once, at rest). */
+const SAVE_AFTER_MS = 350
+
+function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceScanCodeWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const mayPrint = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
@@ -49,7 +64,6 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [pieceIndex, setPieceIndex] = useState(0)
-  const [page, setPage] = useState(1)
   const [drawn, setDrawn] = useState<DrawnPage | null>(null)
   const [drawFailed, setDrawFailed] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
@@ -58,38 +72,54 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
   const [problem, setProblem] = useState<PlaceScanCodeViewModel['writeProblem']>(null)
   const [savedNow, setSavedNow] = useState(false)
   const [again, setAgain] = useState(false)
+  const [printing, setPrinting] = useState(false)
   const bytes = useRef(new Map<string, Promise<Uint8Array>>())
 
+  const rows = useRef<Placement[]>([])
+  const keep = (next: Placement[]) => {
+    rows.current = next
+    setPlacements(next)
+  }
   const load = useCallback(() => {
     readPlacements(api, orderId)
       .then((answer) => {
         setRead({ pages: answer.pages, printed: answer.printed })
-        setPlacements(answer.placements)
+        keep(answer.placements)
       })
       // Not one who prints, nor the designer on the order: told so in words.
       .catch((error: unknown) => setReadFailed(isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found') ? 'place.notForYou' : readProblem(error)))
   }, [api, orderId])
   useEffect(() => load(), [load])
 
-  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId })), [read])
+  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId, contentType: entry.contentType })), [read])
+  // Opened from a page of a print window: that piece first (once, when the pages are read).
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || pieces.length === 0) return
+    started.current = true
+    const index = atPiece ? pieces.findIndex((entry) => entry.salesOrderLineId === atPiece) : -1
+    if (index > 0) setPieceIndex(index)
+  }, [pieces, atPiece])
   const piece = pieces[pieceIndex] ?? null
-  const saved = piece && placements ? savedOf(placements, piece.salesOrderLineId, piece.fileId, page) : null
+  // The page shown: the design page (page 1 of its file: what the print sheet prints).
+  const file = piece ? { fileId: piece.fileId, contentType: piece.contentType } : null
+  const saved = piece && file && placements ? savedOf(placements, piece.salesOrderLineId, file.fileId, 1) : null
 
-  // One page of one piece, drawn with its own size in mm; the square starts at its saved place, else at the usual place.
+  // The page drawn with its own size in mm; the square starts at its saved place, else at the usual place.
   const savedRef = useRef(saved)
   savedRef.current = saved
   useEffect(() => {
-    if (!piece) return
+    if (!file) return
     let live = true
     setDrawn(null)
     setDrawFailed(false)
     setWhy(null)
     setSavedNow(false)
-    const known = bytes.current.get(piece.fileId) ?? fileBytes(api, piece.fileId)
-    bytes.current.set(piece.fileId, known)
+    const known = bytes.current.get(file.fileId) ?? fileBytes(api, file.fileId)
+    bytes.current.set(file.fileId, known)
     known
       .then((data) => {
-        if (isPdfBytes(data)) return pdfPageDrawn(data, page, 1400)
+        if (isPdf(file.contentType) || isPdfBytes(data)) return pdfPageDrawn(data, 1, 1400)
         const copy = new Uint8Array(data.byteLength)
         copy.set(data)
         return imageDrawn(URL.createObjectURL(new Blob([copy])))
@@ -106,31 +136,70 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
       live = false
     }
     // A new piece or page draws again; the saved place is read through its ref (a save does not redraw the page).
-  }, [api, piece?.fileId, piece?.salesOrderLineId, page])
+  }, [api, file?.fileId, piece?.salesOrderLineId])
 
-  const held = saveHeldOf({ may: true, drawn: drawn !== null, place, saved, busy })
-
-  const save = async () => {
-    if (!piece || !drawn || !place || held) return
+  // The save by itself: the latest place, once a move has ended; one at a time (a move during a save saves after it).
+  const latest = useRef({ piece, file, drawn, place })
+  latest.current = { piece, file, drawn, place }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const running = useRef(false)
+  const pending = useRef(false)
+  const saveNow = async (): Promise<void> => {
+    const now = latest.current
+    if (!now.piece || !now.file || !now.drawn || !now.place) return
+    const was = savedOf(rows.current, now.piece.salesOrderLineId, now.file.fileId, 1)
+    if (was && samePlace(now.place, was)) return
+    if (running.current) {
+      pending.current = true
+      return
+    }
+    running.current = true
     setBusy(true)
     setProblem(null)
     try {
-      const row = await savePlacement(api, orderId, piece.salesOrderLineId, placeBodyOf({ fileId: piece.fileId, page, place, pageMm: drawn, saved }))
-      setPlacements((current) => withSaved(current ?? [], row))
+      const row = await savePlacement(api, orderId, now.piece.salesOrderLineId, placeBodyOf({ fileId: now.file.fileId, page: 1, place: now.place, pageMm: now.drawn, saved: was }))
+      keep(withSaved(rows.current, row))
       setSavedNow(true)
-      setWhy(null)
     } catch (error) {
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       // A place someone moved meanwhile: read the places again (the version moved).
       if (said.reload)
         readPlacements(api, orderId)
-          .then((answer) => setPlacements(answer.placements))
+          .then((answer) => keep(answer.placements))
           .catch(() => undefined)
     } finally {
+      running.current = false
       setBusy(false)
+      if (pending.current) {
+        pending.current = false
+        void saveNow()
+      }
     }
   }
+  const commit = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      timer.current = null
+      void saveNow()
+    }, SAVE_AFTER_MS)
+  }
+  /** A move still waiting for its moment: saved now (before the window closes or another opens). */
+  const flush = () => {
+    if (!timer.current) return
+    clearTimeout(timer.current)
+    timer.current = null
+    void saveNow()
+  }
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+
+  const close = () => {
+    flush()
+    onClose()
+  }
+  const act: PlaceScanCodeViewModel['act'] = back === 'print' ? 'goPrint' : back === 'again' || !mayPrint ? null : read?.printed ? 'printAgain' : 'goPrint'
 
   const model: PlaceScanCodeViewModel = {
     open,
@@ -138,34 +207,25 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
     readProblem: readFailed,
     pieces,
     pieceIndex,
-    page,
-    pageCount: drawn?.pages ?? 1,
     drawn,
     drawFailed,
     place,
     saved,
     why,
-    held,
     busy,
     savedNow,
     writeProblem: problem,
-    mayPrintAgain: mayPrint && read?.printed === true,
+    act,
   }
   return (
     <>
       <PlaceScanCodeView
         model={model}
         actions={{
-          onClose: () => {
-            if (!busy) onClose()
-          },
+          onClose: close,
           onPiece: (index) => {
+            flush()
             setPieceIndex(index)
-            setPage(1)
-            setProblem(null)
-          },
-          onPage: (next) => {
-            setPage(next)
             setProblem(null)
           },
           onPlace: (next, stopped) => {
@@ -174,11 +234,17 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
             setSavedNow(false)
             setProblem(null)
           },
-          onSave: () => void save(),
-          onPrintAgain: () => setAgain(true),
+          onCommit: commit,
+          onAct: () => {
+            flush()
+            if (act === 'printAgain') setAgain(true)
+            else if (back === 'print') onClose()
+            else setPrinting(true)
+          },
         }}
       />
-      {again && piece ? <PrintAgainWindow open onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} pageOnly={{ salesOrderLineId: piece.salesOrderLineId, page }} /> : null}
+      {again && piece && file ? <PrintAgainWindow open onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} pageOnly={{ salesOrderLineId: piece.salesOrderLineId, page: 1 }} /> : null}
+      {printing ? <PrintStartWindow open onClose={() => setPrinting(false)} companyId={companyId} orderId={orderId} /> : null}
     </>
   )
 }

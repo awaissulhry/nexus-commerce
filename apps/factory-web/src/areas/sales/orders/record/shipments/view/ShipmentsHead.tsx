@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Eye, Plus, Truck } from 'lucide-react'
+import { Boxes, Eye, Plus, Truck } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
@@ -18,7 +18,8 @@ import { sentenceOf, useShipSay } from './say'
  * answer above its sections, drawn as the prototype's answer line: a card tinted by where the order stands (every piece left: green ·
  * partly: blue · ready, not shipped, or a problem: yellow · nothing yet: grey), a truck tile, the lead in bold ("**Partly shipped · 2 of 7
  * garments have left.**") and the rest after it, and at its right the tab's ONE **Create shipment · 12 pieces…** (moved here from the
- * Shipments section, as the prototype; held with its true words, hidden without the plan right). Under the sentence, once for the whole
+ * Shipments section, as the prototype; held with its true words, hidden without the plan right) and — owb-ss-lm1d — the drafts this
+ * order may join ("Add to SH-…", F-OP-122). Under the sentence, once for the whole
  * tab, "Read-only: …" for a reader who changes nothing on the page. Draws its model (shipments/head.ts, doors.ts); reads nothing.
  */
 export function ShipmentsHead({ order, model, actions, where, legs }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; where: WhereModel; legs?: OrderLegsModel }) {
@@ -26,6 +27,7 @@ export function ShipmentsHead({ order, model, actions, where, legs }: { order: O
   const s = useT('shipments')
   const t = useT('order-shipments')
   const o = useT('orders')
+  const depth = useT('warehouse-shipments-depth') // the join reasons, in the Warehouse's own words
   const head = headOf(order, where, model.shipmentDeliveries?.value ?? null)
   const [lead, ...rest] = head.parts.map(say)
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
@@ -65,6 +67,12 @@ export function ShipmentsHead({ order, model, actions, where, legs }: { order: O
           <Plus size={14} aria-hidden /> {o('step.createShipment')}
         </Button>
       ) : null}
+      {/* F-OP-122 → owb-ss-lm1d (ship.js: "Add to SH-…" beside Create shipment): the customer's DRAFTs this order may join (shipping.manage). */}
+      {(model.joinable ?? []).map((row) => (
+        <Button key={row.shipmentId} size="sm" heldReason={row.held ? depth(row.held.key, row.held.params) : null} onClick={() => actions?.onJoinShipment?.(row.shipmentId)}>
+          <Boxes size={14} aria-hidden /> {t('ships.addTo', { number: row.number })}
+        </Button>
+      ))}
     </div>
   )
 }

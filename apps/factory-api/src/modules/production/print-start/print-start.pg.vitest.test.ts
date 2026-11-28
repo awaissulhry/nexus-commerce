@@ -11,6 +11,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -177,6 +178,32 @@ describe('2.2 the preview: what it would do', () => {
     expect(preview.baskets.count).toBe(await piecesOf(ids.on))
     expect(JSON.stringify(preview)).not.toMatch(/legalName|price|amount/i)
   })
+
+  it('owb-ss-lm2a: the sample card says the customer CODE (never the name) and the due day; the design waits while its newest approval is OPEN', async () => {
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
+    const [order] = await admin<{ companyId: string; partyId: string; due: string | null }>(`SELECT "companyId", "partyId", to_char(coalesce("promiseDate", "requestedDate"), 'YYYY-MM-DD') AS due FROM "SalesOrder" WHERE id = $1`, [ids.off])
+    const [party] = await admin<{ code: string; name: string }>(`SELECT code, "legalName" AS name FROM "Party" WHERE id = $1`, [order!.partyId])
+    expect(preview.card).toEqual({ customerCode: floorCustomer([party!]) ?? '', dueDate: order!.due })
+    expect(JSON.stringify(preview.card)).not.toContain(party!.name)
+    expect(preview.designWaits).toBe(false)
+    for (const page of preview.pages as Json[]) {
+      expect(page).toHaveProperty('measurement')
+      expect(page.contentType === null || /^(application\/pdf|image\/)/.test(page.contentType)).toBe(true)
+    }
+    // An ARTWORK approval asked on the order and not answered yet: the window warns (it never stops the print).
+    const approvalId = newId()
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`,
+      [approvalId, A.tenant, order!.companyId, ids.off, order!.partyId],
+    )
+    try {
+      expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(true)
+      await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, [approvalId])
+      expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(false)
+    } finally {
+      await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [approvalId])
+    }
+  })
 })
 
 describe('2.2 print and start (sales, without workorders.manage)', () => {
@@ -267,6 +294,21 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     expect(notes.map((note) => note.recordId).sort()).toEqual(touched.sort())
     expect(notes.every((note) => note.forFloor && note.bodyText === 'The design changed: The logo moves 2 cm left.')).toBe(true)
     expect((await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.floor_note_posted' AND payload->>'salesOrderId' = $1`, [ids.on])).length).toBe(touched.length)
+  })
+
+  it('owb-ss-lm2b: the window reads what was printed again before (newest first) and which basket says its page is lost', async () => {
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
+    expect((preview.printedAgain as Json[]).map((row) => [row.reason, row.pages, row.cards])).toEqual([
+      ['SMALL_CHANGE', 1, 0],
+      ['LOST', 0, 1],
+    ])
+    expect(preview.printedAgain[0]).toMatchObject({ at: expect.any(String), note: 'The logo moves 2 cm left.' })
+    expect((preview.printedAgain as Json[]).every((row) => row.by === null || typeof row.by === 'string')).toBe(true)
+    // The first AGAIN print solved the first basket's PAPER call; the second basket's call is still open: only it says "page lost".
+    const [, second] = await basketsOf(ids.on)
+    const current = await ok('sales', 'GET', `/production/orders/${ids.on}/print-sheet`)
+    expect((current.cards as Json[]).filter((card) => card.pageLost).map((card) => card.bundleId)).toEqual([second!.id])
+    expect((current.cards as Json[]).every((card) => typeof card.salesOrderLineId === 'string')).toBe(true)
   })
 
   it('the sheet: the customer CODE, never a name or a price; codes and work order numbers; print numbers; the current sheet', async () => {

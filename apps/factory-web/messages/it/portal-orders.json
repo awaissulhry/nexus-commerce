@@ -37,7 +37,7 @@
     "downloadAll": "Scarica (Excel)",
     "downloading": "Preparazione del file…",
     "downloadAllHint": "Gli ordini del gruppo mostrato, con le vostre colonne, in un unico file Excel.",
-    "urgent": "Urgente"
+    "back": "Ordini"
   },
   "keys": {
     "search": "Cerca nei vostri ordini",
@@ -125,7 +125,10 @@
     "money": "Importi",
     "shipments": "Spedizioni",
     "files": "File",
-    "toConfirm": "da confermare"
+    "toConfirmTip": "La fabbrica ha cambiato il vostro ordine: accettatelo, per favore",
+    "lateTip": "In ritardo",
+    "payOpenTip": "Un pagamento è aperto",
+    "designTip": "Il disegno aspetta la vostra approvazione"
   },
   "messages": {
     "label": "Messaggi: {name}"
@@ -570,11 +573,7 @@
   },
   "status": {
     "confirmed": "Il vostro ordine è confermato.",
-    "waitsApproval": "Abbiamo ricevuto il vostro ordine: attende la nostra approvazione.",
-    "madeFromRequest": "Nato dalla vostra richiesta {label}",
-    "madeFromRequestNone": "Nato dalla vostra richiesta",
-    "madeFromQuote": "Nato dal vostro preventivo {label}",
-    "madeFromQuoteNone": "Nato dal vostro preventivo"
+    "waitsApproval": "Abbiamo ricevuto il vostro ordine: attende la nostra approvazione."
   },
   "production": {
     "waitingTitle": "Su questo ordine aspettiamo una vostra risposta",
@@ -976,5 +975,174 @@
   "picture": {
     "saved": "L'immagine dell'ordine è cambiata.",
     "failed": "L'immagine non è cambiata. Riprovate tra un momento."
+  },
+  "look": {
+    "life": {
+      "sent": "Inviato",
+      "confirmed": "Confermato",
+      "production": "In produzione",
+      "shipped": "Spedito",
+      "delivered": "Consegnato"
+    },
+    "step": {
+      "done": "Fatto",
+      "now": "Adesso",
+      "toCome": "Da fare",
+      "ready": "Pronto da spedire",
+      "partly": "{shipped} di {total} spediti"
+    },
+    "place": {
+      "sent": "Inviato",
+      "confirmed": "Confermato",
+      "production": "In produzione",
+      "ready": "Pronto da spedire",
+      "shipped": "Spedito",
+      "delivered": "Consegnato",
+      "gone": "Annullato",
+      "notStarted": "Non iniziato",
+      "prepares": "La fabbrica lo prepara",
+      "partly": "{shipped} di {total} spediti"
+    },
+    "where": {
+      "title": "Dov'è il vostro ordine",
+      "confirmed": "La fabbrica prepara il lavoro.",
+      "steps": "Le fasi del vostro ordine",
+      "info": "I reparti del vostro ordine, un colore ciascuno. Vedete dove si trova ogni pezzo.",
+      "infoStatus": "Lo stato del vostro ordine, fase per fase."
+    },
+    "next": {
+      "title": "Prossimo passo",
+      "sent": "La fabbrica lo legge e lo conferma.",
+      "confirmed": "La fabbrica stampa le pagine e avvia il lavoro.",
+      "production": "I vostri pezzi passano per i reparti, uno dopo l'altro.",
+      "productionStatus": "La fabbrica realizza i vostri pezzi.",
+      "ready": "La fabbrica lo spedisce.",
+      "shipped": "Il corriere ve lo porta.",
+      "delivered": "Nient'altro: è consegnato.",
+      "gone": "Nient'altro: è annullato."
+    },
+    "facts": {
+      "title": "Dati dell'ordine",
+      "info": "I dati fissi dell'ordine.",
+      "pieces": "Pezzi",
+      "promised": "Promesso",
+      "open": "Punti aperti",
+      "yourOrder": "Il vostro ordine",
+      "yourRef": "Il vostro riferimento",
+      "material": "Materiale",
+      "delivery": "Consegna",
+      "notDecided": "Non ancora deciso",
+      "notChosen": "Non ancora scelta",
+      "way": {
+        "ALONE": "Da solo, nella sua scatola",
+        "TOGETHER": "Insieme ad altri ordini",
+        "WAREHOUSE": "Tramite il magazzino della fabbrica"
+      }
+    },
+    "lines": {
+      "madeToMeasure": "Su misura",
+      "inWords": "Con le vostre parole",
+      "lineName": "Riga {seq} · {product}",
+      "noMaterial": "Materiale non deciso",
+      "materialOpen": "Materiale: non deciso",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "lines_one": "{count} riga",
+      "lines_other": "{count} righe",
+      "charges_one": "{count} costo extra",
+      "charges_other": "{count} costi extra",
+      "promised": "promesso",
+      "total": "totale",
+      "addColumn": "Aggiungete una colonna…",
+      "columnsN": "Colonne · {count}…",
+      "afterConfirm": "Dopo la conferma una modifica è una richiesta"
+    },
+    "mock": {
+      "of": "{at} di {count}",
+      "none": "Ancora nessuna immagine",
+      "noneHint": "Un'immagine del disegno: un'immagine o un PDF. Può arrivare dopo.",
+      "attach": "Allegate un'immagine",
+      "strip": "Le immagini delle righe"
+    },
+    "progress": {
+      "title": "Avanzamento per riga",
+      "all": "Tutte le righe",
+      "picture": "Immagine",
+      "piece": "Pezzo",
+      "whereItIs": "Dove si trova",
+      "info": "Una riga per ogni riga dell'ordine: dove sono i suoi pezzi.",
+      "answer": "{lines}, {pieces}."
+    },
+    "asks": {
+      "title": "Richieste e modifiche",
+      "info": "Cosa aspetta una risposta, e il link a ogni modifica.",
+      "all": "Tutte le modifiche",
+      "yourTurn": "tocca a voi",
+      "yourTurnCount_one": "{count} cosa tocca a voi.",
+      "yourTurnCount_other": "{count} cose toccano a voi.",
+      "nothing": "Niente in attesa.",
+      "onYou": "In attesa di voi",
+      "onFactory": "In attesa della fabbrica",
+      "answered": "Con risposta",
+      "approval": "{what} aspetta la vostra risposta",
+      "design": "Il disegno aspetta la vostra approvazione"
+    },
+    "dates": {
+      "title": "Prossime date",
+      "info": "Le date che contano per questo ordine.",
+      "late": "È in ritardo.",
+      "promisedFor": "Promesso per il",
+      "noPromise": "Ancora nessuna data promessa.",
+      "wanted": "Voluto per",
+      "promised": "Promesso",
+      "notGiven": "Non indicata",
+      "setOnConfirm": "Fissata quando l'ordine è confermato",
+      "gates": "Le fasi del lavoro"
+    },
+    "pay": {
+      "title": "Cosa pagate",
+      "info": "Quanto costa l'ordine e cosa è pagato. Solo chi vede i prezzi legge gli importi.",
+      "money": "Pagamenti",
+      "total": "Totale della fabbrica",
+      "paid": "pagato {paid}",
+      "still": "ancora da pagare",
+      "noPrices": "I prezzi non fanno parte del vostro accesso."
+    },
+    "quality": {
+      "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine."
+    },
+    "help": {
+      "title": "Vi serve aiuto con la grafica?",
+      "line": "Il nostro designer prepara il rendering con voi, nella chat.",
+      "ask": "Chiedete al designer della fabbrica"
+    },
+    "notice": {
+      "changed": "La fabbrica ha cambiato il vostro ordine.",
+      "design": "Il designer aspetta la vostra approvazione del disegno.",
+      "designLine": "Il lavoro va avanti. La vostra approvazione lo rende sicuro.",
+      "lookDesign": "Guardate il disegno"
+    },
+    "charges": {
+      "title": "Costi extra",
+      "info": "Costi aggiuntivi, come un'urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",
+      "none": "Nessun costo extra."
+    },
+    "totals": {
+      "title": "Totali",
+      "info": "La somma delle righe e dei costi extra.",
+      "noPrices": "I prezzi non fanno parte del vostro accesso.",
+      "pieces": "Pezzi",
+      "lines": "Righe",
+      "charges": "Costi extra",
+      "vat": "IVA",
+      "total": "Totale"
+    },
+    "linked": {
+      "title": "Record collegati",
+      "info": "I record che appartengono a questo ordine.",
+      "remake": "Rifacimento di",
+      "anOrder": "un ordine precedente"
+    },
+    "retry": "Riprovate"
   }
 }

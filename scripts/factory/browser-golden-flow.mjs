@@ -135,10 +135,21 @@ const exited = (child, ms) => new Promise((done) => {
   child.once('exit', () => (clearTimeout(timer), done(true)))
 })
 
+/**
+ * owb-of-f1e (end run 46141427331): a check's "the child stopped" — the answer, not a reason to try again. waitFor reports it at
+ * once with the child's last log lines (a stack that exits at start said only "did not come up in 240 s" four minutes later).
+ */
+class Stopped extends Error {}
+const lastLines = (file, count = 20) => (existsSync(file) ? readFileSync(file, 'utf8').trimEnd().split('\n').slice(-count).join('\n') : '')
+
 async function waitFor(what, ms, check) {
   const until = Date.now() + ms
   for (;;) {
-    const value = await check().catch(() => null)
+    // A check that throws is tried again (a server not listening yet), unless the child stopped (Stopped).
+    const value = await check().catch((error) => {
+      if (error instanceof Stopped) throw error
+      return null
+    })
     if (value) return value
     if (Date.now() > until) throw new Error(`${what} did not come up in ${Math.round(ms / 1000)} s (see ${out})`)
     await new Promise((resolve) => setTimeout(resolve, 500))
@@ -186,7 +197,7 @@ async function startEverything() {
   delete stackEnv.FACTORY_DATABASE_URL
   stack = start('stack', process.execPath, ['--import', 'tsx', join(HARNESS, 'stack.ts')], { cwd: API, env: stackEnv })
   ready = await waitFor('the stack', 240_000, async () => {
-    if (stack.exitCode !== null) throw new Error(`the stack stopped (exit ${stack.exitCode}); see ${join(out, 'stack.log')}`)
+    if (stack.exitCode !== null) throw new Stopped(`the stack stopped (exit ${stack.exitCode}); see ${join(out, 'stack.log')}; its last lines:\n${lastLines(join(out, 'stack.log'))}`)
     const line = readFileSync(join(out, 'stack.log'), 'utf8').split('\n').find((entry) => entry.startsWith('stack: ready '))
     return line ? JSON.parse(line.slice('stack: ready '.length)) : null
   })
@@ -195,7 +206,7 @@ async function startEverything() {
   const webEnv = { ...process.env, FACTORY_API_URL: ready.api, NEXT_TELEMETRY_DISABLED: '1' }
   web = start('web', join(BIN, 'next'), [nextStart ? 'start' : 'dev', '-p', String(PORTS.web)], { cwd: WEB, env: webEnv })
   await waitFor('the web', 180_000, async () => {
-    if (web.exitCode !== null) throw new Error(`the web stopped (exit ${web.exitCode}); see ${join(out, 'web.log')}`)
+    if (web.exitCode !== null) throw new Stopped(`the web stopped (exit ${web.exitCode}); see ${join(out, 'web.log')}; its last lines:\n${lastLines(join(out, 'web.log'))}`)
     const answer = await fetch(`http://localhost:${PORTS.web}/sign-in`, { redirect: 'manual' })
     return answer.status < 500
   })

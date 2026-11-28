@@ -6,6 +6,8 @@ import { permissionCheck } from '../../lib/session/session'
 import { OWNER_PERMISSIONS, SALES_PERMISSIONS } from '../design-data'
 import { navPages, navPermissions, OFFICE_NAV, officeAreaDeclarations, officeCrumbs, officeNavFor, PENDING_PERMISSIONS, translateNav } from './office-nav'
 import { DECLARED_PAGES, navLabelKeys, OFFICE_PAGES } from './office-nav' // owb- (base settle 7)
+import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
 const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.sections ?? []).flatMap((s) => s.items.map((i) => i.id))])
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
@@ -216,3 +218,30 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
   })
 })
 // ── end owb- ──
+
+// ── owb-of-lm15 (LOOK MATCH, prototype office.js officeApp; lead 88 YES 2026-11-28 18:30): the Factory designer's menu ──
+describe('owb-of-lm15: the designer\'s menu is the prototype\'s — the Design desk first, no Today, no Sales › Orders, no Purchasing', () => {
+  const rowsOf = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id)))
+  const areasOf = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions])).areas.map((area) => area.id)
+  const designer = templateOf('designer')!.permissions
+
+  it('the designer: the Design desk is her start page; Today, Sales › Orders and the Purchasing door are gone', () => {
+    expect(isOfficeDesigner(permissionCheck([...designer]))).toBe(true)
+    expect(rowsOf(designer)).toContain('home-design-desk')
+    expect(rowsOf(designer)).not.toContain('home-today')
+    expect(rowsOf(designer)).not.toContain('sales-orders')
+    expect(areasOf(designer)).not.toContain('purchasing')
+    expect(firstOfficePage(officeNavFor(permissionCheck([...designer])))).toBe('/home/design-desk')
+  })
+
+  it('every other person keeps the same menu: the owner and sales keep Today and Sales › Orders; parties.view alone keeps Suppliers', () => {
+    for (const role of ['owner', 'sales'] as const) {
+      const permissions = templateOf(role)!.permissions
+      expect(isOfficeDesigner(permissionCheck([...permissions])), role).toBe(false)
+      expect(rowsOf(permissions), role).toEqual(expect.arrayContaining(['home-today', 'sales-orders']))
+    }
+    expect(rowsOf(['parties.view'])).toContain('purchasing-suppliers')
+    // a designer who also holds purchasing.view keeps Purchasing
+    expect(areasOf([...designer, 'purchasing.view'])).toContain('purchasing')
+  })
+})

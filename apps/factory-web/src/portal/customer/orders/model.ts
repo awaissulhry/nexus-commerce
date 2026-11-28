@@ -26,7 +26,7 @@ import { VERDICT_CODES } from './api'
 import type { RequestRow } from '../requests/api'
 import { requestHref, yourNumberText } from '../requests/model'
 // B-TH-275: the portal record frame's tab rule and a record's conversation page.
-import { conversationHref, tabOrFirst } from '../../shell/record/model'
+import { tabOrFirst } from '../../shell/record/model'
 
 /**
  * SCR-184 — the customer's Orders & tracking (B-W2b-191; design portal.customer.orders), pure: the list's address, the
@@ -91,24 +91,7 @@ export function stateLineKey(status: CustomerOrderStatus): 'status.confirmed' | 
   return null
 }
 
-/** What the order was made from, as the summary read names it (B-TH-076: its parent, only when the customer opens that one too). */
-export interface SummaryParent {
-  readonly recordType: string
-  readonly recordId: string
-  readonly label: string | null
-}
 
-/**
- * "Made from your request" (P-CUS-ORD.body): the order's request page, from the order's summary (a request it came from) or — an
- * order made from a quote — the quote's own summary (the request the quote came from). A quote with no request of the customer's is
- * named and opens its conversation page (the portal has no quote page yet). None: nothing drawn (an order the office typed).
- */
-export function madeFromOf(prefix: string, orderParent: SummaryParent | null, quoteParent: SummaryParent | null): { readonly kind: 'request' | 'quote'; readonly href: string; readonly label: string | null } | null {
-  const request = orderParent?.recordType === 'Inquiry' ? orderParent : quoteParent?.recordType === 'Inquiry' ? quoteParent : null
-  if (request) return { kind: 'request', href: requestHref(prefix, request.recordId), label: request.label }
-  if (orderParent?.recordType === 'Quote') return { kind: 'quote', href: conversationHref(prefix, { type: 'Quote', id: orderParent.recordId }), label: orderParent.label }
-  return null
-}
 // ---- end B-TH-275
 
 /** A row opens its order; a request sent and not decided yet has no page of its own (it is not an order yet). */

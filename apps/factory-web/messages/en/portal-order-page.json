@@ -52,14 +52,6 @@
     "sent": "Sent on",
     "none": "—"
   },
-  "linked": {
-    "title": "Linked records"
-  },
-  "designer": {
-    "title": "Ask the factory designer",
-    "line": "Write in this order's chat: type @ to ask the factory designer.",
-    "ask": "Open the chat"
-  },
   "quiet": {
     "money": "Money starts when the factory confirms the order.",
     "shipments": "Nothing has left the factory yet."
@@ -198,5 +190,11 @@
     "title": "The picture of the order",
     "line": "A file you can open can be the order's picture: everyone sees it in the lists and on the order.",
     "use": "Use as the picture"
+  },
+  "look": {
+    "columnsFailed": "The columns could not be saved. Try again in a moment."
+  },
+  "sec": {
+    "about": "About: {section}"
   }
 }

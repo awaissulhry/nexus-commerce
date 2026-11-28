@@ -3,21 +3,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { isApiError } from '../../lib/api/errors'
+import { useT } from '../../lib/i18n/provider'
 import { lookupHide, lookupLocation, lookupWorkOrder } from '../api'
 import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
-import { TASK_ROUTES } from '../tasks/routes'
+import { basketPageFor, TASK_ROUTES } from '../tasks/routes'
 import { cabinetOfScan, CABINET_PATH } from '../tasks/sds/model'
 import { planScan, readScan, resultCode, resultType, type Lookup, type ScanResult } from './scan-model'
+import { BasketScanView } from './view/BasketScanView'
 import { ScanView, type RecentScan } from './view/ScanView'
 
 /**
  * The live SCR-024 (`/floor/scan`): each code read is planned (scan-model.ts: its type, this factory's tag, the
  * person's permissions), then the lookups it needs run in order and the first one that finds it answers. A badge
  * switches person. The recent list holds this person's own scans of this visit, newest first (never anyone else's).
+ * owb-fl-lm1 (look match; P/floor.js floorScan): on a PHONE page of the basket world the page is the basket scan (BasketScanView: the
+ * camera box, "No camera? Type the basket number", Open): a basket's code opens its page; anything else is answered by Scan anything's
+ * card here, as before. A tablet keeps today's Scan anything page.
  */
 
 const MAX_RECENT = 5
@@ -26,6 +31,7 @@ export function FloorScan() {
   const store = useFloor()
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
+  const t = useT('floor')
   const { frame, onFrame } = store.frame('scan.title', { showHome: true })
   const [result, setResult] = useState<ScanResult | null>(null)
   const [loading, setLoading] = useState<string | null>(null)
@@ -108,6 +114,15 @@ export function FloorScan() {
   useFloorKeys({ escape: result ? () => setResult(null) : () => router.push('/floor') })
 
   if (!me) return null
+  if (frame.phone && !result && !loading) {
+    // The phone's basket scan: a basket opens its page (lead settle 9), anything else is looked up as before.
+    const phoneScan = (code: string) => {
+      const read = readScan(code, me.scanTag)
+      const page = basketPageFor(me.device.mode, read)
+      return page ? store.openWith(page, read.code) : void look(code)
+    }
+    return <BasketScanView model={{ frame, held: me.notice.blocksScans ? t('tile.held.notice') : null }} camera={zxingCamera} onCode={phoneScan} onFrame={onFrame} />
+  }
   return (
     <ScanView
       model={{ frame, result, loading, recent, held: me.notice.blocksScans, canCut: me.permissions.includes('production.cut') && !me.notice.blocksScans, canReport: me.permissions.includes('plant.report'), canPack: me.permissions.includes('shipping.pack') && !me.notice.blocksScans }}
