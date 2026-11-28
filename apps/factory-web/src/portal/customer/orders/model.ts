@@ -495,12 +495,6 @@ export function neighbourOf(ids: readonly string[], id: string, step: 1 | -1): s
   return ids[at + step] ?? null
 }
 
-/** The order confirmation to open in a new tab: the current ORDER_CONFIRMATION's PDF. */
-export function confirmationFileOf(items: readonly { kind: string; current: boolean; files: readonly { fileId: string; format: string }[] }[]): string | null {
-  const doc = items.find((item) => item.kind === 'ORDER_CONFIRMATION' && item.current)
-  return doc?.files.find((file) => file.format === 'PDF')?.fileId ?? doc?.files[0]?.fileId ?? null
-}
-
 // ── B-TH-246 (threads plan TH-4, picture 28; SHEET-G10, Owner decision 13; features SHEET.portal-sheet, portal-sheet-F07; wall W10,
 // W17, W39): the customer's own sheet — the columns the office ticked for its portal (the API sends every customer's portal fields
 // and this customer's own, never another's), read-only, each cell said in the customer's words and opening the customer's OWN page

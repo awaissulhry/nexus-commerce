@@ -29,10 +29,7 @@
     "updated": "Aggiornato alle {time}",
     "export": "Esporta questa vista (CSV)",
     "change": "Chiedete una modifica…",
-    "reconfirm": "Riconferma la versione {version}",
-    "cancel": "Chiedete di annullare…",
     "pay": "Paga l’acconto",
-    "confirmation": "PDF della conferma d’ordine",
     "newOrder": "Nuovo ordine",
     "downloadAll": "Scarica (Excel)",
     "downloading": "Preparazione del file…",
@@ -367,8 +364,6 @@
     "previewFailed": "Non è stato possibile aprire il documento",
     "downloadFailed": "Non è stato possibile scaricare il documento. Riprovate tra poco.",
     "withdrawn": "Questa versione è stata sostituita: aprite la più recente in Documenti.",
-    "noConfirmation": "Per questo ordine non è ancora condivisa una conferma d’ordine.",
-    "confirmation": "Conferma d’ordine",
     "filesNotFound": "Non trovato."
   },
   "dialog": {
