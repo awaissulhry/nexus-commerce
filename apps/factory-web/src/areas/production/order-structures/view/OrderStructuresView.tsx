@@ -1,16 +1,18 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, History, Info, Layers, List, Lock, MessageSquare, MoreHorizontal, Pencil, Plus, Search, SlidersHorizontal, Tag as TagIcon, TriangleAlert, Undo2, Users, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
+import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { AnswerLine, Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { PageBand } from '../../../people/structure/parts/PageBand'
-import type { RuleRow, RulesRead, StructureRow } from '../api'
+import type { ChangesRead, RuleRow, RulesRead, StructureChange, StructureRow } from '../api'
 import { CATEGORIES, categoryKeyOf, headOf, ORDER_STRUCTURES_NS, ruleMarkOf, rulePartsOf, rulesOf, summaryOf, tryOf, type RulePart, type TryReason, type Words } from '../model'
 import '../order-structures.css'
 
@@ -20,7 +22,8 @@ import '../order-structures.css'
  * number, the customer and category chips, → the structure with its summary, the open orders it gives, On/Off, up, down, change; a
  * never-used rule in a yellow box with "Move it above rule n"; the parts a rule above takes first; the fixed last line "Everything else →
  * the normal way"), "Try an order" (the rule that wins and why EVERY rule wins or not, read from the rules shown) beside "How it works",
- * and the STRUCTURES (cards: name, route, team, people, rules and open orders; closed and kept). Sales writes rules, the production
+ * the STRUCTURES (cards: name, route, team, people, rules and open orders; closed and kept), and — once anything changed — "Changes"
+ * (owb-ss-lm4c: who changed a rule, a structure or one order by hand, and when; the newest six). Sales writes rules, the production
  * manager structures (by `may`). Draws one model; fetches nothing.
  */
 
@@ -37,6 +40,10 @@ export interface OrderStructuresViewModel {
   /** A rule being moved or switched (the arrows wait). */
   readonly moving: string | null
   readonly notice: Words | null
+  /** "Changes" (owb-ss-lm4c): the newest changes and how many; null: not read yet (or not asked). */
+  readonly changes?: ChangesRead | null
+  /** The changes could not be read (a key of the catalogue). */
+  readonly changesProblem?: string | null
 }
 
 export interface OrderStructuresViewActions {
@@ -54,6 +61,7 @@ export interface OrderStructuresViewActions {
   readonly onTryParty: (partyId: string | null) => void
   readonly onTryCategory: (category: string | null) => void
   readonly onDismissNotice: () => void
+  readonly onRetryChanges?: () => void
 }
 
 type T = (key: string, params?: Words['params']) => string
@@ -160,6 +168,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
             <HowSection />
           </div>
           <StructuresSection model={model} actions={actions} />
+          <ChangesSection model={model} actions={actions} />
         </>
       )}
     </div>
@@ -510,6 +519,95 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
           </ul>
         </div>
       ) : null}
+    </Section>
+  )
+}
+
+/** A change's time as the prototype writes it ("26/11 08:00"), in the site's zone. */
+export const changeTimeOf = (at: string, locale: Locale): string =>
+  `${new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, day: '2-digit', month: '2-digit' }).format(new Date(at))} ${formatTime(at, { locale })}`
+
+/** Who changed it: an office person by name; the system; else "Someone" (a face without a name). */
+const whoOf = (t: T, change: StructureChange): string => (change.who.face === 'SYSTEM' ? t('changes.system') : (change.who.name ?? t('changes.someone')))
+
+/**
+ * One change in words (prototype rlog): "Rule added at place 1: Seed Racing · Gloves → Gloves · short way", "Rule 2 changed: … ⇒ …",
+ * "Rule 2 (Any customer · Vest) switched off", "Rule “…” moved to place 1", "Structure added: Race team", "SO-2026-0107: chosen by
+ * hand → Race team"; a rule with no number now says none.
+ */
+export function changeWordsOf(t: T, change: StructureChange): string {
+  const when = change.when ? whenWordsOf(t, change.when) : ''
+  const name = change.structure?.name ?? t('rules.normalWay')
+  const now = `${when} → ${name}`
+  const n = change.place
+  const numbered = (key: string, params: Words['params'] = {}) => (n === null ? t(`changes.${key}NoN`, params) : t(`changes.${key}`, { n, ...params }))
+  switch (change.kind) {
+    case 'RULE_ADDED':
+      return t('changes.ruleAdded', { place: n ?? '–', when, name })
+    case 'RULE_CHANGED':
+      return change.wasWhen || change.wasStructure ? numbered('ruleChanged', { was: `${change.wasWhen ? whenWordsOf(t, change.wasWhen) : when} → ${change.wasStructure?.name ?? name}`, now }) : numbered('ruleEdited', { now })
+    case 'RULE_ON':
+      return numbered('ruleOn', { when })
+    case 'RULE_OFF':
+      return numbered('ruleOff', { when })
+    case 'RULE_MOVED':
+      return t('changes.ruleMoved', { when, place: n ?? '–' })
+    case 'RULE_CLOSED':
+      return numbered('ruleClosed', { when })
+    case 'RULE_REOPENED':
+      return t('changes.ruleReopened', { place: n ?? '–', when })
+    case 'STRUCTURE_ADDED':
+      return t('changes.structureAdded', { name })
+    case 'STRUCTURE_CHANGED':
+      return t('changes.structureChanged', { name })
+    case 'STRUCTURE_CLOSED':
+      return t('changes.structureClosed', { name })
+    case 'STRUCTURE_REOPENED':
+      return t('changes.structureReopened', { name })
+    case 'ORDER_BY_HAND':
+      return t('changes.orderByHand', { order: change.order?.number ?? '', name })
+    case 'ORDER_BACK':
+      return t('changes.orderBack', { order: change.order?.number ?? '' })
+  }
+}
+
+/** "Changes" (prototype rulesPage): shown once anything changed — the newest six, newest first: "26/11 08:00 · Otto · Rule … moved to place 1". */
+function ChangesSection({ model, actions }: { model: OrderStructuresViewModel; actions?: OrderStructuresViewActions }): ReactElement | null {
+  const t = useT(ORDER_STRUCTURES_NS)
+  const locale = useLocale()
+  if (model.changesProblem)
+    return (
+      <Section id="changes" title={t('changes.title')} icon={<History size={16} />} tone="slate" info={t('changes.info')}>
+        <Banner
+          tone="danger"
+          title={t('changes.failed')}
+          action={
+            <Button size="sm" onClick={() => actions?.onRetryChanges?.()}>
+              {t('common.retry')}
+            </Button>
+          }
+        >
+          {t(model.changesProblem)}
+        </Banner>
+      </Section>
+    )
+  const read = model.changes
+  if (!read || read.count === 0) return null
+  return (
+    <Section id="changes" title={t('changes.title')} icon={<History size={16} />} tone="slate" count={read.count} info={t('changes.info')}>
+      <ul className="fw-os-changes">
+        {read.changes.map((change) => (
+          <li key={change.id}>
+            <History size={14} aria-hidden />
+            <span>
+              <b>
+                <time dateTime={change.at}>{changeTimeOf(change.at, locale)}</time>
+              </b>
+              {` · ${whoOf(t, change)} · ${changeWordsOf(t, change)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Section>
   )
 }
