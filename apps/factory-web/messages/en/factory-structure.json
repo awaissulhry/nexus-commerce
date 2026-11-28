@@ -12,9 +12,13 @@
     "addPerson": "Add a person…",
     "readyMade": "Ready-made…",
     "readOnly": "You read this page",
-    "infoLabel": "About this page",
-    "info": "A unit sits under a unit; a person sits in a unit; nothing else is fixed. A team is a unit that takes orders. Open a card for its profile. No figure about one person's work is kept here.",
-    "infoManage": "A unit sits under a unit; a person sits in a unit; nothing else is fixed. Drag a unit onto another unit, or a person onto a unit: a window asks first and says what moves. On a phone or with the keyboard, press Move…. A team has people under it, not units."
+    "title": "Factory structure",
+    "subtitle": "Who leads whom. Every unit and every person has a profile.",
+    "toStructures": "Which orders are handled how: Order structures",
+    "levels_one": "{count} level",
+    "levels_other": "{count} levels",
+    "dragTitle": "Drag a unit onto another unit: it moves under it. Drag a person onto a unit: the person moves there.",
+    "dragMore": "Nothing is fixed: a worker can sit under the owner, a team under a supervisor. On a phone, open a profile and press Move."
   },
   "notice": {
     "dismiss": "Dismiss",
@@ -44,14 +48,17 @@
     "showAll": "Show all",
     "openAll": "Open all",
     "closeAll": "Close all",
-    "chartLabel": "The factory structure as a chart"
+    "chartLabel": "The factory structure as a chart",
+    "fit": "Fit",
+    "smaller": "Smaller",
+    "bigger": "Bigger"
   },
   "failed": "The factory structure could not be read.",
   "empty": "No unit yet. Start with New unit… or Ready-made….",
   "privacy": "A profile holds who a person is and where the person works. It holds no figure about one person's work.",
   "loose": {
     "title": "In no unit yet",
-    "hint": "Drag a person onto a unit, or open the profile and press Move…."
+    "hint": "Drag a person onto a unit, or open the profile and press Move."
   },
   "tab": {
     "overview": "Overview",
@@ -124,13 +131,16 @@
     "takesNew": "It takes new orders",
     "takesNoNew": "It takes no new order now",
     "ownFacts": "Your own facts",
-    "ownFactsNote": "Your own facts are read here. Changing them waits for the fields of teams (Admin › Fields).",
+    "ownFactsNote": "Your own facts are read here. Their fields are made in Admin › Fields & lists (Team or unit).",
     "held": {
       "name": "Type a name first.",
       "taken": "A unit with this name is there already. Type another name.",
       "max": "Baskets at one time: a whole number from 1 to 999, or empty for no limit.",
       "until": "The stand-in's last day is a date."
-    }
+    },
+    "leadsShort": "leads",
+    "noLeaderLower": "no leader yet",
+    "thisUnit": "this unit"
   },
   "icon": {
     "factory": "A factory",
@@ -187,22 +197,30 @@
   },
   "overview": {
     "leads": "Who leads it",
-    "leadsName": "{name} leads it.",
-    "noLeader": "Nobody leads it yet. Its people answer to the leader of the unit above.",
     "changeLeader": "Change the leader…",
     "chooseLeader": "Choose a leader…",
     "glance": "At a glance",
     "people": "People",
     "nobody": "Nobody yet.",
     "under": "Units under it",
-    "noneUnder": "No unit under it."
+    "noneUnder": "No unit under it.",
+    "leadsIt": "leads it.",
+    "leadsItRole": "leads it ({role}).",
+    "noLeaderB": "Nobody leads it yet.",
+    "noLeaderRest": "Its people answer to the leader of the unit above.",
+    "allPeople": "All people"
   },
   "work": {
     "now": "Orders now",
     "before": "Orders before",
     "noneTeam": "No order now. Give one on the Teams page.",
     "noneUnit": "No order in the teams under it now.",
-    "openTeams": "Open Teams"
+    "openTeams": "Open Teams",
+    "nowTitle": "Work now",
+    "ordersN_one": "{count} order",
+    "ordersN_other": "{count} orders",
+    "small": "No other figure: the team has fewer than 3 people (worker privacy).",
+    "itsOrders": "Its orders"
   },
   "history": {
     "title": "What changed",
@@ -225,9 +243,6 @@
     "loose": "In no unit yet.",
     "putIn": "Put in a unit…",
     "where": "Where this person works",
-    "inUnit": "{role} in {unit}.",
-    "inUnitLeads": "{role} in {unit} (leads it).",
-    "answersTo": "Answers to {name}.",
     "answersToNobody": "Answers to nobody: the top.",
     "facts": "Facts",
     "privacy": "No figure about the work of one person is kept here: no speed, no count, no rank.",
@@ -240,7 +255,17 @@
     "held": {
       "since": "With us since: choose a date.",
       "speaks": "Choose the language the person reads and speaks."
-    }
+    },
+    "in": "in",
+    "leadsItParen": "(leads it)",
+    "answersToWord": "Answers to",
+    "looseTag": "in no unit yet",
+    "roleTitle": "Role",
+    "changeRole": "Change the role…",
+    "makeLeaderOf": "Make leader of {unit}",
+    "pictureTitle": "Picture",
+    "pictureLetters": "No photo: the letters of the name are shown.",
+    "noFact": "No fact yet."
   },
   "move": {
     "refused": {
@@ -356,5 +381,14 @@
     "notFound": "It is not there any more.",
     "conflict": "Someone changed this meanwhile: it was read again. Check it and try again.",
     "invalid": "It was refused as it is: check what you typed."
+  },
+  "people": {
+    "split": "{own} in this unit, {under} in the units under it",
+    "inThis": "In this unit",
+    "nobodyHere": "Nobody is in this unit itself.",
+    "person": "Person",
+    "role": "Role",
+    "inUnder": "In the units under it",
+    "open": "Open"
   }
 }

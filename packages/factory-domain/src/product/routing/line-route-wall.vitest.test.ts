@@ -7,7 +7,7 @@ import { CUSTOMER_ALLOWED_ACTIONS, customerMayRead } from '../../sales/order-log
  * row is the customer's own order's.
  */
 describe("a line's route never reaches the customer's log", () => {
-  it.each(['order.line.route_picked', 'order.line.route_exception'])('%s is not on the allow-list', (action) => {
+  it.each(['order.line.routePicked', 'order.line.routeException'])('%s is not on the allow-list', (action) => {
     expect(CUSTOMER_ALLOWED_ACTIONS.has(action)).toBe(false)
     expect(customerMayRead({ action, audience: 'OFFICE', actorPartyId: null }, 'party-1')).toBe(false)
     expect(customerMayRead({ action, audience: 'PARTNER', actorPartyId: 'party-1' }, 'party-1')).toBe(false)

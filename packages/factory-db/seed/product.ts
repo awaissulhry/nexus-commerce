@@ -276,7 +276,8 @@ export async function seed(context: SeedContext): Promise<ProductSeed> {
     id: lastId(`product:operation:DEPT-${department.number}`),
     code: `DEPT-${department.number}`,
     name: department.name,
-    nameI18n: { en: department.name, it: department.it, ur: department.ur },
+    // owb-pd-f1b: the library's languages only (it, en: the operation's rules and contracts); the Urdu name is the department's.
+    nameI18n: { en: department.name, it: department.it },
     workCentreKind: department.kind,
     standardMinutes: '0.000',
     departmentId: seedDepartmentId(namespace, department.number),
