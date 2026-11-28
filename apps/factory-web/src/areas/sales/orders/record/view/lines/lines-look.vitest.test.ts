@@ -40,7 +40,9 @@ describe('owb-of-lm4: Charges | Totals', () => {
     expect(out).toContain('No extra charge.')
     expect(out).toContain('You change pieces, sizes and notes; prices are set by someone who sees them.')
     expect(out).not.toContain('SUMS')
-    expect(out).toContain('fw-pt-pairs fw-lt-foot')
+    expect(out).toContain('fw-pt-pairs fw-lt-cards')
+    // owb-of-lm20: never the table foot's inline row class (it made the pair an inline-flex and squeezed Totals to one letter a line)
+    expect(out).not.toContain('fw-pt-pairs fw-lt-foot')
   })
   it('a price reader reads the sums', () => {
     expect(html(createElement(LinesFoot, { order: order('CONFIRMED'), pieces: 12, prices: true, charges: null, totals: createElement('dl', null, 'SUMS') }))).toContain('SUMS')

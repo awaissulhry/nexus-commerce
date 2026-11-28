@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
 import Link from 'next/link'
 import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
@@ -91,6 +91,17 @@ export interface PortalShellViewModel {
   phonePlaces?: readonly PhonePlace[]
 }
 
+const DOCKED_QUERY = '(min-width: 1280px)'
+const subscribeDocked = (onChange: () => void): (() => void) => {
+  const query = window.matchMedia(DOCKED_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+/** owb-po-lm6: the window is wide enough for the sub-sidebar's open column (false on the server and in tests). */
+function useDockedNav(): boolean {
+  return useSyncExternalStore(subscribeDocked, () => window.matchMedia(DOCKED_QUERY).matches, () => false)
+}
+
 /** The company's first letter for the logo tile (the design's square "S"). */
 const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'
 /** A person's letters ("Bianca Brand" → "BB"): the design's avatar (person photos are OUT). */
@@ -141,6 +152,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const place = portalPlace(nav, model.path)
   const area = place?.area ?? null
   const pages = area?.sections?.flatMap((section) => section.items) ?? []
+  // owb-po-lm6: the area's sub-sidebar as an open column from 1280 px (the office's rule), the drawer below.
+  const docked = useDockedNav()
+  const pinned = docked && !!area && pages.length >= 2
   const toHref = (address: string) => (address === '/' ? model.prefix : `${model.prefix}${address}`)
   const follow = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (event.defaultPrevented || !onNavigate || !isPlainClick(event)) return
@@ -224,7 +238,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
 
   // owb-po5.1: the order's picture before the title — a button with the camera when the person may change it, else the picture.
   const picture = band.picture ?? null
-  const pictureFace = picture ? <RecordPicture source={picture.source ?? 'customerOrder'} recordId={picture.recordId} number={picture.number} size="cell" read={model.pictures ?? null} /> : null
+  const pictureFace = picture ? <RecordPicture source={picture.source ?? 'customerOrder'} recordId={picture.recordId} number={picture.number} size="cell" read={model.pictures ?? null} {...(picture.count ? { styleCount: picture.count } : {})} /> : null
   const bandPicture = picture ? (
     picture.onOpen ? (
       <button type="button" className="fw-pband-pic" aria-label={t('band.pictureChange')} onClick={picture.onOpen}>
@@ -263,7 +277,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       status={liveStatus}
       actions={
         // owb-po-lm5 (design `orderBand('portal')`): the right side in the design's order — Chat · People · the ONE primary (its icon
-        // before its words); the ⋯ keeps the page's other acts at the end.
+        // before its words); the ⋯ keeps the page's other acts at the end. owb-po-lm6: the primary at the design's size (DS lg, as the
+        // Home's New order).
         <span className="fw-pband-actions">
           {bandChatWords ? (
             <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
@@ -283,14 +298,14 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           <span className="fw-pband-buttons">
             {actions.map((action) =>
               action.href ? (
-                <Button key={action.id} asChild size="sm" variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} asChild size={action.variant === 'primary' ? 'lg' : 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
                   <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
                     {action.icon}
                     {action.label}
                   </Link>
                 </Button>
               ) : (
-                <Button key={action.id} size="sm" variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} size={action.variant === 'primary' ? 'lg' : 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
                   {action.icon}
                   {action.label}
                 </Button>
@@ -307,6 +322,11 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
 
   return (
     <div className="fw-portal" {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+      {/* owb-po-lm6: the skip link in the READER's language (the root layout's is drawn by the server in the request's language, which
+          a portal reader's own language overrides only in the browser: it is hidden while the portal is shown, portal-shell.css). */}
+      <a href="#main-content" className="fw-skip">
+        {t('a11y.skip')}
+      </a>
       <header ref={topBar} className="fw-ptop" role="banner">
         {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
             the customer's name (the company's own logo, when it has one, stands for tile and name). */}
@@ -406,49 +426,112 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           labels={railWords}
         />
         <div className="fw-ppage" onScroll={onScroll}>
-          <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
-            {area && pages.length >= 2 ? (
+          {/* owb-po-lm6 (design `subHTML('portal')`: the area's pages stand OPEN beside the page, a small label and rows with counts): from
+              1280 px the DS sub-sidebar is a column of its own (`pinned`, its Collapse folds it), as the office's; narrower, the drawer. */}
+          {pinned && area ? (
+            <div className="fw-ppinrow">
               <WorkspaceSubheader
+                pinned
                 chrome={chrome}
                 navigationLabel={t('band.pagesOf', { area: area.label })}
                 title={area.label}
                 groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
                 onNavigate={(event, item) => follow(event, item.href)}
                 labels={ds.workspaceSubheader}
-                header={bandHeader}
-                tabs={bandTabs}
               />
-            ) : (
-              <>
-                {bandHeader}
-                {bandTabs}
-              </>
-            )}
-          </div>
-          <main id="main-content" tabIndex={-1} className="fw-pmain">
-            {children}
-          </main>
-          {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
-              end; on a phone it wraps. */}
-          <footer className="fw-pfoot">
-            <p className="fw-pfoot-line">
-              <span className="fw-pfoot-name">{model.legal.name}</span>
-              {model.legal.lines.map((line) => (
-                <span key={line} className="fw-pfoot-part">
-                  {line}
+              <div className="fw-ppincol">
+              <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
+                {area && pages.length >= 2 && !pinned ? (
+                  <WorkspaceSubheader
+                    chrome={chrome}
+                    navigationLabel={t('band.pagesOf', { area: area.label })}
+                    title={area.label}
+                    groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
+                    onNavigate={(event, item) => follow(event, item.href)}
+                    labels={ds.workspaceSubheader}
+                    header={bandHeader}
+                    tabs={bandTabs}
+                  />
+                ) : (
+                  <>
+                    {bandHeader}
+                    {bandTabs}
+                  </>
+                )}
+              </div>
+              <main id="main-content" tabIndex={-1} className="fw-pmain">
+                {children}
+              </main>
+              {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
+                  end; on a phone it wraps. */}
+              <footer className="fw-pfoot">
+                <p className="fw-pfoot-line">
+                  <span className="fw-pfoot-name">{model.legal.name}</span>
+                  {model.legal.lines.map((line) => (
+                    <span key={line} className="fw-pfoot-part">
+                      {line}
+                    </span>
+                  ))}
+                  <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
+                    <a href={model.privacyHref} target="_blank" rel="noopener">
+                      {t('foot.privacy')}
+                    </a>
+                    <a href={model.termsHref} target="_blank" rel="noopener">
+                      {t('foot.terms')}
+                    </a>
+                  </span>
+                </p>
+                {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
+              </footer>
+              </div>
+            </div>
+          ) : (
+            <>
+            <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
+              {area && pages.length >= 2 && !pinned ? (
+                <WorkspaceSubheader
+                  chrome={chrome}
+                  navigationLabel={t('band.pagesOf', { area: area.label })}
+                  title={area.label}
+                  groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
+                  onNavigate={(event, item) => follow(event, item.href)}
+                  labels={ds.workspaceSubheader}
+                  header={bandHeader}
+                  tabs={bandTabs}
+                />
+              ) : (
+                <>
+                  {bandHeader}
+                  {bandTabs}
+                </>
+              )}
+            </div>
+            <main id="main-content" tabIndex={-1} className="fw-pmain">
+              {children}
+            </main>
+            {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
+                end; on a phone it wraps. */}
+            <footer className="fw-pfoot">
+              <p className="fw-pfoot-line">
+                <span className="fw-pfoot-name">{model.legal.name}</span>
+                {model.legal.lines.map((line) => (
+                  <span key={line} className="fw-pfoot-part">
+                    {line}
+                  </span>
+                ))}
+                <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
+                  <a href={model.privacyHref} target="_blank" rel="noopener">
+                    {t('foot.privacy')}
+                  </a>
+                  <a href={model.termsHref} target="_blank" rel="noopener">
+                    {t('foot.terms')}
+                  </a>
                 </span>
-              ))}
-              <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
-                <a href={model.privacyHref} target="_blank" rel="noopener">
-                  {t('foot.privacy')}
-                </a>
-                <a href={model.termsHref} target="_blank" rel="noopener">
-                  {t('foot.terms')}
-                </a>
-              </span>
-            </p>
-            {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
-          </footer>
+              </p>
+              {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
+            </footer>
+            </>
+          )}
         </div>
       </div>
 

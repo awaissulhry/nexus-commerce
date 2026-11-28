@@ -67,7 +67,8 @@ export const orderRules = (api: ApiClient, ids: readonly string[]) =>
   api.request('PUT', '/production/structure-rules/order', { body: { ids }, schema: z.object({ rules: z.array(ruleRowSchema) }), idempotencyKey: newIdempotencyKey() })
 export const closeRule = (api: ApiClient, id: string, open: boolean) => api.post(`/production/structure-rules/${seg(id)}/${open ? 'reopen' : 'close'}`, { body: {}, idempotencyKey: newIdempotencyKey() })
 
-export const STRUCTURE_FROM = ['RULE', 'ORDER', 'NORMAL'] as const
+/** Where a line's structure comes from; BEFORE is the web's own (owb-ss-lm4d): a line of an order in work that kept nothing — the server never sends it. */
+export const STRUCTURE_FROM = ['RULE', 'ORDER', 'NORMAL', 'BEFORE'] as const
 export type StructureFrom = (typeof STRUCTURE_FROM)[number]
 
 const whenSchema = z.object({ party: z.object({ id: z.string(), name: z.string() }).nullable(), category: z.string().nullable() })
@@ -84,6 +85,8 @@ const orderStructureSchema = z.object({
   /** The order's head (owb-ss-lm4b; absent from an older server). */
   order: z.object({ number: z.string(), status: z.string(), party: z.object({ id: z.string(), name: z.string() }) }).optional(),
   printed: z.boolean(),
+  /** The work started: a first print, or past Confirmed (owb-ss-lm4d; an older answer: its first print). */
+  started: z.boolean().optional(),
   byHand: z.object({ structureId: z.string().nullable(), why: z.string(), by: z.string(), at: z.string() }).nullable(),
   lines: z.array(
     z.object({

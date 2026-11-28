@@ -1,3 +1,4 @@
+import { Decimal } from 'decimal.js'
 import type { SheetCategory } from '../sheet-components/components'
 
 /**
@@ -56,6 +57,7 @@ export const sameOtherCostName = (a: string, b: string): boolean => a.trim().toL
 /** An amount of one piece as typed: a decimal above 0 and at most 99999. */
 export function otherCostAmountOk(amount: string): boolean {
   if (!/^\d{1,5}(\.\d{1,6})?$/.test(amount)) return false
-  const value = Number(amount)
-  return value > 0 && value <= OTHER_COST_AMOUNT_MAX
+  // A decimal, never a float (check-no-float): the bounds compared exactly.
+  const value = new Decimal(amount)
+  return value.gt(0) && value.lte(OTHER_COST_AMOUNT_MAX)
 }

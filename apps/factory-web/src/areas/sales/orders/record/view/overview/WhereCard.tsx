@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
+import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
 import { Button } from '@nexus/ui/primitives'
 import { ChevronDown } from 'lucide-react' // F-OO-107: More ▾
@@ -215,13 +216,17 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       title={t('overview.where')}
       answer={<b>{place}.</b>}
       aside={
-        production && life.life === 'IN_PRODUCTION' ? (
-          <Button size="sm" variant="secondary" asChild>
-            <TabLink href={tabOf('production')}>
-              <Factory size={14} aria-hidden /> {f('lm.where.openProduction')}
-            </TabLink>
-          </Button>
-        ) : null
+        // owb-of-lm20: the shell's Live state (it left the band) beside Open production.
+        <>
+          <BandLive />
+          {production && life.life === 'IN_PRODUCTION' ? (
+            <Button size="sm" variant="secondary" asChild>
+              <TabLink href={tabOf('production')}>
+                <Factory size={14} aria-hidden /> {f('lm.where.openProduction')}
+              </TabLink>
+            </Button>
+          ) : null}
+        </>
       }
     >
       <WhereHero orderId={order.id}

@@ -13,6 +13,7 @@ import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
+import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
 import {
@@ -1049,7 +1050,8 @@ export async function setVisibility(
   const { result } = await command(
     caller,
     { name: 'files.setVisibility', idempotencyKey, input: { fileId, ...input }, record: { type: 'StoredFile', id: fileId, expectedVersion: input.version } },
-    async ({ tx, audit, emit, context }) => {
+    async (tools) => {
+      const { tx, audit, emit, context } = tools
       await checkSite(tx, sharing)
       const row = await tx.storedFile.update({
         where: { id: fileId },
@@ -1065,11 +1067,19 @@ export async function setVisibility(
       })
       // B-OF-015: shared or taken back — every screen that reads the record's files re-reads them (no name).
       emit({ type: 'file.visibility_changed', subject: fileId, companyId: row.companyId, payload: { fileId, recordType: row.recordType, recordId: row.recordId, audiences: [...row.visibility], partyId: await fileLivePartyId(tx, tenantOf(context), row) } })
+      // owb- (F1, S2's ask 13:40; design § 5zi F quiet lines): a file of an order (or of a Sent order) that the customer can open now
+      // writes ONE quiet line in that order's chat — only when it GAINS the customer; an office-only, priced or floor-only change says nothing.
+      if (isQuietFileRecord(row.recordType) && !before.visibility.includes('PARTNER') && row.visibility.includes('PARTNER')) {
+        await writeQuietLine(tools, { record: { type: row.recordType, id: row.recordId }, actorId: context.audience === 'office' ? context.actorId : null, eventKey: 'quiet.fileShared', eventArgs: { fileId } })
+      }
       return viewOf(row)
     },
   )
   return result
 }
+
+/** owb- (F1): the records whose shared files speak a quiet line (platform/threads/quiet-lines.ts): an order, a Draft or Sent order (a draft stays silent there). */
+const isQuietFileRecord = (recordType: string): recordType is 'SalesOrder' | 'PortalOrderRequest' => recordType === 'SalesOrder' || recordType === 'PortalOrderRequest'
 
 /** files.setRetention: the legal hold on or off, and the retention date (only ever later). */
 export async function setRetention(

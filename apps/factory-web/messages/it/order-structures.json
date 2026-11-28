@@ -239,12 +239,14 @@
     "toNormal": "→ Il modo normale",
     "keptSince": "Tenuta da quando è iniziato il lavoro.",
     "always": "Sempre per questo cliente?",
-    "makeRule": "Crea una regola per {name}…"
+    "makeRule": "Crea una regola per {name}…",
+    "startedBefore": "Questo ordine è iniziato prima delle regole."
   },
   "from": {
     "rule": "Da una regola",
     "order": "A mano, per questo ordine",
-    "normal": "Nessuna regola va bene"
+    "normal": "Nessuna regola va bene",
+    "before": "Iniziato prima delle regole"
   },
   "customer": {
     "title": "Come si gestiscono i suoi ordini",
@@ -306,7 +308,8 @@
     "order": "scelta a mano per questo ordine",
     "orderWhy": "scelta a mano per questo ordine: {why}",
     "normal": "nessuna regola va bene per questo ordine",
-    "ruleWhenOnly": "da una regola ({when})"
+    "ruleWhenOnly": "da una regola ({when})",
+    "before": "questo ordine è iniziato prima delle regole"
   },
   "changes": {
     "title": "Modifiche",

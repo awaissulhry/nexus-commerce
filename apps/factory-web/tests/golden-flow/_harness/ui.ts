@@ -114,7 +114,7 @@ const FOLD_NAME = new RegExp(`^(?:${[1, 2].map((count) => escapeText(FRAME('deta
  * band when it fits, else in Details, which "+N" opens (the count must be there). Details is closed again; returns where it was read.
  */
 export async function expectBandPill(page: Page, text: string | RegExp, timeout = 30_000): Promise<'band' | 'details'> {
-  const band = page.locator('.fw-rcf-meta')
+  const band = page.locator('.fw-rcf-meta, .fw-rcf-dchips') // owb-of-lm20: the design band (order page, Draft/Sent page) draws its chips whole, no fold
   const details = page.getByRole('dialog', { name: FRAME('details.title'), exact: true })
   let where = 'band' as 'band' | 'details' // set inside the retried read
   await expect(async () => {
@@ -210,3 +210,17 @@ export async function chooseAudience(page: Page, scope: Page | Locator, way: 'no
   await expect(audienceChip(scope).first()).toHaveAttribute('aria-label', way === 'note' ? `${COMPOSER('modeLabel')}: ${COMPOSER('mode.note')}` : new RegExp(`^${escapeText(COMPOSER('modeLabel'))}: `))
 }
 // ---- end tw- T.3
+
+// ---- owb-of-lm22 (after owb-of-lm16, #2185: every record page's chat is closed on arrival, as the prototype draws it) -------------------
+/**
+ * Opens the record page's docked chat when it is closed: the band's Chat ("Chat", "Chat · n new"), as a person opens it. A dock that is
+ * open already stays as it is. The office record frame is `.fw-rcf.has-thread`; closed, it carries `is-hidden`.
+ */
+export async function openDockedChat(page: Page): Promise<void> {
+  const frame = page.locator('.fw-rcf.has-thread').first()
+  await expect(frame).toBeVisible({ timeout: 60_000 })
+  if (!(await frame.evaluate((node) => node.classList.contains('is-hidden')))) return
+  const chat = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`^${escapeText(FRAME('thread.button'))}`) }).first()
+  await chat.click()
+  await expect(frame).not.toHaveClass(/(^|\s)is-hidden(\s|$)/)
+}

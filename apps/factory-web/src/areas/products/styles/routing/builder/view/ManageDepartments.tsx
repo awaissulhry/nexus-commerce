@@ -37,7 +37,6 @@ export interface ManageViewActions {
   readonly onLock: (departmentId: string, open: boolean) => void
   readonly onNewName: (text: string) => void
   readonly onAddDepartment: () => void
-  readonly onAddToRoute: (departmentId: string) => void
 }
 
 /** The small switch beside "Departments" (production.departments.manage only). */
@@ -100,7 +99,7 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
                 onClick={() => actions.onLock(row.id, row.closed)}
               />
             )}
-            {row.add && <ToolbarButton icon={<Plus size={16} />} label={t('builder.addOf', { name: row.dept.shortName })} onClick={() => actions.onAddToRoute(row.id)} />}
+            {/* owb-pd-lm14 (prototype routeBuilder in Manage): no "+" while managing — adding to the route is the list's job, Manage off. */}
           </li>
         ))}
         <li className="fw-rb-dept fw-rb-mnew">

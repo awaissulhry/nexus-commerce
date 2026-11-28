@@ -98,6 +98,17 @@ export const ORDER_ONE_PRINTED: OrderStructure = {
   may: { change: false },
 }
 
+/** An order in work with no first print and nothing kept (owb-ss-lm4d: the seed's older orders): it started before the rules. */
+export const ORDER_STARTED: OrderStructure = {
+  orderId: 'order-102',
+  order: { number: 'SO-2026-0102', status: 'IN_PRODUCTION', party: ALPHA },
+  printed: false,
+  started: true,
+  byHand: null,
+  lines: [{ salesOrderLineId: 'line-1', label: 'Line 1 · Jacket', category: 'JACKET', structure: null, rule: null, from: 'NORMAL', why: 'The work on this order started before it kept a structure: the normal way.', kept: false, keptAs: null }],
+  may: { change: false },
+}
+
 export const ORDER_BY_HAND: OrderStructure = {
   orderId: 'order-107',
   order: { number: 'SO-2026-0107', status: 'CONFIRMED', party: ALPHA },

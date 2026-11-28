@@ -222,7 +222,8 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'updates', label: 'Live changes waiting', model: listModel({ updates: 2 }), note: 'Rows never move under the cursor: "2 updates · Show".' },
     { id: 'product', label: 'Product developer (production manager): reads, every write held', model: listModel({}, 'production') },
     { id: 'quality', label: 'Quality (inspector): adds and checks', model: listModel({}, 'inspector') },
-    { id: 'no-permission', label: 'Sales: not for this role', model: listModel({}, 'sales') },
+    // owb-b6 (the Owner's yes of 2026-11-28): Sales reads certificates now; the warehouse holds no compliance.certificates.view.
+    { id: 'no-permission', label: 'Warehouse: not for this role', model: listModel({}, 'warehouse') },
     { id: 'add', label: 'Add certificate: empty', model: listModel({ dialog: { kind: 'add' }, add: addModel() }), note: 'Create is held with the first open field; ⌘↵ creates.' },
     { id: 'add-filled', label: 'Add certificate: filled, with its PDF', model: listModel({ dialog: { kind: 'add' }, add: addModel({ draft: filledDraft, fileName: 'demo-certificate-0009.pdf', touched: ['number', 'validFrom', 'validTo'] }) }), note: 'EN 17092-3 grants class AA by itself; the span is said in years.' },
     { id: 'add-five-years', label: 'Add certificate: the five-year rule refused as you leave the field', model: listModel({ dialog: { kind: 'add' }, add: addModel({ draft: { ...filledDraft, validTo: '2031-12-14' }, touched: ['validTo', 'validFrom'] }) }) },

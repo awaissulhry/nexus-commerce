@@ -862,3 +862,17 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
   })
 })
 // ── end F-SA-210 ──
+
+// ── owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): Production's menu opens with the prototype's four ──
+describe('Production opens with the order workflow prototype\'s four; Baskets board declares its number (owb-fl-lm9)', () => {
+  it('Baskets board · Teams · Order structures · Chains first, every other page after them; only Baskets board carries a badge', () => {
+    const production = OFFICE_NAV.areas.find((area) => area.id === 'production')!
+    const rows = production.sections!.flatMap((section) => section.items)
+    expect(rows.slice(0, 4).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains'])
+    expect(production.sections![0]!.items.slice(4).map((item) => item.id)).toEqual(['production-overview', 'production-floor', 'production-work-orders', 'production-dispatch'])
+    // Nothing is lost (plan § 5 E): every page of the area keeps its row.
+    expect(rows).toHaveLength(16)
+    expect(rows.filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([['production-baskets', 'production.baskets.onBoard']])
+  })
+})
+// ── end owb-fl-lm9 ──

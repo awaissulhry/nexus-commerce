@@ -46,7 +46,7 @@ import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { parseTarget } from '../../../lib/orders-sheet/rows'
 import type { SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, type PortalSheetFilter } from './sheet/adapter'
+import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, tabHolds, type PortalSheetFilter } from './sheet/adapter'
 import { ViewSwitch } from './sheet/view/SheetParts'
 import { addCustomLine, changeCustomLine, changeHeader, createDraft } from '../neworder/api'
 // ---- end owb-po7b
@@ -119,7 +119,8 @@ function ListContainer() {
     if (isPortalSheetFilter(chipParam)) setSheetFilter(chipParam)
   }, [chipParam])
   const sheetMode = view === 'sheet'
-  const chipNow = sheetMode ? sheetFilter : sheetChipOf(group)
+  // owb-po-lm2d: the Sheet reads every row once (ALL) and its tabs filter them here — the counts and the rows follow ONE rule.
+  const chipNow = sheetMode ? 'ALL' : sheetChipOf(group)
   const ordersNow = sheetMode || orders
 
   const load = useCallback(async () => {
@@ -527,7 +528,8 @@ function ListContainer() {
   )
   // owb-po7b (po7.1): the Sheet — S2's ONE part, kind `portal`, fed by this page's adapter; no price column for anybody. The office-ticked
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
-  const sheetOrders = sheetMode ? sheetOrdersOf(rows, { locale: locale === 'it' ? 'it' : 'en', t: ts, ownColumns: read?.ownColumns ?? [] }, showWithdrawn) : []
+  const allSheetOrders = sheetMode ? sheetOrdersOf(rows, { locale: locale === 'it' ? 'it' : 'en', t: ts, ownColumns: read?.ownColumns ?? [] }, showWithdrawn) : []
+  const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   const sheet = (
     <div className="fw-pos-top">
       {above}
@@ -537,7 +539,7 @@ function ListContainer() {
           orders={sheetOrders}
           columns={PORTAL_SHEET_COLUMNS}
           // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts), tinted as the prototype's.
-          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], ...(read?.chips.some((chip) => chip.chip === id) ? { count: read.chips.find((chip) => chip.chip === id)!.count } : {}) })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
+          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
           onCommit={commitSheet}
           onOpen={openTarget}
           {...(mayDraft ? { onNewOrder: (seed: { column: string; value: string }) => newOrderFromSheet(seed) } : {})}
@@ -561,10 +563,13 @@ function ListContainer() {
                 onKeyDown={(event) => (event.key === 'Enter' ? go(group, (event.target as HTMLInputElement).value) : undefined)}
                 onBlur={(event) => (event.target.value.trim() !== q.trim() ? go(group, event.target.value) : undefined)}
               />
-              <Button size="sm" heldReason={downloading ? ts('ordersSheet.busy') : null} onClick={() => void downloadAll()}>
-                {ts('ordersSheet.export')}
-              </Button>
             </span>
+          }
+          // owb-po-lm2d (prototype `sheetHTML`): Export last, at the right of the toolbar.
+          toolbarEnd={
+            <Button size="sm" heldReason={downloading ? ts('ordersSheet.busy') : null} onClick={() => void downloadAll()}>
+              {ts('ordersSheet.export')}
+            </Button>
           }
           extraColumns={portalColumnsOf(read)
             .filter((column) => !column.grain)
