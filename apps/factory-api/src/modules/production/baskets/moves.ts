@@ -64,6 +64,16 @@ export interface MoveAnswer {
 
 const keyOf = (context: FloorContext | OfficeContext, clientEventId: string) => (context.audience === 'floor' ? `${context.deviceId}.${clientEventId}` : `office.${clientEventId}`)
 
+/**
+ * An act that changed nothing (every basket stayed: at its step already, not on its route, held, marked already …) still records
+ * that it ran, on each basket it named: core/command refuses a command without an audit row, and the act's receipt answers a
+ * resend (platform/reasons records a no-change run the same way, on the tenant). No SalesOrder row: the order log shows nothing.
+ * Also used by flags.ts and route-edits.ts.
+ */
+export function auditUnchanged(tools: CommandTools, action: string, baskets: readonly { readonly id: string; readonly companyId: string; readonly siteId: string }[], after: Record<string, unknown>): void {
+  for (const basket of baskets) tools.audit({ action, recordType: 'Bundle', recordId: basket.id, companyId: basket.companyId, siteId: basket.siteId, after: { ...after, changed: false } })
+}
+
 /** The baskets named, read as the caller (a floor device: its own site), and their work orders reached with the right. */
 async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE, words: string = NOT_A_BASKET_WORDS) {
   const unique = [...new Set(bundleIds)]
@@ -171,6 +181,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       moved.push({ bundleId: row.id, to: decision.to })
     }
+    if (moved.length === 0) auditUnchanged(tools, 'production.baskets.move', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { kind: input.kind, to: input.toOperationId, groupId, stayWords: stays })
     return { groupId, moved: moved.length, stay: stays.length, stayWords: stays, baskets: moved }
   })
   return { ...result, replayed }
@@ -226,6 +237,7 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       if (salesOrderId) tools.audit({ action: 'production.baskets.moveUndo', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       undone++
     }
+    if (undone === 0) auditUnchanged(tools, 'production.baskets.moveUndo', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { undoes: groupId, groupId: undoGroup, stayWords: stays })
     return { groupId: undoGroup, undone, stay: stays.length, stayWords: stays }
   })
   return { ...result, replayed }

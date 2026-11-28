@@ -30,6 +30,7 @@ import {
 import { bodyKind, skippedLine } from '../model' // B-TH-255
 import { askChip, changeChip, type CardAsk, type CardChange } from '../model' // F-SA-244
 import { FootIcon, MessageRow, rowFlash, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
+import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
 import '../card.css'
 
 export interface CardActions {
@@ -133,7 +134,9 @@ export function MessageCard({
   const author = 'text' in who ? who.text : t(who.key)
   const time = timeOf(message.at, locale)
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
-  const system = message.kind === 'note' && message.authorKind === 'SYSTEM'
+  // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
+  const quiet = officeQuietLineOf(message.event, t)
+  const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
   const body = bodyKind(message)
   const { text, quoted } = body === 'text' ? splitQuoted(message.body, message.kind) : { text: '', quoted: null }
@@ -161,8 +164,9 @@ export function MessageCard({
       <article className={cls} id={`message-${message.id}`} data-message-id={message.id} data-feed-item={message.id} tabIndex={-1} aria-label={label} {...lit}>
         <div className="fw-rt-sys">
           <p className="fw-rt-sys-line">
-            <Lock size={13} className="fw-rt-lock" aria-hidden />
-            <span className="fw-rt-sys-text">{message.body}</span>
+            {/* owb-f1d: a quiet line is shared with the customer — no lock (the lock says "office only"). */}
+            {quiet === null ? <Lock size={13} className="fw-rt-lock" aria-hidden /> : null}
+            <span className="fw-rt-sys-text">{quiet ?? message.body}</span>
             <time dateTime={message.at}>{time}</time>
           </p>
           {sideLines && message.change ? <ChangeLine messageId={message.id} change={message.change} actions={actions} /> : null}

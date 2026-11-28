@@ -14,8 +14,8 @@
     "down": "Riga successiva della griglia",
     "restore": "Rimetti la quantità della cella",
     "send": "Invia la richiesta (dal riepilogo)",
-    "openStyle": "Apri il modello",
-    "nextStyle": "Modello successivo o precedente nel dettaglio",
+    "openStyle": "Apri il prodotto",
+    "nextStyle": "Prodotto successivo o precedente nel dettaglio",
     "close": "Chiudi"
   },
   "start": {
@@ -217,22 +217,22 @@
     "title": "Catalogo",
     "updated": "Aggiornato alle {time}",
     "start": "Inizia un ordine",
-    "stylesTitle": "Modelli che potete acquistare",
-    "stylesLabel": "Modelli che potete acquistare",
-    "count_one": "{count} modello",
-    "count_other": "{count} modelli",
-    "countOf": "{count} di {total} modelli",
+    "stylesTitle": "Prodotti che potete acquistare",
+    "stylesLabel": "Prodotti che potete acquistare",
+    "count_one": "{count} prodotto",
+    "count_other": "{count} prodotti",
+    "countOf": "{count} di {total} prodotti",
     "viewLabel": "Mostra come",
     "cards": "Schede",
     "list": "Elenco",
     "failed": "Non è stato possibile leggere il vostro catalogo.",
-    "empty": "Ancora nessun modello aperto per voi.",
-    "emptyBody": "Chiedeteci: apriamo per il vostro account i modelli che acquistate.",
+    "empty": "Ancora nessun prodotto aperto per voi.",
+    "emptyBody": "Chiedeteci: apriamo per il vostro account i prodotti che acquistate.",
     "ask": "Chiedici",
-    "noMatch": "Nessun modello corrisponde",
+    "noMatch": "Nessun prodotto corrisponde",
     "noMatchSearch": "Nessun risultato per “{q}” con questi filtri.",
-    "noMatchFilters": "Nessun modello corrisponde a questi filtri.",
-    "changed": "Catalogo aggiornato: prezzi o modelli sono cambiati.",
+    "noMatchFilters": "Nessun prodotto corrisponde a questi filtri.",
+    "changed": "Catalogo aggiornato: prezzi o prodotti sono cambiati.",
     "show": "Mostra",
     "addN_one": "Aggiungi {count} all'ordine",
     "addN_other": "Aggiungi {count} all'ordine"
@@ -259,7 +259,7 @@
     "sizes": "Taglie",
     "from": "da {price}",
     "add": "Aggiungi all'ordine",
-    "sheet": "Scheda modello"
+    "sheet": "Scheda prodotto"
   },
   "col": {
     "style": "Modello",
@@ -287,11 +287,11 @@
     "class": "classe {class}"
   },
   "detail": {
-    "reading": "Lettura del modello…",
-    "noun": "modello",
-    "failed": "Non è stato possibile leggere questo modello.",
-    "missing": "Questo modello non è nel vostro catalogo.",
-    "facts": "Il modello",
+    "reading": "Lettura del prodotto…",
+    "noun": "prodotto",
+    "failed": "Non è stato possibile leggere questo prodotto.",
+    "missing": "Questo prodotto non è nel vostro catalogo.",
+    "facts": "Il prodotto",
     "baseSize": "Taglia base {size}",
     "revision": "Prodotto alla",
     "revisionValue": "revisione {revision}",
@@ -310,11 +310,11 @@
     "offered": "offerta",
     "notOffered": "non offerta",
     "later": "Foto, istruzioni di cura e d'uso, ordine minimo e tempi di consegna non sono ancora nel portale: chiedeteci.",
-    "ask": "Chiedi di questo modello"
+    "ask": "Chiedete di questo prodotto"
   },
   "sheet": {
-    "title": "Scheda modello {code}",
-    "titleNone": "Scheda modello",
+    "title": "Scheda prodotto {code}",
+    "titleNone": "Scheda prodotto",
     "for": "Per {party} · {at}",
     "print": "Stampa o salva come PDF",
     "sizesOffered": "Taglie offerte"
@@ -440,7 +440,7 @@
     "sendHeldNone": "Solo chi può ordinare la invia: chiedete al vostro amministratore.",
     "discard": "Elimina…",
     "discardHeld": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini.",
-    "reorderHeld": "Il vostro accesso non mostra gli ordini.",
+    "reorderHeld": "Copiare un ordine passato spetta ai colleghi che possono ordinare: chiedete al vostro amministratore.",
     "price": {
       "cell": "Il vostro prezzo per la riga {seq}",
       "total": "Totale",
