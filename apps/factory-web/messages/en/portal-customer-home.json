@@ -39,6 +39,7 @@
     "sizes": "{what}: send the sizes",
     "line": "Line {n}",
     "later": "You can do it later. The work goes on.",
+    "order": "Your order {n}",
     "label": "Send the shipping label",
     "labelWhere": "Your order waits at our warehouse.",
     "overdue": "Overdue since {date}",
