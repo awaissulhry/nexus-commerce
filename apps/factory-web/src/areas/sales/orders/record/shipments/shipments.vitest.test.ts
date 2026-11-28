@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { render } from '../../../../../lib/record-thread/parts/testing'
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { describe, expect, it } from 'vitest'
 import { carrierOf, httpsOrNull, mayTypeTrackingHere, shownShipments, trackingOf, type ShipmentRow } from './model'
 // F-OP-121: where Create shipment… leads.
@@ -221,3 +225,15 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
   })
 })
 // ---- end F-OP-308
+
+describe('owb-ss-lm4g a held picture is drawn (RecordPicture leaves its "reading" face when held + picture are given)', () => {
+  it('this place gives the picture row beside the held address; held + picture draws the image, held alone stays "reading"', () => {
+    expect(readFileSync(new URL('./view/WhereSection.tsx', import.meta.url), 'utf8')).toMatch(/picture=\{[^}]*\? \{ styleId: '', styleCode: '', styleName: [a-zA-Z.]+, fileId: null, small: true \} : null\} held=\{/)
+    const held = { url: '/api/local-files?token=made-up', expiresAt: '2099-01-01T00:00:00.000Z' }
+    const drawn = render(createElement(RecordPicture, { source: 'order', recordId: 'order-1:line-1', number: 'Line 1 · Jacket', size: 'cell', picture: { styleId: '', styleCode: '', styleName: 'Line 1 · Jacket', fileId: null, small: true }, held, read: null }))
+    expect(drawn).toContain('src="/api/local-files?token=made-up"')
+    expect(drawn).not.toContain('aria-busy')
+    const reading = render(createElement(RecordPicture, { source: 'order', recordId: 'order-1:line-2', number: 'Line 2 · Jacket', size: 'cell', held, read: null }))
+    expect(reading).not.toContain('<img')
+  })
+})

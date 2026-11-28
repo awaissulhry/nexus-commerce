@@ -115,7 +115,8 @@ function PieceRowView({ row, order, model, partWord }: { row: PieceRow; order: O
   return (
     <div className="fw-os-pr" role="row">
       <span role="cell" className="fw-os-pc">
-        <RecordPicture source="order" recordId={`${order.id}:${row.lineId}`} number={label} size="cell" held={row.picture} read={null} />
+        {/* owb-ss-lm4g: a held address needs its picture row, or the part stays in its "reading" face and never draws it */}
+        <RecordPicture source="order" recordId={`${order.id}:${row.lineId}`} number={label} size="cell" picture={row.picture ? { styleId: '', styleCode: '', styleName: label, fileId: null, small: true } : null} held={row.picture} read={null} />
       </span>
       <span role="cell" className="fw-os-pn">
         <b>{label}</b>

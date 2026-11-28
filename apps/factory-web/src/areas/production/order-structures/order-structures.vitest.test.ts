@@ -39,6 +39,7 @@ import {
 import { CustomerStructurePartView, OrderStructurePartView } from './view/Parts'
 import { changeTimeOf, changeWordsOf, OrderStructuresView, RuleChips } from './view/OrderStructuresView'
 import { WithBold } from './view/Windows'
+import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
 import { designScreen as windowsScreen } from './windows/fixtures'
 
 /**
@@ -460,7 +461,7 @@ describe('lm4e the order window\'s head and category boxes carry their pictures 
     const text = source('./view/Windows.tsx')
     expect(text).toContain('<RecordPicture source="order" recordId={read.orderId} number={read.order.number} size="lineLarge" read={model.readPictures ?? null} />')
     expect(text).toContain('read.order.subject ? `${read.order.number} · ${read.order.subject}` : read.order.number')
-    expect(text).toContain('size="log" held={first.picture ?? null} read={null}')
+    expect(text).toContain('held={first.picture ?? null} read={null}')
     expect(source('./parts/OrderStructurePart.tsx')).toContain('const readPictures = useMemo(() => pictureReader(api), [api])')
     expect(ORDER_ONE.order?.subject).toBe('Race suits 2027')
     // An older answer without the subject or the pictures still reads.
@@ -475,5 +476,17 @@ describe('lm4f a line picture opens through this app (row R20 on :3300)', () => 
     expect(answer({ url: 'https://files.example.com/small.jpg', expiresAt: '2026-11-28T22:00:00.000Z' })?.url).toBe('https://files.example.com/small.jpg')
     expect(answer(null)).toBeNull()
     expect(answer(undefined)).toBeUndefined()
+  })
+})
+
+describe('owb-ss-lm4g a held picture is drawn (RecordPicture leaves its "reading" face when held + picture are given)', () => {
+  it('this place gives the picture row beside the held address; held + picture draws the image, held alone stays "reading"', () => {
+    expect(readFileSync(new URL('./view/Windows.tsx', import.meta.url), 'utf8')).toMatch(/picture=\{[^}]*\? \{ styleId: '', styleCode: '', styleName: [a-zA-Z.]+, fileId: null, small: true \} : null\} held=\{/)
+    const held = { url: '/api/local-files?token=made-up', expiresAt: '2099-01-01T00:00:00.000Z' }
+    const drawn = render(createElement(RecordPicture, { source: 'order', recordId: 'order-1:line-1', number: 'Line 1 · Jacket', size: 'cell', picture: { styleId: '', styleCode: '', styleName: 'Line 1 · Jacket', fileId: null, small: true }, held, read: null }))
+    expect(drawn).toContain('src="/api/local-files?token=made-up"')
+    expect(drawn).not.toContain('aria-busy')
+    const reading = render(createElement(RecordPicture, { source: 'order', recordId: 'order-1:line-2', number: 'Line 2 · Jacket', size: 'cell', held, read: null }))
+    expect(reading).not.toContain('<img')
   })
 })
