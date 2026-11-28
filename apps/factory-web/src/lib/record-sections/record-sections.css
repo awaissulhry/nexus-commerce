@@ -81,11 +81,18 @@
 .fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }
 .fw-pt-head-t.is-marked { flex-direction: row; align-items: center; gap: var(--nds-space-10); flex: 1 1 auto; }
 .fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }
-/* owb-of-lm20 (prototype .s2h): a marked head keeps its ⓘ and buttons at the right of the title in a narrow room too; they wrap only when they do not fit */
+/* owb-of-lm25 (prototype rec.js sec(): tile · title · count · grow · buttons, v2.css:917 `.s2h{flex-wrap:wrap}`): at every width, the
+   tab's narrow room too, a marked head's buttons sit at the title's right while they fit, else on the line under it from the left
+   (never `flex: 1 1 100%`, never a squeezed title); "Counts as of" stays among them */
+.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-start; margin-left: 0; }
 @container pt (max-width: 719px) {
-  .fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }
   .fw-pt-head.is-marked .fw-pt-head-r .fw-pt-asof { flex: none; order: 0; }
 }
+/* owb-of-lm25 (prototype v2.css V1-20: `.s2h:has(> .s2info){position:relative;padding-right:36px} .s2h > .s2info{position:absolute;top:0;right:0}`):
+   the ⓘ stays in the head's top right corner at every width, also when the buttons go to the line under the title; the head keeps
+   its room (the DS icon button is the md control's square, 30 px, and a gap) */
+.fw-pt-head.is-marked:has(> .fw-pt-head-i) { position: relative; padding-right: calc(var(--nds-control-h-md) + var(--nds-space-8)); }
+.fw-pt-head-i { position: absolute; top: 0; right: 0; display: inline-flex; }
 .fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
 .fw-sec-tile > svg { width: 15px; height: 15px; }
 .fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
