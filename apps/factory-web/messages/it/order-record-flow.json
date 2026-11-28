@@ -214,6 +214,14 @@
     "band": {
       "people_one": "{count} persona",
       "people_other": "{count} persone"
+    },
+    "lines": {
+      "add": "Aggiungi una riga",
+      "promised": "promesso il",
+      "noPromise": "ancora nessuna data promessa",
+      "noCharge": "Nessun costo extra.",
+      "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dal preventivo.",
+      "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi."
     }
   }
 }
