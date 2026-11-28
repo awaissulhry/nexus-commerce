@@ -268,7 +268,7 @@
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "Il modello di {line}",
-    "normal": "Normale (il percorso del prodotto)",
+    "normal": "Normale",
     "another": "Un altro percorso per questo ordine…",
     "back": "Torna al percorso normale",
     "none": "Ancora nessuna riga con un prodotto."

@@ -268,7 +268,7 @@
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "The model of {line}",
-    "normal": "Normal (the product's route)",
+    "normal": "Normal",
     "another": "Another route for this order…",
     "back": "Back to the normal route",
     "none": "No line with a product yet."
