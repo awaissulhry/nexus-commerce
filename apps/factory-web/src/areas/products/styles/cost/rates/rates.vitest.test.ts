@@ -9,13 +9,15 @@ import { render } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, keeperShown, mayChangeRates, previewOf, RATES_RIGHT, ratesHeldOf, settingsInForce, writesOf } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, keeperShown, mayChangeRates, rateInUse, RATES_RIGHT, ratesHeldOf, settingsInForce, writesOf } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates") — the rates window: a department's own rate wins over its kind's in the
  * window's preview (the kind's is the fallback), the fields and the switch "One person may keep a cost" only for the person who may
- * change the costing settings, what Save sends (only what changed), the refused fields in words. Written, not run (Owner rule).
+ * change the costing settings, what Save sends (only what changed), the refused fields in words. owb-pd-lm6 (LOOK MATCH, prototype
+ * costModal): ONE € field per department that opens with what it counts with today, ONE planned efficiency for the whole factory (put
+ * on every department's rate: the server keeps it per rate).
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -46,11 +48,13 @@ describe('a department\'s own rate wins over its kind\'s', () => {
     expect(row('dept-6').from).toBe('NONE')
   })
 
-  it('the window\'s preview: what is typed, else the department\'s own, else its kind\'s', () => {
-    expect(previewOf(row('dept-4'), undefined)).toEqual({ cpm: '0.70', eff: '75', from: 'DEPARTMENT' })
-    expect(previewOf(row('dept-2'), undefined)).toEqual({ cpm: '0.62', eff: '100', from: 'KIND' })
-    expect(previewOf(row('dept-2'), { cpm: '0,66', eff: '' })).toEqual({ cpm: '0.66', eff: '100', from: 'TYPED' })
-    expect(previewOf(row('dept-6'), undefined)).toEqual({ cpm: null, eff: null, from: 'NONE' })
+  it('the rate a department counts with: its own, else its kind\'s; the efficiency today: one number, or the lowest and the highest', () => {
+    expect(rateInUse(row('dept-4'))?.id).toBe('dept-stitching')
+    expect(rateInUse(row('dept-2'))?.id).toBe('kind-cutting')
+    expect(rateInUse(row('dept-6'))).toBeNull()
+    expect(effToday(rows)).toMatchObject({ same: null, low: 75, high: 100 })
+    const uniform = deptRatesOf(looks, RATES.map((entry) => ({ ...entry, plannedEfficiencyPct: '80' })))
+    expect(effToday(uniform)).toEqual({ same: '80', low: 80, high: 80 })
   })
 
   it('a closed department has no row', () => {
@@ -60,19 +64,31 @@ describe('a department\'s own rate wins over its kind\'s', () => {
 })
 
 describe('what Save sends: only what changed', () => {
-  const draft = draftOf(SETTINGS)
-  it('the window opens with nothing typed, the overhead and the switch as they are', () => {
-    expect(draft).toEqual({ depts: {}, overhead: '12', oneKeeper: false, reason: '' })
+  const draft = draftOf(SETTINGS, rows)
+  it('the window opens with each department\'s cost of one minute today, the efficiency (the departments differ: empty), the overhead and the switch', () => {
+    expect(draft.cpm['dept-4']).toBe('0.7')
+    expect(draft.cpm['dept-2']).toBe('0.62')
+    expect(draft.cpm['dept-6']).toBe('')
+    expect(draft).toMatchObject({ eff: '', overhead: '12', oneKeeper: false, reason: '' })
+    expect(draftProblems(rows, draft, SETTINGS)).toEqual({})
     expect(writesOf(rows, draft, SETTINGS, 'company-1', '2026-11-28')).toEqual([])
     expect(ratesHeldOf({}, [], false)).toEqual({ key: 'rates.held.same' })
   })
 
   it('an own rate is corrected under its version; a department that follows its kind gets its own rate from today', () => {
-    const typed = { ...draft, depts: { 'dept-4': { cpm: '0.72', eff: '' }, 'dept-2': { cpm: '0.66', eff: '90' } } }
+    const typed = { ...draft, cpm: { ...draft.cpm, 'dept-4': '0.72', 'dept-2': '0,66' } }
     expect(writesOf(rows, typed, SETTINGS, 'company-1', '2026-11-28')).toEqual([
-      { kind: 'create', body: { companyId: 'company-1', workCentreKind: 'CUTTING', departmentId: 'dept-2', costPerMinute: '0.66', plannedEfficiencyPct: '90', validFrom: '2026-11-28' } },
+      { kind: 'create', body: { companyId: 'company-1', workCentreKind: 'CUTTING', departmentId: 'dept-2', costPerMinute: '0.66', plannedEfficiencyPct: '100', validFrom: '2026-11-28' } },
       { kind: 'update', rate: row('dept-4').own, body: { costPerMinute: '0.72', plannedEfficiencyPct: '75' } },
     ])
+  })
+
+  it('ONE efficiency for the whole factory: it goes on the rate of every department that has one (none: no rate made)', () => {
+    const writes = writesOf(rows, { ...draft, eff: '85' }, SETTINGS, 'company-1', '2026-11-28')
+    expect(writes.length).toBe(rows.filter((entry) => rateInUse(entry)?.costPerMinute).length)
+    for (const write of writes) expect(write.kind === 'settings' ? null : write.body.plannedEfficiencyPct).toBe('85')
+    expect(writes).toContainEqual({ kind: 'update', rate: row('dept-4').own, body: { costPerMinute: '0.7', plannedEfficiencyPct: '85' } })
+    expect(writes.some((write) => write.kind === 'create' && write.body.departmentId === 'dept-6')).toBe(false)
   })
 
   it('the overhead and the switch: one settings write on the row in force, the switch with its reason', () => {
@@ -81,17 +97,21 @@ describe('what Save sends: only what changed', () => {
     expect(writesOf(rows, { ...draft, overhead: '12.0' }, SETTINGS, 'company-1', '2026-11-28')).toEqual([])
   })
 
-  it('refused fields say why; Save waits on the first', () => {
-    const typed = { ...draft, depts: { 'dept-2': { cpm: '7', eff: '10' } }, overhead: '400', oneKeeper: true, reason: '' }
+  it('refused fields say why (the prototype\'s limits); Save waits on the first', () => {
+    const typed = { ...draft, cpm: { ...draft.cpm, 'dept-2': '7', 'dept-4': '' }, eff: '10', overhead: '400', oneKeeper: true, reason: '' }
     const problems = draftProblems(rows, typed, SETTINGS)
     expect(problems).toEqual({
       'cpm.dept-2': { key: 'rates.bad.cpm', params: { max: 5 } },
-      'eff.dept-2': { key: 'rates.bad.eff', params: { min: 20, max: 100 } },
+      // emptied, with a rate: refused (a department with no rate may stay empty)
+      'cpm.dept-4': { key: 'rates.bad.cpm', params: { max: 5 } },
+      eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } },
       overhead: { key: 'rates.bad.overhead', params: { max: 300 } },
       reason: { key: 'rates.bad.reason' },
     })
     expect(ratesHeldOf(problems, [], false)).toEqual({ key: 'rates.bad.cpm', params: { max: 5 } })
-    expect(draftProblems(rows, { ...draft, depts: { 'dept-6': { cpm: '', eff: '90' } } }, SETTINGS)).toEqual({ 'cpm.dept-6': { key: 'rates.bad.cpmFirst' } })
+    // the efficiency may stay empty only while the departments differ
+    const uniform = deptRatesOf(looks, RATES.map((entry) => ({ ...entry, plannedEfficiencyPct: '80' })))
+    expect(draftProblems(uniform, { ...draftOf(SETTINGS, uniform), eff: '' }, SETTINGS)).toEqual({ eff: { key: 'rates.bad.eff', params: { min: 20, max: 100 } } })
   })
 
   it('the company\'s switch is read from the company\'s own row only (none: off)', () => {
@@ -138,7 +158,10 @@ describe('who changes the rates', () => {
     problem: null,
     change,
     keeper: true,
-    rows: rows.map((entry) => ({ departmentId: entry.departmentId, dept: entry.dept, preview: previewOf(entry, undefined), kind: entry.kindRate ? { cpm: entry.kindRate.costPerMinute ?? null, eff: entry.kindRate.plannedEfficiencyPct } : null, draft: { cpm: '', eff: '' } })),
+    rows: rows.map((entry) => ({ departmentId: entry.departmentId, dept: entry.dept, cpm: '', saved: rateInUse(entry)?.costPerMinute ?? null })),
+    eff: '',
+    effToday: effToday(rows),
+    products: 12,
     overhead: '12',
     oneKeeper: false,
     oneKeeperSaved: false,

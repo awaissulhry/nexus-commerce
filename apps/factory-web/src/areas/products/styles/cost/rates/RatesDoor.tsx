@@ -9,11 +9,12 @@ import { wantDepartments } from '../../../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { moneyText } from '../../model'
+import { countStyles } from '../../api'
 import { deptLooksOf } from '../../routing/route/model'
 import { useOfficeReach } from '../../routing/route/office'
 import { problemKeyOf, refusalOf, type Words } from '../now/model'
 import { createRate, readLeatherBases, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type LeatherBasis, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, keeperShown, mayChangeRates, previewOf, ratesHeldOf, writesOf, type RatesDraft } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, keeperShown, mayChangeRates, rateInUse, ratesHeldOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -41,14 +42,14 @@ export function RatesDoor({ companyId, onSaved }: RatesDoorProps): ReactElement 
   )
 }
 
-type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: LeatherBasis[] }
+type Loaded = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; departments: readonly DepartmentAnswer[]; rates: RateRow[]; settings: CostingSettings; leathers: LeatherBasis[]; products: number | null }
 
 function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boolean; companyId: string | null; onSaved?: () => void }): ReactElement {
   const t = useT('products-cost')
   const locale = useLocale()
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'reading' })
-  const [draft, setDraft] = useState<RatesDraft>({ depts: {}, overhead: '', oneKeeper: false, reason: '' })
+  const [draft, setDraft] = useState<RatesDraft>({ cpm: {}, eff: '', overhead: '', oneKeeper: false, reason: '' })
   const [busy, setBusy] = useState(false)
   const [saveProblem, setSaveProblem] = useState<Words | null>(null)
   const [round, setRound] = useState(0)
@@ -59,17 +60,24 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
     async (signal: AbortSignal) => {
       setLoaded({ status: 'reading' })
       try {
-        const [departments, rates, settings, leathers] = await Promise.all([wantDepartments(api), readRates(api, companyId, signal), readSettings(api, companyId, signal), readLeatherBases(api, companyId, signal).catch(() => [] as LeatherBasis[])])
-        setLoaded({ status: 'ready', departments, rates, settings, leathers })
+        const [departments, rates, settings, leathers, products] = await Promise.all([
+          wantDepartments(api),
+          readRates(api, companyId, signal),
+          readSettings(api, companyId, signal),
+          readLeatherBases(api, companyId, signal).catch(() => [] as LeatherBasis[]),
+          // owb-pd-lm6: "A change moves the cost now of N products" (the open products; unknown: the words say every product).
+          countStyles(api, { status: 'OPEN' }).catch(() => null),
+        ])
+        setLoaded({ status: 'ready', departments, rates, settings, leathers, products })
         if (fresh.current) {
-          setDraft(draftOf(settings))
+          setDraft(draftOf(settings, deptRatesOf(deptLooksOf(departments, locale), rates)))
           fresh.current = false
         }
       } catch (error) {
         if (!signal.aborted) setLoaded({ status: 'failed', problem: problemKeyOf(error) })
       }
     },
-    [api, companyId],
+    [api, companyId, locale],
   )
   useEffect(() => {
     if (!open) return
@@ -108,21 +116,16 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
     }
   }
 
-  const setDept = (departmentId: string, patch: Partial<{ cpm: string; eff: string }>) =>
-    setDraft((current) => ({ ...current, depts: { ...current.depts, [departmentId]: { ...(current.depts[departmentId] ?? { cpm: '', eff: '' }), ...patch } } }))
 
   const model: RatesWindowModel = {
     state: loaded.status,
     problem: loaded.status === 'failed' ? loaded.problem : null,
     change,
     keeper: keeperShown(companyId),
-    rows: rows.map((row) => ({
-      departmentId: row.departmentId,
-      dept: row.dept,
-      preview: previewOf(row, draft.depts[row.departmentId]),
-      kind: row.kindRate ? { cpm: row.kindRate.costPerMinute ?? null, eff: row.kindRate.plannedEfficiencyPct } : null,
-      draft: draft.depts[row.departmentId] ?? { cpm: '', eff: '' },
-    })),
+    rows: rows.map((row) => ({ departmentId: row.departmentId, dept: row.dept, cpm: draft.cpm[row.departmentId] ?? '', saved: rateInUse(row)?.costPerMinute ?? null })),
+    eff: draft.eff,
+    effToday: effToday(rows),
+    products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
     oneKeeper: draft.oneKeeper,
     oneKeeperSaved: settings ? draftOf(settings).oneKeeper : false,
@@ -150,8 +153,8 @@ function Door({ api, change, companyId, onSaved }: { api: ApiClient; change: boo
         <RatesWindow
           model={model}
           actions={{
-            onCpm: (departmentId, text) => setDept(departmentId, { cpm: text }),
-            onEff: (departmentId, text) => setDept(departmentId, { eff: text }),
+            onCpm: (departmentId, text) => setDraft((current) => ({ ...current, cpm: { ...current.cpm, [departmentId]: text } })),
+            onEff: (text) => setDraft((current) => ({ ...current, eff: text })),
             onOverhead: (text) => setDraft((current) => ({ ...current, overhead: text })),
             onOneKeeper: (on) => setDraft((current) => ({ ...current, oneKeeper: on })),
             onReason: (text) => setDraft((current) => ({ ...current, reason: text })),
