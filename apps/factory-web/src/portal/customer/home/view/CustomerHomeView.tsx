@@ -7,9 +7,7 @@ import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
 import { useDepartmentWords } from '../../../../lib/department/words'
-import { lifeChipOf } from '../../../../lib/order-cells/model'
-import { useCellWords } from '../../../../lib/order-cells/words'
-import '../../../../lib/order-cells/order-cells.css'
+import { StateChip } from '../../../../lib/order-cells/view/StateChip' // owb-po-lm7: the ONE chip (it brings its own styles)
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
@@ -211,19 +209,14 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
  * shared life model: tone, mark, outlined before the work); in production the department the work is at now ("3 Patch & print",
  * lib/department's chip in its tone) from the order's department bar — without one, the life word "In production".
  */
+// owb-po-lm7 (S2's StateChip `size="md"`, #2229): the life word is the ONE shared chip at the DS md size (the copy drawn here went); in
+// production the department now (the shared DeptChip: StateChip carries no department).
 function CardChip({ card }: { card: WorkCard }) {
-  const words = useCellWords()
   const say = useDepartmentWords()
   const list = useMemo(() => fixedDepartments(say), [say])
   const now = card.life === 'IN_PRODUCTION' ? (card.departments?.find((step) => step.state === 'NOW') ?? null) : null
   if (now) return <DeptChip dept={departmentByNo(list, now.no) ?? unknownDepartment(now.no, say('unknown', { no: now.no }))} />
-  const chip = lifeChipOf({ life: card.life, note: null })
-  const Icon = chip.mark
-  return (
-    <Pill tone={chip.tone} size="md" icon={<Icon size={13} aria-hidden />} className={chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'} data-life={chip.life}>
-      {words.life(chip.word.key, chip.word.params)}
-    </Pill>
-  )
+  return <StateChip life={card.life} size="md" />
 }
 
 /**

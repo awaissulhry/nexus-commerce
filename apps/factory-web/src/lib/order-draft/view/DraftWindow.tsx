@@ -166,10 +166,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   return (
     <>
       <WindowShell open={model.open && !small} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? headLine : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
-        {/* owb-po-lm2d: the window's own mark (a phone: the window fills the screen, order-draft.css) — no box of its own. */}
-        <div className="fw-odw-frame">
-          <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />
-        </div>
+        <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />
       </WindowShell>
       {model.open && small ? (
         <div className="fw-odw-bar" role="dialog" aria-label={t('window.smallLabel')}>
