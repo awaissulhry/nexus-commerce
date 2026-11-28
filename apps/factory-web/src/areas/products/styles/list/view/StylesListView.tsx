@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { Archive, CalendarRange, CheckCheck, Copy, Download, ImageOff, Plus, Search, Upload } from 'lucide-react'
+import { Archive, CalendarRange, CheckCheck, Copy, Download, ImageOff, Plus, Search, Shirt, Upload } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -317,6 +317,9 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
 
       <Section
         id="products"
+        icon={<Shirt />}
+        tone="pink"
+        count={model.rows.count ?? items?.length ?? null}
         title={t('list.cardTitle')}
         answer={t('list.cardSub')}
         info={
