@@ -10,9 +10,55 @@
 /* ── the tab ── */
 .fw-os #shipments { position: relative; }
 .fw-os-alias { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; }
-.fw-os-head .fw-os-head-wall { display: inline-flex; align-items: flex-start; gap: var(--nds-space-6); color: var(--nds-text-2); }
-.fw-os-head .fw-os-head-wall svg { flex: none; margin-top: var(--nds-space-2); }
-.fw-os-held { margin: 0; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); max-width: 64ch; line-height: 1.4; }
+/* owb-ss-lm1c — the tab's answer line as the prototype's (v2.css `.ansline`): tinted by where the order stands, a truck tile, the
+   sentence, the tab's Create shipment… at its right; the Money door as a link row (`.linkrow`). */
+.fw-os-ans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border-radius: var(--nds-radius-lg);
+  border: 1px solid var(--nds-grid-tone-slate-rule);
+  background: var(--nds-grid-tone-slate-bg);
+  min-width: 0;
+}
+.fw-os-ans.is-emerald { border-color: var(--nds-grid-tone-emerald-rule); background: var(--nds-grid-tone-emerald-bg); }
+.fw-os-ans.is-blue { border-color: var(--nds-grid-tone-blue-rule); background: var(--nds-grid-tone-blue-bg); }
+.fw-os-ans.is-yellow { border-color: var(--nds-grid-tone-yellow-rule); background: var(--nds-grid-tone-yellow-bg); }
+.fw-os-ans-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-grid-tone-slate-fg);
+}
+.fw-os-ans.is-emerald .fw-os-ans-i { color: var(--nds-grid-tone-emerald-fg); }
+.fw-os-ans.is-blue .fw-os-ans-i { color: var(--nds-grid-tone-blue-fg); }
+.fw-os-ans.is-yellow .fw-os-ans-i { color: var(--nds-grid-tone-yellow-fg); }
+.fw-os-ans-p { margin: 0; flex: 1 1 220px; min-width: min(220px, 100%); font-size: var(--nds-font-size-md); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-os-ans .fw-os-head-wall { display: flex; align-items: flex-start; gap: var(--nds-space-6); margin-top: var(--nds-space-4); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-os-ans .fw-os-head-wall svg { flex: none; margin-top: var(--nds-space-2); }
+.fw-os-linkrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  text-decoration: none;
+  min-width: 0;
+}
+.fw-os-linkrow:hover { background: var(--nds-surface-hover); }
+.fw-os-linkrow:focus-visible { outline: var(--nds-focus-ring); outline-offset: 2px; }
+.fw-os-linkrow-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .fw-os-mu { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .fw-os-num { font-variant-numeric: tabular-nums; }
 .fw-os-code { font-family: var(--nds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
