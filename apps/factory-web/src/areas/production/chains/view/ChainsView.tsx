@@ -4,11 +4,12 @@ import { Check, Hourglass, Route, RotateCcw } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { departmentOf } from '../../baskets/model'
+import { useT } from '../../../../lib/i18n/provider'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainLine } from '../api'
 import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from '../model'
+import '../../../../lib/department/department.css'
+import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
 
 /**
@@ -18,6 +19,8 @@ import '../chains.css'
  * step": a tinted head a step (its number, name, done of all; the slowest one outlined red with "n wait"), a row a lot (model, size,
  * pieces) and a cell a lot at a step (done / pieces, a tick when full, a bar in the step's colour). A picker only when there are
  * several chains. The table scrolls inside its frame on a narrow window, never the page. The view fetches nothing.
+ * owb-fl-lm10 row 30 (P/lines.js chainMatrix `.lmx th`): the page loads the department tones (heads, discs, bar and cells in their
+ * step's colour; the solid step: lib/dept-solid) and a column head names the STEP ("Final inspection"), never its department.
  */
 
 export interface ChainsModel {
@@ -30,7 +33,6 @@ export interface ChainsModel {
 
 export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onLine: (lineId: string) => void; onRetry: () => void }) {
   const t = useT(CHAINS_NAMESPACE)
-  const locale = useLocale()
   const chain = model.chain
   const slow = chain ? slowestOf(chain) : null
   const facts = chain ? chainFacts(chain) : null
@@ -111,7 +113,7 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
                         <th key={step.operationId} scope="col" className={departmentToneClass(toneOf(step))} data-slowest={step.slowest || undefined}>
                           <span className="fw-ch-head">
                             <span className="fw-ch-no">{index + 1}</span>
-                            <span className="fw-ch-stepname">{step.department ? departmentOf(step.department, locale).shortName : step.name}</span>
+                            <span className="fw-ch-stepname">{step.name}</span>
                           </span>
                           <span className="fw-ch-total">
                             {step.done} / {facts.pieces}

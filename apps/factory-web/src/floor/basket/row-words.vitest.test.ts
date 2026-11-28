@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -70,6 +71,16 @@ describe('the home card and the home (look G6, rows 1, 31)', () => {
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(html).not.toContain('Petra Printer')
+  })
+
+  it('owb-fl-lm10 row 1: New design is the yellow group tone at a flag\'s size (P `.fstate.t-yellow`); the picture 80 px', () => {
+    const card = row({ state: 'WORKING', flags: { first: false, late: false, problem: false, newDesign: true } })
+    const html = draw(createElement(BasketCard, { row: card, locale: 'en', now: 0, newDesign: false, onOpen: () => undefined }))
+    const flag = html.slice(html.lastIndexOf('<span class="fw-bk-flag', html.indexOf('New design')), html.indexOf('New design'))
+    expect(flag).toContain('fw-bk-flag fw-bk-flag-tone fw-dept-tone-yellow')
+    expect(html).not.toContain('data-tone="warning"')
+    expect(html).toContain('fw-rpic-board')
+    expect(readFileSync(new URL('./home/view/home.css', import.meta.url), 'utf8')).toContain('.fw-bkc-pic .fw-rpic-board {\n  --fw-rpic-size: 80px;')
   })
 
   it('the reader\'s own basket says "Mine" (Italian: "Mio"); the pieces in the page\'s language', () => {

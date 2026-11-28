@@ -166,7 +166,7 @@ button.fw-fy {
   min-height: 104px;
   padding: var(--nds-space-12);
   border: 2px solid var(--nds-border);
-  border-inline-start: 8px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border-inline-start: 8px solid var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-border-strong)));
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   color: var(--nds-text);
@@ -175,8 +175,8 @@ button.fw-fy {
   cursor: pointer;
 }
 .fw-bkc[data-problem='true'] {
-  border-color: var(--nds-danger);
-  border-inline-start-color: var(--fw-dept-fg, var(--nds-danger));
+  border-color: var(--nds-danger-strong);
+  border-inline-start-color: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-danger-strong)));
 }
 @media (hover: hover) {
   .fw-bkc:hover,
@@ -191,6 +191,10 @@ button.fw-fy {
 }
 .fw-bkc-pic {
   display: inline-flex;
+}
+/* owb-fl-lm10 row 1 (P `.fb .pic`, basketPic 80): the card's picture is 80 px at every width */
+.fw-bkc-pic .fw-rpic-board {
+  --fw-rpic-size: 80px;
 }
 .fw-bkc-text {
   display: grid;

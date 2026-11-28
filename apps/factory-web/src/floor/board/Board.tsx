@@ -19,6 +19,7 @@ import { FloorBoardView, type FloorBoardAction } from './view/BoardView'
  * a row's step opens the Steps window (as on the leader's home), a PC draws the columns.
  * owb-fl-lm7 (P/floor.js floorBoard): it opens on the phone's department even with no basket there (and keeps it on Whole floor);
  * "My team" wears the team's badge (the one the phone's head shows).
+ * owb-fl-lm10 row 27 (P/floor.js floorBoard: `UI.floor.mine` only after a tap): it opens on the Whole floor; "My team" is one tap.
  */
 
 let keptBoard: { readonly scope: BoardScope; readonly board: FloorBoard; readonly at: number } | null = null
@@ -30,7 +31,7 @@ export function FloorBoardPage() {
   const { frame, onFrame } = store.frame('tile.board', { showHome: true })
   const { api, me, online, sessionEnded } = store
   const leader = boardTabShown(me?.permissions ?? [])
-  const [scope, setScope] = useState<BoardScope>(keptBoard?.scope ?? 'team')
+  const [scope, setScope] = useState<BoardScope>(keptBoard?.scope ?? 'floor')
   const [board, setBoard] = useState<FloorBoard | null>(keptBoard?.board ?? null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(keptBoard ? 'ready' : 'loading')
   const [chip, setChip] = useState<string | null>(null)

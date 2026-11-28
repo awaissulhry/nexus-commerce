@@ -10,6 +10,7 @@ import type { BoardCard } from '../api'
 import { BASKETS_NAMESPACE, type BoardColumn } from '../model'
 import { PageBand } from '../parts/PageBand'
 import { BasketCard } from './BasketCard'
+import '../../../../lib/dept-solid/dept-solid.css'
 import '../baskets.css'
 
 /**

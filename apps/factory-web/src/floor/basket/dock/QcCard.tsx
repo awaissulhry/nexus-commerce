@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, Undo2, type LucideIcon } from 'lucide-react'
+import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -18,6 +18,8 @@ import '../basket.css'
  * waits for all of them. A step done is a ticked word, no longer a button; a tick goes on the phone first (offline too), a photo needs the network.
  * owb-fl-lm2a (look match, P/fplus.js qcCard): ONE card, the points and the photo steps (owb-fl-f1a's `[p]` steps) as tiles in two
  * columns (icon over the words, a done one green), the count chip green when complete, and "Not good: send back to Stitching" outlined red.
+ * owb-fl-lm10 row 8 (P `.fbtn2.inl.full.red`): the send back is a low button, ↻ (`RotateCcw`, the Steps window's Back) beside its
+ * words on ONE line.
  */
 export interface QcCardModel {
   readonly steps: readonly QualityStep[]
@@ -97,7 +99,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
         <span>{tb('qc.noFace')}</span>
       </p>
       {model.back ? (
-        <FloorButton size="md" variant="secondary" block className="fw-bk-red" icon={<Undo2 className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>
+        <FloorButton size="md" variant="secondary" block className="fw-bk-inl fw-bk-red fw-bk-qc-back" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>
           {tb('dock.sendBack', { dept: model.back.dept ? model.back.dept.shortName : model.back.name })}
         </FloorButton>
       ) : null}

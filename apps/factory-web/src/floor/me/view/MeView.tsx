@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CheckCheck, CircleAlert, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { CheckCheck, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -71,11 +71,12 @@ export interface MeModel {
   readonly day?: MyDayCounts | null
 }
 
-/** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`). */
+/** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`; owb-fl-lm10 row 14: Problems wears the
+ *  triangle, P `alert`, as the basket's Problem tile). */
 const DAY_LOOK: Readonly<Record<DayTile, { readonly icon: ReactNode; readonly word: string }>> = {
   started: { icon: <Play aria-hidden />, word: 'me.started' },
   done: { icon: <CircleCheck aria-hidden />, word: 'me.done' },
-  problems: { icon: <CircleAlert aria-hidden />, word: 'me.problems' },
+  problems: { icon: <TriangleAlert aria-hidden />, word: 'me.problems' },
 }
 
 /** A settings tile: the icon, the word, its value under it (On / Off, a language). */
