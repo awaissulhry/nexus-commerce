@@ -224,6 +224,11 @@ describe('quote, return, repair and order events declare their customer (B-SA-00
  */
 describe('a second office permission on a live rule (B-SA-004c)', () => {
   const withAlso = EVENT_DEFINITIONS.filter((definition) => definition.live?.also !== undefined)
+  /**
+   * owb-pd1: records of the company that no customer owns. Their live message names no party, so events/live.ts sends it
+   * through either permission only to a viewer whose grant reaches every party: the second permission widens no customer wall.
+   */
+  const NO_CUSTOMER: Readonly<Record<string, string>> = { 'production.department_changed': "a department is the factory's own, of no customer" }
 
   it('the work order changes name orders.view and also workorders.view, with their customer', () => {
     const changes = EVENT_DEFINITIONS.filter((definition) => definition.type.startsWith('work_order_change.'))
@@ -242,7 +247,16 @@ describe('a second office permission on a live rule (B-SA-004c)', () => {
       expect(FACTORY_PERMISSIONS.isDeclared(also), `${definition.type}: ${also}`).toBe(true)
       expect(also, definition.type).not.toBe(definition.live!.permission)
       expect(isFloorPermission(also), `${definition.type}: ${also} is the floor's`).toBe(false)
+      if (Object.hasOwn(NO_CUSTOMER, definition.type)) continue
       expect(Object.keys(definition.payload.shape).some((key) => (LIVE_PARTY_KEYS as readonly string[]).includes(key)), definition.type).toBe(true)
+    }
+  })
+
+  it('a record of no customer names no party at all, so its message reaches only people of every customer', () => {
+    for (const type of Object.keys(NO_CUSTOMER)) {
+      const definition = EVENT_DEFINITIONS.find((entry) => entry.type === type)
+      expect(definition?.live?.also, type).toBeDefined()
+      expect(Object.keys(definition!.payload.shape).some((key) => (LIVE_PARTY_KEYS as readonly string[]).includes(key)), type).toBe(false)
     }
   })
 })
