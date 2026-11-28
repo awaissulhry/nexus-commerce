@@ -10,6 +10,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { useRecordPicture } from '../../../../../../lib/record-picture/use-record-picture'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
+import type { PictureSource } from '../../../../../../lib/record-picture/model' // owb-of-lm14
 import { DeptStrip } from '../../../../../../lib/department/view/DeptStrip'
 import type { Department } from '../../../../../../lib/department/model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
@@ -30,9 +31,9 @@ import './flow-parts.css'
  */
 
 /** The mockup: the order's picture whole (an A4 page, contain), or one quiet line while there is none. */
-export function MockupViewer({ orderId, number, read }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null }) {
+export function MockupViewer({ orderId, number, read, source = 'order' }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource }) {
   const f = useFlowWords()
-  const { src } = useRecordPicture({ source: 'order', recordId: orderId, read })
+  const { src } = useRecordPicture({ source, recordId: orderId, read })
   return (
     <figure className="fw-flow-mock">
       {src ? (
@@ -168,10 +169,10 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false }: { readonly tone?: SectionTone; readonly printsNot?: boolean; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false, source = 'order' }: { readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
     <div className="fw-flow-hero">
-      <MockupViewer orderId={orderId} number={number} read={read} />
+      <MockupViewer orderId={orderId} number={number} read={read} source={source} />
       <div className="fw-flow-hero-side">
         <LifeSteps life={life} stage={stage ?? null} />
         <NextBox life={life} act={act} facts={facts} tone={tone} printsNot={printsNot} />

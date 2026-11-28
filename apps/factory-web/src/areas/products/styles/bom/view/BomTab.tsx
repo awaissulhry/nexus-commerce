@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleX, Download, Layers3, Plus, Search, ShieldAlert, Upload } from 'lucide-react'
+import { ChartColumn, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Plus, Search, ShieldAlert, ShoppingBag, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -12,7 +12,7 @@ import type { BomLine, BomLineInput, BomView, MaterialView, StyleView } from '..
 import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
-import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, lineFactsOf, longestWaits, mainOf, openOrdersNeedOf, orderNeedOf, piecesOf, stepOf, topLineOf, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
@@ -20,6 +20,7 @@ import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../.
 // lines, THE check, leather grades, fill by size).
 import { NO_BOM_DEPTH, ready, type ShowMe } from '../depth/model'
 import { CheckCard } from '../depth/view/CheckCard'
+import { LockLine } from '../../record/view/LockLine'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
 import { LinesGrid } from '../depth/view/LinesGrid'
@@ -45,7 +46,7 @@ const VIEWS: BomViewMode[] = ['lines', 'sizes', 'colours', 'tree']
  */
 export function BomTab(props: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   return (
-    <WithMessages namespaces={['products-bom-depth', /* owb-pd5: the section kit's words */ 'orders']}>
+    <WithMessages namespaces={['products-bom-depth', /* owb-pd5: the section kit's words */ 'orders', /* owb-pd-lm7: the lock line's words */ 'products-overview']}>
       <BomTabBody {...props} />
     </WithMessages>
   )
@@ -169,6 +170,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
     <div className="fw-pt fw-pd-mat">
       {/* owb-pd5 (step 5.1): the top line — lines, the leather, what the customer sends, the longest wait, one piece's cost (cost grain). */}
       <MaterialsAnswer top={top} currency={costs?.currency ?? null} />
+      {/* owb-pd-lm7 (A6, prototype matLock): ONE quiet line for a released revision, and the way to the draft or the next revision. */}
+      <LockLine style={style} model={model} actions={actions} words="mat.lock" />
       {/* owb-pd5 (step 5.2): "CE: check the certificate again" with today's Tell Compliance (on the Compliance tab). */}
       {ce ? <CeSection ce={ce} model={model} styleId={style.id} /> : null}
       {revision.status === 'DRAFT' && structure ? (
@@ -232,34 +235,30 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
 
       <Section
         id="pd-mat-list"
-        title={td('mat.list.title', { count: bom.lines.length })}
+        icon={<List />}
+        tone="slate"
+        count={bom.lines.length || null}
+        title={td('mat.list.titlePlain')}
         answer={t('bom.intro', { revision: bom.revision.revision })}
         info={<p>{td('mat.list.info')}</p>}
-        buttons={[
-            <Menu
-              key="export"
-              label={
-                <span className="fw-st-inline">
-                  <Download size={13} aria-hidden /> {model.exporting ? t('bom.export.making') : t('bom.export.title')}
-                </span>
-              }
-              align="right"
-              triggerProps={{ 'aria-label': t('bom.export.label', { revision: bom.revision.revision }) }}
-              items={(['xlsx', 'csv', 'pdf'] as const).map((format) => ({
+        more={
+          <Menu
+            label={<MoreHorizontal size={16} aria-hidden />}
+            align="right"
+            triggerProps={{ 'aria-label': td('mat.list.more') }}
+            items={[
+              ...(['xlsx', 'csv', 'pdf'] as const).map((format) => ({
                 id: format,
                 label: t(`bom.export.${format}`),
-                description: t(`bom.export.${format}Hint`),
+                icon: <Download size={14} aria-hidden />,
+                description: model.exporting ? t('bom.export.making') : t(`bom.export.${format}Hint`),
                 disabled: !!model.exporting,
                 onSelect: () => actions?.onExportBom?.(format),
-              }))}
-            />,
-            <Button key="import" size="sm" heldReason={importHeld} onClick={() => actions?.onImportBom?.()}>
-              <Upload size={13} aria-hidden /> {t('bom.import.open')}
-            </Button>,
-            <Button key="add" size="sm" variant="primary" heldReason={heldWhy} onClick={() => actions?.onDialog?.({ kind: 'bomLine', lineId: null })} aria-keyshortcuts="n">
-              <Plus size={13} aria-hidden /> {t('bom.add')}
-            </Button>,
-        ]}
+              })),
+              { id: 'import', label: t('bom.import.open'), icon: <Upload size={14} aria-hidden />, disabled: !!importHeld, description: importHeld ?? undefined, onSelect: () => actions?.onImportBom?.() },
+            ]}
+          />
+        }
       >
         {/* owb-pd5 (step 5.1): the material list first; By size, By colourway and Tree stay as more views of the same lines. */}
         <span className="fw-pd-mat-views">
@@ -301,6 +300,14 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         ) : (
           <LinesGrid bom={bom} model={depth} actions={depthActions} recordActions={actions} prefix={model.prefix} extras={extras /* owb-pd5 */} />
         )}
+        {/* owb-pd-lm7 (A6, prototype bomadd): "Add a material" at the foot of the list (the material is picked in its window). */}
+        {bom.lines.length > 0 && model.bomView !== 'tree' ? (
+          <span className="fw-pd-mat-add">
+            <Button size="sm" heldReason={heldWhy} onClick={() => actions?.onDialog?.({ kind: 'bomLine', lineId: null })} aria-keyshortcuts="n">
+              <Plus size={13} aria-hidden /> {td('mat.list.add')}
+            </Button>
+          </span>
+        ) : null}
       </Section>
 
       {/* owb-pd5 (step 5.1): what an order needs (browser arithmetic, nothing saved) beside what the open orders need. */}
@@ -759,11 +766,12 @@ function MaterialsAnswer({ top, currency }: { top: MaterialsTop; currency: strin
     top.longestWait !== null ? td('mat.top.wait', { count: top.longestWait }) : null,
     top.cost !== null && currency ? td('mat.top.cost', { cost: moneyText(top.cost, currency, locale) }) : null,
   ].filter(Boolean)
+  // owb-pd-lm7 (A6, prototype matHead): the tinted answer card with its icon tile, the first part bold.
   return (
-    <p className="fw-pd-answer">
-      <Layers3 size={16} aria-hidden />
-      <span>{parts.join(' · ')}.</span>
-    </p>
+    <AnswerLine icon={<Layers3 size={16} />} tone="blue">
+      <b>{parts[0]}</b>
+      {parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}.
+    </AnswerLine>
   )
 }
 
@@ -775,6 +783,8 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
   return (
     <Section
       id="pd-mat-ce"
+      icon={<ShieldAlert />}
+      tone="yellow"
       title={td('mat.ce.title')}
       answer={td('mat.ce.answer')}
       info={<p>{td('mat.ce.info')}</p>}
@@ -811,7 +821,7 @@ function MainSection({ facts, editable }: { facts: readonly LineFacts[]; editabl
   const td = useT('products-bom-depth')
   const main = mainOf(facts)
   return (
-    <Section id="pd-mat-main" title={td('mat.main.title')} answer={main ? td('mat.main.answer', { code: main.code, name: main.name }) : td('mat.main.none')} info={<p>{td('mat.main.info')}</p>}>
+    <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={main ? td('mat.main.answer', { code: main.code, name: main.name }) : td('mat.main.none')} info={<p>{td('mat.main.info')}</p>}>
       <Quiet>{main ? td('mat.main.fixed') : editable ? td('mat.main.howTo') : td('mat.main.noneRead')}</Quiet>
     </Section>
   )
@@ -823,15 +833,14 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   const waits = longestWaits(facts)
   const sent = customerSent(facts)
   return (
-    <Section id="pd-mat-before" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
+    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
-            <li key={line.id}>
-              <span>
-                <b>{line.code}</b> {line.name}
-              </span>
-              <span className="fw-pt-sub">{td('mat.before.days', { count: line.wait ?? 0 })}</span>
+            <li key={line.id} className="fw-pd-mat-row">
+              <Clock size={14} aria-hidden />
+              <span className="fw-pd-mat-name">{line.name}</span>
+              <b>{td('mat.before.days', { count: line.wait ?? 0 })}</b>
             </li>
           ))}
         </ol>
@@ -897,7 +906,7 @@ function OrderNeedSection({ bom, facts }: { bom: BomView; facts: readonly LineFa
   const pieces = piecesOf(piecesText)
   const rows = pieces === null ? [] : orderNeedOf(bom, facts, size || null, pieces)
   return (
-    <Section id="pd-mat-need" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
+    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
       <div className="fw-pd-mat-need">
         <Field label={td('mat.need.pieces')} error={pieces === null ? td('mat.need.piecesHeld') : undefined}>
           <Input inputMode="numeric" value={piecesText} onChange={(event) => setPiecesText(event.target.value)} />
@@ -927,6 +936,9 @@ function OpenNeedSection({ bom, facts, model, actions }: { bom: BomView; facts: 
   return (
     <Section
       id="pd-mat-open"
+      icon={<ShoppingBag />}
+      tone="orange"
+      count={part?.status === 'ready' ? part.value.totals.openOrders || null : null}
       title={td('mat.open.title')}
       answer={part?.status === 'ready' ? (pieces > 0 ? td('mat.open.answer', { pieces, orders: part.value.totals.openOrders, size: bom.style.baseSize ?? '—' }) : td('mat.open.none')) : undefined}
       info={<p>{td('mat.open.info')}</p>}

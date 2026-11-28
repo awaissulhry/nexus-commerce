@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf, pageWords, brandMarkersIn } from './_harness/brand-scan'
-import { COMPANY, type Desk, type Flow, type Person } from './_harness/flow'
+import { COMPANY, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
+import { answerOf } from './_harness/ui'
 import { words } from './_harness/words'
 
 /**
@@ -10,12 +11,13 @@ import { words } from './_harness/words'
  * the W1 stages, on their world: customer A = the flow's own customer (01-customer, with its order of 06a) renamed Brand Alpha,
  * customer B = the seeded customer SEED-C1 (its seeded orders) renamed Brand Beta — the two made-up brands of
  * src/lib/testing/two-brands.ts. Through the screens:
- *   1. sales opens Sales › Orders: the sheet's Picture, Brand and Invoiced columns, every customer; the Customer switcher picks
- *      Brand Alpha → the title, the rows and the chip follow; Export ▾ names Brand Alpha and the file holds only Brand Alpha's
- *      orders (the export job's own file, read back);
- *   2. a person limited to Brand Beta (a sales role over that customer only) opens the sheet: the switcher is a fixed label,
- *      every row is Brand Beta's, and the DOM name scan finds nothing of Brand Alpha (no name, PO, order number); the same
- *      person's address naming Brand Alpha shows "not available" and no row.
+ *   1. sales opens Sales › Orders, the ONE orders sheet of every customer (owb-of3: lib/orders-sheet, the design's columns — the
+ *      old Picture, Brand and Invoiced columns and the Customer switcher went with it): the Customer column, the order's number is
+ *      its door; one customer's orders (`?party=`, the read's own filter) are Brand Alpha's only, nothing of Brand Beta on the
+ *      screen, and the export job's own file holds only Brand Alpha's orders (read back);
+ *   2. a person limited to Brand Beta (a sales role over that customer only) opens the sheet: every row is Brand Beta's, and the
+ *      DOM name scan finds nothing of Brand Alpha (no name, PO, order number); the same person's address naming Brand Alpha
+ *      shows no row, still no name.
  * Writes outside the screens (only the renames, as sales — the admin template reads no customer — and the limited person's
  * role, as the admin) go through flow.write.
  */
@@ -42,7 +44,7 @@ async function limitedDesk(flow: Flow, from: Desk, party: string): Promise<Desk>
 }
 
 export default defineStage({
-  proves: 'the Orders sheet switched to customer A shows and exports customer A only (Picture, Brand, Invoiced); a person limited to customer B passes the DOM name scan (no row, count or file name of customer A)',
+  proves: 'the ONE Orders sheet of one customer (?party=) shows and exports customer A only; a person limited to customer B passes the DOM name scan (no row, count or file name of customer A)',
   async run(flow) {
     const sales = await flow.desk('sales')
     const { page } = sales
@@ -61,30 +63,29 @@ export default defineStage({
       return names
     })
 
-    await flow.step('sales: the sheet of every customer — Picture, Brand, Invoiced; every number is a link', async () => {
-      await sales.go('/sales/orders?rows=all')
-      await expect(page.getByRole('columnheader', { name: S('col.picture') })).toBeVisible()
-      await expect(page.getByRole('columnheader', { name: S('col.brand') })).toBeVisible()
-      await expect(page.getByRole('columnheader', { name: S('col.invoiced') })).toBeVisible()
-      await expect(page.getByRole('link', { name: alphaOrder.number, exact: true }).first()).toHaveAttribute('href', new RegExp(`/sales/orders/${alphaOrder.id}$`))
+    // owb-of-f1d: the ONE orders sheet (owb-of3) — the order's number is a button that opens the order; the read is GET /sales/orders/sheet.
+    const door = (desk: Desk, number: string) => desk.page.getByRole('button', { name: number, exact: true })
+    const sheetRead = (desk: Desk, path: string) => answerOf(desk.page, 'GET', /^\/sales\/orders\/sheet$/, () => desk.go(path))
+
+    await flow.step('sales: the sheet of every customer — the Customer column; the order’s number is its door', async () => {
+      await sheetRead(sales, `/sales/orders?q=${encodeURIComponent(alphaOrder.number)}`)
+      await expect(page.getByRole('columnheader', { name: S('part.col.customer'), exact: true }).first()).toBeVisible()
+      await door(sales, alphaOrder.number).first().click()
+      await page.waitForURL(new RegExp(`/sales/orders/${alphaOrder.id}`))
+      await sales.go('/sales/orders')
       await flow.shot(page, 'sheet-all')
     })
 
-    await flow.step('sales picks Brand Alpha in the switcher: the title, the rows and the export follow', async () => {
-      await page.getByRole('button', { name: new RegExp(S('switcher.all')) }).click()
-      await page.getByRole('combobox', { name: S('switcher.search') }).fill('Brand Alpha')
-      await page.getByRole('option', { name: new RegExp(BRAND_ALPHA.legalName.replace(/\./g, '\\.')) }).click()
-      await page.waitForURL(new RegExp(`party=${alphaId}`))
-      await expect(page.getByRole('heading', { name: S('titleOf', { name: BRAND_ALPHA.legalName }) })).toBeVisible()
+    await flow.step('sales opens one customer’s orders (Brand Alpha): its rows only, nothing of Brand Beta; the export holds Brand Alpha’s only', async () => {
+      const answer = await sheetRead(sales, `/sales/orders?party=${alphaId}`)
+      expect((answer.rows as Array<{ party: { id: string } }>).every((row) => row.party.id === alphaId)).toBe(true)
+      await seen(door(sales, alphaOrder.number))
       const rows = (await flow.read(page, `/sales/orders?partyId=${alphaId}&limit=200`)).orders as Array<{ partyId: string }>
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.every((row) => row.partyId === alphaId)).toBe(true)
       // Nothing of Brand Beta on Brand Alpha's sheet.
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s sheet')
-      // The file: Export ▾ names Brand Alpha; the job's file holds Brand Alpha's orders only.
-      await page.getByRole('button', { name: words('lists')('tools.exportLabel') }).click()
-      await expect(page.getByText(S('export.heading', { customer: BRAND_ALPHA.legalName, view: words('orders')('rows.all') })).first()).toBeVisible()
-      await page.keyboard.press('Escape')
+      // The file: the export job's own file holds Brand Alpha's orders only (the server's export of the list, read back).
       const job = await flow.write(page, 'POST', '/exports', { listKey: 'sales.orders', format: 'CSV', query: `rows=all&party=${alphaId}`, columns: [{ key: 'number', label: 'Number' }, { key: 'customer', label: 'Customer' }, { key: 'brand', label: 'Brand' }], title: 'Orders', locale: 'en' }, 201)
       await flow.settle()
       const done = (await flow.read(page, `/exports/${job.job.id}`)).job
@@ -94,19 +95,23 @@ export default defineStage({
       await flow.shot(page, 'sheet-alpha')
     })
 
-    await flow.step('a person limited to Brand Beta: a fixed label, Brand Beta’s rows only, nothing of Brand Alpha (T00)', async () => {
+    await flow.step('a person limited to Brand Beta: Brand Beta’s rows only, nothing of Brand Alpha (T00)', async () => {
       const beta = await limitedDesk(flow, sales, betaId)
-      await beta.go('/sales/orders?rows=all')
-      await expect(beta.page.getByText(S('switcher.fixed', { name: BRAND_BETA.legalName })).first()).toBeVisible()
+      const answer = await sheetRead(beta, '/sales/orders')
+      const shown = answer.rows as Array<{ kind: 'ORDER' | 'REQUEST'; number: string | null; party: { id: string } }>
+      expect(shown.every((row) => row.party.id === betaId)).toBe(true)
       const rows = (await flow.read(beta.page, '/sales/orders?limit=200')).orders as Array<{ partyId: string }>
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.every((row) => row.partyId === betaId)).toBe(true)
+      await seen(door(beta, shown.find((row) => row.kind === 'ORDER' && row.number)!.number!))
       const customers = await flow.read(beta.page, '/sales/orders/customers')
       expect(customers).toMatchObject({ limited: true, total: 1 })
       await expectNothingOf(beta.page, BRAND_ALPHA, [alphaOrder.number, alphaId], 'Brand Beta’s person: the sheet')
-      // A link naming Brand Alpha: "not available", no row, still no name.
-      await beta.go(`/sales/orders?rows=all&party=${alphaId}`)
-      await expect(beta.page.getByText(S('switcher.unavailable')).first()).toBeVisible()
+      // An address naming Brand Alpha: no row (the read's scope comes first), still no name.
+      const none = await sheetRead(beta, `/sales/orders?party=${alphaId}`)
+      expect(none.rows).toEqual([])
+      await expect(beta.page.getByText(new RegExp(`^${words('orders-sheet')('part.countOrders', { count: 0 })} ·`)).first()).toBeVisible()
+      await expect(door(beta, alphaOrder.number)).toHaveCount(0)
       await expectNothingOf(beta.page, BRAND_ALPHA, [alphaOrder.number], 'Brand Beta’s person: a link to Brand Alpha')
       expect(brandMarkersIn(await pageWords(beta.page), BRAND_ALPHA)).toEqual([])
       await flow.shot(beta.page, 'sheet-beta-only')

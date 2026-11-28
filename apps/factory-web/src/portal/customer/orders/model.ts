@@ -9,7 +9,6 @@ import type {
   ChangeBody,
   ChangeRules,
   CustomerOrderStatus,
-  CustomerShipmentStatus,
   DepositRead,
   OrderMilestone,
   OrderRecord,
@@ -102,21 +101,6 @@ export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
 // pp-t: the order's status pill is the shared lib status chip's (`customerStatusTone`, lib/order-cells/model.ts); statusTone went.
 
-export function shipmentTone(status: CustomerShipmentStatus): Tone {
-  switch (status) {
-    case 'DELIVERED':
-      return 'success'
-    case 'DELAYED':
-    case 'RETURNED':
-      return 'warning'
-    case 'IN_TRANSIT':
-    case 'OUT_FOR_DELIVERY':
-      return 'info'
-    default:
-      return 'neutral'
-  }
-}
-
 export const requestTone = (status: string): Tone => (status === 'ACCEPTED' ? 'success' : status === 'REFUSED' ? 'danger' : status === 'OPEN' ? 'warning' : 'neutral')
 
 // ── money (minor units; only with the price grain) ───────────────────────────────────────────────────────────────────
@@ -173,13 +157,6 @@ export function alsoCarriesOf(shipment: Pick<ShipmentRead, 'otherOrders'>, t: Tr
   return (shipment.otherOrders ?? []).filter((order) => order.pieces > 0).map((order) => t('shipments.also', { count: order.pieces, order: orderRefOf(order, t) }))
 }
 // ── end F-OP-135 ──
-
-/** A shipment's four steps (Packed · Collected · In transit · Delivered). */
-export function shipmentSteps(shipment: Pick<ShipmentRead, 'milestones'>, locale: Locale, at: (iso: string) => string): MilestoneStep[] {
-  // The step it is at now is the furthest one reached (the next one is still to come, not "now").
-  const furthest = shipment.milestones.filter((step) => step.done).at(-1)?.key
-  return shipment.milestones.map((step) => ({ id: step.key, label: step.words[locale], state: step.done ? 'done' : 'todo', current: step.key === furthest, date: step.at ? at(step.at) : null }))
-}
 
 /** The promise history, oldest first, in the customer's words (curated reasons, never the office's notes). */
 export function promiseMoves(history: readonly PromiseMoveRead[], locale: Locale, day: (iso: string) => string): PromiseMove[] {
@@ -516,24 +493,6 @@ export function neighbourOf(ids: readonly string[], id: string, step: 1 | -1): s
   const at = ids.indexOf(id)
   if (at < 0) return null
   return ids[at + step] ?? null
-}
-
-/** The shipments' copy of a carrier event: "In transit · Milano" (the carrier's own words stay theirs). */
-export function eventLine(event: { words: { it: string; en: string }; location: string | null }, locale: Locale): string {
-  return [event.words[locale], event.location].filter(Boolean).join(' · ')
-}
-
-/** The documents a reader sees first: the current versions, newest first, the earlier ones after their current one. */
-export function documentsInOrder<T extends { current: boolean; date: string; replacedBy: { id: string | null } | null; id: string }>(items: readonly T[]): T[] {
-  const current = items.filter((item) => item.current).sort((a, b) => b.date.localeCompare(a.date))
-  const earlier = items.filter((item) => !item.current)
-  const out: T[] = []
-  for (const item of current) {
-    out.push(item)
-    out.push(...earlier.filter((old) => old.replacedBy?.id === item.id).sort((a, b) => b.date.localeCompare(a.date)))
-  }
-  out.push(...earlier.filter((old) => !out.includes(old)))
-  return out
 }
 
 /** The order confirmation to open in a new tab: the current ORDER_CONFIRMATION's PDF. */

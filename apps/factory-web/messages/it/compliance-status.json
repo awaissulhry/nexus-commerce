@@ -219,7 +219,7 @@
     "clear": "Togli i filtri",
     "empty": {
       "title": "Nessun modello è ancora impostato per un mercato",
-      "body": "Imposta i mercati sul modello (Prodotti › Modelli › Conformità) e attiva i mercati in Regole e mercati."
+      "body": "Imposta i mercati sul modello (Prodotti › Prodotti › Conformità) e attiva i mercati in Regole e mercati."
     }
   },
   "feed": {

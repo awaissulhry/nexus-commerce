@@ -1,9 +1,8 @@
 'use client'
 
-import { SlidersHorizontal, Undo2 } from 'lucide-react'
+import { Route, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Select, Tag } from '@nexus/ui/primitives'
-import { DeptBar } from '../../../../../../lib/department/view/DeptBar'
+import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
@@ -45,7 +44,17 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
   const locale = useLocale()
   const say = (words: Words) => t(words.key, words.params)
   return (
-    <Section id="route-of-each-line" title={t('line.section')} answer={model.state === 'ready' && model.answer ? say(model.answer) : undefined} info={<p>{t('line.info')}</p>}>
+    // owb-pd-lm10 (LOOK MATCH, prototype prod.js lineRoutesSec): the marks (orange route tile, the count of lines); each line ONE tinted row —
+    // the line in bold (· its model), its steps as words "A → B → …" (· why), then where the route comes from, the model chips, the doors.
+    <Section
+      id="route-of-each-line"
+      title={t('line.section')}
+      icon={<Route size={16} aria-hidden />}
+      tone="orange"
+      count={model.state === 'ready' ? model.rows.length || null : null}
+      answer={model.state === 'ready' && model.answer ? say(model.answer) : undefined}
+      info={<p>{t('line.info')}</p>}
+    >
       {model.state === 'reading' && <PartReading rows={2} height={28} />}
       {model.state === 'failed' && <PartFailed part={t('line.section')} problem={model.problem ?? 'problem.read.internal'} onRetry={actions.onRetry} />}
       {model.state === 'ready' && model.rows.length === 0 && <Quiet>{t('line.none')}</Quiet>}
@@ -56,29 +65,36 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
             const title = say(row.title)
             return (
               <li key={row.lineId} className="fw-lr-row">
-                <div className="fw-lr-head">
-                  <b className="fw-lr-name">{title}</b>
-                  {row.routeName && <span className="fw-lr-route">· {row.routeName}</span>}
-                  <Tag tone={row.source.tone}>{t(row.source.key)}</Tag>
+                <div className="fw-lr-main">
+                  <span className="fw-lr-name">
+                    <b>{title}</b>
+                    {row.routeName && <span className="fw-lr-route"> · {row.routeName}</span>}
+                  </span>
+                  <small className="fw-lr-steps">
+                    {row.route.map((dept) => dept.shortName).join(' → ')}
+                    {row.exception && (
+                      <>
+                        {' · '}
+                        {t('line.why', { reason: row.exception.reason })}{' '}
+                        <span className="fw-lr-when">{row.exception.by ? t('line.whenBy', { by: row.exception.by, date: formatDate(row.exception.at, { locale }) }) : t('line.when', { date: formatDate(row.exception.at, { locale }) })}</span>
+                      </>
+                    )}
+                  </small>
                 </div>
-                <DeptBar route={row.route} current={null} />
-                {row.exception && (
-                  <p className="fw-lr-why">
-                    {t('line.why', { reason: row.exception.reason })}{' '}
-                    <span className="fw-lr-when">{row.exception.by ? t('line.whenBy', { by: row.exception.by, date: formatDate(row.exception.at, { locale }) }) : t('line.when', { date: formatDate(row.exception.at, { locale }) })}</span>
-                  </p>
-                )}
+                <Tag tone={row.source.tone}>{t(row.source.key)}</Tag>
                 {(row.may.pick || row.may.exception || row.may.back) && (
                   <div className="fw-lr-acts">
                     {row.may.pick && (
-                      <Select size="sm" value={row.pickValue} disabled={busy} aria-label={t('line.pickOf', { line: title })} onChange={(event) => actions.onPick(row.lineId, event.target.value || null)}>
-                        <option value="">{t('line.normal')}</option>
+                      <span className="fw-lr-pick" role="group" aria-label={t('line.pickOf', { line: title })}>
+                        <FilterChip size="md" pressed={row.pickValue === ''} disabled={busy} onClick={() => actions.onPick(row.lineId, null)}>
+                          {t('line.normal')}
+                        </FilterChip>
                         {row.choices.map((choice) => (
-                          <option key={choice.routeId} value={choice.routeId}>
+                          <FilterChip key={choice.routeId} size="md" pressed={row.pickValue === choice.routeId} disabled={busy} onClick={() => actions.onPick(row.lineId, choice.routeId)}>
                             {choice.name}
-                          </option>
+                          </FilterChip>
                         ))}
-                      </Select>
+                      </span>
                     )}
                     {row.may.exception && (
                       <Button size="sm" heldReason={busy ? t('held.busy') : model.exceptionHeld ? say(model.exceptionHeld) : null} onClick={() => actions.onException(row.lineId)}>

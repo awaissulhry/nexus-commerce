@@ -89,3 +89,11 @@ textarea.fw-spc-mono {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- owb-pd-lm3 (look match A5, prototype "Size table"): Base · Step · each size (the base tinted) · ± ---- */
+.fw-spc-tablewrap { overflow-x: auto; min-width: 0; }
+.fw-spc-table { min-width: 560px; }
+.fw-spc-table th.is-base, .fw-spc-table td.is-base { background: var(--nds-info-soft); font-weight: var(--nds-font-weight-bold); }
+.fw-spc-table td { vertical-align: middle; }
+.fw-spc-table td.fw-pt-first { display: flex; flex-direction: column; gap: var(--nds-space-2); }
+.fw-spc-in { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }

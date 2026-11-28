@@ -84,7 +84,7 @@ function ChipOf({ read, children }: { read: ProductionOrder; children: (chip: Re
   const words = useProductionPageWords()
   return children(problemChipOf(read.problem, words.t, words.day))
 }
-const ACTIONS: OrderRecordActions = { onReportProblem: () => undefined, onPreview: () => undefined, onDownload: () => undefined, onRetryDocuments: () => undefined }
+const ACTIONS: OrderRecordActions = { onReportProblem: () => undefined, onPreview: () => undefined, onDownload: () => undefined }
 function draw(over: Partial<OrderRecordViewModel> = {}, locale: Locale = 'en', read = production(), report: { held: string | null } | null = { held: null }) {
   const record = betaRecord()
   return render(
