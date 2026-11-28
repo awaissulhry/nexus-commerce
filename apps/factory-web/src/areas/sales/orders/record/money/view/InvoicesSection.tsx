@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation' // F-OM-fx5w (N5): Copy link to this row keeps the page's address terms
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -116,7 +117,7 @@ export function InvoicesSection({ order, model, actions }: { order: Order; model
     return row ? itemsOf(row) : []
   }
   return (
-    <Section id="invoices" title={title} answer={say(view.answer)} buttons={buttons} more={<LineMenuButton label={t('moneyTab.invoices.headMore')} items={more} />} info={info}>
+    <Section id="invoices" {...sectionMarkOf(model.flow, 'invoices')} title={title} answer={say(view.answer)} buttons={buttons} more={<LineMenuButton label={t('moneyTab.invoices.headMore')} items={more} />} info={info}>
       {view.rows.length > 0 ? <InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} /> : null}
       {model.settlement?.problem ? <PartFailed part={t('moneyTab.invoices.part')} problem={model.settlement.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null}
       {statement && !empty ? <p className="fw-om-il-foot">{statement}</p> : null}

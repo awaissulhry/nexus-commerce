@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Link2 } from 'lucide-react' // owb-of-lm2
 import { Fragment } from 'react'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -53,7 +54,7 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   const label = (kind: LinkedRow['kind']) => t(`overview.linked.${kind}`)
   const f = useFlowWords() // owb-of5
   return (
-    <OverviewCard title={t('overview.linked.title')}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length } : {}) /* owb-of-lm2 (prototype rec.js "Linked records") */}>
       <RowList label={t('overview.linked.title')}>
         {view.rows.map((row) =>
           row.held ? (

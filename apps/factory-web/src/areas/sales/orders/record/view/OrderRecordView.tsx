@@ -282,7 +282,7 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
       ) : (
         t(`tab.${tab}`)
       ),
-    count: tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ }), // F-SA-237: the files the reader may open
+    count: zeroHidden(model.flow ? 'flow' : null, tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ })), // F-SA-237: the files the reader may open · owb-of-lm2: no zero
   }))
   // F-SA-230: a section an old address named (`?tab=margin` → Money #margin) comes into view once its tab is drawn.
   // F-OM-fx5w (N8): on Money the sections above it draw after their reads (the plan, the settlement, the margin, the price check), so a
@@ -431,9 +431,20 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           // owb-of5 (design § 5p point 2): Back says where it goes and goes there (the tab kept); nothing before: ‹ Orders.
           back: <Link href={backPlace?.href ?? ordersHref(model.prefix)}>{backWords(backPlace, t('record.back'))}</Link>,
           // owb-of5: "number · subject" (the subject the customer gave; none: the customer, as before — then the customer is not repeated).
+          // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand): with the flow's reads "number · subject" (no subject: the number alone) and
+          // the customer as plain words beside it, always.
           title: (
             <span className="fw-so-title">
-              {order.number} <span className="fw-so-title-sub">· {subject ?? order.party?.legalName ?? '—'}</span>
+              {model.flow ? (
+                <>
+                  {order.number}
+                  {subject ? <span className="fw-so-title-sub"> · {subject}</span> : null}
+                </>
+              ) : (
+                <>
+                  {order.number} <span className="fw-so-title-sub">· {subject ?? order.party?.legalName ?? '—'}</span>
+                </>
+              )}
             </span>
           ),
           // owb-of5 (L9): ONE state chip — the order's life in the nine words (the base's StateChip), never a second word map.
@@ -457,11 +468,20 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
               }
             : {}),
           people: (
-            <BandPeople count={order.people.length} number={order.number}>
+            <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
               <PeopleCard order={order} model={model} actions={actions} />
             </BandPeople>
           ),
-          meta: (
+          meta: model.flow ? (
+            // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand chips): the customer's name, then the design's tags only — Customer on hold ·
+            // Design · Restricted · n problems · Remake — and Late (the health chip). The PO, the quote, the priority, the season and
+            // "made to measure" live in Order facts and Linked records (one place per fact).
+            <>
+              {order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
+              <BandTags tags={tags} />
+              <BandHealth order={order} model={model} />
+            </>
+          ) : (
             <>
               {/* owb-of5: the customer beside the subject (the title names the subject when the customer gave one). */}
               {subject && order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
@@ -686,6 +706,11 @@ function GateWindowsInner({ model, actions }: { model: MilestonesModel; actions?
       <MilestoneDialog model={model} actions={actions} words={{ t: p, locale }} />
     </>
   )
+}
+
+/** owb-of-lm2 (prototype rec.js recTabs: "a zero is not shown"): with the flow's reads a tab with nothing to count shows no number. */
+function zeroHidden(flow: 'flow' | null, count: number | null): number | null {
+  return flow && count === 0 ? null : count
 }
 
 /** F-OP-102: hands the frame around the page to the band's ⋯ (its items are made outside the frame's context); draws nothing. */

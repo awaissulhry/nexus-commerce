@@ -438,3 +438,20 @@ p.fw-ro-hint[role='status'] {
     flex: 1 1 100%;
   }
 }
+
+/* ── owb-of-lm2 (LOOK MATCH; prototype rec.js sec(), v2.css .sec2 .s2h): a marked card — the head row [tile · title · count] · its
+   right side, then the answer and the body, 10 px apart (the tile and the count are the section kit's: lib/record-sections). ── */
+.fw-ro-marked > .nds-card-body, .nds-card.fw-ro-marked { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.fw-ro-head.is-marked { flex-wrap: nowrap; }
+.fw-ro-head-t { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; flex: 1 1 auto; }
+.fw-ro-head.is-marked .fw-ro-h2 { flex-wrap: nowrap; font-weight: var(--nds-font-weight-bold); min-width: 0; }
+.fw-ro-head.is-marked > :not(.fw-ro-head-t) { flex: none; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+@container (max-width: 520px) { .fw-ro-head.is-marked { flex-wrap: wrap; } }
+.fw-so-overview .nds-card.fw-ro-marked > .fw-ro-head.is-marked { margin-block-end: 0; }
+
+/* owb-of-lm2 (prototype rec.js secFlow, q-order.css .secgrid.qflow): the Overview's cards after the lead ones FLOW in two columns,
+   each column from the top (a short card is never stretched to a tall one); one column under 860 px of the Overview. */
+.fw-so-ov-flow { columns: 1; column-gap: var(--nds-space-16); min-width: 0; }
+.fw-so-ov-flow > * { container: fw-so-ov-card / inline-size; break-inside: avoid; margin: 0 0 var(--nds-space-16); }
+.fw-so-ov-flow > :last-child { margin-bottom: 0; }
+@container fw-so-ov (min-width: 860px) { .fw-so-ov-flow { columns: 2; } }
