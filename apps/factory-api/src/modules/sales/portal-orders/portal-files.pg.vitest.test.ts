@@ -183,8 +183,9 @@ beforeAll(async () => {
 
   await portalWorld(h, tenant)
   freshGuard(h)
-  await partnerPerson(people.alpha, ids.a, ['customer-buyer'])
-  await partnerPerson(people.beta, ids.b, ['customer-buyer'])
+  // owb-po-lms1: both may upload ("Add a file…"), so Beta's try on Alpha's order meets the brand wall (404), not the right (403).
+  await partnerPerson(people.alpha, ids.a, ['customer-buyer', 'partner-upload'])
+  await partnerPerson(people.beta, ids.b, ['customer-buyer', 'partner-upload'])
   for (const person of Object.keys(people) as (keyof typeof people)[]) browsers[person] = await signedIn(people[person])
 
   aMarkers = [
