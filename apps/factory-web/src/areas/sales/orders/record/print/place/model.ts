@@ -184,18 +184,6 @@ export function placeBodyOf(input: { readonly fileId: string; readonly page: num
   }
 }
 
-/** Why "Save the place" waits (null: it may go): the right, the page still drawing, nothing moved since it was saved, a run. */
-export function saveHeldOf(input: { readonly may: boolean; readonly drawn: boolean; readonly place: Place | null; readonly saved: Place | null; readonly busy: boolean }): Said | null {
-  if (!input.may) return { key: 'place.held.noRight' }
-  if (!input.drawn || !input.place) return { key: 'place.held.drawing' }
-  if (input.saved && samePlace(input.place, input.saved)) return { key: 'place.held.unchanged' }
-  if (input.busy) return { key: 'held.busy' }
-  return null
-}
-
-/** The place in words: "12 mm from the left · 8 mm from the top · 20 mm". */
-export const placeWordsOf = (place: Place): Said => ({ key: 'place.at', params: { x: Math.round(place.xMm), y: Math.round(place.yMm), size: Math.round(place.sizeMm) } })
-
 // ---- owb-ss-lm2a (look match; prototype core.js `qrWord`): the place in one word ----------------------------------------------------
 
 export const REGIONS = ['TOP_LEFT', 'TOP_MIDDLE', 'TOP_RIGHT', 'MIDDLE_LEFT', 'MIDDLE', 'MIDDLE_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_MIDDLE', 'BOTTOM_RIGHT'] as const

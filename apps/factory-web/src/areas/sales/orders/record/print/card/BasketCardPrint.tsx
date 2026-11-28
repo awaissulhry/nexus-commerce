@@ -31,11 +31,13 @@ export interface BasketCardPrintProps {
   readonly steps: readonly Department[]
   /** The tiles' list name (for a screen reader). */
   readonly routeLabel: string
+  /** owb-ss-lm2d: drawn at its paper size (a cell of 2 × 4 on an A4 sheet), in millimetres. */
+  readonly paper?: boolean
 }
 
-export function BasketCardPrint({ code, basketNo, label, customerCode, due, mark = null, picture, steps, routeLabel }: BasketCardPrintProps): ReactElement {
+export function BasketCardPrint({ code, basketNo, label, customerCode, due, mark = null, picture, steps, routeLabel, paper = false }: BasketCardPrintProps): ReactElement {
   return (
-    <div className="fw-bcard">
+    <div className={paper ? 'fw-bcard fw-bcard--paper' : 'fw-bcard'}>
       <div className="fw-bcard-code">{code}</div>
       <div className="fw-bcard-id">
         <div className="fw-bcard-no">{basketNo}</div>

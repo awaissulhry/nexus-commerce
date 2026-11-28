@@ -46,7 +46,8 @@ const viewOf = (row: PlacementRow, names: ReadonlyMap<string, string>) => ({
   placedBy: { name: row.placedById ? (names.get(row.placedById) ?? '') : '' },
 })
 
-async function namesOf(db: Reader, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+/** The office people's names by id (owb-ss-lm2b: Print again's "Printed again before" reads them too). */
+export async function namesOf(db: Reader, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
   const ids = [...new Set(userIds.filter((id): id is string => id !== null))]
   if (ids.length === 0) return new Map()
   return new Map((await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))

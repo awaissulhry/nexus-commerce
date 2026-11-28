@@ -296,6 +296,21 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     expect((await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.floor_note_posted' AND payload->>'salesOrderId' = $1`, [ids.on])).length).toBe(touched.length)
   })
 
+  it('owb-ss-lm2b: the window reads what was printed again before (newest first) and which basket says its page is lost', async () => {
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
+    expect((preview.printedAgain as Json[]).map((row) => [row.reason, row.pages, row.cards])).toEqual([
+      ['SMALL_CHANGE', 1, 0],
+      ['LOST', 0, 1],
+    ])
+    expect(preview.printedAgain[0]).toMatchObject({ at: expect.any(String), note: 'The logo moves 2 cm left.' })
+    expect((preview.printedAgain as Json[]).every((row) => row.by === null || typeof row.by === 'string')).toBe(true)
+    // The first AGAIN print solved the first basket's PAPER call; the second basket's call is still open: only it says "page lost".
+    const [, second] = await basketsOf(ids.on)
+    const current = await ok('sales', 'GET', `/production/orders/${ids.on}/print-sheet`)
+    expect((current.cards as Json[]).filter((card) => card.pageLost).map((card) => card.bundleId)).toEqual([second!.id])
+    expect((current.cards as Json[]).every((card) => typeof card.salesOrderLineId === 'string')).toBe(true)
+  })
+
   it('the sheet: the customer CODE, never a name or a price; codes and work order numbers; print numbers; the current sheet', async () => {
     const sheet = await ok('sales', 'GET', `/production/orders/${ids.on}/print-sheet?printId=${ids.print}`)
     expect(sheet).toMatchObject({ printId: ids.print, kind: 'FIRST', order: { number: 'SO-PRINT-ON', customerCode: expect.any(String) } })
