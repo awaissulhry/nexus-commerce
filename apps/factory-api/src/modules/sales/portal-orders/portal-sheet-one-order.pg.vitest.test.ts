@@ -140,7 +140,8 @@ describe('the sheet as ONE order (owb- po1.1)', { timeout: SLOW_TEST_TIMEOUT_MS 
     const sheet = await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     const draftRow = sheet.items.find((row: Json) => row.id === A.draftId)
     expect(draftRow).toMatchObject({ kind: 'DRAFT', status: null, number: null, subject: 'Made-up A draft', page: { kind: 'request', id: A.draftId }, life: 'DRAFT', ownColumnIds: [A.columnId] })
-    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, material: 'Kangaroo', sizes: null, pieces: 2, ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
+    // owb-po-lms4: + picture (a custom line naming no style has none).
+    expect(draftRow.lines).toEqual([{ id: A.lineId, seq: 1, model: { kind: 'TEXT', words: 'Made-up suit', garmentType: null }, material: 'Kangaroo', sizes: null, pieces: 2, picture: null, ownValues: { [A.columnId]: expect.objectContaining({ columnId: A.columnId, value: 'Made-up 46' }) } }])
     expect(draftRow.may).toMatchObject({ edit: true, send: true, delete: true, takeBack: false, picture: true })
     const sentRow = sheet.items.find((row: Json) => row.id === A.sentId)
     expect(sentRow).toMatchObject({ kind: 'REQUEST', status: 'REQUESTED', page: { kind: 'request', id: A.sentId }, life: 'SENT' })
@@ -179,6 +180,24 @@ describe('the sheet as ONE order (owb- po1.1)', { timeout: SLOW_TEST_TIMEOUT_MS 
     const pictures = await ok(browsers.buyer, 'POST', '/portal/sales-orders/pictures', { requestIds: [A.draftId, B.draftId] })
     expect(pictures.pictures.map((entry: Json) => entry.id)).not.toContain(B.draftId)
     expect((await call(browsers.buyer, 'POST', '/portal/sales-orders/pictures', {})).status).toBe(400)
+  })
+
+  it('owb-po-lms4: each C row says its small picture (null or { small }, the order record’s rule); brand B never gets A’s line or picture', async () => {
+    const mine = await ok(browsers.buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
+    const lines = (mine.items as Json[]).flatMap((row) => row.lines as Json[])
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) {
+      expect(line).toHaveProperty('picture')
+      if (line.picture === null) continue
+      expect(Object.keys(line.picture)).toEqual(['small'])
+      if (line.picture.small !== null) expect(line.picture.small).toEqual({ url: expect.any(String), expiresAt: expect.any(String) })
+    }
+    expect(lines.find((line) => line.id === A.lineId)?.picture).toBeNull()
+    const theirs = JSON.stringify(await ok(browsers.other, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true'))
+    for (const line of lines) {
+      expect(theirs, line.id).not.toContain(line.id)
+      if (line.picture?.small) expect(theirs).not.toContain(line.picture.small.url)
+    }
   })
 
   // owb-b7: the customer's Designer reads the sheet too (portal.salesOrders.view), never a price; its drafts and acts: the WALL below.

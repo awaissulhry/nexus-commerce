@@ -2,7 +2,7 @@ import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { OrderRow, OrdersRead, PortalCell, SheetLine, SheetWaitKind } from '../api'
 import { lifeOf, pageOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } from './model'
 // owb-po7b: S2's ONE sheet part's fixed types (no index.ts: imported from its files), the base's status → life map, the own columns.
-import type { OrdersSheetOrder, SheetChip, SheetColumnId } from '../../../../lib/orders-sheet/model'
+import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
 import { lifeOfStatus, type OrderStatusCode } from '../../../../lib/order-cells/model'
 import type { OwnColumn } from '../../../../lib/order-lines/schema'
 
@@ -151,6 +151,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     daysLate: null,
     where: null,
     picture: null,
+    // owb-po-lm7 (S2's dot strip, #2229): an order's departments (a draft or a sent order has none yet).
+    departments: order.kind === 'ORDER' ? (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })) : [],
     chips,
     pieces: order.pieces.ordered,
     may: {
@@ -177,6 +179,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
         return column ? [{ columnId: column.id, name: column.name, kind: column.kind, value: value.value }] : []
       }),
       asks: [],
+      picture: line.picture?.small ? { url: line.picture.small.url } : null, // owb-po-lm7: the C row's picture (null: the kind mark)
     })),
   }
 }
@@ -191,6 +194,9 @@ export function tabHolds(filter: PortalSheetFilter, life: OrderLife): boolean {
   if (filter === 'DELIVERED') return life === 'DELIVERED'
   return true
 }
+
+/** owb-po-lm7: the read's department states in the part's words. */
+const DEPARTMENT_STATE: Readonly<Record<'DONE' | 'NOW' | 'TO_COME', SheetDepartmentStep['state']>> = { DONE: 'done', NOW: 'now', TO_COME: 'later' }
 
 /** Every row of the read as the part's orders (withdrawn ones only when their chip is on). */
 export const sheetOrdersOf = (items: readonly OrderRow[], ctx: SheetOrdersContext, showWithdrawn: boolean): OrdersSheetOrder[] =>

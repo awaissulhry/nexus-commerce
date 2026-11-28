@@ -21,6 +21,9 @@ import type { PortalReader } from './access'
 import type { PortalOrderList } from './orders'
 import { readLines as readOrderLines, readShipments } from './store'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
+// owb-po-lms4: each C row's small picture (the order record's and the draft record's rule).
+import { systemCallerOf } from '../../../platform/files/files'
+import { linePicturesFor, type LinePicture } from './line-pictures'
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -54,6 +57,8 @@ export interface SheetLine {
   readonly sizes: string | null
   readonly pieces: number
   readonly ownValues: Record<string, OwnValueView>
+  /** owb-po-lms4: the line's small picture (lms1/lms2's shape and rule); null: none. */
+  readonly picture: LinePicture
 }
 
 export interface SheetFacts {
@@ -167,6 +172,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const valuesOf = (columns: RecordOwnColumns, lineId: string): Record<string, OwnValueView> => ({ ...(columns.values[lineId] ?? {}) })
   const keepsDrafts = can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, scope) && !reader.session.preview
   const orders = can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, scope) && !reader.session.preview
+  // owb-po-lms4: the page's C rows' small pictures, in one read (the party's own lines only: the reads above).
+  const pictures = await linePicturesFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), partyId, [...own.orderLines.filter((line) => line.kind !== 'FEE'), ...own.requestLines])
   const facts = new Map<string, SheetFacts>()
   for (const item of items) {
     const columns = own.columns.get(item.id) ?? NO_OWN_COLUMNS
@@ -184,6 +191,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           sizes: sizesText(line.sizes) ?? line.baseSize,
           pieces: line.quantity,
           ownValues: valuesOf(columns, line.id),
+          picture: pictures.get(line.id) ?? null, // owb-po-lms4
         }))
       const raw = statusOf.get(item.id) ?? 'CONFIRMED'
       answer = orderLifeOf({ order: { status: raw, pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
@@ -199,6 +207,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           sizes: line.byPerson ? null : sizesText(line.sizes),
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
+          picture: pictures.get(line.id) ?? null, // owb-po-lms4
         }))
       const draft = item.kind === 'DRAFT' ? drafts.get(item.id) : undefined
       answer = orderLifeOf({ request: { status: item.kind === 'DRAFT' ? 'DRAFT' : 'SENT' } })
