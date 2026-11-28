@@ -2,7 +2,6 @@ import { expect } from '@playwright/test'
 import { STYLE } from './02-style'
 import { SIZES } from './05-quote'
 import { defineStage } from './_harness/stages'
-import { expectBandPill } from './_harness/ui'
 import { words } from './_harness/words'
 
 const O = words('orders')
@@ -26,9 +25,9 @@ export default defineStage({
       // whole words (a row may name a deposit invoice too).
       const linked = page.getByRole('list', { name: O('overview.linked.title') })
       await expect(linked.getByRole('listitem').filter({ hasText: RO('row.labelled', { label: O('overview.linked.deposit'), value: O('gate.state.PAID') }) })).toBeVisible()
-      // op-fx11 (F-OP-302): "From quote …" is a band pill; on a crowded band (the office’s 1440 px) it may fold behind "+N" and is
-      // read in Details, as a person reads it — never the folded stand-in left in the band to be measured.
-      await expectBandPill(page, new RegExp(`From quote ${flow.state.quote.number}`))
+      // owb-of-lm22 (after owb-of-lm2, #2141: the band holds the prototype's parts only): the quote the order comes from is read in
+      // Linked records' quiet line ("Quote: QT-… v1 ›"), where a person reads it now.
+      await expect(page.getByText(new RegExp(`${RO('row.labelled', { label: O('overview.linked.quote'), value: flow.state.quote.number }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).first()).toBeVisible()
       // F-SA-230: the lines, per colour and size, are the Lines tab's. F-OL-06 (Order LINES lane): one table per style, changed in
       // place — Sales changes lines, so each size is a box named "{colour}, size {size}" holding its pieces; the row says the total.
       await sales.go(`/sales/orders/${order.id}?tab=lines`)
