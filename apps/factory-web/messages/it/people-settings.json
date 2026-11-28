@@ -334,7 +334,7 @@
     "figureRoleKeys": "Controlla i ruoli scelti.",
     "payrollCode": "Il codice ditta ha al massimo 20 caratteri.",
     "tolerancePercent": "Una percentuale intera da 1 a 100.",
-    "minBundles": "Un numero intero di mazzetti da 1 a 1000."
+    "minBundles": "Un numero intero di cesti da 1 a 1000."
   },
   "leave": {
     "title": "Modifiche non salvate",
@@ -420,12 +420,12 @@
     "purpose": "Quando un'operazione entra nella coda di revisione dei tempi in Efficienza.",
     "percent": "Scostamento dallo standard oltre",
     "bundles": "Su almeno",
-    "bundlesUnit": "mazzetti",
+    "bundlesUnit": "cesti",
     "example": "La regola",
-    "rule": "Un'operazione entra in coda quando è più veloce o più lenta del suo standard di oltre il {percent}%, su almeno {bundles} mazzetti degli ultimi {days} giorni.",
+    "rule": "Un'operazione entra in coda quando è più veloce o più lenta del suo standard di oltre il {percent}%, su almeno {bundles} cesti degli ultimi {days} giorni.",
     "problem": {
       "tolerancePercent": "Una percentuale intera da 1 a 100.",
-      "minBundles": "Un numero intero di mazzetti da 1 a 1000."
+      "minBundles": "Un numero intero di cesti da 1 a 1000."
     }
   },
   "refusal": {

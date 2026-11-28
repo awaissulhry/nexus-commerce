@@ -1,19 +1,19 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChartColumn, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Plus, Search, ShieldAlert, ShoppingBag, Upload } from 'lucide-react'
+import { ChartColumn, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Search, ShieldAlert, ShoppingBag, Tag as TagIcon, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Kbd, RadioCard, SegmentedControl, Select, Spinner, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
-import { dimensionOf, UOMS } from '@nexus/factory-domain/product/units/units'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { BomLine, BomLineInput, BomView, MaterialView, StyleView } from '../../api'
+import type { StyleDialog } from '../../record/record-model'
 import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, lineFactsOf, longestWaits, mainOf, openOrdersNeedOf, orderNeedOf, piecesOf, stepOf, topLineOf, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
+import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, leatherPick, lineFactsOf, longestWaits, mainOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 // B-W2b-241: the BOM in depth (sections and group rows, the sub-assembly tree, alternates, customer-supplied and option
@@ -23,7 +23,7 @@ import { CheckCard } from '../depth/view/CheckCard'
 import { LockLine } from '../../record/view/LockLine'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
-import { LinesGrid } from '../depth/view/LinesGrid'
+import { MaterialTable } from './MaterialTable'
 import { SizesGrid } from '../depth/view/SizesGrid'
 import { TreeSection } from '../depth/view/TreeSection'
 import '../depth/bom-depth.css'
@@ -119,13 +119,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   const costs = costsOf(model.cost.status === 'ready' ? model.cost.value : null, model.grains)
   const top = topLineOf(facts, costs?.piece ?? null)
   const ce = revision.status === 'DRAFT' ? ceRecheckOf(bom, facts, model.releasedBom?.status === 'ready' ? model.releasedBom.value : null) : null
-  const sizeCodes = bom.sizes.map((size) => size.code)
-  const extras = {
-    facts,
-    costs,
-    steps: Object.fromEntries(bom.lines.map((line) => [line.id, stepOf(line, sizeCodes, bom.style.baseSize)])),
-    editable,
-  }
+  // owb-pd-lm15: Each size up only for a product made in sizes (the prototype's `sized`).
+  const sized = !style.mtmAllowed && bom.sizes.length > 1
 
   const showMe = (issue: BomView['issues'][number]) => {
     const view: BomViewMode = issue.size ? 'sizes' : issue.colourwayId ? 'colours' : 'lines'
@@ -229,7 +224,7 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
       )}
 
       <div className="fw-pt-pairs">
-        <MainSection facts={facts} editable={editable} />
+        <MainSection bom={bom} facts={facts} editable={editable} model={model} actions={actions} />
         <BeforeSection facts={facts} />
       </div>
 
@@ -240,7 +235,23 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         count={bom.lines.length || null}
         title={td('mat.list.titlePlain')}
         answer={t('bom.intro', { revision: bom.revision.revision })}
-        info={<p>{td('mat.list.info')}</p>}
+        info={
+          <>
+            <p>{td('mat.list.info')}</p>
+            {/* owb-pd-lm15: the list's keys in its ONE ⓘ. */}
+            <ul className="fw-pd-mt-keys">
+              <li>
+                <Kbd>n</Kbd> {td('keyHint.add')}
+              </li>
+              <li>
+                <Kbd>v</Kbd> {td('keyHint.views')}
+              </li>
+              <li>
+                <Kbd>⌥</Kbd> <Kbd>↑</Kbd> {td('keyHint.move')}
+              </li>
+            </ul>
+          </>
+        }
         more={
           <Menu
             label={<MoreHorizontal size={16} aria-hidden />}
@@ -298,32 +309,25 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         ) : model.bomView === 'colours' ? (
           <ColoursView bom={bom} model={model} editable={editable} actions={actions} />
         ) : (
-          <LinesGrid bom={bom} model={depth} actions={depthActions} recordActions={actions} prefix={model.prefix} extras={extras /* owb-pd5 */} />
+          // owb-pd-lm15 (A6): ONE table with the fields typed in place and "Add a material" under it (prototype bomt + bomadd).
+          <MaterialTable style={style} bom={bom} model={model} depth={depth} depthActions={depthActions} actions={actions} facts={facts} costs={costs} editable={editable} sized={sized} />
         )}
-        {/* owb-pd-lm7 (A6, prototype bomadd): "Add a material" at the foot of the list (the material is picked in its window). */}
-        {bom.lines.length > 0 && model.bomView !== 'tree' ? (
-          <span className="fw-pd-mat-add">
-            <Button size="sm" heldReason={heldWhy} onClick={() => actions?.onDialog?.({ kind: 'bomLine', lineId: null })} aria-keyshortcuts="n">
-              <Plus size={13} aria-hidden /> {td('mat.list.add')}
-            </Button>
-          </span>
-        ) : null}
       </Section>
 
       {/* owb-pd5 (step 5.1): what an order needs (browser arithmetic, nothing saved) beside what the open orders need. */}
       {model.orders ? (
         <div className="fw-pt-pairs">
-          <OrderNeedSection bom={bom} facts={facts} />
+          <OrderNeedSection bom={bom} facts={facts} costs={costs} />
           <OpenNeedSection bom={bom} facts={facts} model={model} actions={actions} />
         </div>
       ) : (
-        <OrderNeedSection bom={bom} facts={facts} />
+        <OrderNeedSection bom={bom} facts={facts} costs={costs} />
       )}
 
       <LeatherCard bom={bom} model={model} editable={editable} actions={actions} />
 
       {model.bomImport && <SheetImportDialog model={model.bomImport} actions={actions?.bomImport} />}
-      {model.dialog?.kind === 'bomLine' && <LineDialog bom={bom} model={model} actions={actions} lineId={model.dialog.lineId} />}
+      {model.dialog?.kind === 'bomLine' && <LineDialog bom={bom} model={model} actions={actions} lineId={model.dialog.lineId} start={model.dialog} />}
       {model.dialog?.kind === 'removeLine' && <RemoveLineDialog bom={bom} model={model} actions={actions} lineId={model.dialog.lineId} />}
       <DepthDialogs bom={bom} model={depth} actions={depthActions} recordActions={actions} materials={model.materials} prefix={model.prefix} styleId={style.id} />
     </div>
@@ -483,17 +487,12 @@ function LeatherCard({ bom, model, editable, actions }: { bom: BomView; model: S
   )
 }
 
-/** The units a line may be typed in: the material's consumption, base and purchase units and those of the base's kind. */
-function unitsFor(material: MaterialView): BomLine['uom'][] {
-  const dimension = dimensionOf(material.baseUom)
-  return [...new Set([material.consumptionUom, material.baseUom, material.purchaseUom, ...UOMS.filter((uom) => dimensionOf(uom) === dimension)])]
-}
-
-function LineDialog({ bom, model, actions, lineId }: { bom: BomView; model: StyleRecordViewModel; actions?: StyleRecordActions; lineId: string | null }) {
+function LineDialog({ bom, model, actions, lineId, start }: { bom: BomView; model: StyleRecordViewModel; actions?: StyleRecordActions; lineId: string | null; start?: Extract<StyleDialog, { kind: 'bomLine' }> }) {
   const t = useT('products')
   const locale = useLocale()
   const current = lineId ? bom.lines.find((line) => line.id === lineId) ?? null : null
-  const [itemId, setItemId] = useState<string | null>(current?.item.id ?? model.lineDraft?.material.id ?? null)
+  // owb-pd-lm15: a leather picked in Main material starts chosen; a name typed in the list starts the search.
+  const [itemId, setItemId] = useState<string | null>(current?.item.id ?? start?.itemId ?? model.lineDraft?.material.id ?? null)
   const material: MaterialView | null = (itemId ? model.materials[itemId] : null) ?? (model.lineDraft && model.lineDraft.material.id === itemId ? model.lineDraft.material : null)
   // An existing line's material is read when the dialog opens (only leather and colour-dependent lines are read beforehand).
   const loadMaterial = useRef(actions?.onLoadMaterial)
@@ -501,8 +500,8 @@ function LineDialog({ bom, model, actions, lineId }: { bom: BomView; model: Styl
   useEffect(() => {
     if (itemId && !(itemId in model.materials) && model.lineDraft?.material.id !== itemId) loadMaterial.current?.(itemId)
   }, [itemId, model.materials, model.lineDraft])
-  const [query, setQuery] = useState('')
-  const typedQuery = useRef(false)
+  const [query, setQuery] = useState(start?.query ?? '')
+  const typedQuery = useRef(Boolean(start?.query))
   const search = useRef(actions?.onMaterialQuery)
   search.current = actions?.onMaterialQuery
   useEffect(() => {
@@ -550,7 +549,7 @@ function LineDialog({ bom, model, actions, lineId }: { bom: BomView; model: Styl
       note: note.trim() || null,
       routingSeq,
     }
-    const done = current ? actions?.onEditLine?.(current.id, input) : actions?.onAddLine?.({ ...input, itemId: material.id })
+    const done = current ? actions?.onEditLine?.(current.id, input) : actions?.onAddLine?.({ ...input, itemId: material.id, ...(start?.main ? { isMain: true } : {}) })
     void done?.then((ok) => ok && actions?.onDialog?.(null))
   }
   const results = model.materialSearch.results
@@ -759,18 +758,26 @@ function RemoveLineDialog({ bom, model, actions, lineId }: { bom: BomView; model
 function MaterialsAnswer({ top, currency }: { top: MaterialsTop; currency: string | null }) {
   const td = useT('products-bom-depth')
   const locale = useLocale()
-  const parts = [
-    td('mat.top.lines', { count: top.lines }),
-    top.leather ? td('mat.top.leather', { code: top.leather.code, name: top.leather.name }) : null,
-    top.customerLines > 0 ? td('mat.top.customer', { count: top.customerLines }) : null,
-    top.longestWait !== null ? td('mat.top.wait', { count: top.longestWait }) : null,
-    top.cost !== null && currency ? td('mat.top.cost', { cost: moneyText(top.cost, currency, locale) }) : null,
-  ].filter(Boolean)
-  // owb-pd-lm7 (A6, prototype matHead): the tinted answer card with its icon tile, the first part bold.
+  // owb-pd-lm7 + lm15 (A6, prototype matHead): "6 material lines · Cowhide · 1 line from the customer · longest wait 21 days · materials
+  // € 124 a piece." — the count, the days and the amount bold.
   return (
     <AnswerLine icon={<Layers3 size={16} />} tone="blue">
-      <b>{parts[0]}</b>
-      {parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}.
+      <b>{td('mat.top.lines', { count: top.lines })}</b>
+      {top.leather ? ` · ${top.leather.name}` : ''}
+      {top.customerLines > 0 ? ` · ${td('mat.top.customer', { count: top.customerLines })}` : ''}
+      {top.longestWait !== null ? (
+        <>
+          {' · '}
+          {td('mat.top.waitLead')} <b>{td('mat.before.days', { count: top.longestWait })}</b>
+        </>
+      ) : null}
+      {top.cost !== null && currency ? (
+        <>
+          {' · '}
+          {td('mat.top.costLead')} <b>{moneyText(top.cost, currency, locale)}</b> {td('mat.top.costTail')}
+        </>
+      ) : null}
+      .
     </AnswerLine>
   )
 }
@@ -816,13 +823,46 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
   )
 }
 
-/** Main material: the line the customer's leather choice hangs on — it cannot be taken out (pd3 `isMain`). */
-function MainSection({ facts, editable }: { facts: readonly LineFacts[]; editable: boolean }) {
+/**
+ * Main material: the line the customer's leather choice hangs on — it cannot be taken out (pd3 `isMain`). owb-pd-lm15 (A6, prototype
+ * "Main material"): the leathers of the materials library as chips, the main line's leather pressed. On a draft a chip makes that
+ * leather the main material (a line that has it is marked; a main leather line takes it instead; else the add window, marked main).
+ */
+function MainSection({ bom, facts, editable, model, actions }: { bom: BomView; facts: readonly LineFacts[]; editable: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const td = useT('products-bom-depth')
+  const t = useT('products')
   const main = mainOf(facts)
+  const mainLine = main ? (bom.lines.find((line) => line.id === main.id) ?? null) : null
+  const read = model.leathers
+  const leathers = read?.status === 'ready' ? read.value : []
+  const mainIsLeather = main?.kind === 'LEATHER'
+  const held = !editable ? td('mat.main.chipHeld') : model.busy ? t('held.busy') : null
+  const pick = (leatherId: string) => {
+    if (held) return
+    const plan = leatherPick(bom.lines, leatherId)
+    if (plan.kind === 'mark') void actions?.onEditLine?.(plan.lineId, { isMain: true })
+    else if (plan.kind === 'swap') void actions?.onEditLine?.(plan.lineId, { itemId: leatherId })
+    else if (plan.kind === 'add') actions?.onDialog?.({ kind: 'bomLine', lineId: null, itemId: leatherId, main: true })
+  }
+  const answer = main ? (mainIsLeather ? undefined : td('mat.main.answer', { code: main.code, name: main.name })) : leathers.length > 0 ? td('mat.main.noLeather') : td('mat.main.none')
   return (
-    <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={main ? td('mat.main.answer', { code: main.code, name: main.name }) : td('mat.main.none')} info={<p>{td('mat.main.info')}</p>}>
-      <Quiet>{main ? td('mat.main.fixed') : editable ? td('mat.main.howTo') : td('mat.main.noneRead')}</Quiet>
+    <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={answer} info={<p>{td('mat.main.info')}</p>}>
+      {read?.status === 'loading' ? <PartReading rows={1} height={32} /> : null}
+      {read?.status === 'error' ? <Quiet>{td('mat.main.leathersFailed')}</Quiet> : null}
+      {leathers.length > 0 ? (
+        <span className="fw-pd-chips" role="group" aria-label={td('mat.main.chips')}>
+          {leathers.map((leather) => {
+            const on = mainLine?.item.id === leather.id
+            return (
+              <FilterChip key={leather.id} pressed={on} disabled={held !== null} title={held ?? (on ? td('mat.main.fixed') : undefined)} onClick={() => (on ? undefined : pick(leather.id))}>
+                {leather.name}
+              </FilterChip>
+            )
+          })}
+        </span>
+      ) : read?.status === 'ready' ? (
+        <Quiet>{main ? td('mat.main.fixed') : editable ? td('mat.main.howTo') : td('mat.main.noneRead')}</Quiet>
+      ) : null}
     </Section>
   )
 }
@@ -864,43 +904,37 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   )
 }
 
-/** A need table: material, its need with its unit (waste included), the customer's lines said as theirs. */
+/** owb-pd-lm15 (A6, prototype kv): each material's need — its name as the label, the need bold with its unit (waste included), the customer's lines said as theirs. */
 function NeedTable({ rows }: { rows: readonly NeedRow[] }) {
   const td = useT('products-bom-depth')
   const t = useT('products')
   const locale = useLocale()
   return (
-    <table className="fw-pt-table">
-      <thead>
-        <tr>
-          <th>{td('mat.need.col.material')}</th>
-          <th className="fw-pt-x">{td('mat.need.col.need')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.lineId}>
-            <td className="fw-pt-first">
-              <b>{row.code}</b> {row.name}
-              {row.sentBy !== null ? (
-                <span className="fw-pt-sub">
-                  <Tag tone="info">{row.sentBy ? td('mat.before.sentBy', { customer: row.sentBy }) : td('mat.customer')}</Tag>
-                </span>
-              ) : null}
-            </td>
-            <td className="fw-pt-x" data-label={td('mat.need.col.need')}>
-              {row.need === null ? td('mat.need.unknown') : `${decimalText(row.need, locale, 4)} ${t(`uom.${row.uom}`)}`}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <KeyValue
+      columns={2}
+      items={rows.map((row) => ({
+        label: row.name,
+        value: (
+          <span>
+            {row.need === null ? (
+              <span className="fw-pd-mt-sub">{td('mat.need.unknown')}</span>
+            ) : (
+              <>
+                <b>{decimalText(row.need, locale, 4)}</b> {t(`uom.${row.uom}`)}
+              </>
+            )}
+            {row.sentBy !== null ? <span className="fw-pd-mt-sub"> · {td('mat.need.fromCustomer')}</span> : null}
+          </span>
+        ),
+      }))}
+    />
   )
 }
 
 /** What an order needs: pieces and a size → the need of each material, waste included. Arithmetic in the browser; nothing is saved. */
-function OrderNeedSection({ bom, facts }: { bom: BomView; facts: readonly LineFacts[] }) {
+function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly LineFacts[]; costs: ReturnType<typeof costsOf> }) {
   const td = useT('products-bom-depth')
+  const locale = useLocale()
   const [piecesText, setPiecesText] = useState('10')
   const [size, setSize] = useState<string>(bom.style.baseSize ?? bom.sizes[0]?.code ?? '')
   const pieces = piecesOf(piecesText)
@@ -924,6 +958,14 @@ function OrderNeedSection({ bom, facts }: { bom: BomView; facts: readonly LineFa
         ) : null}
       </div>
       {rows.length > 0 ? <NeedTable rows={rows} /> : null}
+      {/* owb-pd-lm15 (prototype "Materials for n pieces"): the cost grain only, and only at the base size (the cost sheet's own cell). */}
+      {costs?.piece && pieces !== null && size === bom.style.baseSize ? (
+        <div className="fw-pd-mat-row fw-pd-mt-total">
+          <TagIcon size={14} aria-hidden />
+          <span className="fw-pd-mat-name">{td('mat.need.costFor', { count: pieces })}</span>
+          <b>{moneyText(String(Number(costs.piece) * pieces), costs.currency, locale)}</b>
+        </div>
+      ) : null}
     </Section>
   )
 }

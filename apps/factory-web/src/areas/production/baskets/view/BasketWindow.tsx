@@ -12,7 +12,7 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
-import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, type MoveTarget } from '../model'
+import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
@@ -80,7 +80,8 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const picture = read?.picture?.src ?? card.picture?.src ?? null
   const hereDept = card.step?.department ? departmentOf(card.step.department, locale) : null
   const words = basketWordsOf(read?.basket.words)
-  const facts = [read?.basket.workOrderNumber ?? null, customerWords(card, 'office'), read?.basket.words?.leather ?? null].filter((part): part is string => Boolean(part))
+  // owb-fl-lm8 (look row 29): the order's office number first (the work order's only where the basket has no order).
+  const facts = [windowNumberOf(read), customerWords(card, 'office'), read?.basket.words?.leather ?? null].filter((part): part is string => Boolean(part))
   const due = read?.basket.due ? new Date(read.basket.due) : null
   const dueWords = due && !Number.isNaN(due.getTime()) ? due.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : null
   const tiles = steps.filter((step) => step.state !== 'SKIPPED' && step.department).map((step) => ({ key: step.operationId, dept: departmentOf(step.department!, locale), ur: step.department!.nameI18n?.ur ?? null }))

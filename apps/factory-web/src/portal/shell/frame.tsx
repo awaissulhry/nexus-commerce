@@ -89,6 +89,12 @@ export interface PortalBandAction {
   heldReason?: string | null
   /** owb-po-lm5 (design `orderBand('portal')`): its icon, drawn before the words (Review and send… · Take it back · Ask for a change…). */
   icon?: ReactNode
+  /** owb-po-lm6b (S1-webA's ask): the button's DS size — `lg` for the design's big band button (Orders' + New order, the order's
+   *  primary); absent: `sm`. */
+  size?: 'sm' | 'lg'
+  /** owb-po-lm6b (S1-webA's ask): where a primary sits on a phone — `band`: in the band under the title (the design's phone band);
+   *  absent or `bar`: the action bar above the bottom bar (and the band's buttons step aside, as before). */
+  phone?: 'band' | 'bar'
 }
 
 /** One header per page (design portal.frame › band; anatomy §1.4): what a page puts in it. Unset: the navigation place. */
@@ -102,7 +108,7 @@ export interface PortalBand {
    * draws the SHARED StateChip (lib/order-cells, `{ life, note }`: the same chip as the orders sheet and the office); absent: the pill.
    */
   status?: { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; life?: OrderLife; note?: LifeNote | null } | null
-  /** At most two; the primary last (on a phone it moves to the action bar above the bottom bar). */
+  /** At most two; the primary last (on a phone it moves to the action bar above the bottom bar, unless its `phone` is `band`). */
   actions?: readonly PortalBandAction[]
   /** The ⋯ items; the frame ends them with "Ask a question" (about `ask`, else the account). */
   more?: readonly MenuItemDef[]

@@ -15,7 +15,7 @@ export const HANDOVER_LIMITS = Object.freeze({ text: 1000, shiftLabel: 40, listD
 
 export const HANDOVER_LOOK: Readonly<Record<HandoverTopic, { readonly icon: string; readonly tone: 'danger' | 'warning' | 'info' | 'neutral'; readonly labelIt: string; readonly labelEn: string }>> = Object.freeze({
   PROBLEMS: { icon: 'alert-triangle', tone: 'danger', labelIt: 'Problemi', labelEn: 'Problems' },
-  HALF_DONE_BUNDLES: { icon: 'layers', tone: 'warning', labelIt: 'Mazzi a metà', labelEn: 'Half-done bundles' },
+  HALF_DONE_BUNDLES: { icon: 'layers', tone: 'warning', labelIt: 'Cesti a metà', labelEn: 'Half-done bundles' },
   MACHINES: { icon: 'wrench', tone: 'warning', labelIt: 'Macchine', labelEn: 'Machines' },
   MATERIAL: { icon: 'package', tone: 'info', labelIt: 'Materiale', labelEn: 'Material' },
   QUALITY: { icon: 'shield-check', tone: 'info', labelIt: 'Qualità', labelEn: 'Quality' },

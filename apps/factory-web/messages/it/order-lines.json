@@ -61,7 +61,8 @@
   },
   "pieces": {
     "aria": "I pezzi della riga {seq}",
-    "refused": "Pezzi: scrivete un numero intero da 1 a 100.000, oppure lasciate vuoto."
+    "refused": "Pezzi: scrivete un numero intero da 1 a 100.000, oppure lasciate vuoto.",
+    "counted": "Contati dalle taglie o dalle persone: cambiatele lì."
   },
   "own": {
     "aria": "{name} della riga {seq}",
@@ -145,6 +146,9 @@
     "price": {
       "factory": "ancora nessun prezzo di listino",
       "aria": "Il prezzo per un pezzo della riga {seq}"
+    },
+    "pieces": {
+      "counted": "Contati dalle taglie o dalle persone: cambiale lì."
     }
   }
 }

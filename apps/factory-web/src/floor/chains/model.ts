@@ -1,4 +1,4 @@
-import type { FloorChain, FloorChainLot, ReportBody } from './api'
+import type { ChainPicture, FloorChain, FloorChainLot, ReportBody } from './api'
 
 /**
  * owb-fl9 step 3 — a chain on the floor, pure (design § 4.8; P/lines.js chainSteps; settle 10): ONE step on the screen (a chip per step:
@@ -58,6 +58,12 @@ export const lineOf = (me: { readonly line?: { readonly id: string } | null } | 
 /** owb-fl-lm3b: all pieces of the chain (the head card's "· n pieces", each step's "done / all"); 0 when the server names no quantity. */
 export const chainPieces = (chain: Pick<FloorChain, 'lots'>): number => chain.lots.reduce((sum, lot) => sum + (lot.quantity ?? 0), 0)
 
+/** owb-fl-lm8 (look row 31): the chain's customers as its head card says them ("SEED-C4", several joined by " · "); '' for none. */
+export const chainCustomerOf = (chain: Pick<FloorChain, 'customerCodes'>): string => (chain.customerCodes ?? []).join(' · ')
+
+/** owb-fl-lm8: the chain's model pictures (its orders' pictures the floor may see); none when the read names none. */
+export const chainPicturesOf = (chain: Pick<FloorChain, 'pictures'>): ChainPicture[] => chain.pictures ?? []
+
 // ---- owb-fl-lm7 (look match: P/lines.js chainSteps `mine`, P/floor.js linesCard) ----------------------------------------------------
 
 /**
@@ -75,6 +81,11 @@ export function mineStepOf(chain: Pick<FloorChain, 'steps' | 'lots'>, department
  * step of its own, how many steps are done for every piece of how many. */
 export interface HomeChain {
   readonly name: string
+  /** owb-fl-lm8 (look row 31): its customers' code ("SEED-C4"); '' or absent for none. */
+  readonly customer?: string
+  /** owb-fl-lm8: its first model's picture (site-stamped, drawn with BasketPic) and how many other models it has ("+1"); absent: none. */
+  readonly picture?: ChainPicture | null
+  readonly more?: number
   readonly step: { readonly name: string; readonly department: FloorChain['steps'][number]['department'] | null; readonly done: number; readonly total: number } | null
   readonly stepsDone: number
   readonly steps: number
@@ -84,8 +95,13 @@ export function homeChainOf(chain: FloorChain, departmentId: string | null): Hom
   const pieces = chainPieces(chain)
   const mine = mineStepOf(chain, departmentId)
   const step = chain.steps.find((entry) => entry.operationId === mine) ?? null
+  // owb-fl-lm8: the customers' code and the first picture ("+n" more) only when the chain names them (an older answer: lm7's shape).
+  const [picture, ...others] = chainPicturesOf(chain)
+  const customer = chainCustomerOf(chain)
   return {
     name: chain.line.name,
+    ...(customer ? { customer } : {}),
+    ...(picture ? { picture, more: others.length } : {}),
     step: step ? { name: step.name, department: step.department ?? null, done: step.done, total: pieces } : null,
     stepsDone: pieces > 0 ? chain.steps.filter((entry) => entry.done >= pieces).length : 0,
     steps: chain.steps.length,

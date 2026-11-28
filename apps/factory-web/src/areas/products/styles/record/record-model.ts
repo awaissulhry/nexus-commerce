@@ -75,7 +75,8 @@ export type StyleDialog =
   | { kind: 'archive' }
   | { kind: 'colourway'; colourwayId: string | null }
   | { kind: 'generate' }
-  | { kind: 'bomLine'; lineId: string | null }
+  /** owb-pd-lm15: a new line may start with a search typed in the list (`query`), or a leather picked in Main material (`itemId`, `main`). */
+  | { kind: 'bomLine'; lineId: string | null; query?: string; itemId?: string; main?: boolean }
   | { kind: 'removeLine'; lineId: string }
   /** W2a: a routing step's subcontract details (design pop:styles.opDrawer "Subcontract details"). */
   | { kind: 'subcontract'; stepId: string }
@@ -177,6 +178,8 @@ export interface StyleRecordViewModel {
   rangeDraft?: { sizeScaleId: string; sizes: string[]; baseSize: string | null }
   /** Design cases: a BOM line already chosen in the add dialog. */
   lineDraft?: { material: MaterialView }
+  /** owb-pd-lm15 (A6, prototype "Main material"): the leathers of the materials library, the chips the main material is picked from; absent: not read. */
+  leathers?: Part<readonly MaterialRow[]>
   // ---- owb-pd4 (steps 4.2–4.4; owb-pd-server § Shape pd1) ----
   /** "How it is made": the route of the revision as departments, no minutes (GET style's routeSummary); null: none yet, or an API before pd1. */
   routeSummary?: RouteSummaryStep[] | null

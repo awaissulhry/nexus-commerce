@@ -78,7 +78,7 @@ const WORDS = {
     over: '+{over} min oltre',
     noLoad: 'orario di lavoro non noto',
     empty: 'Niente in programma su questa linea in questo giorno.',
-    foot: 'Foglio dal tabellone di pianificazione: il piano può cambiare. Il lavoro conta solo con la scansione del mazzo.',
+    foot: 'Foglio dal tabellone di pianificazione: il piano può cambiare. Il lavoro conta solo con la scansione del cesto.',
     page: 'Pagina {page} di {pages}',
   },
   en: {

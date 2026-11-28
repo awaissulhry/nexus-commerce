@@ -639,8 +639,15 @@ button.fw-os-use:focus-visible {
 
 /* owb-ss-lm4b — the order window's head (number · customer · status) and one box per category with the rules' reading. */
 .fw-os-ohead {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-os-ohead-t {
   display: grid;
   gap: var(--nds-space-2);
+  min-width: 0;
 }
 .fw-os-ohead b {
   font-size: var(--nds-font-size-md);
@@ -657,7 +664,7 @@ button.fw-os-use:focus-visible {
 .fw-os-group-h {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
 }

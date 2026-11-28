@@ -11,7 +11,8 @@ import './basket-scan.css'
 /**
  * owb-fl-lm1 (look match; P/floor.js floorScan, css v2 `.cam`, `.typeno`) — the phone's Scan page: the basket scan. The camera fills a
  * dark box with the frame and its green line and "Scan a basket" under it (it starts when the page opens and stops when it closes);
- * under it "No camera? Type the basket number" with the field and "→ Open". The prototype's own row of basket cards to tap is its test
+ * under it "No camera? Type the basket number" with the field (its grey example "B-0412", owb-fl-lm6) and "→ Open". The prototype's
+ * own row of basket cards to tap is its test
  * aid, not a screen part: left out. A tablet keeps today's Scan anything page (lead settle 9). View only: the container routes a code
  * (a basket opens its page; anything else is answered by Scan anything's card, as before).
  */
@@ -86,7 +87,7 @@ export function BasketScanView({ model, camera, onCode, onFrame }: { readonly mo
             {tb('scanPage.typeNo')}
           </label>
           <div className="fw-bscan-type">
-            <Input id="fw-bscan-no" fieldClassName="fw-bscan-field" value={typed} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={Boolean(model.held)} onChange={(event) => setTyped(event.target.value)} />
+            <Input id="fw-bscan-no" fieldClassName="fw-bscan-field" placeholder={tb('scanPage.example')} value={typed} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={Boolean(model.held)} onChange={(event) => setTyped(event.target.value)} />
             <FloorButton type="submit" size="md" variant="secondary" className="fw-bscan-open" icon={rtl ? <ArrowLeft /> : <ArrowRight />} heldReason={model.held ?? null}>
               {tb('scanPage.open')}
             </FloorButton>

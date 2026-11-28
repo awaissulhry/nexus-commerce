@@ -14,9 +14,12 @@ import '../basket.css'
 /**
  * owb-fl5 step 3 (design § 5zf A–B "the dock", § 5zg A "Pause now stands beside Done"; P/fplus.js floorDock) — the ONE next action,
  * in the floor frame's foot (sticky, always on the first screen, under the thumb), 64 px:
- *   Start (Resume) → Pause + Done (Done shows the next department's chip; Passed at Quality, held until the check is complete;
- *   Packed at the last step) · I saw the new design (before the next Start) · a hold: why, and Ask your team leader · another
- *   department: Take it here (scanned, on its route) · a team leader from a list: Change the step (fl6).
+ *   Start → Pause + Done (Done shows the next department's chip; Passed at Quality; Packed at the last step) · I saw the new design
+ *   (before the next Start) · a hold: why, and Ask your team leader · another department: Take it here (scanned, on its route) · a
+ *   team leader from a list: Change the step (fl6).
+ * owb-fl-lm6 (P/fplus.js floorDock, qcPass): a paused basket says Start too, as a waiting one; Passed stays green and enabled — a tap
+ * before every point and photo is done says "First tick the 6 points and take the 2 photos." in a short message over the dock (an
+ * aria-live region, `said`) and does nothing else; Take it here carries no warning line.
  * Built from DS FloorButtons (size lg = the main action's height); the layout puts Pause beside Done in ONE row (the DS action bar
  * gives the main action its own row on a phone). owb-fl-lm2a (look match, P/fplus.js floorDock): Start and Take it here in the
  * department's colour, Pause a small square (icon over its word), Done green with the next department's white pill (its number disc and
@@ -38,6 +41,8 @@ export interface BasketDockModel {
   readonly busy: boolean
   /** A refusal or a failure, in words. */
   readonly problem: string | null
+  /** owb-fl-lm6: a short message after a tap (Passed before the check is complete); null: none now. */
+  readonly said?: string | null
 }
 
 export function BasketDock({ model, onAction }: { readonly model: BasketDockModel; readonly onAction: (action: DockAction) => void }) {
@@ -75,7 +80,6 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       if (!row && !problem) return null
       break
     case 'takeHere':
-      note = { words: tb('elsewhere.warned') }
       row = (
         <FloorButton size="lg" variant="primary" className={`fw-bk-dock-main ${fill}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction('takeHere')}>
           {fw('dock.takeHere')}
@@ -100,13 +104,11 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     case 'start':
       row = (
         <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
-          {fw(dock.resume ? 'dock.resume' : 'dock.start')}
+          {fw('dock.start')}
         </FloorButton>
       )
       break
     case 'working': {
-      const waits = dock.held ? tb('dock.qcFirst') : null
-      if (waits) note = { words: waits, tone: 'warning' }
       two = dock.pause
       row = (
         <>
@@ -115,7 +117,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
               {fw('dock.pause')}
             </FloorButton>
           ) : null}
-          <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={waits ?? held} onClick={() => onAction('done')}>
+          <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={held} onClick={() => onAction('done')}>
             <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
             {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
             <DockChip dept={model.next} ready={tb('state.READY')} />
@@ -140,6 +142,11 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       ) : null}
       {problem}
       {row ? <div className={two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
+      {dock.kind === 'working' && dock.main === 'passed' ? (
+        <p className="fw-bk-dock-say" role="status" aria-live="polite">
+          {model.said ?? ''}
+        </p>
+      ) : null}
     </div>
   )
 }

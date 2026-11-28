@@ -14,11 +14,12 @@ import { FloorState } from '../../frame/view/FloorState'
 import { TILE_ICON } from '../../home/view/HomeView'
 import type { TileKey } from '../../model'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
-import type { FloorProfile } from '../api'
-import { netStripShown } from '../model'
+import type { FloorProfile, MyDayCounts } from '../api'
+import { DAY_TILES, dayToneOf, netStripShown, type DayTile } from '../model'
 import type { FloorDeviceSettings } from '../settings'
 import '../../basket/help/help2.css'
 import '../me.css'
+import '../my-day.css'
 
 /**
  * owb-fl8 step 4 — Floor › Me (design § 5zf B; P/floor.js floorMe), ONE short page. Nothing here is a person's score. The view fetches
@@ -26,13 +27,14 @@ import '../me.css'
  * owb-fl-lm1 (look match; P/floor.js floorMe, css v2 `.ftoday`, `.fbtn2`, `.fset`) — in the prototype's order:
  *   me          my letters, my name, Worker / Team leader and this phone's department; my team and its leader; I can work in
  *   the net strip "Saved on this phone · 3 wait" (only while offline or while something waits)
- *   My day      three tiles (Started · Done · Problems) and "Only you see this." — ONE tap opens My day, behind the PIN (its figures are
- *               never on this page without it)
- *   Settings    tiles: Language (the frame's language: one tap) · Large words · Sound and vibration — the prototype's "Test: no
- *               network" is its own test switch, left out
- *   then        Tell the office · Change person; the phone's own jobs that were the home's "Other jobs" (Clock in & out, Report an
- *               incident: the prototype keeps a person's own things here)
- *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page
+ *   My day      three tiles (Started · Done · Problems) and "Only you see this." — owb-fl-lm8: each with today's number (counts only,
+ *               the lead's settle 2026-11-28); ONE tap opens My day, behind the PIN (its money is never on this page)
+ *   Settings    half tiles, two a row: Language (the frame's language: one tap) · Large words · Sound and vibration — the
+ *               prototype's "Test: no network" is its own test switch, left out
+ *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out and Report
+ *               an incident — the prototype's Me has neither)
+ *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page; none yet:
+ *               "Nothing yet. Your scans show here."
  */
 
 export type MeAction =
@@ -65,6 +67,15 @@ export interface MeModel {
   readonly recorded: number
   /** The phone's own jobs of today (Clock in & out, Report an incident, the leader's Line view). */
   readonly jobs: readonly TileKey[]
+  /** owb-fl-lm8 (look row 14): My day's numbers (GET /floor/me/day: counts only, no money, no PIN); null: not known (yet, or a site of stations). */
+  readonly day?: MyDayCounts | null
+}
+
+/** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`). */
+const DAY_LOOK: Readonly<Record<DayTile, { readonly icon: ReactNode; readonly word: string }>> = {
+  started: { icon: <Play aria-hidden />, word: 'me.started' },
+  done: { icon: <CircleCheck aria-hidden />, word: 'me.done' },
+  problems: { icon: <CircleAlert aria-hidden />, word: 'me.problems' },
 }
 
 /** A settings tile: the icon, the word, its value under it (On / Off, a language). */
@@ -152,18 +163,25 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
       <HomeSection id="fw-me-day" words={t('me.myDay')} count={null} tone="cyan">
         <button type="button" className="fw-me-day" aria-describedby="fw-me-day-note" onClick={() => send({ type: 'myday' })}>
           <span className="fw-me-days">
-            <span className="fw-me-daytile">
-              <Play aria-hidden />
-              {t('me.started')}
-            </span>
-            <span className="fw-me-daytile">
-              <CircleCheck aria-hidden />
-              {t('me.done')}
-            </span>
-            <span className="fw-me-daytile">
-              <CircleAlert aria-hidden />
-              {t('me.problems')}
-            </span>
+            {DAY_TILES.map((tile) => {
+              // owb-fl-lm8 (look row 14; P/floor.js floorMe `.ftile`): the number big on top, the icon and the word under it, the tile in
+              // its tone when the number is above zero; no number known: the icon over the word, as before.
+              const count = model.day ? model.day[tile] : null
+              return count === null ? (
+                <span key={tile} className="fw-me-daytile">
+                  {DAY_LOOK[tile].icon}
+                  {t(DAY_LOOK[tile].word)}
+                </span>
+              ) : (
+                <span key={tile} className={`fw-me-daytile ${departmentToneClass(dayToneOf(tile, count))}`} data-count="true">
+                  <span className="fw-me-daynum">{count}</span>
+                  <span className="fw-me-dayword">
+                    {DAY_LOOK[tile].icon}
+                    {t(DAY_LOOK[tile].word)}
+                  </span>
+                </span>
+              )
+            })}
           </span>
           <span className="fw-me-only" id="fw-me-day-note">
             <Lock aria-hidden />

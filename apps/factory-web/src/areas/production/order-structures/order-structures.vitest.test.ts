@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { orderStructureSchema } from './api'
 import { CHANGES, designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, ORDER_STARTED, RULES, STRUCTURES } from './fixtures'
 import {
   aboveIds,
@@ -451,5 +452,28 @@ describe('lm4d what :3300 showed (rows R12, R18, R20)', () => {
     const windows = source('./view/Windows.tsx')
     expect(windows).toContain("model.teams === null ? <span className=\"fw-os-sub\">{t('structure.teamsUnread')}</span> : null")
     expect(windows).toContain("model.people === null ? <span className=\"fw-os-sub\">{t('structure.peopleUnread')}</span> : null")
+  })
+})
+
+describe('lm4e the order window\'s head and category boxes carry their pictures (row R20; prototype oplanModal)', () => {
+  it('the head: the order\'s picture (the base\'s batch read, 56 px) + "number · subject"; each category box its garment picture (the line\'s small preview, else the placeholder)', () => {
+    const text = source('./view/Windows.tsx')
+    expect(text).toContain('<RecordPicture source="order" recordId={read.orderId} number={read.order.number} size="lineLarge" read={model.readPictures ?? null} />')
+    expect(text).toContain('read.order.subject ? `${read.order.number} · ${read.order.subject}` : read.order.number')
+    expect(text).toContain('size="log" held={first.picture ?? null} read={null}')
+    expect(source('./parts/OrderStructurePart.tsx')).toContain('const readPictures = useMemo(() => pictureReader(api), [api])')
+    expect(ORDER_ONE.order?.subject).toBe('Race suits 2027')
+    // An older answer without the subject or the pictures still reads.
+    expect(lineGroupsOf({ ...ORDER_ONE, order: { number: 'SO-1', status: 'CONFIRMED', party: { id: 'p', name: 'Brand Alpha' } } })?.length).toBe(1)
+  })
+})
+
+describe('lm4f a line picture opens through this app (row R20 on :3300)', () => {
+  it('the local store\'s /local-files?token= path becomes the browser address (/api…); an absolute address stays as it is; none stays none', () => {
+    const answer = (picture: unknown) => orderStructureSchema.parse({ ...ORDER_ONE, lines: [{ ...ORDER_ONE.lines[0]!, picture }] }).lines[0]!.picture
+    expect(answer({ url: '/local-files?token=made-up', expiresAt: '2026-11-28T22:00:00.000Z' })).toEqual({ url: '/api/local-files?token=made-up', expiresAt: '2026-11-28T22:00:00.000Z' })
+    expect(answer({ url: 'https://files.example.com/small.jpg', expiresAt: '2026-11-28T22:00:00.000Z' })?.url).toBe('https://files.example.com/small.jpg')
+    expect(answer(null)).toBeNull()
+    expect(answer(undefined)).toBeUndefined()
   })
 })

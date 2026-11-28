@@ -86,6 +86,7 @@ import { StyleRecordView } from './view/StyleRecordView'
 import { usePieces } from './pieces/use-pieces'
 // B-W2b-238: Compliance › Material checks — blocked or unapproved materials of the revision in view.
 import { useStyleApprovals } from '../../materials/approval/use-style-approvals'
+import { listMaterials, type MaterialRow } from '../../materials/api'
 import { useStyleComposition } from '../compliance/composition'
 import { usePrepacks } from './prepacks/use-prepacks'
 import { useProtectors } from './protectors/use-protectors'
@@ -152,6 +153,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // owb-pd4 (steps 4.3, 4.4): the open order lines of the product; the product's own list row (its agreed price range).
   const [orders, setOrders] = useState<Part<StyleOrders>>({ status: 'idle' })
   const [agreed, setAgreed] = useState<Part<ProductRow | null>>({ status: 'idle' })
+  // owb-pd-lm15 (A6, prototype "Main material"): the leathers of the materials library, read once the Materials tab shows.
+  const [leathers, setLeathers] = useState<Part<readonly MaterialRow[]>>({ status: 'idle' })
   const styleRef = useRef<StyleView | null>(null)
   const [bom, setBom] = useState<Part<BomView>>({ status: 'idle' })
   const bomRef = useRef<BomView | null>(null)
@@ -660,6 +663,14 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     return () => controller.abort()
   }, [api, styleId, agreedWanted, valueCode])
   // ---- end owb-pd4
+  const leathersWanted = can.bomView && !sheet && tab === 'bom' && leathers.status === 'idle'
+  useEffect(() => {
+    if (!leathersWanted) return
+    setLeathers({ status: 'loading' })
+    listMaterials(api, { kind: ['LEATHER'], status: 'ACTIVE', limit: 20 })
+      .then((page) => setLeathers({ status: 'ready', value: page.materials }))
+      .catch((error: unknown) => setLeathers({ status: 'error', problem: readProblem(error) }))
+  }, [api, leathersWanted])
 
   const model: StyleRecordViewModel = {
     prefix,
@@ -679,6 +690,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     libraries,
     materials,
     materialSearch,
+    leathers,
     bomView,
     costCell,
     save,
@@ -797,7 +809,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         onReload: reloadAll,
         onDialog: (next) => {
           // A new material search starts empty (never the last dialog's results under an empty box).
-          if (next?.kind === 'bomLine' && next.lineId === null) setMaterialSearch({ query: '', results: null, problem: null })
+          if (next?.kind === 'bomLine' && next.lineId === null) setMaterialSearch({ query: next.query ?? '', results: null, problem: null })
           // W2a: who may keep a task on the style ("Tell Compliance").
           if (next?.kind === 'tellCompliance') {
             setTaskPeople({ status: 'loading' })

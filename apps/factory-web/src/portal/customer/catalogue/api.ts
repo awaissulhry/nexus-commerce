@@ -14,6 +14,8 @@ export type RangeFilter = (typeof RANGES)[number]
 export const isRange = (value: unknown): value is RangeFilter => typeof value === 'string' && (RANGES as readonly string[]).includes(value)
 
 const colour = z.object({ id: z.string(), code: z.string(), name: z.string() })
+/** owb-pd-lm18 (lm18s): the colour library's hex of a style's colour (the card's coloured edge); absent until the read sends it. */
+const cardColour = colour.extend({ hex: z.string().nullable().optional() })
 export type CatalogueColour = z.infer<typeof colour>
 
 export const styleCardSchema = z.object({
@@ -24,11 +26,16 @@ export const styleCardSchema = z.object({
   productType: z.string(),
   season: z.string().nullable(),
   ownLabel: z.boolean(),
-  colours: z.array(colour),
+  colours: z.array(cardColour),
   sizes: z.array(z.string()),
   range: z.string(),
   ppe: z.object({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable() }),
   priceFrom: z.string().nullable().optional(),
+  // ---- owb-pd-lm18 (lm18s; look match A8): optional until the server sends them ----
+  /** The style's main picture (else its first colourway's); its bytes through `fetchCataloguePictures`. */
+  picture: z.object({ fileId: z.string(), small: z.boolean() }).nullable().optional(),
+  /** This customer's own orders with the product ("Order it again…" when above 0). */
+  orders: z.number().int().nonnegative().optional(),
 })
 export type StyleCard = z.infer<typeof styleCardSchema>
 
@@ -69,6 +76,8 @@ export const styleDetailSchema = z.object({
     baseSize: z.string().nullable(),
     revision: z.number().nullable(),
     colourways: z.array(colour.extend({ sizes: z.array(z.object({ size: z.string(), offered: z.boolean() })), price: z.string().nullable().optional() })),
+    /** owb-pd-lm18 (lm18s; look match A9): the design pictures for the sheet page with their addresses (presigned, short-lived). */
+    pictures: z.array(z.object({ fileId: z.string(), side: z.enum(['FRONT', 'BACK']).nullable(), url: z.string(), smallUrl: z.string().nullable().optional(), expiresAt: z.string() })).optional(),
   }),
   currency: z.string(),
   asOf: z.string(),
@@ -79,3 +88,25 @@ export type StyleColourway = StyleDetail['style']['colourways'][number]
 
 export const fetchStyle = (api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StyleDetail> =>
   api.get(`/portal/catalogue/${encodeURIComponent(styleId)}`, { schema: styleDetailSchema, signal })
+
+// ---- owb-pd-lm18 (lm18s): the pictures of the catalogue — ONE route for the cards and the sheet page ---------------------------
+const pictureRow = z.object({ styleId: z.string(), fileId: z.string(), url: z.string(), smallUrl: z.string().nullable().optional(), expiresAt: z.string() })
+export type CataloguePicture = z.infer<typeof pictureRow>
+const picturesAnswer = z.object({ pictures: z.array(pictureRow), asOf: z.string().optional() })
+
+/** At most this many styles per pictures read (the API's limit). */
+export const PICTURES_MAX = 60
+
+/**
+ * GET /portal/catalogue/pictures?styleIds=… (lm18s) — the cards' main pictures, presigned for a short time: a style outside this
+ * customer's catalogue, or with no picture to show, is absent (the brand wall is the API's). Asked in batches of 60.
+ */
+export async function fetchCataloguePictures(api: ApiClient, styleIds: readonly string[], signal?: AbortSignal): Promise<CataloguePicture[]> {
+  const ids = [...new Set(styleIds)]
+  const out: CataloguePicture[] = []
+  for (let at = 0; at < ids.length; at += PICTURES_MAX) {
+    const answer = await api.get('/portal/catalogue/pictures', { query: { styleIds: ids.slice(at, at + PICTURES_MAX).join(',') }, schema: picturesAnswer, signal })
+    out.push(...answer.pictures)
+  }
+  return out
+}

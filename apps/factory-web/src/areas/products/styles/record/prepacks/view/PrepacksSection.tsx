@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, MoreHorizontal, Package, Plus, RotateCcw, WifiOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
-import { Button, Checkbox, Input, Radio, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Radio, Tag } from '@nexus/ui/primitives'
 import { PREPACK_LIMITS } from '@nexus/factory-domain/product/prepacks/rules'
 import { CellSaveMark, Modal, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { PartReading, Section } from '../../../../../../lib/record-sections/Kit'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../../list-frame/model'
@@ -55,7 +56,7 @@ export function PrepacksSection({ model, actions }: { model: StyleRecordViewMode
   const tp = useT('products')
   const prepacks = model.prepacks ?? NO_PREPACKS
   const part = prepacks.part
-  if (part.status === 'ready') return <Section view={part.value} prepacks={prepacks} canManage={prepacks.canManage} recordBusy={model.busy} actions={actions} />
+  if (part.status === 'ready') return <Packs view={part.value} prepacks={prepacks} canManage={prepacks.canManage} recordBusy={model.busy} actions={actions} />
   if (part.status === 'error') {
     return (
       <Banner
@@ -71,21 +72,15 @@ export function PrepacksSection({ model, actions }: { model: StyleRecordViewMode
       </Banner>
     )
   }
+  // owb-pd-lm16: the section kit's head while it reads, as every other part of the tab.
   return (
-    <Card header={t('prepacks.title')} headingLevel={2} aria-busy="true">
-      <p className="fw-st-hint" role="status">
-        <Spinner size={14} /> {t('prepacks.loading')}
-      </p>
-      <div className="fw-st-skeleton">
-        {Array.from({ length: 3 }, (_, index) => (
-          <Skeleton key={index} height={22} />
-        ))}
-      </div>
-    </Card>
+    <Section id="pd-sizes-prepacks" icon={<Package />} tone="slate" title={t('prepacks.title')}>
+      <PartReading rows={3} />
+    </Section>
   )
 }
 
-function Section({ view, prepacks, canManage, recordBusy, actions }: { view: StylePrepacksView; prepacks: PrepacksModel; canManage: boolean; recordBusy: boolean; actions?: PrepacksActions }) {
+function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: StylePrepacksView; prepacks: PrepacksModel; canManage: boolean; recordBusy: boolean; actions?: PrepacksActions }) {
   const t = useT('products-prepacks')
   const tp = useT('products')
   const locale = useLocale()
@@ -211,7 +206,7 @@ function Section({ view, prepacks, canManage, recordBusy, actions }: { view: Sty
     </>
   )
   const addButton = (
-    <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
+    <Button size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
       <Plus size={13} aria-hidden /> {t('prepacks.add')}
     </Button>
   )
@@ -222,17 +217,16 @@ function Section({ view, prepacks, canManage, recordBusy, actions }: { view: Sty
   const waiting = Object.values(prepacks.marks).filter((entry) => entry.state === 'waiting').length
 
   return (
-    <section
+    // owb-pd-lm16 (look match A5): the section kit's head (package tile, count, the line under the title, ⓘ, New prepack) as the
+    // prototype draws every section of the tab; the packs stay their own list (the prototype has no prepacks).
+    <Section id="pd-sizes-prepacks" icon={<Package />} tone="slate" count={counts.active || null} title={t('prepacks.title')} answer={t('prepacks.intro', { scale: view.sizeScale.code })} info={<p>{t('prepacks.rule')}</p>} buttons={[addButton]}>
+    <div
       className="fw-st-stack"
-      aria-label={t('prepacks.title')}
       onKeyDownCapture={(event) => {
         // Where the last key was typed, seen before the grid sees it (the list opens a row on Enter).
         keyFrom.current = { control: !!(event.target as HTMLElement | null)?.closest?.('input, select, textarea, button'), at: Date.now() }
       }}
     >
-      <Card header={t('prepacks.title')} headingLevel={2} description={t('prepacks.intro', { scale: view.sizeScale.code })} headerAction={addButton}>
-        <p className="fw-st-hint">{t('prepacks.rule')}</p>
-      </Card>
       {held === 'prepacks.held.noManage' && <Banner tone="info" title={t('prepacks.readOnly.noManage')} />}
       {held === 'prepacks.held.rule' && <Banner tone="info" title={t('prepacks.readOnly.rule')} />}
       {held === 'prepacks.held.archivedStyle' && <Banner tone="info" title={t('prepacks.held.archivedStyle')} />}
@@ -281,7 +275,8 @@ function Section({ view, prepacks, canManage, recordBusy, actions }: { view: Sty
         state={rows.length === 0 ? <EmptyState icon={<Package size={24} aria-hidden />} title={t('prepacks.empty.title')} description={t('prepacks.empty.body')} action={addHeld ? undefined : addButton} /> : undefined}
       />
       <PrepackDialogs view={view} prepacks={prepacks} canManage={canManage} busy={busy} actions={actions} />
-    </section>
+    </div>
+    </Section>
   )
 }
 

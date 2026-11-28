@@ -585,7 +585,7 @@
       "void": "Un fascio annullato non ha cartellino da ristampare",
       "notOpen": "L'ordine non è in produzione"
     },
-    "noRight": "Per ristampare un cartellino serve il permesso di creare i mazzetti.",
+    "noRight": "Per ristampare un cartellino serve il permesso di creare i cesti.",
     "detailTitle": "Fascio {code}",
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",

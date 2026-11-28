@@ -43,7 +43,3 @@ export function updatePlacement(api: ApiClient, styleId: string, revisionId: str
 export function removePlacements(api: ApiClient, styleId: string, revisionId: string, placements: readonly { id: string; version: number }[]): Promise<ProtectorPlacementView> {
   return api.post(`${base(styleId, revisionId)}/remove`, { body: { placements: placements.map((entry) => ({ id: entry.id, version: entry.version })) }, schema: one, ...key() }).then((answer) => answer.protectors)
 }
-
-export function orderPlacements(api: ApiClient, styleId: string, revisionId: string, placementIds: readonly string[]): Promise<ProtectorPlacementView> {
-  return api.request('PUT', `${base(styleId, revisionId)}/order`, { body: { placementIds }, schema: one, ...key() }).then((answer) => answer.protectors)
-}

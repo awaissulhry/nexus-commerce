@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../../lib/api/browser-address'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { pictureSchema } from '../../../lib/people-picture/schema'
 
@@ -80,10 +81,10 @@ const keptSchema = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string() })),
 })
 
-const orderStructureSchema = z.object({
+export const orderStructureSchema = z.object({
   orderId: z.string(),
   /** The order's head (owb-ss-lm4b; absent from an older server). */
-  order: z.object({ number: z.string(), status: z.string(), party: z.object({ id: z.string(), name: z.string() }) }).optional(),
+  order: z.object({ number: z.string(), subject: z.string().nullable().optional(), status: z.string(), party: z.object({ id: z.string(), name: z.string() }) }).optional(),
   printed: z.boolean(),
   /** The work started: a first print, or past Confirmed (owb-ss-lm4d; an older answer: its first print). */
   started: z.boolean().optional(),
@@ -101,6 +102,15 @@ const orderStructureSchema = z.object({
       kept: z.boolean(),
       /** What a kept line kept at the first print (owb-ss-lm4c): name and rule's when as they were, teams, people; absent from an older server. */
       keptAs: keptSchema.nullish(),
+      /**
+       * Its garment picture's small preview (owb-ss-lm4e; null: none or no files.read; absent from an older server). owb-ss-lm4f: the
+       * address as the browser opens it (browserAddress: the local store's `/local-files?token=…` path through this app's `/api`), as the
+       * record-picture batch read does.
+       */
+      picture: z
+        .object({ url: z.string(), expiresAt: z.string() })
+        .transform((small) => ({ url: browserAddress(small.url), expiresAt: small.expiresAt }))
+        .nullish(),
     }),
   ),
   may: z.object({ change: z.boolean() }),

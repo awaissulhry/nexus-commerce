@@ -4,6 +4,7 @@ import { appClock } from '../../../platform/portal/tasks/clock'
 import { approveAddress, listAddressChecks, refuseAddress } from './address-check'
 import { addAddress, archiveAddress, defaultAddress, listAddresses } from './addresses'
 import { browseCatalogue, catalogueStyle } from './browse'
+import { cataloguePictures } from './catalogue-pictures' // owb-pd-lm18s
 import {
   acceptContract,
   addAddressContract,
@@ -18,6 +19,7 @@ import {
   approveAddressContract,
   refuseAddressContract,
   catalogueContract,
+  cataloguePicturesContract, // owb-pd-lm18s
   catalogueStyleContract,
   changeLineContract,
   changeRequestContract,
@@ -88,6 +90,8 @@ import { recordPictures } from '../../product/images/small-pictures'
 export default defineRoutes('portal-ordering', manifest, async (app) => {
   // The catalogue.
   app.get('/portal/catalogue', { schema: catalogueContract }, async (request) => browseCatalogue(app, request, request.query))
+  // owb-pd-lm18s: the cards' picture bytes (the stripped copy and the small preview, presigned), for styles of the customer's catalogue.
+  app.get('/portal/catalogue/pictures', { schema: cataloguePicturesContract }, async (request) => cataloguePictures(app, request, request.query.styleIds))
   app.get('/portal/catalogue/:styleId', { schema: catalogueStyleContract }, async (request) => catalogueStyle(app, request, request.params.styleId))
 
   // Order requests.

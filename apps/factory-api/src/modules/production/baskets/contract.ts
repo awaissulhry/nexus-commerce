@@ -48,6 +48,12 @@ const callView = output({
   spot: z.number().int().nullable(),
 })
 
+/**
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6): who holds a basket now — a name only where the site names workers (scanSubject
+ * WORKER; the office: the people worker gate), `mine` for the reader's own basket (the card says "Mine"). Null: nobody works it now, or the site names nobody.
+ */
+export const basketWorkerView = output({ name: z.string(), mine: z.boolean() })
+
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
 export const RESTRICTIONS = ['RESTRICTED', 'OTHER_TEAM'] as const
@@ -67,12 +73,17 @@ export const basketView = output({
     workOrderId: id(),
     workOrderNumber: z.string(),
     salesOrderId: id().nullable(),
+    /** owb-fl-lm8 (look row 29): its order's office number (the office window shows it); null: no order. */
+    salesOrderNumber: z.string().nullable(),
     /** The customer's CODE, never its name (factory-domain production/floor-customer); '' for no customer. */
     customerCode: z.string(),
     due: businessDate().nullable(),
+    /** owb-fl-lm8: `label` says what the basket is — the product's name and the part it carries (factory-domain baskets/label). */
     words: output({ size: z.string(), colour: z.string(), label: z.string().nullable(), leather: z.string().nullable() }),
     team: output({ id: id(), name: z.string(), picture: output({ kind: z.enum(['LETTERS', 'ICON']), icon: z.string().nullable(), colour: z.string().nullable() }) }).nullable(),
     rush: z.boolean(),
+    /** owb-fl-lm8 (G6): who holds it now (basketWorkerView: a name only where the site allows it); null on a restricted basket. */
+    worker: basketWorkerView.nullable(),
   }),
   picture: pictureView.nullable(),
   route: output({
@@ -137,13 +148,23 @@ export const homeRowView = output({
   customerCode: z.string(),
   step: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   state: z.enum(WORK_STATES),
-  flags: output({ first: z.boolean(), late: z.boolean(), problem: z.boolean() }),
+  /** owb-fl-lm8: `newDesign` — a "The design changed: …" note for the floor of its work order stands (seen or not stays on the device). */
+  flags: output({ first: z.boolean(), late: z.boolean(), problem: z.boolean(), newDesign: z.boolean() }),
+  /** owb-fl-lm8 (G6): what the basket is — the product's name (and the part it carries); null: no name (factory-domain baskets/label). */
+  label: z.string().nullable(),
+  /** owb-fl-lm8 (G6): its pieces when that is not one garment (small parts, a bundle above one); null: one garment. */
+  pieces: z.number().int().nullable(),
+  /** owb-fl-lm8 (G6): who holds it now (see basketWorkerView). */
+  worker: basketWorkerView.nullable(),
 })
 
 export const homeView = output({
   department: departmentView.nullable(),
-  /** A HANDOVER line names no basket (bundleId and code null). */
-  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant() })),
+  /**
+   * A HANDOVER line names no basket (bundleId and code null). owb-fl-lm8 (look row 1): `picture` — the basket's picture (its
+   * order's, stamped for this site); null: none, or no basket.
+   */
+  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable() })),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
 })

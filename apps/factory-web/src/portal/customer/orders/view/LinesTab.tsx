@@ -18,8 +18,8 @@ import './overview/look.css' // owb-po-lm3
 /**
  * owb-po6.1 (plan § 5j; the ONE lines table, web A's: mounted, never edited) + owb-po-lm3 (LOOK MATCH, design `rec.js linesTab()`) —
  * Order › Lines as the prototype draws it: ONE answer band ("3 pieces · 3 lines · 0 charges · promised … · total …") with "Add a
- * column…" and the chip "After Confirm a change is an ask"; ONE card per product + material (its material, or "Material: not
- * decided"; its pieces) holding A's table for those lines; then Charges and Totals side by side. After Confirm typing a line's pieces
+ * column…" and the chip "After Confirm a change is an ask"; ONE card per product + material, its head ONE line (the product, its
+ * material or "Material: not decided", its pieces) holding A's table for those lines; then Charges and Totals side by side. After Confirm typing a line's pieces
  * makes an ASK (nothing changes before the factory answers): the save bar says how many wait, with Undo · Discard · Review and ask….
  * Money only for a price holder.
  */
@@ -107,19 +107,18 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
           title={group.product}
           icon={<Shirt size={16} aria-hidden />}
           tone="orange"
-          count={group.pieces}
-          // The design's head carries the material tag and "1 piece" after the title; the kit's head has no slot for them (yet): the
-          // answer line says them.
+          // owb-po-lm6b (look S1 row 4; design head "Race suit [Kangaroo] 1 piece"): ONE line — the title, the material tag, the pieces in
+          // the head's count chip. The kit's head has no slot for them: the answer line joins the head's line (look.css).
           answer={
             <>
-              {group.material ? <span className="fw-plk-szb">{group.material}</span> : <Pill tone="warning">{t('look.lines.materialOpen')}</Pill>} {t('look.lines.pieces', { count: group.pieces })}
+              {group.material ? <span className="fw-plk-szb">{group.material}</span> : <Pill tone="warning">{t('look.lines.materialOpen')}</Pill>}{' '}
+              <span className="fw-pord-sec-n">{t('look.lines.pieces', { count: group.pieces })}</span>
             </>
           }
         >
           {table(new Set(group.lines.map((line) => line.id)))}
         </Section>
       ))}
-      <p className="fw-pord-quiet">{page('lines.notes')}</p>
       {asked > 0 ? (
         <EditModeBar
           count={asked}

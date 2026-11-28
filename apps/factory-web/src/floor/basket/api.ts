@@ -83,6 +83,13 @@ const qualityStepSchema = z.object({
 })
 export type QualityStep = z.infer<typeof qualityStepSchema>
 
+/**
+ * owb-fl-lm8 (look G6): who holds a basket now — a name only where the site names workers; `mine`: the reader's own ("Mine").
+ * Optional everywhere (no default): an older server sends none, and a fixture of another screen need not name them.
+ */
+const workerSchema = z.object({ name: z.string(), mine: z.boolean().optional().default(false) })
+export type BasketWorker = z.infer<typeof workerSchema>
+
 const basketSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -93,9 +100,12 @@ const basketSchema = z.object({
   salesOrderId: z.string().nullable(),
   customerCode: z.string(),
   due: z.string().nullable(),
+  /** owb-fl-lm8: `label` says what the basket is (the product's name and the part it carries). */
   words: z.object({ size: z.string().nullable(), colour: z.string().nullable(), label: z.string().nullable(), leather: z.string().nullable() }),
   team: teamSchema.nullable(),
   rush: z.boolean(),
+  /** owb-fl-lm8 (G6): who holds it now (the facts' person chip). */
+  worker: workerSchema.nullable().optional(),
 })
 
 /** `GET /production/baskets/:code` (floor: production.scan at the device's site). A refusal comes with no basket. */
@@ -145,15 +155,15 @@ export type BasketRead = z.infer<typeof basketReadSchema>
 export const FOR_YOU_KINDS = ['CHANGED_DESIGN', 'ANSWER', 'SOLVED', 'HANDOVER', 'PROBLEM', 'ASK'] as const
 export type ForYouKind = (typeof FOR_YOU_KINDS)[number]
 
-/** A line of "For you": a HANDOVER note names no basket. */
-const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string() })
+/** A row's picture: the team read (fl4) may name a file with no address yet (`src` null): drawn as no picture. */
+const rowPictureSchema = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), basketPictureSchema.nullable())
+
+/** A line of "For you": a HANDOVER note names no basket. owb-fl-lm8 (look row 1): `picture` — its basket's picture, when it has one. */
+const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional() })
 export type ForYouItem = z.infer<typeof forYouSchema>
 
 /** A row flag: a yes/no, or the call / warning object the server may send in its place (present = yes). */
 const rowFlag = z.preprocess((value) => value === true || (typeof value === 'object' && value !== null), z.boolean())
-
-/** A row's picture: the team read (fl4) may name a file with no address yet (`src` null): drawn as no picture. */
-const rowPictureSchema = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), basketPictureSchema.nullable())
 
 const rowSchema = z.object({
   bundleId: z.string(),
@@ -163,7 +173,13 @@ const rowSchema = z.object({
   customerCode: z.string().nullable().transform((code) => code ?? ''),
   step: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }),
   state: z.enum(WORK_STATES),
-  flags: z.object({ first: rowFlag, late: rowFlag, problem: rowFlag }),
+  /** owb-fl-lm8 (G6): `newDesign` — the basket's design changed lately (absent from an older server: no). */
+  flags: z.object({ first: rowFlag, late: rowFlag, problem: rowFlag, newDesign: rowFlag.optional() }),
+  /** owb-fl-lm8 (G6): what the basket is (the product's name) and its pieces when not one garment. */
+  label: z.string().nullable().optional(),
+  pieces: z.number().int().nullable().optional(),
+  /** owb-fl-lm8 (G6): who holds it now. */
+  worker: workerSchema.nullable().optional(),
 })
 export type BasketRow = z.infer<typeof rowSchema>
 
@@ -283,7 +299,16 @@ export function normalRoute(api: ApiClient, target: RouteTarget): Promise<TaskOu
 const teamPersonSchema = z.object({ key: z.string(), name: z.string().nullable(), holds: z.object({ bundleId: z.string(), code: z.string() }).nullable() })
 export type TeamPerson = z.infer<typeof teamPersonSchema>
 
-const teamOrderSchema = z.object({ salesOrderId: z.string().nullable(), customerCode: z.string().nullable().transform((code) => code ?? ''), picture: rowPictureSchema, baskets: z.array(rowSchema) })
+/** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */
+const teamOrderSchema = z.object({
+  salesOrderId: z.string().nullable(),
+  customerCode: z.string().nullable().transform((code) => code ?? ''),
+  picture: rowPictureSchema,
+  baskets: z.array(rowSchema),
+  subject: z.string().nullable().optional(),
+  number: z.string().nullable().optional(),
+  due: z.string().nullable().optional(),
+})
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */

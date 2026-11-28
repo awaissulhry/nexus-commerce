@@ -183,6 +183,17 @@ describe('ONE Undo bar', () => {
     expect(give).not.toContain('>Undo<')
   })
 
+  it('ONE basket\'s picture stands at the start of the bar (owb-fl-lm6 row 24, P fundoBar); many baskets: none', () => {
+    const pic = { id: 'bnd-1', label: 'Suit · No. 19', picture: { fileId: 'file-1', src: 'https://files.example.com/b-0405.jpg', expiresAt: '2026-11-28T12:00:00.000Z' }, at: 0 }
+    const one = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: 'B-0405', count: 1, from: deptOf(QUALITY, 'en'), to: null, toReady: true, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(one.indexOf('fw-bk-undo-pic')).toBeGreaterThan(0)
+    expect(one.indexOf('fw-bk-undo-pic')).toBeLessThan(one.indexOf('B-0405'))
+    const give = draw(createElement(UndoBar, { model: { entry: { kind: 'give', code: 'B-0405', from: 'Person 1', to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: 'p1', pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(give).toContain('fw-bk-undo-pic')
+    const many = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: null, count: 3, from: null, to: deptOf(QUALITY, 'en'), toReady: false, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(many).not.toContain('fw-bk-undo-pic')
+  })
+
   it('the Steps window: a worker reads who changes the route; a leader has Change the route; back asks why in three taps', () => {
     const base: StepsWindowModel = { open: true, title: 'Steps · B-0431', state: 'ready', mode: 'steps', one: { rows: rowsOf(route(3)), offRoute: false }, many: null, leader: false, canRoute: false, whyTo: null, route: null, said: null, done: [], busy: false }
     // The window itself draws only in a browser (the DS Modal waits for hydration): its body and its foot are drawn here.

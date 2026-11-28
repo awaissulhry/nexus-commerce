@@ -95,7 +95,7 @@ export const SEPARATIONS: readonly Separation[] = Object.freeze([
     who: 'INSPECTOR',
     roles: ['quality_inspector'],
     mustNotHold: ['MAKING'],
-    words: w("La qualità non produce: l'ispettore d'ufficio non registra lavorazioni, tagli o mazzetti. Al banco, il controllo di chi ha prodotto tiene ogni ispettore lontano dai capi che ha fatto.", 'Quality makes nothing: the office inspector records no work, cut or bundle. At the bench, the maker check keeps every inspector off the garments they made.'),
+    words: w("La qualità non produce: l'ispettore d'ufficio non registra lavorazioni, tagli o cesti. Al banco, il controllo di chi ha prodotto tiene ogni ispettore lontano dai capi che ha fatto.", 'Quality makes nothing: the office inspector records no work, cut or bundle. At the bench, the maker check keeps every inspector off the garments they made.'),
   },
   {
     id: 'MAINTENANCE_SIGNS_NO_QUALITY',

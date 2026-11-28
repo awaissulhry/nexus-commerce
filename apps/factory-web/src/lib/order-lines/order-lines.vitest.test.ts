@@ -256,3 +256,21 @@ describe('owb-po-lm2d — the own columns\u2019 door for a host\u2019s head, and
   })
 })
 // ── end owb-po-lm2d
+
+// ── owb-po-lm2e (look S1 row 3, final round; prototype `composeWin`: a field in every row) ───────────────────────────────────────────
+describe('owb-po-lm2e — in a draft every row shows its Sizes and Pieces as fields', () => {
+  it('the Sizes door looks like a field ("Can come later" when empty); counted pieces sit in a read-only field that says why', () => {
+    const drawn = table()
+    expect(drawn).toContain('class="fw-ol-cell is-field"')
+    expect(drawn).toMatch(/<span class="fw-ol-fieldbox" title="Counted from the sizes or the people: change them there\.">/)
+    // The door is still the line's sizes window (its class unchanged: the office reader's test opens it).
+    expect(drawn).toMatch(/<div role="gridcell" class="fw-ol-cell is-field"[^>]*><button type="button" class="fw-ol-cellbtn" aria-haspopup="dialog"/)
+    // Read modes keep plain words.
+    const sent = table({ mode: 'sent' })
+    expect(sent).not.toContain('is-field')
+    expect(sent).not.toContain('fw-ol-fieldbox')
+    expect(table({}, 'it')).toContain('title="Contati dalle taglie o dalle persone: cambiatele lì."')
+    expect(render(createElement(OrderLinesTable, { model: model({ door: 'office' }), actions: ACTS }), 'it')).toContain('title="Contati dalle taglie o dalle persone: cambiale lì."')
+  })
+})
+// ── end owb-po-lm2e

@@ -23,14 +23,8 @@
   },
   "done": {
     "saved": "Salvato.",
-    "filed_one": "{count} riga archiviata nella sezione.",
-    "filed_other": "{count} righe archiviate nella sezione.",
     "grouped_one": "{count} riga raggruppata.",
     "grouped_other": "{count} righe raggruppate.",
-    "ungrouped_one": "{count} riga tolta dal gruppo.",
-    "ungrouped_other": "{count} righe tolte dal gruppo.",
-    "supply_one": "Fornitura di {count} riga salvata.",
-    "supply_other": "Fornitura di {count} righe salvata.",
     "option": "Ora la riga vale solo per quell'opzione.",
     "optionOff": "La riga vale di nuovo per ogni capo.",
     "alternateAdded": "Alternativa aggiunta dopo l'ultima.",
@@ -66,32 +60,7 @@
     "ARCHIVED": "Archiviato",
     "BLOCKED": "Bloccato"
   },
-  "col": {
-    "section": "Sezione",
-    "alternates": "Alternative",
-    "supply": "Chi lo porta",
-    "option": "Opzione",
-    "more": "Altro"
-  },
-  "lines": {
-    "table": "Righe della distinta",
-    "count_one": "{count} riga",
-    "count_other": "{count} righe",
-    "countSections_one": "{count} riga · {sections} sezioni",
-    "countSections_other": "{count} righe · {sections} sezioni",
-    "groupedUnder": "Raggruppata sotto la riga sopra",
-    "group_one": "Riga di gruppo di {count} riga",
-    "group_other": "Riga di gruppo di {count} righe",
-    "sub": "Sottoassieme {code} revisione {revision} ({status})",
-    "fromKind": "dal suo materiale",
-    "wastage": "{pct} % di sfrido · {gross} con lo sfrido",
-    "same": "Uguale in ogni capo",
-    "removeGroupHeld": "Ci sono righe raggruppate sotto: toglile prima dal gruppo."
-  },
   "alt": {
-    "count_one": "{count} alternativa",
-    "count_other": "{count} alternative",
-    "none": "Nessuna",
     "use": {
       "ALWAYS": "Sempre ammessa",
       "WHEN_SHORT": "Solo se manca",
@@ -144,55 +113,10 @@
     "weBuy": "Lo compriamo noi",
     "weMake": "Lo facciamo noi (sottoassieme)",
     "sentBy": "Lo manda {name}",
-    "boughtFrom": "Lo compriamo da {name}",
-    "from": "da {name}",
-    "workshop": "Va nel kit del laboratorio",
-    "workshopCut": "Va al laboratorio già tagliato, a pacchi"
+    "boughtFrom": "Lo compriamo da {name}"
   },
   "option": {
     "every": "Ogni capo"
-  },
-  "menu": {
-    "more": "Altro per la riga {line}",
-    "open": "Apri la riga in dettaglio",
-    "alternates_one": "Alternative ({count})",
-    "alternates_other": "Alternative ({count})"
-  },
-  "bulk": {
-    "section_one": "Sezione… {count}",
-    "section_other": "Sezione… {count}",
-    "group_one": "Gruppo… {count}",
-    "group_other": "Gruppo… {count}",
-    "supply_one": "Fornitura… {count}",
-    "supply_other": "Fornitura… {count}",
-    "sectionTitle_one": "Metti {count} riga in una sezione",
-    "sectionTitle_other": "Metti {count} righe in una sezione",
-    "sectionHint": "La sezione sotto cui la distinta le mostra; con «dal loro materiale» ogni riga torna nella sezione del suo tipo.",
-    "sectionKind": "Dal loro materiale",
-    "groupTitle_one": "Raggruppa {count} riga",
-    "groupTitle_other": "Raggruppa {count} righe",
-    "groupHint": "Sotto una riga di questa distinta (un kit, una tasca, un inserto); «Non raggruppata» le toglie dal gruppo.",
-    "groupApply_one": "Raggruppa {count} riga",
-    "groupApply_other": "Raggruppa {count} righe",
-    "ungroupApply_one": "Togli dal gruppo {count} riga",
-    "ungroupApply_other": "Togli dal gruppo {count} righe",
-    "supplyTitle_one": "Chi fornisce {count} riga, e il laboratorio",
-    "supplyTitle_other": "Chi fornisce {count} righe, e il laboratorio",
-    "who": {
-      "keep": "Lascia com'è",
-      "we": "Le compriamo noi",
-      "customer": "Le manda un cliente (nessun costo, nessun acquisto)"
-    },
-    "workshop": {
-      "keep": "Lascia com'è",
-      "yes": "Vanno nel kit del laboratorio",
-      "no": "Restano qui"
-    },
-    "supplyNothing": "Scegli cosa cambia.",
-    "supplyChoose": "Scegli il cliente che le manda.",
-    "supplyBlocked": "Un cliente non può mandare {lines}: una riga comprata da un fornitore, o un sottoassieme che facciamo noi.",
-    "apply_one": "Applica a {count} riga",
-    "apply_other": "Applica a {count} righe"
   },
   "findings": {
     "title_one": "{count} cosa blocca il rilascio",
@@ -218,7 +142,6 @@
     "SUB_ASSEMBLY_STYLE_ARCHIVED": "Riga {line}: il prodotto del sottoassieme {sub} è archiviato."
   },
   "keyHint": {
-    "open": "Apri la riga in dettaglio",
     "add": "Aggiungi un materiale",
     "views": "Vista successiva (Righe, Per taglia, Per variante, Albero)",
     "move": "Sposta la riga su o giù (Alt+↑ / Alt+↓)",
@@ -384,14 +307,13 @@
   },
   "mat": {
     "top": {
-      "lines_one": "{count} materiale",
-      "lines_other": "{count} materiali",
-      "leather": "la pelle {code} {name}",
-      "customer_one": "{count} manda il cliente",
-      "customer_other": "{count} manda il cliente",
-      "wait_one": "l'attesa più lunga {count} giorno",
-      "wait_other": "l'attesa più lunga {count} giorni",
-      "cost": "materiali di un pezzo {cost}"
+      "lines_one": "{count} riga di materiale",
+      "lines_other": "{count} righe di materiale",
+      "customer_one": "{count} riga dal cliente",
+      "customer_other": "{count} righe dal cliente",
+      "waitLead": "attesa più lunga",
+      "costLead": "materiali",
+      "costTail": "al pezzo"
     },
     "customer": "Lo manda il cliente",
     "ce": {
@@ -408,13 +330,16 @@
       "title": "Materiale principale",
       "answer": "{code} {name}.",
       "none": "Ancora nessun materiale principale segnato.",
-      "info": "Il materiale che il cliente sceglie sulla riga d'ordine (le pelli tra cui scegliere dipendono da lui). Non si può togliere.",
+      "info": "La pelle in cui è fatto questo prodotto: il materiale principale della lista. Non si può togliere.",
       "fixed": "Non si può togliere dalla lista.",
-      "howTo": "Segnane uno nella lista: ⋯ › Rendilo il materiale principale.",
+      "howTo": "Apri una riga della lista: Rendilo il materiale principale.",
       "noneRead": "Lo segna chi cambia i materiali.",
-      "tag": "Principale",
       "make": "Rendilo il materiale principale",
-      "held": "Il materiale principale non si può togliere."
+      "held": "Il materiale principale non si può togliere.",
+      "noLeather": "Ancora nessuna pelle scelta.",
+      "chips": "Le pelli tra cui scegliere",
+      "chipHeld": "Solo una bozza cambia il materiale principale, con il diritto di cambiare i materiali.",
+      "leathersFailed": "Non è stato possibile leggere le pelli della libreria dei materiali."
     },
     "before": {
       "title": "Prima che parta il lavoro",
@@ -431,18 +356,50 @@
     "list": {
       "info": "Una riga per materiale: per un pezzo e la sua unità, lo scarto, quanto in più per ogni taglia, chi lo porta, l'attesa e il costo di un pezzo per chi vede i costi. Per taglia riempie le taglie dalla base e tiene ogni taglia scritta a mano.",
       "view": "Lista",
-      "step": "+{step} {unit}",
-      "waitCustomer": "Lo manda il cliente",
       "col": {
         "step": "Per taglia in più",
         "wait": "Attesa, giorni",
         "cost": "Costo, un pezzo",
         "qty": "Per un pezzo",
-        "waste": "Scarto %"
+        "waste": "Scarto %",
+        "who": "Chi lo porta",
+        "out": "Toglilo"
       },
       "more": "Altro per la distinta",
       "add": "Aggiungi un materiale",
-      "titlePlain": "Lista dei materiali"
+      "titlePlain": "Lista dei materiali",
+      "who": {
+        "factory": "Lo compra la fabbrica",
+        "customer": "Lo manda il cliente",
+        "pick": "Lo manda il cliente…"
+      },
+      "open": "Apri {name}: sezione, gruppo, alternative e altro",
+      "groupedUnder": "Raggruppata sotto la riga sopra",
+      "mainWord": "materiale principale",
+      "ce": "Parte CE",
+      "takeOut": "Togli {name} dalla lista",
+      "input": {
+        "qty": "{name}: per un pezzo",
+        "waste": "{name}: lo scarto in percentuale",
+        "step": "{name}: quanto in più per ogni taglia",
+        "who": "{name}: chi lo porta"
+      },
+      "problem": {
+        "qty": "Per un pezzo: scrivi un numero sopra 0, fino a {max}. Resta il valore di prima.",
+        "step": "Per taglia in più: scrivi un numero da 0 a {max}. Resta il valore di prima.",
+        "waste": "Scarto: scrivi un numero da 0 a {max}. Resta il valore di prima.",
+        "noBase": "Il prodotto non ha ancora una taglia base: sceglila in Taglie e misure.",
+        "qtyFirst": "Scrivi prima la quantità per un pezzo.",
+        "belowZero": "Con questo valore la taglia {size} sarebbe 0 o meno. Resta il valore di prima."
+      },
+      "addName": "Un nuovo materiale, per esempio: Nastro riflettente",
+      "addNameLabel": "Il nome di un nuovo materiale",
+      "addUnit": "Unità",
+      "addHeld": {
+        "name": "Scrivi prima il nome del materiale.",
+        "qty": "Scrivi quanto serve a un pezzo: un numero sopra 0.",
+        "unit": "Scegli prima un materiale: le sue unità seguono."
+      }
     },
     "need": {
       "title": "Cosa serve a un ordine",
@@ -452,11 +409,10 @@
       "piecesHeld": "Scrivi un numero intero da 1 a 100.000.",
       "size": "Taglia",
       "baseSize": "{size} (base)",
-      "col": {
-        "material": "Materiale",
-        "need": "Serve"
-      },
-      "unknown": "Nessuna quantità per questa taglia"
+      "unknown": "Nessuna quantità per questa taglia",
+      "fromCustomer": "dal cliente",
+      "costFor_one": "Materiali per {count} pezzo",
+      "costFor_other": "Materiali per {count} pezzi"
     },
     "open": {
       "title": "Cosa serve agli ordini aperti",

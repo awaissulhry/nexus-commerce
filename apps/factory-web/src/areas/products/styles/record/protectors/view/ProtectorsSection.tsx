@@ -1,54 +1,35 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Lock, MoreHorizontal, Plus, ShieldCheck, Trash2, WifiOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Checkbox, Input, Radio, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
-import { PLACEMENT_LIMITS, PROTECTOR_LEVELS, PROTECTOR_POCKETS, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
-import { CellSaveMark, Modal } from '../../../../../../lib/i18n/ds-parts'
+import { useEffect, useRef, useState } from 'react'
+import { Plus, ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Checkbox, FilterChip, Input, Kbd, Pill, Radio, Select } from '@nexus/ui/primitives'
+import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, PROTECTOR_POCKETS, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { ListFrame } from '../../../../../../list-frame/ListFrame'
-import type { ListKey } from '../../../../../../list-frame/model'
+import { PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../../api'
-import { draftOf as draftRevisionOf, mayEditDraftParts, nextRevisionNumber, startRevisionHeld } from '../../../model'
-import type { StyleRecordActions, StyleRecordViewModel } from '../../record-model'
+import { mayEditDraftParts } from '../../../model'
+import type { StyleRecordViewModel } from '../../record-model'
 import type { PlacementView, ProtectorPlacementView } from '../api'
-import {
-  choiceLabel,
-  draftOf,
-  draftProblems,
-  findingWords,
-  markKey,
-  NO_PROTECTORS,
-  protectorsHeld,
-  shownValue,
-  sizesText,
-  withProtector,
-  type PlacementCell,
-  type PlacementDraft,
-  type PlacementMark,
-  type ProtectorsActions,
-  type ProtectorsModel,
-} from '../protectors-model'
+import { choiceLabel, draftOf, draftProblems, findingWords, markKey, NO_PROTECTORS, protectorsHeld, shownValue, sizesText, withProtector, type PlacementDraft, type ProtectorsActions, type ProtectorsModel } from '../protectors-model'
 import '../protectors.css'
 
 /**
- * SCR-287 — Style › Sizes & measurements › Protector placement (design products.styles rec:Style tab style.sizes, section
- * style.sizes.protectors; PRD-074): which protector goes in which pocket of the revision in view, for which sizes, with the
- * standard and level the certified type asks and where the pocket sits — on the shared list frame: each cell saves by
- * itself with its mark (CellSaveMark; waiting while offline), Enter (or a phone card) opens the placement, `n` adds one,
- * ⋯ moves or removes a row, and with rows selected: Remove N. What the BOM and the certificates do not agree on is said
- * above the list, in words, never blocking. Revision-bound: a released revision is frozen (a read-only Banner with "Go to
- * revision N (draft)" or "Start revision N"); a role without the BOM's edit right reads it with its own banner; a role
- * without the BOM does not see the section. It draws the view model and fetches nothing (use-protectors.ts loads it).
+ * SCR-287 — Style › Sizes & measurements › Protectors. owb-pd-lm16 (look match A5, prototype prod.js prodSizesTab "Protectors"): the
+ * section kit's head (shield, count of zones, "2 of 3 zones have a protector.") and ONE row per pocket: its name (it opens the
+ * placement: protector, standard, sizes, where it sits), the protector and its sizes in small words, and Level 2 │ Level 1 │ None. On
+ * a draft a level chip changes the placement's level, places the pocket's first protector of the BOM at that level, or (None) takes
+ * the placement out after one question; a frozen revision says the level as a chip. What the BOM and the certificates do not agree on
+ * is said above the rows, never blocking. A product that is not protective clothing and has none shows no section (the prototype).
+ * It draws the view model and fetches nothing (use-protectors.ts loads it).
  */
-export function ProtectorsSection({ style, model, actions, recordActions }: { style: StyleView; model: StyleRecordViewModel; actions?: ProtectorsActions; recordActions?: StyleRecordActions }) {
+export function ProtectorsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: ProtectorsActions }) {
   const t = useT('products-prepacks')
   const tp = useT('products')
   const protectors = model.protectors ?? NO_PROTECTORS
   const part = protectors.part
-  if (part.status === 'ready') return <Section style={style} view={part.value} protectors={protectors} canManage={mayEditDraftParts(model.can) /* owb-pd4 (S4 settle 6): the designer places protectors on a DRAFT */} recordBusy={model.busy} can={model.can} actions={actions} recordActions={recordActions} />
+  if (part.status === 'ready') return <Zones style={style} view={part.value} protectors={protectors} canManage={mayEditDraftParts(model.can) /* owb-pd4 (S4 settle 6): the designer places protectors on a DRAFT */} recordBusy={model.busy} actions={actions} />
   if (part.status === 'error') {
     return (
       <Banner
@@ -64,55 +45,24 @@ export function ProtectorsSection({ style, model, actions, recordActions }: { st
       </Banner>
     )
   }
-  if (part.status === 'idle' && style.revisions.length === 0) return <Card header={t('protectors.title')} headingLevel={2} description={t('protectors.noRevision')} />
+  // owb-pd-lm15/16: the section kit's head while it reads (or before a first revision), as every other part of the tab.
+  if (part.status === 'idle' && style.revisions.length === 0) return null
   return (
-    <Card header={t('protectors.title')} headingLevel={2} aria-busy="true">
-      <p className="fw-st-hint" role="status">
-        <Spinner size={14} /> {t('protectors.loading')}
-      </p>
-      <div className="fw-st-skeleton">
-        {Array.from({ length: 3 }, (_, index) => (
-          <Skeleton key={index} height={22} />
-        ))}
-      </div>
-    </Card>
+    <Section id="pd-sizes-protectors" icon={<ShieldCheck />} tone="emerald" title={t('protectors.title')}>
+      <PartReading rows={3} />
+    </Section>
   )
 }
 
-function Section({
-  style,
-  view,
-  protectors,
-  canManage,
-  recordBusy,
-  can,
-  actions,
-  recordActions,
-}: {
-  style: StyleView
-  view: ProtectorPlacementView
-  protectors: ProtectorsModel
-  canManage: boolean
-  recordBusy: boolean
-  can: StyleRecordViewModel['can']
-  actions?: ProtectorsActions
-  recordActions?: StyleRecordActions
-}) {
+function Zones({ style, view, protectors, canManage, recordBusy, actions }: { style: StyleView; view: ProtectorPlacementView; protectors: ProtectorsModel; canManage: boolean; recordBusy: boolean; actions?: ProtectorsActions }) {
   const t = useT('products-prepacks')
   const tp = useT('products')
   const held = protectorsHeld(view, canManage)
   const editable = held === null
   const busy = protectors.busy || recordBusy
   const addHeld = held ? t(held) : view.choices.length === 0 ? t('protectors.held.noChoice') : busy ? tp('held.busy') : null
-  const keyFrom = useRef<{ control: boolean; at: number } | null>(null)
-  const latest = useRef({ actions, marks: protectors.marks, view })
-  latest.current = { actions, marks: protectors.marks, view }
-  const marksKey = JSON.stringify(protectors.marks)
-  const rows = useMemo(() => [...view.placements].sort((a, b) => a.seq - b.seq), [view.placements])
-  const range = view.style.sizes
-  const draftRevision = draftRevisionOf(style.revisions)
-  const startHeld = startRevisionHeld(style, can)
-  const next = nextRevisionNumber(style.revisions)
+  const latest = useRef(actions)
+  latest.current = actions
 
   // `n` adds a placement (never while typing or with a dialog open).
   useEffect(() => {
@@ -122,215 +72,58 @@ function Section({
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
       if (addHeld) return
       event.preventDefault()
-      latest.current.actions?.onDialog?.({ kind: 'placement', placementId: null })
+      latest.current?.onDialog?.({ kind: 'placement', placementId: null })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const columns = useMemo<ColDef<PlacementView>[]>(() => {
-    const plain = { sortable: false, suppressHeaderMenuButton: true } as const
-    const mark = (id: string, cell: PlacementCell) => latest.current.marks[markKey(id, cell)]
-    const cellAction = (placement: PlacementView, cell: PlacementCell, value: unknown) => latest.current.actions?.onCell?.(placement, cell, value)
-    const shown = (placement: PlacementView, cell: PlacementCell) => shownValue(placement, cell, latest.current.marks)
-
-    const PocketCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      const value = String(shown(data, 'pocket'))
-      return (
-        <span className="fw-ptc-cell">
-          {editable ? (
-            <Select size="xs" value={value} aria-label={t('protectors.cell.pocket', { seq: data.seq })} onChange={(event) => cellAction(data, 'pocket', event.target.value)}>
-              {PROTECTOR_POCKETS.map((pocket) => (
-                <option key={pocket} value={pocket}>
-                  {t(`protectors.pocket.${pocket}`)}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <span>{t(`protectors.pocket.${value}`)}</span>
-          )}
-          <Mark mark={mark(data.id, 'pocket')} />
-        </span>
-      )
-    }
-    const ProtectorCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      const value = String(shown(data, 'protectorItemId'))
-      const choices = latest.current.view.choices
-      const listed = choices.some((choice) => choice.id === data.protector.id)
-      return (
-        <span className="fw-ptc-cell">
-          {editable ? (
-            <Select size="xs" value={value} aria-label={t('protectors.cell.protector', { seq: data.seq })} onChange={(event) => cellAction(data, 'protectorItemId', event.target.value)}>
-              {!listed && <option value={data.protector.id}>{choiceLabel(data.protector)}</option>}
-              {choices.map((choice) => (
-                <option key={choice.id} value={choice.id}>
-                  {`${choiceLabel(choice)}${choice.inBom ? ` · ${t('protectors.inBom')}` : ''}`}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <span className="fw-ptc-text" title={data.protector.name}>
-              {choiceLabel(data.protector)}
-            </span>
-          )}
-          <Mark mark={mark(data.id, 'protectorItemId')} />
-        </span>
-      )
-    }
-    const StandardCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      return (
-        <span className="fw-ptc-cell">
-          {editable ? (
-            <TextCell value={String(shown(data, 'standard') ?? '')} label={t('protectors.cell.standard', { seq: data.seq })} maxLength={PLACEMENT_LIMITS.standard} mark={mark(data.id, 'standard')} onCommit={(value) => cellAction(data, 'standard', value)} />
-          ) : (
-            <span>{data.standard}</span>
-          )}
-          <Mark mark={mark(data.id, 'standard')} />
-        </span>
-      )
-    }
-    const LevelCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      const value = String(shown(data, 'level'))
-      return (
-        <span className="fw-ptc-cell">
-          {editable ? (
-            <Select size="xs" value={value} aria-label={t('protectors.cell.level', { seq: data.seq })} onChange={(event) => cellAction(data, 'level', event.target.value)}>
-              {PROTECTOR_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {t('protectors.level', { level })}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <span>{t('protectors.level', { level: value })}</span>
-          )}
-          <Mark mark={mark(data.id, 'level')} />
-        </span>
-      )
-    }
-    const SizesCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      const words = sizesText(shown(data, 'sizes') as string[], range)
-      return (
-        <span className="fw-ptc-cell">
-          <span className="fw-ptc-text">{t(words.key, words.params)}</span>
-          {editable && (
-            <Button size="xs" variant="quiet" aria-label={t('protectors.sizes.change', { seq: data.seq })} onClick={() => latest.current.actions?.onDialog?.({ kind: 'sizes', placementId: data.id })}>
-              {t('protectors.sizes.changeShort')}
-            </Button>
-          )}
-          <Mark mark={mark(data.id, 'sizes')} />
-        </span>
-      )
-    }
-    const PositionCell = ({ data }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      return (
-        <span className="fw-ptc-cell">
-          {editable ? (
-            <TextCell value={String(shown(data, 'positionNote') ?? '')} label={t('protectors.cell.position', { seq: data.seq })} maxLength={PLACEMENT_LIMITS.positionNote} placeholder={t('protectors.position.placeholder')} mark={mark(data.id, 'positionNote')} onCommit={(value) => cellAction(data, 'positionNote', value)} />
-          ) : (
-            <span className="fw-ptc-text">{data.positionNote ?? '—'}</span>
-          )}
-          <Mark mark={mark(data.id, 'positionNote')} />
-        </span>
-      )
-    }
-    const MoreCell = ({ data, node }: ICellRendererParams<PlacementView>) => {
-      if (!data) return null
-      const index = node?.rowIndex ?? 0
-      const why = held ? t(held) : undefined
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t(editable ? 'protectors.row.edit' : 'protectors.row.open'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'placement', placementId: data.id }) },
-        { id: 'up', label: t('protectors.row.up'), disabled: !editable || index === 0, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, -1) },
-        { id: 'down', label: t('protectors.row.down'), disabled: !editable || index === latest.current.view.placements.length - 1, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, 1) },
-        { id: 'remove', label: t('protectors.row.remove'), tone: 'danger', disabled: !editable, description: why, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'remove', ids: [data.id] }) },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-label={t('protectors.row.more', { seq: data.seq })} />} items={items} align="right" triggerProps={{ 'aria-label': t('protectors.row.more', { seq: data.seq }) }} />
-    }
-    return [
-      { colId: 'seq', headerName: t('protectors.col.seq'), minWidth: 64, maxWidth: 72, valueGetter: (params) => params.data?.seq ?? '', ...plain },
-      { colId: 'pocket', headerName: t('protectors.col.pocket'), minWidth: 140, flex: 0.8, cellRenderer: PocketCell, valueGetter: (params) => (params.data ? t(`protectors.pocket.${params.data.pocket}`) : ''), ...plain },
-      { colId: 'protector', headerName: t('protectors.col.protector'), minWidth: 220, flex: 1.5, cellRenderer: ProtectorCell, valueGetter: (params) => (params.data ? choiceLabel(params.data.protector) : ''), ...plain },
-      { colId: 'standard', headerName: t('protectors.col.standard'), minWidth: 160, flex: 1, cellRenderer: StandardCell, valueGetter: (params) => params.data?.standard ?? '', ...plain },
-      { colId: 'level', headerName: t('protectors.col.level'), minWidth: 120, flex: 0.6, cellRenderer: LevelCell, valueGetter: (params) => (params.data ? t('protectors.level', { level: params.data.level }) : ''), ...plain },
-      {
-        colId: 'sizes',
-        headerName: t('protectors.col.sizes'),
-        minWidth: 170,
-        flex: 1,
-        cellRenderer: SizesCell,
-        valueGetter: (params) => {
-          if (!params.data) return ''
-          const words = sizesText(params.data.sizes, range)
-          return t(words.key, words.params)
-        },
-        ...plain,
-      },
-      { colId: 'position', headerName: t('protectors.col.position'), minWidth: 200, flex: 1.4, cellRenderer: PositionCell, valueGetter: (params) => params.data?.positionNote ?? '', ...plain },
-      { colId: 'more', headerName: t('protectors.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
-    ]
-    // The cells read the marks through `latest`; a change of them redraws the cells.
-  }, [t, editable, held, range.join(','), marksKey, view.choices])
-
-  const selected = protectors.selected
-  const removeHeld = held ? t(held) : busy ? tp('held.busy') : null
-  const bulk = (
-    <Button size="sm" variant="danger-outline" aria-label={t('protectors.bulk.remove', { count: selected.length })} heldReason={removeHeld} onClick={() => actions?.onDialog?.({ kind: 'remove', ids: [...selected] })}>
-      <Trash2 size={13} aria-hidden /> <SelectionLabel>{t('protectors.bulk.remove', { count: selected.length })}</SelectionLabel>
-    </Button>
-  )
-  const addButton = (
-    <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: null })} aria-keyshortcuts="n">
-      <Plus size={13} aria-hidden /> {t('protectors.add')}
-    </Button>
-  )
-  const keys: ListKey[] = [
-    { keys: ['n'], does: t('protectors.keys.add') },
-    { keys: ['↵'], does: t('protectors.keys.open') },
-  ]
+  const rows = [...view.placements].sort((a, b) => a.seq - b.seq)
+  const used = PROTECTOR_POCKETS.filter((pocket) => rows.some((row) => row.pocket === pocket))
+  const empty = editable ? PROTECTOR_POCKETS.filter((pocket) => !used.includes(pocket)) : []
+  const zones = used.length + empty.length
+  // The prototype draws no Protectors for a product that is not protective clothing: none placed, nothing to look at, and no PPE
+  // category or nothing to change → no section. A finding (a protector of the BOM no pocket places) always shows it.
+  if (rows.length === 0 && view.findings.length === 0 && (style.ppeCategory === 'NOT_PPE' || !editable)) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
+  const range = view.style.sizes
   const waiting = Object.values(protectors.marks).filter((entry) => entry.state === 'waiting').length
-  const frozen = view.revision.status !== 'DRAFT'
-
+  const place = (pocket: ProtectorPocket, level: ProtectorLevel) => {
+    if (addHeld) return
+    const choice = view.choices.find((entry) => entry.inBom) ?? view.choices[0] ?? null
+    void actions?.onSave?.(null, { ...withProtector({ pocket, protectorItemId: '', standard: POCKET_STANDARD[pocket], level, sizes: [], positionNote: '' }, choice), level })
+  }
+  const chipsLabel = (pocket: ProtectorPocket) => t('protectors.zone.levels', { pocket: t(`protectors.pocket.${pocket}`) })
   return (
-    <section
-      className="fw-st-stack"
-      aria-label={t('protectors.title')}
-      onKeyDownCapture={(event) => {
-        keyFrom.current = { control: !!(event.target as HTMLElement | null)?.closest?.('input, select, textarea, button'), at: Date.now() }
-      }}
+    <Section
+      id="pd-sizes-protectors"
+      icon={<ShieldCheck />}
+      tone="emerald"
+      count={zones || null}
+      title={t('protectors.title')}
+      answer={zones > 0 ? t('protectors.zone.answer', { have: used.length, count: zones }) : t('protectors.zone.empty')}
+      info={
+        <>
+          <p>{t('protectors.info')}</p>
+          <p>{t('protectors.rule')}</p>
+          <ul className="fw-ptc-keys">
+            <li>
+              <Kbd>n</Kbd> {t('protectors.keys.add')}
+            </li>
+          </ul>
+        </>
+      }
+      buttons={
+        editable
+          ? [
+              <Button key="add" size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: null })} aria-keyshortcuts="n">
+                <Plus size={13} aria-hidden /> {t('protectors.add')}
+              </Button>,
+            ]
+          : undefined
+      }
     >
-      <Card header={t('protectors.title')} headingLevel={2} description={t('protectors.intro', { revision: view.revision.revision })} headerAction={addButton}>
-        <p className="fw-st-hint">{t('protectors.rule')}</p>
-      </Card>
-      {frozen && (
-        <Banner
-          tone="info"
-          title={
-            <span className="fw-st-inline">
-              <Lock size={14} aria-hidden /> {t(view.revision.status === 'RELEASED' ? 'protectors.frozen.released' : 'protectors.frozen.obsolete', { revision: view.revision.revision })}
-            </span>
-          }
-          action={
-            draftRevision && draftRevision.id !== view.revision.id ? (
-              <Button size="sm" onClick={() => recordActions?.onRevision?.(draftRevision.id)}>
-                {tp('record.goToDraft', { revision: draftRevision.revision })}
-              </Button>
-            ) : !startHeld ? (
-              <Button size="sm" onClick={() => recordActions?.onDialog?.({ kind: 'startRevision' })}>
-                {tp('action.startRevision', { revision: next })}
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
-      {held === 'protectors.held.noManage' && <Banner tone="info" title={t('protectors.readOnly.noManage')} />}
-      {held === 'protectors.held.rule' && <Banner tone="info" title={t('protectors.readOnly.rule')} />}
-      {held === 'protectors.held.archived' && <Banner tone="info" title={t('protectors.held.archived')} />}
+      {held === 'protectors.held.noManage' || held === 'protectors.held.rule' ? <Quiet>{t(held === 'protectors.held.noManage' ? 'protectors.readOnly.noManage' : 'protectors.readOnly.rule')}</Quiet> : null}
+      {held === 'protectors.held.archived' ? <Quiet>{t('protectors.held.archived')}</Quiet> : null}
       {protectors.notice && (
         <Banner
           tone={protectors.notice.tone}
@@ -342,7 +135,7 @@ function Section({
           }
         />
       )}
-      {(protectors.offline || waiting > 0) && (
+      {protectors.offline || waiting > 0 ? (
         <Banner
           tone="warning"
           title={
@@ -351,85 +144,75 @@ function Section({
             </span>
           }
         />
-      )}
-      {view.findings.length > 0 ? (
-        <Banner tone="warning" title={t('protectors.findings.title', { count: view.findings.length })}>
-          <ul className="fw-ptc-findings">
-            {view.findings.map((finding, index) => {
-              const words = findingWords(finding)
-              return <li key={`${finding.code}-${index}`}>{t(words.key, { ...words.params, pocket: words.pocket ? t(`protectors.pocketWord.${words.pocket}`) : '' })}</li>
-            })}
-          </ul>
-        </Banner>
-      ) : rows.length > 0 ? (
-        <Banner
-          tone="success"
-          title={
-            <span className="fw-st-inline">
-              <ShieldCheck size={14} aria-hidden /> {t('protectors.findings.none')}
-            </span>
-          }
-        />
       ) : null}
-      <ListFrame<PlacementView>
-        label={t('protectors.table')}
-        listKey={null}
-        rows={rows}
-        rowId={(row) => row.id}
-        columns={columns}
-        count={t('protectors.count', { count: rows.length, pockets: new Set(rows.map((row) => row.pocket)).size })}
-        selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
-        keys={keys}
-        onOpen={(row) => {
-          // Enter typed into a cell's own control (a select, a text, a button) is that control's, never "open the row".
-          const key = keyFrom.current
-          if (key && key.control && Date.now() - key.at < 1000) return
-          actions?.onDialog?.({ kind: 'placement', placementId: row.id })
-        }}
-        focusRow={protectors.focusRow}
-        state={rows.length === 0 ? <EmptyState title={t('protectors.empty.title')} description={t(editable ? 'protectors.empty.body' : 'protectors.empty.frozen')} action={editable && !addHeld ? addButton : undefined} /> : undefined}
-      />
+      {/* What the BOM and the certificates do not agree on: said in words, never blocking (the prototype's quiet rows). */}
+      {view.findings.length > 0 ? (
+        <ul className="fw-ptc-findings" aria-label={t('protectors.findings.title', { count: view.findings.length })}>
+          {view.findings.map((finding, index) => {
+            const words = findingWords(finding)
+            return (
+              <li key={`${finding.code}-${index}`}>
+                <TriangleAlert size={14} aria-hidden /> {t(words.key, { ...words.params, pocket: words.pocket ? t(`protectors.pocketWord.${words.pocket}`) : '' })}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+      <div className="fw-ptc-zones">
+        {rows.map((row) => {
+          const pocket = t(`protectors.pocket.${row.pocket}`)
+          const level = String(shownValue(row, 'level', protectors.marks)) as ProtectorLevel
+          const mark = protectors.marks[markKey(row.id, 'level')]
+          const sizes = sizesText(row.sizes, range)
+          return (
+            <div key={row.id} className="fw-ptc-zone">
+              <span className="fw-ptc-zone-name">
+                <button type="button" className="fw-ptc-open" onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: row.id })} title={t('protectors.keys.open')}>
+                  {pocket}
+                </button>
+                <small>
+                  {row.protector.code} · {t(sizes.key, sizes.params)}
+                </small>
+                {mark?.state === 'refused' ? <small className="fw-ptc-refused-words">{t(mark.problem ?? 'protectors.problem.write')}</small> : null}
+              </span>
+              {editable ? (
+                <span className="fw-pd-chips" role="group" aria-label={chipsLabel(row.pocket)}>
+                  {(['2', '1'] as const).map((next) => (
+                    <FilterChip key={next} pressed={level === next} disabled={busy} onClick={() => (level === next ? undefined : actions?.onCell?.(row, 'level', next))}>
+                      {t('protectors.level', { level: next })}
+                    </FilterChip>
+                  ))}
+                  <FilterChip pressed={false} disabled={busy} onClick={() => actions?.onDialog?.({ kind: 'remove', ids: [row.id] })}>
+                    {t('protectors.zone.none')}
+                  </FilterChip>
+                </span>
+              ) : (
+                <Pill tone={level === '2' ? 'success' : 'info'}>{t('protectors.level', { level })}</Pill>
+              )}
+            </div>
+          )
+        })}
+        {empty.map((pocket) => (
+          <div key={pocket} className="fw-ptc-zone">
+            <span className="fw-ptc-zone-name">
+              <b>{t(`protectors.pocket.${pocket}`)}</b>
+            </span>
+            <span className="fw-pd-chips" role="group" aria-label={chipsLabel(pocket)}>
+              {(['2', '1'] as const).map((next) => (
+                <FilterChip key={next} pressed={false} disabled={addHeld !== null} title={addHeld ?? undefined} onClick={() => place(pocket, next)}>
+                  {t('protectors.level', { level: next })}
+                </FilterChip>
+              ))}
+              <FilterChip pressed disabled={addHeld !== null} title={addHeld ?? undefined}>
+                {t('protectors.zone.none')}
+              </FilterChip>
+            </span>
+          </div>
+        ))}
+      </div>
       <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
-    </section>
+    </Section>
   )
-}
-
-/** A text cell: typed freely, saved when it is left or on Enter (Esc puts the stored value back). */
-function TextCell({ value, label, maxLength, placeholder, mark, onCommit }: { value: string; label: string; maxLength: number; placeholder?: string; mark?: PlacementMark; onCommit: (next: string) => void }) {
-  return (
-    <Input
-      size="xs"
-      key={`${value}|${mark?.state ?? ''}`}
-      defaultValue={value}
-      aria-label={label}
-      maxLength={maxLength}
-      placeholder={placeholder}
-      onBlur={(event) => {
-        if (event.target.value !== value) onCommit(event.target.value)
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== 'Escape') return
-        event.preventDefault()
-        const input = event.currentTarget
-        if (event.key === 'Escape') input.value = value
-        setTimeout(() => input.blur(), 0)
-      }}
-    />
-  )
-}
-
-function Mark({ mark }: { mark: PlacementMark | undefined }) {
-  const t = useT('products-prepacks')
-  if (!mark) return null
-  if (mark.state === 'refused') {
-    const reason = t(mark.problem ?? 'protectors.problem.write')
-    return (
-      <span className="fw-ptc-refused" role="img" aria-label={reason} title={reason}>
-        !
-      </span>
-    )
-  }
-  return <CellSaveMark state={mark.state} />
 }
 
 function ProtectorDialogs({ view, protectors, editable, busy, actions }: { view: ProtectorPlacementView; protectors: ProtectorsModel; editable: boolean; busy: boolean; actions?: ProtectorsActions }) {
@@ -438,10 +221,6 @@ function ProtectorDialogs({ view, protectors, editable, busy, actions }: { view:
   if (dialog.kind === 'placement') {
     const placement = dialog.placementId ? (view.placements.find((entry) => entry.id === dialog.placementId) ?? null) : null
     return <PlacementDialog key={dialog.placementId ?? 'new'} view={view} placement={placement} preset={protectors.draft} editable={editable} busy={busy} actions={actions} />
-  }
-  if (dialog.kind === 'sizes') {
-    const placement = view.placements.find((entry) => entry.id === dialog.placementId)
-    return placement ? <SizesDialog view={view} placement={placement} actions={actions} /> : null
   }
   return <RemoveDialog view={view} ids={dialog.ids} busy={busy} actions={actions} />
 }
@@ -548,44 +327,6 @@ function SizesPicker({ range, sizes, only, disabled, name, onOnly, onChange }: {
         </div>
       )}
     </div>
-  )
-}
-
-/** The sizes of one placement: saved with the button (a cell's change, autosaved like the others). */
-function SizesDialog({ view, placement, actions }: { view: ProtectorPlacementView; placement: PlacementView; actions?: ProtectorsActions }) {
-  const t = useT('products-prepacks')
-  const tp = useT('products')
-  const [sizes, setSizes] = useState<string[]>([...placement.sizes])
-  const [only, setOnly] = useState(placement.sizes.length > 0)
-  const close = () => actions?.onDialog?.(null)
-  const held = only && sizes.length === 0 ? t('protectors.sizes.pickOne') : null
-  return (
-    <Modal
-      open
-      onClose={close}
-      size="sm"
-      title={t('protectors.sizes.title', { seq: placement.seq, pocket: t(`protectors.pocketWord.${placement.pocket}`) })}
-      footer={
-        <>
-          <Button onClick={close}>{tp('common.back')}</Button>
-          <Button
-            variant="primary"
-            heldReason={held}
-            onClick={() => {
-              actions?.onCell?.(placement, 'sizes', only ? sizes : [])
-              close()
-            }}
-          >
-            {t('protectors.sizes.apply')}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-st-dialog">
-        <p className="fw-st-hint">{t('protectors.sizes.hint')}</p>
-        <SizesPicker range={view.style.sizes} sizes={sizes} only={only} name={`sizes-${placement.id}`} onOnly={setOnly} onChange={setSizes} />
-      </div>
-    </Modal>
   )
 }
 

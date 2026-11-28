@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
@@ -37,16 +37,26 @@ export const basketRow = output({
     first: z.boolean(),
     late: z.boolean(),
     problem: output({ callId: id(), typeCode: z.string(), minutes: z.number().int(), escalated: z.boolean() }).nullable(),
+    /** owb-fl-lm8 (G6): a "The design changed: …" note for the floor of its work order stands (seen or not stays on the device). */
+    newDesign: z.boolean(),
   }),
   salesOrderId: id().nullable(),
+  /** owb-fl-lm8 (G6): what the basket is — the product's name and the part it carries (factory-domain baskets/label); null: none. */
+  label: z.string().nullable(),
+  /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
+  pieces: z.number().int().nullable(),
+  /**
+   * Who holds it now: a name only where the site allows it (the office: the people worker gate; the floor: scanSubject WORKER);
+   * owb-fl-lm8 (G6): on the row too (it was the card's), `mine` for the reader's own (the office: always false).
+   */
+  worker: output({ name: z.string(), mine: z.boolean() }).nullable(),
 })
 
-/** One basket as a board card: the row and its customer, team, worker, progress and late warning. */
+/** One basket as a board card: the row and its customer, team, progress and late warning (the worker is the row's). */
 export const basketCard = basketRow.extend({
   /** The customer: its code always; its name only in the office for a reader who reaches it. */
   customer: output({ code: z.string().nullable(), name: z.string().nullable() }),
   team: teamLook.nullable(),
-  worker: output({ name: z.string() }).nullable(),
   /** "k of n": steps of its route done, of all. */
   progress: output({ done: z.number().int(), total: notMoney(z.number().int()) }),
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
@@ -92,6 +102,8 @@ const forYouItem = output({
   code: z.string().nullable(),
   words: z.string(),
   at: instant(),
+  /** owb-fl-lm8 (look rows 1, 17): the basket's picture (its order's, as the reader may see it); null: none, or no basket. */
+  picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
 })
 
 export const teamContract = defineContract({
@@ -102,7 +114,21 @@ export const teamContract = defineContract({
       empty: z.string().nullable(),
       numbers: output({ working: z.number().int(), waiting: z.number().int(), late: z.number().int(), problem: z.number().int() }),
       forYou: z.array(forYouItem),
-      orders: z.array(output({ salesOrderId: id().nullable(), customerCode: z.string().nullable(), picture: output({ fileId: id(), src: z.string().nullable() }).nullable(), baskets: z.array(basketRow) })),
+      /**
+       * The team's baskets by order. owb-fl-lm8 (look row 17): the order's group head — its subject (the order request's, as the
+       * office's order page says it), its office number and its promised day; null where the order has none (no money, no name).
+       */
+      orders: z.array(
+        output({
+          salesOrderId: id().nullable(),
+          customerCode: z.string().nullable(),
+          picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+          baskets: z.array(basketRow),
+          subject: z.string().nullable(),
+          number: z.string().nullable(),
+          due: businessDate().nullable(),
+        }),
+      ),
       /** Who has what: the team's people and the basket they hold now (names only where the site names workers). */
       people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable() })),
       /** Team members not signed in to any device now (a count, never who); owb-fl-lm4: the leader's own number for today once set. */

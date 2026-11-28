@@ -13,7 +13,6 @@
     "failed": "We could not read this product."
   },
   "overview": {
-    "sheet": "Product sheet",
     "answer": {
       "own": "Your own design.",
       "range": "From the factory's range, priced for you.",
@@ -56,7 +55,6 @@
       "info": "Your question goes to the factory as a request with this product in it. The factory answers in a new revision.",
       "how": "For example: a wider collar, another colour, a longer sleeve."
     },
-    "picture": "The main picture of {name}",
     "sizes": {
       "title": "Sizes",
       "range": "Sizes {range}.",
@@ -121,6 +119,26 @@
     "none": "Nothing here yet.",
     "sizes": "sizes {range}",
     "from": "from {price}",
-    "orderIt": "Order it…"
+    "orderIt": "Order it…",
+    "orderAgain": "Order it again…"
+  },
+  "design": {
+    "title": "Design",
+    "info": "The A4 page of the design: front and back. Download the sheet to print it or keep it as a PDF.",
+    "download": "Download the sheet"
+  },
+  "sheet": {
+    "label": "Product sheet of {name}",
+    "subtitle": "Product sheet",
+    "type": "Type",
+    "family": "Family",
+    "sizes": "Sizes",
+    "protection": "Protection",
+    "front": "Front",
+    "back": "Back",
+    "mtm": "Made to measure",
+    "noSizes": "Not chosen yet",
+    "noPicture": "No picture of the design yet.",
+    "note": "This sheet never shows a price."
   }
 }
