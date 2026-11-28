@@ -1,11 +1,17 @@
 {
-  "intro": "Your work: renderings, graphics and the talk about them. New orders come to sales first. You see no price.",
-  "tiles": "Go to a part of the page",
+  "intro": {
+    "lead": "Your work: renderings, graphics, and the talk about them.",
+    "body": "You help customers, workers and team leaders. New orders come to sales first. You see no price.",
+    "noProduction": "You do not see or manage production. The owner can allow it.",
+    "production": "The owner lets you see and manage production."
+  },
   "tile": {
+    "floor": "The floor asks you",
     "asked": "Asked for graphics help",
+    "change": "A change is asked",
     "approvals": "Waits for approval",
     "codes": "Place the scan code",
-    "floor": "The floor asks you"
+    "print": "Ready for the print"
   },
   "retry": "Try again",
   "failed": "The design desk could not be read. Try again.",
@@ -14,7 +20,7 @@
   "since": "since {date}",
   "sent": "sent {date}",
   "asked": {
-    "title": "Asked",
+    "title": "Asked for graphics help",
     "count_one": "{count} order asks for you",
     "count_other": "{count} orders ask for you",
     "info": "Orders and sent orders where help with the graphics is asked of you, the graphics were given to you, or you are on them.",
@@ -33,7 +39,8 @@
     "count_one": "{count} design waits for the customer",
     "count_other": "{count} designs wait for the customer",
     "info": "The customer is asked to approve the design. The work goes on meanwhile.",
-    "none": "No design waits for approval."
+    "none": "No design waits for approval.",
+    "sub": "The customer is asked to approve the design."
   },
   "kind": {
     "PROOF": "Design proof",
@@ -47,28 +54,38 @@
     "OTHER": "Closed"
   },
   "codes": {
-    "title": "Scan codes",
+    "title": "Place the scan code",
     "info": "Confirmed orders before the print: where the scan code sits on each design page. A page without a place gets the usual one (top right, 20 mm).",
     "notYet": "The scan code places come with the print part. Nothing to place here yet.",
     "none": "No confirmed order waits for the print.",
     "placed": "{placed} of {pages} placed",
-    "place": "Place the scan code…"
+    "place": "Place the scan code…",
+    "sub": "Confirmed orders, before the print.",
+    "print": "Print and start the work…"
   },
   "floor": {
-    "title": "From the floor",
+    "title": "The floor asks you",
     "count_one": "{count} ask from the floor",
     "count_other": "{count} asks from the floor",
     "info": "A worker asked you with one tap. Take it, do it, tell the worker.",
     "none": "No worker waits for you.",
     "state": {
       "ASKED": "Asked",
-      "TAKEN": "You took it"
+      "TAKEN": "Works on it"
     },
     "take": "I take it",
     "done": "Done — tell the worker…",
     "window": "Done — tell the worker",
     "send": "Done — tell the worker",
     "words": "An answer for the worker",
-    "wordsHint": "One line, if you want. The worker reads it on the basket."
+    "wordsHint": "One line, if you want. The worker reads it on the basket.",
+    "sub": "A worker asked with one tap. Take it, do it, tell the worker."
+  },
+  "tileTip": "Go to this part of the page",
+  "design": {
+    "help": "The designer helps",
+    "change": "The customer asks a change",
+    "waiting": "Waits for the customer’s approval",
+    "send": "Send the design for approval"
   }
 }
