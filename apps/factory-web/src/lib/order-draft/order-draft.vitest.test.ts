@@ -7,7 +7,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftViewOf, headerDraftOf, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerDraftOf, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
 import { DRAFT_NS, draftWordsFor } from './words'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
@@ -283,11 +283,14 @@ describe('owb-po3: the New order window', () => {
   it('the window opens as a mail laid out as an order: picture + Subject, Wanted for, Your reference · Lines · Files · Message; beside it one look, Still open, What happens next', () => {
     const html = body()
     // owb-po-lm2 (look match): the "To:" chip, the files' hint; the side's summary names the order (its heading is the aside's label).
-    for (const words of ['Subject', 'To: Seed Factory A · Sales', 'Wanted for', 'Your reference', 'Lines', 'Drop a file on this window, or attach one.', 'A mockup', 'A size file', 'Another file', 'Message to the factory', 'Race team kit for 2027', 'Still open', 'What happens next', 'Drafts 1'])
+    for (const words of ['Subject', 'To: Seed Factory A · Sales', 'Wanted for', 'Your reference', 'Lines', 'Drop a file on this window, or attach one.', 'A mockup', 'A size file', 'Another file', 'Message to the factory', 'Race team kit for 2027', 'Still open', 'What happens next'])
       expect(html, words).toContain(words)
     expect(html).not.toContain('For your customer') // waits for Your customers (built:false)
     expect(html).toContain('Team gloves · row 3') // Still open is a list…
     expect(body({}, 'it')).toContain('Messaggio alla fabbrica')
+    // owb-po-lm2e (moved on purpose): "Drafts n" lives in the head now; the body draws the list only once it is opened there.
+    expect(html).not.toContain('Drafts 1')
+    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel(), actions: { onClose: () => undefined }, draftsShown: true })))).toContain('Gloves for the juniors')
   })
 
   it('Esc saves and closes; ⌘ / Ctrl + Enter sends (the field you are in is left first, so its words go with it)', () => {
@@ -392,7 +395,7 @@ describe('owb-po-lm2d: the New order window', () => {
     const win = source('./view/DraftWindow.tsx')
     expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
     expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
-    expect(win).toContain('subtitle={editing ? savedLine : undefined}')
+    expect(win).toContain('subtitle={editing ? headLine : undefined}') // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose)
     expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
     expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
     expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)
@@ -404,6 +407,48 @@ describe('owb-po-lm2d: the New order window', () => {
     const css = source('./order-draft.css')
     expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.nds-backdrop:has\(\.fw-odw-frame\) \{ padding: 0; \}/)
     expect(source('./view/DraftWindow.tsx')).toContain('<div className="fw-odw-frame">')
+  })
+})
+
+// ---- owb-po-lm2e (look S1 row 3, final round): the head says only "Draft saved", "Drafts n" in the head, the Picture box, the bin
+// at the right, a field in every row, step 3 in the prototype's words -------------------------------------------------------------
+describe('owb-po-lm2e: the New order window, final round', () => {
+  const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+  const at = { updatedAt: '2026-11-28T09:42:00.000Z', lastEditedAt: '2026-11-28T09:42:00.000Z' }
+  const time = (iso: string) => iso.slice(11, 16)
+  const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+
+  it('the head says "Draft saved hh:mm" whoever saved it — never "by …"; another day keeps its day', () => {
+    expect(draftSavedWords(at, td('en'), { time, day, today: '2026-11-28' })).toBe('Draft saved 09:42')
+    expect(draftSavedWords(at, td('it'), { time, day, today: '2026-11-28' })).toBe('Bozza salvata alle 09:42')
+    expect(draftSavedWords({ updatedAt: '2026-11-12T10:40:00.000Z', lastEditedAt: null }, td('en'), { time, day, today: '2026-11-28' })).toBe('Draft saved 12/11/2026, 10:40')
+    const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(host).toContain("request ? draftSavedWords(request, dw.t, { time: words.time, day: words.day, today }) : dw.t('save.notYet')")
+    expect(host).not.toContain('savedByWords(')
+  })
+
+  it('"Drafts n" sits in the head beside the saved line and opens the list at the body\u2019s top', () => {
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toMatch(/const headLine = \(\s*<span className="fw-odw-headline">\s*\{savedLine\}\s*\{drafts \? \(\s*<Button size="sm" variant="quiet" className="fw-odw-draftsbtn" aria-expanded=\{draftsShown\}/)
+    expect(win).toContain('<DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />')
+    expect(td('en')('window.draftsTip')).toBe('Your other drafts')
+    expect(td('it')('window.draftsTip')).toBe('Le vostre altre bozze')
+  })
+
+  it('the Picture is a dashed box (a 92 px tile, "Picture" under it); the bin sits at the right, just before "Save and close"', () => {
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toMatch(/<span className="fw-odw-pictile" aria-hidden>\s*<ImageIcon size=\{20\} \/>/)
+    expect(win).toMatch(/<span className="fw-odw-bin">\s*<Button size="sm" aria-label=\{t\('window\.delete'\)\}/)
+    const css = source('./order-draft.css')
+    expect(css).toMatch(/\.fw-odw-top \.fw-odw-pic\.nds-btn \{[^}]*border: 1px dashed var\(--nds-border-strong\);/)
+    expect(css).toContain('.fw-odw-pictile { display: inline-flex; align-items: center; justify-content: center; width: 92px; height: 92px;')
+    expect(css).toContain('.nds-modal-f:has(> .fw-wsh-more .fw-odw-only) > .grow { display: none; }')
+    expect(css).toContain('.fw-odw-bin { margin-left: auto; display: inline-flex; }')
+  })
+
+  it('What happens next, step 3, in the prototype\u2019s words', () => {
+    expect(td('en')('window.next3')).toBe('Until then you can change everything.')
+    expect(td('it')('window.next3')).toBe('Fino ad allora potete cambiare tutto.')
   })
 })
 
