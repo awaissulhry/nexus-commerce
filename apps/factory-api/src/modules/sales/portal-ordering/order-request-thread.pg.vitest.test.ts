@@ -60,7 +60,8 @@ const betaBuyer: Person = { id: newId(), email: `berta.buyer.${NS}@brand-beta.ex
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 const requestId = async (where: string, values: unknown[]): Promise<string> => (await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND ${where} ORDER BY id LIMIT 1`, [world.tenantId, ...values]))[0]!.id
-const office = (permissions = ['threads.read', 'threads.post']) =>
+// owb- po2.4 (the designer wall, plan § 5 D R20): an order's thread is read in the office with orders.view beside threads.read.
+const office = (permissions = ['threads.read', 'threads.post', 'orders.view']) =>
   callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, requestId: newId(), grants: [{ permissions: permissions as never, companies: 'all', sites: 'all', parties: 'all' }] })
 const thread = (browser: Browser, id: string) => browser.get(`/portal/threads/PortalOrderRequest/${id}`)
 const post = (browser: Browser, id: string, body: string) => browser.send('POST', `/portal/threads/PortalOrderRequest/${id}/messages`, { body }, { headers: { 'idempotency-key': `th040-${newId()}` } })
