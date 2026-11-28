@@ -78,7 +78,7 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
 }
 
 /**
- * owb-ss-f1d (S3 fix list 1; design § 6c "the design page AND, when there is one, the measurement page"): each line's measurement page —
+ * owb-ss-f1d (S3 fix list 1; design plan round 6c: "the design page and, when there is one, the measurement page"): each line's measurement page —
  * its newest AVAILABLE measurement sheet (StoredFile category MEASUREMENTS on the order line, a PDF or a picture), or none. Body data:
  * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
  * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
