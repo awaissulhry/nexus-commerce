@@ -78,3 +78,12 @@ export function basketsByDepartmentOf(columns: readonly { readonly department: {
 export function mergedChangesOf<R extends { readonly at: string }>(pages: readonly (readonly R[])[], count = 7): readonly R[] {
   return pages.flat().sort((a, b) => b.at.localeCompare(a.at)).slice(0, count)
 }
+
+// ---- owb-of-lm11 (lead 88 YES: Today = the prototype's parts ONLY) ---------------------------------------------------------------------
+
+/** Today's own list opens only by its deep links: an alert's review (`?open=`), a kind (`?kind=`), a tile (`?tile=`). */
+export const TODAY_LIST_TERMS = ['open', 'kind', 'tile'] as const
+export const showsTodayList = (search: { get(name: string): string | null }): boolean => TODAY_LIST_TERMS.some((term) => search.get(term) !== null)
+
+/** A row that needs the person (approval, alert, task, mention) as a "Needs you" card: its tone by its severity (high red, else yellow / slate). */
+export const rowToneOf = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): 'red' | 'yellow' | 'slate' => (severity === 'HIGH' ? 'red' : severity === 'MEDIUM' ? 'yellow' : 'slate')

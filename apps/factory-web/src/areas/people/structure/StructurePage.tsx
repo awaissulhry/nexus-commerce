@@ -202,6 +202,15 @@ function StructureContainer() {
     router.replace(structureHref(path, { view: terms.view }), { scroll: false })
   }, [terms.newTeam, terms.view, tree, rights.manage, openNewUnit, router, path])
 
+  // owb-ss-lm3c: ?unit=<id>&edit=1 (the Teams page's pencil): "Edit the profile" once, when the unit is read and the person may change it.
+  const editDone = useRef(false)
+  useEffect(() => {
+    if (!terms.edit || editDone.current || !unit.value || unit.value.id !== terms.unit || !rights.manage) return
+    editDone.current = true
+    openEditUnit()
+    router.replace(structureHref(path, { unit: terms.unit, tab: terms.tab }), { scroll: false })
+  }, [terms.edit, terms.unit, terms.tab, unit.value, rights.manage, openEditUnit, router, path])
+
   const setUnitDraft = (next: (draft: UnitDraft) => UnitDraft) => setUnitWin((current) => (current.draft && !current.busy ? { ...current, draft: next(current.draft), problem: null } : current))
   const otherNames = (tree?.order ?? []).filter((node) => node.unit.id !== unitWin.draft?.id).map((node) => node.unit.name)
   const unitHeld = unitWin.draft ? unitHeldOf(unitWin.draft, otherNames) : null
