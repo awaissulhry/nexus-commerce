@@ -65,9 +65,7 @@ describe('sourcing: the address, the tiles and who may do what', () => {
     const quality = sourcingCan(templateOf('quality_inspector')!.permissions)
     expect(quality).toEqual({ view: true, manage: true, approve: true, upload: true })
     expect(sourcingCan(templateOf('production_manager')!.permissions)).toMatchObject({ view: true, manage: false, approve: false })
-    // owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view (the Compliance reader right): reads, never keeps.
-    expect(sourcingCan(templateOf('sales')!.permissions)).toMatchObject({ view: true, manage: false, approve: false })
-    expect(sourcingCan(templateOf('warehouse')!.permissions).view).toBe(false)
+    expect(sourcingCan(templateOf('sales')!.permissions).view).toBe(false)
     const nav = officeNavFor(permissionCheck([...templateOf('quality_inspector')!.permissions]))
     const compliance = nav.areas.find((area) => area.id === 'compliance')!
     expect((compliance.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).toContain('/compliance/sourcing')

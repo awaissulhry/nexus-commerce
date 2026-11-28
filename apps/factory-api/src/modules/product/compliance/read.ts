@@ -1,12 +1,12 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { GateCover } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { daysToExpiry } from '@nexus/factory-domain/compliance/certificates/rules'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
-import { STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
+import { STYLE_COMPLIANCE_READERS, STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import {
   blockersOf,
   classificationOf,
@@ -84,11 +84,23 @@ export const STYLE_SELECT = {
 } as const satisfies Prisma.StyleSelect
 export type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 
-/** The style as the caller may see it here (compliance.certificates.view over its company); otherwise not found. */
-export async function readVisibleStyle(client: Reader, context: RequestContext, styleId: string): Promise<StyleRow> {
+// ── owb-b-f1d (the Owner's "Narrow it", 2026-11-28): the tab's four reads take either reader right (./manifest.ts says signed-in) ──
+/** A caller who holds neither compliance.certificates.view nor product.compliance.view in any grant is refused (403). */
+export function assertTabReader(context: RequestContext): void {
+  const actor = actorOf(context)
+  if (!STYLE_COMPLIANCE_READERS.some((permission) => holds(actor, permission))) throw new ForbiddenError()
+}
+// ── end owb-b-f1d ──
+
+/**
+ * The style as the caller may see it here (by default compliance.certificates.view over its company and brand; the tab's reads pass
+ * STYLE_COMPLIANCE_READERS: either right, owb-b-f1d); otherwise not found.
+ */
+export async function readVisibleStyle(client: Reader, context: RequestContext, styleId: string, readers: readonly Permission[] = [STYLE_COMPLIANCE_VIEW]): Promise<StyleRow> {
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const style = await client.style.findUnique({ where: { id: styleId }, select: STYLE_SELECT })
-  if (!style || !can(actorOf(context), STYLE_COMPLIANCE_VIEW, styleScope(style))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+  const actor = actorOf(context)
+  if (!style || !readers.some((permission) => can(actor, permission, styleScope(style)))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
   return style
 }
 
@@ -281,9 +293,10 @@ export interface ComplianceQuery {
 /** GET /product/styles/:styleId/compliance: compliance.certificates.view over the style's company. */
 export async function styleCompliance(caller: CommandCaller, styleId: string, query: ComplianceQuery): Promise<StyleComplianceView> {
   const context = officeOf(caller)
+  assertTabReader(context) // owb-b-f1d
   const date = query.date ?? todayOf()
   return caller.withClient(async (client) => {
-    const style = await readVisibleStyle(client, context, styleId)
+    const style = await readVisibleStyle(client, context, styleId, STYLE_COMPLIANCE_READERS)
     const classification = classificationOf(styleFactsOf(style))
 
     const revisions = await client.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'asc' } })

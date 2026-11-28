@@ -431,6 +431,8 @@ import { PRODUCTION_ORDER_TEAMS_DEFINITIONS, PRODUCTION_ORDER_TEAMS_PERMISSIONS 
 import { PRODUCTION_BASKETS_DEFINITIONS, PRODUCTION_BASKETS_FLOOR_PERMISSIONS, PRODUCTION_BASKETS_PERMISSIONS } from '../../production/baskets/permissions'
 import { PRODUCTION_STRUCTURES_DEFINITIONS, PRODUCTION_STRUCTURES_PERMISSIONS } from '../../production/structures/permissions'
 import { PRODUCT_DRAFTS_DEFINITIONS, PRODUCT_DRAFTS_PERMISSIONS } from '../../product/drafts/permissions'
+// owb-b-f1d (the Owner's "Narrow it"): a product's Compliance tab (product.compliance.view), never the Compliance area.
+import { PRODUCT_COMPLIANCE_DEFINITIONS, PRODUCT_COMPLIANCE_PERMISSIONS } from '../../product/compliance/permissions'
 import { PEOPLE_STRUCTURE_DEFINITIONS, PEOPLE_STRUCTURE_PERMISSIONS } from '../../people/structure/permissions'
 import { PORTAL_PAYMENT_NOTICES_DEFINITIONS, PORTAL_PAYMENT_NOTICES_PERMISSIONS } from '../../sales/portal-orders/permissions'
 // ---- end owb-
@@ -1177,6 +1179,7 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   PRODUCTION_BASKETS_DEFINITIONS,
   PRODUCTION_STRUCTURES_DEFINITIONS,
   PRODUCT_DRAFTS_DEFINITIONS,
+  PRODUCT_COMPLIANCE_DEFINITIONS,
   PEOPLE_STRUCTURE_DEFINITIONS,
   PORTAL_PAYMENT_NOTICES_DEFINITIONS,
   // ---- end owb-
@@ -1608,7 +1611,7 @@ for (const name of PROJECTS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(nam
 for (const name of PORTAL_PROJECTS_PERMISSIONS) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end B-TH-066
 // ---- owb- order workflow; "I paid" flagged partner.
-for (const name of [...PRODUCTION_DEPARTMENTS_PERMISSIONS, ...PRODUCTION_PRINT_START_PERMISSIONS, ...PRODUCTION_ORDER_TEAMS_PERMISSIONS, ...PRODUCTION_BASKETS_PERMISSIONS, ...PRODUCTION_STRUCTURES_PERMISSIONS, ...PRODUCT_DRAFTS_PERMISSIONS, ...PEOPLE_STRUCTURE_PERMISSIONS]) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+for (const name of [...PRODUCTION_DEPARTMENTS_PERMISSIONS, ...PRODUCTION_PRINT_START_PERMISSIONS, ...PRODUCTION_ORDER_TEAMS_PERMISSIONS, ...PRODUCTION_BASKETS_PERMISSIONS, ...PRODUCTION_STRUCTURES_PERMISSIONS, ...PRODUCT_DRAFTS_PERMISSIONS, ...PRODUCT_COMPLIANCE_PERMISSIONS, ...PEOPLE_STRUCTURE_PERMISSIONS]) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 for (const name of PORTAL_PAYMENT_NOTICES_PERMISSIONS) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owb-
 for (const name of LINK_SESSION_NAMES) {

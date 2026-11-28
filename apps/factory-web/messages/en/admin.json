@@ -1733,6 +1733,7 @@
     "product_styles_view": "See the styles",
     "product_styles_manage": "Create and edit styles",
     "product_drafts_edit": "Make a product and change its draft (style, materials, sizes, route); never release, archive or price it",
+    "product_compliance_view": "Read a product's Compliance tab: its certificates and its documents; never the Compliance area",
     "product_mtm_switch": "Turn a measurement template's made-to-measure rules on or off (while off nothing is checked)",
     "product_styles_lifecycle": "Move a style through its lifecycle",
     "product_settings_manage": "Keep product types, edit rules and the consumption tolerance",

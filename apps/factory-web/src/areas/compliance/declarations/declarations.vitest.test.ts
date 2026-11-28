@@ -59,13 +59,11 @@ const QUALITY = declarationsCan(ROLES_DEMO.quality)
 const READ_ONLY = declarationsCan(ROLES_DEMO.readOnly)
 
 describe('who may do what (the role templates)', () => {
-  it('the quality inspector makes and checks both kinds; read-only and sales only read; finance sees nothing', () => {
+  it('the quality inspector makes and checks both kinds; read-only only reads; sales sees nothing', () => {
     expect(QUALITY).toMatchObject({ view: true, generate: true, check: true, uiGenerate: true, uiCheck: true })
     expect(READ_ONLY.view).toBe(true)
     expect(READ_ONLY.generate || READ_ONLY.uiGenerate).toBe(false)
-    // owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view (the Compliance reader right): it reads, never writes.
-    expect(declarationsCan(ROLES_DEMO.sales)).toMatchObject({ view: true, generate: false, check: false, uiGenerate: false, uiCheck: false, manage: false, pack: false })
-    expect(declarationsCan(ROLES_DEMO.finance).view).toBe(false)
+    expect(declarationsCan(ROLES_DEMO.sales).view).toBe(false)
     expect(declarationsCan(ROLES_DEMO.warehouse).pack).toBe(true)
   })
 })

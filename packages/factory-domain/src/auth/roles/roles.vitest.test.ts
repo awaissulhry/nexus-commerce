@@ -351,8 +351,10 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect(FACTORY_PERMISSIONS.get('portal.payments.notify')).toMatchObject({ area: 'portal', risk: 'write', partner: true })
     // owb-b7 (R49): the structure's read, beside the people register's people.view.
     expect(FACTORY_PERMISSIONS.get('people.structure.view')).toMatchObject({ area: 'people', risk: 'read' })
+    // owb-b-f1d: a product's Compliance tab, beside the Compliance area's compliance.certificates.view.
+    expect(FACTORY_PERMISSIONS.get('product.compliance.view')).toMatchObject({ area: 'product', risk: 'read' })
     expect(FLOOR_SHARED_PERMISSIONS).toEqual(expect.arrayContaining(['production.baskets.move', 'production.baskets.route']))
-    for (const name of ['production.departments.manage', 'production.print.start', 'production.teams.assign', 'production.structures.manage', 'production.structures.rules', 'shipping.plan', 'product.drafts.edit', 'people.structure.manage', 'people.structure.view', 'orders.view.own']) expect(FLOOR_SHARED_PERMISSIONS, name).not.toContain(name)
+    for (const name of ['production.departments.manage', 'production.print.start', 'production.teams.assign', 'production.structures.manage', 'production.structures.rules', 'shipping.plan', 'product.drafts.edit', 'people.structure.manage', 'people.structure.view', 'product.compliance.view', 'orders.view.own']) expect(FLOOR_SHARED_PERMISSIONS, name).not.toContain(name)
   })
 
   it('gives each right to exactly the templates of plan.md § 5 D (the Owner from every permission)', () => {
@@ -360,9 +362,11 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     // R24: sales starts the work; the designer only by the offer an administrator assigns.
     // owb-b6 (the Owner's yes of 2026-11-28): the production manager and the planner start the work too.
     expect(holders('production.print.start')).toEqual(['owner', 'sales', 'planner', 'production_manager', 'extra_print_and_start'])
-    // owb-b6: Sales reads certificates (the product's Compliance tab), never manages them.
-    expect(holders('compliance.certificates.view')).toContain('sales')
+    // owb-b-f1d (the Owner's "Narrow it", 2026-11-28): Sales reads a product's Compliance tab only (product.compliance.view), never
+    // the Compliance area: no compliance.certificates.view (owb-b6 undone), never manages a certificate. Read-only from every read.
+    expect(holders('compliance.certificates.view')).not.toContain('sales')
     expect(holders('compliance.certificates.manage')).not.toContain('sales')
+    expect(holders('product.compliance.view')).toEqual(['owner', 'sales', 'read_only'])
     expect(holders('production.teams.assign')).toEqual(['owner', 'planner', 'production_manager', 'floor_supervisor'])
     // R56 / D3: a worker moves forward only; back and the steps: the team leader (and the office's production manager, floor supervisor).
     expect(holders('production.baskets.move')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'operator', 'cutting_operator', 'floor_inspector', 'team_leader'])

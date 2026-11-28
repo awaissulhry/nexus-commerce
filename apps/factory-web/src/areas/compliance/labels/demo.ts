@@ -245,18 +245,15 @@ export function job(status: PrintJob['status'], n = 1, extra: Partial<PrintJob> 
 
 // ---- the role cases (factory-domain's own role templates) ----
 const permissionsOf = (key: string): string[] => [...(roleTemplate(key)?.permissions ?? []), 'home.view']
-// owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view and reads labels; the warehouse has no compliance read.
-export const ROLES: Record<'owner' | 'developer' | 'quality' | 'sales' | 'warehouse', readonly string[]> = {
+export const ROLES: Record<'owner' | 'developer' | 'quality' | 'sales', readonly string[]> = {
   owner: [...permissionsOf('quality_inspector'), 'product.styles.view', 'workorders.view'],
   developer: permissionsOf('production_manager'),
   quality: permissionsOf('quality_inspector'),
   sales: permissionsOf('sales'),
-  warehouse: permissionsOf('warehouse'),
 }
 export const CAN: Record<keyof typeof ROLES, LabelsCan> = {
   owner: labelsCan(ROLES.owner),
   developer: labelsCan(ROLES.developer),
   quality: labelsCan(ROLES.quality),
   sales: labelsCan(ROLES.sales),
-  warehouse: labelsCan(ROLES.warehouse),
 }
