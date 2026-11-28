@@ -327,7 +327,7 @@ describe('the window draws its model', () => {
       expect(html.match(/data-rb-key=/g)?.length).toBe(6)
     }
     const en = textOf(render(createElement(RouteBuilderBody, { model: view(leather()), actions })))
-    for (const part of ['Departments', 'The route', 'Start from a copy, then change it', '193.5 minutes for one piece.']) expect(en, part).toContain(part)
+    for (const part of ['Departments', 'The route', 'Start from a copy, then change it', '193.5 minutes for one piece']) expect(en, part).toContain(part)
     // The window's name and its foot (Save the route) are the shell's: the DS dialog draws only in a browser.
     expect(readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')).toContain("act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy }}")
   })

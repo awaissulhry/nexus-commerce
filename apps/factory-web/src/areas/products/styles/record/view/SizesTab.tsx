@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Ruler } from 'lucide-react'
+import { ChevronRight, CircleHelp, FileText, Ruler } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { FilterChip, Pill, Select } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
 import type { RangeValue } from '../../forms'
 import { mayEditFacts, rangeEffect } from '../../model'
@@ -58,10 +58,7 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
   const waiting = riders.filter((row) => row.state === 'MISSING').length
   const pointWords = points === null ? '' : t('sizes.answerLine.points', { count: points })
   return (
-    <p className="fw-pd-answer" data-tone="info">
-      <span className="fw-pd-answer-ic" aria-hidden>
-        <Ruler size={16} />
-      </span>
+    <AnswerLine icon={<Ruler size={16} />} tone="blue">
       {style.sizes.length === 0 && style.mtmAllowed ? (
         <span>
           <b>{t('sizes.answerLine.mtm')}</b> {points === null ? '' : t('sizes.answerLine.withOrder', { count: points })}
@@ -77,7 +74,7 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
           {[style.baseSize ? t('sizes.answerLine.base', { base: style.baseSize }) : t('sizes.answerLine.noBase'), pointWords].filter(Boolean).join(' · ')}
         </span>
       )}
-    </p>
+    </AnswerLine>
   )
 }
 
@@ -116,7 +113,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
   // owb-pd-lm3 (look match A5, prototype prodSizesTab "Sizes"): How it is sized · Sizes · Base size as chips side by side; the scale the
   // sizes come from stays a choice while the product has no SKUs. A change of the range says first what it does to the SKUs, then Apply.
   return (
-    <Section id="pd-sizes-range" title={t('sizes.title')} answer={boldFirst(may ? answer : `${answer} ${t('sizes.readOnly')}`)} info={<p>{t('sizes.info')}</p>}>
+    <Section id="pd-sizes-range" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(may ? answer : `${answer} ${t('sizes.readOnly')}`)} info={<p>{t('sizes.info')}</p>}>
       <div className="fw-pd-szrow">
         <SizedChips style={style} model={model} actions={actions} />
         <div className="fw-pd-field">
@@ -185,6 +182,9 @@ function RidersSection({ model, actions }: { model: StyleRecordViewModel; action
   return (
     <Section
       id="pd-riders"
+      icon={<FileText />}
+      tone={waiting > 0 ? 'yellow' : 'emerald'}
+      count={rows.length || null}
       title={t('sizes.riders.title')}
       answer={part?.status === 'ready' ? (rows.length === 0 ? t('sizes.riders.none') : waiting > 0 ? t('sizes.riders.waiting', { count: waiting }) : t('sizes.riders.allHere')) : undefined}
       info={<p>{t('sizes.riders.info')}</p>}
@@ -234,7 +234,7 @@ function HowToSection({ model }: { model: StyleRecordViewModel }) {
   const part = model.spec?.part
   const rows = part?.status === 'ready' ? howToOf(part.value.points, locale) : []
   return (
-    <Section id="pd-howto" title={t('sizes.howTo.title')} answer={part?.status === 'ready' && rows.length === 0 ? t('sizes.howTo.none') : undefined} info={<p>{t('sizes.howTo.info')}</p>}>
+    <Section id="pd-howto" icon={<CircleHelp />} tone="blue" count={rows.length || null} title={t('sizes.howTo.title')} answer={part?.status === 'ready' && rows.length === 0 ? t('sizes.howTo.none') : undefined} info={<p>{t('sizes.howTo.info')}</p>}>
       {!part || part.status === 'idle' || part.status === 'loading' ? (
         <PartReading rows={2} />
       ) : part.status === 'error' ? (
