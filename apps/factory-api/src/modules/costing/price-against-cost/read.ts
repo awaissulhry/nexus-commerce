@@ -20,7 +20,7 @@ import { costNowOf, keptOf, targetOf } from './store'
  * /costing/styles/:styleId/price-against-cost?revisionId=: one row for each agreed price of the product — each entry of a CUSTOMER
  * price list in force today (ACTIVE list and version, the entry's own days) for each customer priced from that list, the entry's
  * price (from 1 piece) and each of its quantity breaks (its own price, or the version's discount on the entry's price) — against
- * ONE cost: the kept standard cost (the dearest frozen StandardCost in force of the product's finished items), else the cost now
+ * ONE cost: the kept standard cost (the frozen StandardCost in force of the product's base-size SKUs, else the dearest), else the cost now
  * (the revision's live components, base size). What it earns, the margin (a share of the PRICE), the flag against the company's
  * target (SalesSettings.marginFloorPct), and the lowest price that keeps the target. EUR only (R58 a): a list in another currency
  * keeps its rows without a cost. Who: costing.view over the style's company (the brand wall: another customer's private-label
@@ -103,7 +103,7 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
     const revision = await findRevision(db, styleId, query.revisionId)
     const euro = company.id !== null && company.currency === PRICE_AGAINST_COST_CURRENCY
     const now = euro ? await costNowOf(db, style, revision, { id: company.id!, currency: company.currency }, day) : null
-    const kept = euro ? await keptOf(db, styleId, company.id!, day) : null
+    const kept = euro ? await keptOf(db, styleId, company.id!, day, style.baseSize ?? style.sizes[0] ?? null) : null
     const targetPct = company.id !== null ? await targetOf(db, company.id) : '0'
     const costNow = now?.total ?? null
     const basis = kept?.amount ?? costNow

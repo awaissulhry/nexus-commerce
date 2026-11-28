@@ -63,7 +63,7 @@ export async function keepCost(caller: CommandCaller, styleId: string, revisionI
     const fresh = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const day = businessDate(now)
     const live = await costNowOf(tx, fresh, revision, { id: companyId, currency: company.currency }, day)
-    const kept = await keptOf(tx, styleId, companyId, day)
+    const kept = await keptOf(tx, styleId, companyId, day, live.baseSize)
     const refusal = keepRefusalOf({ total: live.total, missing: live.missing.length, expectedTotal, kept: kept?.amount ?? null })
     if (refusal) throw keepRefused(refusal, refusal === 'MISSING_PARTS' ? live.missing.map((entry) => ({ path: `missing/${entry.code}`, message: entry.message })) : [])
     if (await keptTodayOf(tools, styleId, companyId)) throw keepRefused('KEPT_TODAY')
