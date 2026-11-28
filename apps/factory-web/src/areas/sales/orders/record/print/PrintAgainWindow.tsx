@@ -188,8 +188,7 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
         }}
       />
       {placing ? (
-        <PlaceScanCodeWindow
-          open
+        <PlaceScanCodeWindow open
           onClose={() => {
             setPlacing(null)
             loadPlaces()
