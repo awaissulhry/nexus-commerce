@@ -49,7 +49,8 @@ describe('QL-1 the promise date', () => {
 
 describe('QL-2 the office Lines save', () => {
   it('a line changed (its description) writes quiet.lineChanged with its id; the other lines write nothing', async () => {
-    const lines = await w.admin<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [w.ids.so1])
+    // The goods lines (a fee line is never named in an amendment: B-OL-012).
+    const lines = await w.admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq`, [w.ids.so1])
     expect(lines.length).toBeGreaterThanOrEqual(1)
     const before = (await quietLines(w.ids.so1)).length
     const body = { version: await versionOf(w.ids.so1), lines: lines.map((line, index) => (index === 0 ? { id: line.id, description: 'Made-up: the red piping on the sleeves' } : { id: line.id })) }
