@@ -41,7 +41,18 @@
     "full": "Every piece of this size is done here.",
     "plusBundle": "+ a bundle",
     "undoLabel": "Take back {count} pieces of {code}",
-    "failed": "It did not go. Try again."
+    "failed": "It did not go. Try again.",
+    "noLineTitle": "No chain on this device",
+    "noStepsNext": "The office gives the chain its steps.",
+    "namePieces_one": "{name} · {count} piece",
+    "namePieces_other": "{name} · {count} pieces",
+    "one": "One chain",
+    "models_one": "{count} model",
+    "models_other": "{count} models",
+    "lots_one": "{count} size lot",
+    "lots_other": "{count} size lots",
+    "undoOnly": "Only your last count can be taken back, for two minutes.",
+    "minusBundle": "− a bundle"
   },
   "leader": {
     "baskets": "Baskets",
