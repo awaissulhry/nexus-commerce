@@ -8,7 +8,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { getProductionCustomers } from '../../production/_shared/customer/use-customers'
-import { applyMoves, createEmployee, setTeamLead } from '../_shared/api'
+import { listRoles } from '../../admin/shared/api'
+import { applyMoves, createEmployee, listLoans, setTeamLead } from '../_shared/api'
 import { todayIn, TIME_ZONE } from '../_shared/model'
 import { problemKeyOf } from '../../production/teams/model'
 import {
@@ -25,6 +26,7 @@ import {
   patchUnit,
   personHistory,
   previewReadyMade,
+  READY_MADE,
   unitHistory,
   type EmployeeFacts,
   type HistoryRow,
@@ -49,6 +51,7 @@ import {
   mergeLeadersOf,
   mergeMovesOf,
   moveAskOf,
+  moveChoicesOf,
   moveTargetsOf,
   newUnitDraftOf,
   openOrdersOf,
@@ -60,6 +63,7 @@ import {
   pickLetters,
   HISTORY_RIGHT,
   LOANS_RIGHT,
+  MEMBERS_READ_MAX,
   SKILLS_RIGHT,
   personTabsOf,
   STRUCTURE_NS,
@@ -127,6 +131,8 @@ function StructureContainer() {
   // owb-ss-lm3e: "Can work in" — the skill names of the open person (today's skills read, people.skills.view); null: not read / no right.
   const [skills, setSkills] = useState<readonly string[] | null>(null)
   const skillsRight = session.permissions.includes(SKILLS_RIGHT)
+  // owb-ss-lm3h (prototype People tab): each member's skill names and today's loan, read for the open unit's People tab only.
+  const [unitPeople, setUnitPeople] = useState<{ canWorkIn: ReadonlyMap<string, readonly string[]> | null; loans: ReadonlyMap<string, { to: string; until: string }> | null }>({ canWorkIn: null, loans: null })
   const [history, setHistory] = useState<{ rows: readonly HistoryRow[] | null; problem: string | null }>({ rows: null, problem: null })
   const [query, setQuery] = useState('')
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
@@ -170,6 +176,24 @@ function StructureContainer() {
           .catch((error: unknown) => setHistory({ rows: null, problem: problemKeyOf(error, false) }))
     }
   }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight])
+
+  const peopleOf = unit.value && terms.tab === 'people' ? unit.value : null
+  useEffect(() => {
+    setUnitPeople({ canWorkIn: null, loans: null })
+    if (!peopleOf) return
+    let alive = true
+    const members = peopleOf.members.slice(0, MEMBERS_READ_MAX)
+    if (skillsRight)
+      Promise.all(members.map((row) => getEmployeeSkillNames(api, row.employeeId).then((names) => [row.employeeId, names] as const).catch(() => [row.employeeId, [] as readonly string[]] as const)))
+        .then((pairs) => alive && setUnitPeople((current) => ({ ...current, canWorkIn: new Map(pairs) })))
+    if (historyRight)
+      listLoans(api, { siteId: peopleOf.siteId })
+        .then((answer) => alive && setUnitPeople((current) => ({ ...current, loans: new Map(answer.loans.filter((loan) => loan.state !== 'ENDED' && members.some((row) => row.employeeId === loan.employeeId)).map((loan) => [loan.employeeId, { to: loan.toTeam?.name ?? loan.toLine.name, until: loan.endsAt }])) })))
+        .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [peopleOf, api, skillsRight, historyRight])
 
   useEffect(() => loadStructure(), [loadStructure])
   useEffect(() => {
@@ -320,6 +344,19 @@ function StructureContainer() {
 
   // ---- Ready-made ----
   const [ready, setReady] = useState<{ open: boolean; pick: ReadyMade | null; preview: ReadyMadePreview | null; reading: boolean; busy: boolean; problem: string | null }>({ open: false, pick: null, preview: null, reading: false, busy: false, problem: null })
+  // owb-ss-lm3h (prototype orgtpl "in use"): when the window opens, the three previews say which one the factory has (it changes nothing).
+  const [readyInUse, setReadyInUse] = useState<ReadyMade | null>(null)
+  useEffect(() => {
+    if (!ready.open) return
+    let alive = true
+    setReadyInUse(null)
+    Promise.all(READY_MADE.map((kind) => previewReadyMade(api, kind).then((answer) => ({ kind, same: answer.rows.length === 0 }))))
+      .then((answers) => alive && setReadyInUse(answers.find((answer) => answer.same)?.kind ?? null))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [ready.open, api])
   const pickReady = (kind: ReadyMade) => {
     setReady((current) => ({ ...current, pick: kind, preview: null, reading: true, problem: null }))
     previewReadyMade(api, kind)
@@ -382,6 +419,15 @@ function StructureContainer() {
     }
   }
   const [addWin, setAddWin] = useState<{ draft: AddDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
+  // owb-ss-lm3h: the office's roles for Edit the person's role select (roles.view), read when the window opens.
+  const rolesRight = session.permissions.includes('roles.view')
+  const [roleNames, setRoleNames] = useState<readonly string[] | null>(null)
+  useEffect(() => {
+    if ((!personWin.draft && !addWin.draft) || !rolesRight || roleNames) return
+    listRoles(api)
+      .then((roles) => setRoleNames(roles.map((role) => role.name).sort((x, y) => x.localeCompare(y))))
+      .catch(() => setRoleNames([]))
+  }, [personWin.draft, addWin.draft, rolesRight, roleNames, api])
   const setAdd = (patch: Partial<AddDraft>) => setAddWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
   const doAdd = async () => {
     const draft = addWin.draft
@@ -434,7 +480,7 @@ function StructureContainer() {
         }}
       />
       <MoveWindow
-        model={{ open: moveWin.drag !== null, drag: moveWin.drag, name: nameOf(moveWin.drag), ask: moveWin.ask, refusal: moveWin.refusal, targets: tree && moveWin.drag ? moveTargetsOf(tree, moveWin.drag) : { top: false, units: [] }, query: moveWin.query, busy: moveWin.busy, problem: moveWin.problem }}
+        model={{ open: moveWin.drag !== null, drag: moveWin.drag, name: nameOf(moveWin.drag), ask: moveWin.ask, refusal: moveWin.refusal, targets: tree && moveWin.drag ? moveTargetsOf(tree, moveWin.drag) : { top: false, units: [] }, choices: tree && moveWin.drag ? moveChoicesOf(tree, moveWin.drag) : [], query: moveWin.query, busy: moveWin.busy, problem: moveWin.problem }}
         actions={{
           onClose: () => setMoveWin((current) => (current.busy ? current : { drag: null, ask: null, refusal: null, query: '', busy: false, problem: null })),
           onQuery: (text) => setMoveWin((current) => ({ ...current, query: text })),
@@ -467,9 +513,9 @@ function StructureContainer() {
         }}
         onConfirm={() => void doClose()}
       />
-      <ReadyMadeWindow model={ready} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
+      <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
       <PersonWindow
-        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', draft: personWin.draft, phone: rights.phone, held: personWin.draft ? personHeldOf(personWin.draft) : null, busy: personWin.busy, problem: personWin.problem }}
+        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? personHeldOf(personWin.draft) : null, busy: personWin.busy, problem: personWin.problem }}
         actions={{
           onClose: () => setPersonWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onRole: (role) => setPerson({ role }),
@@ -480,7 +526,7 @@ function StructureContainer() {
         }}
       />
       <AddPersonWindow
-        model={{ open: addWin.draft !== null, draft: addWin.draft, units: (tree?.order ?? []).map((node) => ({ id: node.unit.id, name: node.unit.name, depth: node.depth })), held: addWin.draft ? addHeldOf(addWin.draft) : null, busy: addWin.busy, problem: addWin.problem }}
+        model={{ roles: roleNames,  open: addWin.draft !== null, draft: addWin.draft, units: (tree?.order ?? []).map((node) => ({ id: node.unit.id, name: node.unit.name, depth: node.depth })), held: addWin.draft ? addHeldOf(addWin.draft) : null, busy: addWin.busy, problem: addWin.problem }}
         actions={{
           onClose: () => setAddWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onFirst: (firstName) => setAdd({ firstName }),
@@ -507,6 +553,8 @@ function StructureContainer() {
             prefix,
             tab: tabOf(terms.tab, unitTabsOf(historyRight)),
             historyTab: historyRight,
+            canWorkIn: unitPeople.canWorkIn,
+            loans: unitPeople.loans,
             state: unit.value ? 'ready' : unit.problem ? 'failed' : 'reading',
             problem: unit.problem,
             node,

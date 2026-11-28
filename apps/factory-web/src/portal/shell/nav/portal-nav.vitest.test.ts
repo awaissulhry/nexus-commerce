@@ -521,7 +521,10 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     // The rows of Orders carry their own count in the sub-sidebar; the rail row adds them up (one key, joined).
     const orders = portalNavFor({ can: everything, kinds: ['CUSTOMER'] }).areas.find((area) => area.id === 'orders')!
     expect(orders.badge).toBe(['orders', 'production', 'returns'].join(BADGE_JOIN))
+    // owb-po-lm6 (look round 3, design `subHTML('portal')`: the sub-sidebar's rows with counts, on purpose): the Orders row carries its own
+    // count too; the rail's sum is unchanged (one key per area).
     expect(orders.sections!.flatMap((section) => section.items).filter((item) => item.badge).map((item) => [item.id, item.badge])).toEqual([
+      ['orders.list', 'orders'],
       ['production', 'production'],
       ['returns', 'returns'],
     ])

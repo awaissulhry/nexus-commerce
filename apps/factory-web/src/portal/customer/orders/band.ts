@@ -171,7 +171,7 @@ export function orderBandOf(input: {
     refs: order.customerRef ? { theirs: order.customerRef, ours: null } : null,
     // owb-po5.1: the shared StateChip with `{ life, note }` (the nine words: the orders sheet's and the office's chip).
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
-    ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen } } : {}),
+    ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
     more,
     ask: { type: 'SalesOrder', id: order.id, label: name },

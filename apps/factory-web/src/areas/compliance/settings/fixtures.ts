@@ -209,7 +209,7 @@ export const designScreen = defineDesignScreen<RulesCase>({
     { id: 'operators-selected', label: 'Rows chosen: End 1 today', model: base('quality', operatorsTab, { operators: operators({ selected: [OPERATORS[0]!.id, OPERATORS[3]!.id] }) }) },
     { id: 'operators-empty', label: 'No operator rows', model: base('quality', operatorsTab, { operators: operators({ operators: ready(operatorsAnswer(true, [])) }) }) },
     // ---- the page ----
-    { id: 'no-permission', label: 'Sales: no compliance read', model: base('sales', {}) },
+    { id: 'no-permission', label: 'Finance: no compliance read', model: base('finance', {}) }, // owb-b6: Sales reads compliance now
     { id: 'read-only', label: 'Read-only role: Gates (no Chromium VI tab without the lots read)', model: base('readOnly', {}) },
     { id: 'offline', label: 'Offline: changes wait, every write held with why', model: base('quality', gatesTab, { live: 'offline' }) },
     { id: 'notice', label: 'After a write: the notice', model: base('quality', gatesTab, { notice: { tone: 'success', key: 'notice.suggestedAdded', params: { count: 2 } } }) },

@@ -78,7 +78,7 @@ export const designScreen = defineDesignScreen<DeclarationsCase>({
     { id: 'inspector', label: 'Quality inspector: asks, reminds, decides', model: declarationsModel({}, 'inspector') },
     { id: 'read-only', label: 'Read-only: sees every request, every verb held with its reason', model: declarationsModel({ selected: [REQUESTS[1]!.id] }, 'readOnly') },
     { id: 'production', label: 'Production manager: reads (no lot tiles: no quality.lots.view)', model: declarationsModel({}, 'production') },
-    { id: 'no-permission', label: 'Sales: no permission (says which one and who gives it)', model: declarationsModel({}, 'sales') },
+    { id: 'no-permission', label: 'Warehouse: no permission (says which one and who gives it)', model: declarationsModel({}, 'warehouse') }, // owb-b6: Sales reads compliance now
     { id: 'ask-form', label: 'Request declarations: materials, kinds, due day, cadence, channel', model: declarationsModel({ ask: ask() }) },
     { id: 'ask-empty', label: 'Request declarations: nothing chosen yet (Review held with why)', model: declarationsModel({ ask: ask({ draft: blankAsk(TODAY) }) }) },
     { id: 'ask-loading', label: 'Request declarations: the materials still reading', model: declarationsModel({ ask: ask({ options: reading() }) }) },

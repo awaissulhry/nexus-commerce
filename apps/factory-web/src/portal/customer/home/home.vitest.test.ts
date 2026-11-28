@@ -153,6 +153,36 @@ describe('Your orders in work', () => {
   })
 })
 
+// owb-po-lm1d: the server's department bar reaches the card whole (the web drops nothing): a raw sheet answer as the API writes it.
+describe('the department bar from the API’s answer', () => {
+  it('an ORDER row’s departments survive Home’s schema and become the card’s bar and its department chip', async () => {
+    const raw = {
+      asOf: '2026-11-28T18:00:00.000Z',
+      seesPrices: false,
+      chip: 'ALL',
+      chips: [{ chip: 'ALL', count: 1, words: { it: 'Tutti', en: 'All' } }],
+      count: 1,
+      items: [
+        {
+          kind: 'ORDER', id: UUID(205), customerRef: 'SEED-PO-W39-2', subject: null, number: null, yourNumber: { seq: 5, words: { en: 'Your order 5', it: 'Il vostro ordine 5' } },
+          orderedOn: '2026-09-20', status: 'IN_PRODUCTION', words: { it: 'In produzione', en: 'In production' }, promiseDate: null, originalPromiseDate: null, promiseMoved: false, movedLately: false,
+          requestedDate: null, pieces: { ordered: 5, shipped: 0, open: 5 }, currency: 'EUR', nextShipment: null, progressPercent: null, values: {}, needsYou: false,
+          page: { kind: 'order', id: UUID(205) }, life: 'IN_PRODUCTION', lifeNote: null, lines: [], ownColumnIds: [], waits: [], may: { edit: false, send: false, delete: false, takeBack: false, picture: true }, version: 3,
+          departments: [{ no: 1, state: 'DONE' }, { no: 2, state: 'NOW' }, { no: 4, state: 'TO_COME' }],
+        },
+      ],
+      live: { events: [] },
+      groups: [], open: 1, needsYou: 0, ownColumns: [],
+    }
+    const api = { get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse(raw) } as unknown as ApiClient
+    const cards = workCardsOf(await fetchHomeOrders(api, { drafts: false }), PREFIX, 'en')
+    expect(cards.map((card) => [card.number, card.life, card.departments])).toEqual([['Your order 5', 'IN_PRODUCTION', [{ no: 1, state: 'DONE' }, { no: 2, state: 'NOW' }, { no: 4, state: 'TO_COME' }]]])
+    // null from the API (no basket and no line route with departments, or waiting for our yes): no bar, the chip "In production".
+    const none = workCardsOf(await fetchHomeOrders({ get: async (_path: string, options: { schema: { parse: (value: unknown) => unknown } }) => options.schema.parse({ ...raw, items: [{ ...raw.items[0], departments: null }] }) } as unknown as ApiClient, { drafts: false }), PREFIX, 'en')
+    expect(none[0]!.departments).toBeNull()
+  })
+})
+
 describe('Waiting for you', () => {
   const line = (seq: number, over: Partial<NonNullable<HomeOrder['lines']>[number]> = {}) => ({ id: UUID(900 + seq), seq, model: { kind: 'NEW', words: 'Race suit' }, material: 'Leather', sizes: '50 × 2', ...over })
 
@@ -189,12 +219,24 @@ describe('Waiting for you', () => {
 // owb-po-lm1c: the words of a task row and its order's picture.
 describe('a task row (owb-po-lm1c)', () => {
   it('"Accept quote —" (a record with no number of its own) reads "Accept quote"; the record under it only when the title does not say it', () => {
-    expect(taskWordsOf({ title: 'Accept quote —', record: '—' })).toEqual({ title: 'Accept quote', record: null })
-    expect(taskWordsOf({ title: 'Accept quote ', record: '' })).toEqual({ title: 'Accept quote', record: null })
-    expect(taskWordsOf({ title: 'Accept quote #3', record: '#3' })).toEqual({ title: 'Accept quote #3', record: null })
-    expect(taskWordsOf({ title: 'Review the revised order', record: '#42 · revision 2' })).toEqual({ title: 'Review the revised order', record: '#42 · revision 2' })
+    expect(taskWordsOf({ title: 'Accept quote —', record: '—' })).toEqual({ title: 'Accept quote', record: null, order: null })
+    expect(taskWordsOf({ title: 'Accept quote ', record: '' })).toEqual({ title: 'Accept quote', record: null, order: null })
+    expect(taskWordsOf({ title: 'Accept quote #3', record: '#3' })).toEqual({ title: 'Accept quote #3', record: null, order: null })
+    expect(taskWordsOf({ title: 'Review the revised order', record: '#42 · revision 2' })).toEqual({ title: 'Review the revised order', record: '#42 · revision 2', order: null })
     // A title whose own words end with a dash but names its record keeps them.
-    expect(taskWordsOf({ title: 'Answer — #38', record: '#38' })).toEqual({ title: 'Answer — #38', record: null })
+    expect(taskWordsOf({ title: 'Answer — #38', record: '#38' })).toEqual({ title: 'Answer — #38', record: null, order: null })
+  })
+
+  // owb-po-lm1d: a task of an order names the order first under its title, as the prototype's rows ("Your order 14 · …").
+  it('a task of an order: the order first ("#14" → order 14, the rest of the label after it); a quote or a request is no order', () => {
+    const order = (href: string, record: string, title = 'Upload the document') => taskWordsOf({ title, record, href })
+    expect(order(`${PREFIX}/open/SalesOrder/${UUID(40)}#task:a`, '#40', 'Upload the document we asked for on #40')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
+    expect(order(`${PREFIX}/open/SalesOrderLine/${UUID(41)}`, '#12 · line 30')).toEqual({ title: 'Upload the document', record: 'line 30', order: { no: 12 } })
+    expect(order(`${PREFIX}/open/SalesOrderAmendment/${UUID(42)}`, '#42 · revision 2').order).toEqual({ no: 42 })
+    expect(order(`${PREFIX}/open/Shipment/${UUID(43)}`, '#7').order).toEqual({ no: 7 })
+    expect(order(`${PREFIX}/orders/${UUID(44)}`, '—', 'Answer —')).toEqual({ title: 'Answer', record: null, order: { no: null } })
+    expect(order(`${PREFIX}/open/Quote/${UUID(45)}`, '—', 'Accept quote —')).toEqual({ title: 'Accept quote', record: null, order: null })
+    expect(order(`${PREFIX}/orders/requests/${UUID(46)}`, '#3', 'Answer request #3').order).toBeNull()
   })
 
   it('a task whose link names an order draws that order’s picture (the API’s /open/SalesOrder/<id> or the order page /orders/<id>)', () => {
@@ -323,6 +365,16 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     const tasks = textOf(caseHtml('lm-tasks', 'en'))
     expect(tasks).toContain('Accept quote Overdue since')
     expect(tasks).not.toContain('Accept quote —')
+    // owb-po-lm1d: a task of an order says the order first, then its due words.
+    expect(tasks).toContain('Upload the document we asked for on #40 Your order 40 · Overdue since')
+    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Il vostro ordine 40 · Scaduto dal')
+    // owb-po-lm1d: every Waiting row has a 48 px picture at its left (the order's, or the empty picture: never an icon tile).
+    const tasksHtml = caseHtml('lm-tasks', 'en')
+    const rows = tasksHtml.split(/<li class="fw-pch-wrow(?: is-done)?">/).slice(1)
+    expect(rows).toHaveLength(7)
+    for (const row of rows) expect(row).toContain('fw-rpic fw-rpic-phone')
+    expect(tasksHtml).toContain('aria-label="Accept quote has no picture yet"')
+    expect(tasksHtml).not.toContain('fw-pch-wicon')
     expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accetta l’offerta Scaduto dal')
   })
 
