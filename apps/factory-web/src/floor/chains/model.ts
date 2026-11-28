@@ -81,11 +81,11 @@ export function mineStepOf(chain: Pick<FloorChain, 'steps' | 'lots'>, department
  * step of its own, how many steps are done for every piece of how many. */
 export interface HomeChain {
   readonly name: string
-  /** owb-fl-lm8 (look row 31): its customers' code ("SEED-C4"); '' for none. */
-  readonly customer: string
-  /** owb-fl-lm8: its first model's picture (site-stamped, drawn with BasketPic) and how many other models it has ("+1"). */
-  readonly picture: ChainPicture | null
-  readonly more: number
+  /** owb-fl-lm8 (look row 31): its customers' code ("SEED-C4"); '' or absent for none. */
+  readonly customer?: string
+  /** owb-fl-lm8: its first model's picture (site-stamped, drawn with BasketPic) and how many other models it has ("+1"); absent: none. */
+  readonly picture?: ChainPicture | null
+  readonly more?: number
   readonly step: { readonly name: string; readonly department: FloorChain['steps'][number]['department'] | null; readonly done: number; readonly total: number } | null
   readonly stepsDone: number
   readonly steps: number
@@ -95,12 +95,13 @@ export function homeChainOf(chain: FloorChain, departmentId: string | null): Hom
   const pieces = chainPieces(chain)
   const mine = mineStepOf(chain, departmentId)
   const step = chain.steps.find((entry) => entry.operationId === mine) ?? null
+  // owb-fl-lm8: the customers' code and the first picture ("+n" more) only when the chain names them (an older answer: lm7's shape).
   const [picture, ...others] = chainPicturesOf(chain)
+  const customer = chainCustomerOf(chain)
   return {
     name: chain.line.name,
-    customer: chainCustomerOf(chain),
-    picture: picture ?? null,
-    more: others.length,
+    ...(customer ? { customer } : {}),
+    ...(picture ? { picture, more: others.length } : {}),
     step: step ? { name: step.name, department: step.department ?? null, done: step.done, total: pieces } : null,
     stepsDone: pieces > 0 ? chain.steps.filter((entry) => entry.done >= pieces).length : 0,
     steps: chain.steps.length,

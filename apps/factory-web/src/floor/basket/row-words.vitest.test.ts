@@ -109,6 +109,7 @@ describe('the home card and the home (look G6, rows 1, 31)', () => {
       lots: [],
     })
     expect(homeChainOf(chain, null)).toMatchObject({ name: 'Team wear', customer: 'SEED-C4', picture: { fileId: 'file-h' }, more: 1 })
-    expect(homeChainOf(floorChainSchema.parse({ line: { id: 'line-1', name: 'Team wear' }, steps: [], lots: [] }), null)).toMatchObject({ customer: '', picture: null, more: 0 })
+    const older = homeChainOf(floorChainSchema.parse({ line: { id: 'line-1', name: 'Team wear' }, steps: [], lots: [] }), null)
+    expect(older).toEqual({ name: 'Team wear', step: null, stepsDone: 0, steps: 0 })
   })
 })
