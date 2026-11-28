@@ -221,7 +221,8 @@
 .fw-rcf-dback { display: inline-flex; align-items: center; gap: var(--nds-space-2); color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .fw-rcf-dback a { color: inherit; text-decoration: none; }
 .fw-rcf-dback a:hover, .fw-rcf-dback a:focus-visible { text-decoration: underline; }
-.fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); min-width: min(26ch, 100%); overflow-wrap: anywhere; }
+/* the title keeps its own width (never cut, never padded): its words wrap only on a phone; a short room sends the acts to a second line */
+.fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); min-width: 0; max-width: 100%; }
 .fw-rcf-dref { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }

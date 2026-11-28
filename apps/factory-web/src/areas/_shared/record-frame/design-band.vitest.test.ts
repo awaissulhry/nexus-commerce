@@ -45,7 +45,7 @@ describe('owb-of-lm20: the design band', () => {
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rcf-dband \{ display: flex; flex-wrap: wrap;/)
     expect(css).toMatch(/\.fw-rcf-dacts \{ margin-left: auto;/)
-    expect(css).toMatch(/\.fw-rcf-dtitle \{[^}]*min-width: min\(26ch, 100%\);/)
+    expect(css).toMatch(/\.fw-rcf-dtitle \{[^}]*max-width: 100%;/)
   })
 })
 
@@ -53,7 +53,7 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   it('the order page: Print + More ▾ (its ⋯ items, Keyboard) in Order facts, Live in Where it is now', () => {
     expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
-    expect(read('../../sales/orders/record/view/overview/FactsCard.tsx')).toContain('aside: <BandDoorsRow />')
+    expect(read('../../sales/orders/record/view/overview/FactsCard.tsx')).toContain('{ aside: <BandDoorsRow /> }')
     expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
   })
   it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {

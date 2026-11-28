@@ -114,7 +114,7 @@ const FOLD_NAME = new RegExp(`^(?:${[1, 2].map((count) => escapeText(FRAME('deta
  * band when it fits, else in Details, which "+N" opens (the count must be there). Details is closed again; returns where it was read.
  */
 export async function expectBandPill(page: Page, text: string | RegExp, timeout = 30_000): Promise<'band' | 'details'> {
-  const band = page.locator('.fw-rcf-meta')
+  const band = page.locator('.fw-rcf-meta, .fw-rcf-dchips') // owb-of-lm20: the design band (order page, Draft/Sent page) draws its chips whole, no fold
   const details = page.getByRole('dialog', { name: FRAME('details.title'), exact: true })
   let where = 'band' as 'band' | 'details' // set inside the retried read
   await expect(async () => {
