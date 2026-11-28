@@ -388,9 +388,9 @@ describe('owb-po-lms2: the draft record\u2019s lines say their small picture (th
     // A custom line naming no style has no picture.
     expect(portal.customLines.map((line: Json) => line.picture)).toEqual([null])
     // The office twin (its draft read) answers the same lines with the same rule.
-    const office = await officeDraftView(h.app, office() as never, made.request.id)
-    expect(office.request.lines.map((line) => line.picture === null)).toEqual(portal.lines.map((line: Json) => line.picture === null))
-    expect(office.request.customLines.map((line) => line.picture)).toEqual([null])
+    const twin = await officeDraftView(h.app, office() as never, made.request.id)
+    expect(twin.request.lines.map((line) => line.picture === null)).toEqual(portal.lines.map((line: Json) => line.picture === null))
+    expect(twin.request.customLines.map((line) => line.picture)).toEqual([null])
     // The brand wall: another customer reads nothing of it.
     expect((await call(browsers.other, 'GET', url)).status).toBe(404)
   })
