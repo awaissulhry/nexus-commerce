@@ -85,6 +85,7 @@ function EditRow({ row, busy, actions }: { row: OtherCostRow; busy: boolean; act
   const t = useT('products-cost')
   const [name, setName] = useState(row.name)
   const [amount, setAmount] = useState(amountShown(row.amount))
+  const [kind, setKind] = useState(kindOf(row.category))
   return (
     <tr className="fw-ct-sub fw-ct-cx">
       <td className="fw-ct-cx-name">
@@ -100,7 +101,16 @@ function EditRow({ row, busy, actions }: { row: OtherCostRow; busy: boolean; act
         />
       </td>
       <td className="fw-ct-cx-kind">
-        <Select size="sm" value={kindOf(row.category)} disabled={busy} aria-label={t('other.kindOf', { name: row.name })} onChange={(event) => actions.onChange(row, 'category', event.target.value)}>
+        <Select
+          size="sm"
+          value={kind}
+          disabled={busy}
+          aria-label={t('other.kindOf', { name: row.name })}
+          onChange={(event) => {
+            setKind(kindOf(event.target.value))
+            if (actions.onChange(row, 'category', event.target.value) === 'refused') setKind(kindOf(row.category))
+          }}
+        >
           {OTHER_COST_KINDS.map((kind) => (
             <option key={kind} value={kind}>
               {t(`other.kind.${kind}`)}
