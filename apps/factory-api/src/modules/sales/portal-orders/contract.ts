@@ -142,6 +142,8 @@ const line = output({
    * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
    */
   picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
+  /** owb-po-lms1: the line's newest artwork file the customer may open — its name and pages (no page count is stored: 1); null: none. */
+  mockup: output({ name: z.string(), pages: z.number().int() }).nullable().optional(),
 })
 
 export const recordContract = defineContract({
@@ -155,6 +157,12 @@ export const recordContract = defineContract({
         customerRef: z.string().nullable(),
         /** owb- po2 (S1 lead add): the subject of the Draft/Sent order it was confirmed from (its title); null: none. */
         subject: z.string().nullable(),
+        /** owb-po-lms1: WAITING_YOU while a design approval (ARTWORK / PROOF) waits for the person (portal.approvals.view); null: none. HELP never comes (no such state is kept). */
+        design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
+        /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
+        remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+        /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
+        delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own
         // number (`yourNumber`) and its PO name it. A key left out here is stripped from the answer.
         // B-TH-105

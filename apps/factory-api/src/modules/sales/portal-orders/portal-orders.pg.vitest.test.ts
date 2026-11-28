@@ -333,6 +333,32 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
   // ── end B-OL-004 ──
 })
 
+// ---- owb-po-lms1 (web B's ask): the design waiting for the customer, the lines' mockups, the order it remakes, the ship way.
+describe('owb-po-lms1: design, mockup, remakeOf, delivery on the order record (the walls)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('an OPEN design approval on the order says WAITING_YOU (never its words); a shipment that left gives a ship way; no reorder: no remakeOf; another customer: 404', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    const [order] = await admin<{ companyId: string; number: string }>('SELECT "companyId", number FROM "SalesOrder" WHERE id = $1', [so2])
+    const QUESTION = 'Made-up office question: is the logo size right?'
+    // A made-up design approval, past the approvals' guards (as other test rows are written).
+    const approvalId = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") VALUES ('${approvalId}', '${T}', '${order!.companyId}', 'SalesOrder', '${so2}', '${P1}', 'ARTWORK', '${QUESTION}', now() + interval '7 days', 'OPEN', 1, now(), now()); COMMIT;`)
+    const record = await ok(browsers.buyer, `/portal/sales-orders/${so2}`)
+    expect(record.order.design).toBe('WAITING_YOU')
+    expect(record.order.remakeOf).toBeNull()
+    expect(['ALONE', 'TOGETHER', 'WAREHOUSE']).toContain(record.order.delivery)
+    for (const line of record.lines as Json[]) {
+      expect(line).toHaveProperty('mockup')
+      if (line.mockup !== null) expect(line.mockup).toEqual({ name: expect.any(String), pages: 1 })
+    }
+    const text = JSON.stringify(record)
+    expect(text).not.toContain(QUESTION)
+    expect(text).not.toContain(order!.number)
+    expect((await browsers.other.get(`/portal/sales-orders/${so2}`)).status).toBe(404)
+    // The made-up row goes again (the cases after read the seeds as they were).
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "ApprovalRequest" WHERE id = '${approvalId}'; COMMIT;`)
+  })
+})
+
 describe('production progress per customer switch (SAL-076, C1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('is not there while the customer does not share it, counts per line and size once it does, at most once a minute', async () => {
     const so2 = await orderId('SEED-SO-0002')
