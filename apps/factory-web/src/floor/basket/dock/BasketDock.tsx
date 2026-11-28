@@ -53,7 +53,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
   const tone = model.here ?? model.now ?? null
   const fill = `fw-bk-dept-fill ${tone ? departmentToneClass(tone.tone) : departmentToneClass('slate')}`
   const ask = model.canAsk ? (
-    <FloorButton size="lg" variant="primary" className="fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction('askLeader')}>
+    <FloorButton size="lg" variant="primary" className={`fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction('askLeader')}>
       {fw('dock.askLeader')}
     </FloorButton>
   ) : null

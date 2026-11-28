@@ -10,7 +10,7 @@ import type { ProductionOrder } from '../production/api'
 import { problemChipOf } from '../production/problem/model'
 import { useProductionPageWords } from '../production/words'
 import { orderBandOf } from './band'
-import { at, dayAt, documentsRead, ORDER_ID, orderRecord, orderWords, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { at, dayAt, ORDER_ID, orderRecord, orderWords, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecord } from './api'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from status-problem onto the Overview
@@ -68,7 +68,6 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,
@@ -137,11 +136,10 @@ describe('the problems it reported on this order, and Report a problem', () => {
 
 // pp-w2 (w2.4, O1-B3): the same file showed in up to four places — the Overview's "Order files (3)" went (the Files tab holds them).
 describe('no "Order files" on the Overview any more (one home for files: the Files tab)', () => {
-  it('whatever the documents read says, the Overview draws none of them, and the page reads no documents for it', () => {
-    for (const documents of [{ state: 'ready' as const, read: documentsRead() }, { state: 'loading' as const, read: null }, { state: 'error' as const, read: null }]) {
-      const text = textOf(draw({ documents }))
-      for (const words of ['Order files', 'All in Documents', 'DDT-2026-0144', "The order's files could not be read."]) expect(text, words).not.toContain(words)
-    }
+  // owb-po-lm6d: the order view holds no documents read at all now (the band's confirmation, its last reader, left with the ⋯).
+  it('the Overview draws no order files, and the page reads no documents for it', () => {
+    const text = textOf(draw({}))
+    for (const words of ['Order files', 'All in Documents', 'DDT-2026-0144', "The order's files could not be read."]) expect(text, words).not.toContain(words)
     expect(textOf(draw({}, 'it'))).not.toContain("File dell'ordine")
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
     expect(page).not.toContain("tab === 'overview' && productionReady && readsDocuments")

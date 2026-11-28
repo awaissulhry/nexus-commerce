@@ -338,6 +338,8 @@ const sheetLine = output({
   pieces: z.number().int(),
   /** columnId → value (the columns ON the row only). */
   ownValues: z.record(z.string(), ownValue),
+  /** owb-po-lms4: the line's small picture (the order record's and the draft record's shape and rule): only the small preview's address (60 seconds; null until it exists); null: none. */
+  picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
 })
 const sheetFacts = {
   /** The order page the row opens: a confirmed order, or a Draft or Sent order (its request). */

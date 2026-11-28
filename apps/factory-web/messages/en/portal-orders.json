@@ -29,10 +29,7 @@
     "updated": "Updated {time}",
     "export": "Export this view (CSV)",
     "change": "Ask for a change…",
-    "reconfirm": "Re-confirm version {version}",
-    "cancel": "Ask to cancel…",
     "pay": "Pay the deposit",
-    "confirmation": "Order confirmation PDF",
     "newOrder": "New order",
     "downloadAll": "Download (Excel)",
     "downloading": "Preparing the file…",
@@ -367,8 +364,6 @@
     "previewFailed": "The document could not be opened",
     "downloadFailed": "The document could not be downloaded. Try again in a moment.",
     "withdrawn": "This version was replaced by a newer one: open the newest in Documents.",
-    "noConfirmation": "No order confirmation is shared for this order yet.",
-    "confirmation": "Order confirmation",
     "filesNotFound": "Not found."
   },
   "dialog": {

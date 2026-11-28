@@ -146,6 +146,23 @@
   gap: var(--nds-space-6);
   min-width: 0;
 }
+/* owb-fl-lm10 row 18 (P/css/q-floor.css `.fch-op`, as home.css `.fw-bkc-chain .fw-bkc-chips`): the Chains card's step and its count on
+   ONE line — the step's name gives way with "…", the count never breaks */
+.fw-ld-chips.is-one {
+  flex-wrap: nowrap;
+}
+.fw-ld-chips.is-one > .fw-ld-chip {
+  flex: none;
+}
+.fw-ld-chips.is-one > .fw-ld-chip.is-cut {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.fw-ld-chip-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fw-ld-person {
   display: inline-flex;
   align-items: center;
@@ -171,8 +188,8 @@
   height: 1.75rem;
   padding: 0 var(--nds-space-8);
   border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 1.75rem;
@@ -232,9 +249,25 @@
 .fw-ld-group-l1 > .fw-ld-chip {
   flex: none;
 }
+/* owb-fl-lm10 row 17 (P/css/q-floor.css `.fparts`, `.og-h .fparts{font-size:14px}`): "number · n baskets · day" at 14 px on ONE line —
+   each part never breaks; only a part that no longer fits goes under (13 px on a phone under 380 px) */
 .fw-ld-group-l2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--nds-space-6);
+  min-width: 0;
   color: var(--nds-text-2);
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-ld-group-l2 > bdi {
+  white-space: nowrap;
+}
+@container nds-floor-frame (max-width: 379.98px) {
+  .fw-ld-group-l2 {
+    column-gap: var(--nds-space-4);
+    font-size: var(--nds-font-size-base);
+  }
 }
 @container nds-floor-frame (max-width: 719.98px) {
   .fw-ld-group-all.nds-floor-btn {
@@ -250,7 +283,7 @@
   min-height: 5.25rem;
   overflow: hidden;
   border: 2px solid var(--nds-border);
-  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-inline-start: 8px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
 }
@@ -258,7 +291,7 @@
   grid-template-columns: minmax(0, 1fr) 6rem;
 }
 .fw-ld-row[data-problem] {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
 }
 .nds-floor-btn.fw-ld-row-main {
   justify-content: flex-start;
@@ -301,13 +334,14 @@
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
+/* owb-fl-lm10 row 17 (P `.fbx-s{font-size:13px}`): the step's words 13 px, so "Patch & print" stays one line */
 .fw-ld-row-step > .nds-floor-btn-label {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--nds-space-2);
   min-width: 0;
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 1.15;
 }
@@ -327,8 +361,8 @@
   width: 2rem;
   height: 2rem;
   border-radius: var(--nds-radius-full);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-extrabold);
 }
@@ -345,14 +379,14 @@
   justify-content: flex-start;
   padding: var(--nds-space-12);
   border: 2px solid var(--nds-border);
-  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-inline-start: 8px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
   text-align: start;
 }
 .nds-floor-btn.fw-ld-card[data-problem] {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
 }
 .fw-ld-card .fw-ld-row-text {
   flex: 1 1 auto;
@@ -468,9 +502,10 @@
   min-width: 0;
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owb-fl-lm10 row 18 (P `.tshort .tsn{font-size:26px}`): the people missing number 26 px, as the team's four numbers */
 .fw-ld-missing-n {
   min-width: 2rem;
-  font-size: var(--nds-density-font-numeral);
+  font-size: 1.625rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }

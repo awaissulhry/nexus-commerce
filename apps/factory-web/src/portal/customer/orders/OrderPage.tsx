@@ -7,7 +7,7 @@ import { shares } from '@nexus/factory-domain/production-brand/levels' // B-PR-4
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
-import { readFromStore, storeUrl } from '../../../record-panels/store'
+import { readFromStore } from '../../../record-panels/store'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 // ---- B-TH-275: what the order was made from (the summary read, B-TH-076: its parent, only when the customer opens it too).
 // ---- end B-TH-275
@@ -16,7 +16,6 @@ import {
   askRequest,
   confirmFake,
   fetchApproval,
-  fetchDocuments,
   fetchIntent,
   fetchOpenItems,
   fetchOrder,
@@ -34,7 +33,6 @@ import {
   type ApprovalPage,
   type ChangeRequest,
   type ChangeRules,
-  type DocumentsRead,
   type FakeScenario,
   type OpenItems,
   type OrderRecord,
@@ -42,7 +40,7 @@ import {
   type ShipmentsRead,
 } from './api'
 import { bandProductionOf, orderBandOf } from './band'
-import { openLater, saveBytes, useOffline, usePortalOrderFiles } from './hooks'
+import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
 import { downloadLink } from '../../../record-panels/api' // F-SA-238: a shared order file opens through the files route (the content wall)
 import {
@@ -53,7 +51,6 @@ import {
   changeBodyOf,
   changedCells,
   changeHeld,
-  confirmationFileOf,
   EMPTY_CANCEL,
   EMPTY_CHANGE,
   isFinal,
@@ -216,7 +213,6 @@ function OrderContainer({ id }: { id: string }) {
   const [requests, setRequests] = useState<OrderRecordViewModel['requests']>({ state: 'loading', items: [] })
   const [rules, setRules] = useState<Part<ChangeRules>>(loading())
   const [shipments, setShipments] = useState<Part<ShipmentsRead>>(loading())
-  const [documents, setDocuments] = useState<OrderRecordViewModel['documents']>({ state: readsDocuments ? 'loading' : 'noAccess', read: null })
   const [openItems, setOpenItems] = useState<OpenItems | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [notice, setNotice] = useState<OrderRecordViewModel['notice']>(null)
@@ -337,17 +333,6 @@ function OrderContainer({ id }: { id: string }) {
     }
   }, [api, id])
 
-  const loadDocuments = useCallback(async (): Promise<DocumentsRead | null> => {
-    if (!readsDocuments) return null
-    try {
-      const read = await fetchDocuments(api, id)
-      setDocuments({ state: 'ready', read })
-      return read
-    } catch (error) {
-      setDocuments({ state: isApiError(error) && error.kind === 'forbidden' ? 'noAccess' : 'error', read: null })
-      return null
-    }
-  }, [api, id, readsDocuments])
 
   // ---- F-PR-24: Report a problem on this order (in production, for a person who writes in its conversation: portal.comment); after it
   // the order's production is read again (its chip: "Waiting on us since …"). pp-w2 (w2.4, O1-B3): no documents read on the Overview —
@@ -421,7 +406,7 @@ function OrderContainer({ id }: { id: string }) {
 
   useEffect(() => {
     if (tab === 'shipments') void loadShipments()
-  }, [tab, loadShipments]) // owb-po-lm4: the Files tab draws no documents' versions (the band's confirmation reads them on demand)
+  }, [tab, loadShipments]) // owb-po-lm4: the Files tab draws no documents' versions (owb-po-lm6d: the confirmation is one of its files)
   // ---- F-SA-238: the order's shared files on Files, grouped like the office's Files tab (read again on the live channel's news) ----
   // pp-w1 (w1.3, P0-B15): read on arrival on every tab — the tab strip counts them ("Files 3", 0 too) — and again on every hint.
   const orderFiles = usePortalOrderFiles(api, id, true, record ? orderNameOf(record.order, locale, t) : '')
@@ -492,9 +477,7 @@ function OrderContainer({ id }: { id: string }) {
     return null
   }
   const changeHeldWords = askHeldWords(rules.read?.change ?? null)
-  const cancelHeldWords = askHeldWords(rules.read?.cancel ?? null, rules.read ? cancellableLines(rules.read).length > 0 : false)
   const reconfirmHeldKey = reconfirmHeld(revision.page, { preview, mayApprove, offline })
-  const revisionShown = reconfirmNeeded && revision.state === 'ready' && revision.page?.content.revisedOrder ? revision.page.content.revisedOrder.revision : null
   const pay = useMemo(() => {
     const out: Record<string, { held: string | null }> = {}
     if (!record || !readsPayments || !openItems) return out
@@ -506,7 +489,6 @@ function OrderContainer({ id }: { id: string }) {
     }
     return out
   }, [record, readsPayments, openItems, preview, offline, t, paysHere])
-  const firstPay = Object.entries(pay)[0] ?? null
   const fileHeld = preview ? t('held.previewFiles') : offline ? t('held.offline') : null
 
   // ── the pop-ups ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -900,27 +882,6 @@ function OrderContainer({ id }: { id: string }) {
   }
   // ---- end F-PR-12c
 
-  const openConfirmation = async () => {
-    const tab = openLater()
-    const read = documents.read ?? (await loadDocuments())
-    const fileId = read ? confirmationFileOf(read.items) : null
-    if (!fileId) {
-      tab.fail()
-      return setNotice({ tone: 'info', key: 'docs.noConfirmation' })
-    }
-    try {
-      const link = await openDocument(api, fileId, 'preview')
-      if (Object.keys(link.headers).length === 0) tab.go(storeUrl(link.url))
-      else {
-        tab.fail()
-        previewFile({ fileId, title: t('docs.confirmation') })
-      }
-    } catch {
-      tab.fail()
-      setNotice({ tone: 'danger', key: 'docs.downloadFailed' })
-    }
-  }
-
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => {
       setCopied(text)
@@ -1111,20 +1072,13 @@ function OrderContainer({ id }: { id: string }) {
           facts: {
             // pp-w1 (w1.2): the ONE "Ask for a change…" opens the Ask dialog (held: a preview, no right to ask, offline).
             ask: { held: askHeldWords(null) },
-            cancelHeld: cancelHeldWords,
-            reconfirm: revisionShown !== null ? { revision: revisionShown, held: reconfirmHeldKey ? t(reconfirmHeldKey) : null } : null,
-            confirmation: readsDocuments,
-            pay: firstPay ? { held: firstPay[1].held } : null,
+            // owb-po-lm6d: Confirm again, Cancel, Pay and the confirmation are where the design shows them (Overview, Ask, Money, Files).
             problem: reportFacts, // F-PR-24
             // pp-w1 (w1.2): the Late chip from the order's production read — only for a person who sees production (PW-O02).
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
           },
           onAsk: () => openAsk(),
-          onCancel: openCancel,
-          onReconfirm: () => void openReconfirm(),
-          onConfirmation: () => void openConfirmation(),
-          onPay: () => (firstPay ? openPay(firstPay[0]) : undefined),
           onProblem: openProblem, // F-PR-24
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
@@ -1252,7 +1206,6 @@ function OrderContainer({ id }: { id: string }) {
         changeHeld: changeHeldWords,
         pay,
         shipments,
-        documents,
         files: orderFiles.model, // F-SA-238
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,

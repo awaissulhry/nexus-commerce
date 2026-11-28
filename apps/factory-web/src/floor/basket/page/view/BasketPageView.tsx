@@ -231,7 +231,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
       {model.helpReady && help ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
@@ -272,7 +272,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
         </FloorButton>
       ) : null}
       {dock.kind === 'offRoute' && model.dock.canAsk ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('dock.askLeader')}
         </FloorButton>
       ) : null}

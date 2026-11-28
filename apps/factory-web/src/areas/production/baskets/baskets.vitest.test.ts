@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-baskets.json'
 import { boardSchema, teamAsksSchema } from './api'
@@ -37,9 +38,11 @@ describe('owb-fl9 — the Baskets board (office)', () => {
     expect(cardPictureOf('B-0431', 'bundle-0431', { fileId: 'file-1', src: 'https://example.com/p.png' })?.held.url).toBe('https://example.com/p.png')
   })
 
-  it('owb-fl-lm3b: the card\'s words are "label · size · leather", each only when named', () => {
-    expect(basketWordsOf({ label: 'Suit', size: '50', leather: 'Kangaroo' })).toBe('Suit · 50 · Kangaroo')
-    expect(basketWordsOf({ label: 'Suit', size: null, leather: '' })).toBe('Suit')
+  it('owb-fl-lm10 row 29: the window\'s title and the card print say "label · leather", each only when named — never the size', () => {
+    const words = { label: 'Suit', size: '50', leather: 'Kangaroo' }
+    expect(basketWordsOf(words)).toBe('Suit · Kangaroo')
+    expect(basketWordsOf({ label: 'Suit', leather: '' })).toBe('Suit')
+    expect(basketWordsOf({ label: null, leather: 'Kangaroo' })).toBe('Kangaroo')
     expect(basketWordsOf(null)).toBe('')
   })
 })
@@ -140,5 +143,16 @@ describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
     }
     expect(en.teamAsks.title).toBe('Asked by a team leader')
     expect(en.teamAsks.kind.PEOPLE).toBe('more people today')
+  })
+
+  it('owb-fl-lm10 G1: the office loads the ONE solid table (lib/dept-solid); the window\'s current step, the column heads and the card edges draw it', () => {
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    for (const view of ['./view/BasketWindow.tsx', './view/BoardView.tsx']) expect(read(view), view).toContain("import '../../../../lib/dept-solid/dept-solid.css'")
+    const css = read('./baskets.css')
+    expect(css).toContain('.fw-bb-mstep[data-here] {\n  border-color: var(--fw-dept-solid, var(--fw-dept-fg));\n  background: var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('border-inline-start: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));')
+    expect(css).toContain('.fw-bb-card[data-problem] {\n  border-inline-start-color: var(--nds-danger-strong);')
+    expect(css).not.toContain('--fw-dept-solid:')
   })
 })

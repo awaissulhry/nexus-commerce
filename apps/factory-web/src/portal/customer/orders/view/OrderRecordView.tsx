@@ -5,7 +5,7 @@ import { useActiveTabInView } from '../../../shell/view/active-tab' // pp-fx7 (r
 import { AlertCircle, WifiOff } from 'lucide-react'
 import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import type { ApprovalPage, ChangeRequest, DocumentsRead, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
+import type { ApprovalPage, ChangeRequest, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
 import type { RecordTab } from '../model'
 import { useOrderWords } from '../words'
 import type { ProductionOrder } from '../../production/api' // F-PR-12a
@@ -90,7 +90,6 @@ export interface OrderRecordViewModel {
   /** Per open deposit the person may pay here: "Pay by card" and why it waits (null: it may). */
   pay: Readonly<Record<string, { held: string | null }>>
   shipments: Part<ShipmentsRead>
-  documents: { state: 'loading' | 'error' | 'ready' | 'noAccess'; read: DocumentsRead | null }
   /** F-SA-238: the order's shared files grouped like the office's Files tab (the same body, its customer face); absent: not read. */
   files?: (OrderFilesModel & { readonly notFound: boolean; /* owb-po-lm4: the customer's asks and doors beside the body's read */ readonly portal?: PortalFilesSide | null }) | null
   /** owb-po-lm4: the Files tab's windows (Add a file…, Ask the factory for a file…) and the zip (`useFilesTabActs`); absent: no door. */

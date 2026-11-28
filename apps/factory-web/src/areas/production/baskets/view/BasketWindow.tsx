@@ -13,6 +13,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
 import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, leatherWordOf, moveRow, orderHref, windowNumberOf, type MoveTarget } from '../model'
+import '../../../../lib/dept-solid/dept-solid.css'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
@@ -84,7 +85,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const hereDept = card.step?.department ? departmentOf(card.step.department, locale) : null
   // owb-fl-lm11: the big line is the label only (P `.b.big`); the card says "label · leather" (P basketCardPrint `.cl`).
   const title = read?.basket.words?.label?.trim() || null
-  const words = basketWordsOf(read ? { ...(read.basket.words ?? {}), leather: leatherWordOf(read.basket.words?.leather, t('window.cardLeatherNone')) } : null)
+  const words = basketWordsOf(read ? { label: read.basket.words?.label ?? null, leather: leatherWordOf(read.basket.words?.leather, t('window.cardLeatherNone')) } : null)
   // owb-fl-lm8 (look row 29): the order's office number first (the work order's only where the basket has no order).
   const facts = [windowNumberOf(read), customerWords(card, 'office'), leatherWordOf(read?.basket.words?.leather, t('window.leatherNone'))].filter((part): part is string => Boolean(part))
   const due = read?.basket.due ? new Date(read.basket.due) : null

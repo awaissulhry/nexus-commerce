@@ -256,7 +256,7 @@
   min-width: 0;
   min-height: var(--nds-density-control-h-primary);
   padding: var(--nds-space-12) var(--nds-space-14);
-  border: 2px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-border-strong)));
   border-radius: var(--nds-radius-3xl);
   background: var(--nds-surface);
   color: var(--nds-text);
@@ -312,12 +312,12 @@ button.fw-bk-stepbar:focus-visible {
   background: var(--nds-border);
 }
 .fw-bk-seg > span[data-state='DONE'] {
-  background: var(--fw-dept-fg, var(--nds-text-muted));
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-text-muted)));
 }
 .fw-bk-seg > span[data-state='HERE'] {
   height: 0.875rem;
   border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg, var(--nds-text));
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-text)));
   box-shadow: 0 0 0 3px var(--fw-dept-bg, var(--nds-surface-sunken));
 }
 .fw-bk-seg > span[data-state='SKIPPED'] {
@@ -374,8 +374,8 @@ button.fw-bk-stepbar:focus-visible {
   width: 2.125rem;
   height: 2.125rem;
   border: 0;
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: 1.0625rem;
 }
 .fw-bk-sb-dn svg {
@@ -607,19 +607,27 @@ button.fw-bk-stepbar:focus-visible {
   background: var(--nds-grid-tone-violet-bg);
   color: var(--nds-grid-tone-violet-fg);
 }
-/* outlined red with red words (P `.fbtn2.red`): Will be late, Not good: send back */
+/* outlined red with red words (P `.fbtn2.red`): Will be late, Not good: send back, Skip — the red's solid step (P `#b91c1c`) */
 .fw-bk-red.nds-floor-btn {
   border-width: 2px;
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
   color: var(--nds-danger-text);
 }
 .fw-bk-red.nds-floor-btn .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
+}
+/* owb-fl-lm10 row 8 (P `.fbtn2.inl{white-space:nowrap}`): "Not good: send back to Stitching" on one line; a longer word gives way
+   with "…" on a narrow phone, never a second line */
+.fw-bk-qc-back.nds-floor-btn .nds-floor-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── a button in a department's colour (Start, Take it here; P `.bigbtn.t-<tone>`) and the purple ask (P `.bigbtn.t-purple`) ── */
 .fw-bk-dept-fill.nds-floor-btn {
-  /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (frame/phone.css `--fw-dept-solid`) */
+  /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (lib/dept-solid `--fw-dept-solid`) */
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
@@ -629,10 +637,11 @@ button.fw-bk-stepbar:focus-visible {
   background: var(--nds-warning-text);
   color: var(--nds-surface);
 }
+/* owb-fl-lm10 G1: the button carries the purple tone class, so the phone's frame gives it purple's solid step (P `.bigbtn.t-purple`) */
 .fw-bk-ask.nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-fg);
-  background: var(--nds-grid-tone-purple-fg);
-  color: var(--nds-surface);
+  border-color: var(--fw-dept-solid, var(--nds-grid-tone-purple-fg));
+  background: var(--fw-dept-solid, var(--nds-grid-tone-purple-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
 }
 @media (hover: hover) {
   .fw-bk-dept-fill.nds-floor-btn:hover:not([aria-disabled='true']),
@@ -640,10 +649,6 @@ button.fw-bk-stepbar:focus-visible {
     border-color: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg)));
     background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg)));
     filter: brightness(1.1);
-  }
-  .fw-bk-ask.nds-floor-btn:hover:not([aria-disabled='true']) {
-    border-color: var(--nds-grid-tone-purple-fg);
-    background: var(--nds-grid-tone-purple-fg);
   }
 }
 /* the big button of a card (P `.bigbtn`: 80 px on a phone) */
@@ -753,8 +758,8 @@ button.fw-bk-stepbar:focus-visible {
   width: 1.875rem;
   height: 1.875rem;
   border-radius: var(--nds-radius-full);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-variant-numeric: tabular-nums;
 }
 .fw-bk-nx-dn svg {
@@ -1158,7 +1163,7 @@ button.fw-bk-srow[aria-disabled='true'] {
   color: var(--nds-text-2);
 }
 .fw-bk-srow.is-now {
-  border-color: var(--fw-dept-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
@@ -1169,7 +1174,7 @@ button.fw-bk-srow[aria-disabled='true'] {
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border: 2px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-border-strong)));
   border-radius: var(--nds-radius-full);
   background: var(--nds-surface);
   color: var(--fw-dept-fg, var(--nds-text));
@@ -1183,8 +1188,8 @@ button.fw-bk-srow[aria-disabled='true'] {
 }
 .fw-bk-dn[data-done],
 .fw-bk-srow.is-now .fw-bk-dn {
-  background: var(--fw-dept-fg, var(--nds-text-2));
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-text-2)));
+  color: var(--fw-dept-on, var(--nds-surface));
 }
 .fw-bk-sr-w {
   flex: 1 1 auto;

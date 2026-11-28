@@ -217,10 +217,19 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const threadWords = band.thread ? messagesButtonWords(band.thread.count) : null
   // owb-po6.4: a page without a dock (the order page): the band's Chat opens the panel at its record, with that chat's new messages.
   const bandChatWords = !band.thread && band.chat && model.chat ? messagesButtonWords(model.chat.here ?? 0) : null
-  // owb-po-lm6b (look S1 row 1: the design's Home band has no ⋯): on the Home the ⋯ is drawn only when it holds a row of the page —
-  // its "Ask a question" about the account alone is what the top bar's Chat already opens.
-  const showMore = !(place?.area.id === 'home' && !place.card) || (band.more?.length ?? 0) > 0 || Boolean(band.ask)
-  const moreItems: MenuItemDef[] = [...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-ask', separator: true } as MenuItemDef] : []), { id: 'ask', label: t('band.ask'), icon: <MessageCircleQuestion size={15} aria-hidden />, onSelect: onAsk }]
+  // owb-po-lm6b + lm6d (look S1 rows 1, 2, 4: the design's Home, Orders and order bands have no ⋯): its "Ask a question" is left out where
+  // another door opens the same conversation — the band's own Chat at the same record (the order page), or the top bar's Chat for the
+  // account's (the Home and Orders, which ask about no record). The ⋯ is drawn only when it holds a row.
+  const asked = band.ask ?? null
+  const askElsewhere = asked
+    ? Boolean(bandChatWords && band.chat && band.chat.type === asked.type && band.chat.id === asked.id)
+    : (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list'
+  const moreRows: readonly MenuItemDef[] = band.more ?? []
+  const moreItems: MenuItemDef[] = [
+    ...moreRows,
+    ...(askElsewhere ? [] : [...(moreRows.length > 0 ? [{ id: 'sep-ask', separator: true } as MenuItemDef] : []), { id: 'ask', label: t('band.ask'), icon: <MessageCircleQuestion size={15} aria-hidden />, onSelect: onAsk }]),
+  ]
+  const showMore = moreItems.length > 0
 
   const liveStatus =
     model.live === 'offline' ? (

@@ -123,9 +123,10 @@ export function cardPictureOf(code: string, id: string, picture: { readonly file
   return { picture: { styleId: id, styleCode: code, styleName: '', fileId: picture.fileId ?? id, small: true }, held: { url: picture.src, expiresAt: new Date(Date.now() + 60_000).toISOString() } }
 }
 
-/** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). */
-export const basketWordsOf = (words: { readonly label?: string | null; readonly size?: string | null; readonly leather?: string | null } | null | undefined): string =>
-  [words?.label ?? null, words?.size ? words.size : null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')
+/** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). owb-fl-lm10 row 29: never
+ *  the size (P/ui.js basketWin title and basketCardPrint: the label, then "· leather"). */
+export const basketWordsOf = (words: { readonly label?: string | null; readonly leather?: string | null } | null | undefined): string =>
+  [words?.label ?? null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')
 
 /** owb-fl-lm8 (look G6; P/ui.js basketCard `.bt`): what the basket is under its number — "Race suit No. 19", "Knee slider, molded · 20
  * pieces" (`piecesWord` says the pieces in the page's language); '' when the read names nothing. */
