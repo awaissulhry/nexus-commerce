@@ -23,14 +23,8 @@
   },
   "done": {
     "saved": "Saved.",
-    "filed_one": "{count} line filed.",
-    "filed_other": "{count} lines filed.",
     "grouped_one": "{count} line grouped.",
     "grouped_other": "{count} lines grouped.",
-    "ungrouped_one": "{count} line ungrouped.",
-    "ungrouped_other": "{count} lines ungrouped.",
-    "supply_one": "Supply of {count} line saved.",
-    "supply_other": "Supply of {count} lines saved.",
     "option": "The line is now only for that option.",
     "optionOff": "The line is for every garment again.",
     "alternateAdded": "Alternate added after the last one.",
@@ -66,32 +60,7 @@
     "ARCHIVED": "Archived",
     "BLOCKED": "Blocked"
   },
-  "col": {
-    "section": "Section",
-    "alternates": "Alternates",
-    "supply": "Who brings it",
-    "option": "Option",
-    "more": "More"
-  },
-  "lines": {
-    "table": "Lines of the BOM",
-    "count_one": "{count} line",
-    "count_other": "{count} lines",
-    "countSections_one": "{count} line · {sections} sections",
-    "countSections_other": "{count} lines · {sections} sections",
-    "groupedUnder": "Grouped under the line above",
-    "group_one": "Group row of {count} line",
-    "group_other": "Group row of {count} lines",
-    "sub": "Sub-assembly {code} revision {revision} ({status})",
-    "fromKind": "from its material",
-    "wastage": "{pct} % wastage · {gross} with it",
-    "same": "Same in every garment",
-    "removeGroupHeld": "Lines are grouped under it: ungroup them first."
-  },
   "alt": {
-    "count_one": "{count} alternate",
-    "count_other": "{count} alternates",
-    "none": "None",
     "use": {
       "ALWAYS": "Always allowed",
       "WHEN_SHORT": "Only when short",
@@ -144,55 +113,10 @@
     "weBuy": "We buy it",
     "weMake": "We make it (sub-assembly)",
     "sentBy": "Sent by {name}",
-    "boughtFrom": "We buy it from {name}",
-    "from": "from {name}",
-    "workshop": "Goes in the workshop's kit",
-    "workshopCut": "Goes to the workshop cut, as bundles"
+    "boughtFrom": "We buy it from {name}"
   },
   "option": {
     "every": "Every garment"
-  },
-  "menu": {
-    "more": "More for line {line}",
-    "open": "Open the line in depth",
-    "alternates_one": "Alternates ({count})",
-    "alternates_other": "Alternates ({count})"
-  },
-  "bulk": {
-    "section_one": "Section… {count}",
-    "section_other": "Section… {count}",
-    "group_one": "Group… {count}",
-    "group_other": "Group… {count}",
-    "supply_one": "Supply… {count}",
-    "supply_other": "Supply… {count}",
-    "sectionTitle_one": "File {count} line under a section",
-    "sectionTitle_other": "File {count} lines under a section",
-    "sectionHint": "The section the BOM shows them under; from their material, each line goes back to its kind's section.",
-    "sectionKind": "From their material",
-    "groupTitle_one": "Group {count} line",
-    "groupTitle_other": "Group {count} lines",
-    "groupHint": "Under a line of this BOM (a kit, a pocket, an insert); Not grouped takes them out of their group.",
-    "groupApply_one": "Group {count} line",
-    "groupApply_other": "Group {count} lines",
-    "ungroupApply_one": "Ungroup {count} line",
-    "ungroupApply_other": "Ungroup {count} lines",
-    "supplyTitle_one": "Who sends {count} line, and the workshop",
-    "supplyTitle_other": "Who sends {count} lines, and the workshop",
-    "who": {
-      "keep": "Leave as it is",
-      "we": "We buy them",
-      "customer": "A customer sends them (no cost, no purchase)"
-    },
-    "workshop": {
-      "keep": "Leave as it is",
-      "yes": "They go in the workshop's kit",
-      "no": "They stay here"
-    },
-    "supplyNothing": "Choose what changes.",
-    "supplyChoose": "Choose the customer that sends them.",
-    "supplyBlocked": "A customer cannot send {lines}: a line bought from a supplier, or a sub-assembly we make.",
-    "apply_one": "Apply to {count} line",
-    "apply_other": "Apply to {count} lines"
   },
   "findings": {
     "title_one": "{count} thing stops the release",
@@ -218,7 +142,6 @@
     "SUB_ASSEMBLY_STYLE_ARCHIVED": "Line {line}: the product of the sub-assembly {sub} is archived."
   },
   "keyHint": {
-    "open": "Open the line in depth",
     "add": "Add a material",
     "views": "Next view (Lines, By size, By colourway, Tree)",
     "move": "Move the line up or down (Alt+↑ / Alt+↓)",
@@ -384,14 +307,13 @@
   },
   "mat": {
     "top": {
-      "lines_one": "{count} material",
-      "lines_other": "{count} materials",
-      "leather": "the leather {code} {name}",
-      "customer_one": "{count} the customer sends",
-      "customer_other": "{count} the customer sends",
-      "wait_one": "the longest wait {count} day",
-      "wait_other": "the longest wait {count} days",
-      "cost": "materials of one piece {cost}"
+      "lines_one": "{count} material line",
+      "lines_other": "{count} material lines",
+      "customer_one": "{count} line from the customer",
+      "customer_other": "{count} lines from the customer",
+      "waitLead": "longest wait",
+      "costLead": "materials",
+      "costTail": "a piece"
     },
     "customer": "The customer sends it",
     "ce": {
@@ -408,13 +330,16 @@
       "title": "Main material",
       "answer": "{code} {name}.",
       "none": "No main material is marked yet.",
-      "info": "The material the customer picks on an order line (the leathers to choose from hang on it). It cannot be taken out.",
+      "info": "The leather this product is made in: the main material of the list. It cannot be taken out.",
       "fixed": "It cannot be taken out of the list.",
-      "howTo": "Mark one in the list: ⋯ › Make it the main material.",
+      "howTo": "Open a line of the list: Make it the main material.",
       "noneRead": "The person who changes the materials marks one.",
-      "tag": "Main",
       "make": "Make it the main material",
-      "held": "The main material cannot be taken out."
+      "held": "The main material cannot be taken out.",
+      "noLeather": "No leather is chosen yet.",
+      "chips": "The leathers to choose from",
+      "chipHeld": "Only a draft changes the main material, with the right to change the materials.",
+      "leathersFailed": "The leathers of the materials library could not be read."
     },
     "before": {
       "title": "Before the work starts",
@@ -431,18 +356,50 @@
     "list": {
       "info": "One line per material: for one piece and its unit, waste, more for each size up, who brings it, the wait, and the cost of one piece for those who see costs. By size fills the sizes from the base and keeps every size typed by hand.",
       "view": "List",
-      "step": "+{step} {unit}",
-      "waitCustomer": "The customer sends it",
       "col": {
         "step": "Each size up",
         "wait": "Wait, days",
         "cost": "Cost, one piece",
         "qty": "For one piece",
-        "waste": "Waste %"
+        "waste": "Waste %",
+        "who": "Who brings it",
+        "out": "Take it out"
       },
       "more": "More for the material list",
       "add": "Add a material",
-      "titlePlain": "Material list"
+      "titlePlain": "Material list",
+      "who": {
+        "factory": "The factory buys it",
+        "customer": "The customer sends it",
+        "pick": "The customer sends it…"
+      },
+      "open": "Open {name}: its section, group, alternates and more",
+      "groupedUnder": "Grouped under the line above",
+      "mainWord": "main material",
+      "ce": "CE part",
+      "takeOut": "Take {name} out of the list",
+      "input": {
+        "qty": "{name}: for one piece",
+        "waste": "{name}: the waste in percent",
+        "step": "{name}: more for each size up",
+        "who": "{name}: who brings it"
+      },
+      "problem": {
+        "qty": "For one piece: type a number above 0, up to {max}. The old value stays.",
+        "step": "Each size up: type a number from 0 to {max}. The old value stays.",
+        "waste": "Waste: type a number from 0 to {max}. The old value stays.",
+        "noBase": "The product has no base size yet: choose it on Sizes & measurements.",
+        "qtyFirst": "Type the quantity for one piece first.",
+        "belowZero": "With this value size {size} would be 0 or less. The old value stays."
+      },
+      "addName": "A new material, for example: Reflective tape",
+      "addNameLabel": "The name of a new material",
+      "addUnit": "Unit",
+      "addHeld": {
+        "name": "Type the name of the material first.",
+        "qty": "Type how much one piece needs: a number above 0.",
+        "unit": "Pick a material first: its units follow."
+      }
     },
     "need": {
       "title": "What an order needs",
@@ -452,11 +409,10 @@
       "piecesHeld": "Type a whole number from 1 to 100,000.",
       "size": "Size",
       "baseSize": "{size} (base)",
-      "col": {
-        "material": "Material",
-        "need": "Needed"
-      },
-      "unknown": "No quantity for this size"
+      "unknown": "No quantity for this size",
+      "fromCustomer": "from the customer",
+      "costFor_one": "Materials for {count} piece",
+      "costFor_other": "Materials for {count} pieces"
     },
     "open": {
       "title": "Open orders need",

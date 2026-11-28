@@ -672,15 +672,29 @@ export interface SavedWhen {
  */
 export function savedByWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt' | 'lastEditedBy'> & Partial<Pick<DraftRequest, 'savedBy'>>, t: Translate, at: SavedWhen | ((iso: string) => string)): string {
   const how: SavedWhen = typeof at === 'function' ? { time: at } : at
-  const stamp = request.lastEditedAt ?? request.updatedAt
-  const sameDay = !how.day || !how.today || todayIn(new Date(stamp)) === how.today
-  const when = sameDay ? t('head.at', { time: how.time(stamp) }) : t('head.on', { day: how.day!(stamp), time: how.time(stamp) })
+  const when = savedWhenOf(request, t, how)
   const by = request.savedBy
   const office = how.door === 'office'
   if (by?.who === 'FACTORY') return office && by.name ? t('head.savedBy', { when, name: by.name }) : t('head.savedByFactory', { when })
   if (by?.who === 'COLLEAGUE' && by.name) return office && how.customer ? t('head.savedByCustomer', { when, name: by.name, customer: how.customer }) : t('head.savedBy', { when, name: by.name })
   if (!by && request.lastEditedBy) return t('head.savedBy', { when, name: request.lastEditedBy })
   return t('save.draftSaved', { when })
+}
+
+/** When the draft was saved last, in words: the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
+function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
+  const stamp = request.lastEditedAt ?? request.updatedAt
+  const sameDay = !how.day || !how.today || todayIn(new Date(stamp)) === how.today
+  return sameDay ? t('head.at', { time: how.time(stamp) }) : t('head.on', { day: how.day!(stamp), time: how.time(stamp) })
+}
+
+/**
+ * owb-po-lm2e (prototype `cmp-saved`, lead: no "by …" in the window): the New order window's head says only "Draft saved 10:42" —
+ * whoever saved it (the draft page keeps `savedByWords`). Another day keeps its day ("Draft saved 12/11/2026, 10:42"): never a time that
+ * reads as today's.
+ */
+export function draftSavedWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
+  return t('save.draftSaved', { when: savedWhenOf(request, t, how) })
 }
 
 /** Who changed the draft meanwhile (a 409's re-read): a colleague by name, any office save as "the factory". */

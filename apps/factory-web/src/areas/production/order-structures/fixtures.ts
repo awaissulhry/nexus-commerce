@@ -55,7 +55,7 @@ export const CHANGES: ChangesRead = {
 
 export const ORDER_ONE: OrderStructure = {
   orderId: 'order-100',
-  order: { number: 'SO-2026-0100', status: 'CONFIRMED', party: ALPHA },
+  order: { number: 'SO-2026-0100', subject: 'Race suits 2027', status: 'CONFIRMED', party: ALPHA },
   printed: false,
   byHand: null,
   lines: [

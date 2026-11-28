@@ -161,7 +161,7 @@ export function PictureButton({ picture, label, onPress }: { picture: ReactNode;
 export function ViewSwitch({ view, onPick }: { view: 'sheet' | 'list'; onPick?: (view: 'sheet' | 'list') => void }) {
   const t = useT(SHEET_NS)
   return (
-    <span className="fw-pos-acts" role="group" aria-label={t('ordersSheet.view.aria')}>
+    <span className="fw-pos-acts fw-pos-view" role="group" aria-label={t('ordersSheet.view.aria')}>
       {(['sheet', 'list'] as const).map((each) => (
         <Button key={each} size="sm" variant={view === each ? 'secondary' : 'quiet'} aria-pressed={view === each} onClick={() => onPick?.(each)}>
           {each === 'sheet' ? <Sheet size={14} aria-hidden /> : <List size={14} aria-hidden />} {t(`ordersSheet.view.${each}`)}

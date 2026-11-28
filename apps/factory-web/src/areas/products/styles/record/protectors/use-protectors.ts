@@ -5,12 +5,11 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { readProblem } from '../../problems'
 import type { StyleNotice } from '../record-model'
-import { addPlacement, getProtectors, orderPlacements, removePlacements, updatePlacement, type PlacementPatch, type PlacementView, type ProtectorPlacementView } from './api'
+import { addPlacement, getProtectors, removePlacements, updatePlacement, type PlacementPatch, type PlacementView, type ProtectorPlacementView } from './api'
 import {
   cellPatch,
   draftPatch,
   markKey,
-  movedOrder,
   type PlacementCell,
   type PlacementDraft,
   type PlacementMark,
@@ -56,7 +55,6 @@ export function useProtectors({
   const [part, setPart] = useState<ProtectorsPart>({ status: 'idle' })
   const valueRef = useRef<ProtectorPlacementView | null>(null)
   const [marks, setMarks] = useState<Record<string, PlacementMark>>({})
-  const [selected, setSelected] = useState<string[]>([])
   const [dialog, setDialog] = useState<ProtectorsDialog | null>(null)
   const [notice, setNotice] = useState<ProtectorsModel['notice']>(null)
   const [offline, setOffline] = useState(false)
@@ -66,7 +64,6 @@ export function useProtectors({
   const setValue = useCallback((next: ProtectorPlacementView) => {
     valueRef.current = next
     setPart({ status: 'ready', value: next })
-    setSelected((current) => current.filter((id) => next.placements.some((placement) => placement.id === id)))
   }, [])
 
   const load = useCallback(
@@ -86,7 +83,6 @@ export function useProtectors({
       return
     }
     setMarks({})
-    setSelected([])
     load(revisionId)
     // The key holds the revision in view and every revision's state.
   }, [loadKey, enabled])
@@ -149,7 +145,6 @@ export function useProtectors({
 
   const actions: ProtectorsActions = {
     onRetry: () => revisionId && load(revisionId),
-    onSelect: (ids) => setSelected(ids),
     onDialog: (next) => setDialog(next),
     onDismissNotice: () => setNotice(null),
     onCell: (placement, cell, value) => {
@@ -197,17 +192,12 @@ export function useProtectors({
       const { ok } = await run((revision) => removePlacements(api, styleId, revision, placements))
       if (ok) {
         setDialog(null)
-        setSelected([])
         setNotice({ key: 'protectors.notice.removed', tone: 'success', params: { count: placements.length } })
       }
       return ok
     },
-    onMove: (placementId, delta) => {
-      const order = valueRef.current ? movedOrder(valueRef.current.placements, placementId, delta) : null
-      if (order) void run((revision) => orderPlacements(api, styleId, revision, order))
-    },
   }
 
-  const model = useMemo<ProtectorsModel>(() => ({ part, marks, selected, dialog, offline, notice, busy }), [part, marks, selected, dialog, offline, notice, busy])
+  const model = useMemo<ProtectorsModel>(() => ({ part, marks, dialog, offline, notice, busy }), [part, marks, dialog, offline, notice, busy])
   return { model, actions, reload }
 }

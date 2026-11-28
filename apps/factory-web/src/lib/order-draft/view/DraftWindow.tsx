@@ -135,25 +135,40 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       {t('window.another')}
     </Button>
   ) : editing ? (
-    // owb-po-lm2 (prototype foot): "Only a subject is needed." at the left, the bin beside the way out.
+    // owb-po-lm2 (prototype foot): "Only a subject is needed." at the left; owb-po-lm2e: the bin at the right, just before "Save and close".
     <>
       <span className="fw-od-quiet fw-odw-only">
         <Info size={14} aria-hidden /> {t('window.only')}
       </span>
-      <Button size="sm" variant="quiet" aria-label={t('window.delete')} heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
-        <Trash2 size={14} aria-hidden />
-      </Button>
+      <span className="fw-odw-bin">
+        <Button size="sm" aria-label={t('window.delete')} heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
+          <Trash2 size={14} aria-hidden />
+        </Button>
+      </span>
     </>
   ) : null
   // owb-po-lm2 (prototype head, S2's WindowShell #2132): the icon tile beside the window's name — a mail while it is written, a tick once
   // it is sent; the window near the whole screen; the way out says "Save and close" (every field saves as it is left).
   const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />
+  // owb-po-lm2e (prototype `composeWin` head): "Drafts n" sits in the head beside "✓ Draft saved"; it opens the list at the body's top.
+  const [draftsShown, setDraftsShown] = useState(false)
+  const drafts = model.drafts && model.drafts.length > 0 ? model.drafts : null
+  const headLine = (
+    <span className="fw-odw-headline">
+      {savedLine}
+      {drafts ? (
+        <Button size="sm" variant="quiet" className="fw-odw-draftsbtn" aria-expanded={draftsShown} aria-controls={draftsShown ? 'odw-drafts' : undefined} title={t('window.draftsTip')} onClick={() => setDraftsShown(!draftsShown)}>
+          <FileText size={14} aria-hidden /> {t('window.drafts', { n: drafts.length })}
+        </Button>
+      ) : null}
+    </span>
+  )
   return (
     <>
-      <WindowShell open={model.open && !small} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? savedLine : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
+      <WindowShell open={model.open && !small} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? headLine : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
         {/* owb-po-lm2d: the window's own mark (a phone: the window fills the screen, order-draft.css) — no box of its own. */}
         <div className="fw-odw-frame">
-          <DraftWindowBody model={model} actions={actions} slots={slots} />
+          <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />
         </div>
       </WindowShell>
       {model.open && small ? (
@@ -190,7 +205,7 @@ function SavedLine({ words, done }: { words: string; done: boolean }) {
 }
 
 /** The window's body (exported for the tests and the design index: a server render draws no dialog). */
-export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots }) {
+export function DraftWindowBody({ model, actions, slots, draftsShown = false }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots; /** owb-po-lm2e: the head's "Drafts n" opened the list. */ draftsShown?: boolean }) {
   const { t } = useDraftWords()
   if (model.phase === 'loading') return <p className="fw-od-quiet">{t('window.loading')}</p>
   if (model.phase === 'sent' && model.sent) return <SentBody sent={model.sent} />
@@ -234,14 +249,19 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
           }
         />
       ) : null}
-      {model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
+      {draftsShown && model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
       <div className="fw-odw-main">
         <div className="fw-odw-body">
           <Card padded>
           <section className="fw-odw-top" aria-label={t('mail.subject')}>
+            {/* owb-po-lm2e (prototype `composeWin`): a dashed box — the picture's tile (92 px) and "Picture" under it. */}
             <Button className="fw-odw-pic" variant="quiet" aria-label={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => actions.onPicture?.()}>
-              <ImageIcon size={28} aria-hidden />
-              <span>{model.picture?.chosen ? t('window.pictureChosen') : t('window.pictureWord')}</span>
+              <span className="fw-odw-pictile" aria-hidden>
+                <ImageIcon size={20} />
+              </span>
+              <span className="fw-odw-picword">
+                <ImageIcon size={12} aria-hidden /> {model.picture?.chosen ? t('window.pictureChosen') : t('window.pictureWord')}
+              </span>
             </Button>
             <div className="fw-odw-id">
               <Field label={t('mail.subject')} error={error('subject')}>
@@ -373,50 +393,45 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
 /** "Drafts n": open one, or delete it with a question first (it was not sent: the factory never saw it). */
 function DraftsList({ drafts, actions, held }: { drafts: NonNullable<DraftWindowModel['drafts']>; actions: DraftWindowActions; held: string | null }) {
   const { t } = useDraftWords()
-  const [shown, setShown] = useState(false)
   const [asking, setAsking] = useState<string | null>(null)
+  // owb-po-lm2e: the list the head's "Drafts n" opens (the button lives in the head now).
   return (
-    <div className="fw-odw-drafts">
-      <Button size="sm" variant="quiet" aria-expanded={shown} onClick={() => setShown(!shown)}>
-        <FileText size={14} aria-hidden /> {t('window.drafts', { n: drafts.length })}
-      </Button>
-      {shown ? (
-        <ul className="fw-odw-draftlist">
-          {drafts.map((draft) => (
-            <li key={draft.id}>
-              {asking === draft.id ? (
-                <span className="fw-od-buttons">
-                  <span>{t('window.deleteOther', { title: draft.title })}</span>
-                  <Button size="sm" onClick={() => setAsking(null)}>
-                    {t('dialog.cancel')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    heldReason={held}
-                    onClick={() => {
-                      setAsking(null)
-                      actions.onDeleteDraft?.(draft.id)
-                    }}
-                  >
-                    {t('window.deleteGo')}
-                  </Button>
-                </span>
-              ) : (
-                <>
-                  <Button size="sm" variant="quiet" onClick={() => actions.onOpenDraft?.(draft.id)}>
-                    <strong>{draft.title}</strong>
-                  </Button>
-                  <span className="fw-od-quiet">{draft.line}</span>
-                  <Button size="sm" variant="quiet" aria-label={t('window.deleteThis', { title: draft.title })} heldReason={held} onClick={() => setAsking(draft.id)}>
-                    <Trash2 size={14} aria-hidden />
-                  </Button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    <div className="fw-odw-drafts" id="odw-drafts">
+      <ul className="fw-odw-draftlist" aria-label={t('window.drafts', { n: drafts.length })}>
+        {drafts.map((draft) => (
+          <li key={draft.id}>
+            {asking === draft.id ? (
+              <span className="fw-od-buttons">
+                <span>{t('window.deleteOther', { title: draft.title })}</span>
+                <Button size="sm" onClick={() => setAsking(null)}>
+                  {t('dialog.cancel')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  heldReason={held}
+                  onClick={() => {
+                    setAsking(null)
+                    actions.onDeleteDraft?.(draft.id)
+                  }}
+                >
+                  {t('window.deleteGo')}
+                </Button>
+              </span>
+            ) : (
+              <>
+                <Button size="sm" variant="quiet" onClick={() => actions.onOpenDraft?.(draft.id)}>
+                  <strong>{draft.title}</strong>
+                </Button>
+                <span className="fw-od-quiet">{draft.line}</span>
+                <Button size="sm" variant="quiet" aria-label={t('window.deleteThis', { title: draft.title })} heldReason={held} onClick={() => setAsking(draft.id)}>
+                  <Trash2 size={14} aria-hidden />
+                </Button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

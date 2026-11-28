@@ -32,9 +32,6 @@ export type LinePart = 'structure' | 'alternates'
 /** The pop-ups of the BOM in depth (one at a time; the studio's own dialogs stay its own). */
 export type BomDepthDialog =
   | { kind: 'line'; lineId: string; part: LinePart }
-  | { kind: 'section'; lineIds: string[] }
-  | { kind: 'group'; lineIds: string[] }
-  | { kind: 'supply'; lineIds: string[] }
   | { kind: 'fill'; lineId: string }
   | { kind: 'removeAlternate'; lineId: string; alternateId: string }
 
@@ -63,8 +60,6 @@ export interface BomDepthModel {
   usedIn: Part<UsedInView>
   dialog: BomDepthDialog | null
   busy: boolean
-  /** The Lines view's selection (line ids). */
-  selected: string[]
   /** `${lineId}:${size}` (By size), `${lineId}:${field}` (the line drawer), `${alternateId}:${field}` (an alternate). */
   marks: Record<string, CellMark>
   notice: DepthNotice | null
@@ -85,12 +80,9 @@ export interface BomDepthModel {
 export interface BomDepthActions {
   onRetry?: () => void
   onDialog?: (dialog: BomDepthDialog | null) => void
-  onSelect?: (ids: string[]) => void
   onDismissNotice?: () => void
   onStructure?: (lineId: string, body: { section?: BomSection | null; parentLineId?: string | null; subAssembly?: { styleId: string; revisionId: string } | null }, field: string) => Promise<boolean>
-  onChangeStructure?: (lineIds: string[], body: { section?: BomSection | null; parentLineId?: string | null }) => Promise<boolean>
   onSupply?: (lineId: string, body: { customerSuppliedByPartyId?: string | null; issueToSubcontract?: boolean }, field: string) => Promise<boolean>
-  onChangeSupply?: (lineIds: string[], body: { customerSuppliedByPartyId?: string | null; issueToSubcontract?: boolean }) => Promise<boolean>
   onOption?: (lineId: string, optionValueId: string | null) => Promise<boolean>
   onAddAlternate?: (lineId: string, body: AlternateBody & { itemId: string }) => Promise<boolean>
   onAlternate?: (lineId: string, alternateId: string, body: AlternateBody, field: string) => Promise<boolean>
@@ -116,7 +108,6 @@ export const NO_BOM_DEPTH: BomDepthModel = {
   usedIn: { status: 'idle' },
   dialog: null,
   busy: false,
-  selected: [],
   marks: {},
   notice: null,
   refusal: null,
@@ -226,11 +217,6 @@ export function customerHeld(line: Pick<DepthLine, 'supplier' | 'subAssembly'>):
   if (line.subAssembly) return 'line.customer.held.sub'
   if (line.supplier) return 'line.customer.held.supplier'
   return null
-}
-
-/** The selection's supply: the lines a customer cannot send (by name), or none. */
-export function supplyBlocked(rows: readonly LineRow[]): string[] {
-  return rows.filter((row) => row.depth !== null && customerHeld(row.depth) !== null).map((row) => lineName(row.line))
 }
 
 /** The revisions of a style a line may take: released first, then drafts (the check holds a draft), never an obsolete one. */
