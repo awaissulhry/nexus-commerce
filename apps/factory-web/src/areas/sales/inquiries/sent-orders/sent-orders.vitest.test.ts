@@ -1,0 +1,50 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
+import { SENT_ROW, TEXT_ROW, readRow } from '../../orders/list/office-sheet/fixtures'
+import { showsTodayList, sentFactsOf } from './model'
+import { SentOrdersView } from './SentOrders'
+
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype office.js officeIncoming) — Sales › Incoming as the prototype draws it: ONE card of the Sent orders,
+ * each with Confirm the order…; empty "Nothing waits for you."; today's list of every request one press away (and every deep link).
+ */
+const html = (node: ReactElement): string => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'record-picture']) }, node))
+const view = (rows: Parameters<typeof SentOrdersView>[0]['read'], mayConfirm = true) => html(createElement(SentOrdersView, { read: rows, prefix: '/w/demo', allHref: '/w/demo/sales/incoming?all=1', pictures: null, mayConfirm }))
+
+describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders', () => {
+  it('the card head, a row per Sent order with its line, and ONE door Confirm the order…', () => {
+    const drawn = view({ status: 'ready', rows: [SENT_ROW, TEXT_ROW] })
+    expect(drawn).toContain('Every order that a customer sent, in one list.')
+    expect(drawn).toContain('RQ-0042 · ')
+    expect(drawn).toContain('2 details still open')
+    expect(drawn).toContain('sent as text · the product is not picked yet')
+    expect(drawn.match(/Confirm the order…/g)?.length).toBe(2)
+    expect(drawn).toContain('/w/demo/sales/orders/new?draft=req-sent')
+    expect(drawn).toContain('All requests')
+  })
+  it('no door without orders.manage; all details given; empty says it calmly', () => {
+    expect(view({ status: 'ready', rows: [SENT_ROW] }, false)).not.toContain('Confirm the order…')
+    expect(view({ status: 'ready', rows: [readRow({ kind: 'REQUEST', id: 'r9', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } })] })).toContain('all details given')
+    expect(view({ status: 'ready', rows: [] })).toContain('Nothing waits for you.')
+    expect(sentFactsOf(TEXT_ROW)).toEqual({ text: true, open: 0 })
+  })
+  it('today’s list opens with ?all=1 or any of its own terms (deep links: ?open=, ?new=1, ?mail=); the page keeps both', () => {
+    const at = (query: string) => showsTodayList(new URLSearchParams(query))
+    expect(at('')).toBe(false)
+    expect(at('all=1')).toBe(true)
+    expect(at('open=abc')).toBe(true)
+    expect(at('new=1')).toBe(true)
+    const page = readFileSync(new URL('../InquiriesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("session.permissions.includes('orders.view') && !showsTodayList(search)")
+  })
+  it('every new word in English and Italian', () => {
+    const en = Object.keys(CATALOGUE.en['orders-sheet'] ?? {}).filter((key) => key.startsWith('incoming.face.'))
+    expect(en.length).toBeGreaterThan(5)
+    for (const locale of LOCALES) for (const key of en) expect(CATALOGUE[locale]['orders-sheet']?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
