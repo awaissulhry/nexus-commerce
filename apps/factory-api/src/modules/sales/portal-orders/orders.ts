@@ -19,6 +19,15 @@ import { progressFor } from './progress'
 // owb- po1.4 (order workflow): the customer's own columns on its order (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
 import { pictureOf } from '../portal-ordering/requests' // owb- po1.5: the chosen picture as the Shape says it
+// owb-po-lms1: the lines' small pictures, the portal's own walled read (B-SA-046d's: never an office route).
+import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
+import { systemCallerOf } from '../../../platform/files/files'
+// owb-po-lms1 (web B's ask): the design state, the lines' mockups, the order it remakes, the ship way.
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
+import { contentWalledFor } from '../../../platform/files/content-wall'
+import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // S3's legs (imported)
+import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 import {
   dayOf,
   dayOrNull,
@@ -341,6 +350,16 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // partner read found it), read in the tenant's scope, with the price grain only ──
     money: reader.seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
   }))
+  // owb-po-lms1: each goods line's small picture — read in the tenant's scope after the partner read found the order, through the
+  // content wall (portalLinePictureFiles); the small previews presigned as the system (the change rules' way, B-SA-046d).
+  const goods = read.lines.filter((line) => line.kind !== 'FEE')
+  const pictureFiles = await reader.inTenant((client) => portalLinePictureFiles(client, reader.session.partyId, goods))
+  const pictureAddresses = pictureFiles.size > 0 ? await smallAddresses(systemCallerOf(request)(reader.session.tenantId), [...pictureFiles.values()]) : new Map<string, { url: string; expiresAt: string }>()
+  const linePicture = (line: { readonly kind: string; readonly styleId: string; readonly colourwayId: string }) => {
+    const file = line.kind === 'FEE' ? undefined : pictureFiles.get(linePictureKey(line))
+    return file ? { small: pictureAddresses.get(file.id) ?? null } : null
+  }
+  const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
   const status = statusOfOrder(order, read.shipments)
   const left = read.shipments.filter((row) => hasLeft(row.status))
   const firstShipped = left.reduce<Date | null>((first, row) => (row.shippedAt && (first === null || row.shippedAt < first) ? row.shippedAt : first), null)
@@ -395,6 +414,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
+      picture: linePicture(line), // owb-po-lms1
+      mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1
     }
   })
   return {
@@ -404,6 +425,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       id: order.id,
       customerRef: order.customerRef,
       subject: read.subject, // owb- po2 (S1 lead add)
+      // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
+      design: more.design,
+      remakeOf: more.remakeOf,
+      delivery: more.delivery,
       // pp-s s.1 (O3-W1, plan §0.5 "counts do not leak"): no office series — the customer reads its own number only.
       yourNumber: customerNumberOf('ORDER', order.customerSeq),
       status,
@@ -439,3 +464,55 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     live: LIVE,
   }
 }
+
+// ---- owb-po-lms1 (LOOK MATCH, web B's ask for the order page) -----------------------------------------------------------------
+type ShipWay = 'ALONE' | 'TOGETHER' | 'WAREHOUSE'
+
+/**
+ * What the order page draws beside the record, read in the tenant's scope for THIS party's order only (the partner read found it);
+ * never an office person, series or note, no price:
+ *   design     WAITING_YOU while an ARTWORK or PROOF approval (approvals-out, owb-b8's design kinds) on the order or one of its
+ *              lines is OPEN and the person reads approvals (portal.approvals.view); else null. The approvals hold no "help" state,
+ *              so HELP never comes.
+ *   mockupOf   per line: its newest artwork file the customer may open (ARTWORK, shared with the party, available, the content
+ *              wall, a priced one only with prices): its name and pages — no page count is stored, so 1.
+ *   remakeOf   the past order a reorder copied (its Draft/Sent order of source REORDER: its lines' sourceOrderLineId → their order,
+ *              the party's own, the most named), else the order a return's remake replaces (the office sheet's own rule:
+ *              ReturnAuthorisation.replacementOrderId), by the customer's own number; null: none.
+ *   delivery   the ship way of its shipments shown to the customer (design § 7 "three ways"): WAREHOUSE when one goes through our
+ *              warehouse (S3's legs, atWarehouseOf), TOGETHER when one carries another order of the customer (B-OP-044), else
+ *              ALONE; no shipment yet: null.
+ */
+async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }, lineIds: readonly string[], shipments: readonly { readonly id: string; readonly salesOrderId: string }[]) {
+  const partyId = reader.session.partyId
+  const readsApprovals = can(reader.actor, PORTAL_APPROVALS_VIEW, { companyId: order.companyId, partyId })
+  return reader.inTenant(async (client) => {
+    const onLines = lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : []
+    const waiting = readsApprovals ? await client.approvalRequest.count({ where: { partyId, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines] } }) : 0
+    const artwork = lineIds.length > 0 ? await client.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, partyId, category: 'ARTWORK', status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true, originalName: true }, orderBy: [{ availableAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] }) : []
+    const walled = artwork.length > 0 ? await contentWalledFor(client, partyId, artwork.map((file) => file.id)) : new Set<string>()
+    const mockupOf = new Map<string, { name: string; pages: number }>()
+    for (const file of artwork) if (!walled.has(file.id) && !mockupOf.has(file.recordId)) mockupOf.set(file.recordId, { name: file.originalName, pages: 1 })
+    const reorders = await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId, source: 'REORDER' }, select: { id: true } })
+    const copied = reorders.length > 0 ? await client.portalOrderRequestLine.findMany({ where: { requestId: { in: reorders.map((row) => row.id) }, sourceOrderLineId: { not: null } }, select: { sourceOrderLineId: true } }) : []
+    const sourceIds = [...new Set(copied.flatMap((row) => (row.sourceOrderLineId ? [row.sourceOrderLineId] : [])))]
+    const pastLines = sourceIds.length > 0 ? await client.salesOrderLine.findMany({ where: { id: { in: sourceIds }, partyId }, select: { orderId: true } }) : []
+    const named = new Map<string, number>()
+    for (const line of pastLines) if (line.orderId !== order.id) named.set(line.orderId, (named.get(line.orderId) ?? 0) + 1)
+    // Else the order a return's remake replaces (the office sheet's own "remake of": ReturnAuthorisation.replacementOrderId).
+    const replaced = named.size === 0 ? await client.returnAuthorisation.findFirst({ where: { replacementOrderId: order.id, partyId, salesOrderId: { not: null } }, select: { salesOrderId: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'asc' }] }) : null
+    const pastId = [...named.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? replaced?.salesOrderId ?? null
+    const past = pastId ? await client.salesOrder.findFirst({ where: { id: pastId, partyId }, select: { id: true, customerSeq: true } }) : null
+    const pastNumber = past ? customerNumberOf('ORDER', past.customerSeq) : null
+    const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()
+    const carried = shipments.length > 0 ? await orderIdsOfShipments(client, shipments.map((row) => ({ id: row.id, salesOrderId: row.salesOrderId }))) : new Map<string, string[]>()
+    const delivery: ShipWay | null = shipments.length === 0 ? null : legs.size > 0 ? 'WAREHOUSE' : [...carried.values()].some((ids) => ids.some((id) => id !== order.id)) ? 'TOGETHER' : 'ALONE'
+    return {
+      design: waiting > 0 ? ('WAITING_YOU' as const) : null,
+      mockupOf,
+      remakeOf: past && pastNumber ? { id: past.id, yourNumber: pastNumber } : null,
+      delivery,
+    }
+  })
+}
+// ---- end owb-po-lms1

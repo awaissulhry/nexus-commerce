@@ -89,30 +89,8 @@ input.fw-pcat-search {
   }
 }
 
-.fw-pcat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--nds-space-16);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.fw-pcat-grid > li {
-  display: flex;
-  min-width: 0;
-}
-
-.fw-pcat-grid > li > *,
 .fw-pcat-card {
   flex: 1 1 auto;
-}
-
-@media (max-width: 559px) {
-  .fw-pcat-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .fw-pcat-card {
@@ -314,10 +292,36 @@ button.fw-pcat-name:focus-visible {
 /* ---- owb-pd4 step 4.5 (gap G9): the customer's product page — the section kit's column (lib/record-sections), its answer line and
    text. DS tokens only (no raw colour): light and dark follow the theme; the kit's tables become cards in a narrow room. */
 .fw-pprod { min-width: 0; }
-.fw-pprod-answer { margin: 0; padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-pprod-answer { margin: 0; display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-success-soft); border-radius: var(--nds-radius-lg); background: var(--nds-success-soft); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+/* owb-pd-lm8 (A9): the answer's icon tile; the orders as rows with a chevron (the prototype's link rows) */
+.fw-pprod-answer-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text-2); }
+.fw-pprod-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-pprod-row { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text); text-decoration: none; min-width: 0; }
+.fw-pprod-row:hover { border-color: var(--nds-border); }
+.fw-pprod-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-pprod-row > svg { flex: none; margin-left: auto; color: var(--nds-text-muted); }
+.fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: var(--nds-font-size-sm); }
+.fw-pprod-rowsub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .fw-pprod-answer b { color: var(--nds-text-strong); }
 .fw-pprod-text { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 /* owb-pd5 (step 5.0): the product's main picture and the how-to / protector lists. */
 .fw-pprod-pic { display: block; width: 100%; max-width: 360px; max-height: 300px; object-fit: contain; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); }
 .fw-pprod-howto { margin: 0; padding-left: var(--nds-space-20); display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pprod-howto b { color: var(--nds-text-strong); }
+
+/* ---- owb-pd-lm8 (look match A8, prototype prodCatalogue): Your designs │ The factory's range, each a card of product cards ---- */
+.fw-pcat-groups { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.fw-pcat-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); margin-bottom: var(--nds-space-12); }
+.fw-pcat-group-title { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-pcat-group-sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.fw-pcat-pgrid { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--nds-space-14); }
+@media (max-width: 719px) {
+  .fw-pcat-pgrid { grid-template-columns: minmax(0, 1fr); }
+}
+.fw-pcat-pcard { display: flex; flex-direction: column; gap: var(--nds-space-12); height: 100%; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-left: 4px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.fw-pcat-pcard-top { display: flex; align-items: flex-start; gap: var(--nds-space-12); min-width: 0; }
+.fw-pcat-pic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 104px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-pcat-pcard-text { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
+.fw-pcat-pcard-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-pcat-pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); margin-top: auto; padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
+.fw-pcat-none { margin: 0; display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }

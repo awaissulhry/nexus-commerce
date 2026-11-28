@@ -1,6 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { ANSWER_TONE, sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks · owb-of-lm8: the answer line's tone
+import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
 import { FileArchive, FileText, ShieldAlert, Upload } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
@@ -60,9 +62,9 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">
-        {files.read && !files.problem && <FilesHead read={files.read} />}
+        {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
-          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} />}
+          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip}>
             <OrderFilesBody model={files} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
           </FilesSection>
@@ -75,7 +77,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
 /** F-OF-201: the kit's Section for "Waiting for files" (#asks) — its answer, [Ask for a file…], ⋯ and ONE ⓘ; the rows are the band's. */
 const asksKitId = (id: 'asks'): SectionId => id as string as SectionId
 
-function AsksSection({ read, state, actions, customer }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null }) {
+function AsksSection({ read, state, actions, customer, marked }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null; /** owb-of-lm2: the real page (the flow's reads) draws the design's mark. */ marked?: unknown }) {
   const t = useT(ASKS_NS)
   const answer = useAsksAnswer(read, state) // fx5w (W-03): the one line
   const items: MenuItemDef[] = [{ id: 'copy-link', label: t('band.menu.copyLink'), onSelect: () => copyLinkTo('asks') }]
@@ -86,7 +88,7 @@ function AsksSection({ read, state, actions, customer }: { read: OrderFilesRead;
     </>
   )
   return (
-    <Section id={asksKitId('asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={<LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
+    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={<LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
       <AsksBody read={read} state={state} actions={actions} customer={customer} />
     </Section>
   )
@@ -100,12 +102,20 @@ const filesKitId = (id: 'files'): SectionId => id as string as SectionId
  * order." — in the case's tone, ONE full stop (fx5w W-01). fx5w (W-06): Read-only is said once, by the page's own banner (as the
  * Shipments tab), not again here.
  */
-function FilesHead({ read }: { read: OrderFilesRead }) {
+function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the real page (the flow's reads) draws the design's answer line. */ marked?: unknown }) {
   const t = useT(FILES_VIEW_NS)
   const locale = useLocale()
   const answer = tabAnswerOf(read, orderCountedOf(read, orderSectionsOf(read)))
   const icon = answer.tone === 'warning' ? <ShieldAlert size={18} aria-hidden /> : <FileText size={18} aria-hidden />
   const words = answer.parts.map((part) => t(part.key, part.params?.date ? { ...part.params, date: dayWords(String(part.params.date), locale) } : part.params)).join(' · ')
+  // owb-of-lm8 (LOOK MATCH; prototype files.js answerLine): on the real page ONE tinted answer line in the case's tone.
+  if (marked) {
+    return (
+      <AnswerLine icon={answer.tone === 'warning' ? <ShieldAlert aria-hidden /> : <FileText aria-hidden />} tone={ANSWER_TONE[answer.tone] ?? 'yellow'}>
+        <b>{`${words}.`}</b>
+      </AnswerLine>
+    )
+  }
   return <Banner className="fw-of-head" tone={answer.tone} icon={icon} title={`${words}.`} />
 }
 
@@ -161,7 +171,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, children }: { 
     </>
   )
   return (
-    <Section id={filesKitId('files')} title={o('files.title')} answer={words.length > 0 ? words.join(' · ') : null} buttons={buttons} more={<LineMenuButton label={t('menu.label')} items={items} />} info={info}>
+    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 ? words.join(' · ') : null} buttons={buttons} more={<LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
       {zip?.problem ? <Banner tone="danger" title={zip.problem === 'zip.failed' ? f('zip.failed') : zip.problem} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}

@@ -18,6 +18,7 @@ import { firstOfficePage, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../.
 import { demoBom, demoRouting, demoStyle, REV, ROWS, SIZES } from './demo/fixtures'
 import { identityPatch } from './record/view/OverviewTab'
 import { designScreen as listScreen } from './list/fixtures'
+import { CHIP_VIEWS } from './list/list-model'
 import { designScreen as recordScreen } from './record/fixtures'
 import { designScreen as bomScreen } from './bom/fixtures'
 import { designScreen as routingScreen } from './routing/fixtures'
@@ -56,7 +57,6 @@ import {
   rowToggle,
   startRevisionHeld,
   STYLE_TABS,
-  STYLE_TILES,
   STYLE_VIEWS,
   stepRevision,
   stylesCsv,
@@ -209,11 +209,11 @@ describe('the forms say only what the API accepts', () => {
 })
 
 describe('the list: saved filters, rows and the CSV', () => {
-  it('each saved filter is one API filter; the tiles are saved filters', () => {
+  it('each saved filter is one API filter; the status chips are saved filters (owb-pd-lm1)', () => {
     expect(viewQuery('waiting')).toEqual({ status: 'OPEN', draftRevision: true })
     expect(viewQuery('drafts')).toEqual({ status: 'DRAFT' })
     expect(viewQuery('open')).toEqual({ status: 'OPEN' })
-    expect(STYLE_TILES.every((tile) => (STYLE_VIEWS as readonly string[]).includes(tile))).toBe(true)
+    expect(CHIP_VIEWS.every((view) => (STYLE_VIEWS as readonly string[]).includes(view))).toBe(true)
   })
 
   it('shows the range and the revisions in words', () => {
@@ -311,8 +311,7 @@ const built = [
   ...BLOCKED_STEPS.map((step) => `blocks.${step}`),
   ...CELL_STATUSES.map((status) => `cellStatus.${status}`),
   ...STYLE_TABS.map((tab) => `tab.${tab}`),
-  ...STYLE_VIEWS.map((view) => `list.view.${view}`),
-  ...STYLE_TILES.flatMap((tile) => [`list.tile.${tile}`, `list.tileHint.${tile}`]),
+  ...CHIP_VIEWS.map((view) => `list.chip.${view}`),
   ...['on', 'off', 'none', 'closed'].flatMap((state) => [`matrix.cell.${state}`, `sku.stateIs.${state}`]),
   ...['colourways', 'sizeRange', 'baseSize', 'skus', 'releasedRevision'].map((key) => `completeness.${key}`),
   ...['LOT', 'NONE'].map((tracking) => `tracking.${tracking}`),

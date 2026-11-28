@@ -1,8 +1,8 @@
 {
   "head": {
-    "none": "Non è ancora partito nulla",
+    "none": "Non ancora spedito",
     "partly": "Spedito in parte · {shipped} capi su {ordered} sono partiti",
-    "inFull": "Spedito per intero",
+    "inFull": "Ogni capo ha lasciato la fabbrica",
     "delivered": "Consegnato il {day}: ogni capo è partito e ogni spedizione è arrivata",
     "ready_one": "{count} capo è pronto ora",
     "ready_other": "{count} capi sono pronti ora",
@@ -21,7 +21,7 @@
   },
   "where": {
     "title": "Dove si trova ogni capo",
-    "info": "Ogni capo dell'ordine è in un solo gruppo, e i gruppi danno il totale ordinato. Qui non si inserisce nulla: si conta, e un numero cambia solo per la sua causa (una spedizione, un rilascio, una riga chiusa).",
+    "info": "Una barra che somma quanto è stato ordinato. Premi una parte per vedere solo i suoi capi.",
     "more": "Altro per Dove si trova ogni capo",
     "openLines": "Apri in Righe ›",
     "copyLink": "Copia il link a questa parte",
@@ -43,11 +43,6 @@
     "closedPart": "{count} chiusi in difetto",
     "showBySize": "Mostra per taglia",
     "fold": "Richiudi",
-    "summary": {
-      "ordered": "ordinati",
-      "toShip": "{count} ancora da spedire",
-      "bar": "Dove si trovano i {count} capi"
-    },
     "eq": "{sum} = {ordered} ordinati",
     "bucket": {
       "shipped": "Spediti",
@@ -60,34 +55,7 @@
       "making": "Ancora da produrre o rilasciare",
       "closed": "Chiusi in difetto"
     },
-    "door": {
-      "none": "non è ancora partito nulla",
-      "ship": "{number} · {count} ›",
-      "shipBare": "{number} ›",
-      "receive": "Ricevi i capi in Magazzino ›",
-      "create": "Crea spedizione… ↓",
-      "warehouseShips": "li spedisce il magazzino",
-      "production": "Produzione ›",
-      "lines": "Righe ›",
-      "legs": "Aspetta lì l’etichetta del cliente: Invia al cliente dalla sua riga"
-    },
-    "card": {
-      "lines_one": "Riga {seqs}",
-      "lines_other": "Righe {seqs}",
-      "closedTag": "Chiusi in difetto {count}",
-      "gridCaption": "{style}: ancora da spedire per colore e taglia",
-      "nothingLeft": "Di questo modello non resta nulla da spedire.",
-      "nothingOn": "Di questo modello non c'è ancora nulla su una spedizione.",
-      "mtm": "Su misura: ogni unità è il capo di una persona, quindi si conta in unità, non per taglia.",
-      "mtmCount": "{units} ordinate · {toShip} ancora da spedire.",
-      "more": "Altro per {style}"
-    },
     "fact": {
-      "ready": "Pronti ora:",
-      "making": "Ancora da produrre o rilasciare:",
-      "closed": "Chiusi in difetto:",
-      "notReceived": "non ancora ricevuti",
-      "received": "ricevuti",
       "on": {
         "DRAFT": "Su {number} (bozza)",
         "PACKED": "Su {number} (imballata)",
@@ -100,16 +68,38 @@
       "pending": "In attesa di approvazione: non parte ancora nulla.",
       "cancelled": "Annullato: non parte nulla.",
       "feesOnly": "Solo addebiti: nulla da spedire."
-    }
+    },
+    "filter": "Mostra i capi di una parte",
+    "tableOf": "I capi di {number}",
+    "col": {
+      "picture": "Immagine",
+      "piece": "Capo",
+      "where": "Dov’è",
+      "shipment": "Spedizione",
+      "parcel": "Collo"
+    },
+    "part": {
+      "ordered": "Ordinati",
+      "delivered": "Consegnati",
+      "shipped": "Spediti",
+      "atWarehouse": "Nel nostro magazzino",
+      "packed": "Imballati",
+      "draft": "Su una spedizione in bozza",
+      "planned": "Su una spedizione",
+      "back": "Tornati, non ricevuti",
+      "ready": "Pronti da spedire",
+      "making": "In produzione",
+      "waits": "Aspetta la stampa",
+      "closed": "Chiusi in meno"
+    },
+    "noneOfKind": "Nessun capo di questo tipo.",
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "parcel": "Collo {seq}"
   },
   "ships": {
     "deliveriesPart": "le consegne",
-    "tableOf": "Spedizioni di {number}",
-    "row": {
-      "more": "Altro per {number}",
-      "copyLink": "Copia il link a questa riga"
-    },
-    "info": "Ogni spedizione dell'ordine: cosa porta, dov'è, come viaggia e cosa viene dopo. Ogni passo resta in Magazzino, la casa della spedizione: Prossimo › lo apre lì. Tasti: Tab passa per i link e i pulsanti delle righe; Invio apre.",
+    "info": "Una riga per ogni spedizione che porta questo ordine. Una spedizione può portare più ordini di un cliente. Aprila per imballare, spostare capi tra i colli e scrivere i numeri di tracciamento.",
     "more": "Altro per Spedizioni",
     "openWarehouse": "Apri Magazzino › Spedizioni ›",
     "copyLink": "Copia il link a Spedizioni",
@@ -140,19 +130,15 @@
       "warehouse": "Ancora nessuna spedizione. Le spedizioni le fa il magazzino."
     },
     "create": {
-      "hint": "Crea spedizione… si apre quando un capo rilasciato non è su nessuna spedizione.",
       "held": {
         "shipped": "Tutto spedito.",
         "making_one": "Niente è pronto ora: {count} capo è ancora da produrre o rilasciare.",
         "making_other": "Niente è pronto ora: {count} capi sono ancora da produrre o rilasciare.",
         "back": "Niente è pronto ora: i capi rientrati non sono ancora ricevuti.",
         "planned": "Niente è pronto ora: ogni capo rilasciato è già su una spedizione."
-      }
-    },
-    "col": {
-      "carries": "Cosa porta",
-      "dates": "Date",
-      "more": "Altro"
+      },
+      "withCount_one": "Crea spedizione · {count} capo…",
+      "withCount_other": "Crea spedizione · {count} capi…"
     },
     "chip": {
       "splitFrom": "Divisa da {number}",
@@ -162,29 +148,11 @@
     "carries": {
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi",
-      "styles_one": "{count} modello",
-      "styles_other": "{count} modelli",
-      "other_one": "+ {count} capo di {orders}",
-      "other_other": "+ {count} capi di {orders}",
-      "bySize": "Per taglia ›",
-      "bySizeOf": "Cosa porta {number}, per taglia",
       "notRead": "Apri in Magazzino ›",
-      "title": "Cosa porta {number}",
-      "close": "Chiudi",
       "otherWhat_one": "+ {count} capo di {order} ({what})",
-      "otherWhat_other": "+ {count} capi di {order} ({what})",
-      "subtitle": "{order} · {pieces} · {status}"
+      "otherWhat_other": "+ {count} capi di {order} ({what})"
     },
     "state": {
-      "bySystem": "Messo dal sistema",
-      "byPerson": "Messo da una persona",
-      "since": "dal {day}",
-      "finance": "lo sblocca l'amministrazione",
-      "problems_one": "{count} problema di tracciamento",
-      "problems_other": "{count} problemi di tracciamento",
-      "notReceived": "Rientrata · non ancora ricevuta",
-      "received": "Rientrata · ricevuta",
-      "cancelled": "Annullata: {reason}",
       "problemsWhat_one": "{count} problema di tracciamento: {what}",
       "problemsWhat_other": "{count} problemi di tracciamento: {what}"
     },
@@ -205,44 +173,10 @@
       }
     },
     "travels": {
-      "withheld": "Non visibile al tuo ruolo",
       "elsewhere": "Fatta altrove: nessun collo in Nexus",
       "ownVan": "Nostro furgone: nessun numero di tracciamento; lo stato si inserisce in Magazzino.",
       "draft": "I colli ricevono i numeri quando la spedizione è imballata.",
-      "more": "+{count} altri",
-      "parcels": "{parcels} · {tracked}",
-      "parcelCount_one": "{count} collo",
-      "parcelCount_other": "{count} colli",
-      "tracked_one": "{count} tracciato",
-      "tracked_other": "{count} tracciati",
-      "fold": "Colli ({count})",
       "told": "cliente avvisato il {day}"
-    },
-    "dates": {
-      "notPacked": "Non ancora imballata",
-      "packed": "Imballata",
-      "expected": "Prevista",
-      "fromCarrier": "dal vettore",
-      "setByHand": "Impostata a mano",
-      "collected": "Ritirata dal cliente",
-      "carrierLater": "Il vettore ha poi detto: {status}",
-      "proof": "Prova ›",
-      "proofOf": "La prova di consegna di {number}",
-      "signedBy": "firmata da {name}",
-      "cameBack": "Rientrata",
-      "noStatus": "Nessuno stato inserito"
-    },
-    "parcels": {
-      "label": "Colli di {number}",
-      "tracked": "{tracked} di {count} colli tracciati",
-      "row": "Collo {seq} di {count}",
-      "kg": "{kg} kg",
-      "fromLabel": "Dall'etichetta",
-      "typed": "Inserito a mano",
-      "notTracked": "— Non tracciato",
-      "others": "altri ordini",
-      "nothingIn": "In questo collo non c'è ancora nulla.",
-      "part": "i colli"
     },
     "act": {
       "move": "Sposta capi su…",
@@ -268,7 +202,6 @@
         "proofKept": "Ogni parte della prova è conservata: non cambia mai.",
         "received": "I capi sono già stati ricevuti."
       },
-      "tracking": "Numeri di tracciamento…",
       "return": "Apri un reso per questa spedizione…",
       "complaint": "Registra un reclamo su questa spedizione…",
       "claim": "Invia un link di reclamo…"
@@ -292,7 +225,8 @@
       "tracking": "Il cliente vede subito i numeri nel suo portale; nessuna e-mail.",
       "noticeSent": "L'avviso di spedizione è stato inviato di nuovo al cliente.",
       "noticeHeld": "L'avviso di spedizione non è partito; l'avviso al cliente della spedizione in Magazzino dice perché."
-    }
+    },
+    "addTo": "Aggiungi a {number}"
   },
   "after": {
     "part": "i reclami e i resi",
@@ -607,5 +541,35 @@
       "failed": "Il link è stato creato, ma l'e-mail a {email} non è partita: inviane uno nuovo più tardi.",
       "until": "Vale fino al {day}."
     }
+  },
+  "money": {
+    "door": "Fatture e pagamenti sono in"
+  },
+  "line": {
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "ofThis_one": "({count} di questo ordine)",
+    "ofThis_other": "({count} di questo ordine)",
+    "parcels_one": "{count} collo",
+    "parcels_other": "{count} colli",
+    "toCustomer": "A {name}",
+    "toWarehouse": "Prima al nostro {name}",
+    "sentOn": "inoltrata al cliente",
+    "ownVan": "Il nostro furgone",
+    "collected": "Ritira il cliente",
+    "noCarrier": "Corriere non scelto",
+    "alsoCarries": "Porta anche {orders}",
+    "left": "Partita il {day}",
+    "expected": "Attesa il {day}",
+    "arrived": "Arrivata il {day}",
+    "delivered": "Consegnata il {day}",
+    "onHold": "Ferma",
+    "open": "Apri la spedizione {number}",
+    "pack": "Imballala…",
+    "plan": "Apri il piano…"
+  },
+  "note": {
+    "waits": "Aspetta in {place} l’etichetta del cliente.",
+    "label": "L’etichetta del cliente è arrivata. Inoltrala."
   }
 }

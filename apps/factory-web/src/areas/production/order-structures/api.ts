@@ -4,7 +4,8 @@ import { pictureSchema } from '../../../lib/people-picture/schema'
 
 /**
  * owb-ss8 (S3 web B; the server Shape of owb-ss6, FIXED) — Production › Order structures: the structures, the rules (one list read from
- * the top, the first that fits wins), "Try an order", one order by hand, and the rules that name one customer. Answers checked (zod).
+ * the top, the first that fits wins; "Try an order" reads them in the web — model.tryOf, owb-ss-lm4), one order by hand, and the rules
+ * that name one customer. Answers checked (zod).
  * The fixed last line "Everything else → the normal way" is the web's (never stored). A rule names a customer or any, a category
  * (`Style.productType`) or any. The customer never reads any of it (office routes only).
  */
@@ -19,6 +20,8 @@ export const structureRowSchema = z.object({
   note: z.string().nullable(),
   closed: z.boolean(),
   usedByRules: count,
+  /** The open orders that follow it now (owb-ss-lm4: absent until the server counts them). */
+  openOrders: z.object({ count, orders: z.array(z.object({ id: z.string(), number: z.string() })) }).optional(),
   version: z.number().int(),
 })
 export type StructureRow = z.infer<typeof structureRowSchema>
@@ -40,7 +43,8 @@ export const ruleRowSchema = z.object({
 export type RuleRow = z.infer<typeof ruleRowSchema>
 
 const structuresSchema = z.object({ structures: z.array(structureRowSchema), may: z.object({ manage: z.boolean() }) })
-const rulesSchema = z.object({ rules: z.array(ruleRowSchema), neverUsed: count, may: z.object({ write: z.boolean() }) })
+// owb-ss-lm4: `byHand` (open orders chosen by hand) and `normalNow` (open orders that go the normal way) — absent until the server counts them.
+const rulesSchema = z.object({ rules: z.array(ruleRowSchema), neverUsed: count, byHand: count.nullish(), normalNow: count.nullish(), may: z.object({ write: z.boolean() }) })
 export type StructuresRead = z.infer<typeof structuresSchema>
 export type RulesRead = z.infer<typeof rulesSchema>
 
@@ -56,18 +60,11 @@ export const closeStructure = (api: ApiClient, id: string, open: boolean) => api
 export const getRules = (api: ApiClient, signal?: AbortSignal) => api.get('/production/structure-rules', { schema: rulesSchema, signal })
 export const createRule = (api: ApiClient, body: { partyId: string | null; category: string | null; structureId: string; note?: string; place?: number }) =>
   api.post('/production/structure-rules', { body, schema: ruleRowSchema, idempotencyKey: newIdempotencyKey() })
-export const patchRule = (api: ApiClient, id: string, body: { version: number; partyId?: string | null; category?: string | null; structureId?: string; note?: string }) =>
+export const patchRule = (api: ApiClient, id: string, body: { version: number; partyId?: string | null; category?: string | null; structureId?: string; active?: boolean; note?: string }) =>
   api.request('PATCH', `/production/structure-rules/${seg(id)}`, { body, schema: ruleRowSchema, idempotencyKey: newIdempotencyKey() })
 export const orderRules = (api: ApiClient, ids: readonly string[]) =>
   api.request('PUT', '/production/structure-rules/order', { body: { ids }, schema: z.object({ rules: z.array(ruleRowSchema) }), idempotencyKey: newIdempotencyKey() })
 export const closeRule = (api: ApiClient, id: string, open: boolean) => api.post(`/production/structure-rules/${seg(id)}/${open ? 'reopen' : 'close'}`, { body: {}, idempotencyKey: newIdempotencyKey() })
-
-const trySchema = z.object({
-  winner: z.object({ ruleId: z.string().nullable(), structureId: z.string().nullable(), words: z.string() }),
-  others: z.array(z.object({ ruleId: z.string(), words: z.string() })),
-})
-export type TryAnswer = z.infer<typeof trySchema>
-export const tryOrder = (api: ApiClient, body: { partyId: string | null; category: string | null }) => api.post('/production/structure-rules/try', { body, schema: trySchema })
 
 export const STRUCTURE_FROM = ['RULE', 'ORDER', 'NORMAL'] as const
 export type StructureFrom = (typeof STRUCTURE_FROM)[number]

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type CSSProperties, type DragEvent, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactElement } from 'react'
 import Link from 'next/link'
 import { ArrowRightLeft, ChevronDown, ChevronRight, Eye, Hand, Layers, List, Maximize2, Minus, Plus, Route, Search, ShieldCheck, User, UserCheck, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -81,6 +81,12 @@ export function StructureView({ model, actions }: { model: StructureViewModel; a
     const natural = roots.reduce((sum, root) => sum + root.getBoundingClientRect().width, 0) / (zoom / 100) + 24 * Math.max(0, roots.length - 1)
     setZoom(fitZoomOf(box.clientWidth, natural))
   }
+  // owb-ss-lm3d (prototype: the chart opens in the middle of its box): a chart wider than its box starts centred, not at its left edge.
+  const roots = tree?.roots.length ?? 0
+  useEffect(() => {
+    const box = chart.current
+    if (view === 'chart' && box && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2)
+  }, [view, roots, zoom])
   return (
     <div className="fw-fs" ref={room.ref}>
       <PageBand

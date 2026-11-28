@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { TEAM_WORDS, type ApplyTeam } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -86,7 +87,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   const aliases = (stillDrawn: boolean) => WAITING_ALIASES.filter((alias) => !(stillDrawn && alias === 'still-to-do')).map((alias) => <span key={alias} id={alias} className="fw-oc-alias" tabIndex={-1} />)
   if (waiting.status !== 'ready') {
     return (
-      <Section id="waiting" title={title} answer={waiting.status === 'loading' ? t('changesTab.waiting.reading') : null} info={info}>
+      <Section id="waiting" {...sectionMarkOf(model.flow, 'waiting')} title={title} answer={waiting.status === 'loading' ? t('changesTab.waiting.reading') : null} info={info}>
         {aliases(false)}
         {waiting.status === 'loading' ? <PartReading rows={3} height={44} /> : <PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} />}
       </Section>
@@ -104,6 +105,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
     return (
       <Section
         id="waiting"
+        {...sectionMarkOf(model.flow, 'waiting')}
         title={title}
         answer={
           <>
@@ -130,6 +132,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   return (
     <Section
       id="waiting"
+      {...sectionMarkOf(model.flow, 'waiting')}
       title={title}
       answer={
         <>

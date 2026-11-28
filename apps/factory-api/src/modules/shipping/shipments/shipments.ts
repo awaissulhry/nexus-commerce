@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -17,7 +17,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { assertMay, assertMayPlan, mayOn, officeContextOf } from '../access'
+import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { lockCells, reserveReleased, tenantOf } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
@@ -428,6 +428,9 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
   const plan = await caller.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: body.salesOrderId }, select: { id: true, companyId: true, partyId: true, status: true, shipTo: true } })
     if (!order || !mayOn(context, SHIPPING_VIEW, { companyId: order.companyId, partyId: order.partyId })) throw new NotFoundError('Sales order not found.')
+    // owb-ss-f1a: the route asks shipping.view (the rights split), so one who may plan at no site of the order's company is
+    // refused (403) before the body is checked — as the old shipping.manage manifest did; the site's own check follows below.
+    if (!mayPlanShipments(context, { companyId: order.companyId, partyId: order.partyId })) throw new ForbiddenError()
     const cellRows = await client.workOrderSize.findMany({ where: { id: { in: [...byCell.keys()] } }, select: { siteId: true } })
     const sites = new Set(cellRows.map((cell) => cell.siteId))
     const siteId = body.siteId ?? (sites.size === 1 ? [...sites][0]! : null)

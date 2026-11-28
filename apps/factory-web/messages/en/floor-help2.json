@@ -21,8 +21,8 @@
     }
   },
   "ask": {
-    "title": "Ask · {code}",
-    "lead": "One tap asks. The answer comes back to this basket.",
+    "title": "Ask for help · {code}",
+    "whom": "Whom do you ask?",
     "question": "What do you need?",
     "none": "This site has no asks from a phone yet. Ask your team leader.",
     "code": {
@@ -61,6 +61,7 @@
     "already": "Already told for {code}: the team leader comes.",
     "saved": "{what}: saved on this phone. It goes to the team leader when the network is back.",
     "again": "Back",
+    "voice": "Voice",
     "close": "Close"
   },
   "department": {
@@ -81,7 +82,6 @@
     "add": "Add to the problem",
     "spot": "Show the place",
     "photo": "Photo",
-    "voice": "Voice note",
     "photoTitle": "A photo of the problem · {code}",
     "voiceTitle": "A voice note about the problem · {code}",
     "answer": "Answer the problem",
@@ -135,7 +135,6 @@
     "offline_one": "No network. Your work is saved on this phone: {count} waits.",
     "offline_other": "No network. Your work is saved on this phone: {count} wait.",
     "myDay": "My day",
-    "myDayNote": "My day is for your eyes only: it asks your PIN. My record shows one tick on this phone, two ticks at the office.",
     "tell": "Tell the office",
     "large": "Large words",
     "sound": "Sound and vibration",
@@ -143,7 +142,14 @@
     "off": "Off",
     "record": "My record",
     "person": "Change person",
-    "language": "Language"
+    "language": "Language",
+    "started": "Started",
+    "done": "Done",
+    "problems": "Problems",
+    "onlyYou": "Only you see this.",
+    "settings": "Settings",
+    "recordNone": "Nothing yet. Work saved on this phone shows here.",
+    "recordOpen": "Open my record"
   },
   "tell": {
     "title": "Tell the office",
@@ -169,6 +175,8 @@
       "empty": "Say it in a few words or a voice note.",
       "voiceOffline": "A voice note needs the network.",
       "anonOffline": "A message without your name goes only when the network is there."
-    }
+    },
+    "voiceShort": "Voice",
+    "few": "A few words"
   }
 }

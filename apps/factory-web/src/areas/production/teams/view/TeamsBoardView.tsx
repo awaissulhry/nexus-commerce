@@ -1,26 +1,32 @@
 'use client'
 
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Info, Plus, Users } from 'lucide-react'
-import { Banner, DetailPopover } from '@nexus/ui/components'
-import { Button, InfoTip, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { formatDate } from '../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { AlertTriangle, ArrowLeftRight, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
+import { useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
-import { BOARD_NS, filterColumns, loadWordsOf, markToneOf, markWordsOf, NO_TEAM_KEY, orderHref, type BoardModel, type CardModel, type ColumnModel, type MemberModel, type TeamsRights, type Words } from '../model'
+import { PageBand } from '../../../people/structure/parts/PageBand'
+import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
+import '../../../people/structure/structure.css'
 import '../teams.css'
 
 /**
  * owb-ss7 (7.1; design § 5za "a new page Production › Teams: one column a team, one for No team yet"; prototype teams.js teamsPage) — the
- * Teams page. Each column: the team's picture, name and leader, its load "9 of 12 baskets", its marks (Over its limit · Takes no new
- * order · n missing today · late), its people (tap a person: lend), and its orders as cards (number, customer CODE, baskets, due, In
- * charge); "No team yet" first. A card opens the order's Production tab; "Give to a team… / Change…" opens the window. Never a figure
- * for a small team: "—" with the ⓘ words "Small teams show no numbers". On a phone (a narrow room) the columns are one list with a team
- * filter; on a PC they fill the width (no dead space). Sales reads the page. Draws one model; fetches nothing.
+ * Teams page. Each column: the team's picture, name and leader (the profile; the pencil edits it), its facts "3 orders · 9 of 12
+ * baskets in work · 4 people", its marks (Over its limit · Takes no new order · n missing today · late), its people (tap a person:
+ * lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
+ * baskets", Give to a team… / Change the team…); "No team yet" first. A card opens the order's Production tab. Never a figure for a
+ * small team: "—" with the ⓘ words "Small teams show no numbers". Narrow room: the columns stack; wide: they fill the width. Sales
+ * reads the page. Draws one model; fetches nothing.
+ * owb-ss-lm3c (look match): the head line in the band row, the answer line (yellow while an order has no team, else green) with New
+ * team… or "You read this page", the readers' note, the prototype's column head and card; no phone filter, no ⓘ in the head.
  */
 
 export interface TeamsBoardViewModel {
@@ -32,36 +38,54 @@ export interface TeamsBoardViewModel {
   readonly board: BoardModel | null
   /** "All sites" with several: the sites to choose from (a team works on one site). */
   readonly sites: readonly { readonly id: string; readonly name: string }[]
-  /** The phone's filter: 'all', 'none' or a team id. */
-  readonly filter: string
   /** A done loan or save, in words. */
   readonly notice: Words | null
   /** Where "New team…" goes (People › Factory structure). */
   readonly newTeamHref: string
+  /** The page's batch read of the orders' pictures (none: the placeholder). */
+  readonly readPictures?: ReadPictures | null
 }
 
 export interface TeamsBoardViewActions {
   readonly onRetry: () => void
   readonly onSite: (siteId: string) => void
-  readonly onFilter: (filter: string) => void
   readonly onGive: (card: CardModel) => void
   readonly onLend: (member: MemberModel, teamId: string) => void
   readonly onDismissNotice: () => void
 }
+
+const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
 
 export function TeamsBoardView({ model, actions }: { model: TeamsBoardViewModel; actions?: TeamsBoardViewActions }): ReactElement {
   const t = useT(BOARD_NS)
   const room = useRoomWidth(roomOf, 'wide')
   const board = model.board
   const narrow = room.value === 'narrow'
-  const columns = board ? (narrow ? filterColumns(board.columns, model.filter) : board.columns) : []
   return (
     <div className="fw-tm" ref={room.ref}>
-      <div className="fw-tm-head">
-        <p className="fw-tm-sum-line" role="status">
-          {board ? [t('head.teams', { count: board.teams }), t('head.withTeam', { count: board.withTeam }), t('head.noTeam', { count: board.noTeam })].join(' · ') : null}
+      <PageBand title={t('head.title')} meta={<span>{t('head.subtitle')}</span>} />
+
+      <div className={`fw-fs-ans ${board && board.noTeam > 0 ? 't-yellow' : 't-emerald'}`}>
+        <span className="fw-fs-ans-i" aria-hidden>
+          <Users size={17} />
+        </span>
+        <p className="fw-fs-ans-p" role="status">
+          {board ? (
+            <>
+              <b>{t('head.teams', { count: board.teams })}</b>
+              {' · '}
+              {t('head.withTeam', { count: board.withTeam })}
+              {board.noTeam > 0 ? (
+                <>
+                  {' · '}
+                  <b>{t('head.noTeam', { count: board.noTeam })}</b>
+                </>
+              ) : null}
+              {'.'}
+            </>
+          ) : null}
         </p>
-        <span className="fw-tm-head-r">
+        <span className="fw-fs-ans-c">
           {model.rights.newTeam ? (
             <Button size="sm" asChild>
               <Link href={model.newTeamHref}>
@@ -69,15 +93,19 @@ export function TeamsBoardView({ model, actions }: { model: TeamsBoardViewModel;
                 {t('head.newTeam')}
               </Link>
             </Button>
-          ) : null}
-          {model.rights.give ? null : <Tag tone="neutral">{t('head.readOnly')}</Tag>}
-          <DetailPopover trigger={<Info size={16} aria-hidden />} triggerLabel={t('head.infoLabel')} triggerClassName="nds-btn icon" label={t('head.infoLabel')} hoverDelay={0}>
-            <p className="fw-tm-info">{t('head.info')}</p>
-          </DetailPopover>
+          ) : model.rights.give ? null : (
+            <Tag tone="neutral">
+              <Eye size={12} aria-hidden /> {t('head.readOnly')}
+            </Tag>
+          )}
         </span>
       </div>
 
-      {model.rights.give ? null : <Banner tone="info">{t('head.readNote')}</Banner>}
+      {model.rights.give ? null : (
+        <Banner tone="info" icon={<Lock size={16} aria-hidden />} title={t('head.readNoteTitle')}>
+          {t('head.readNoteMore')}
+        </Banner>
+      )}
       {model.notice ? (
         <Banner
           tone="success"
@@ -122,32 +150,26 @@ export function TeamsBoardView({ model, actions }: { model: TeamsBoardViewModel;
           {t(model.problem ?? 'error.read')}
         </Banner>
       ) : (
-        <>
-          {narrow ? (
-            <label className="fw-tm-filter">
-              <span>{t('filter.label')}</span>
-              <Select size="sm" value={model.filter} onChange={(event) => actions?.onFilter(event.target.value)}>
-                <option value="all">{t('filter.all')}</option>
-                <option value={NO_TEAM_KEY}>{t('filter.none')}</option>
-                {board.columns
-                  .filter((column) => column.team)
-                  .map((column) => (
-                    <option key={column.key} value={column.key}>
-                      {column.team!.name}
-                    </option>
-                  ))}
-              </Select>
-            </label>
-          ) : null}
-          <div className={`fw-tm-board${narrow ? ' is-list' : ''}`}>
-            {columns.map((column) => (
-              <TeamColumn key={column.key} column={column} model={model} actions={actions} />
-            ))}
-          </div>
-        </>
+        <div className={`fw-tm-board${narrow ? ' is-list' : ''}`}>
+          {board.columns.map((column) => (
+            <TeamColumn key={column.key} column={column} model={model} actions={actions} />
+          ))}
+        </div>
       )}
-      <p className="fw-tm-privacy">{t('privacy')}</p>
+      <p className="fw-tm-privacy">
+        <ShieldCheck size={14} aria-hidden />
+        {t('privacy')}
+      </p>
     </div>
+  )
+}
+
+/** "3 orders  9 of 12 baskets in work  4 people": the number in bold, the word after it (prototype .tfacts). */
+function Fact({ n, children }: { n: ReactNode; children: ReactNode }): ReactElement {
+  return (
+    <span className="fw-tm-fact">
+      <b>{n}</b> {children}
+    </span>
   )
 }
 
@@ -155,34 +177,61 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
   const t = useT(BOARD_NS)
   const team = column.team
   const name = team?.name ?? t('column.none')
-  const load = loadWordsOf(column.load)
+  const load = column.load
+  const profile = team ? `${model.prefix}/people/structure?unit=${encodeURIComponent(team.id)}` : null
   return (
     <section className={`fw-tm-col${team ? '' : ' is-none'}`} aria-label={name}>
       <header className="fw-tm-col-h">
-        {team ? (
-          <PeoplePicture source={sourceOfPicture(team.name, team.picture, 'team')} size="lg" nameBeside />
+        {team && profile ? (
+          <>
+            <Link className="fw-tm-col-l" href={profile} aria-label={t('column.open', { team: team.name })}>
+              <PeoplePicture source={sourceOfPicture(team.name, team.picture, 'team')} nameBeside />
+              <span className="fw-tm-col-t">
+                <span className="fw-tm-col-name">{name}</span>
+                <span className="fw-tm-col-sub">{team.leader ? t('column.leader', { name: team.leader.name }) : t('column.noLeader')}</span>
+              </span>
+            </Link>
+            {model.rights.newTeam ? (
+              <Button size="sm" variant="quiet" className="icon" asChild>
+                <Link href={`${profile}&edit=1`} aria-label={t('column.edit', { team: team.name })} title={t('column.edit', { team: team.name })}>
+                  <Pencil size={16} aria-hidden />
+                </Link>
+              </Button>
+            ) : null}
+          </>
         ) : (
-          <span className="fw-tm-none-pic" aria-hidden>
-            <Users size={20} />
-          </span>
+          <>
+            <span className="fw-tm-none-pic" aria-hidden>
+              <HelpCircle size={18} />
+            </span>
+            <span className="fw-tm-col-t">
+              <span className="fw-tm-col-name">{name}</span>
+              <span className="fw-tm-col-sub">{t('column.noneHint')}</span>
+            </span>
+          </>
         )}
-        <span className="fw-tm-col-t">
-          <span className="fw-tm-col-name">{name}</span>
-          <span className="fw-tm-col-sub">{team ? (team.leader ? t('column.leader', { name: team.leader.name }) : t('column.noLeader')) : t('column.noneHint')}</span>
-        </span>
       </header>
       {team ? (
         <div className="fw-tm-col-facts">
-          <span className="fw-tm-load">
-            {t(load.key, load.params)}
-            {column.load.kind === 'small' ? <InfoTip tip={t('load.smallInfo')} /> : null}
-          </span>
-          {team.people !== null ? <span className="fw-tm-col-sub">{t('column.people', { count: team.people })}</span> : null}
+          <Fact n={column.cards.length}>{t('fact.orders', { count: column.cards.length })}</Fact>
+          {load.kind === 'small' ? (
+            <span className="fw-tm-fact">
+              <b>{t('load.small')}</b> {t('fact.inWork', { count: 0 })}
+              <InfoTip tip={t('load.smallInfo')} />
+            </span>
+          ) : (
+            <Fact n={load.inWork}>
+              {load.kind === 'of' ? `${t('fact.ofMax', { max: load.max })} ` : null}
+              {t('fact.inWork', { count: load.kind === 'of' ? load.max : load.inWork })}
+            </Fact>
+          )}
+          {team.people !== null ? <Fact n={team.people}>{t('fact.people', { count: team.people })}</Fact> : null}
           {column.marks.map((mark) => {
             const said = markWordsOf(mark)
+            const Icon = MARK_ICONS[mark.code]
             return (
               <Tag key={mark.code} tone={markToneOf(mark.code)}>
-                {t(said.key, said.params)}
+                <Icon size={12} aria-hidden /> {t(said.key, said.params)}
               </Tag>
             )
           })}
@@ -233,21 +282,35 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
 
 function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam: boolean; model: TeamsBoardViewModel; onGive: () => void }): ReactElement {
   const t = useT(BOARD_NS)
-  const locale = useLocale()
-  const facts = [card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null, card.due ? t('card.due', { date: formatDate(card.due, { locale }) }) : null].filter(Boolean).join(' · ')
+  const sub = [card.customerCode, card.started ? (card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
   return (
     <div className="fw-tm-card">
       <Link className="fw-tm-card-main" href={orderHref(model.prefix, card.orderId)}>
-        <span className="fw-tm-card-no">{card.number}</span>
-        <span className="fw-tm-card-code">{card.customerCode}</span>
+        <RecordPicture source="order" recordId={card.orderId} number={card.number} size="line" read={model.readPictures ?? null} />
+        <span className="fw-tm-card-t">
+          <span className="fw-tm-card-no">{card.number}</span>
+          <span className="fw-tm-card-code">{sub}</span>
+        </span>
       </Link>
       <span className="fw-tm-card-foot">
-        <span className="fw-tm-card-facts">{facts}</span>
-        {card.late ? <Tag tone="danger">{t('card.late')}</Tag> : null}
-        {card.inCharge ? <Tag tone="info">{t('card.inCharge')}</Tag> : null}
+        {card.late ? (
+          <Tag tone="danger">
+            <Clock size={12} aria-hidden /> {t('card.late')}
+          </Tag>
+        ) : null}
+        {card.share !== null ? (
+          <Tag tone="info">
+            <ArrowLeftRight size={12} aria-hidden /> {t('card.splitShare', { count: card.share })}
+          </Tag>
+        ) : card.teams > 1 ? (
+          <Tag tone="info">
+            <Users size={12} aria-hidden /> {t(card.inCharge ? 'card.teamsInCharge' : 'card.teams', { count: card.teams })}
+          </Tag>
+        ) : null}
         <span className="fw-tm-grow" />
         {model.rights.give ? (
           <Button size="sm" onClick={onGive}>
+            <Users size={14} aria-hidden />
             {t(hasTeam ? 'card.change' : 'card.give')}
           </Button>
         ) : null}

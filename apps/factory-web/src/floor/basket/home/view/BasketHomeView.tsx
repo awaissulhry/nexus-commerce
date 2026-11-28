@@ -1,29 +1,34 @@
 'use client'
 
-import { CircleAlert, CircleCheck, CloudOff, Package, RotateCcw } from 'lucide-react'
-import { FloorButton, FloorList, FloorListRow, ScanInput, type CameraScanner } from '@nexus/ui/floor'
+import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CloudOff, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
+import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow, ForYouItem } from '../../api'
 import { deptOf, type DoneFlash, type HomeLists } from '../../model'
-import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
+import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
-import { TILE_ICON } from '../../../home/view/HomeView'
-import type { TileKey } from '../../../model'
+import { BasketCard } from './BasketCard'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from './DepartmentPick'
 import { ForYouList } from './ForYouList'
+import { HomeSection } from './HomeSection'
 import '../../basket.css'
+import './home.css'
 
 /**
  * owb-fl5 step 1 — the basket home of a PHONE (lead settle 9; design § 5zf B, § 5zg C; P/floor.js floorHome, fbRow, nextRows): in this
  * order, and nothing more —
  *   For you        ONE list, a line = one tap → its basket (what this device opened before is hidden: settle 12)
- *   Scan           the big scan field (the camera, or a typed number)
- *   In this department   the picture rows of the baskets here ("Do this first" on top)
+ *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
+ *                  scan field (its scanner reads anywhere)
+ *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"
  *   Coming next    the baskets whose next step is here, read only
- *   Other jobs     the phone's own tiles of today (Clock, My day, Report an incident, Line view): one row, last
- * The department pick sits in the top bar. An empty part says what it is and the next step; an empty For you / Coming next is not
- * drawn. A tablet opens the same home from its Baskets tile. View only: the container reads and sends.
+ *   Chains         the device's chain, when it stands on one (one tap → Chains)
+ * owb-fl-lm1 (look match): the old "Other jobs" row is gone from the home — the prototype keeps a person's own things on Me, so Clock in
+ * & out and Report an incident moved there (me/view/MeView.tsx); My day is Me's "My day" tiles. The department pick sits in the phone's
+ * head on every page (frame/PhoneHeadHost.tsx); a tablet keeps its button in the top bar. An empty For you / Coming next is not
+ * drawn. View only: the container reads and sends.
  */
 
 export interface BasketHomeViewModel {
@@ -36,8 +41,8 @@ export interface BasketHomeViewModel {
   readonly readAt: number
   /** The line after a Done, once. */
   readonly flash: DoneFlash | null
-  /** The phone's own tiles (Scan anything is the scan field above); empty on a tablet (its Home keeps them). */
-  readonly jobs: readonly TileKey[]
+  /** The device's chain (its line), as the home's Chains part draws it; null: none. */
+  readonly chain?: { readonly name: string; readonly done: number | null; readonly total: number | null } | null
   /** A badge scanned here did not open this phone. */
   readonly badgeRefused?: boolean
   /** The worker notice holds the scans (the scan field says so, as Home's does). */
@@ -46,30 +51,53 @@ export interface BasketHomeViewModel {
 
 export type BasketHomeAction =
   | { readonly type: 'scan'; readonly code: string }
+  | { readonly type: 'scanPage' }
+  | { readonly type: 'chains' }
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   | { readonly type: 'retry' }
-  | { readonly type: 'job'; readonly key: TileKey }
   | DepartmentPickAction
 
 export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly model: BasketHomeViewModel; readonly onAction: (action: BasketHomeAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly camera?: CameraScanner }) {
   const tb = useT(BASKET_NS)
   const t = useT('floor')
   const lists = model.lists
+  const phone = Boolean(model.frame.phone)
   const department = model.pick.current
+  const rtl = model.frame.locale === 'ur'
+  // The baskets the page knows, for a For you line's picture and a card's "New design".
+  const known = new Map<string, BasketRow>([...(lists?.here ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
+  const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
   return (
-    <FloorFrameView frame={model.frame} onFrame={onFrame} lead={<DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
-      <div className="fw-bk-stack">
+    <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
+      <div className="fw-bk-stack fw-home">
         {model.flash ? <FlashLine flash={model.flash} /> : null}
-        {lists ? <ForYouList items={lists.forYou} onOpen={(item) => onAction({ type: 'open', code: item.code!, item })} /> : null}
-        <ScanInput
-          label={tb('homePage.scan')}
-          hint={model.scanHeld ? t('tile.held.notice') : tb('homePage.scanHint')}
-          scannedLabel={(code) => t('scan.read', { code })}
-          keyboardLabel={t('scan.type')}
-          disabled={model.scanHeld}
-          camera={camera ? { scanner: camera, startLabel: t('scan.camera.start'), stopLabel: t('scan.camera.stop'), errorLabel: t('scan.camera.error') } : undefined}
-          onScan={(code) => onAction({ type: 'scan', code })}
-        />
+        {lists ? (
+          <ForYouList
+            items={lists.forYou}
+            rtl={rtl}
+            onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
+            pictureOf={(item) => {
+              const row = item.bundleId ? known.get(item.bundleId) : undefined
+              return row ? <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="lineLarge" now={model.readAt} /> : null
+            }}
+          />
+        ) : null}
+        {phone ? (
+          <FloorButton size="lg" variant="primary" className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
+            {tb('homePage.scan')}
+          </FloorButton>
+        ) : (
+          <ScanInput
+            label={tb('homePage.scan')}
+            hint={model.scanHeld ? t('tile.held.notice') : tb('homePage.scanHint')}
+            scannedLabel={(code) => t('scan.read', { code })}
+            keyboardLabel={t('scan.type')}
+            disabled={model.scanHeld}
+            camera={camera ? { scanner: camera, startLabel: t('scan.camera.start'), stopLabel: t('scan.camera.stop'), errorLabel: t('scan.camera.error') } : undefined}
+            onScan={(code) => onAction({ type: 'scan', code })}
+          />
+        )}
+        {phone && model.scanHeld ? <p className="fw-floor-muted">{t('tile.held.notice')}</p> : null}
         {model.badgeRefused ? (
           <p role="alert" className="fw-floor-notice" data-tone="danger">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -78,48 +106,33 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
-        <section className="fw-bk-stack fw-bk-list" aria-labelledby="fw-bk-here">
-          <SectionHead id="fw-bk-here" words={tb('homePage.here')} count={lists ? lists.here.length : null} />
-          <HereBody model={model} onAction={onAction} />
-        </section>
+        <HomeSection id="fw-bk-here" words={tb('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
+          <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
+        </HomeSection>
         {lists && lists.next.length > 0 ? (
-          <section className="fw-bk-stack fw-bk-list" aria-labelledby="fw-bk-next">
-            <SectionHead id="fw-bk-next" words={tb('homePage.next')} count={lists.next.length} />
-            <FloorList label={tb('homePage.next')}>
+          <HomeSection id="fw-bk-next" words={tb('homePage.next')} count={lists.next.length} tone={deptOf(lists.next[0]!.step.department, model.locale)?.tone ?? null}>
+            <ul className="fw-next" aria-label={tb('homePage.next')}>
               {lists.next.map((row) => (
-                <FloorListRow key={row.bundleId} icon={<BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="phone" now={model.readAt} />} title={<bdi className="fw-bk-code">{row.code}</bdi>} meta={<StepName dept={deptOf(row.step.department, model.locale)} name="" />} />
+                <li key={row.bundleId} className="fw-next-row">
+                  <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="line" now={model.readAt} />
+                  <span className="fw-next-text">
+                    <bdi className="fw-bk-code">{row.code}</bdi>
+                    {row.customerCode ? <bdi className="fw-next-sub">{row.customerCode}</bdi> : null}
+                  </span>
+                  <StepName dept={deptOf(row.step.department, model.locale)} name="" />
+                </li>
               ))}
-            </FloorList>
-          </section>
+            </ul>
+          </HomeSection>
         ) : null}
-        {model.jobs.length > 0 ? (
-          <section className="fw-bk-stack" aria-labelledby="fw-bk-jobs">
-            <SectionHead id="fw-bk-jobs" words={tb('homePage.otherJobs')} count={null} />
-            <div className="fw-bk-jobs">
-              {model.jobs.map((key) => (
-                <FloorButton key={key} size="md" variant="secondary" icon={TILE_ICON[key]} onClick={() => onAction({ type: 'job', key })}>
-                  {t(`tile.${key}`)}
-                </FloorButton>
-              ))}
-            </div>
-          </section>
-        ) : null}
+        {model.chain ? <ChainPart chain={model.chain} rtl={rtl} onOpen={() => onAction({ type: 'chains' })} /> : null}
       </div>
-      <DepartmentPickWindow model={model.pick} onAction={onAction} />
+      {phone ? null : <DepartmentPickWindow model={model.pick} onAction={onAction} />}
     </FloorFrameView>
   )
 }
 
-function SectionHead({ id, words, count }: { readonly id: string; readonly words: string; readonly count: number | null }) {
-  return (
-    <h2 id={id} className="fw-bk-sec">
-      <span>{words}</span>
-      {count !== null ? <span className="fw-bk-count">{count}</span> : null}
-    </h2>
-  )
-}
-
-function HereBody({ model, onAction }: { readonly model: BasketHomeViewModel; readonly onAction: (action: BasketHomeAction) => void }) {
+function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHomeViewModel; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {
   const tb = useT(BASKET_NS)
   if (model.state === 'loading') return <FloorState tone="info" icon={<Package />} title={tb('homePage.loading')} busy />
   if (model.state === 'offline') return <FloorState tone="warning" icon={<CloudOff />} title={tb('homePage.offline')} />
@@ -132,31 +145,51 @@ function HereBody({ model, onAction }: { readonly model: BasketHomeViewModel; re
       </FloorState>
     )
   }
-  if (model.lists.here.length === 0) return <p className="fw-bk-muted">{model.pick.current ? tb('homePage.nothingHere') : tb('homePage.noDepartment')}</p>
+  if (model.lists.here.length === 0) {
+    return (
+      <div className={`fw-hempty ${model.lists.next.length > 0 ? 'is-row' : ''}`}>
+        <Package aria-hidden="true" />
+        <span>{model.pick.current ? tb('homePage.nothingHere') : tb('homePage.noDepartment')}</span>
+      </div>
+    )
+  }
   return (
-    <FloorList label={tb('homePage.here')}>
+    <ul className="fw-bkc-list" aria-label={tb('homePage.here')}>
       {model.lists.here.map((row) => (
-        <HereRow key={row.bundleId} row={row} now={model.readAt} onOpen={() => onAction({ type: 'open', code: row.code })} />
+        <li key={row.bundleId}>
+          <BasketCard row={row} locale={model.locale} now={model.readAt} newDesign={changed.has(row.bundleId)} rtl={rtl} onOpen={() => onAction({ type: 'open', code: row.code })} />
+        </li>
       ))}
-    </FloorList>
+    </ul>
   )
 }
 
-function HereRow({ row, now, onOpen }: { readonly row: BasketRow; readonly now: number; readonly onOpen: () => void }) {
+/** The device's chain: its own small caption and a lower card, so it never reads as a basket of this department (P/floor.js linesCard). */
+function ChainPart({ chain, rtl, onOpen }: { readonly chain: NonNullable<BasketHomeViewModel['chain']>; readonly rtl: boolean; readonly onOpen: () => void }) {
+  const t = useT('floor')
   return (
-    <FloorListRow
-      icon={<BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="phone" now={now} />}
-      tone={row.flags.problem ? 'danger' : row.flags.first ? 'primary' : row.state === 'WORKING' ? 'info' : 'neutral'}
-      title={<bdi className="fw-bk-code">{row.code}</bdi>}
-      meta={<bdi>{row.customerCode}</bdi>}
-      status={
-        <span className="fw-bk-flags">
-          <RowFlags first={row.flags.first} problem={row.flags.problem} late={row.flags.late} />
-          <StateFlag state={row.state} />
+    <section className="fw-hchain" aria-labelledby="fw-bk-chain">
+      <h2 id="fw-bk-chain" className="fw-hchain-cap">
+        <Route aria-hidden="true" />
+        {t('nav.chains')}
+      </h2>
+      <button type="button" className={`fw-bkc fw-bkc-chain ${departmentToneClass('cyan')}`} onClick={onOpen}>
+        <span className="fw-bkc-text">
+          <bdi className="fw-bkc-sub fw-hchain-name">{chain.name}</bdi>
+          {chain.done !== null && chain.total !== null ? (
+            <span className="fw-bkc-chips">
+              <span className="fw-hchain-count">
+                <Route aria-hidden="true" />
+                <bdi>{`${chain.done}/${chain.total}`}</bdi>
+              </span>
+            </span>
+          ) : null}
         </span>
-      }
-      onPress={onOpen}
-    />
+        <span className="fw-bkc-go" aria-hidden="true">
+          {rtl ? <ChevronLeft /> : <ChevronRight />}
+        </span>
+      </button>
+    </section>
   )
 }
 
@@ -179,3 +212,4 @@ function FlashLine({ flash }: { readonly flash: DoneFlash }) {
     </p>
   )
 }
+
