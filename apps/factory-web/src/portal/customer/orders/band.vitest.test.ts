@@ -29,7 +29,7 @@ import { CustomerCase, type CustomerCaseModel } from './view/CustomerCase'
  */
 
 const say = (en: string, it = en) => ({ en, it })
-const FACTS: OrderBandFacts = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
+const FACTS: OrderBandFacts = { ask: { held: null } }
 const health = (code: ProductionHealth['code'], reason: ProductionHealth['reason'] = null): ProductionHealth => ({ code, words: say(code), reason })
 const urgency = (code: Urgency['code']): Urgency => ({ code, words: say(code === 'URGENT' ? 'Urgent' : 'Regular'), urgentRank: code === 'URGENT' ? 1 : null, asked: false, askedWords: null, byUs: false, byUsWords: null, locked: false, lockWords: null })
 /** A production read that would draw both chips: Late, and urgent by the customer's own mark. */
@@ -50,13 +50,16 @@ describe('w1.2 — ONE "Ask for a change…" in the band (O1-B1, O1-B2, O1-B7)',
     expect(bandOf({}, 'DELIVERED').actions).toEqual([])
   })
 
-  it('the ⋯ holds the real acts in the picture’s order, never a second "Ask for a change" or "Promise date history"', () => {
-    const band = bandOf({ reconfirm: { revision: 2, held: null }, pay: { held: null }, problem: { held: null } })
-    expect(band.more?.map((item) => item.id)).toEqual(['reconfirm', 'cancel', 'pay', 'confirmation', 'problem'])
+  // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): Confirm again (Overview's notice), Cancel (the Ask's first step), Pay
+  // (Overview, Money) and the confirmation (Files) are where the design shows them; only "Report a problem" has no place there.
+  it('the ⋯ holds only "Report a problem" (F-PR-24) — never a second Ask, Cancel, Pay, Confirm again, the confirmation or "Promise date history"', () => {
+    const band = bandOf({ problem: { held: null } })
+    expect(band.more?.map((item) => item.id)).toEqual(['problem'])
     const words = textOf(plain(band))
     expect(words).not.toContain('Promise date history')
-    expect(band.more?.some((item) => item.id === 'change' || item.id === 'history' || item.id === 'ask')).toBe(false)
-    expect(bandOf({}, 'DELIVERED').more?.map((item) => item.id)).toEqual(['confirmation'])
+    expect(band.more?.some((item) => ['change', 'history', 'ask', 'cancel', 'pay', 'reconfirm', 'confirmation'].includes(item.id))).toBe(false)
+    expect(bandOf().more).toEqual([])
+    expect(bandOf({}, 'DELIVERED').more).toEqual([])
     for (const locale of ['en', 'it'] as const) {
       expect(CATALOGUE[locale]['portal-orders']!['band.history'], locale).toBeUndefined()
       expect(CATALOGUE[locale]['portal-orders']!['band.ask'], locale).toBeUndefined()
@@ -282,7 +285,7 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
   // annullare…", "Fai una domanda", "Segnala un problema" beside voi words. Every portal page that says them now says them with voi.
   it('W-19: the customer reads voi — the Ask, cancel, question and problem words on every portal page that uses them', () => {
     const voi: Record<string, Record<string, string>> = {
-      'portal-orders': { 'band.change': 'Chiedete una modifica…', 'band.cancel': 'Chiedete di annullare…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'reported.report': 'Segnalate un problema' },
+      'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'reported.report': 'Segnalate un problema' },
       portal: { 'band.ask': 'Fate una domanda' },
       'portal-customer-home': { 'start.ask': 'Fate una domanda' },
       'portal-documents': { 'pay.ask': 'Fate una domanda' },

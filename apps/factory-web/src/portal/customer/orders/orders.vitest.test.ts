@@ -19,7 +19,7 @@ import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { APPROVAL_STATUSES, FAKE_SCENARIOS, INTENT_STATUSES, pickRevision, REQUEST_KINDS, REQUEST_STATUSES, VERDICT_CODES } from './api'
-import { approvalPage, documentsRead, mtmRecord, orderRecord, ordersRead, ROWS, rulesOf, withoutPrices } from './design-data'
+import { approvalPage, mtmRecord, orderRecord, ordersRead, ROWS, rulesOf, withoutPrices } from './design-data'
 import { designScreen as listScreen } from './fixtures'
 import {
   askRefusal,
@@ -29,7 +29,6 @@ import {
   changeBodyOf,
   changedCells,
   changeHeld,
-  confirmationFileOf,
   EMPTY_CANCEL,
   EMPTY_CHANGE,
   emptiedLines,
@@ -281,13 +280,7 @@ describe('Pay the deposit', () => {
 })
 
 describe('documents', () => {
-  // owb-po-lm4: the versions list left the Files tab (the design's Files groups every file once); the confirmation's PDF stays (the band).
-  it('the confirmation’s PDF', () => {
-    const read = documentsRead()
-    expect(confirmationFileOf(read.items)).toBe(read.items.find((doc) => doc.kind === 'ORDER_CONFIRMATION' && doc.current)!.files[0]!.fileId)
-    expect(confirmationFileOf([])).toBeNull()
-  })
-
+  // owb-po-lm6d: the band's "Order confirmation" left with the ⋯ (the confirmation is one of the Files tab's files) — its helper too.
   // pg-t: the list's rows, cells and doors are pco/list.vitest.test.ts's; here the shared rules a row still reads.
   it('B-TH-303: a row names its kind and where it opens', () => {
     const [request, order, catalogue] = [
