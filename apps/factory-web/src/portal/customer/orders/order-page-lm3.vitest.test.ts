@@ -40,7 +40,10 @@ describe('the five steps and the next step (design lifeLine, nextBox)', () => {
   })
 
   it('every status has its place; the answer and the next step are the design’s words', () => {
-    expect(CUSTOMER_ORDER_STATUSES.map(lifeOf)).toEqual(['sent', 'confirmed', 'production', 'ready', 'shipped', 'shipped', 'delivered', 'gone'])
+    expect(CUSTOMER_ORDER_STATUSES.map((status) => lifeOf(status))).toEqual(['sent', 'confirmed', 'production', 'ready', 'shipped', 'shipped', 'delivered', 'gone'])
+    // A partly shipped order whose pieces are still being made stands on In production (its lines say how many left).
+    expect(lifeOf('PARTLY_SHIPPED', true)).toBe('production')
+    expect(lifeOf('SHIPPED', true)).toBe('shipped')
     expect(whereAnswerOf({ life: 'confirmed', stage: null }, en)).toEqual({ head: 'Confirmed', line: 'The factory prepares the work.' })
     expect(whereAnswerOf({ life: 'production', stage: 'Sewing' }, en).head).toBe('In production · Sewing')
     expect(nextStepOf('confirmed', false, en)).toBe('The factory prints the pages and starts the work.')
