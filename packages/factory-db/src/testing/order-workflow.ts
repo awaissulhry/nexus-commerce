@@ -92,7 +92,8 @@ export async function seedOrderWorkflow(context: SeedContext): Promise<OrderWork
     },
     bundleIds: [base('production:bundle:WO-0001:1'), base('production:bundle:WO-0001:2')],
     teamId: base('people:team:A1:L1-A'),
-    shipmentIds: { shipped: base('shipping:shipment:SH-0001'), draft: base('shipping:shipment:SH-0002') },
+    // F1: the shipping seed gives SH-0002 a first id (00000000…: seed/shipping.ts), SH-0001 a plain one.
+    shipmentIds: { shipped: base('shipping:shipment:SH-0001'), draft: `00000000${base('shipping:shipment:SH-0002').slice(8)}` },
     buyerId: base('portal:user:P1:buyer'),
     ownerId: base('actor'),
     memberId: base('user:member'),
