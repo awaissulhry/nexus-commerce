@@ -1,5 +1,10 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
@@ -11,9 +16,18 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
 import { seed as seedTwoBrands, type TwoBrandsSeed } from '../../../../../../packages/factory-db/seed/two-brands'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
+import { smallKeyOf } from '../../../platform/files/thumbs/small'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { useGateway } from '../../../platform/gateway/service'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
 import { lineRouteFacts } from './facts'
 
 /**
@@ -21,13 +35,17 @@ import { lineRouteFacts } from './facts'
  * Brand Two, line 10: SEED-JKT-B2 revision 1 RELEASED, its routing cut, sew, inspect, pack) with a model route of that revision
  * planted past the freeze guard. Sales picks the model; only the production manager makes an exception (sales: 403 in words); every
  * change is refused once the basket cards are printed (409 FROZEN); a person limited to P1 never finds the order. Every name is made
- * up. Run with `node scripts/factory/run-pg-tests.mjs product/line-routes`.
+ * up. owb-pd-lm11s: each line's product picture (its small preview, presigned through the local file store and the gateway: the local
+ * Redis) and "Changed on the floor" (a basket's route edit). Run with `node scripts/factory/run-pg-tests.mjs product/line-routes`.
  */
 
 let db: MigratedDatabase
 let database: FactoryDatabase
 let app: FastifyInstance
 let brands: TwoBrandsSeed
+let redis: TestRedis
+let connection: Redis
+let localRoot: string
 
 const NS = 'owb-pd2-line-routes'
 const seedId = (key: string): string => seedUuid(NS, key)
@@ -41,6 +59,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   sales: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('user:member'), grants: [grant(['orders.view', 'orders.manage'])] }),
   manager: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('actor'), grants: [grant(['orders.view', 'product.routing.view', 'product.routing.manage'])] }),
   onlyP1: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view', 'orders.manage'], [seedId('party:P1')])] }),
+  // owb-pd-lm11s: reads the order and its files (a picture needs files.read over the file's company).
+  reader: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view', 'files.read'])] }),
 }
 
 type Json = Record<string, any>
@@ -80,6 +100,14 @@ beforeAll(async () => {
              ('${newId()}', '${tenant}', '${revisionId}', '${modelId}', 30, '${department(4)}', '${sew}', NULL, now(), now()),
              ('${newId()}', '${tenant}', '${revisionId}', '${modelId}', 40, '${department(6)}', '${pack}', NULL, now(), now());
   END $$`)
+  // owb-pd-lm11s: the files runtime, so a small preview is presigned (the gateway writes its ledger row; the local store).
+  redis = testRedis()
+  connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'factory-line-routes-test-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useGateway(gateway)
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     {
@@ -91,9 +119,13 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useFiles(undefined)
+  useGateway(undefined)
   await app?.close()
+  await redis?.cleanup()
   await database?.close()
   await db?.close()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
 }, 60_000)
 
 describe('the route of each order line (owb-pd2 2.4)', () => {
@@ -109,6 +141,50 @@ describe('the route of each order line (owb-pd2 2.4)', () => {
   })
 
   it('keeps the brand wall: a person limited to another customer never finds the order (404)', async () => {
+    expect((await call('onlyP1', 'GET', `${orderUrl()}/line-routes`)).statusCode).toBe(404)
+  })
+
+  it('shows each line’s product picture (its small preview, never the original) and a basket the floor changed (owb-pd-lm11s)', async () => {
+    expect(await lineOf('reader')).toMatchObject({ picture: null, floorChanged: false })
+    // SEED-JKT-B2's main picture: a copy of the seed's bench photo, with its small preview made (as the strip job leaves it).
+    const photo = seedId('files:floor:A1')
+    const source = (await admin<{ storageKey: string; storeAccountId: string }>(`SELECT "storageKey", "storeAccountId" FROM "StoredFile" WHERE id = $1`, [photo]))[0]!
+    const fileId = newId()
+    const thumbnailKey = source.storageKey.replace(/[0-9a-f-]{36}$/, newId())
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      CREATE TEMP TABLE f AS SELECT * FROM "StoredFile" WHERE id = '${photo}';
+      UPDATE f SET id = '${fileId}', "storageKey" = '${source.storageKey.replace(/[0-9a-f-]{36}$/, newId())}', "thumbnailKey" = '${thumbnailKey}', "exifStrippedAt" = now();
+      INSERT INTO "StoredFile" SELECT * FROM f;
+      DROP TABLE f;
+      INSERT INTO "StyleImage" (id, "tenantId", "styleId", "fileId", kind, seq, "isMain", version, "createdAt", "updatedAt")
+        VALUES ('${newId()}', '${tenant}', '${brands.styleId}', '${fileId}', 'PHOTO', 1, true, 1, now(), now());
+    END $$`)
+    const small = Buffer.from('made-up small preview bytes')
+    const caller = callerFor(database, { audience: 'office', tenantId: tenant, actorId: newId(), grants: [], requestId: newId() })
+    await processFiles().storage.put(caller, source.storeAccountId, { key: smallKeyOf(thumbnailKey), contentType: 'image/jpeg', body: small, sha256: createHash('sha256').update(small).digest('hex') })
+    // A basket of the line, and the floor skipped one of its steps (S5's table, written past its guards: test data).
+    const [cell] = await admin<{ id: string; siteId: string; workOrderId: string }>(`SELECT id, "siteId", "workOrderId" FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1 ORDER BY id LIMIT 1`, [brands.salesOrderLineId])
+    const [step] = await admin<{ id: string }>(`SELECT id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY id LIMIT 1`, [cell!.workOrderId])
+    const basket = newId()
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt")
+        VALUES ('${basket}', '${tenant}', '${cell!.siteId}', '${cell!.workOrderId}', '${cell!.id}', 'LM11-B1', 2, now(), now());
+      INSERT INTO "BasketRouteEdit" (id, "tenantId", "siteId", "workOrderId", "bundleId", "operationId", kind, reason, "groupId", "serverTime")
+        VALUES ('${newId()}', '${tenant}', '${cell!.siteId}', '${cell!.workOrderId}', '${basket}', '${step!.id}', 'SKIP', 'NOT_NEEDED', '${newId()}', now());
+    END $$`)
+
+    const line = await lineOf('reader')
+    expect(line.floorChanged).toBe(true)
+    expect(line.picture).toEqual({ fileId, url: expect.any(String) })
+    // The address serves the SMALL preview's bytes, never the original's.
+    const fetched = await app.inject({ method: 'GET', url: line.picture.url })
+    expect(fetched.statusCode).toBe(200)
+    expect(fetched.rawPayload.equals(small)).toBe(true)
+    // Without files.read: the flag, never the picture.
+    expect(await lineOf('sales')).toMatchObject({ picture: null, floorChanged: true })
+    // Another customer's person still never finds the order.
     expect((await call('onlyP1', 'GET', `${orderUrl()}/line-routes`)).statusCode).toBe(404)
   })
 

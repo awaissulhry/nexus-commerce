@@ -500,3 +500,36 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* ── owb-fl-lm4: "Asked by a team leader" (TeamAsksPart; prototype v2.css .reqrow): a row per open ask — the team's badge, the words,
+   Done at the right (it stays at the right edge when it wraps) ─────────────────────────────────────────────────────────────── */
+.fw-tka {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-tka-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-raised);
+}
+.fw-tka-words {
+  flex: 1 1 190px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-tka-at {
+  color: var(--nds-text-2);
+}
+.fw-tka-done {
+  margin-inline-start: auto;
+}

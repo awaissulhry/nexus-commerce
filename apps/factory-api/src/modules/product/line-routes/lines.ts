@@ -7,9 +7,11 @@ import { LINE_ROUTE_REFUSALS, type LineRouteExceptionBody, type LineRoutesView, 
 import { PRODUCT_ROUTING_MANAGE } from '@nexus/factory-domain/product/routing/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertOrdersReader, assertSees, mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
 import { routeStepViews, planRouteSteps } from '../routes/plan'
+import { smallAddresses } from '../images/small-pictures'
+import { lineExtras } from './extras'
 import { exceptionStepsOf, LINE_ROUTE_COLUMNS, lineRouteFacts, type LineRouteRow } from './facts'
 
 /**
@@ -47,17 +49,21 @@ async function seenOrder(caller: CommandCaller, orderId: string, permission: Per
 const printedFirst = async (db: FactoryClient | CommandTx, orderId: string): Promise<boolean> =>
   (await db.orderPrint.count({ where: { salesOrderId: orderId, kind: 'FIRST' } })) > 0
 
-/** GET …/line-routes: each goods line with its route, where it comes from, the models sales may pick, and its exception. */
+/**
+ * GET …/line-routes: each goods line with its route, where it comes from, the models sales may pick, and its exception; owb-pd-lm11s:
+ * its product's main picture (small preview) and whether the floor changed a basket's route (./extras.ts).
+ */
 export async function readLineRoutes(caller: CommandCaller, orderId: string): Promise<LineRoutesView> {
   const { context, order } = await seenOrder(caller, orderId)
-  return caller.withClient(async (client) => {
+  const { view, pictures } = await caller.withClient(async (client) => {
     const frozen = await printedFirst(client, orderId)
     const facts = await lineRouteFacts(client, orderId)
     const styles = await client.style.findMany({ where: { id: { in: [...new Set(facts.map((entry) => entry.styleId))] } }, select: { id: true, code: true, name: true } })
     const byId = new Map(styles.map((style) => [style.id, style]))
     const people = [...new Set(facts.flatMap((entry) => (entry.row?.exceptionById ? [entry.row.exceptionById] : [])))]
     const names = new Map((people.length === 0 ? [] : await client.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
-    return {
+    const extras = await lineExtras(client, actorOf(context), order, facts)
+    const view = {
       frozen,
       may: { pick: !frozen && mayOn(context, ORDERS_MANAGE, order), exception: !frozen && mayOn(context, PRODUCT_ROUTING_MANAGE, order) },
       lines: facts.map((entry) => ({
@@ -74,9 +80,22 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
         pickedRouteId: entry.row?.styleRouteId ?? null,
         exception: entry.row?.exceptionReason && entry.row.exceptionAt ? { reason: entry.row.exceptionReason, by: entry.row.exceptionById ? (names.get(entry.row.exceptionById) ?? null) : null, at: toUtcIso(entry.row.exceptionAt) } : null,
         version: entry.row?.version ?? null,
+        styleId: entry.styleId,
+        floorChanged: extras.floorChanged.has(entry.lineId),
       })),
     }
+    return { view, pictures: extras.pictures }
   })
+  // The small previews' addresses outside the read: one presign per distinct file (small-pictures smallAddresses).
+  const addresses = await smallAddresses(caller, [...pictures.values()])
+  return {
+    ...view,
+    lines: view.lines.map(({ styleId, ...line }) => {
+      const file = pictures.get(styleId)
+      const small = file ? addresses.get(file.id) : undefined
+      return { ...line, picture: file && small ? { fileId: file.id, url: small.url } : null }
+    }),
+  }
 }
 
 /** The line of the order, its row (locked for the rest of the command) at the version sent; refused once the cards are printed. */

@@ -64,6 +64,8 @@ export function GiveTeamsWindow({ model, actions }: { model: GiveWindowModel; ac
     <WindowShell
       open={model.open}
       onClose={actions.onClose}
+      icon={Users}
+      tone="violet"
       title={t('give.title')}
       subtitle={subtitle}
       size="lg"
@@ -124,7 +126,9 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
             const name = facts?.face.name ?? row.teamId
             const boss = draft.inCharge === row.teamId
             return (
-              <li key={row.teamId} className={`fw-tm-row${boss && many ? ' is-boss' : ''}`}>
+              // owb-ss-lm3e (prototype tm-row): a row whose only act is × keeps it at its right in a narrow window; a row with a
+              // stepper or "Put in charge" moves its acts under the team there.
+              <li key={row.teamId} className={`fw-tm-row${boss && many ? ' is-boss' : ''}${row.locked || many || split || (draft.printed && draft.mode === 'SPLIT') ? ' is-wide' : ''}`}>
                 <PeoplePicture source={sourceOfPicture(name, facts?.face.picture, 'team')} nameBeside />
                 <span className="fw-tm-row-t">
                   <span className="fw-tm-row-name">{name}</span>

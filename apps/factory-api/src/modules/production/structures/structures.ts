@@ -8,7 +8,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, openOrdersOf, readsAt, rulesOfCompany, structureRows, structuresByIds, structuresWhere, type FitsNow, type StructureRecord } from './facts'
+import { companyOf, openOrdersOf, readsAt, roleWordsFor, rulesOfCompany, structureRows, structuresByIds, structuresWhere, type FitsNow, type StructureRecord } from './facts'
 import { replanInCommand } from './replan'
 
 /**
@@ -106,7 +106,7 @@ export const STRUCTURE_PEOPLE_MAX = 500
 /**
  * GET /production/order-structures/people: the people a structure may name — exactly what checkStructure accepts, ACTIVE office
  * users — by name, for the one who keeps the structures (production.structures.manage over the screen's company, else anywhere).
- * Names only.
+ * Names and each one's role word (owb-ss-lm4c: the names of the office roles they hold) — never a personal field.
  */
 export async function structurePeople(caller: CommandCaller) {
   const context = officeContextOf(caller)
@@ -114,7 +114,8 @@ export async function structurePeople(caller: CommandCaller) {
   if (context.companyId ? !can(actor, PRODUCTION_STRUCTURES_MANAGE, { companyId: context.companyId }) : !holds(actor, PRODUCTION_STRUCTURES_MANAGE)) throw new ForbiddenError(NOT_KEEPER)
   return caller.withClient(async (client) => {
     const users = await client.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: STRUCTURE_PEOPLE_MAX, select: { id: true, displayName: true } })
-    return { people: users.map((user) => ({ id: user.id, name: user.displayName })), complete: users.length < STRUCTURE_PEOPLE_MAX }
+    const roles = await roleWordsFor(client, users.map((user) => user.id))
+    return { people: users.map((user) => ({ id: user.id, name: user.displayName, role: roles.get(user.id) ?? '' })), complete: users.length < STRUCTURE_PEOPLE_MAX }
   })
 }
 

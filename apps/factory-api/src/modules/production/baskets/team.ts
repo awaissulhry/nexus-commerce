@@ -13,6 +13,9 @@ import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, orderPictures, rowOf } from './board'
 import { basketFacts, ofTeamOrders } from './board-store'
+// owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
+import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
+import { missingTodayOf, openTeamAskOf } from './team-day-read'
 
 /**
  * The team leader's home on a phone (owb- order workflow, S5 fl4 step 1; `_owb-fl-common.md` § 3 "fl2 (built in fl4)"; design
@@ -30,7 +33,10 @@ import { basketFacts, ofTeamOrders } from './board-store'
  *   forYou      the open problems and asks on the team's baskets and the line's newest handover note
  *   people      "Who has what": the team's people and the basket they hold now (the open stretch at its step) — a name only
  *               where the site names workers (scanSubject WORKER); a site that records stations names nobody and holds none
- *   missing     how many of the team are not signed in on any device now (a number, never who)
+ *   missing     how many of the team are not signed in on any device now (a number, never who); owb-fl-lm4: the leader's own
+ *               number for today once set (TeamDayMissing, − / + on the Team card), with `missingSet`
+ *   ask         owb-fl-lm4: the team's open "Ask the office for help" (its kind and when), or null — the card then says
+ *               "The office is told" until the office says Done
  *   doneToday   the team's baskets reported at their route's last step today
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows)
  *
@@ -58,7 +64,7 @@ export async function teamHome(caller: CommandCaller) {
   const now = serverClock.now()
   return systemView(caller).withClient(async (db) => {
     const zero = { working: 0, waiting: 0, late: 0, problem: 0 }
-    const nothing = { forYou: [], orders: [], people: [], missing: 0, doneToday: 0, handover: null, more: false }
+    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false }
     const team = await leaderTeam(db, context, now)
     if (!team) return { team: null, empty: NO_TEAM, numbers: zero, ...nothing }
     const teamLook = { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour, lineId: team.lineId }
@@ -77,10 +83,14 @@ export async function teamHome(caller: CommandCaller) {
     const signedIn = new Set(
       (await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, endedAt: null, endsAt: { gt: now }, idleExpiresAt: { gt: now } }, select: { workerId: true } })).map((row) => row.workerId),
     )
-    const missing = workers.filter((worker) => !signedIn.has(worker.id)).length
+    const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
+    // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
+    const shown = missingShown((await missingTodayOf(db, [team.id], today)).get(team.id), counted)
+    const openAsk = await openTeamAskOf(db, team.id)
+    const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
-    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, missing, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt }] : [] }
+    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt }] : [] }
 
     const { facts, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now)
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
@@ -129,7 +139,8 @@ export async function teamHome(caller: CommandCaller) {
       forYou,
       orders,
       people,
-      missing,
+      ...shown,
+      ask,
       doneToday: facts.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= dayStart.getTime()).length,
       handover,
       more,

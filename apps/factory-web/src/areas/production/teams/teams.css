@@ -316,10 +316,10 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 @container fwroom (max-width: 719px) {
-  .fw-tm-row {
+  .fw-tm-row.is-wide {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .fw-tm-row-acts {
+  .fw-tm-row.is-wide .fw-tm-row-acts {
     grid-column: 1 / -1;
   }
 }
@@ -483,4 +483,29 @@
 .fw-otm-sub {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
+}
+
+/* owb-ss-lm3f (prototype v2.css .deptbar): an order's route as thin segments in each department's tone (lib/department tone vars) */
+.fw-tm-dbar {
+  display: grid;
+  grid-template-columns: repeat(var(--fw-tm-dn, 6), minmax(0, 1fr));
+  gap: 3px;
+  flex: 0 1 140px;
+  min-width: 96px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-tm-dseg {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--nds-surface-sunken);
+}
+.fw-tm-dseg[data-state='DONE'],
+.fw-tm-dseg[data-state='NOW'] {
+  background: var(--fw-dept-fg);
+}
+.fw-tm-dseg[data-state='NOW'] {
+  box-shadow: 0 0 0 2px var(--fw-dept-bg);
 }

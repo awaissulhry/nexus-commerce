@@ -6,7 +6,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
 import { getTeamsBoard } from '../teams/api'
-import { closeRule, closeStructure, createStructure, getRules, getStructures, officePeople, orderRules, patchRule, patchStructure, type RuleRow, type RulesRead, type StructureRow, type StructuresRead } from './api'
+import { closeRule, closeStructure, createStructure, getChanges, getRules, getStructures, officePeople, orderRules, patchRule, patchStructure, type ChangesRead, type RuleRow, type RulesRead, type StructureRow, type StructuresRead } from './api'
 import {
   aboveIds,
   moveRuleIds,
@@ -30,7 +30,8 @@ import { RuleWindow, StructureWindow } from './view/Windows'
  * `/w/<company>/production/order-structures` (owb-ss8 8.3; design § 5zj C; prototype rules.js) — the page's container: reads the
  * structures and the rules (owb-ss6), the customers for Try and a rule, and — when a structure window opens — the teams (the board's)
  * and the office people. Arrows and "Move it up" send the whole new order (PUT …/order); On/Off patches the rule's `active`; Try reads
- * the rules shown (owb-ss-lm4a: at once, for whoever reads the page). Every change reads both lists again.
+ * the rules shown (owb-ss-lm4a: at once, for whoever reads the page). "Changes" reads the history (owb-ss-lm4c). Every change reads the
+ * lists and the history again.
  */
 export function OrderStructuresPage() {
   return (
@@ -45,6 +46,7 @@ function OrderStructuresContainer() {
   const scope = useOfficeScope()
   const [structures, setStructures] = useState<{ value: StructuresRead | null; problem: string | null }>({ value: null, problem: null })
   const [rules, setRules] = useState<{ value: RulesRead | null; problem: string | null }>({ value: null, problem: null })
+  const [changes, setChanges] = useState<{ value: ChangesRead | null; problem: string | null }>({ value: null, problem: null })
   const [customers, setCustomers] = useState<readonly { id: string; name: string }[] | null>(null)
   const [notice, setNotice] = useState<Words | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
@@ -58,6 +60,9 @@ function OrderStructuresContainer() {
     getRules(api)
       .then((value) => id === readId.current && setRules({ value, problem: null }))
       .catch((error: unknown) => id === readId.current && setRules({ value: null, problem: problemKeyOf(error, false) }))
+    getChanges(api)
+      .then((value) => id === readId.current && setChanges({ value, problem: null }))
+      .catch((error: unknown) => id === readId.current && setChanges({ value: null, problem: problemKeyOf(error, false) }))
   }, [api])
   useEffect(() => load(), [load])
   useEffect(() => {
@@ -119,7 +124,7 @@ function OrderStructuresContainer() {
   // ---- one structure ----
   const [structureWin, setStructureWin] = useState<{ draft: StructureDraft | null; row: StructureRow | null; busy: boolean; problem: string | null }>({ draft: null, row: null, busy: false, problem: null })
   const [teams, setTeams] = useState<readonly { id: string; name: string; picture: StructureRow['teams'][number]['picture'] }[] | null>(null)
-  const [people, setPeople] = useState<readonly { id: string; name: string }[] | null>(null)
+  const [people, setPeople] = useState<readonly { id: string; name: string; role?: string | undefined }[] | null>(null)
   const readChoices = () => {
     if (!teams)
       getTeamsBoard(api, scope.siteId)
@@ -185,6 +190,8 @@ function OrderStructuresContainer() {
           tryTerms,
           moving,
           notice,
+          changes: changes.value,
+          changesProblem: changes.problem,
         }}
         actions={{
           onRetry: load,
@@ -201,6 +208,7 @@ function OrderStructuresContainer() {
           onTryParty: (partyId) => setTry({ partyId }),
           onTryCategory: (category) => setTry({ category }),
           onDismissNotice: () => setNotice(null),
+          onRetryChanges: load,
         }}
       />
       <RuleWindow model={ruleWindow.model} actions={ruleWindow.actions} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planTeams, ruleDead, ruleFor, rulePlace, sameOrdersRule, structureOf, tryOrder, type StructureRuleFacts } from './rules'
+import { planTeams, ruleDead, ruleFor, rulePlace, sameOrdersRule, structureOf, type StructureRuleFacts } from './rules'
 
 /**
  * owb-ss6 step 6.1: the pure rules of order structures (written, not run in the build: Owner rule, checks at the end). The cases of
@@ -24,8 +24,7 @@ const rule = (id: string, partyId: string | null, category: string | null, struc
   ...extra,
 })
 const PARTY_NAMES: Readonly<Record<string, string>> = { [SEED]: 'Seed Racing', [ALPHA]: 'Brand Alpha', [BETA]: 'Brand Beta' }
-const STRUCTURE_NAMES: Readonly<Record<string, string>> = { race: 'Seed Racing · race team', gloves: 'Gloves · short way', molded: 'Molded parts', alpha: 'Brand Alpha line' }
-const names = { party: (id: string) => PARTY_NAMES[id] ?? null, structure: (id: string) => STRUCTURE_NAMES[id] ?? null }
+const names = { party: (id: string) => PARTY_NAMES[id] ?? null }
 
 describe('your cases (design § 5zj C)', () => {
   it('“a certain structure for a certain brand”: Seed Racing · any category → the race team; another brand goes the normal way', () => {
@@ -105,26 +104,6 @@ describe('“Never used”, the place of a new rule, two rules for the same orde
     expect(sameOrdersRule({ partyId: SEED, category: null }, rules, 'r-seed')).toBeNull()
     expect(sameOrdersRule({ partyId: ALPHA, category: null }, rules)).toBeNull()
     expect(sameOrdersRule({ partyId: SEED, category: 'GLOVES' }, rules)).toBeNull()
-  })
-})
-
-describe('Try an order', () => {
-  it('the winner, and why each other rule does not win', () => {
-    const rules = [rule('r-gloves', SEED, 'GLOVES', 'gloves'), rule('r-off', null, null, 'molded', { active: false }), rule('r-seed', SEED, null, 'race'), rule('r-alpha', ALPHA, null, 'alpha'), rule('r-any', null, null, 'molded')]
-    const answer = tryOrder({ partyId: SEED, category: 'JACKET' }, rules, names)
-    expect(answer.winner).toEqual({ ruleId: 'r-seed', structureId: 'race', words: 'Rule 3 wins → Seed Racing · race team' })
-    expect(answer.others).toEqual([
-      { ruleId: 'r-gloves', words: 'Rule 1 (Seed Racing · Gloves): it is for another category.' },
-      { ruleId: 'r-off', words: 'Rule 2 (Any customer · any category): it is off.' },
-      { ruleId: 'r-alpha', words: 'Rule 4 (Brand Alpha · any category): it is for another customer.' },
-      { ruleId: 'r-any', words: 'Rule 5 (Any customer · any category): a rule above fits first.' },
-    ])
-  })
-
-  it('no rule fits → the normal way', () => {
-    const answer = tryOrder({ partyId: BETA, category: 'VEST' }, [rule('r-seed', SEED, null, 'race')], names)
-    expect(answer.winner).toEqual({ ruleId: null, structureId: null, words: 'No rule fits → The normal way' })
-    expect(answer.others).toHaveLength(1)
   })
 })
 

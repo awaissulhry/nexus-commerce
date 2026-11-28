@@ -125,7 +125,9 @@ describe('7.1 the Teams page — what a reader sees', () => {
     expect(text).toContain('Over its limit')
     expect(text).toContain('1 late')
     expect(text).toContain('Takes no new order')
-    expect(text).toContain('C-ALPHA')
+    expect(text).toContain('Brand Alpha')
+    // A line the server sent without a name (a reader without orders.view) keeps the CODE.
+    expect(text).toContain('C-GAMMA · 4 baskets')
     expect(page).toContain('aria-label="Small teams show no numbers."')
     expect(text).not.toContain('SOMETHING_NEW')
     expect(text).toContain('Give to a team…')
@@ -136,11 +138,23 @@ describe('7.1 the Teams page — what a reader sees', () => {
     expect(page).not.toContain('aria-label="Lend Noor Nadir…"') // the leader is not lent from the board
   })
 
+  it('owb-ss-lm3f: the card\'s department bar — one segment a department in its tone, done / here now / to come in words; none when not known', () => {
+    const page = html('manager')
+    expect(page).toContain('class="fw-tm-dbar"')
+    expect(page).toContain('data-state="NOW"')
+    expect(textOf(page)).toContain('Cutting: done')
+    expect(textOf(page)).toContain('Packing: to come')
+    // Three orders carry a route (order-107, order-104, order-103): one bar a card; order-100 and order-105 none.
+    expect(page.match(/class="fw-tm-dbar"/g)!.length).toBe(3)
+  })
+
   it('owb-ss-lm3c look match: the answer line, the facts, not started, "2 teams · in charge", the readers\' note; no phone filter', () => {
     const text = textOf(html('manager'))
     expect(text).toMatch(/3 teams\s*· 4 orders with a team\s*·\s*1 order with no team yet\s*\./)
     expect(text).toMatch(/2\s+orders/)
-    expect(text).toContain('C-ALPHA · not started')
+    // owb-ss-lm3f (S3 lead): an orders.view reader reads the subject and the customer's name, as the prototype's card.
+    expect(text).toContain('SO-2026-0107 · Race suits 2027')
+    expect(text).toContain('Brand Alpha · not started')
     expect(text).toContain('2 teams · in charge')
     expect(text).not.toContain('All teams')
     expect(textOf(html('sales'))).toContain('The production manager gives orders to teams.')
@@ -444,9 +458,9 @@ describe('walls and seams', () => {
     expect(part).toContain('readonly orderId: string')
   })
 
-  it('the customer never sees a team: no portal file reads these routes; the board shows customer codes, never a customer name', () => {
-    expect(source('./api.ts')).not.toMatch(/customerName|partyName/)
-    expect(source('./view/TeamsBoardView.tsx')).toContain('card.customerCode')
+  it('the customer never sees a team: no portal file reads these routes; the board is an office page — the customer\'s name only as the API sends it (orders.view), else the CODE (owb-ss-lm3f, moved from "codes only")', () => {
+    expect(source('./api.ts')).not.toMatch(/partyName/)
+    expect(source('./view/TeamsBoardView.tsx')).toContain('card.customerName ?? card.customerCode')
   })
 
   it('no figure about one person: the people chips carry names only, a team\'s figures come from the API', () => {

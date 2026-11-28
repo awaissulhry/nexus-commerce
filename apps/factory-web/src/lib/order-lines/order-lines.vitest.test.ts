@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
-import { roomOf } from '../window-shell/model'
 import { draftRecord, describedLine, kindsRecord } from '../../portal/customer/neworder/design-data'
 import { COLUMNS, ROWS, designScreen } from './fixtures'
 import { lineRowsOfDraft, modelChoiceOf, modelFields, modelGroupsOf, modelValueOf, nextLineFields, piecesTyped, priceHintOf, type LineRow } from './model'
@@ -10,7 +9,7 @@ import { cellEscape, cellFocus, cellLeave, cellOnModel, cellStart, cellType, hel
 import { OwnColumnsBody, type OwnColumnsWindowModel } from './own-columns/OwnColumnsWindow'
 import { ownChipsOf } from './own-columns/OwnChips'
 import { choicesOf, cleanOwnValue, newColumnProblem, OWN_COLUMNS_MAX, switchOff, toggledColumns } from './own-columns/rules'
-import { OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
+import { linesRoomOf, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
 import { ORDER_LINES_NS } from './words'
 
 /**
@@ -84,8 +83,11 @@ describe('a new line, copy, take out, put back', () => {
 })
 
 describe('the room and the money wall', () => {
-  it('a phone (375 px) gets one card per line, no grid; a wide room the grid', () => {
-    expect(roomOf(375)).toBe('narrow')
+  it('a phone (375 px) gets one card per line, no grid; the window\u2019s ~560 px lines column and wider rooms the grid', () => {
+    expect(linesRoomOf(375)).toBe('narrow')
+    // owb-po-lm2 (look match): the New order window's lines column (~560 px) keeps the TABLE, as the prototype draws it.
+    expect(linesRoomOf(560)).toBe('wide')
+    expect(linesRoomOf(0)).toBe('wide') // not measured yet
     const phone = table({ room: 'narrow' })
     expect(phone).toContain('fw-ol-cards')
     expect(phone).not.toContain('role="grid"')
@@ -101,6 +103,20 @@ describe('the room and the money wall', () => {
     expect(keysOf(ROWS).filter((key) => MONEY.test(key))).toEqual([])
     expect(keysOf(lineRowsOfDraft(draftRecord().request)).filter((key) => MONEY.test(key))).toEqual([])
     expect(keysOf(model({ prices: null })).filter((key) => MONEY.test(key))).toEqual(['prices'])
+  })
+
+  it('owb-po-lm2 (the order page): Factory price + Line total only when the host asks (price grain); the record layout\u2019s order; a line\u2019s picture', () => {
+    const plain = textOf(table())
+    expect(plain).not.toContain('Factory price')
+    const record = table({ layout: 'record', prices: { ...model().prices!, factory: true }, rows: [{ ...ROWS[0]!, picture: { url: 'https://store.example/l-1.webp' } }] })
+    const text = textOf(record)
+    expect(text).toContain('Factory price')
+    expect(text).toContain('Line total')
+    expect(text).toContain('€45.00 agreed')
+    expect(text).toContain('€135.00') // 45 × 3 pieces
+    expect(text.indexOf('Sizes')).toBeLessThan(text.indexOf('Material'))
+    expect(record).toContain('src="https://store.example/l-1.webp"')
+    expect(textOf(table({ prices: null, layout: 'record' }))).not.toMatch(/Factory price|Line total|€/)
   })
 
   it('with money: "agreed € 45" from today’s list price · "choose the material" · "the factory answers"', () => {
