@@ -114,6 +114,10 @@ export const FLOOR_SYNC_KINDS = [
   // changes, Give to… and photos stay online-only.
   'production.baskets.move',
   'production.baskets.moveUndo',
+  // owb-fl-lm4 (order workflow S5, the LM round): the team leader's Team card — People missing today (a number of the team, 0-9,
+  // never a name) and ONE Ask the office for help (a help call of a team ask type).
+  'production.team.missing',
+  'production.team.ask',
 ] as const
 export type FloorSyncKind = (typeof FLOOR_SYNC_KINDS)[number]
 
@@ -205,6 +209,9 @@ export const QUEUED_ACTIONS: Readonly<Record<FloorSyncKind, QueuedAction>> = Obj
   // owb-fl2: the move's own right; a BACK also needs production.baskets.route (the module command checks it).
   'production.baskets.move': { kind: 'production.baskets.move', permission: 'production.baskets.move', numbers: null, what: 'Move baskets by hand' },
   'production.baskets.moveUndo': { kind: 'production.baskets.moveUndo', permission: 'production.baskets.move', numbers: null, what: 'Undo a move of baskets' },
+  // owb-fl-lm4: leader acts (floor.lead); the module checks again that the worker leads a team at the device's site.
+  'production.team.missing': { kind: 'production.team.missing', permission: 'floor.lead', numbers: null, what: "Set how many of the team are missing today" },
+  'production.team.ask': { kind: 'production.team.ask', permission: 'floor.lead', numbers: null, what: 'Ask the office for help for the team' },
 } satisfies Record<FloorSyncKind, QueuedAction>)
 
 export const ONLINE_ONLY_ACTIONS = ['inventory.receive', 'quality.inspection', 'quality.release', 'production.serials.labels'] as const

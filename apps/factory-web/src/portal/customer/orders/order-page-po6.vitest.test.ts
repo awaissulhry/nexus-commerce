@@ -28,6 +28,13 @@ describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an as
     expect(JSON.stringify(rows)).not.toMatch(/unitPrice|netAmount|vatAmount/)
     expect(orderLinePricesOf({ ...orderRecord(), seesPrices: false })).toBeNull()
     expect(orderLinePricesOf(orderRecord())).toMatchObject({ edit: false, currency: orderRecord().order.currency })
+    // owb-po-lm2b: a price holder reads Factory price + Line total too (never a Designer: no prices at all); the order-page column order;
+    // the line's small picture from the record.
+    expect(orderLinePricesOf(orderRecord())?.factory).toBe(true)
+    const record = orderRecord()
+    const withPicture = { ...record, lines: record.lines.map((line, index) => (index === 0 ? { ...line, picture: { small: { url: 'https://store.example/p1.webp', expiresAt: '2026-11-28T10:01:00Z' } } } : line)) }
+    expect(orderLineRowsOf(withPicture)[0]?.picture).toEqual({ url: 'https://store.example/p1.webp' })
+    expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain("layout: 'record',")
   })
 
   it('the table\'s mode: confirmed (asks) until it left the factory; shipped reads', () => {

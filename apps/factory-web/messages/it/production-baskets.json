@@ -109,5 +109,17 @@
   "error": {
     "read": "I cesti non si possono leggere ora.",
     "forbidden": "Non puoi vedere il tabellone dei cesti."
+  },
+  "teamAsks": {
+    "title": "Chiesto da un caposquadra",
+    "asks": "chiede: {kind}",
+    "kind": {
+      "PEOPLE": "più persone oggi",
+      "TEAM": "un'altra squadra per un ordine",
+      "LESS": "meno lavoro questa settimana: è troppo"
+    },
+    "done": "Fatto",
+    "doneLabel": "Fatto: {team}",
+    "doneFailed": "Non è andato. Riprova."
   }
 }

@@ -207,7 +207,8 @@
       "nameNeeded": "Type a name for the ready-made route first.",
       "nameTaken": "A ready-made route with this name is there already. Type another name.",
       "nameClosed": "A closed ready-made route has this name. Open it again under “Closed routes”, or type another name."
-    }
+    },
+    "total": "{minutes} minutes for one piece"
   },
   "refusal": {
     "NAME_EMPTY": "A department needs a name.",
@@ -267,7 +268,7 @@
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "The model of {line}",
-    "normal": "Normal (the product's route)",
+    "normal": "Normal",
     "another": "Another route for this order…",
     "back": "Back to the normal route",
     "none": "No line with a product yet."

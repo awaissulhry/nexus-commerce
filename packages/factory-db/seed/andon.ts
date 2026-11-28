@@ -21,6 +21,8 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
  *                ASK_TO_PATCH, ASK_UNCLEAR, ASK_OTHER (kind OTHER; no designers' team in the seed, so no responder team: the
  *                site's team leaders; who answers an ask is fixed by its code in factory-domain). Each escalates after 10
  *                minutes. Their words are the web's, by code (a type holds no name).
+ *                owb-fl-lm4 (S5 LM round): on EVERY seeded site also the team leader's asks TEAM_PEOPLE, TEAM_OTHER_TEAM,
+ *                TEAM_LESS_WORK (kind OTHER): no responder team (the production manager is told), never escalated, no waiting.
  *   calls        17 Nov: a material call from SEW-01 (09:10 Rome) seen at 09:12, on the way at 09:14, solved at 09:22 by
  *                the team leader, with the operator's waiting booked (WAIT_HELP, approved as it ended); a maintenance call
  *                from SEW-02 at 13:05 still SENT (no caller named).
@@ -117,6 +119,22 @@ export async function seed(context: SeedContext): Promise<AndonSeed> {
           update: data,
           select,
         })
+      }
+      // owb-fl-lm4 (S5 LM round; factory-domain production/baskets/team-day): the team leader's "Ask the office for help" on EVERY
+      // seeded site — TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK (kind OTHER; sortOrder 80-100, between the problems and the asks).
+      // The office's at once: no responder team (the call's notice tells the production manager), never escalated, no waiting booked
+      // (a team's ask is no work stop). Never a station tile (the API keeps them off the help screen).
+      for (const [siteKey, companyKey] of [['A1', 'company:A'], ['B1', 'company:B']] as const) {
+        for (const [index, code] of ['TEAM_PEOPLE', 'TEAM_OTHER_TEAM', 'TEAM_LESS_WORK'].entries()) {
+          const typeId = lastId(`andon:type:${siteKey}:${code}`)
+          const data = { responderTeamId: null, escalateAfterMinutes: null, sortOrder: 80 + index * 10, offStandardCodeId: null }
+          await tx.helpCallType.upsert({
+            where: { id: typeId },
+            create: { id: typeId, companyId: id(companyKey), siteId: id(`site:${siteKey}`), code, kind: HelpCallKind.OTHER, ...data, createdAt: T.routing, updatedAt: T.routing, createdById: actorId },
+            update: data,
+            select,
+          })
+        }
       }
       // owb-b1: PAPER on plant B1 too (its line team; company B has no off-standard codes, so its waiting books to none).
       {

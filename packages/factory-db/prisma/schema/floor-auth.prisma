@@ -135,6 +135,8 @@ model Device {
   // with a name.
   basketFlags          BasketFlag[]       @relation("BasketFlagDevice")
   floorSuggestions     FloorSuggestion[]  @relation("FloorSuggestionDevice")
+  // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" set on it.
+  teamDayMissing       TeamDayMissing[]   @relation("TeamDayMissingDevice")
 
   @@unique([tenantId, siteId, id])
   @@index([tenantId, siteId])
@@ -329,6 +331,9 @@ model Worker {
   basketFlagsSet     BasketFlag[]      @relation("BasketFlagSetBy")
   basketFlagsCleared BasketFlag[]      @relation("BasketFlagClearedBy")
   floorSuggestions   FloorSuggestion[] @relation("FloorSuggestionWorker")
+  // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" they set as leader (only where the site names
+  // workers).
+  teamDayMissing     TeamDayMissing[]  @relation("TeamDayMissingSetBy")
 
   @@unique([tenantId, employeeCode])
   // The target of the tenant- and site-safe references from the worker's rows.

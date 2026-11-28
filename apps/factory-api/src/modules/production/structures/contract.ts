@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { STRUCTURE_CHANGE_KINDS } from '@nexus/factory-domain/production/structures/changes'
 import { STRUCTURE_CATEGORIES, STRUCTURE_FROM, STRUCTURE_LIMITS } from '@nexus/factory-domain/production/structures/rules'
+import { WHO_FACES } from '@nexus/factory-domain/sales/order-log/faces'
 import { pictureOut } from '../order-teams/contract'
 
 /**
@@ -18,7 +20,8 @@ export const structureRowOut = output({
   id: id(),
   name: z.string(),
   teams: z.array(output({ id: id(), name: z.string(), picture: pictureOut })),
-  people: z.array(output({ userId: id(), name: z.string() })),
+  /** Its office people: name and role word (the names of the office roles they hold, owb-ss-lm4c) — never a personal field. */
+  people: z.array(output({ userId: id(), name: z.string(), role: z.string() })),
   note: z.string().nullable(),
   closed: z.boolean(),
   /** The open rules that give it. */
@@ -53,9 +56,43 @@ export const listStructuresContract = defineContract({
   response: { 200: output({ structures: z.array(structureRowOut), may: output({ manage: z.boolean() }) }) },
 })
 
-/** The office people a structure may name (its window's picker): active office users, by name; `complete` false when more are left. */
+/**
+ * The office people a structure may name (its window's picker): active office users, by name, each with its role word (the names of
+ * the office roles it holds, "Sales · Night shift lead"; owb-ss-lm4c) — never a personal field; `complete` false when more are left.
+ */
 export const structurePeopleContract = defineContract({
-  response: { 200: output({ people: z.array(output({ id: id(), name: z.string() })), complete: z.boolean() }) },
+  response: { 200: output({ people: z.array(output({ id: id(), name: z.string(), role: z.string() })), complete: z.boolean() }) },
+})
+
+/** A rule's "when" in a change: its customer (one the reader reaches, by name) or any, its category or any. */
+const changeWhenOut = output({ party: output({ id: id(), name: z.string() }).nullable(), category: z.string().nullable() })
+const changeNamedOut = output({ id: id(), name: z.string() })
+
+/**
+ * "Changes" (owb-ss-lm4c; prototype rules.js rulesPage S.ruleLog): who changed a rule, a structure or one order's structure by hand,
+ * and when — newest first, ONE row per change (a command's audit rows of one request: a new rule and the others it moved are one
+ * change). Typed facts, never a raw audit value; the words are the web's. `who` through the base's faces (office door).
+ */
+export const structureChangeOut = output({
+  /** The change's audit row (the lead row of its request). */
+  id: id(),
+  at: z.string(),
+  who: output({ face: z.enum(WHO_FACES), name: z.string().nullable() }),
+  kind: z.enum(STRUCTURE_CHANGE_KINDS),
+  /** A rule's place: where it went (added, moved, opened again), its number before (closed), its number now (changed, on/off; null when closed since). */
+  place: z.number().int().nullable(),
+  /** A rule's when (after the change) and, for a changed rule, before it. */
+  when: changeWhenOut.nullable(),
+  wasWhen: changeWhenOut.nullable(),
+  /** The rule's structure (after), the structure itself (its name at the change), the structure an order took by hand (null: the normal way). */
+  structure: changeNamedOut.nullable(),
+  wasStructure: changeNamedOut.nullable(),
+  /** One order by hand: the order. */
+  order: output({ id: id(), number: z.string() }).nullable(),
+})
+
+export const structureChangesContract = defineContract({
+  response: { 200: output({ changes: z.array(structureChangeOut), count: z.number().int() }) },
 })
 
 export const createStructureContract = defineContract({
@@ -127,16 +164,6 @@ export const orderRulesContract = defineContract({
 
 export const closeRuleContract = defineContract({ params: ruleParams, body: closeBody, response: { 200: ruleRowOut } })
 
-export const tryRulesContract = defineContract({
-  body: input({ partyId: id().nullable(), category: category.nullable() }),
-  response: {
-    200: output({
-      winner: output({ ruleId: id().nullable(), structureId: id().nullable(), words: z.string() }),
-      others: z.array(output({ ruleId: id(), words: z.string() })),
-    }),
-  },
-})
-
 export const orderStructureOut = output({
   orderId: id(),
   /** The order's head (owb-ss-lm4b): its number, status and customer. */
@@ -157,6 +184,18 @@ export const orderStructureOut = output({
       why: z.string(),
       /** Kept at the first print (OrderLineStructureKept). */
       kept: z.boolean(),
+      /**
+       * What it kept (owb-ss-lm4c; prototype planKeep, planKeptHTML): the structure's name and the rule's when at the print (null on a
+       * row kept before they were kept), the structure's teams (a team that still exists with its picture) and its office people, by
+       * name. Its route is the product's in v1 (the part says so, as the prototype): the kept operations stay on the work orders.
+       * null on a line not kept.
+       */
+      keptAs: output({
+        name: z.string().nullable(),
+        when: changeWhenOut.nullable(),
+        teams: z.array(output({ id: id(), name: z.string(), picture: pictureOut.nullable() })),
+        people: z.array(output({ id: id(), name: z.string() })),
+      }).nullable(),
     }),
   ),
   may: output({ change: z.boolean() }),

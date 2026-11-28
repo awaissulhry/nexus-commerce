@@ -12,6 +12,7 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedPeople, type PeopleSeed } from '../../../../../../packages/factory-db/seed/people'
 import { seed as seedPortalAuth } from '../../../../../../packages/factory-db/seed/portal-auth'
 import { seed as seedProduction, type ProductionSeed } from '../../../../../../packages/factory-db/seed/production'
+import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
@@ -25,7 +26,7 @@ import { keepStructuresInCommand } from './keep'
  * owb-ss6 — order structures and their rules, on the local stack with the app's real routes: a throwaway PostgreSQL 17 database
  * from the migrations (the runtime login: row-level security and the structure guards are real), the factory-db seeds of one
  * tenant up to the people and production (P1's SEED-SO-0002 at plant A1, a made-up JACKET in two colours; team L1-A of company A,
- * L1-B of company B; the office users Seed Owner and Seed Member), office sessions from the test authenticator, each on company A's
+ * L1-B of company B; the office users Seed Owner and Seed Member with their seeded roles), office sessions from the test authenticator, each on company A's
  * screen. Every name and code is made up. Written, not run in the build (Owner rule: checks at the end). Run with
  * `node scripts/factory/run-pg-tests.mjs modules/production/structures`.
  */
@@ -51,6 +52,8 @@ const SESSIONS: Record<string, SessionContext> = {
   designer: office(['orders.view.own', 'files.read']),
   // Sales of another brand: the rules right over one other customer only, no screen company (the brand wall, B-PR-10).
   otherBrand: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: ['orders.view', 'production.structures.rules'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] },
+  // owb-ss-lm4c: sales on company A's screen limited to another customer (P2): reads the rules' history without P1's rules.
+  salesP2: { audience: 'office', tenantId: T.tenant, actorId: newId(), companyId: T.companyA, grants: [{ permissions: ['orders.view', 'production.structures.rules'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [] } as SessionContext,
 }
 
@@ -125,9 +128,12 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
   await seedCore({ db: database, namespace: NS })
   auth = await seedAuth({ db: database, namespace: NS })
+  await seedRoles({ db: database, namespace: NS }) // owb-ss-lm4c: the office people's role words (Seed Owner: Owner; Seed Member: Sales · Night shift lead)
   await seedPortalAuth({ db: database, namespace: NS })
   production = await seedProduction({ db: database, namespace: NS })
   people = await seedPeople({ db: database, namespace: NS })
+  // owb-ss-lm4c: sales as a real office person (Seed Member), so the history names who changed a rule.
+  SESSIONS.member = { audience: 'office', tenantId: T.tenant, actorId: auth.memberId, companyId: T.companyA, grants: [grant(['orders.view', 'production.structures.rules'])] }
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -177,12 +183,17 @@ describe('order structures (6.2): the production manager keeps them', () => {
 describe('the structure window’s office people (fix list item 9)', () => {
   it('the production manager reads the active office people under production.structures.manage (no tasks right); sales, the designer and the floor do not', async () => {
     const read = await ok('manager', 'GET', '/production/order-structures/people')
-    expect(read.people).toEqual(expect.arrayContaining([{ id: auth.memberId, name: 'Seed Member' }, { id: auth.ownerId, name: 'Seed Owner' }]))
+    // owb-ss-lm4c: each with its role word (the office roles' names), never a personal field.
+    expect(read.people).toEqual(expect.arrayContaining([{ id: auth.memberId, name: 'Seed Member', role: expect.stringContaining('Sales') }, { id: auth.ownerId, name: 'Seed Owner', role: expect.stringMatching(/\S/) }]))
+    for (const person of read.people as Json[]) expect(Object.keys(person).sort()).toEqual(['id', 'name', 'role'])
     expect(read.people.map((person: Json) => person.id)).not.toContain(auth.invitedId)
     expect(read.complete).toBe(true)
     // Every person it names is one a structure takes.
     const structure = await newStructure('Made-up people way', [], read.people.slice(0, 3).map((person: Json) => person.id))
     expect(structure.people).toHaveLength(Math.min(3, read.people.length))
+    // The structures list names each person with the same role word.
+    const listed = ((await ok('sales', 'GET', '/production/order-structures')).structures as Json[]).find((row) => row.id === structure.id)!
+    for (const person of listed.people as Json[]) expect(person.role).toBe((read.people as Json[]).find((each) => each.id === person.userId)!.role)
     for (const session of ['sales', 'designer', 'floor']) expect((await call(session, 'GET', '/production/order-structures/people')).statusCode, session).toBe(403)
   })
 })
@@ -245,17 +256,11 @@ describe('structure rules (6.2): sales keeps the list', () => {
     expect(reopened).toMatchObject({ closed: false, structure: { closed: false } })
   })
 
-  it('Try an order: the winner, and why each other rule does not win', async () => {
+  it('the customer page reads the rules naming the customer; "Try an order" has no server route (owb-ss-lm4c: the web reads it from the rules shown)', async () => {
     await closeAllRules()
-    const structure = await newStructure('Made-up try way')
+    const structure = await newStructure('Made-up customer way')
     const gloves = await newRule({ partyId: T.party, category: 'GLOVES', structureId: structure.id })
-    const won = await ok('sales', 'POST', '/production/structure-rules/try', { partyId: T.party, category: 'GLOVES' })
-    expect(won.winner).toMatchObject({ ruleId: gloves.id, structureId: structure.id })
-    expect(won.winner.words).toContain('Rule 1 wins')
-    const none = await ok('sales', 'POST', '/production/structure-rules/try', { partyId: T.party, category: 'JACKET' })
-    expect(none.winner).toEqual({ ruleId: null, structureId: null, words: 'No rule fits → The normal way' })
-    expect(none.others).toEqual([{ ruleId: gloves.id, words: expect.stringContaining('another category') }])
-    // The customer page reads the rules naming P1.
+    expect((await call('sales', 'POST', '/production/structure-rules/try', { partyId: T.party, category: 'GLOVES' })).statusCode).toBe(404)
     const customer = await ok('sales', 'GET', `/production/customers/${T.party}/structure-rules`)
     expect(customer.rules.map((rule: Json) => rule.id)).toContain(gloves.id)
     expect(customer.may).toEqual({ write: true })
@@ -263,12 +268,10 @@ describe('structure rules (6.2): sales keeps the list', () => {
 })
 
 describe('the brand wall (B-PR-10): another brand’s customer is never named', () => {
-  it('the customer page’s rules and Try an order answer another brand’s customer word for word as an unknown id: 404 “Customer not found.”', async () => {
+  it('the customer page’s rules answer another brand’s customer word for word as an unknown id: 404 “Customer not found.”', async () => {
     for (const partyId of [T.party, newId()]) {
       const page = await call('otherBrand', 'GET', `/production/customers/${partyId}/structure-rules`)
       expect([page.statusCode, page.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
-      const tried = await call('otherBrand', 'POST', '/production/structure-rules/try', { partyId, category: 'JACKET' })
-      expect([tried.statusCode, tried.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
     }
   })
 })
@@ -317,6 +320,10 @@ describe('one order (6.3): by hand, back to the rules, kept at the first print',
     await ok('sales', 'POST', `/production/structure-rules/${rule.id}/close`, {})
     const kept = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
     expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId)).toMatchObject({ structure: { id: jackets.id }, rule: { id: rule.id }, from: 'RULE', kept: true })
+    // owb-ss-lm4c: a row kept before the name and the when were kept reads them empty, and today's structure name stands in.
+    expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId).keptAs).toEqual({ name: null, when: null, teams: [], people: [] })
+    expect(kept.lines.find((entry: Json) => entry.salesOrderLineId === line.salesOrderLineId).structure.name).toBe(jackets.name)
+    expect(live.lines.every((entry: Json) => entry.keptAs === null)).toBe(true)
   })
 })
 
@@ -348,6 +355,51 @@ describe('the page’s counts and an order’s head (owb-ss-lm4b, LOOK MATCH; pr
     expect(read.order.party.name.length).toBeGreaterThan(0)
     for (const line of read.lines) expect(line).toMatchObject({ category: 'JACKET', from: 'RULE', structure: { id: counted.id } })
     expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)
+  })
+})
+
+describe('Changes (owb-ss-lm4c; prototype rulesPage: "Who changed a rule or a structure, and when.")', () => {
+  it('one change per request, newest first, its facts named and who by name; a reader limited to another customer never sees a change naming P1; the designer and the floor have no route', async () => {
+    await closeAllRules()
+    const structure = await newStructure('Made-up history way')
+    const p1 = await ok('member', 'POST', '/production/structure-rules', { partyId: T.party, category: 'GLOVES', structureId: structure.id }, 201)
+    // Placed first: the rule for P1's gloves moves down — ONE change, "Rule added at place 1".
+    const vest = await ok('member', 'POST', '/production/structure-rules', { partyId: null, category: 'VEST', structureId: structure.id, place: 1 }, 201)
+    await ok('member', 'PUT', '/production/structure-rules/order', { ids: [p1.id, vest.id] })
+    const listed = await ok('member', 'GET', '/production/structure-rules')
+    await ok('member', 'PATCH', `/production/structure-rules/${vest.id}`, { version: listed.rules.find((row: Json) => row.id === vest.id).version, active: false })
+    const orderId = await anotherOrder()
+    await ok('member', 'PUT', `/production/orders/${orderId}/structure`, { structureId: structure.id, why: 'A made-up history case.' })
+
+    const read = await ok('manager', 'GET', '/production/order-structures/changes')
+    expect(read.changes).toHaveLength(6)
+    expect(read.count).toBeGreaterThanOrEqual(6)
+    expect(read.changes.map((change: Json) => change.kind)).toEqual(['ORDER_BY_HAND', 'RULE_OFF', 'RULE_MOVED', 'RULE_ADDED', 'RULE_ADDED', 'STRUCTURE_ADDED'])
+    const [byHand, off, moved, addedVest, addedP1, added] = read.changes as [Json, Json, Json, Json, Json, Json]
+    const person = { face: 'PERSON', name: 'Seed Member' }
+    expect(byHand).toMatchObject({ who: person, order: { id: orderId, number: expect.stringMatching(/^T-SO-/) }, structure: { id: structure.id, name: structure.name }, when: null })
+    expect(off).toMatchObject({ who: person, place: 2, when: { party: null, category: 'VEST' }, wasWhen: null, structure: { id: structure.id } })
+    expect(moved).toMatchObject({ who: person, place: 1, when: { party: { id: T.party, name: expect.any(String) }, category: 'GLOVES' } })
+    expect(moved.when.party.name.length).toBeGreaterThan(0)
+    expect(addedVest).toMatchObject({ who: person, place: 1, when: { party: null, category: 'VEST' }, structure: { id: structure.id, name: structure.name } })
+    expect(addedP1).toMatchObject({ place: 1, when: { party: { id: T.party }, category: 'GLOVES' } })
+    expect(added).toMatchObject({ who: { face: 'PERSON' }, structure: { id: structure.id, name: structure.name }, place: null, when: null, order: null })
+    expect(Date.parse(byHand.at)).toBeGreaterThanOrEqual(Date.parse(off.at))
+    expect(JSON.stringify(read)).not.toMatch(/unitPrice|email/)
+
+    // A change of a rule names it before and after.
+    await ok('member', 'PATCH', `/production/structure-rules/${p1.id}`, { version: (await ok('member', 'GET', '/production/structure-rules')).rules.find((row: Json) => row.id === p1.id).version, category: 'SUIT' })
+    const [changed] = (await ok('sales', 'GET', '/production/order-structures/changes')).changes as Json[]
+    expect(changed).toMatchObject({ kind: 'RULE_CHANGED', place: 1, when: { party: { id: T.party }, category: 'SUIT' }, wasWhen: { party: { id: T.party }, category: 'GLOVES' } })
+
+    // Sales limited to another customer: the rules of P1 and P1's order by hand are never counted nor named.
+    const walled = await ok('salesP2', 'GET', '/production/order-structures/changes')
+    expect(walled.changes.map((change: Json) => change.kind)).toEqual(expect.arrayContaining(['RULE_OFF', 'STRUCTURE_ADDED']))
+    expect(walled.changes.map((change: Json) => change.kind)).not.toContain('ORDER_BY_HAND')
+    expect(JSON.stringify(walled)).not.toContain(T.party)
+    expect(JSON.stringify(walled)).not.toContain(orderId)
+    expect(walled.count).toBeLessThan((await ok('manager', 'GET', '/production/order-structures/changes')).count)
+    for (const session of ['designer', 'floor', 'teams']) expect((await call(session, 'GET', '/production/order-structures/changes')).statusCode, session).toBe(403)
   })
 })
 
@@ -469,6 +521,15 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     expect(kept).toHaveLength(first)
     expect(kept[0]).toMatchObject({ from: 'RULE', structure: structure.id, rule: rule.id })
     expect(kept[0]!.snapshot).toMatchObject({ teams: [{ id: team }], people: [{ id: auth.memberId }] })
+    // owb-ss-lm4c (prototype planKeptHTML): the order's part reads what each line kept — the structure's name, the rule's when, the
+    // teams (with today's picture) and the people — not today's structure.
+    await ok('manager', 'PATCH', `/production/order-structures/${structure.id}`, { version: structure.version, name: `Renamed ${run}`, peopleUserIds: [] })
+    const read = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
+    const keptLine = (read.lines as Json[]).find((entry) => entry.kept)!
+    expect(keptLine).toMatchObject({ structure: { id: structure.id, name: structure.name }, from: 'RULE', rule: { id: rule.id } })
+    expect(keptLine.keptAs).toMatchObject({ name: structure.name, when: { party: { id: T.party, name: expect.any(String) }, category: 'JACKET' }, teams: [{ id: team, name: `Made-up team T-${run}-K`, picture: { kind: expect.any(String) } }], people: [{ id: auth.memberId, name: 'Seed Member' }] })
+    expect(keptLine.keptAs.steps).toBeUndefined() // v1: the route is the product's (the part says so); the operations stay on the work orders
+    expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)
     // The rule closes after the print: the order keeps what it took, and keeping again adds nothing.
     await closeAllRules()
     expect((await keep()).result).toBe(0)

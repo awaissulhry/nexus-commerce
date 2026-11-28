@@ -35,7 +35,9 @@
       "OWNER_TEAMS": "The owner and the teams: the levels are set again.",
       "SUPERVISORS": "With supervisors: the levels are set again.",
       "GENERAL_MANAGER": "With a general manager: the levels are set again."
-    }
+    },
+    "lent": "{name} works with {team} until {date}.",
+    "takenOut": "{name} is in no unit now. The history keeps it."
   },
   "tools": {
     "view": "View",
@@ -265,7 +267,12 @@
     "makeLeaderOf": "Make leader of {unit}",
     "pictureTitle": "Picture",
     "pictureLetters": "No photo: the letters of the name are shown.",
-    "noFact": "No fact yet."
+    "noFact": "No fact yet.",
+    "lend": "Lend…",
+    "takeOut": "Take the person out…",
+    "canWorkIn": "Can work in",
+    "canWorkInNone": "No skill is noted yet.",
+    "canWorkInInfo": "The skills this person holds now. It shows who can stand in for a person who is away. It is not a mark for speed or quality."
   },
   "move": {
     "refused": {
@@ -390,5 +397,12 @@
     "role": "Role",
     "inUnder": "In the units under it",
     "open": "Open"
+  },
+  "takeOut": {
+    "title": "Take {name} out?",
+    "body": "{name} leaves {unit} and is in no unit then. The person stays in the factory; the history keeps the change.",
+    "why": "Why (not needed)",
+    "whyHint": "For example: works in the warehouse now",
+    "act": "Take out"
   }
 }

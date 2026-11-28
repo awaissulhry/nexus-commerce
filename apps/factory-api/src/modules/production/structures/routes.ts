@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { structureChanges } from './changes'
 import {
   closeRuleContract,
   closeStructureContract,
@@ -12,20 +13,21 @@ import {
   orderRulesContract,
   orderStructureContract,
   putOrderStructureContract,
+  structureChangesContract,
   structurePeopleContract,
-  tryRulesContract,
   updateRuleContract,
   updateStructureContract,
 } from './contract'
 import { manifest } from './manifest'
 import { endOrderStructure, orderStructure, putOrderStructure } from './order'
-import { closeRule, createRule, customerRules, listRules, orderRules, tryRules, updateRule } from './rules'
+import { closeRule, createRule, customerRules, listRules, orderRules, updateRule } from './rules'
 import { closeStructure, createStructure, listStructures, structurePeople, updateStructure } from './structures'
 
-/** Order structures (./structures.ts), their rules (./rules.ts) and one order's structure (./order.ts). Each write is one command with an Idempotency-Key. */
+/** Order structures (./structures.ts), their rules (./rules.ts), their history (./changes.ts) and one order's structure (./order.ts). Each write is one command with an Idempotency-Key. */
 export default defineRoutes('production.structures', manifest, async (app) => {
   app.get('/production/order-structures', { schema: listStructuresContract }, async (request) => listStructures(request))
   app.get('/production/order-structures/people', { schema: structurePeopleContract }, async (request) => structurePeople(request))
+  app.get('/production/order-structures/changes', { schema: structureChangesContract }, async (request) => structureChanges(request))
   app.post('/production/order-structures', { schema: createStructureContract }, async (request, reply) => {
     const { result, replayed } = await createStructure(request, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(result)
@@ -43,7 +45,6 @@ export default defineRoutes('production.structures', manifest, async (app) => {
   app.put('/production/structure-rules/order', { schema: orderRulesContract }, async (request) => orderRules(request, request.body, idempotencyKeyFrom(request)))
   app.post('/production/structure-rules/:ruleId/close', { schema: closeRuleContract }, async (request) => closeRule(request, request.params.ruleId, false, request.body, idempotencyKeyFrom(request)))
   app.post('/production/structure-rules/:ruleId/reopen', { schema: closeRuleContract }, async (request) => closeRule(request, request.params.ruleId, true, request.body, idempotencyKeyFrom(request)))
-  app.post('/production/structure-rules/try', { schema: tryRulesContract }, async (request) => tryRules(request, request.body))
 
   app.get('/production/orders/:orderId/structure', { schema: orderStructureContract }, async (request) => orderStructure(request, request.params.orderId))
   app.put('/production/orders/:orderId/structure', { schema: putOrderStructureContract }, async (request) => putOrderStructure(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))

@@ -75,7 +75,8 @@
     "requestsFailed": "Non è stato possibile leggere le vostre richieste: si vedono solo gli ordini.",
     "yourPo": "Vs. ordine {ref}",
     "emptyBodyView": "I vostri ordini appaiono qui appena li facciamo.",
-    "clearSearch": "Togli la ricerca"
+    "clearSearch": "Togli la ricerca",
+    "bandTitle": "Ordini"
   },
   "col": {
     "shipped": "Spediti",

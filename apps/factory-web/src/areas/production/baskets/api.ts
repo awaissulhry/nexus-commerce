@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 
@@ -15,6 +16,8 @@ import { newIdempotencyKey } from '../../../lib/api/client'
  *   give         today's POST /production/dispatch/assignments, the bundle only (fl4's seam: the server finds its step)
  *   from floor   GET /production/baskets/from-the-floor?salesOrderId= (workorders.view) · POST /production/baskets/late/:id/answer
  *                (orders.manage) · Share with the customer = today's POST /files/:fileId/use-on (files.upload)
+ *   team asks    owb-fl-lm4: GET /production/baskets/team-asks?siteId= (production.calls.view) · Done = today's POST
+ *                /production/calls/:callId/solve (production.calls.answer)
  */
 
 const words = z.record(z.string(), z.string())
@@ -174,3 +177,28 @@ export const answerLate = (api: ApiClient, lateId: string, state: 'KEPT' | 'CHAN
 /** Share with the customer: today's "use on" carries the photo to the order, seen by the office and the customer (sales / owner only). */
 export const sharePhoto = (api: ApiClient, fileId: string, salesOrderId: string): Promise<unknown> =>
   api.request('POST', `/files/${encodeURIComponent(fileId)}/use-on`, { body: { recordType: 'SalesOrder', recordId: salesOrderId, visibility: ['OFFICE', 'PARTNER'] }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
+
+// ---- owb-fl-lm4: "Asked by a team leader" (the office's Teams page; TeamAsksPart) ----------------------------------------------
+
+/** One open ask of a team leader: its team, its kind, when, who asked (a name only where the site names workers), Done or not. */
+export const teamAskSchema = z.object({
+  callId: z.string(),
+  siteId: z.string(),
+  team: teamSchema,
+  kind: z.enum(TEAM_ASK_KINDS),
+  at: z.string(),
+  by: z.string().nullable().optional(),
+  version: z.number().int().optional(),
+  canDone: z.boolean().optional().default(false),
+})
+export type TeamAsk = z.infer<typeof teamAskSchema>
+export const teamAsksSchema = z.object({ asks: z.array(teamAskSchema), more: z.boolean().optional().default(false) })
+export type TeamAsks = z.infer<typeof teamAsksSchema>
+
+/** GET /production/baskets/team-asks (production.calls.view): the open asks of the site (or of every site the reader reaches). */
+export const readTeamAsks = (api: ApiClient, siteId?: string | null, signal?: AbortSignal): Promise<TeamAsks> =>
+  api.get('/production/baskets/team-asks', { query: siteId ? { siteId } : {}, schema: teamAsksSchema, signal })
+
+/** Done: today's POST /production/calls/:callId/solve (production.calls.answer) at the version read. The leader may ask again. */
+export const doneTeamAsk = (api: ApiClient, ask: Pick<TeamAsk, 'callId' | 'version'>): Promise<unknown> =>
+  api.request('POST', `/production/calls/${encodeURIComponent(ask.callId)}/solve`, { body: ask.version ? { version: ask.version } : {}, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })

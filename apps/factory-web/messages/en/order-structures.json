@@ -305,6 +305,33 @@
     "ruleWhen": "by rule {n} ({when})",
     "order": "chosen by hand for this order",
     "orderWhy": "chosen by hand for this order: {why}",
-    "normal": "no rule fits this order"
+    "normal": "no rule fits this order",
+    "ruleWhenOnly": "by a rule ({when})"
+  },
+  "changes": {
+    "title": "Changes",
+    "info": "Who changed a rule or a structure, and when.",
+    "failed": "The changes could not be read.",
+    "system": "The system",
+    "someone": "Someone",
+    "ruleAdded": "Rule added at place {place}: {when} → {name}",
+    "ruleChanged": "Rule {n} changed: {was} ⇒ {now}",
+    "ruleChangedNoN": "Rule changed: {was} ⇒ {now}",
+    "ruleEdited": "Rule {n} changed: {now}",
+    "ruleEditedNoN": "Rule changed: {now}",
+    "ruleOn": "Rule {n} ({when}) switched on",
+    "ruleOnNoN": "Rule “{when}” switched on",
+    "ruleOff": "Rule {n} ({when}) switched off",
+    "ruleOffNoN": "Rule “{when}” switched off",
+    "ruleMoved": "Rule “{when}” moved to place {place}",
+    "ruleClosed": "Rule {n} closed: {when}",
+    "ruleClosedNoN": "Rule closed: {when}",
+    "ruleReopened": "Rule opened again at place {place}: {when}",
+    "structureAdded": "Structure added: {name}",
+    "structureChanged": "Structure changed: {name}",
+    "structureClosed": "Structure closed: {name}",
+    "structureReopened": "Structure opened again: {name}",
+    "orderByHand": "{order}: chosen by hand → {name}",
+    "orderBack": "{order}: back to the rules"
   }
 }

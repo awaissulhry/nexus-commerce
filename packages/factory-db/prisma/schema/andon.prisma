@@ -87,6 +87,10 @@ model HelpCall {
   /// constraint HelpCall_spot_range). Told when it is sent or changed while the call is open (its own trigger,
   /// HelpCall_spot: the call's guard stays as it is); null: not shown.
   spot              Int?
+  /// owb-fl-lm4 (order workflow build, S5 LM round; design prototype teams.js teamAsk): the team a team leader's "Ask the office
+  /// for help" is for (a call of a team ask type: TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK), on the call's site; set when it is
+  /// sent, never changed (the …_floor_team_day_guards trigger); null: any other call.
+  teamId            String?        @db.Uuid
   status            HelpCallStatus @default(SENT)
   sentAt            DateTime       @db.Timestamptz(3)
   /// Each step's time and who took it (a team leader, a responder; an office user or a floor worker), set once.
@@ -125,6 +129,8 @@ model HelpCall {
   workOrder WorkOrder?         @relation(fields: [tenantId, siteId, workOrderId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   bundle    Bundle?            @relation(fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
   device    Device?            @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // owb-fl-lm4: the team of a team leader's ask (Restrict, not SetNull: that would also clear tenantId and siteId).
+  team      Team?              @relation("HelpCallTeam", fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   // labour.prisma: the waiting time booked while it was open (MES-148).
   waiting   OffStandardEntry[]
 
@@ -134,6 +140,8 @@ model HelpCall {
   // A line's calls by time (the line view, the TV board, the calls page); a person's calls (the privacy export).
   @@index([tenantId, siteId, lineId, sentAt])
   @@index([tenantId, employeeId])
+  // owb-fl-lm4: a team's asks (its open one; the office's "Asked by a team leader").
+  @@index([tenantId, teamId, status])
 }
 
 enum HelpCallStatus {

@@ -65,7 +65,16 @@
     "doneToday": "Done today",
     "asks": "Asks",
     "chains": "Chains",
-    "load": "{orders} orders · {baskets} baskets"
+    "load": "{orders} orders · {baskets} baskets",
+    "oneLess": "One less",
+    "oneMore": "One more",
+    "noneMissing": "Nobody is missing.",
+    "mostMissing": "9 is the most.",
+    "askOffice": "Ask the office for help",
+    "needPeople": "More people today",
+    "needTeam": "Another team for an order",
+    "needLess": "Too much work this week",
+    "officeTold": "The office is told"
   },
   "give": {
     "title": "Give to · {code}"

@@ -2,17 +2,18 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { newId } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES } from '@nexus/factory-domain/production/structures/permissions'
-import { openRules, ruleNumber, rulePlace, sameOrdersRule, STRUCTURE_REFUSALS, tryOrder, type StructureCategory } from '@nexus/factory-domain/production/structures/rules'
+import { openRules, ruleNumber, rulePlace, sameOrdersRule, STRUCTURE_REFUSALS, type StructureCategory } from '@nexus/factory-domain/production/structures/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, namesFor, neverUsedOf, openOrdersOf, partyNames, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
+import { companyOf, neverUsedOf, openOrdersOf, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
 import { replanInCommand } from './replan'
 
 /**
  * The rules that pick an order line's structure (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C ruleModal,
- * ruleMove, rulePlace, ruleAbove, the "Try an order" box): ONE list per company, read from the top, the first rule that fits wins;
+ * ruleMove, rulePlace, ruleAbove): ONE list per company, read from the top, the first rule that fits wins ("Try an order" is read in
+ * the web from the rules this list answers — owb-ss-lm4a; its server route went in owb-ss-lm4c, nothing unused stays);
  * the last line "Everything else → the normal way" is the web's. Kept by the owner and sales (production.structures.rules); read
  * by holders of .rules or .manage. Closed and opened again, never deleted. The open rules are numbered 1..n after every change
  * (a closed rule keeps its last place). One audit row per change (recordType OrderStructureRule; a move of the others:
@@ -26,7 +27,6 @@ import { replanInCommand } from './replan'
  *   PATCH /production/structure-rules/:ruleId        its customer, category, structure, on/off, note (an open rule; it keeps its place)
  *   PUT   /production/structure-rules/order          { ids } every open rule once, in its new order (renumbered 1..n)
  *   POST  /production/structure-rules/:ruleId/close | reopen (opened again: placed by rulePlace)
- *   POST  /production/structure-rules/try            a customer and a category: the winner and why each other rule does not win
  *   GET   /production/customers/:partyId/structure-rules   the rules naming this customer and the rules for any customer, with what
  *                                                    they do now for this customer's orders
  *
@@ -89,7 +89,7 @@ async function writableRule(caller: CommandCaller, context: OfficeContext, ruleI
 }
 
 /** The holder of neither right is refused (the manifest says signed-in). */
-function assertReader(context: OfficeContext): void {
+export function assertReader(context: OfficeContext): void {
   const actor = actorOf(context)
   if (!holds(actor, PRODUCTION_STRUCTURES_MANAGE) && !holds(actor, PRODUCTION_STRUCTURES_RULES)) throw new ForbiddenError()
 }
@@ -252,22 +252,4 @@ export async function closeRule(caller: CommandCaller, ruleId: string, open: boo
     return rowOf(tx, context, companyId, ruleId)
   })
   return result
-}
-
-/** POST /production/structure-rules/try: nothing is saved. */
-export async function tryRules(caller: CommandCaller, body: { readonly partyId: string | null; readonly category: StructureCategory | null }) {
-  const context = officeContextOf(caller)
-  return caller.withClient(async (client) => {
-    const party = body.partyId === null ? null : await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true } })
-    if (body.partyId !== null && (!party || !reachesCustomer(context, party.id, [PRODUCTION_STRUCTURES_RULES]))) throw new NotFoundError('Customer not found.')
-    const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES], party?.companyId ?? null)
-    if (party && ((party.companyId !== null && party.companyId !== companyId) || !writesRulesAt(context, { companyId, partyId: party.id }))) throw new NotFoundError('Customer not found.')
-    if (!writesRulesAt(context, { companyId })) throw new ForbiddenError()
-    const rules = await rulesOfCompany(client, companyId)
-    const names = namesFor(context, companyId, await partyNames(client, rules.map((rule) => rule.partyId)), await structuresByIds(client, rules.map((rule) => rule.structureId)))
-    const answer = tryOrder({ partyId: body.partyId, category: body.category }, rules, names)
-    // A rule naming a customer the caller does not reach is never shown.
-    const shown = new Set(rules.filter((rule) => rule.partyId === null || readsAt(context, { companyId, partyId: rule.partyId })).map((rule) => rule.id))
-    return { winner: answer.winner, others: answer.others.filter((other) => shown.has(other.ruleId)) }
-  })
 }

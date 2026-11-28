@@ -619,6 +619,7 @@ describe('model ownership', () => {
       'Task',
       'TaxCode',
       'Team',
+      'TeamDayMissing', // owb-fl-lm4 (S5 LM round): a team's "People missing today" (baskets.json)
       'TeamInbox',
       'TeamMember',
       'TechnicalFile',
@@ -875,6 +876,8 @@ describe('model ownership', () => {
           // owb-fl0 (schema wave "floor baskets 2"): who marked a basket "Do this first", who told the office something with
           // their name, purpose PRODUCTION.
           ...['BasketFlag', 'FloorSuggestion'],
+          // owb-fl-lm4 (S5 LM round): the team leader who set a team's "People missing today", purpose PRODUCTION.
+          'TeamDayMissing',
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!

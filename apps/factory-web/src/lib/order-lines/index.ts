@@ -18,6 +18,9 @@
  *   writeHeld   string | null       why nothing writes now (words). saving: line ids being saved.
  *   columnsDoor boolean             offer "Columns · n…" / "Add a column…".  refusals?: line id → words.  room?: 'narrow' | 'wide'.
  *   door?       'portal' | 'office' the office reads its own word for a few keys ("Price", "Sent by the customer…").
+ *   layout?     'draft' | 'record'  the fixed columns' order: Model · Material · Sizes · Pieces (default) or Line · Sizes · Pieces · Material.
+ *   LineRow.picture?   { url } | null   the line's small picture (the host's read); absent: the model's kind mark.
+ *   prices.factory?    boolean          also Factory price ("€ 560 agreed" / "the factory answers") and Line total, before Your price.
  * actions (`OrderLinesActions`, every one optional): onModel(rowId | null, ModelChoice) · onMaterial(rowId, value) · onAddMaterial ·
  *   onSizes(rowId) · onPieces(rowId, count | null) · onOwnValue(rowId, columnId, value, version | null) · onPrice(rowId, text) ·
  *   onCopy · onTakeOut · onPutBack(lineId) · onAdd · onDropPending · onColumns · onRefused(rowId, words) · onAsk(rowId, field, value).
@@ -26,8 +29,9 @@
  * ── Columns of your own: `<OwnColumnsWindow model={…} actions={…} />` (+ `OwnColumnsBody`), `<OwnChips columns lines max? />`
  *   (2 chips + "+ n"; `ownChipsOf` pure), the rules in `own-columns/rules.ts`, the commands `ownColumnsPort(api, door, partyId?)`.
  */
-export { OrderLinesTable, sizesWords, type AskField, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
+export { lineTotalOf, linesRoomOf, OrderLinesTable, sizesWords, type AskField, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
 export {
+  FIXED_COLUMNS,
   LINE_MODES,
   lineRowsOfDraft,
   modelChoiceOf,
@@ -45,6 +49,7 @@ export {
   type LineModelKind,
   type LinePrices,
   type LineRow,
+  type LinesLayout,
   type LinesMode,
   type ModelChoice,
   type ModelStyle,

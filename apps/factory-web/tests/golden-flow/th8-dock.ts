@@ -19,7 +19,8 @@ import { startsWith, words } from './_harness/words'
  *      (each with at most Next's one echo to the same address: routerActivity `writes`);
  *   4  Answer on A's line → This order with the box focused on a reply ("Replying to …"); on the general note → General, Office note;
  *   5  the keyboard walk of All of (J / K, Space), light and dark, the phone (375: the full-width view, ← Back);
- *   6  pt-t (S.6, ONE SHARED THREAD): customer A answers OUR message in its dock with a quote (the message's menu › Reply, the reply bar,
+ *   6  pt-t (S.6, ONE SHARED THREAD): customer A answers OUR message with a quote in its Chat panel (owb-po-f1f: the order page docks
+ *      no conversation since owb-po6.4 — the band's Chat opens the panel) (the message's menu › Reply, the reply bar,
  *      the box, Send); the reply shows its quote there, and the office reads the reply with that quote in This order.
  * Not here, said in the report: a project's scope (nothing links a project to this order), a work order's notes (10-work-order checks
  * them on the W1 order once it has one), a file opened from the body while All of shows (the order of this world carries no file the
@@ -34,6 +35,21 @@ const HEAD = words('record-thread-head')
 const CARD = words('record-thread-card') // tw- T.3: a bubble's menu (Answer in its thread)
 const DS = words('ds-words')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
+const PORTAL = words('portal') // owb-po-f1f: the band's Chat button
+
+/**
+ * owb-po-f1f (F1, S2 → S1 15:39): the customer's order page docks no conversation since owb-po6.4 / f1d (lead decision, design § 5d) —
+ * the band's Chat opens the top bar's Chat panel at the order (a DS Drawer, `portal/shell/chat/view/ChatPanelView.tsx`) with the SAME
+ * thread (PortalThread, the partner face) inside. Answers that thread, its box ready.
+ */
+async function orderChat(portal: Page): Promise<Locator> {
+  await portal.locator('.fw-pband button.fw-pband-thread').filter({ hasText: PORTAL('record.frame.messages') }).first().click()
+  const panel = portal.locator('.nds-drawer.fw-pchat')
+  await seen(panel, 60_000)
+  const thread = panel.locator('.fw-pchat-thread')
+  await seen(thread.getByRole('textbox', { name: RTP('box'), exact: true }), 60_000)
+  return thread
+}
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (pass the key's raw text: `words(ns)(key)` keeps its placeholders). */
@@ -153,11 +169,10 @@ export default defineStage({
       return { id: made.order.id as string, number: made.order.number as string } satisfies Made
     })
 
-    await flow.step('customer A writes in its order’s conversation (the portal’s docked conversation)', async () => {
+    await flow.step('customer A writes in its order’s conversation (the band’s Chat → the Chat panel)', async () => {
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${order.id}`)
-      const dock = alpha.page.locator('.fw-prf[data-mode="docked"] > aside#messages')
-      await seen(dock, 60_000)
+      const dock = await orderChat(alpha.page)
       await dock.getByRole('textbox', { name: RTP('box'), exact: true }).fill(FROM_ALPHA)
       await dock.getByRole('button', { name: RTP('send'), exact: true }).click()
       await seen(dock.getByText(FROM_ALPHA), 60_000)
@@ -332,14 +347,13 @@ export default defineStage({
       await chooseFromMenu(feedHead(page).getByRole('button', { name: HEAD('more.label'), exact: true }), page.getByRole('menuitem', { name: startsWith(HEAD('width.reset')) }))
     })
 
-    await flow.step('6 · pt-t (S.6): customer A answers our message in its dock with a quote; the office reads the reply with that quote', async () => {
+    await flow.step('6 · pt-t (S.6): customer A answers our message in its Chat panel with a quote; the office reads the reply with that quote', async () => {
       // set-up (no screen writes it here): ONE message of ours in the order's portal conversation.
       await flow.write(page, 'POST', `/threads/SalesOrder/${order.id}/replies`, { body: FROM_OFFICE, attachments: [] }, 201)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.page.setViewportSize({ width: 1440, height: 900 })
       await alpha.go(`/orders/${order.id}`)
-      const dock = alpha.page.locator('.fw-prf[data-mode="docked"] > aside#messages')
-      await seen(dock, 60_000)
+      const dock = await orderChat(alpha.page)
       // Our message, its ONE menu (the arrow on hover) › Reply: the reply bar names it, the box takes the focus.
       const ours = dock.locator('article.fw-rt-msg').filter({ hasText: FROM_OFFICE })
       await seen(ours, 60_000)

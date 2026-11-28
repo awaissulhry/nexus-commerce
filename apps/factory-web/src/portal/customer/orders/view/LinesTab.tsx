@@ -56,6 +56,8 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         saving: [],
         columnsDoor: false,
         door: 'portal',
+        // owb-po-lm2b: the order page's column order — Line · Sizes · Pieces · Material · Factory price · Line total · Your price.
+        layout: 'record',
       }}
       actions={{
         onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),

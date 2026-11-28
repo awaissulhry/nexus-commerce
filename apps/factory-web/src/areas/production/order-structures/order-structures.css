@@ -665,3 +665,32 @@ button.fw-os-use:focus-visible {
 .fw-os-group .fw-os-res {
   margin-top: 0;
 }
+
+/* owb-ss-lm4c — "Changes" (prototype rulesPage .rp-h: a history icon, the time in bold · who · what). */
+.fw-os-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-os-changes li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: 2px 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  min-width: 0;
+}
+.fw-os-changes li > svg {
+  flex: none;
+}
+.fw-os-changes li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-os-changes b {
+  color: var(--nds-text);
+}

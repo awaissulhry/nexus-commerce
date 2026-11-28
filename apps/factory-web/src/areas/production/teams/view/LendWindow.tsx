@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Calendar } from 'lucide-react'
+import { Calendar, Info } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -55,7 +55,7 @@ export function LendWindow({ model, actions }: { model: LendWindowModel; actions
   const draft = model.draft
   if (!draft) return null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('lend.title', { name: draft.name })} size="lg" closeHeld={model.busy ? t('lend.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Info} tone="slate" title={t('lend.title', { name: draft.name })} size="lg" closeHeld={model.busy ? t('lend.busy') : null}>
       <div className="fw-tm-lend">
         {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
         {model.held ? <Banner tone="warning" title={t(model.held.key, model.held.params)} /> : null}
