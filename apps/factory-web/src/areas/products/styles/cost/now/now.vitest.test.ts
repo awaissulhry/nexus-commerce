@@ -265,11 +265,21 @@ describe('the card of the cost now draws its model', () => {
     money: (amount) => (amount ? `€${amount}` : '—'),
     keepHeld: null,
   }
-  it('ONE bar of the parts with their percent (in words too), the table, the total, Keep as the primary', () => {
-    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined }))
+  // owb-pd-lm5 (LOOK MATCH, prototype `ckeep`): Keep is an inline row at the card's foot, no longer a primary in the head opening a window.
+  const keep = { counts: { key: 'keep.counts', params: { amount: '€190.00' } }, costNow: '€101.68', same: false, reason: '', alone: true, held: { key: 'keep.held.reason' }, busy: false, problem: null }
+  it('ONE bar of the parts with their percent (in words too), the table, the total, the Keep row at the foot', () => {
+    const html = render(createElement(CostNowCard, { model, keep, onKeep: () => undefined, onRetry: () => undefined }))
     const text = textOf(html)
-    for (const part of ['Cost of one piece, now', 'Materials', 'Work', 'Overhead', 'Other costs', '76.5 minutes of the route', 'Keep €101.68 as the standard cost…', '€101.68']) expect(text, part).toContain(part)
+    for (const part of ['Cost of one piece, now', 'Materials', 'Work', 'Overhead', 'Other costs', '76.5 minutes of the route', '€101.68', 'The factory counts with €190.00.', 'The cost now is €101.68. The margin of every order with this product reads the standard cost.', 'Keep €101.68 as the standard cost']) expect(text, part).toContain(part)
+    expect(html).toContain('placeholder="Why? For example: leather went up"')
     expect(html).toContain('role="img" aria-label="The parts of the cost: Materials 35 %, Work 51 %, Overhead 10 %, Other costs 4 %"')
+    // four eyes: the button sends it for approval, and says so before the press
+    expect(textOf(render(createElement(CostNowCard, { model, keep: { ...keep, alone: false }, onKeep: () => undefined, onRetry: () => undefined })))).toContain('Send €101.68 for approval')
+  })
+  it('the cost now is the standard cost: the green row, no field, no button', () => {
+    const html = render(createElement(CostNowCard, { model, keep: { ...keep, same: true }, onKeep: () => undefined, onRetry: () => undefined }))
+    expect(textOf(html)).toContain('The standard cost is the cost now: €101.68.')
+    expect(html).not.toContain('placeholder="Why?')
   })
   it('incomplete: "known so far" and how many inputs are missing, never 0', () => {
     const partial = costOfOne({ split: SPLIT }, '58')!
@@ -284,7 +294,7 @@ describe('words and looks', () => {
     expect(Object.keys(words('it')).sort()).toEqual(Object.keys(words('en')).sort())
   })
   it('every key the Cost tab names exists in both languages', () => {
-    const files = ['model.ts', 'view/CostNowCard.tsx', 'view/PriceCard.tsx', 'view/KeepWindow.tsx', '../page/CostPage.tsx', '../page/view/CostPageView.tsx', '../whatif/model.ts', '../whatif/view/WhatIfCard.tsx']
+    const files = ['model.ts', 'view/CostNowCard.tsx', 'view/PriceCard.tsx', 'view/KeepRow.tsx', '../page/CostPage.tsx', '../page/view/CostPageView.tsx', '../whatif/model.ts', '../whatif/view/WhatIfCard.tsx']
     const sources = files.map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')
     const keys = [...sources.matchAll(/['"`]((?:top|part|now|price|keep|whatif|more|common|refusal|problem)\.[A-Za-z_.]+[A-Za-z_])['"`]/g)].map((match) => match[1]!)
     const built = [...['materials', 'work', 'overhead', 'other'].map((part) => `part.${part}`), ...['KEEPS', 'UNDER_TARGET', 'UNDER_COST'].map((verdict) => `whatif.verdict.${verdict}`), ...KEEP_REFUSALS.map((code) => `refusal.${code}`)]

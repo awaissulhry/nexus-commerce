@@ -236,24 +236,6 @@ function StartedList({ view, href }: { view: StartedStylesView; href: (id: strin
   )
 }
 
-/** The styles header's Import (design page.h: "Import (from Nexus Commerce or a sheet)"), held with its reason. */
-export function CommerceImportButton({ held, onImport }: { held: string | null; onImport?: () => void }) {
-  return (
-    <WithMessages namespaces={['products-commerce-import']}>
-      <ImportButton held={held} onImport={onImport} />
-    </WithMessages>
-  )
-}
-
-function ImportButton({ held, onImport }: { held: string | null; onImport?: () => void }) {
-  const t = useT('products-commerce-import')
-  return (
-    <Button size="sm" heldReason={held ? t(held) : null} onClick={() => onImport?.()} title={t('header.importHint')}>
-      <Upload size={14} aria-hidden /> {t('header.import')}
-    </Button>
-  )
-}
-
 /** The design index's view (SCR-274): one model, the steps as the styles list draws them. */
 export function CommerceImportDesign({ model }: { model: CommerceImportProps }) {
   return <CommerceImport {...model} />

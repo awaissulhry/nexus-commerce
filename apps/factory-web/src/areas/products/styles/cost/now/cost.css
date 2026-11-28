@@ -25,12 +25,6 @@
   }
 }
 
-.fw-ct-top {
-  margin: 0;
-  color: var(--nds-text);
-  font-size: var(--nds-font-size-md);
-  line-height: 1.5;
-}
 .fw-ct-body {
   display: grid;
   gap: var(--nds-space-12);
@@ -282,4 +276,76 @@
   align-items: center;
   gap: var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
+}
+
+/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin (never colour alone: the words say it) */
+.fw-ct-line {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-ct-line[data-tone='success'] {
+  border-color: var(--nds-success-soft);
+  background: var(--nds-success-soft);
+}
+.fw-ct-line[data-tone='warning'] {
+  border-color: var(--nds-warning-soft);
+  background: var(--nds-warning-soft);
+}
+.fw-ct-line[data-tone='danger'] {
+  border-color: var(--nds-danger-soft);
+  background: var(--nds-danger-soft);
+}
+.fw-ct-line-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text-muted);
+}
+
+/* the Keep row at the foot of "Cost of one piece, now" (prototype `ckeep`): words · why · Keep; it wraps where the card is narrow */
+.fw-ct-keep-room {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ct-keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-ct-keep[data-tone='differs'] {
+  background: var(--nds-warning-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-warning-soft);
+}
+.fw-ct-keep[data-tone='same'] {
+  background: var(--nds-success-soft);
+}
+.fw-ct-keep > svg {
+  flex: none;
+}
+.fw-ct-keep-words {
+  margin: 0;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.fw-ct-keep .nds-input,
+.fw-ct-keep input {
+  flex: 1 1 12rem;
+  min-width: 0;
 }

@@ -76,7 +76,7 @@ describe('owb-of4 step 4, moved by owb-of-lm1 — the phone shows the same grid 
     const page = readFileSync(new URL('./PeopleByCustomerPage.tsx', import.meta.url), 'utf8')
     expect(page).not.toContain('PeopleCards')
     expect(page).not.toContain('isPhoneRoom')
-    expect(page).toContain('<GridSheet')
+    expect(page).toContain('<GridCard')
   })
 })
 
@@ -90,7 +90,7 @@ describe('owb-of-lm1 — People by customer is the prototype’s (chat.js people
     expect(page).toContain("t('sheetTitle')")
     expect(page).toContain("t('floorNote')")
     expect(page).toContain("ctx.t(on ? 'tick.given' : 'tick.add')")
-    expect(page.indexOf('</GridSheet>')).toBeLessThan(page.indexOf('<ExtraRights read'))
+    expect(page.indexOf('</GridCard>')).toBeLessThan(page.indexOf('<ExtraRights read'))
     expect(page).not.toContain('fw-pbc-title')
     expect(t('rights.title')).toBe('Extra rights — your yes for one person')
     expect(t('count', { people: 4, customers: 4 })).toBe('4 people · 4 customers')
