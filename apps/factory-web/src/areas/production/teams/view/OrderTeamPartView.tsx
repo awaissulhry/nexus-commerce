@@ -1,13 +1,13 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Hand, Users } from 'lucide-react'
+import { Hand, Hourglass, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
-import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { PartReading, Section } from '../../../../lib/record-sections/Kit'
 import { ORDER_TEAMS_NS, type PartModel } from '../model'
 import '../teams.css'
 
@@ -46,9 +46,27 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
         <Hand size={14} aria-hidden />
         {t('part.ask')}
       </Button>
+    ) : part?.button === 'ASKED' ? (
+      <Tag key="asked" tone="warning">
+        <Hourglass size={12} aria-hidden /> {t('part.askedFlag')}
+      </Tag>
     ) : null
+  // owb-ss-lm3c (look match; prototype teamSec): the answer in bold ("Team Tilde." / "No team yet." + its line), "Given by its order
+  // structure." after it; an ask already sent is a yellow "asked" flag where the button was.
+  const answer = part ? (
+    part.answer.key === 'part.none' ? (
+      <>
+        <b>{t('part.noneB')}</b> {t('part.noneRest')}
+      </>
+    ) : (
+      <>
+        <b>{t(part.answer.key, part.answer.params)}</b>
+        {part.byRule ? ` ${t('part.byRule')}` : null}
+      </>
+    )
+  ) : undefined
   return (
-    <Section id="team" title={t('part.title')} answer={part ? t(part.answer.key, part.answer.params) : undefined} buttons={button ? [button] : []} info={t('part.info')}>
+    <Section id="team" title={t('part.title')} answer={answer} buttons={button ? [button] : []} info={t('part.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' || !part ? (
@@ -72,7 +90,7 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
                   <TeamChip team={sourceOfPicture(chip.face.name, chip.face.picture, 'team')} />
                   <span className="fw-otm-sub">
                     {[
-                      chip.leaderName ? t('part.leader', { name: chip.leaderName }) : t('part.noLeader'),
+                      chip.leaderName ?? t('part.noLeader'),
                       chip.share !== null ? t(part.soon ? 'part.shareSoon' : 'part.share', { count: chip.share }) : null,
                     ]
                       .filter(Boolean)
@@ -82,12 +100,6 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
                 </li>
               ))}
             </ul>
-          ) : null}
-          {part.byRule ? <Quiet>{t('part.byRule')}</Quiet> : null}
-          {part.button === 'ASKED' ? (
-            <p className="fw-otm-asked" role="status">
-              {t('part.asked')}
-            </p>
           ) : null}
         </div>
       )}

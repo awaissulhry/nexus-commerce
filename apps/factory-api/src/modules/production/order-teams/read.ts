@@ -198,7 +198,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     const teams = await client.team.findMany({ where: { siteId, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, takesNewOrders: true } })
     const faces = await teamFaces(client, teams.map((team) => team.id))
     const facts = await teamFactsOf(client, faces, today)
-    const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true } })
+    const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true } })
     const waiting = await client.salesOrder.findMany({
       where: { companyId: site.companyId, status: { in: [...WAITING_STATUSES] }, lines: { some: { siteId } }, orderTeams: { none: { endedAt: null } } },
       orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }],
@@ -220,7 +220,9 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
         .slice(0, WORKED_FOR_MAX)
         .map((row) => ({ customerCode: codes.get(row.partyId)!, last: row._max.createdAt!.toISOString() }))
     const baskets = await basketsOfOrders(client, [...shown.keys()])
-    const orderLine = (order: OrderRow, inCharge: boolean, teamShown: boolean) => ({
+    // owb-ss-lm3c (look match; prototype teamsPage card: "not started" and "split · 3 baskets"): past Confirmed or not, and the share
+    // of the column's team when the teams split the order's baskets.
+    const orderLine = (order: OrderRow, inCharge: boolean, teamShown: boolean, share: number | null = null) => ({
       orderId: order.id,
       number: order.number,
       customerCode: codes.get(order.partyId) ?? '',
@@ -228,6 +230,8 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       inCharge,
       due: order.promiseDate ? dayOf(order.promiseDate) : null,
       late: isLate(order, today),
+      started: order.status !== 'CONFIRMED',
+      share: teamShown ? share : null,
     })
     const noTeam = {
       team: null,
@@ -245,7 +249,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
           team: faceOnly(face),
           load: { inWork: fact.inWork, maxBaskets: fact.maxBaskets },
           marks: fact.marks,
-          orders: rows.filter((row) => row.teamId === team.id && shown.has(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown)),
+          orders: rows.filter((row) => row.teamId === team.id && shown.has(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown, row.basketShare)),
         },
       ]
     })

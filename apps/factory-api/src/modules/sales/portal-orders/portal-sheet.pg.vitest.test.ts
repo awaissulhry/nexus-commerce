@@ -185,6 +185,21 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     for (const word of ['Made-up W49', 'Made-up INT-1', 'SEED-PO-77', ...OFFICE_NUMBERS, 'SEED-SO-B001']) expect(text, word).not.toContain(word)
   })
 
+  it('owb-po-lms1 (item 12): each ORDER row carries its department bar — numbers and states only, never a worker, team or basket', async () => {
+    for (const browser of [browsers.buyer, browsers.beta]) {
+      const sheet = await ok(browser, '/portal/sales-orders/sheet?chip=ALL')
+      for (const row of (sheet.items as Json[]).filter((item) => item.kind === 'ORDER')) {
+        expect(row).toHaveProperty('departments')
+        if (row.departments === null) continue
+        for (const step of row.departments as Json[]) {
+          expect(Object.keys(step).sort()).toEqual(['no', 'state'])
+          expect(Number.isInteger(step.no)).toBe(true)
+          expect(['DONE', 'NOW', 'TO_COME']).toContain(step.state)
+        }
+      }
+    }
+  })
+
   it('Download all: every row as CSV and as Excel, written by the server, the customer’s own rows and columns only', async () => {
     const csv = await browsers.buyer.get('/portal/sales-orders/sheet/download?chip=ALL&format=CSV&locale=en')
     expect(csv.status).toBe(200)

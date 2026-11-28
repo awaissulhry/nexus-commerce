@@ -123,7 +123,9 @@ afterAll(async () => {
 describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('MONEY: the buyer reads totals, plan, invoices and notices; the viewer and the designer: 403', async () => {
     const money = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orders[0]}/money`)
-    expect(Object.keys(money.totals).sort()).toEqual(['invoiced', 'order', 'paid', 'stillToPay'])
+    // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, never money).
+    expect(Object.keys(money.totals).sort()).toEqual(['invoiced', 'order', 'paid', 'payments', 'stillToPay'])
+    expect(Number.isInteger(money.totals.payments) && money.totals.payments >= 0).toBe(true)
     expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'])
     for (const step of money.plan as Json[]) expect(PLAN_STATES).toContain(step.state)
     expect(money.may.notify).toBe(money.totals.stillToPay > 0)
