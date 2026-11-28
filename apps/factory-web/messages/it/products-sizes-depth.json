@@ -462,17 +462,14 @@
     "count_other": "{count} punti × {sizes} taglie",
     "col": {
       "point": "Punto di misura",
-      "tolerance": "Tolleranza",
-      "more": "Altro"
+      "more": "Altro",
+      "pointShort": "Punto",
+      "base": "Base",
+      "step": "Passo",
+      "plusMinus": "±"
     },
     "cell": "{code}, taglia {size}",
-    "tolerance": {
-      "varies": "cambia per taglia"
-    },
     "legend": "La taglia base {base} è segnata; un punto segna un valore scritto a mano tra quelli sviluppati; \"mancante\" è un valore che la gamma ancora chiede.",
-    "keys": {
-      "cell": "Scrivi in una cella"
-    },
     "menu": {
       "fill": "Riempi dalla base con un incremento…",
       "tolerance": "Tolleranza…",
@@ -518,7 +515,6 @@
     "offline_one": "Offline: {count} valore aspetta su questa pagina e parte quando torna la connessione.",
     "offline_other": "Offline: {count} valori aspettano su questa pagina e partono quando torna la connessione.",
     "empty": {
-      "title": "Ancora nessun punto di misura",
       "body": "Avvia la scheda della revisione {revision}: la taglia base e la regola di sviluppo, o una copia di una scheda precedente.",
       "held": "Questa revisione non ha una scheda misure.",
       "points": "Aggiungi i punti in cui si misura questo prodotto, ciascuno col suo valore nella taglia base.",
@@ -546,7 +542,11 @@
       "notNumber": "Non è un numero: il valore resta.",
       "moved": "La scheda è cambiata nel frattempo: è stata riletta.",
       "state": "La scheda non può cambiare ora: è stata riletta.",
-      "write": "Non salvato: riprova."
+      "write": "Non salvato: riprova.",
+      "belowZero": "{code}: con questo valore la taglia {size} sarebbe 0 o meno. Resta il valore di prima.",
+      "step": "Scrivi un passo di 0 o più.",
+      "baseFirst": "{code}: scrivi prima il valore base.",
+      "tolerance": "Scrivi una tolleranza di 0 o più, con al massimo 2 decimali."
     },
     "start": {
       "title": "Avvia la scheda misure della revisione {revision}",
@@ -699,6 +699,17 @@
       "save": "Salva",
       "none": "Scegli almeno una riga.",
       "nothing": "Non è cambiato ancora nulla."
-    }
+    },
+    "tableTitle": "Tabella taglie",
+    "answer_one": "{count} punto × {sizes} taglie, in {unit}.",
+    "answer_other": "{count} punti × {sizes} taglie, in {unit}.",
+    "answerEdit": "Scrivi nelle colonne Base, Passo e ±.",
+    "info": "Le misure finite di ogni taglia. Scrivi la taglia base e il passo da una taglia alla successiva: tutte le altre taglie seguono. Un valore scritto a mano su una taglia resta finché non si scrive di nuovo Base o Passo.",
+    "input": {
+      "base": "{code}: la taglia base",
+      "step": "{code}: il passo alla taglia successiva",
+      "tolerance": "{code}: la tolleranza ±"
+    },
+    "missingCell": "manca"
   }
 }

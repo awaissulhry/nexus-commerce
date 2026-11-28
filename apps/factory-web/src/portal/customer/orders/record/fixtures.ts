@@ -30,7 +30,10 @@ import { cancelHeld, changeHeld, EMPTY_CANCEL, EMPTY_CHANGE, shipToLines, type C
 import { orderNameOf, orderRefOf } from '../model'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
-import type { OrderDialog, OrderRecordViewModel } from '../view/OrderRecordView'
+import type { PortalFileAsk } from '../api' // owb-po-lm4
+import type { FilesActsModel } from '../files-tab' // owb-po-lm4
+import { portalFilesRead } from '../../../../lib/record-thread/files-view/model' // owb-po-lm4
+import type { OrderDialog, OrderRecordActions, OrderRecordViewModel } from '../view/OrderRecordView'
 // ---- F-PR-13: the Ask dialog's cases (made-up limits: urgency on; pause, resume, ship what is ready, another sample open)
 import type { AskImpact, AskVerdict, ChangeRules } from '../api'
 import { askChoicesOf, askHeld, EMPTY_ASK, impactViewOf, type AskDraft, type AskKind } from '../ask-model'
@@ -93,6 +96,8 @@ interface CaseInput {
   preview?: boolean
   /** F-CP-158: the docked conversation's own state over the made-up one (the "Ask the factory designer" box). */
   thread?: (locale: Locale) => Partial<ThreadViewModel>
+  /** owb-po-lm4: the doors the case shows (a door is drawn only with its action). */
+  actions?: OrderRecordActions
 }
 
 function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
@@ -115,7 +120,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
       // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
       // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
       shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
-      body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */ },
+      body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */ },
     }
   }
 }
@@ -248,6 +253,60 @@ const OVERVIEW_CASES = [
 ]
 // ---- end pp-w2
 
+// ── owb-po-lm4: Shipments' and Files' made-up data (Brand Alpha's own order; example names only) ──
+const CONFIRMED = orderRecord(
+  { status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseMoved: false },
+  {
+    promiseHistory: [],
+    pieces: { ordered: 46, shipped: 0, open: 46, closedShort: 0 },
+    lines: RECORD.lines.map((line) => ({ ...line, pieces: { ordered: line.pieces.ordered, shipped: 0, open: line.pieces.ordered } })),
+    milestones: RECORD.milestones.map((milestone) => (milestone.key === 'REQUESTED' || milestone.key === 'CONFIRMED' ? milestone : { ...milestone, state: 'TODO' as const, date: null, current: false })),
+  },
+)
+const REPORT = { reportHref: `${PREFIX}/returns?start=CHOOSE&order=${encodeURIComponent(RECORD.order.id)}` }
+const DELIVERED = orderRecord({ status: 'DELIVERED', words: CUSTOMER_STATUS_WORDS.DELIVERED })
+const CLAIMS = [
+  { id: '0190f0e2-1910-7000-8000-000000000961', kind: 'COMPLAINT' as const, words: 'La manica sinistra della giacca 2 è corta', at: at(-20), by: 'YOU' as const, state: 'OPEN' as const },
+  { id: '0190f0e2-1910-7000-8000-000000000962', kind: 'RETURN' as const, words: 'Un pantalone taglia 50 torna in fabbrica', at: at(-26), by: 'YOU' as const, state: 'SOLVED' as const },
+]
+const portalFile = (n: number, group: string, name: string, contentType: string, from: { type: string; label: string | null }, over: { documentWords?: { it: string; en: string }; line?: { id: string; seq: number } } = {}) => ({
+  id: `0190f0e2-1910-7000-8000-00000000097${n}`,
+  name,
+  kind: 'DOCUMENT',
+  category: null,
+  documentKind: over.documentWords ? 'DDT' : null,
+  documentWords: over.documentWords ?? null,
+  contentType,
+  sizeBytes: 120_000 + n * 1000,
+  versionNo: 1,
+  at: at(-n * 24),
+  from: { type: from.type, id: `${group}-${n}`, label: from.label },
+  line: over.line ?? null,
+  group,
+})
+/** The order's files as the page holds them (the portal read through the ONE body's adapter) and the customer's side beside it. */
+function FILES(over: { groups?: Parameters<typeof portalFilesRead>[0]['groups']; total?: number; asks?: readonly PortalFileAsk[] } = {}) {
+  const files = [
+    portalFile(1, 'ORDER', 'Taglie-ordine-11.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { type: 'SalesOrder', label: 'Your order 11' }),
+    portalFile(2, 'LINES', 'Giacca-city-mockup.pdf', 'application/pdf', { type: 'SalesOrderLine', label: 'Line 1' }, { line: { id: RECORD.lines[0]!.id, seq: 1 } }),
+    portalFile(3, 'SHIPMENTS', 'DDT-2026-0144.pdf', 'application/pdf', { type: 'Shipment', label: null }, { documentWords: { it: 'Documento di trasporto', en: 'Delivery note' } }),
+  ]
+  const groups = over.groups ?? [
+    { key: 'ORDER', words: { it: 'Ordine e conversazione', en: 'Order & thread' }, files: files.filter((file) => file.group === 'ORDER') },
+    { key: 'LINES', words: { it: 'Righe e grafiche', en: 'Lines & artwork' }, files: files.filter((file) => file.group === 'LINES') },
+    { key: 'SHIPMENTS', words: { it: 'Spedizioni e fatture', en: 'Shipments & invoices' }, files: files.filter((file) => file.group === 'SHIPMENTS') },
+  ]
+  const asks: readonly PortalFileAsk[] = over.asks ?? [
+    { id: 'ask-1', from: 'FACTORY', words: { it: 'Caricate un documento per il vostro ordine 11: taglie della riga 2', en: 'Upload a document for your order 11: sizes of line 2' }, dueOn: dayAt(-2), lateDays: 2, state: 'OPEN' },
+    { id: 'ask-2', from: 'FACTORY', words: { it: 'Caricate un documento per il vostro ordine 11', en: 'Upload a document for your order 11' }, dueOn: dayAt(5), lateDays: 0, state: 'OPEN' },
+  ]
+  const read = portalFilesRead({ order: { id: RECORD.order.id }, groups, total: over.total ?? files.length }, 'Your order 11')
+  return { read, problem: null, selected: [], canShare: false, face: 'customer' as const, notFound: false, portal: { asks, may: { add: true, ask: false, zip: true } } }
+}
+const FILES_ACTS = (over: Partial<FilesActsModel> = {}): FilesActsModel => ({ window: null, zipping: false, said: null, held: null, may: { add: true, zip: true }, ...over })
+/** The doors the page wires (a design case draws a door only when its action is there). */
+const FILES_DOORS = { onOpenPicture: () => undefined, onAddFile: () => undefined, onDownloadAll: () => undefined }
+
 export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   screen: 'SCR-184-record',
   title: 'Customer order record (portal.customer.orders rec Order)',
@@ -292,18 +351,23 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     // F-CP-156 (cp-fx14, walk L3): held, not disabled — the box stays focusable with its label readable and the held words beside it.
     { id: 'cp158-ask-designer-held', label: 'F-CP-158 · The designer cannot be asked here: the box held (focusable, never greyed), the portal’s words beside it, the text kept', model: recordCase({ thread: (locale) => ({ designer: { name: DESIGNER_NAME, ask: false, chip: false, held: words(locale, 'portal')('thread.designer.notHere') } }) }), note: 'Tab reaches the box after Send: the design system’s conversation keeps its composer whole (no place before Send without a packages/ui change). A tick on the held box changes nothing; a screen reader hears the words.' },
     // ---- end F-CP-158
-    // ── Shipments & tracking ──
-    { id: 'shipments', label: 'Shipments & tracking', model: recordCase({ tab: 'shipments' }), note: 'DDT, carrier, parcels with their tracking numbers (Copy) and the carrier’s site, the four steps, ETA, what it carries, the events, the papers; still to ship with the expected day.' },
+    // ── Shipments (owb-po-lm4: the design's look — answer line, Where every garment is, Shipments, Complaints & returns, the link to Money) ──
+    { id: 'shipments', label: 'Shipments: partly shipped (one shipment on its way, the rest in production)', model: recordCase({ tab: 'shipments', model: () => REPORT }), note: 'Answer “Partly shipped. 18 of 46 pieces left the factory (18 shipped: the carrier has them).”; the bar and its parts as filters; a row per line and place with the line’s picture; the shipment row with its parcels (Copy, Track ›) and Copy tracking link; Complaints & returns with “Report a complaint or a return…”; “Invoices and payments are on Money”.' },
     { id: 'shipments-copied', label: 'A tracking number copied', model: recordCase({ tab: 'shipments', model: () => ({ copied: 'DEMO00012345' }) }) },
     // B-W2b-170: Copy tracking link (the branded tracking page, to pass on), copied.
     { id: 'shipments-link-copied', label: 'The shipment\'s tracking link copied (B-W2b-170)', model: recordCase({ tab: 'shipments', model: () => ({ copied: `link:${shipmentsRead().shipments[0]!.id}` }) }) },
-    { id: 'shipments-none', label: 'Nothing shipped yet', model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'ready', read: shipmentsRead({ shipments: [], firstExpected: dayAt(9), stillToShip: [] }) } }) }), note: '“Nothing shipped yet. Expected first shipment: …”' },
+    { id: 'shipments-none', label: 'Shipments: nothing shipped yet (a confirmed order)', model: recordCase({ record: CONFIRMED, tab: 'shipments', model: () => ({ ...REPORT, shipments: { state: 'ready', read: shipmentsRead({ shipments: [], firstExpected: dayAt(9), stillToShip: [] }) } }) }), note: '“Not shipped yet. Promised: …”; every piece “The factory prepares it”; Shipments “Nothing shipped yet. We tell you here when a parcel leaves.”; Complaints & returns “Nothing reported for this order.” (no report door: nothing left yet).' },
+    { id: 'lm4-shipments-claims', label: 'Shipments: delivered, a complaint open and a return solved', model: recordCase({ record: DELIVERED, tab: 'shipments', model: () => ({ ...REPORT, shipments: { state: 'ready', read: shipmentsRead({ shipments: shipmentsRead().shipments.map((shipment) => ({ ...shipment, status: 'DELIVERED' as const, deliveredAt: at(-30), lines: [...shipment.lines, { lineSeq: 1, style: shipment.lines[0]!.style, colourway: shipment.lines[0]!.colourway, size: '54', quantity: 12 }, { lineSeq: 2, style: null, colourway: null, size: '50', quantity: 16 }] })), claims: CLAIMS }) } }) }) },
+    { id: 'lm4-shipments-phone', label: 'Shipments: phone width (the table stacks, the filters grow to 44 px)', model: recordCase({ tab: 'shipments', model: () => ({ frame: { mode: 'stacked' } }) }) },
     { id: 'shipments-error', label: 'Shipments could not be read', model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'error', read: null } }) }) },
-    // ── Files ──
-    { id: 'files', label: 'Files', model: recordCase({ tab: 'files' }), note: 'By version with the fingerprint; the earlier confirmation names the version that replaced it; NEW; preview and download (logged).' },
-    { id: 'files-empty', label: 'Files: no documents yet', model: recordCase({ tab: 'files', model: () => ({ documents: { state: 'ready', read: documentsRead({ items: [], count: 0 }) } }) }) },
-    { id: 'files-no-access', label: 'Files: documents not in the role', model: recordCase({ tab: 'files', model: () => ({ documents: { state: 'noAccess', read: null } }) }) },
-    { id: 'files-error', label: 'Files: documents could not be read', model: recordCase({ tab: 'files', model: () => ({ documents: { state: 'error', read: null } }) }) },
+    // ── Files (owb-po-lm4: answer line, Waiting for files, Files with its doors; the ONE files body in its customer face) ──
+    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; no “Ask the factory…”: not built); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
+    { id: 'files-empty', label: 'Files: no files yet, nothing asked', model: recordCase({ tab: 'files', model: () => ({ files: FILES({ groups: [], total: 0, asks: [] }), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“No files yet, and nothing is asked.”; Waiting “Nothing is asked.”; Files “No files yet: ask someone for one, or add it.” (no Download all).' },
+    { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: null, group: 'ORDER', lineId: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
+    { id: 'lm4-files-add-line', label: 'Files: Add a file on a line (the window: Lines & mockups, no line chosen yet)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: 'Giacca-city-retro.pdf', group: 'LINES', lineId: null, busy: false, problem: 'needLine', failed: false } }) }), actions: FILES_DOORS }) },
+    { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },
+    { id: 'files-not-found', label: 'Files: another customer’s order (the neutral “not found”)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, notFound: true } }) }) },
+    { id: 'files-error', label: 'Files: the files could not be read (Try again)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, problem: 'read' } }) }) },
     { id: 'preview', label: 'A document’s preview opening', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'loading', bytes: null } } }) }) },
     { id: 'preview-error', label: 'A document that could not be opened', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'error', bytes: null } } }) }) },
     // ── B-TH-275: the state line (owb-f1d: the dock's narrow cases live on the return page, SCR-187-record) ──
@@ -378,6 +442,11 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     },
     { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid: tell the factory…" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },
+    { id: 'lm4-money-settled', label: 'owb-po-lm4 · Money: settled — the deposit and the rest paid, the invoice paid', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: SETTLED_MONEY } }) }) },
+    { id: 'lm4-money-empty', label: 'owb-po-lm4 · Money: no price yet (no plan, no invoice)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, totals: { order: 0, invoiced: 0, paid: 0, stillToPay: 0 }, addsUp: [], plan: [] } } }) }) },
+    { id: 'lm4-money-check', label: 'owb-po-lm4 · Money: with the customer’s own price check beside the invoices (two-up)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY }, priceCheck: priceCheckOf() }) }) },
+    { id: 'lm4-money-loading', label: 'owb-po-lm4 · Money: reading', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'loading', read: null } }) }) },
+    { id: 'lm4-money-error', label: 'owb-po-lm4 · Money: could not be read (Try again)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'error', read: null } }) }) },
     // ---- owb-po-lm3 (LOOK MATCH): the reads asked of the S1 lead, as the page draws them the day they come (made-up data).
     {
       id: 'lm3-asked-reads',
@@ -413,4 +482,15 @@ const PO6_MONEY = {
   invoices: [],
   notices: [],
   may: { notify: true },
+}
+
+/** owb-po-lm4: a settled order's money (made up): the deposit and the rest paid, one invoice paid, two payments recorded. */
+const SETTLED_MONEY = {
+  ...PO6_MONEY,
+  totals: { order: 108000, invoiced: 75600, paid: 108000, stillToPay: 0, payments: 2 },
+  addsUp: [...PO6_MONEY.addsUp, { key: 'PAID' as const, amount: -108000 }],
+  plan: PO6_MONEY.plan.map((step) => ({ ...step, state: 'PAID' as const, paid: step.amount })),
+  invoices: [{ id: '0190f0e2-1910-7000-8000-000000000951', kind: 'INVOICE' as const, number: 'FT-2026-00412', date: dayAt(-6), amount: 75600, open: 0, documentId: null }],
+  notices: [{ id: 'n2', stepId: 'deposit', amount: 32400, paidOn: dayAt(-20), state: 'RECORDED' as const }],
+  may: { notify: false },
 }

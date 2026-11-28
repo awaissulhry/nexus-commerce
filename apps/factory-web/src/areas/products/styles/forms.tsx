@@ -1,9 +1,9 @@
 'use client'
 
 import { Field } from '@nexus/ui/components'
-import { FilterChip, RadioCard, Select, Tag } from '@nexus/ui/primitives'
+import { RadioCard, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../lib/i18n/provider'
-import type { ScaleRow, StyleView } from './api'
+import type { StyleView } from './api'
 
 /**
  * Form parts the New style dialog and the studio share: the PPE question in plain words (PRD-270) and the size range
@@ -134,65 +134,3 @@ export interface RangeValue {
   baseSize: string | null
 }
 
-/** The scale, its sizes as chips (pressed = in the range; kept in the scale's order) and the base size among them. */
-export function RangeFields({ value, scales, onChange, scaleLocked, readOnly }: { value: RangeValue; scales: readonly ScaleRow[] | null; onChange: (next: RangeValue) => void; scaleLocked?: string | null; readOnly?: boolean }) {
-  const t = useT('products')
-  const scale = scales?.find((entry) => entry.id === value.sizeScaleId) ?? null
-  const codes = scale?.codes ?? value.sizes
-  const toggle = (code: string) => {
-    const on = value.sizes.includes(code)
-    const sizes = codes.filter((entry) => (entry === code ? !on : value.sizes.includes(entry)))
-    onChange({ ...value, sizes, baseSize: value.baseSize && sizes.includes(value.baseSize) ? value.baseSize : null })
-  }
-  return (
-    <div className="fw-st-range">
-      <div className="fw-st-form-grid">
-        <Field label={t('range.scale')} hint={scaleLocked ? t(scaleLocked) : t('range.scaleHint')}>
-          {readOnly || scaleLocked || !scales ? (
-            <p className="fw-st-static">{scale ? `${scale.code} · ${scale.name}` : '—'}</p>
-          ) : (
-            <Select value={value.sizeScaleId} onChange={(event) => onChange({ sizeScaleId: event.target.value, sizes: [], baseSize: null })}>
-              {!scale && <option value="">{t('range.chooseScale')}</option>}
-              {scales.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.code} · {entry.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={t('range.base')} hint={t('range.baseHint')}>
-          {readOnly ? (
-            <p className="fw-st-static">{value.baseSize ?? '—'}</p>
-          ) : (
-            <Select value={value.baseSize ?? ''} onChange={(event) => onChange({ ...value, baseSize: event.target.value || null })}>
-              <option value="">{t('range.noBase')}</option>
-              {value.sizes.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      </div>
-      <fieldset className="fw-st-chips">
-        <legend className="fw-st-legend">{t('range.sizes', { count: value.sizes.length })}</legend>
-        {codes.length === 0 && <p className="fw-st-hint">{t('range.noSizes')}</p>}
-        {readOnly
-          ? value.sizes.map((code) => (
-              <Tag key={code} tone={value.baseSize === code ? 'info' : 'neutral'}>
-                {code}
-                {value.baseSize === code ? ` · ${t('range.baseMark')}` : ''}
-              </Tag>
-            ))
-          : codes.map((code) => (
-              <FilterChip key={code} pressed={value.sizes.includes(code)} onClick={() => toggle(code)}>
-                {code}
-                {value.baseSize === code ? ` · ${t('range.baseMark')}` : ''}
-              </FilterChip>
-            ))}
-      </fieldset>
-    </div>
-  )
-}
