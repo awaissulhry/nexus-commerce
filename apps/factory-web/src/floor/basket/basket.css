@@ -108,6 +108,11 @@
   background: var(--nds-primary-soft);
   color: var(--nds-primary);
 }
+/* owb-fl-lm6: the state in its group tone (Working cyan, Paused yellow, Waiting slate, Ready emerald; P `.fstate.t-<tone>`) */
+.fw-bk-flag.fw-bk-flag-tone {
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
 .fw-bk-code {
   font-family: var(--nds-font-mono);
   font-weight: var(--nds-font-weight-bold);
@@ -219,10 +224,26 @@
 }
 .fw-bk-design.nds-floor-btn {
   justify-self: start;
-  padding-inline: var(--nds-space-16);
+  max-width: 100%;
+  padding-inline: var(--nds-space-12);
   border-width: 2px;
   border-radius: var(--nds-radius-3xl);
   font-weight: var(--nds-font-weight-bold);
+}
+/* owb-fl-lm6 row 4: "Pagina del disegno" on one line beside the picture — a long word gives way in size (as a long code does), never
+   breaks */
+.fw-bk-design .nds-floor-btn-label {
+  white-space: nowrap;
+}
+.fw-bk-design.nds-floor-btn[data-long] {
+  gap: var(--nds-space-8);
+}
+.fw-bk-design.nds-floor-btn[data-long] .nds-floor-icon {
+  width: 22px;
+  height: 22px;
+}
+.fw-bk-design[data-long] .nds-floor-btn-label {
+  font-size: clamp(0.8125rem, calc(5.2cqi - 5px), 1em);
 }
 
 /* ── the step bar: framed in the colour of where it is; Change a pill; the parts; "3 Patch & print → 4 Stitching" ─────────── */
@@ -475,8 +496,9 @@ button.fw-bk-stepbar:focus-visible {
   font-size: var(--nds-font-size-md);
 }
 .fw-bk-page .fw-bk-needs[data-tone='warning'] {
-  border-color: var(--nds-warning-border);
-  background: var(--nds-warning-soft);
+  /* owb-fl-lm6 row 25 (P `.fnews.t-yellow.fchg`): the changed design is yellow, as For you's card */
+  border-color: var(--nds-grid-tone-yellow-rule);
+  background: var(--nds-grid-tone-yellow-bg);
 }
 .fw-bk-page .fw-bk-needs[data-tone='danger'] {
   border-color: var(--nds-danger);
@@ -492,7 +514,7 @@ button.fw-bk-stepbar:focus-visible {
   height: 1.75rem;
 }
 .fw-bk-page .fw-bk-needs[data-tone='warning'] > svg {
-  color: var(--nds-warning-text);
+  color: var(--nds-grid-tone-yellow-fg);
 }
 .fw-bk-page .fw-bk-needs[data-tone='danger'] > svg {
   color: var(--nds-danger-text);
@@ -587,9 +609,10 @@ button.fw-bk-stepbar:focus-visible {
 
 /* ── a button in a department's colour (Start, Take it here; P `.bigbtn.t-<tone>`) and the purple ask (P `.bigbtn.t-purple`) ── */
 .fw-bk-dept-fill.nds-floor-btn {
-  border-color: var(--fw-dept-fg);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  /* owb-fl-lm6 G1: the department's solid step with white words in the phone's frame (frame/phone.css `--fw-dept-solid`) */
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
 }
 .fw-bk-warn-fill.nds-floor-btn {
   border-color: var(--nds-warning-text);
@@ -604,8 +627,8 @@ button.fw-bk-stepbar:focus-visible {
 @media (hover: hover) {
   .fw-bk-dept-fill.nds-floor-btn:hover:not([aria-disabled='true']),
   .fw-bk-ask.nds-floor-btn:hover:not([aria-disabled='true']) {
-    border-color: var(--fw-dept-fg, var(--nds-grid-tone-purple-fg));
-    background: var(--fw-dept-fg, var(--nds-grid-tone-purple-fg));
+    border-color: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg)));
+    background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-grid-tone-purple-fg)));
     filter: brightness(1.1);
   }
   .fw-bk-ask.nds-floor-btn:hover:not([aria-disabled='true']) {
@@ -744,6 +767,31 @@ button.fw-bk-stepbar:focus-visible {
 }
 .fw-bk-dock-note[data-tone='danger'] {
   color: var(--nds-danger-text);
+}
+/* owb-fl-lm6 row 8 (P `#toast` on the floor): a short message after a tap (Passed before the check is complete), over the dock; the
+   live region stays mounted so a screen reader says it */
+.fw-bk-dock {
+  position: relative;
+}
+.fw-bk-dock-say {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + var(--nds-space-16));
+  z-index: 2;
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-tip-bg);
+  color: var(--nds-tip-fg);
+  box-shadow: var(--nds-shadow-menu);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+}
+.fw-bk-dock-say:empty {
+  padding: 0;
+  box-shadow: none;
 }
 
 /* ── a lock and another department: ONE centred card (P `.flock`, `.flock.felse`) ──────────────────────────────────────── */
@@ -934,6 +982,21 @@ button.fw-bk-stepbar:focus-visible {
   background: var(--nds-surface);
   box-shadow: 0 -8px 20px rgb(var(--nds-shadow-rgb) / 0.1);
 }
+/* owb-fl-lm6 row 24 (P `.fundo`): on a phone the bar is the prototype's full-width band at the top of the foot (a line under it when
+   the dock follows), so the picture, the number and both chips have room beside Undo and × */
+.fw-fdock > .fw-bk-undo {
+  margin: calc(-1 * var(--nds-space-12)) calc(-1 * var(--nds-space-16)) var(--nds-space-4);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.fw-fdock > .fw-bk-undo:last-child {
+  margin-block-end: calc(-1 * var(--nds-space-12));
+  border-width: 0;
+}
+.fw-bk-undo-pic {
+  display: inline-flex;
+  flex: none;
+}
 .fw-bk-undo-what {
   display: grid;
   flex: 1 1 0;
@@ -957,13 +1020,14 @@ button.fw-bk-stepbar:focus-visible {
 }
 .fw-bk-undo-way .fw-bk-nx {
   max-width: 100%;
-  padding-block: var(--nds-space-2);
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) 3px;
   border: 1px solid var(--nds-border);
   font-size: var(--nds-font-size-sm-plus);
 }
 .fw-bk-undo-way .fw-bk-nx-dn {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .fw-bk-undo-p {
   display: inline-flex;

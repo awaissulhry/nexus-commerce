@@ -153,6 +153,8 @@
       "labour": "Labour & corrections",
       "instructions": "Work instructions",
       "baskets": "Baskets board",
+      "basketsOnBoard_one": "Baskets board, {count} basket",
+      "basketsOnBoard_other": "Baskets board, {count} baskets",
       "chains": "Chains",
       "teams": "Teams",
       "orderStructures": "Order structures"

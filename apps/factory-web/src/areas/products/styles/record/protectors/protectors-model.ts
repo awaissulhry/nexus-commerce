@@ -23,33 +23,29 @@ export interface PlacementMark {
 
 export const markKey = (placementId: string, cell: PlacementCell): string => `${placementId}:${cell}`
 
-export type ProtectorsDialog = { kind: 'placement'; placementId: string | null } | { kind: 'sizes'; placementId: string } | { kind: 'remove'; ids: string[] }
+export type ProtectorsDialog = { kind: 'placement'; placementId: string | null } | { kind: 'remove'; ids: string[] }
 
 export interface ProtectorsModel {
   part: ProtectorsPart
   marks: Record<string, PlacementMark>
-  selected: string[]
   dialog: ProtectorsDialog | null
   offline: boolean
   notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Record<string, string | number> } | null
   busy: boolean
   /** Design cases: the placement dialog already filled. */
   draft?: PlacementDraft
-  focusRow?: number
 }
 
 export interface ProtectorsActions {
   onRetry?: () => void
   onCell?: (placement: PlacementView, cell: PlacementCell, value: unknown) => void
-  onSelect?: (ids: string[]) => void
   onDialog?: (dialog: ProtectorsDialog | null) => void
   onSave?: (placementId: string | null, draft: PlacementDraft) => Promise<boolean>
   onRemove?: (ids: string[]) => Promise<boolean>
-  onMove?: (placementId: string, delta: -1 | 1) => void
   onDismissNotice?: () => void
 }
 
-export const NO_PROTECTORS: ProtectorsModel = { part: { status: 'idle' }, marks: {}, selected: [], dialog: null, offline: false, notice: null, busy: false }
+export const NO_PROTECTORS: ProtectorsModel = { part: { status: 'idle' }, marks: {}, dialog: null, offline: false, notice: null, busy: false }
 
 // ---- who may change the list now ------------------------------------------------------------------------------------------
 
@@ -199,15 +195,4 @@ export function draftPatch(draft: PlacementDraft, placement: PlacementView | nul
   if (sizes.join(',') !== placement.sizes.join(',')) patch.sizes = sizes
   if (full.positionNote !== placement.positionNote) patch.positionNote = full.positionNote
   return patch as PlacementPatch & { pocket: ProtectorPocket; protectorItemId: string }
-}
-
-/** The order after moving one placement up or down, or null at an end. */
-export function movedOrder(placements: readonly Pick<PlacementView, 'id' | 'seq'>[], id: string, delta: -1 | 1): string[] | null {
-  const sorted = [...placements].sort((a, b) => a.seq - b.seq)
-  const index = sorted.findIndex((placement) => placement.id === id)
-  const target = index + delta
-  if (index < 0 || target < 0 || target >= sorted.length) return null
-  const ids = sorted.map((placement) => placement.id)
-  ;[ids[index], ids[target]] = [ids[target]!, ids[index]!]
-  return ids
 }

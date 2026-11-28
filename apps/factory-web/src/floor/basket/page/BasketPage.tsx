@@ -16,7 +16,7 @@ import { basketHomeOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, stepBar
 import { BASKET_NS } from '../parts'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
-import type { QcAction } from '../dock/QcCard'
+import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
@@ -24,15 +24,20 @@ import { useUndoChanges } from '../undo/use-undo'
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
  * when a scan opened it: the code Home's router handed over), and sends each tap of the dock:
- *   Start · Resume · Pause   today's `POST /production/terminal/*`, online first, kept on the phone when the network is gone
+ *   Start · Pause            today's `POST /production/terminal/*` (a paused basket's Start resumes it), online first, kept on the
+ *                            phone when the network is gone
  *   Done · Passed · Packed   today's REPORT of the whole basket as good (`POST /production/scans`, online first, kept on the phone);
- *                            `moved` in the answer = a second Done that wrote a forward move ("Moved on to 5 Quality"); then home
+ *                            `moved` in the answer = a second Done that wrote a forward move ("Moved on to 5 Quality"); then home.
+ *                            owb-fl-lm6: Passed before the check is complete says what is left, for a moment, and does nothing else
  *   I saw the new design     today's order-change gate's own mark (this device only, never sent)
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
  *   Not good: send back      fl2's BACK move, reason Work again (online)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
  * The worker's name never appears; the customer is its CODE.
  */
+
+/** How long the dock's short message stands (P/ui.js toast). */
+const SAID_MS = 2600
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly words: string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
 
@@ -56,6 +61,12 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [askOpen, setAskOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
+  // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
+  const [qcSaid, setQcSaid] = useState<string | null>(null)
+  const qcSaidTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
+  }, [])
   const taken = useRef(false)
   const { departments } = useDepartments(api)
   const undone = useUndoChanges()
@@ -188,7 +199,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       // owb-fl6: the Undo bar offers it back (from where it was to where it went); a kept move by its client id (its group comes later).
       const bar = stepBarOf(view, locale)
       const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
-      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false })
+      const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
+      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false, pic })
       if (sent.kept || (kind === 'BACK' && back)) {
         putFlash({ code: view.basket.code, to, moved: false, saved: sent.kept !== null })
         goHome()
@@ -208,6 +220,12 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'pause':
         return void timing('pause')
       case 'done':
+        if (dock.kind === 'working' && dock.held && view) {
+          if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
+          setQcSaid(qcFirstWords(tb, qcNeedsOf(steps, view.quality)))
+          qcSaidTimer.current = setTimeout(() => setQcSaid(null), SAID_MS)
+          return
+        }
         return void done()
       case 'sawDesign':
         if (!pendingNote) return
@@ -304,7 +322,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designWords: view?.changedDesign?.words ?? note?.text ?? null,
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
-        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem },
+        dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,

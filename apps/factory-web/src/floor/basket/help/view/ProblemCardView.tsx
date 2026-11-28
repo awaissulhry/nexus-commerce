@@ -56,7 +56,7 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
           <div className="fw-h2-chips">
             <span className="fw-h2-chip" data-tone={tone}>
               <StateIcon aria-hidden />
-              {t(cardWordsKey(state, flag.typeCode))}
+              {t(cardWordsKey(state))}
             </span>
             {open ? <span className="fw-h2-minutes">{t('card.minutes', { count: flag.minutes })}</span> : null}
           </div>

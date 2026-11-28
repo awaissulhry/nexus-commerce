@@ -348,16 +348,18 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
-          // Production plan F-PR-04 (2026-11-16, the Owner's yes 11-17): Overview, the area's new first page (06-tree A.1).
+          // owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): the order workflow prototype's four first, in its order
+          // (Baskets board · Teams · Order structures · Chains; Order structures moved up from Settings), then the rest as before.
+          { id: 'production.baskets', title: 'Baskets board', titleIt: 'Tabellone dei cesti', wave: 'owb', href: '/production/baskets' },
+          { id: 'production.teams', title: 'Teams', titleIt: 'Squadre', wave: 'owb', href: '/production/teams' },
+          { id: 'production.orderStructures', title: 'Order structures', titleIt: 'Strutture d’ordine', wave: 'owb', href: '/production/order-structures' },
+          { id: 'production.chains', title: 'Chains', titleIt: 'Catene', wave: 'owb', href: '/production/chains' },
+          // Production plan F-PR-04 (2026-11-16, the Owner's yes 11-17): Overview, the area's first page until owb-fl-lm9 (06-tree A.1).
           { id: 'production.overview', title: 'Overview', titleIt: 'Panoramica', wave: 'W2b', href: '/production/overview' },
           { id: 'production.floor', title: 'Floor now', titleIt: 'Reparto ora', wave: 'W1', href: '/production/floor' },
           { id: 'production.workorders', title: 'Work orders', titleIt: 'Ordini di produzione', wave: 'W1', href: '/production/work-orders' },
           // W2b: B-W2b-56 Dispatch (SCR-138).
           { id: 'production.dispatch', title: 'Dispatch', titleIt: 'Assegnazione lavoro', wave: 'W2b', href: '/production/dispatch' },
-          // owb-: Baskets board (/production/baskets), Chains (/production/chains), Teams (/production/teams).
-          { id: 'production.baskets', title: 'Baskets board', titleIt: 'Tabellone dei cesti', wave: 'owb', href: '/production/baskets' },
-          { id: 'production.chains', title: 'Chains', titleIt: 'Catene', wave: 'owb', href: '/production/chains' },
-          { id: 'production.teams', title: 'Teams', titleIt: 'Squadre', wave: 'owb', href: '/production/teams' },
         ],
       },
       // W2a: B-W2a-60 Cutting (SCR-238) and Scrap & rework (SCR-140).
@@ -398,8 +400,6 @@ export const OFFICE: readonly TreeArea[] = [
         hideLabel: false,
         pages: [
           { id: 'production.settings', title: 'Floor rules & codes', titleIt: 'Regole di reparto', wave: 'W1', href: '/production/settings' },
-          // owb-: Order structures (/production/order-structures).
-          { id: 'production.orderStructures', title: 'Order structures', titleIt: 'Strutture d’ordine', wave: 'owb', href: '/production/order-structures' },
         ],
       },
     ],

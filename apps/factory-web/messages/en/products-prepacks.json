@@ -1,7 +1,6 @@
 {
   "prepacks": {
     "title": "Prepacks",
-    "loading": "Loading the prepacks…",
     "failed": "Couldn't load the prepacks",
     "intro": "Fixed size mixes dealers order as one unit: this product's own, and those of every product of size scale {scale}.",
     "rule": "A prepack is not part of a revision: releasing or starting a revision does not change it. A size with no pieces reads “—”.",
@@ -110,15 +109,10 @@
     }
   },
   "protectors": {
-    "title": "Protector placement",
-    "loading": "Loading the protector placement…",
+    "title": "Protectors",
     "failed": "Couldn't load the protector placement",
-    "noRevision": "The product has no revision yet: start revision 1 to place its protectors.",
-    "intro": "Which protector goes in which pocket of revision {revision}, for which sizes, with the standard and level the certified type asks.",
     "rule": "Each pocket takes one protector per size. The list is checked against the revision's BOM and the certificates; what does not agree is said here, it never blocks.",
     "add": "Add placement",
-    "table": "Protector placement",
-    "count": "{count} placement(s) in {pockets} pocket(s)",
     "inBom": "in the BOM",
     "level": "Level {level}",
     "offline": "Offline: {count} change(s) wait on this page and go when the connection is back.",
@@ -126,21 +120,12 @@
       "placeholder": "e.g. left and right, 2 cm above the elbow seam"
     },
     "col": {
-      "seq": "#",
       "pocket": "Pocket",
       "protector": "Protector",
       "standard": "Standard",
       "level": "Level",
       "sizes": "Sizes",
-      "position": "Pocket position",
-      "more": "More"
-    },
-    "cell": {
-      "pocket": "Pocket of placement {seq}",
-      "protector": "Protector of placement {seq}",
-      "standard": "Standard of placement {seq}",
-      "level": "Level of placement {seq}",
-      "position": "Pocket position of placement {seq}"
+      "position": "Pocket position"
     },
     "pocket": {
       "SHOULDER": "Shoulder",
@@ -165,30 +150,11 @@
       "every": "Every size (follows the product's range)",
       "only": "Only these sizes",
       "hint": "Two placements of one pocket never share a size.",
-      "pickOne": "Tick at least one size.",
-      "change": "Change the sizes of placement {seq}",
-      "changeShort": "Change…",
-      "title": "Sizes of placement {seq} ({pocket})",
-      "apply": "Apply"
-    },
-    "row": {
-      "edit": "Edit",
-      "open": "Open",
-      "up": "Move up",
-      "down": "Move down",
-      "remove": "Remove",
-      "more": "More for placement {seq}"
-    },
-    "bulk": {
-      "remove": "Remove {count}"
+      "pickOne": "Tick at least one size."
     },
     "keys": {
       "add": "Add a placement",
       "open": "Open the placement"
-    },
-    "frozen": {
-      "released": "Revision {revision} is released and frozen: its protector placement is read only.",
-      "obsolete": "Revision {revision} is obsolete: kept for the record, read only."
     },
     "held": {
       "noManage": "Your role can see the protector placement, not change it.",
@@ -202,8 +168,7 @@
       "rule": "Read only: the product's lifecycle state does not allow changes to its draft now (see Overview)."
     },
     "findings": {
-      "title": "{count} thing(s) to look at",
-      "none": "The placement agrees with the BOM and the certificates."
+      "title": "{count} thing(s) to look at"
     },
     "finding": {
       "POCKET_STANDARD": "The {pocket} pocket takes a protector tested to {expected}; placement {seq} names {standard}.",
@@ -218,11 +183,6 @@
       "BOM_NOT_PLACED_ALL": "{item} is in the BOM (line {seq}), but no pocket places it.",
       "STYLE_CERTIFICATE_LEVEL": "Certificate {certificate} was granted with a level {level} {pocket} protector; placement {seq} asks level {asked}.",
       "STYLE_CERTIFICATE_POCKET": "Certificate {certificate} was granted with a {pocket} protector (level {level}); no pocket places one."
-    },
-    "empty": {
-      "title": "No protectors placed",
-      "body": "Add each pocket with the protector that goes in it.",
-      "frozen": "Nothing was placed in this revision."
     },
     "problem": {
       "write": "The change was not saved.",
@@ -258,6 +218,13 @@
       "added": "Placement added.",
       "saved": "Placement saved.",
       "removed": "{count} placement(s) removed."
+    },
+    "info": "Where a protector sits, and its level (EN 1621): level 2 takes the harder hit. The pocket's name opens the placement: the protector, its standard, the sizes and where it sits.",
+    "zone": {
+      "answer_one": "{have} of {count} zone has a protector.",
+      "answer_other": "{have} of {count} zones have a protector.",
+      "levels": "The protector at the {pocket}",
+      "none": "None"
     }
   }
 }

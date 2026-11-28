@@ -19,9 +19,19 @@
   width: 100%;
   min-width: 0;
   min-height: 3.5rem;
+  /* owb-fl-lm7 (P/css/v2.css .fbtn2.inl: gap 8, padding 0 16, 16 px, one line): "Whole floor" never wraps at 360 px */
+  gap: var(--nds-space-8);
+  padding-inline: var(--nds-space-16);
   border: 2px solid var(--nds-border-strong);
   border-radius: var(--nds-radius-2xl);
+  font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-bold);
+}
+.fw-fb-scope-btn .nds-floor-btn-label {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nds-floor-btn.fw-fb-scope-btn[aria-pressed='true'] {
   border-color: var(--nds-primary);
