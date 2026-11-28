@@ -181,7 +181,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
 
 /** The order's prints, oldest first. */
 export async function printsOf(db: Reader, orderId: string) {
-  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   return rows.map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',

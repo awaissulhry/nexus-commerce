@@ -1,9 +1,9 @@
 'use client'
 
-import { Check, CircleAlert, Heart, Lightbulb, Lock, Mic, TriangleAlert, UserRound, WifiOff, X } from 'lucide-react'
-import { Field } from '@nexus/ui/components'
+import { Check, CircleAlert, Hand, Lightbulb, Lock, Mic, TriangleAlert, UserRound, WifiOff, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { Modal, Textarea } from '../../../lib/i18n/ds-parts'
+import { Input } from '@nexus/ui/primitives'
+import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { CaptureStep } from '../../tasks/machine/view/MediaParts'
 import { TaskLine, Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
@@ -15,6 +15,9 @@ import '../me.css'
  * owb-fl8 step 4 — "Tell the office" (design § 5zf B; P/fplus.js fplusModal 'fsay'): what it is about (an idea · something is wrong ·
  * thank you: one tap), words or a voice note, then **Send with my name** or **Send without my name**. Without the name nothing names
  * the worker, and it goes only with the network. A named one with no network waits on this phone (one tick → two ticks).
+ * owb-fl-lm1 (look match; P/fplus.js 'fsay'): the three kinds as tiles in ONE row, then Voice beside one line of "A few words", then
+ * the two send tiles side by side (dashed until they can go); the window's × closes it (no second Close). Why a send waits is said to
+ * a screen reader on the tile; the line under the tiles keeps what "without my name" means.
  */
 
 export type TellStep =
@@ -31,7 +34,7 @@ export type TellAction =
   | { readonly type: 'send'; readonly withName: boolean }
   | { readonly type: 'close' }
 
-const KIND_ICON: Readonly<Record<SuggestionKind, typeof Lightbulb>> = { IDEA: Lightbulb, WRONG: TriangleAlert, THANKS: Heart }
+const KIND_ICON: Readonly<Record<SuggestionKind, typeof Lightbulb>> = { IDEA: Lightbulb, WRONG: TriangleAlert, THANKS: Hand }
 
 export function TellOfficeWindow({ open, step, draft, online, onAction }: { open: boolean; step: TellStep; draft: SuggestionDraft; online: boolean; onAction: (action: TellAction) => void }) {
   const t = useT('floor-help2')
@@ -62,34 +65,32 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
     body = (
       <>
         <p className="fw-floor-subtitle">{t('tell.what')}</p>
-        <div className="fw-h2-actions" role="group" aria-label={t('tell.what')}>
+        <div className="fw-me-tiles fw-tell-kinds" role="group" aria-label={t('tell.what')}>
           {SUGGESTION_KINDS.map((kind) => {
             const Icon = KIND_ICON[kind]
             return (
-              <FloorButton key={kind} size="lg" variant={draft.kind === kind ? 'primary' : 'secondary'} icon={<Icon />} aria-pressed={draft.kind === kind} onClick={() => send({ type: 'kind', kind })}>
+              <FloorButton key={kind} size="lg" variant="secondary" className="fw-me-tile" icon={<Icon />} aria-pressed={draft.kind === kind} onClick={() => send({ type: 'kind', kind })}>
                 {t(`tell.kind.${kind}`)}
               </FloorButton>
             )
           })}
         </div>
-        <Field label={t('tell.words')} htmlFor="fw-me-tell-words">
-          <Textarea id="fw-me-tell-words" value={draft.words} rows={3} limit={SUGGESTION_MAX} maxLength={SUGGESTION_MAX} onChange={(event) => send({ type: 'words', text: event.target.value })} />
-        </Field>
-        {draft.voice ? (
-          <div className="fw-h2-actions">
-            <span className="fw-h2-chip" data-tone="success">
-              <Mic aria-hidden />
-              {t('tell.voiceTaken', { count: draft.voice.seconds })}
+        <div className="fw-tell-say">
+          {draft.voice ? (
+            <span className="fw-tell-voice">
+              <span className="fw-h2-chip" data-tone="success">
+                <Mic aria-hidden />
+                {t('tell.voiceTaken', { count: draft.voice.seconds })}
+              </span>
+              <FloorButton size="sm" variant="quiet" icon={<X />} aria-label={t('tell.dropVoice')} onClick={() => send({ type: 'dropVoice' })} />
             </span>
-            <FloorButton variant="quiet" icon={<X />} onClick={() => send({ type: 'dropVoice' })}>
-              {t('tell.dropVoice')}
+          ) : (
+            <FloorButton size="md" variant="secondary" className="fw-tell-mic" icon={<Mic />} heldReason={online ? null : t('media.offline')} onClick={() => send({ type: 'record' })}>
+              {t('tell.voiceShort')}
             </FloorButton>
-          </div>
-        ) : (
-          <FloorButton size="lg" variant="secondary" icon={<Mic />} heldReason={online ? null : t('media.offline')} onClick={() => send({ type: 'record' })}>
-            {t('tell.voice')}
-          </FloorButton>
-        )}
+          )}
+          <Input id="fw-me-tell-words" fieldClassName="fw-tell-words" aria-label={t('tell.words')} placeholder={t('tell.few')} value={draft.words} maxLength={SUGGESTION_MAX} autoComplete="off" onChange={(event) => send({ type: 'words', text: event.target.value })} />
+        </div>
         {!online ? (
           <TaskLine tone="warning" icon={<WifiOff />}>
             {t('tell.offline')}
@@ -100,15 +101,14 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
             {step.failed}
           </TaskLine>
         ) : null}
-        <div className="fw-h2-actions" role="group" aria-label={t('tell.sendGroup')}>
-          <FloorButton size="lg" variant="primary" icon={<UserRound />} heldReason={heldWords(heldWith)} onClick={() => send({ type: 'send', withName: true })}>
+        <div className="fw-me-tiles fw-tell-send" role="group" aria-label={t('tell.sendGroup')}>
+          <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<UserRound />} heldReason={heldWords(heldWith)} onClick={() => send({ type: 'send', withName: true })}>
             {t('tell.withName')}
           </FloorButton>
-          <FloorButton size="lg" variant="secondary" icon={<Lock />} heldReason={heldWords(heldWithout)} onClick={() => send({ type: 'send', withName: false })}>
+          <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Lock />} heldReason={heldWords(heldWithout)} onClick={() => send({ type: 'send', withName: false })}>
             {t('tell.withoutName')}
           </FloorButton>
         </div>
-        {heldWith && heldWith !== 'voiceOffline' ? <p className="fw-floor-muted">{t(`tell.held.${heldWith}`)}</p> : null}
         <p className="fw-floor-muted">{t('tell.privacy')}</p>
       </>
     )
@@ -123,11 +123,6 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
       sheet
       className="fw-floor-dialog"
       closeHeld={busy ? t('window.sending') : null}
-      footer={
-        <FloorButton size="lg" variant="quiet" icon={<X />} heldReason={busy ? t('window.sending') : null} onClick={() => send({ type: 'close' })}>
-          {t('window.close')}
-        </FloorButton>
-      }
     >
       <div className="fw-h2-window">{body}</div>
     </Modal>

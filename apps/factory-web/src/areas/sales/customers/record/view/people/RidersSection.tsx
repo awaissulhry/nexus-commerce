@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Shirt } from 'lucide-react' // owb-of-lm8: the design's section mark
 import { CalendarClock, Link2, Lock, Ruler, Users } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -61,7 +62,7 @@ export function RidersSection({ model, actions }: { model: PeopleTabModel; actio
       <p>{say(said('keys'))}</p>
     </>
   )
-  const section = { id: peopleKitId('riders'), title, buttons, info, more: <LineMenuButton label={say(said('riders.more'))} items={more} /> }
+  const section = { id: peopleKitId('riders'), icon: <Shirt aria-hidden />, tone: 'orange' as const, title, buttons, info, more: <LineMenuButton label={say(said('riders.more'))} items={more} /> }
   if (riders.reading)
     return (
       <Section {...section} answer={say(said('riders.reading'))}>

@@ -93,6 +93,23 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
+/* owb-ss-lm2d (prototype ui.js mockPage .mk-top): the customer's CODE and the piece at the head of the page, as the foot at its foot. */
+.fw-psheet-head {
+  position: absolute;
+  left: 8mm;
+  right: 8mm;
+  top: 4mm;
+  display: flex;
+  align-items: baseline;
+  gap: 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.3mm solid currentColor;
+  font-size: 9pt;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fw-psheet-head > b { font-size: 11pt; }
 .fw-psheet-foot {
   position: absolute;
   left: 8mm;
@@ -121,30 +138,6 @@
   min-width: 0;
   overflow: hidden;
 }
-.fw-psheet-card-top {
-  display: grid;
-  grid-template-columns: 24mm minmax(0, 1fr) auto;
-  gap: 3mm;
-  align-items: start;
-}
-.fw-psheet-card-qr { width: 24mm; height: 24mm; image-rendering: pixelated; }
-.fw-psheet-card-id { display: flex; flex-direction: column; gap: 1mm; min-width: 0; }
-.fw-psheet-basket { font-size: 20pt; font-weight: var(--nds-font-weight-extrabold); line-height: 1; letter-spacing: 0.02em; }
-.fw-psheet-card-l { font-size: 8pt; overflow-wrap: anywhere; }
-.fw-psheet-card-pic { width: 18mm; height: 24mm; object-fit: contain; }
-.fw-psheet-steps {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1mm 3mm;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-width: 0;
-}
-.fw-psheet-step { display: flex; align-items: center; gap: 1.5mm; min-width: 0; font-size: 8pt; }
-.fw-psheet-tick { flex: none; width: 3.5mm; height: 3.5mm; border: 0.3mm solid currentColor; }
-.fw-psheet-ur { font-size: 9pt; unicode-bidi: isolate; }
-
 @media print {
   @page {
     size: A4 portrait;
@@ -174,7 +167,8 @@
     page-break-after: always;
   }
   .fw-psheet-paper:last-child { break-after: auto; page-break-after: auto; }
-  .fw-psheet-foot { color: #000; }
+  .fw-psheet-foot,
+  .fw-psheet-head { color: #000; }
   .fw-psheet-card { border-color: #000; }
   .fw-psheet-qr { background: #fff; }
   .fw-psheet-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

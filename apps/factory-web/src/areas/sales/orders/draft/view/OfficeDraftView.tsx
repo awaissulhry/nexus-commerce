@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
-import { Banner, Card, SummaryTable } from '@nexus/ui/components'
+import { Banner, Card, SummaryTable, Tabs } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
@@ -41,6 +41,9 @@ import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { useFlowWords } from '../../record/flow-words'
 // ---- end owb-of5
+import { useSearchParams } from 'next/navigation' // owb-of-lm14
+import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
+import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
 import './office-draft.css'
 
 /**
@@ -122,6 +125,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const backPlace = useBackPlace({ prefix: model.prefix, here: `${model.prefix}/sales/orders/new`, customer: model.customer ? { id: model.customer.id, name: model.customer.name } : null })
   const backWords = useBackWords()
   const f = useFlowWords()
+  const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
   if (model.load === 'loading') return <Skeleton height={96} />
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (
@@ -250,6 +254,50 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         {page}
       </RecordFrame>
     )
+  // ---- owb-of-lm14 (LOOK MATCH B11; prototype rec.js orderBody for a Sent order): on the real page (the picture's ports are there) the
+  // page is the order page — its tabs Overview · Lines, Overview drawn with the order page's parts (read only), Lines the draft form
+  // (every write, L2/L3). The Confirm window is mounted on both. A design case keeps today's one page.
+  const pageHref = `${model.prefix}/sales/orders/new?draft=${encodeURIComponent(record.request.id)}`
+  const linesHref = `${pageHref}&tab=lines`
+  const tab = params?.get('tab') === 'lines' ? 'lines' : 'overview'
+  const body = model.picture ? (
+    <>
+      <div className="fw-dov-tabs">
+        <Tabs
+          ariaLabel={f('lm.draft.tabs')}
+          tabs={[
+            { id: 'overview', href: pageHref, label: f('lm.draft.overview') },
+            { id: 'lines', href: linesHref, label: f('lm.draft.lines'), count: rowCount > 0 ? rowCount : null },
+          ]}
+          active={tab}
+          size="sm"
+          overflow="scroll"
+          linkAs={TabLink}
+        />
+      </div>
+      {tab === 'lines' ? (
+        page
+      ) : (
+        <>
+          {textOrder ? <Banner tone="info" title={f('text.notice')} /> : null}
+          <DraftOverview
+            record={record}
+            life={life.life}
+            number={number}
+            customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
+            prefix={model.prefix}
+            picture={model.picture.read}
+            confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.() } : null}
+            linesHref={linesHref}
+          />
+          <Windows model={model} actions={actions} record={record} />
+        </>
+      )}
+    </>
+  ) : (
+    page
+  )
+  // ---- end owb-of-lm14
   return (
     <RecordFrame
       recordType="PortalOrderRequest"
@@ -289,7 +337,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         ) : undefined,
       }}
     >
-      {page}
+      {body}
     </RecordFrame>
   )
 }

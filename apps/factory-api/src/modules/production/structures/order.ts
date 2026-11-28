@@ -61,20 +61,23 @@ export async function orderStructureAnswer(client: FactoryClient | CommandTx, co
   const structures = await structuresByIds(client, [...rules.map((rule) => rule.structureId), override?.structureId ?? null, ...[...kept.values()].map((row) => row.structureId)])
   const names = namesFor(context, order.companyId, await partyNames(client, rules.map((rule) => rule.partyId)), structures)
   const by = override?.createdById ? ((await userNames(client, [override.createdById])).get(override.createdById) ?? 'Office') : 'Office'
+  const customer = (await partyNames(client, [order.partyId])).get(order.partyId) ?? ''
   const structureOut = (structureId: string | null, name: string | null = null) => (structureId === null ? null : { id: structureId, name: name ?? structures.get(structureId)?.name ?? '' })
   return {
     orderId: order.id,
+    /** The order's head in the window (owb-ss-lm4b; prototype oplanModal): its number, status and customer (who sees the order sees it). */
+    order: { number: order.number, status: order.status, party: { id: order.partyId, name: customer } },
     printed,
     byHand: override ? { structureId: override.structureId, why: override.why, by, at: override.createdAt.toISOString() } : null,
     lines: lines.map((line) => {
       const keep = kept.get(line.id)
       if (keep) {
         const from = keep.keptFrom as StructureFrom
-        return { salesOrderLineId: line.id, label: line.label, structure: structureOut(keep.structureId, keptName(keep.snapshot)), rule: keep.ruleId === null ? null : { id: keep.ruleId }, from, why: KEPT_WORDS[from], kept: true }
+        return { salesOrderLineId: line.id, label: line.label, category: line.category, structure: structureOut(keep.structureId, keptName(keep.snapshot)), rule: keep.ruleId === null ? null : { id: keep.ruleId }, from, why: KEPT_WORDS[from], kept: true }
       }
-      if (started) return { salesOrderLineId: line.id, label: line.label, structure: null, rule: null, from: 'NORMAL' as StructureFrom, why: STARTED_WORDS, kept: false }
+      if (started) return { salesOrderLineId: line.id, label: line.label, category: line.category, structure: null, rule: null, from: 'NORMAL' as StructureFrom, why: STARTED_WORDS, kept: false }
       const taken = structureOf({ partyId: order.partyId, category: line.category }, rules, override, names)
-      return { salesOrderLineId: line.id, label: line.label, structure: structureOut(taken.structureId), rule: taken.ruleId === null ? null : { id: taken.ruleId }, from: taken.from, why: taken.why, kept: false }
+      return { salesOrderLineId: line.id, label: line.label, category: line.category, structure: structureOut(taken.structureId), rule: taken.ruleId === null ? null : { id: taken.ruleId }, from: taken.from, why: taken.why, kept: false }
     }),
     may: { change: mayOn(context, PRODUCTION_STRUCTURES_RULES, order) && !started },
   }

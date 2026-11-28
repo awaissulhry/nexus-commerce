@@ -1,14 +1,18 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CalendarCheck, CheckCheck, Languages, Lightbulb, ListChecks, Type, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { CheckCheck, CircleAlert, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { departmentIconOf } from '../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { DeptChip } from '../../../lib/department/view/DeptChip'
-import type { Department } from '../../../lib/department/model'
-import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
+import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
+import { HomeSection } from '../../basket/home/view/HomeSection'
 import { FloorState } from '../../frame/view/FloorState'
+import { TILE_ICON } from '../../home/view/HomeView'
+import type { TileKey } from '../../model'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorProfile } from '../api'
 import { netStripShown } from '../model'
@@ -17,15 +21,18 @@ import '../../basket/help/help2.css'
 import '../me.css'
 
 /**
- * owb-fl8 step 4 — Floor › Me (design § 5zf B; P/floor.js floorMe), ONE short page, no heading per part but two:
- *
- *   me            my name, worker or team leader, my team and its leader
- *   I can work in the departments I may work in (the department chips)
- *   the net strip "Saved on this phone · 3 wait" (only while offline or while something waits) → My record
- *   the buttons   My day (behind the PIN) · Tell the office · Large words · Sound · My record · Change person
- *   Language      the site's floor languages, one tap each
- *
- * Nothing here is a person's score. The view fetches nothing: Me.tsx reads and sends.
+ * owb-fl8 step 4 — Floor › Me (design § 5zf B; P/floor.js floorMe), ONE short page. Nothing here is a person's score. The view fetches
+ * nothing: Me.tsx reads and sends.
+ * owb-fl-lm1 (look match; P/floor.js floorMe, css v2 `.ftoday`, `.fbtn2`, `.fset`) — in the prototype's order:
+ *   me          my letters, my name, Worker / Team leader and this phone's department; my team and its leader; I can work in
+ *   the net strip "Saved on this phone · 3 wait" (only while offline or while something waits)
+ *   My day      three tiles (Started · Done · Problems) and "Only you see this." — ONE tap opens My day, behind the PIN (its figures are
+ *               never on this page without it)
+ *   Settings    tiles: Language (the frame's language: one tap) · Large words · Sound and vibration — the prototype's "Test: no
+ *               network" is its own test switch, left out
+ *   then        Tell the office · Change person; the phone's own jobs that were the home's "Other jobs" (Clock in & out, Report an
+ *               incident: the prototype keeps a person's own things here)
+ *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page
  */
 
 export type MeAction =
@@ -35,7 +42,8 @@ export type MeAction =
   | { readonly type: 'sound' }
   | { readonly type: 'record' }
   | { readonly type: 'person' }
-  | { readonly type: 'language'; readonly locale: FloorLocale }
+  | { readonly type: 'language' }
+  | { readonly type: 'job'; readonly key: TileKey }
   | { readonly type: 'retry' }
 
 export interface MeModel {
@@ -43,46 +51,64 @@ export interface MeModel {
   readonly role: 'LEADER' | 'WORKER'
   readonly profile: FloorProfile | null
   readonly state: 'loading' | 'ready' | 'failed'
+  /** The departments I may work in. */
   readonly departments: readonly Department[]
-  readonly locale: FloorLocale
-  readonly languages: readonly FloorLocale[]
+  /** This phone's department now (the head's); null: none picked. */
+  readonly department: Department | null
+  /** The language spoken now, in its own words (the Language tile's value). */
+  readonly languageName: string
   readonly settings: FloorDeviceSettings
   readonly online: boolean
   /** This person's actions saved on this phone and not yet recorded by the office. */
   readonly waiting: number
+  /** This person's actions on this phone's record (the queue's page). */
+  readonly recorded: number
+  /** The phone's own jobs of today (Clock in & out, Report an incident, the leader's Line view). */
+  readonly jobs: readonly TileKey[]
 }
 
-function Toggle({ icon, label, on, onPress, t }: { icon: ReactNode; label: string; on: boolean; onPress: () => void; t: (key: string) => string }) {
+/** A settings tile: the icon, the word, its value under it (On / Off, a language). */
+function SetTile({ icon, label, value, pressed, onPress, popup }: { icon: ReactNode; label: string; value: string; pressed?: boolean; onPress: () => void; popup?: boolean }) {
   return (
-    <FloorButton size="lg" variant="secondary" icon={icon} aria-pressed={on} onClick={onPress} className="fw-me-toggle">
-      <span>{label}</span>
-      <span className="fw-me-state">{t(on ? 'me.on' : 'me.off')}</span>
+    <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={icon} aria-pressed={pressed} aria-haspopup={popup ? 'dialog' : undefined} onClick={onPress}>
+      <span className="fw-me-tile-word">{label}</span>
+      <span className="fw-me-val">{value}</span>
     </FloorButton>
   )
 }
 
 export function MeView({ model, onAction }: { model: MeModel; onAction: (action: MeAction) => void }) {
   const t = useT('floor-help2')
+  const tf = useT('floor')
   const send = (action: MeAction) => onAction(action)
   const { profile } = model
   const team = profile?.team ?? null
   const leaderName = profile?.leader?.name ?? null
+  const DeptIcon = model.department ? departmentIconOf(model.department.icon) : null
 
   return (
     <div className="fw-floor-stack fw-me">
       <section className="fw-me-card" aria-labelledby="fw-me-name">
         <div className="fw-me-head">
-          <span className="fw-me-face" aria-hidden>
-            <UserRound />
+          <span className="fw-me-face">
+            <PeoplePicture source={{ name: model.name, who: 'person' }} size="lg" />
           </span>
           <div className="fw-me-who">
-            <h2 id="fw-me-name" className="fw-floor-section-title">
+            <h2 id="fw-me-name" className="fw-me-name">
               <bdi>{model.name}</bdi>
             </h2>
-            <span className="fw-h2-chip">
-              {model.role === 'LEADER' ? <UserCheck aria-hidden /> : <Users aria-hidden />}
-              {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
-            </span>
+            <div className="fw-me-chips">
+              <span className="fw-me-chip">
+                {model.role === 'LEADER' ? <UserCheck aria-hidden /> : <UserRound aria-hidden />}
+                {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
+              </span>
+              {model.department ? (
+                <span className={`fw-me-chip ${departmentToneClass(model.department.tone)}`} data-dept="true">
+                  {DeptIcon ? <DeptIcon aria-hidden /> : null}
+                  {model.department.shortName}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
         {model.state === 'loading' ? <p className="fw-floor-muted">{t('me.loading')}</p> : null}
@@ -93,20 +119,21 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
             </FloorButton>
           </FloorState>
         ) : null}
-        {model.state === 'ready' ? (
-          <div className="fw-me-team">
-            {team ? <TeamChip team={team} /> : <p className="fw-floor-muted">{t('me.noTeam')}</p>}
+        {model.state === 'ready' && (team || leaderName) ? (
+          <div className="fw-me-chips">
+            {team ? <TeamChip team={team} /> : null}
             {leaderName ? (
-              <p className="fw-floor-muted">
-                <UserCheck aria-hidden className="fw-floor-inline-icon" />
+              <span className="fw-me-chip">
+                <UserCheck aria-hidden />
                 {t('me.leaderIs', { name: leaderName })}
-              </p>
+              </span>
             ) : null}
           </div>
         ) : null}
+        {model.state === 'ready' && !team ? <p className="fw-floor-muted">{t('me.noTeam')}</p> : null}
         {model.state === 'ready' && model.departments.length > 0 ? (
           <div className="fw-me-can">
-            <h3 className="fw-floor-subtitle">{t('me.canWork')}</h3>
+            <h3 className="fw-me-can-head">{t('me.canWork')}</h3>
             <div className="fw-me-depts">
               {model.departments.map((dept) => (
                 <DeptChip key={dept.id ?? dept.no} dept={dept} />
@@ -122,39 +149,60 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         </TaskLine>
       ) : null}
 
-      <div className="fw-me-grid" role="group" aria-label={t('me.title')}>
-        <FloorButton size="lg" variant="secondary" icon={<CalendarCheck />} onClick={() => send({ type: 'myday' })}>
-          {t('me.myDay')}
-        </FloorButton>
-        <FloorButton size="lg" variant="secondary" icon={<Lightbulb />} aria-haspopup="dialog" onClick={() => send({ type: 'tell' })}>
+      <HomeSection id="fw-me-day" words={t('me.myDay')} count={null} tone="cyan">
+        <button type="button" className="fw-me-day" aria-describedby="fw-me-day-note" onClick={() => send({ type: 'myday' })}>
+          <span className="fw-me-days">
+            <span className="fw-me-daytile">
+              <Play aria-hidden />
+              {t('me.started')}
+            </span>
+            <span className="fw-me-daytile">
+              <CircleCheck aria-hidden />
+              {t('me.done')}
+            </span>
+            <span className="fw-me-daytile">
+              <CircleAlert aria-hidden />
+              {t('me.problems')}
+            </span>
+          </span>
+          <span className="fw-me-only" id="fw-me-day-note">
+            <Lock aria-hidden />
+            {t('me.onlyYou')}
+          </span>
+        </button>
+      </HomeSection>
+
+      <HomeSection id="fw-me-settings" words={t('me.settings')} count={null} tone="slate">
+        <div className="fw-me-tiles" role="group" aria-labelledby="fw-me-settings">
+          <SetTile icon={<Languages />} label={t('me.language')} value={model.languageName} onPress={() => send({ type: 'language' })} />
+          <SetTile icon={<Maximize2 />} label={t('me.large')} value={t(model.settings.large ? 'me.on' : 'me.off')} pressed={model.settings.large} onPress={() => send({ type: 'large' })} />
+          <SetTile icon={model.settings.sound ? <Volume2 /> : <VolumeX />} label={t('me.sound')} value={t(model.settings.sound ? 'me.on' : 'me.off')} pressed={model.settings.sound} onPress={() => send({ type: 'sound' })} />
+        </div>
+      </HomeSection>
+      <div className="fw-me-tiles">
+        <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Lightbulb />} aria-haspopup="dialog" onClick={() => send({ type: 'tell' })}>
           {t('me.tell')}
         </FloorButton>
-        <Toggle icon={<Type />} label={t('me.large')} on={model.settings.large} onPress={() => send({ type: 'large' })} t={t} />
-        <Toggle icon={model.settings.sound ? <Volume2 /> : <VolumeX />} label={t('me.sound')} on={model.settings.sound} onPress={() => send({ type: 'sound' })} t={t} />
-        <FloorButton size="lg" variant="secondary" icon={<ListChecks />} onClick={() => send({ type: 'record' })}>
-          {t('me.record')}
-        </FloorButton>
-        <FloorButton size="lg" variant="secondary" icon={<Users />} onClick={() => send({ type: 'person' })}>
+        <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Users />} onClick={() => send({ type: 'person' })}>
           {t('me.person')}
         </FloorButton>
       </div>
-      <p className="fw-floor-muted">{t('me.myDayNote')}</p>
-
-      {model.languages.length > 1 ? (
-        <section className="fw-floor-section" aria-labelledby="fw-me-lang">
-          <h3 id="fw-me-lang" className="fw-floor-subtitle">
-            <Languages aria-hidden className="fw-floor-inline-icon" />
-            {t('me.language')}
-          </h3>
-          <div className="fw-me-langs" role="group" aria-labelledby="fw-me-lang">
-            {model.languages.map((locale) => (
-              <FloorButton key={locale} size="lg" variant={locale === model.locale ? 'primary' : 'secondary'} aria-pressed={locale === model.locale} onClick={() => send({ type: 'language', locale })}>
-                <span lang={locale} dir={locale === 'ur' ? 'rtl' : 'ltr'}>{FLOOR_LOCALE_NAMES[locale]}</span>
-              </FloorButton>
-            ))}
-          </div>
-        </section>
+      {model.jobs.length > 0 ? (
+        <div className="fw-me-tiles" role="group" aria-label={t('me.title')}>
+          {model.jobs.map((key) => (
+            <FloorButton key={key} size="lg" variant="secondary" className="fw-me-tile" icon={TILE_ICON[key]} onClick={() => send({ type: 'job', key })}>
+              {tf(`tile.${key}`)}
+            </FloorButton>
+          ))}
+        </div>
       ) : null}
+
+      <HomeSection id="fw-me-record" words={t('me.record')} count={model.recorded} tone="slate">
+        <button type="button" className="fw-me-record" onClick={() => send({ type: 'record' })}>
+          <History aria-hidden />
+          <span>{model.recorded > 0 ? t('me.recordOpen') : t('me.recordNone')}</span>
+        </button>
+      </HomeSection>
     </div>
   )
 }

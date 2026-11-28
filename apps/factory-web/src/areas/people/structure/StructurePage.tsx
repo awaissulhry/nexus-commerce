@@ -56,7 +56,8 @@ import {
   pickColour,
   pickIcon,
   pickLetters,
-  PERSON_TABS,
+  HISTORY_RIGHT,
+  personTabsOf,
   STRUCTURE_NS,
   structureHref,
   structureRightsOf,
@@ -68,7 +69,7 @@ import {
   unitBodyOf,
   unitDraftOf,
   unitHeldOf,
-  UNIT_TABS,
+  unitTabsOf,
   withLeader,
   type AddDraft,
   type Drag,
@@ -134,13 +135,14 @@ function StructureContainer() {
       .catch((error: unknown) => id === readId.current && setStructure({ value: null, problem: problemKeyOf(error, false) }))
   }, [api])
 
+  const historyRight = session.permissions.includes(HISTORY_RIGHT)
   const loadProfile = useCallback(() => {
     if (terms.unit) {
       setUnit((current) => ({ value: current.value?.id === terms.unit ? current.value : null, problem: null }))
       getUnit(api, terms.unit)
         .then((value) => setUnit({ value, problem: null }))
         .catch((error: unknown) => setUnit({ value: null, problem: problemKeyOf(error, false) }))
-      if (terms.tab === 'history')
+      if (terms.tab === 'history' && historyRight)
         unitHistory(api, terms.unit)
           .then((rows) => setHistory({ rows, problem: null }))
           .catch((error: unknown) => setHistory({ rows: null, problem: problemKeyOf(error, false) }))
@@ -148,12 +150,12 @@ function StructureContainer() {
       getEmployeeFacts(api, terms.person)
         .then((value) => setFacts({ value, problem: null }))
         .catch((error: unknown) => setFacts({ value: null, problem: problemKeyOf(error, false) }))
-      if (terms.tab === 'history')
+      if (terms.tab === 'history' && historyRight)
         personHistory(api, terms.person)
           .then((rows) => setHistory({ rows, problem: null }))
           .catch((error: unknown) => setHistory({ rows: null, problem: problemKeyOf(error, false) }))
     }
-  }, [api, terms.unit, terms.person, terms.tab])
+  }, [api, terms.unit, terms.person, terms.tab, historyRight])
 
   useEffect(() => loadStructure(), [loadStructure])
   useEffect(() => {
@@ -463,7 +465,8 @@ function StructureContainer() {
           model={{
             path,
             prefix,
-            tab: tabOf(terms.tab, UNIT_TABS),
+            tab: tabOf(terms.tab, unitTabsOf(historyRight)),
+            historyTab: historyRight,
             state: unit.value ? 'ready' : unit.problem ? 'failed' : 'reading',
             problem: unit.problem,
             node,
@@ -501,7 +504,8 @@ function StructureContainer() {
         <PersonProfileView
           model={{
             path,
-            tab: tabOf(terms.tab, PERSON_TABS),
+            tab: tabOf(terms.tab, personTabsOf(historyRight)),
+            historyTab: historyRight,
             state: row ? 'ready' : structure.problem ? 'failed' : 'reading',
             problem: structure.problem,
             row,

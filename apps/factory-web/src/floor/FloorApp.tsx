@@ -34,6 +34,9 @@ import { leaveSignIn } from './gate' // W1-BGF
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { giveBack, undoMove } from './basket/api'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
+// owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
+import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
+import { PhoneHeadHost } from './frame/PhoneHeadHost'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -238,6 +241,13 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
+  const phoneOn = phoneFrameOn({ mode: me?.device.mode, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
+  const lastPage = useRef<PhonePage | null>(null)
+  useEffect(() => {
+    const page = phonePageOf(pathname)
+    if (page) lastPage.current = page
+  }, [pathname])
   const numberKinds = useMemo(() => numberKindsOf(me?.permissions ?? []), [me?.permissions])
   const shellQueue = shellQueueOf(queueSnapshot, { workerId: me?.worker.id ?? null, numberKinds }, { now: new Date(), timeZone: DEFAULT_TIME_ZONE })
 
@@ -525,7 +535,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         crew: (options.crew ?? !options.showHome) ? (me?.crew ?? crewLeft) : null,
         menu: me ? { clock: me.permissions.includes('floor.work'), myday: me.permissions.includes('floor.work'), addPerson: Boolean(me.rules?.crew), crew: Boolean(me.crew), full: me.crew ? (me.crew.members.length >= me.crew.max ? me.crew.max : null) : null } : undefined,
         idle: me ? { warning: idle.warning, secondsLeft: idle.secondsLeft } : undefined,
-        undo: me && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said } : null,
+        // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
+        undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said } : null,
+        phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
         switch (action.type) {
@@ -568,11 +580,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          case 'nav':
+            return router.push(PHONE_PATHS[action.page])
+          case 'back':
+            return router.push(backPathOf(lastPage.current))
         }
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales],
+    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname],
   )
 
   const store: FloorStore = {
@@ -652,7 +668,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   return (
     <I18nProvider locale={locale} messages={catalogues[spoken]}>
       <FloorWordsProvider locale={spoken}>
-        <FloorContext.Provider value={store}>{load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}</FloorContext.Provider>
+        <FloorContext.Provider value={store}>
+          {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+          <PhoneHeadHost api={api} person={me?.worker.id ?? null} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} />
+        </FloorContext.Provider>
       </FloorWordsProvider>
     </I18nProvider>
   )

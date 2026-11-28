@@ -6,6 +6,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { componentsOf, numbered, SHEET_CATEGORIES, type ComponentLine, type MissingComponent, type WarningComponent } from '@nexus/factory-domain/costing/sheet-components/components'
+import { keptTypedLine } from '@nexus/factory-domain/costing/other-costs/rules' // owb-pd-lm7s
 import type { ComponentsQuery, ComponentsView, WriteComponentsBody } from '@nexus/factory-domain/costing/sheet-components/contracts'
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
 import { COMPONENT_REFUSAL_WORDS, COMPONENTS_UNVERIFIED, incompleteWords, pieceRateWords } from '@nexus/factory-domain/costing/sheet-components/rules'
@@ -183,9 +184,10 @@ export async function writeSheetComponents(caller: CommandCaller, sheetId: strin
       const words = incompleteWords(missing.length)
       throw refused('INCOMPLETE', words, missing.map((entry) => ({ path: `missing/${entry.code}`, message: entry.message })))
     }
-    const before = await tx.costSheetLine.findMany({ where: { costSheetId: sheetId }, select: { id: true, seq: true, source: true } })
-    const typed = before.filter((line) => line.source === 'TYPED')
-    await tx.costSheetLine.deleteMany({ where: { costSheetId: sheetId, source: { not: 'TYPED' } } })
+    const before = await tx.costSheetLine.findMany({ where: { costSheetId: sheetId }, select: { id: true, seq: true, source: true, note: true } })
+    // owb-pd-lm7s: the lines a person typed stay; an other cost's line (its note) is written again from the live list.
+    const typed = before.filter(keptTypedLine)
+    await tx.costSheetLine.deleteMany({ where: { costSheetId: sheetId, id: { notIn: typed.map((line) => line.id) } } })
     const placed = numbered(lines, new Set(typed.map((line) => line.seq))).map((line) => ({ ...line, id: newId() }))
     const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
     if (placed.length > 0) {
