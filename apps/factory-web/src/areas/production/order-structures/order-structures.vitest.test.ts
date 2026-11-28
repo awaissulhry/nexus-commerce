@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { orderStructureSchema } from './api'
 import { CHANGES, designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, ORDER_STARTED, RULES, STRUCTURES } from './fixtures'
 import {
   aboveIds,
@@ -464,5 +465,15 @@ describe('lm4e the order window\'s head and category boxes carry their pictures 
     expect(ORDER_ONE.order?.subject).toBe('Race suits 2027')
     // An older answer without the subject or the pictures still reads.
     expect(lineGroupsOf({ ...ORDER_ONE, order: { number: 'SO-1', status: 'CONFIRMED', party: { id: 'p', name: 'Brand Alpha' } } })?.length).toBe(1)
+  })
+})
+
+describe('lm4f a line picture opens through this app (row R20 on :3300)', () => {
+  it('the local store\'s /local-files?token= path becomes the browser address (/api…); an absolute address stays as it is; none stays none', () => {
+    const answer = (picture: unknown) => orderStructureSchema.parse({ ...ORDER_ONE, lines: [{ ...ORDER_ONE.lines[0]!, picture }] }).lines[0]!.picture
+    expect(answer({ url: '/local-files?token=made-up', expiresAt: '2026-11-28T22:00:00.000Z' })).toEqual({ url: '/api/local-files?token=made-up', expiresAt: '2026-11-28T22:00:00.000Z' })
+    expect(answer({ url: 'https://files.example.com/small.jpg', expiresAt: '2026-11-28T22:00:00.000Z' })?.url).toBe('https://files.example.com/small.jpg')
+    expect(answer(null)).toBeNull()
+    expect(answer(undefined)).toBeUndefined()
   })
 })
