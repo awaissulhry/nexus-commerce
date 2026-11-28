@@ -2,7 +2,6 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
-import { roomOf } from '../window-shell/model'
 import { draftRecord, describedLine, kindsRecord } from '../../portal/customer/neworder/design-data'
 import { COLUMNS, ROWS, designScreen } from './fixtures'
 import { lineRowsOfDraft, modelChoiceOf, modelFields, modelGroupsOf, modelValueOf, nextLineFields, piecesTyped, priceHintOf, type LineRow } from './model'
@@ -10,7 +9,7 @@ import { cellEscape, cellFocus, cellLeave, cellOnModel, cellStart, cellType, hel
 import { OwnColumnsBody, type OwnColumnsWindowModel } from './own-columns/OwnColumnsWindow'
 import { ownChipsOf } from './own-columns/OwnChips'
 import { choicesOf, cleanOwnValue, newColumnProblem, OWN_COLUMNS_MAX, switchOff, toggledColumns } from './own-columns/rules'
-import { OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
+import { linesRoomOf, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
 import { ORDER_LINES_NS } from './words'
 
 /**
@@ -84,8 +83,11 @@ describe('a new line, copy, take out, put back', () => {
 })
 
 describe('the room and the money wall', () => {
-  it('a phone (375 px) gets one card per line, no grid; a wide room the grid', () => {
-    expect(roomOf(375)).toBe('narrow')
+  it('a phone (375 px) gets one card per line, no grid; the window\u2019s ~560 px lines column and wider rooms the grid', () => {
+    expect(linesRoomOf(375)).toBe('narrow')
+    // owb-po-lm2 (look match): the New order window's lines column (~560 px) keeps the TABLE, as the prototype draws it.
+    expect(linesRoomOf(560)).toBe('wide')
+    expect(linesRoomOf(0)).toBe('wide') // not measured yet
     const phone = table({ room: 'narrow' })
     expect(phone).toContain('fw-ol-cards')
     expect(phone).not.toContain('role="grid"')

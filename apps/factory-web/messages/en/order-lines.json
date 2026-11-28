@@ -25,7 +25,8 @@
     "material": "Material",
     "sizes": "Sizes",
     "pieces": "Pieces",
-    "price": "Your price"
+    "price": "Your price",
+    "line": "Line"
   },
   "later": "Can come later",
   "copy": "Copy line {seq}",

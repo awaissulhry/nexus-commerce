@@ -1,10 +1,10 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Columns3, Copy, Hourglass, Plus, Undo2, X } from 'lucide-react'
+import { Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
-import { roomOf, type Room } from '../../window-shell/model'
+import type { Room } from '../../window-shell/model'
 import { modelChoiceOf, modelGroupsOf, modeHeldOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
 import { cleanOwnValue, ownValueText } from '../own-columns/rules'
 import { useCell, useHeldModel } from '../redraw'
@@ -83,6 +83,13 @@ export interface OrderLinesActions {
   readonly onAsk?: (rowId: string, field: AskField, value: string) => void
 }
 
+/**
+ * owb-po-lm2 (look match, design § 5zi B: "On a phone each line is one small card"): the table draws cards only in a phone-sized room;
+ * any wider room keeps the TABLE (it scrolls inside its box) — the New order window's lines column (~560 px) is a table, as the prototype.
+ */
+export const LINES_CARDS_BELOW = 520
+export const linesRoomOf = (width: number): Room => (width > 0 && width < LINES_CARDS_BELOW ? 'narrow' : 'wide')
+
 /** The arrow keys: ← → in a row, ↑ ↓ between rows (a text field keeps ← → for its caret; a list keeps ↑ ↓ for its choices). */
 function moveInGrid(event: KeyboardEvent<HTMLDivElement>) {
   const target = event.target as HTMLElement
@@ -108,7 +115,7 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
   const model = useHeldModel(given)
   const words: LinesWords = model.door === 'office' ? { ...own, t: (key, params) => own.t(OFFICE_KEYS.has(key) ? `office.${key}` : key, params) } : own
   const { t } = words
-  const measured = useRoomWidth(roomOf, 'wide')
+  const measured = useRoomWidth(linesRoomOf, 'wide')
   const room = model.room ?? measured.value
   const asks = model.mode === 'confirmed' && actions?.onAsk !== undefined
   const modeHeld = modeHeldOf(model.mode, asks)
@@ -141,7 +148,7 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
           <div className="fw-ol-grid" role="grid" aria-label={t('title')} aria-rowcount={model.rows.length + (model.pending ? 1 : 0) + 1} style={{ '--fw-ol-rest': String(heads.length - 1) } as CSSProperties} onKeyDown={moveInGrid}>
             <div className="fw-ol-row fw-ol-head" role="row">
               <span role="columnheader" className="fw-ol-n">
-                #
+                <span className="fw-ol-sr">{t('col.line')}</span>
               </span>
               {heads.map((head, index) => (
                 <span key={index} role="columnheader" className={index === 3 || (model.prices && index === heads.length - 1) ? 'fw-ol-num' : undefined}>
@@ -223,7 +230,10 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
-          {seq}
+          {/* owb-po-lm2: the line's picture place (the prototype's 40 px picture): its model's kind until the style's picture is read. */}
+          <span className="fw-ol-pic" aria-hidden>
+            {row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
+          </span>
         </span>
       )}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>

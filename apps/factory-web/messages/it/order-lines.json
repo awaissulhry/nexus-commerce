@@ -25,7 +25,8 @@
     "material": "Materiale",
     "sizes": "Taglie",
     "pieces": "Pezzi",
-    "price": "Il vostro prezzo"
+    "price": "Il vostro prezzo",
+    "line": "Riga"
   },
   "later": "Può arrivare dopo",
   "copy": "Copiate la riga {seq}",
