@@ -22,13 +22,11 @@
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }
-.fw-leg-link,
-.fw-ways-link {
+.fw-leg-link {
   color: var(--nds-text-link);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-leg-pick,
-.fw-ways-pick {
+.fw-leg-pick {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -37,8 +35,7 @@
   border: 0;
   min-width: 0;
 }
-.fw-leg-legend,
-.fw-ways-legend {
+.fw-leg-legend {
   padding: 0;
   margin-bottom: var(--nds-space-6);
   font-size: var(--nds-font-size-sm);
@@ -55,50 +52,82 @@
   .fw-leg-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* The three ways: big choices, one under the other (the design's "ways"), each with its own line under its name. */
-.fw-ways-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.fw-ways-way {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+/*
+ * owb-ss-lm1b — the three ways as the prototype's tiles (v2.css `.ways` / `.way`): side by side while the window has room (each at least
+ * 200 px), one under the other on a phone; a toned icon tile, the way's name, its line. The tile is the DS SelectableCard (a press acts).
+ */
+.fw-ways-head {
+  display: inline-flex;
+  align-items: center;
   gap: var(--nds-space-10);
-  align-items: start;
-  min-width: 0;
 }
-.fw-ways-icon {
+.fw-ways-mi {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-surface-sunken);
-  color: var(--nds-text-2);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+  flex: none;
 }
-.fw-ways-sub {
+.fw-ways-mi.is-slate { background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg); }
+.fw-ways-mi.is-blue { background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); }
+.fw-ways-order-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  padding-left: var(--nds-space-12);
-  border-left: 2px solid var(--nds-border-subtle);
+  align-items: center;
+  gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-ways-order {
+.fw-ways-order-txt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-ways-ot { font-size: var(--nds-font-size-md); }
+.fw-ways-os {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-muted);
+}
+.fw-ways-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+/* a held tile comes inside the DS tooltip's trigger: the trigger fills its cell and the tile fills the trigger */
+.fw-ways-tiles > * { display: flex; min-width: 0; }
+.fw-ways-tiles > * > .nds-selcard { flex: 1 1 auto; }
+.nds-selcard.fw-ways-tile { padding: var(--nds-space-14); border-width: 2px; font-size: var(--nds-font-size-md); }
+.nds-selcard.fw-ways-tile .nds-selcard-body { font-size: var(--nds-font-size-sm); }
+.fw-ways-tt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+}
+.fw-ways-tt > span:last-child { font-weight: var(--nds-font-weight-bold); }
+.fw-ways-wi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nds-radius-lg);
+}
+.fw-ways-wi.is-emerald { background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); }
+.fw-ways-wi.is-blue { background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); }
+.fw-ways-wi.is-slate { background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg); }
+.fw-ways-which {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-10);
+  gap: var(--nds-space-6) var(--nds-space-8);
   min-width: 0;
-  font-size: var(--nds-font-size-sm);
 }
-.fw-ways-order .fw-ways-hint { flex: 1 1 160px; }
 
 /* The leg's mark on a shipment row of the order's Shipments tab (beside the row's own chips). */
 .fw-leg-row {

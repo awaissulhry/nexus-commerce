@@ -1,8 +1,8 @@
 {
   "head": {
-    "none": "Non è ancora partito nulla",
+    "none": "Non ancora spedito",
     "partly": "Spedito in parte · {shipped} capi su {ordered} sono partiti",
-    "inFull": "Spedito per intero",
+    "inFull": "Ogni capo ha lasciato la fabbrica",
     "delivered": "Consegnato il {day}: ogni capo è partito e ogni spedizione è arrivata",
     "ready_one": "{count} capo è pronto ora",
     "ready_other": "{count} capi sono pronti ora",
@@ -65,7 +65,7 @@
       "ship": "{number} · {count} ›",
       "shipBare": "{number} ›",
       "receive": "Ricevi i capi in Magazzino ›",
-      "create": "Crea spedizione… ↓",
+      "create": "Crea spedizione… ↑",
       "warehouseShips": "li spedisce il magazzino",
       "production": "Produzione ›",
       "lines": "Righe ›",
@@ -140,14 +140,15 @@
       "warehouse": "Ancora nessuna spedizione. Le spedizioni le fa il magazzino."
     },
     "create": {
-      "hint": "Crea spedizione… si apre quando un capo rilasciato non è su nessuna spedizione.",
       "held": {
         "shipped": "Tutto spedito.",
         "making_one": "Niente è pronto ora: {count} capo è ancora da produrre o rilasciare.",
         "making_other": "Niente è pronto ora: {count} capi sono ancora da produrre o rilasciare.",
         "back": "Niente è pronto ora: i capi rientrati non sono ancora ricevuti.",
         "planned": "Niente è pronto ora: ogni capo rilasciato è già su una spedizione."
-      }
+      },
+      "withCount_one": "Crea spedizione · {count} capo…",
+      "withCount_other": "Crea spedizione · {count} capi…"
     },
     "col": {
       "carries": "Cosa porta",
@@ -607,5 +608,8 @@
       "failed": "Il link è stato creato, ma l'e-mail a {email} non è partita: inviane uno nuovo più tardi.",
       "until": "Vale fino al {day}."
     }
+  },
+  "money": {
+    "door": "Fatture e pagamenti sono in"
   }
 }

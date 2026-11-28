@@ -55,7 +55,18 @@ export const ourWarehouseSchema = z.object({
       labelSentAt: z.string().nullable(),
     }),
   ),
-  onTheWay: z.array(z.object({ shipmentId: z.string(), number: z.string(), customer: customerSchema, pieces: z.number(), shippedAt: z.string() })),
+  // owb-ss-lm1a (look match): its orders and whether the customer's label came (absent on an older answer: none, not yet).
+  onTheWay: z.array(
+    z.object({
+      shipmentId: z.string(),
+      number: z.string(),
+      customer: customerSchema,
+      salesOrders: z.array(z.object({ id: z.string(), number: z.string() })).default([]),
+      pieces: z.number(),
+      shippedAt: z.string(),
+      labelSentAt: z.string().nullable().default(null),
+    }),
+  ),
 })
 export type OurWarehouse = z.infer<typeof ourWarehouseSchema>
 export type AtWarehouseRow = OurWarehouse['atWarehouse'][number]
