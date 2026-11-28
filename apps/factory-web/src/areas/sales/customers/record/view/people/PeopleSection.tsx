@@ -1,6 +1,7 @@
 'use client'
 
 import { Eye, Mail, Phone, Plus, TriangleAlert, UserPlus } from 'lucide-react'
+import { Users } from 'lucide-react' // owb-of-lm8: the design's section mark
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -65,7 +66,7 @@ export function PeopleSection({ model, actions, recordHref }: { model: PeopleTab
       <p>{say(said('keys'))}</p>
     </>
   )
-  const head = { id: peopleKitId('people'), title, buttons, info, more: <LineMenuButton label={say(said('people.more'))} items={more} />, answer: sentenceOf(people.answer.map(say), locale) }
+  const head = { id: peopleKitId('people'), icon: <Users aria-hidden />, tone: 'blue' as const, count: people.rows.length, title, buttons, info, more: <LineMenuButton label={say(said('people.more'))} items={more} />, answer: sentenceOf(people.answer.map(say), locale) }
   const filter = personFilterOf(model.filter)
   const list = people.rows
   return (
