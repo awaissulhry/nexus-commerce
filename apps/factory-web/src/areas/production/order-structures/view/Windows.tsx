@@ -121,7 +121,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       open={model.open}
       onClose={actions.onClose}
       title={row ? t('structure.title', { name: row.name }) : t('structure.newTitle')}
-      size="lg"
+      size="xl"
       icon={SlidersHorizontal}
       tone="violet"
       act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
@@ -152,7 +152,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
             {(model.teams ?? []).map((team) => {
               const on = draft.teamIds.includes(team.id)
               return (
-                <Button key={team.id} size="sm" className="fw-os-pick" active={on} aria-pressed={on} onClick={() => actions.onTeam(team.id)}>
+                <Button key={team.id} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onTeam(team.id)}>
                   <PeoplePicture source={sourceOfPicture(team.name, team.picture, 'team')} size="sm" nameBeside />
                   {team.name}
                   {on && draft.teamIds[0] === team.id && draft.teamIds.length > 1 ? <small className="fw-os-pick-s">{t('structure.inCharge')}</small> : null}
@@ -175,7 +175,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
             {(model.people ?? []).map((person) => {
               const on = draft.peopleIds.includes(person.id)
               return (
-                <Button key={person.id} size="sm" className="fw-os-pick" active={on} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
+                <Button key={person.id} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
                   <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                   {person.name}
                 </Button>
@@ -275,7 +275,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       open={model.open}
       onClose={actions.onClose}
       title={model.rule ? t('rule.title', { n: model.ruleNo }) : t('rule.newTitle')}
-      size="lg"
+      size="xl"
       icon={SlidersHorizontal}
       tone="violet"
       act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
@@ -435,7 +435,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       open={model.open}
       onClose={actions.onClose}
       title={t(model.may ? 'order.windowTitle' : 'order.readTitle')}
-      size="lg"
+      size="xl"
       icon={SlidersHorizontal}
       tone="violet"
       act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
