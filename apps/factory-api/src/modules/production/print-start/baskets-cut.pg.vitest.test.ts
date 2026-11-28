@@ -78,7 +78,7 @@ const asOffice = <T>(work: (tx: Prisma.TransactionClient) => Promise<T>) => data
 const inScope = <T>(work: (client: any) => Promise<T>) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, work)
 
 const hides: Record<string, { id: string; code: string; lotId: string }> = {}
-/** One lot of big black hides at A1 (made-up facts, as tracked.pg's). */
+/** One lot of black hides at A1 (made-up facts, as tracked.pg's), each smaller than the order needs (about 96 FT2): a hide is issued whole, so the second cut is no over-issue. */
 async function addLot(keyList: string[]) {
   const lotId = newId()
   await admin(
@@ -89,10 +89,10 @@ async function addLot(keyList: string[]) {
   for (const key of keyList) {
     const hideId = newId()
     hides[key] = { id: hideId, code: `BC-${run}-${key}`, lotId }
-    await admin(`INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea", grade, "thicknessMm") VALUES ($1, $2, $3, $4, $5, $6, '1000.0000', 'FT2', '1000.0000', 'A', '1.10')`, [hideId, A.tenant, A.siteA1, lotId, A.leather, hides[key].code])
+    await admin(`INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea", grade, "thicknessMm") VALUES ($1, $2, $3, $4, $5, $6, '60.0000', 'FT2', '60.0000', 'A', '1.10')`, [hideId, A.tenant, A.siteA1, lotId, A.leather, hides[key].code])
     await admin(
       `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "hideId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt")
-       VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, $8, $9, '1000.0000', 'FT2', '1000.0000', $10, now())`,
+       VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, $8, $9, '60.0000', 'FT2', '60.0000', $10, now())`,
       [newId(), A.tenant, A.companyA, A.siteA1, A.leather, A.leatherBLK, lotId, hideId, A.bin, `baskets-cut-${run}-${key}`],
     )
   }
