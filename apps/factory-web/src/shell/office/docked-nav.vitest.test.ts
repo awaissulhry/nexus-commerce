@@ -20,7 +20,7 @@ describe('owb-of-lm16b: the sub-sidebar docked on PC', () => {
     expect(docked).toContain('<WorkspaceSubheader\n                pinned')
     expect(docked.indexOf('<WorkspaceSubheader')).toBeLessThan(docked.indexOf('fw-office-pinhead'))
     expect(docked).toContain('<div className="fw-office-subheader fw-office-pinhead">{headerRow}</div>')
-    expect(view.match(/<main id="main-content"/g)).toHaveLength(2) // one per layout; only one is drawn
+    expect(docked.match(/<main id="main-content"/g)).toHaveLength(1) // the docked layout's ONE main (the other layout draws its own)
     expect(view).toContain('header={headerRow}')
     expect(view).toContain('const headerRow = band.claimed ? <div ref={band.ref} className="fw-band-slot" />')
   })
