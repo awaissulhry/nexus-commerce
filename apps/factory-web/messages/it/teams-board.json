@@ -57,7 +57,14 @@
     "teamsInCharge_one": "{count} squadra · responsabile",
     "teamsInCharge_other": "{count} squadre · responsabile",
     "splitShare_one": "diviso · {count} cesto",
-    "splitShare_other": "diviso · {count} cesti"
+    "splitShare_other": "diviso · {count} cesti",
+    "route_one": "Il percorso: {count} reparto",
+    "route_other": "Il percorso: {count} reparti",
+    "step": {
+      "DONE": "fatto",
+      "NOW": "qui ora",
+      "NEXT": "da fare"
+    }
   },
   "people": {
     "label": "Persone di {team}",

@@ -257,6 +257,7 @@ describe('owb-po3: the New order window', () => {
     open: true,
     phase: 'draft',
     title: 'Race team kit for 2027',
+    to: 'Seed Factory A',
     saved: 'Draft saved 10:42',
     drafts: [{ id: 'd-2', title: 'Gloves for the juniors', line: '2 lines' }],
     picture: { chosen: false, held: null },
@@ -281,7 +282,8 @@ describe('owb-po3: the New order window', () => {
 
   it('the window opens as a mail laid out as an order: picture + Subject, Wanted for, Your reference · Lines · Files · Message; beside it one look, Still open, What happens next', () => {
     const html = body()
-    for (const words of ['Subject', 'Wanted for', 'Your reference', 'Lines', 'A mockup', 'A size file', 'Another file', 'Message to the factory', 'Your order at one look', 'Still open', 'What happens next', 'Drafts 1'])
+    // owb-po-lm2 (look match): the "To:" chip, the files' hint; the side's summary names the order (its heading is the aside's label).
+    for (const words of ['Subject', 'To: Seed Factory A · Sales', 'Wanted for', 'Your reference', 'Lines', 'Drop a file on this window, or attach one.', 'A mockup', 'A size file', 'Another file', 'Message to the factory', 'Race team kit for 2027', 'Still open', 'What happens next', 'Drafts 1'])
       expect(html, words).toContain(words)
     expect(html).not.toContain('For your customer') // waits for Your customers (built:false)
     expect(html).toContain('Team gloves · row 3') // Still open is a list…
@@ -294,7 +296,11 @@ describe('owb-po3: the New order window', () => {
     expect(windowKeyOf({ key: 'Enter', metaKey: false, ctrlKey: true, altKey: false }, { acts: true, held: 'Ask Bianca Brand' })).toBeNull()
     const win = source('./view/DraftWindow.tsx')
     expect(win).toMatch(/<WindowShell open=\{model\.open\} onClose=\{actions\.onClose\}/)
-    expect(win).toMatch(/words: t\('window\.send'\), onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
+    // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
+    expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\') } : {})}')
+    expect(win).toContain('size="full"')
+    expect(win).toContain("icon: <Send size={14} aria-hidden />")
+    expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toMatch(/void flush\(\)\.finally\(\(\) => router\.push\(`\$\{frame\.prefix\}\/orders`\)\)/)
   })

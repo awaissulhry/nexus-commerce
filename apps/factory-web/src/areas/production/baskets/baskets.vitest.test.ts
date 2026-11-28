@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-baskets.json'
-import { boardSchema } from './api'
+import { boardSchema, teamAsksSchema } from './api'
 import { board, card, route, step } from './fixtures'
 import { allCards, basketWordsOf, cardPictureOf, cardStateOf, columnsOf, customerWords, moveRow, moveTargets, orderHref, printAgainReady, READY, targetIds } from './model'
 import { isEmpty, lateOpen, mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './parts/from-the-floor/model'
+import it_ from '../../../../messages/it/production-baskets.json'
+import { showsTeamAsks, teamPictureSourceOf } from './parts/team-asks/model'
 
 describe('owb-fl9 — the Baskets board (office)', () => {
   it('has one column per department in use, in the server\'s order, then Ready to ship', () => {
@@ -106,5 +108,37 @@ describe('owb-fl9 — From the floor', () => {
     expect(promiseReasonFor('MATERIAL')).toBe('MATERIAL_LATE')
     expect(promiseReasonFor('REDO')).toBe('QUALITY')
     expect(promiseReasonFor('PEOPLE')).toBe('CAPACITY')
+  })
+})
+
+describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
+  const answer = {
+    asks: [
+      { callId: 'call-1', siteId: 'site-1', team: { id: 'team-1', name: 'Team Example', pictureKind: 'ICON', pictureIcon: 'scissors', pictureColour: 'purple' }, kind: 'PEOPLE', at: '2026-11-28T09:42:00.000Z', by: null, version: 1, canDone: true },
+      { callId: 'call-2', siteId: 'site-1', team: { id: 'team-2', name: 'Team Two', pictureKind: 'LETTERS', pictureIcon: null, pictureColour: null }, kind: 'LESS', at: '2026-11-28T10:05:00.000Z', by: 'Tilde Example', version: 1 },
+    ],
+    more: false,
+  }
+
+  it('reads the open asks; Done only where the reader may say it (absent: no Done)', () => {
+    const read = teamAsksSchema.parse(answer)
+    expect(read.asks.map((ask) => [ask.kind, ask.canDone])).toEqual([['PEOPLE', true], ['LESS', false]])
+    expect(() => teamAsksSchema.parse({ asks: [{ ...answer.asks[0], kind: 'SALES' }] })).toThrow()
+  })
+
+  it('draws the section only while an ask is open (never an empty one)', () => {
+    expect(showsTeamAsks(teamAsksSchema.parse(answer).asks)).toBe(true)
+    expect(showsTeamAsks([])).toBe(false)
+    expect(showsTeamAsks(null)).toBe(false)
+  })
+
+  it("draws the team's badge (letters, or its icon on its tone) and words for every ask in it and en", () => {
+    expect(teamPictureSourceOf(teamAsksSchema.parse(answer).asks[0]!.team)).toEqual({ name: 'Team Example', who: 'team', kind: 'ICON', icon: 'scissors', colour: 'purple' })
+    for (const words of [en, it_] as Record<string, any>[]) {
+      expect(Object.keys(words.teamAsks.kind).sort()).toEqual(['LESS', 'PEOPLE', 'TEAM'])
+      for (const key of ['title', 'asks', 'done', 'doneLabel', 'doneFailed']) expect(typeof words.teamAsks[key]).toBe('string')
+    }
+    expect(en.teamAsks.title).toBe('Asked by a team leader')
+    expect(en.teamAsks.kind.PEOPLE).toBe('more people today')
   })
 })

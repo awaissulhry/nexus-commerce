@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, History, Package, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Hand, History, Hourglass, Minus, Package, Plus, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
@@ -11,6 +11,8 @@ import { ForYouList } from '../../basket/home/view/ForYouList'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import { Ticks } from '../../tasks/shared/view/TaskParts'
+import type { TeamCardModel } from '../team-card'
 import { TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 import '../leader.css'
@@ -25,6 +27,9 @@ import '../../basket/basket.css'
  *               basket, its step on the right is a button (→ the Steps window); "Change all" on an order of more than one basket
  *   Team        the team card (its picture, name, orders · baskets, its people's letters, people missing today) · Done today · Asks ·
  *               Who has what (a person → a basket → given) · the chain · the handover note
+ * owb-fl-lm4 (P/teams.js leaderTeamCard): the team card's writes — "People missing today" with − (held at 0) · the number · + (held
+ * at 9), square buttons, and ONE purple "Ask the office for help" (→ the window of three asks); while the team has an open ask, a
+ * yellow "The office is told" in its place; the ticks of the last tap under it.
  * No scan box here (the phone's Scan is in the bottom bar) and no old tablet links. View only.
  */
 
@@ -65,6 +70,8 @@ export interface LeaderHomeViewModel {
   /** The handover note can be written here (the line view's note). */
   readonly canHandover: boolean
   readonly locale: string
+  /** owb-fl-lm4: the team card's writes (people missing today, ask the office); null: nothing to write (no team). */
+  readonly teamCard?: TeamCardModel | null
 }
 
 export type LeaderHomeAction =
@@ -77,6 +84,9 @@ export type LeaderHomeAction =
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
   | { readonly type: 'retry' }
+  // owb-fl-lm4: − / + on People missing today; Ask the office for help (opens its window).
+  | { readonly type: 'missing'; readonly step: -1 | 1 }
+  | { readonly type: 'askOpen' }
   | DepartmentPickAction
 
 /** The tone of a number with something in it (P/fplus.js leaderToday K); a zero is slate. */
@@ -208,12 +218,16 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
               </span>
             ) : null}
           </div>
-          <div className="fw-ld-missing">
-            <span className="fw-ld-missing-word">{tl('leader.missingToday')}</span>
-            <b className="fw-ld-missing-n" aria-live="polite">
-              {team.missing}
-            </b>
-          </div>
+          {model.teamCard ? (
+            <TeamCardWrites card={model.teamCard} onAction={onAction} />
+          ) : (
+            <div className="fw-ld-missing">
+              <span className="fw-ld-missing-word">{tl('leader.missingToday')}</span>
+              <b className="fw-ld-missing-n" aria-live="polite">
+                {team.missing}
+              </b>
+            </div>
+          )}
         </div>
       ) : (
         <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
@@ -300,6 +314,65 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
         <FloorButton size="md" variant="secondary" block icon={<History />} onClick={() => onAction({ type: 'handover' })}>
           {tb('leader.handover')}
         </FloorButton>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * owb-fl-lm4 (P/teams.js leaderTeamCard `.tshort` + the ask): People missing today − · n · + (square, held at 0 and 9; a number of the
+ * team, never a name), then ONE purple "Ask the office for help", or the yellow "The office is told" while the team's ask is open;
+ * the ticks of the last tap and a refusal in words under them.
+ */
+function TeamCardWrites({ card, onAction }: { readonly card: TeamCardModel; readonly onAction: (action: LeaderHomeAction) => void }) {
+  const tl = useT('floor-board')
+  const tb = useT(BASKET_NS)
+  const busy = card.busy ? tb('homePage.loading') : null
+  return (
+    <>
+      <div className="fw-ld-missing">
+        <span className="fw-ld-missing-word">{tl('leader.missingToday')}</span>
+        <FloorButton
+          size="md"
+          variant="secondary"
+          className="fw-ld-sq"
+          icon={<Minus />}
+          aria-label={tl('leader.oneLess')}
+          heldReason={card.canLess ? busy : tl('leader.noneMissing')}
+          onClick={() => onAction({ type: 'missing', step: -1 })}
+        />
+        <b className="fw-ld-missing-n" aria-live="polite">
+          {card.missing}
+        </b>
+        <FloorButton
+          size="md"
+          variant="secondary"
+          className="fw-ld-sq"
+          icon={<Plus />}
+          aria-label={tl('leader.oneMore')}
+          heldReason={card.canMore ? busy : tl('leader.mostMissing')}
+          onClick={() => onAction({ type: 'missing', step: 1 })}
+        />
+      </div>
+      {card.told ? (
+        <p className={`fw-ld-told ${departmentToneClass('yellow')}`} role="status">
+          <Hourglass aria-hidden="true" />
+          {tl('leader.officeTold')}
+        </p>
+      ) : (
+        <FloorButton size="md" variant="secondary" block className={`fw-ld-ask ${departmentToneClass('purple')}`} icon={<Hand />} heldReason={busy} onClick={() => onAction({ type: 'askOpen' })}>
+          {tl('leader.askOffice')}
+        </FloorButton>
+      )}
+      {card.ticks ? (
+        <p className="fw-ld-ticks">
+          <Ticks state={card.ticks} />
+        </p>
+      ) : null}
+      {card.said ? (
+        <p role="alert" className="fw-floor-notice" data-tone="danger">
+          {card.said}
+        </p>
       ) : null}
     </>
   )

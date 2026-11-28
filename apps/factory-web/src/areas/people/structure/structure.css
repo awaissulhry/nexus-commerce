@@ -810,3 +810,9 @@
   height: 64px;
   font-size: var(--nds-font-size-lg);
 }
+/* owb-ss-lm3e: a skill the person can work in (a name only, never a level) */
+.fw-fs-skill {
+  display: inline-block;
+  padding: var(--nds-space-2) var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+}

@@ -42,6 +42,8 @@ const SESSIONS: Record<string, SessionContext> = {
   designer: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['orders.view.own', 'files.read'])] },
   companyB: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['orders.view', 'workorders.view', 'production.teams.assign'], [T.companyB])] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [] } as SessionContext,
+  // owb-ss-lm3f: reads the board (workorders.view) but no order (no orders.view): the customer stays its CODE.
+  planner: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['workorders.view'])] },
 }
 
 type Json = Record<string, any>
@@ -220,7 +222,7 @@ describe('who may read, give and ask', () => {
 })
 
 describe('the teams board of a site', () => {
-  it('“No team yet” first, then one column a team that takes orders; customer codes only', async () => {
+  it('“No team yet” first, then one column a team that takes orders; the customer by name for an orders.view reader, by CODE for the rest (owb-ss-lm3f)', async () => {
     const waiting = await anotherOrder()
     const board = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
     expect(board.columns[0].team).toBeNull()
@@ -230,7 +232,21 @@ describe('the teams board of a site', () => {
     // owb-ss-lm3c: a waiting order has no share; `started` follows its status.
     expect(board.columns[0].orders.find((order: Json) => order.orderId === waiting)).toMatchObject({ share: null, started: expect.any(Boolean) })
     const name = (await admin(`SELECT "legalName" AS name FROM "Party" WHERE id = $1`, [T.party]))[0]!.name
-    expect(JSON.stringify(board)).not.toContain(name)
+    // owb-ss-lm3f — MOVED on purpose (S3 lead's decision 2026-11-28: the Teams page is an OFFICE page, its cards show the order's subject
+    // and the customer's NAME as the prototype does). Was: "customer codes only" for every reader. Now: the manager (orders.view) reads
+    // the name; a reader without orders.view keeps the CODE alone; the floor never reads the board (below and the 403 case above).
+    const line = board.columns[0].orders.find((order: Json) => order.orderId === waiting)
+    expect(line.customer).toEqual({ code, name })
+    expect(line).toHaveProperty('subject')
+    expect(Array.isArray(line.departments)).toBe(true)
+    for (const step of line.departments) expect(['DONE', 'NOW', 'NEXT']).toContain(step.state)
+    const planner = await ok('planner', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
+    const plannerLine = planner.columns[0].orders.find((order: Json) => order.orderId === waiting)
+    expect(plannerLine.customer).toEqual({ code, name: null })
+    expect(plannerLine.subject).toBeNull()
+    expect(JSON.stringify(planner)).not.toContain(name)
+    // WALL: the floor never reads this board (office only), whatever it asks.
+    expect((await call('floor', 'GET', `/production/teams/board?siteId=${T.siteA1}`)).statusCode).toBe(403)
     // A team that takes no orders has no column.
     const quiet = await newTeam(`T-${run}-N`)
     await admin(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [quiet])

@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ArrowRightLeft, ChevronRight, Flag, History, Layers, Lock, Pencil, Plus, ShieldCheck, ShoppingBag, UserCheck, Users } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, Factory, Flag, History, Layers, List, Lock, Pencil, Plus, Route, ShieldCheck, ShoppingBag, UserCheck, Users } from 'lucide-react'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -225,6 +225,8 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
         <Section
           id="leads"
           title={t('overview.leads')}
+          icon={<UserCheck size={16} aria-hidden />}
+          tone={record.leader ? 'violet' : 'yellow'}
           answer={
             record.leader ? (
               <>
@@ -240,13 +242,16 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
         >
           <LineRows path={model.path} units={[record, ...model.chain]} here={record.id} />
         </Section>
-        <Section id="glance" title={t('overview.glance')}>
+        <Section id="glance" title={t('overview.glance')} icon={<List size={16} aria-hidden />} tone="slate">
           <KeyValue dense columns={2} items={items} />
         </Section>
       </div>
       <Section
         id="people"
         title={t('overview.people')}
+        icon={<Users size={16} aria-hidden />}
+        tone="violet"
+        count={node?.total ?? own}
         answer={own ? undefined : t('overview.nobody')}
         buttons={[
           ...(model.addPerson ? [<Button key="add" size="sm" onClick={() => actions?.onAddPerson()}><Plus size={14} aria-hidden />{t('head.addPerson')}</Button>] : []),
@@ -271,6 +276,9 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
         <Section
           id="work-now"
           title={t('work.nowTitle')}
+          icon={<Factory size={16} aria-hidden />}
+          tone="orange"
+          count={open || null}
           answer={
             <>
               <b>{t('work.ordersN', { count: open })}</b>
@@ -286,7 +294,7 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
           {null}
         </Section>
       ) : (
-        <Section id="under" title={t('overview.under')} answer={node?.children.length ? undefined : t('overview.noneUnder')} buttons={model.manage ? [<Button key="new" size="sm" onClick={() => actions?.onNewUnit()}><Plus size={14} aria-hidden />{t('head.newUnit')}</Button>] : []}>
+        <Section id="under" title={t('overview.under')} icon={<Route size={16} aria-hidden />} tone={node?.children.length ? 'blue' : 'slate'} count={node?.children.length || null} answer={node?.children.length ? undefined : t('overview.noneUnder')} buttons={model.manage ? [<Button key="new" size="sm" onClick={() => actions?.onNewUnit()}><Plus size={14} aria-hidden />{t('head.newUnit')}</Button>] : []}>
           {node?.children.length ? (
             <ul className="fw-fs-chain">
               {node.children.map((kid) => (
@@ -336,7 +344,7 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
           </span>
         ) : null}
       </div>
-      <Section id="people-tab" title={t('people.inThis')} answer={own ? undefined : t('people.nobodyHere')}>
+      <Section id="people-tab" title={t('people.inThis')} icon={<Users size={16} aria-hidden />} tone="violet" count={own || null} answer={own ? undefined : t('people.nobodyHere')}>
         {own ? (
           <ul className="fw-fs-ptable">
             <li className="fw-fs-prow is-head" aria-hidden>
@@ -376,7 +384,7 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
         ) : null}
       </Section>
       {under.length ? (
-        <Section id="people-under" title={t('people.inUnder')}>
+        <Section id="people-under" title={t('people.inUnder')} icon={<Route size={16} aria-hidden />} tone="blue" count={under.length}>
           <ul className="fw-fs-chain">
             {under.map((kid) => (
               <li key={kid.unit.id} className="fw-fs-underrow">
@@ -427,11 +435,11 @@ function WorkTab({ model, record }: { model: UnitProfileModel; record: UnitRecor
   )
   return (
     <>
-      <Section id="work-now" title={t('work.now')} answer={open.length ? undefined : t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')} buttons={[<Button key="teams" size="sm" asChild><Link href={`${model.prefix}/production/teams`}><Users size={14} aria-hidden />{t('work.openTeams')}</Link></Button>]}>
+      <Section id="work-now" title={t('work.now')} icon={<ShoppingBag size={16} aria-hidden />} tone="orange" count={open.length || null} answer={open.length ? undefined : t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')} buttons={[<Button key="teams" size="sm" asChild><Link href={`${model.prefix}/production/teams`}><Users size={14} aria-hidden />{t('work.openTeams')}</Link></Button>]}>
         {open.length ? list(open) : <Quiet>{t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')}</Quiet>}
       </Section>
       {before.length ? (
-        <Section id="work-before" title={t('work.before')}>
+        <Section id="work-before" title={t('work.before')} icon={<History size={16} aria-hidden />} tone="slate" count={before.length}>
           {list(before)}
         </Section>
       ) : null}
@@ -443,7 +451,7 @@ export function HistoryList({ history }: { history: UnitProfileModel['history'] 
   const t = useT(STRUCTURE_NS)
   const locale = useLocale()
   return (
-    <Section id="history" title={t('history.title')} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined}>
+    <Section id="history" title={t('history.title')} icon={<History size={16} aria-hidden />} tone="blue" count={history.rows?.length || null} answer={history.rows && history.rows.length === 0 ? t('history.none') : undefined}>
       {history.problem ? (
         <Quiet>{t(history.problem)}</Quiet>
       ) : !history.rows ? (

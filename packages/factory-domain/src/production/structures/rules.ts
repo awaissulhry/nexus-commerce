@@ -20,7 +20,8 @@ import type { TeamRowIn } from '../order-teams/rules'
  * that a broader rule ABOVE takes whole is "Never used" (ruleDead); two open rules for exactly the same orders are refused
  * (sameOrdersRule; the database's partial uniques OrderStructureRule_open_same_orders(_any_kind) are the last word).
  * Each line of an order takes its own structure (suits and gloves); at Confirm the structures give the teams (planTeams).
- * Words: EN (the web has its own words per code; these explain a line, a try, a refusal).
+ * Words: EN (the web has its own words per code; these explain a line and a refusal; "Try an order" is the web's, read from the
+ * rules shown with ruleFor — owb-ss-lm4c).
  */
 
 /**
@@ -43,9 +44,6 @@ export const CATEGORY_WORDS: Readonly<Record<StructureCategory, string>> = Objec
 /** Where a line's structure comes from: a rule, the order by hand, or the normal way (OrderStructureFrom). */
 export const STRUCTURE_FROM = ['RULE', 'ORDER', 'NORMAL'] as const
 export type StructureFrom = (typeof STRUCTURE_FROM)[number]
-
-/** The fixed last line's structure. */
-export const NORMAL_WAY = 'The normal way'
 
 /** The most characters of a structure's name, a note, why. */
 export const STRUCTURE_LIMITS = Object.freeze({ name: 80, note: 500, whyMin: 3, why: 500, teams: 20, people: 50 })
@@ -103,7 +101,6 @@ export interface StructureOverrideFacts {
 /** The names the words use (a customer this caller may not see has none: "One customer"). */
 export interface RuleNames {
   readonly party?: (partyId: string) => string | null | undefined
-  readonly structure?: (structureId: string) => string | null | undefined
 }
 
 /** One line's structure: which, from which rule, where it comes from, and why in words. */
@@ -196,34 +193,6 @@ export function rulePlace(rule: Pick<StructureRuleFacts, 'partyId' | 'category'>
 /** The open rule (other than `exceptId`) for exactly the same orders — the same customer and category, or both any; null: none. */
 export function sameOrdersRule<Rule extends StructureRuleFacts>(rule: Pick<StructureRuleFacts, 'partyId' | 'category'>, rules: readonly Rule[], exceptId: string | null = null): Rule | null {
   return openRules(rules).find((other) => other.id !== exceptId && other.partyId === rule.partyId && other.category === rule.category) ?? null
-}
-
-/** "Try an order": the rule that wins for a customer and a category, and why each other rule of the list does not. */
-export interface TryAnswer {
-  readonly winner: { readonly ruleId: string | null; readonly structureId: string | null; readonly words: string }
-  readonly others: Array<{ readonly ruleId: string; readonly words: string }>
-}
-
-/** Why `rule` does not win for the line (the winner `winner` or none). */
-function notWinning(rule: StructureRuleFacts, line: StructureLine): string {
-  if (!rule.active) return 'it is off'
-  if (rule.structureClosed) return 'its structure is closed'
-  if (rule.partyId !== null && rule.partyId !== line.partyId) return 'it is for another customer'
-  if (rule.category !== null && rule.category !== line.category) return 'it is for another category'
-  return 'a rule above fits first'
-}
-
-/** Nothing is saved: the winner (or the normal way) and, for each other open rule in its order, why it does not win. */
-export function tryOrder(line: StructureLine, rules: readonly StructureRuleFacts[], names: RuleNames = {}): TryAnswer {
-  const list = openRules(rules)
-  const winner = list.find((rule) => ruleFits(rule, line)) ?? null
-  const words = winner
-    ? `Rule ${list.indexOf(winner) + 1} wins → ${names.structure?.(winner.structureId) ?? 'its structure'}`
-    : `No rule fits → ${NORMAL_WAY}`
-  return {
-    winner: { ruleId: winner?.id ?? null, structureId: winner?.structureId ?? null, words },
-    others: list.flatMap((rule, index) => (rule === winner ? [] : [{ ruleId: rule.id, words: `Rule ${index + 1} (${ruleWhen(rule, names)}): ${notWinning(rule, line)}.` }])),
-  }
 }
 
 /** One line of a confirmed order as planTeams reads it: its pieces and the teams its structure names (open, taking orders), in order. */

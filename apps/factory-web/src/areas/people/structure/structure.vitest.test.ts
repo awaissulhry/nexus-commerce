@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { designScreen, LIA_RECORD, PEOPLE, UNITS } from './fixtures'
+import { designScreen as windowsScreen } from './windows/fixtures'
 import {
   addDraftOf,
   addHeldOf,
@@ -376,6 +377,53 @@ describe('owb-ss-lm3d: the History tab only with people.view (sales opens the st
     expect(lia(true)).toContain('tab=history')
     expect(omar(true)).toContain('tab=history')
     expect(source('./StructurePage.tsx')).toContain("terms.tab === 'history' && historyRight")
+  })
+})
+
+describe('owb-ss-lm3e look match: section marks, window tiles, the person band, the windows in the design index', () => {
+  const omarRow = PEOPLE.find((each) => each.employeeId === 'e-omar')!
+  const omar = (over: Record<string, unknown> = {}) =>
+    render(
+      createElement(PersonProfileView, {
+        model: { path: '/w/demo/people/structure', tab: 'overview', state: 'ready', problem: null, row: omarRow, line: [node('t-noor').unit], boss: null, facts: null, factsProblem: null, phone: false, history: { rows: null, problem: null }, edit: false, move: false, notice: null, ...over },
+      }),
+    )
+
+  it('every profile section carries its mark (the kit\'s icon tile; the count where the prototype shows one)', () => {
+    const unit = render(createElement(UnitProfileView, { model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'overview', state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage: false, people: false, addPerson: false, notice: null } }))
+    expect((unit.match(/fw-sec-tile/g) ?? []).length).toBeGreaterThanOrEqual(4)
+    expect((omar().match(/fw-sec-tile/g) ?? []).length).toBeGreaterThanOrEqual(4)
+    expect(source('../../production/teams/view/OrderTeamPartView.tsx')).toContain('icon={<Users size={16} aria-hidden />}')
+  })
+
+  it('every S3 window has its head tile (WindowShell icon + tone); Give keeps a lone × at the row\'s right', () => {
+    const windows = source('./view/StructureWindows.tsx')
+    for (const tile of ['icon={isNew ? Plus : Pencil}', 'icon={ArrowRightLeft}', 'icon={Layers}', 'icon={Lock}', 'icon={Pencil} tone="blue"', 'icon={UserCheck} tone="emerald"', 'icon={X} tone="red"']) expect(windows, tile).toContain(tile)
+    expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain('icon={Users}')
+    expect(source('../../production/teams/view/LendWindow.tsx')).toContain('icon={Info} tone="slate"')
+    expect(source('../../production/teams/view/GiveTeamsWindow.tsx')).toContain("' is-wide'")
+    expect(source('../../production/teams/teams.css')).toContain('.fw-tm-row.is-wide .fw-tm-row-acts')
+  })
+
+  it('the person band: Lend… and Take the person out… only when allowed; Can work in = skill NAMES only (never a level)', () => {
+    expect(textOf(omar())).not.toContain('Lend…')
+    expect(textOf(omar())).not.toContain('Take the person out…')
+    expect(textOf(omar())).not.toContain('Can work in')
+    const all = textOf(omar({ lend: true, takeOut: true, canWorkIn: ['Cutting', 'Stitching'] }))
+    expect(all).toContain('Lend…')
+    expect(all).toContain('Take the person out…')
+    expect(all).toContain('Can work in')
+    expect(all).toContain('Stitching')
+    expect(textOf(omar({ canWorkIn: [] }))).toContain('No skill is noted yet.')
+    const api = source('./api.ts')
+    expect(api).toContain("level.skill.name")
+    expect(api).not.toMatch(/level\.level|assessed/)
+    expect(source('./StructurePage.tsx')).toContain('applyMoves(api, [{ employeeId, teamId: null }]')
+  })
+
+  it('the structure windows are design cases (W1–W8 and Take out), each a window', () => {
+    expect(windowsScreen.cases.map((item) => item.id)).toEqual(['edit', 'new', 'move', 'move-ask', 'merge', 'merge-confirm', 'close', 'ready', 'add', 'person', 'take-out'])
+    expect(windowsScreen.cases.find((item) => item.id === 'move-ask')!.model).toMatchObject({ kind: 'move', model: { ask: { kind: 'unit' } } })
   })
 })
 

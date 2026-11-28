@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
+import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 
 /**
  * The Baskets board, the leader's team home and From the floor (owb- order workflow, S5 fl4; `_owb-fl-common.md` § 3 "fl2 / fl4").
@@ -93,8 +94,12 @@ export const teamContract = defineContract({
       orders: z.array(output({ salesOrderId: id().nullable(), customerCode: z.string().nullable(), picture: output({ fileId: id(), src: z.string().nullable() }).nullable(), baskets: z.array(basketRow) })),
       /** Who has what: the team's people and the basket they hold now (names only where the site names workers). */
       people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable() })),
-      /** Team members not signed in to any device now (a count, never who). */
+      /** Team members not signed in to any device now (a count, never who); owb-fl-lm4: the leader's own number for today once set. */
       missing: z.number().int(),
+      /** owb-fl-lm4: `missing` is the leader's number for today (− / + on the Team card), not the counted one. */
+      missingSet: z.boolean(),
+      /** owb-fl-lm4: the team's open "Ask the office for help" (until the office says Done), or null. */
+      ask: output({ kind: z.enum(TEAM_ASK_KINDS), at: instant() }).nullable(),
       /** Baskets of the team reported at their last step today. */
       doneToday: z.number().int(),
       handover: output({ id: id(), shiftDate: z.string(), shiftLabel: z.string(), text: z.string().nullable(), writtenAt: instant() }).nullable(),

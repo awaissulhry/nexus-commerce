@@ -1,12 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { ChevronRight, Shirt } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, CircleHelp, FileText, List, Ruler, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
 import { KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { Quiet, Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
 import { NS, ppeWords, typeKey } from '../../model'
@@ -63,17 +63,12 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
     <>
       {/* owb-pd-lm8 (look match A9, prototype prodBody portal): the tinted answer card with its icon tile; Facts │ Sizes, Your price │ Your
           orders with it, side by side; the orders as rows with a chevron. */}
-      <p className="fw-pprod-answer">
-        <span className="fw-pprod-answer-ic" aria-hidden>
-          <Shirt size={16} />
-        </span>
-        <span>
-          <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
-          {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
-        </span>
-      </p>
+      <AnswerLine icon={<Shirt size={16} />} tone="emerald">
+        <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
+        {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
+      </AnswerLine>
       <div className="fw-pt-pairs">
-        <Section id="pp-facts" title={t('overview.facts.title')} buttons={[sheet]} info={<p>{t('overview.facts.info')}</p>}>
+        <Section id="pp-facts" icon={<FileText />} tone="slate" title={t('overview.facts.title')} buttons={[sheet]} info={<p>{t('overview.facts.info')}</p>}>
           {/* owb-pd5 (step 5.0): the main picture from the product's Sizes read (pd4s). */}
           {page.picture ? <img className="fw-pprod-pic" src={page.picture} alt={t('overview.picture', { name: page.name })} loading="lazy" decoding="async" /> : null}
           <KeyValue
@@ -87,13 +82,15 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
           />
           {page.description ? <p className="fw-pprod-text">{page.description}</p> : null}
         </Section>
-        <Section id="pp-sizes-short" title={t('overview.sizes.title')} answer={page.sizes.range ? t('overview.sizes.range', { range: page.sizes.range }) : t('sizes.noRange')} info={<p>{t('overview.sizes.info')}</p>}>
+        <Section id="pp-sizes-short" icon={<Ruler />} tone="blue" title={t('overview.sizes.title')} answer={page.sizes.range ? t('overview.sizes.range', { range: page.sizes.range }) : t('sizes.noRange')} info={<p>{t('overview.sizes.info')}</p>}>
           {page.sizes.base ? <Quiet>{t('sizes.base', { size: page.sizes.base })}</Quiet> : null}
         </Section>
       </div>
       <div className="fw-pt-pairs">
         <Section
           id="pp-price"
+          icon={<Tag />}
+          tone="emerald"
           title={t('overview.price.title')}
           answer={page.price ? (page.price.from ? t('overview.price.from', { price: words.price(page.price.from, page.price.currency) ?? '—' }) : t('overview.price.none')) : t('overview.price.notInRole')}
           info={<p>{t('overview.price.info')}</p>}
@@ -109,7 +106,7 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
           ) : null}
         </Section>
         {page.orders !== null ? (
-          <Section id="pp-orders" title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : t('overview.orders.answer', { count: page.orders.length })} info={<p>{t('overview.orders.info')}</p>}>
+          <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orders.length || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : t('overview.orders.answer', { count: page.orders.length })} info={<p>{t('overview.orders.info')}</p>}>
             {page.orders.length > 0 ? (
               <ul className="fw-pprod-rows">
                 {page.orders.map((row) => (
@@ -136,6 +133,8 @@ function OverviewTab({ model, page }: { model: ProductPageModel; page: PortalPro
           folder and one line at this spot. */}
       <Section
         id="pp-change"
+        icon={<ArrowLeftRight />}
+        tone="slate"
         title={t('overview.change.title')}
         answer={t('overview.change.answer')}
         buttons={[
@@ -162,10 +161,10 @@ function SizesTab({ page }: { page: PortalProductPage }) {
   const matrix = page.sizes.matrix
   return (
     <>
-      <p className="fw-pprod-answer">
+      <AnswerLine icon={<Ruler size={16} />} tone="blue">
         <b>{page.sizes.range || t('sizes.noRange')}.</b> {page.sizes.base ? t('sizes.base', { size: page.sizes.base }) : ''}
-      </p>
-      <Section id="pp-sizes" title={t('sizes.title')} answer={matrix.sizes.length ? t('sizes.answer', { count: matrix.sizes.length }) : t('sizes.noRange')} info={<p>{t('sizes.info')}</p>}>
+      </AnswerLine>
+      <Section id="pp-sizes" icon={<Ruler />} tone="blue" title={t('sizes.title')} answer={matrix.sizes.length ? t('sizes.answer', { count: matrix.sizes.length }) : t('sizes.noRange')} info={<p>{t('sizes.info')}</p>}>
         {matrix.rows.length > 0 && matrix.sizes.length > 0 ? (
           <SummaryTable
             label={t('sizes.title')}
@@ -179,7 +178,7 @@ function SizesTab({ page }: { page: PortalProductPage }) {
       {page.measures ? (
         <MeasuresParts measures={page.measures} />
       ) : (
-        <Section id="pp-measure" title={t('sizes.measure.title')} answer={t('sizes.measure.answer')} info={<p>{t('sizes.measure.info')}</p>}>
+        <Section id="pp-measure" icon={<List />} tone="slate" title={t('sizes.measure.title')} answer={t('sizes.measure.answer')} info={<p>{t('sizes.measure.info')}</p>}>
           <Quiet>{t('sizes.measure.later')}</Quiet>
         </Section>
       )}
@@ -195,7 +194,7 @@ function MeasuresParts({ measures }: { measures: PortalMeasures }) {
   return (
     <>
       {measures.mode === 'SIZES' && measures.rows.length > 0 ? (
-        <Section id="pp-table" title={t('sizes.table.title')} answer={t('sizes.table.answer')} info={<p>{t('sizes.table.info')}</p>}>
+        <Section id="pp-table" icon={<List />} tone="slate" title={t('sizes.table.title')} answer={t('sizes.table.answer')} info={<p>{t('sizes.table.info')}</p>}>
           <SummaryTable
             label={t('sizes.table.title')}
             columns={[t('sizes.table.point'), ...measures.sizes.map((size) => (size === measures.base ? t('sizes.baseColumn', { size }) : size))]}
@@ -205,11 +204,11 @@ function MeasuresParts({ measures }: { measures: PortalMeasures }) {
           />
         </Section>
       ) : measures.mode === 'MADE_TO_MEASURE' ? (
-        <Section id="pp-table" title={t('sizes.table.title')} answer={t('sizes.table.mtm')} info={<p>{t('sizes.table.info')}</p>}>
+        <Section id="pp-table" icon={<List />} tone="slate" title={t('sizes.table.title')} answer={t('sizes.table.mtm')} info={<p>{t('sizes.table.info')}</p>}>
           <Quiet>{t('sizes.table.mtmHow')}</Quiet>
         </Section>
       ) : null}
-      <Section id="pp-howto" title={t('sizes.howTo.title')} answer={measures.howTo.length ? undefined : t('sizes.howTo.none')} info={<p>{t('sizes.howTo.info')}</p>}>
+      <Section id="pp-howto" icon={<CircleHelp />} tone="blue" title={t('sizes.howTo.title')} answer={measures.howTo.length ? undefined : t('sizes.howTo.none')} info={<p>{t('sizes.howTo.info')}</p>}>
         {measures.howTo.length > 0 ? (
           <ol className="fw-pprod-howto">
             {measures.howTo.map((row) => (
@@ -221,7 +220,7 @@ function MeasuresParts({ measures }: { measures: PortalMeasures }) {
         ) : null}
       </Section>
       {measures.protectors.length > 0 ? (
-        <Section id="pp-protectors" title={t('sizes.protectors.title')} info={<p>{t('sizes.protectors.info')}</p>}>
+        <Section id="pp-protectors" icon={<Shield />} tone="emerald" title={t('sizes.protectors.title')} info={<p>{t('sizes.protectors.info')}</p>}>
           <ul className="fw-pprod-howto">
             {measures.protectors.map((row, index) => (
               <li key={`${row.zone}:${index}`}>
