@@ -41,7 +41,7 @@ export function SizesTab({ style, model, actions }: { style: StyleView; model: S
       <SpecSection spec={model.spec} actions={actions?.spec} />
       {showRiders ? <RidersSection model={model} actions={actions} /> : null}
       <HowToSection model={model} />
-      <ProtectorsSection style={style} model={model} actions={actions?.protectors} recordActions={actions} />
+      <ProtectorsSection style={style} model={model} actions={actions?.protectors} />
       <PrepacksSection model={model} actions={actions?.prepacks} />
     </div>
   )
