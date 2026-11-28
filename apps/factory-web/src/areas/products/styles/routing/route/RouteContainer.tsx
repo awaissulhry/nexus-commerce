@@ -111,7 +111,8 @@ export function RouteContainer({ style, revisionId, manage, busy, routingVersion
       again()
       onChanged()
     } catch (error) {
-      setActProblem(problemKeyOf(error))
+      // owb-pd-f1d: a route an order line picked is refused (409 ROUTE_IN_USE, pd-f1b): said in its own words, as every refusal of the builder.
+      setActProblem(refusalOf(error, 'route').key)
     } finally {
       setActing(false)
     }

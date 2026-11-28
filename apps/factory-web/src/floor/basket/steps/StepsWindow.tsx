@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
-import { newIdempotencyKey } from '../../../lib/api/client'
 import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
@@ -33,7 +32,7 @@ type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { r
 type Mode = { readonly kind: 'steps' } | { readonly kind: 'why'; readonly key: string } | { readonly kind: 'route' } | { readonly kind: 'done'; readonly lines: readonly string[] }
 
 export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { readonly open: boolean; readonly onClose: () => void; readonly target: StepsTarget | null; readonly leader: boolean; readonly onChanged: () => void }) {
-  const { api, me, floorLocale: locale, sessionEnded } = useFloor()
+  const { api, me, floorLocale: locale, sessionEnded, queue, online } = useFloor()
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
   const { departments } = useDepartments(api)
@@ -119,12 +118,22 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         setMode({ kind: 'why', key })
         return null
       }
-      const answer = await moveBaskets(api, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}), clientEventId: newIdempotencyKey() })
-      if (!answer.ok) return answer.problem
-      if (answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+      // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move).
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) })
+      let groupId: string | null = null
+      if (!sent.kept) {
+        if (!sent.answer.ok) return sent.answer.problem
+        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: sent.answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+        groupId = sent.answer.value.groupId
+      }
       const from = rows.find((candidate) => candidate.state === 'here')
-      undoStore.put(me.worker.id, { kind: 'move', groupIds: [answer.value.groupId], code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY })
+      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY })
       feedback('success')
+      // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
+      if (sent.kept) {
+        setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: one.basket.code })] })
+        return null
+      }
       onChanged()
       onClose()
       return null
@@ -140,25 +149,34 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       }
       if (plan.groups.length === 0) return { kind: 'refused', code: 'STAY', message: tb('steps.stay', { count: plan.stay }), fix: null }
       const groupIds: string[] = []
+      // owb-fl-f1c: a group sent with no network is kept on the phone (its client id; the Undo reads its group after the sync).
+      const kept: string[] = []
       let moved = 0
+      let saved = 0
       let stay = plan.stay
       for (const group of plan.groups) {
-        const answer = await moveBaskets(api, { bundleIds: group.bundleIds, toOperationId: group.toOperationId, kind: group.kind, ...(group.reason ? { reason: group.reason } : {}), clientEventId: newIdempotencyKey() })
-        if (!answer.ok) {
-          if (groupIds.length === 0) return answer.problem
+        const sent = await moveBaskets(api, queue, online, { bundleIds: group.bundleIds, toOperationId: group.toOperationId, kind: group.kind, ...(group.reason ? { reason: group.reason } : {}) })
+        if (sent.kept) {
+          kept.push(sent.kept.clientEventId)
+          saved += group.bundleIds.length
           continue
         }
-        groupIds.push(answer.value.groupId)
-        moved += answer.value.moved
-        stay += answer.value.stay
+        if (!sent.answer.ok) {
+          if (groupIds.length === 0 && kept.length === 0) return sent.answer.problem
+          continue
+        }
+        groupIds.push(sent.answer.value.groupId)
+        moved += sent.answer.value.moved
+        stay += sent.answer.value.stay
       }
       const to = key === READY_KEY ? null : deptById(key) ?? deptOf(chosen.flatMap((basket) => basket.steps).find((step) => step.department?.id === key)?.department ?? null, locale)
-      if (groupIds.length > 0) undoStore.put(me.worker.id, { kind: 'move', groupIds, code: null, count: moved, from: null, to, toReady: key === READY_KEY })
+      if (groupIds.length > 0 || kept.length > 0) undoStore.put(me.worker.id, { kind: 'move', groupIds, ...(kept.length > 0 ? { kept } : {}), code: null, count: moved + saved, from: null, to, toReady: key === READY_KEY })
       feedback('success')
-      onChanged()
+      if (groupIds.length > 0) onChanged()
       const went = tb('steps.moved', { count: moved, dept: key === READY_KEY ? tb('state.READY') : to ? `${to.no} ${to.shortName}` : '' })
-      if (stay > 0) {
-        setMode({ kind: 'done', lines: [went, tb('steps.stay', { count: stay })] })
+      if (stay > 0 || saved > 0) {
+        const lines = [...(moved > 0 || saved === 0 ? [went] : []), ...(saved > 0 ? [tb('homePage.flash.saved', { code: tb('undo.baskets', { count: saved }) })] : []), ...(stay > 0 ? [tb('steps.stay', { count: stay })] : [])]
+        setMode({ kind: 'done', lines })
         return null
       }
       onClose()
