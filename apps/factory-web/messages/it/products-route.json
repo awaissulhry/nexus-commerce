@@ -195,7 +195,8 @@
     "NAME_TAKEN_ROUTE": "Un altro percorso di questa revisione ha questo nome: dagliene un altro.",
     "NAME_TAKEN_TEMPLATE": "Un percorso pronto con questo nome è già aperto: dagliene un altro.",
     "ONLY_PRODUCTION_MANAGER": "Solo il responsabile di produzione cambia il percorso di una riga.",
-    "NOT_A_MODEL": "Questo non è un percorso modello di questo prodotto per questo cliente."
+    "NOT_A_MODEL": "Questo non è un percorso modello di questo prodotto per questo cliente.",
+    "ROUTE_IN_USE": "Una riga d'ordine usa questo percorso: resta finché nessuna riga lo sceglie."
   },
   "manage": {
     "switch": "Gestisci",
