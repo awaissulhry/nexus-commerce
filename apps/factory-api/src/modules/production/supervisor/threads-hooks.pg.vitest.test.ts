@@ -43,7 +43,9 @@ import { SUPERVISOR_TAGGER } from './threads-hooks'
 const ns = 'pr2l-threads-hooks'
 const ids = twoBrandIds(ns)
 const people = supervisorPeopleIds(ns)
-const PERMISSIONS: Permission[] = ['workorders.view', 'production.brand.manage', 'threads.read', 'threads.post', 'workorders.manage' /* fix-pr-3: the harness makes its work orders as office.all */]
+// owb-ss-f1c: + orders.view — since owb-po2 (S1's order wall on threads, plan.md § 5 D R20) a sales order's thread is read only with
+// orders.view over the order (or orders.view.own while on it); the grants stay limited to their customer.
+const PERMISSIONS: Permission[] = ['workorders.view', 'production.brand.manage', 'threads.read', 'threads.post', 'orders.view', 'workorders.manage' /* fix-pr-3: the harness makes its work orders as office.all */]
 const grant = (permissions: Permission[], parties: 'all' | string[]) => ({ permissions, companies: 'all' as const, sites: 'all' as const, parties })
 const SESSIONS: Record<string, SessionContext> = {
   ...twoBrandSessions(ids.tenantId, ids.a, ids.b, PERMISSIONS),
