@@ -339,11 +339,3 @@
     display: none;
   }
 }
-
-/* owb-of-lm16b (LOOK MATCH; prototype: the area's sub-sidebar docked beside the page on PC) — from 1280 px the DS subheader is a pinned
-   column (sticky, its own Collapse), the band row and the page beside it. The band row carries the subheader's own band look. */
-.fw-office-pinrow { display: flex; align-items: stretch; min-height: 100%; min-width: 0; }
-.fw-office-pincol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.fw-office-pinhead { background: var(--nds-surface); border-bottom: 1px solid var(--nds-border-subtle); }
-.fw-office-pinhead .nds-detailhdr { border-bottom: 0; }
-.fw-office-pinhead .nds-detailhdr-title { min-width: 0; }
