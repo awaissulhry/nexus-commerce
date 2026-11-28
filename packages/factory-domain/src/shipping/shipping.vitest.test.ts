@@ -264,7 +264,9 @@ describe('declarations', () => {
       // B-W2b-170: links to the branded tracking page made.
       'shipment.tracking_link_made',
       // B-OP-030: the tracking number of a carrier booked by hand typed, corrected or cleared.
-      'shipment.tracking_changed'])
+      'shipment.tracking_changed',
+      // owb- (S3 ss1): our warehouse first — arrived there, the customer's label came, sent on to the customer.
+      'shipment.arrived_at_warehouse', 'shipment.label_received', 'shipment.forwarded'])
   })
 })
 

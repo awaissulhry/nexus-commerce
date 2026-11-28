@@ -46,15 +46,18 @@ describe('owb-of3 step 4 — the window "The customer asks n changes"', () => {
 })
 
 describe('owb-of3 step 4 — a phone draws cards, never the grid', () => {
-  it('under 640 px the sheet is one card per order (picture, number, state, chips, act), with no grid in it', () => {
+  it('under 640 px the sheet is one card per order (picture, number · subject, customer · pieces, state), with no grid in it', () => {
     expect(isPhoneRoom(375)).toBe(true)
     const orders = [SENT_ROW, PRODUCTION_ROW].map((entry) => sheetOrderOf(entry, '/w/demo', t))
     const html = renderToStaticMarkup(
-      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'order-life', 'record-picture']) }, createElement(SheetCards, { orders, kind: 'office', t, locale: 'en', selected: new Set<string>(), onSelect: () => undefined, onOpen: () => undefined })),
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'order-life', 'record-picture']) }, createElement(SheetCards, { orders, kind: 'office', t, locale: 'en', onOpen: () => undefined })),
     )
     expect(html.match(/class="fw-osh-card"/g)).toHaveLength(2)
     expect(html).toContain('RQ-0042')
     expect(html).toContain('SO-2026-0102')
     expect(html).not.toContain('ag-root')
+    // owb-of-lm13 (LOOK MATCH, prototype ocard): no tick box and no act button on a phone card (pin moved: the prototype's truth)
+    expect(html).not.toContain('type="checkbox"')
+    expect(html).toMatch(/RQ-0042 · /)
   })
 })

@@ -1,7 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks
+import { ANSWER_TONE, sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks · owb-of-lm8: the answer line's tone
+import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
 import { FileArchive, FileText, ShieldAlert, Upload } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
@@ -61,7 +62,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">
-        {files.read && !files.problem && <FilesHead read={files.read} />}
+        {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip}>
@@ -101,12 +102,20 @@ const filesKitId = (id: 'files'): SectionId => id as string as SectionId
  * order." — in the case's tone, ONE full stop (fx5w W-01). fx5w (W-06): Read-only is said once, by the page's own banner (as the
  * Shipments tab), not again here.
  */
-function FilesHead({ read }: { read: OrderFilesRead }) {
+function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the real page (the flow's reads) draws the design's answer line. */ marked?: unknown }) {
   const t = useT(FILES_VIEW_NS)
   const locale = useLocale()
   const answer = tabAnswerOf(read, orderCountedOf(read, orderSectionsOf(read)))
   const icon = answer.tone === 'warning' ? <ShieldAlert size={18} aria-hidden /> : <FileText size={18} aria-hidden />
   const words = answer.parts.map((part) => t(part.key, part.params?.date ? { ...part.params, date: dayWords(String(part.params.date), locale) } : part.params)).join(' · ')
+  // owb-of-lm8 (LOOK MATCH; prototype files.js answerLine): on the real page ONE tinted answer line in the case's tone.
+  if (marked) {
+    return (
+      <AnswerLine icon={answer.tone === 'warning' ? <ShieldAlert aria-hidden /> : <FileText aria-hidden />} tone={ANSWER_TONE[answer.tone] ?? 'yellow'}>
+        <b>{`${words}.`}</b>
+      </AnswerLine>
+    )
+  }
   return <Banner className="fw-of-head" tone={answer.tone} icon={icon} title={`${words}.`} />
 }
 

@@ -263,6 +263,8 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
           {card.code} · {card.name}
         </a>
       </h2>
+      {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTable .ltb-h): the group's pieces as a chip beside its name. */}
+      {model.flow ? <Tag tone="neutral">{t('lines.head.pieces', { count: lines.reduce((sum, line) => sum + line.quantity, 0) })}</Tag> : null}
       {pattern.kind === 'none' ? <Tag tone="neutral">{t('lines.pattern.none')}</Tag> : <Tag tone={pattern.kind === 'approved' ? 'success' : 'warning'}>{t(`lines.pattern.${pattern.kind}`, { revision: pattern.revision })}</Tag>}
       {card.leaves && <Tag tone="danger">{t('lines.leaves')}</Tag>}
       {card.fresh && <Tag tone="info">{t('lines.row.new')}</Tag>}
