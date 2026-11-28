@@ -27,6 +27,7 @@ import {
   referenceOf,
   requestHeld,
   taskWaitsOf,
+  taskWordsOf,
   tilesOf,
   waitingCountOf,
   workCardsOf,
@@ -52,7 +53,6 @@ const row = (n: number, over: Partial<HomeOrder> = {}): HomeOrder => ({
   status: 'CONFIRMED',
   page: { kind: 'order', id: UUID(200 + n) },
   life: 'CONFIRMED',
-  lifeNote: null,
   lines: [],
   waits: [],
   ...over,
@@ -115,7 +115,7 @@ describe('the four tiles', () => {
 describe('Your orders in work', () => {
   it('one card per order in work: "Your order 14" once confirmed, none before Confirm; its page, picture, chip and Late', () => {
     const read = readOf([
-      row(14, { subject: 'Race suits 2027', lifeNote: { kind: 'WAITS_FOR_PRINT' } }),
+      row(14, { subject: 'Race suits 2027' }),
       row(13, { life: 'IN_PRODUCTION', status: 'IN_PRODUCTION', waits: [{ kind: 'LATE', count: null }] }),
       row(30, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', subject: 'Club vests', yourNumber: { seq: 30, words: { en: 'Your request 30', it: 'La vostra richiesta 30' } }, page: { kind: 'request', id: UUID(330) } }),
       row(31, { kind: 'DRAFT', life: 'DRAFT', status: null, customerRef: null, subject: null, yourNumber: null, page: undefined }),
@@ -129,7 +129,6 @@ describe('Your orders in work', () => {
       [null, 'Club vests', 'SENT', false, `${PREFIX}/orders/requests/${UUID(330)}`, 'customerRequest'],
       [null, null, 'DRAFT', false, `${PREFIX}/orders/requests/${UUID(231)}`, 'customerRequest'],
     ])
-    expect(cards[0]!.note).toEqual({ kind: 'WAITS_FOR_PRINT' })
     expect(workCardsOf(read, PREFIX, 'it')[0]!.number).toBe('Il vostro ordine 14')
   })
 
@@ -184,6 +183,23 @@ describe('Waiting for you', () => {
     expect(taskWaitsOf(groups, false).every((entry) => entry.kind === 'task' && entry.approval === null)).toBe(true)
     expect(waitingCountOf(rows)).toBe(2)
     expect(waitingCountOf([...orderWaitsOf(readOf([row(8, { waits: [{ kind: 'SEND_LABEL', count: 1 }] })]), PREFIX, 'en'), ...rows])).toBe(3)
+  })
+})
+
+// owb-po-lm1c: the words of a task row and its order's picture.
+describe('a task row (owb-po-lm1c)', () => {
+  it('"Accept quote —" (a record with no number of its own) reads "Accept quote"; the record under it only when the title does not say it', () => {
+    expect(taskWordsOf({ title: 'Accept quote —', record: '—' })).toEqual({ title: 'Accept quote', record: null })
+    expect(taskWordsOf({ title: 'Accept quote ', record: '' })).toEqual({ title: 'Accept quote', record: null })
+    expect(taskWordsOf({ title: 'Accept quote #3', record: '#3' })).toEqual({ title: 'Accept quote #3', record: null })
+    expect(taskWordsOf({ title: 'Review the revised order', record: '#42 · revision 2' })).toEqual({ title: 'Review the revised order', record: '#42 · revision 2' })
+    // A title whose own words end with a dash but names its record keeps them.
+    expect(taskWordsOf({ title: 'Answer — #38', record: '#38' })).toEqual({ title: 'Answer — #38', record: null })
+  })
+
+  it('a task whose link names an order draws that order’s picture (the API’s /open/SalesOrder/<id> or the order page /orders/<id>)', () => {
+    const rows = taskWaitsOf([{ rows: [{ id: 'a', kind: 'UPLOAD_DOCUMENT', href: `${PREFIX}/open/SalesOrder/${UUID(40)}#task:a` }, { id: 'b', kind: 'ANSWER_MESSAGE', href: `${PREFIX}/orders/${UUID(41)}?tab=files` }, { id: 'c', kind: 'ANSWER_MESSAGE', href: `${PREFIX}/orders/requests/${UUID(42)}` }, { id: 'd', kind: 'ACCEPT_QUOTE', href: `${PREFIX}/open/Quote/${UUID(43)}` }] }])
+    expect(rows.map((entry) => (entry.kind === 'task' ? entry.picture : 'x'))).toEqual([{ source: 'customerOrder', id: UUID(40) }, { source: 'customerOrder', id: UUID(41) }, null, null])
   })
 })
 
@@ -278,7 +294,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     for (const chip of ['OPEN', 'SHIPPED', 'ALL', 'DELIVERED']) expect(html).toContain(`href="${PREFIX}/orders?chip=${chip}"`)
     expect(html).toContain(`href="${PREFIX}/orders/new"`)
     expect(text).toMatch(/Your order 14 Race suits 2027 .*Confirmed/)
-    expect(text).toMatch(/Your order 13 Team suit — rider 19 .*In production .*Late/)
+    expect(text).toMatch(/Your order 13 Team suit — rider 19 .*Patch &amp; print .*Late/)
     expect(text).toContain('Race suit 3: tell us the leather')
     expect(text).toContain('Your order 14 · You can do it later. The work goes on.')
     expect(text).toContain('Send the shipping label')
@@ -290,6 +306,24 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     for (const gone of ['Find anything', 'A question for us', 'Draft orders', 'At a glance', 'New documents', 'Your next deliveries', 'Invoices to pay', 'Updated ']) expect(text, gone).not.toContain(gone)
     // The legal block stays: the frame's foot (the law asks for it).
     expect(text).toContain('Registered office')
+  })
+
+  // owb-po-lm1c: the look checker's second round (look/S1/home2-*).
+  it('the cards’ chips say the life word alone at the DS md size, in production the department now; New order is lg; the quote row has no dangling dash', () => {
+    const html = caseHtml('lm-home', 'en')
+    expect(html.match(/<span[^>]*data-life="CONFIRMED"[^>]*>/)?.[0]).toContain('class="nds-pill success md fw-sheet-st is-line"')
+    expect(html).toContain('data-dept="3"')
+    expect(html).toContain('data-dept="8"')
+    expect(html).not.toContain('data-life="IN_PRODUCTION"')
+    expect(html.match(/<a[^>]*orders\/new"[^>]*>/)?.[0]).toContain('class="nds-btn primary lg"')
+    const before = caseHtml('lm-before-confirm', 'en')
+    expect(before).toContain('data-life="DRAFT"')
+    expect(before).toContain('data-life="SENT"')
+    expect(textOf(before)).not.toContain('Waits for approval')
+    const tasks = textOf(caseHtml('lm-tasks', 'en'))
+    expect(tasks).toContain('Accept quote Overdue since')
+    expect(tasks).not.toContain('Accept quote —')
+    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accetta l’offerta Scaduto dal')
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.
@@ -330,7 +364,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(before).not.toContain('Jacket 1: tell us the leather')
     const tasks = caseHtml('lm-tasks', 'en')
     expect(tasks).toContain('aria-haspopup="dialog"')
-    expect(textOf(tasks)).toContain('Waiting for you 6')
+    expect(textOf(tasks)).toContain('Waiting for you 7')
     expect(textOf(caseHtml('lm-task-done', 'en'))).toContain('Done. We are told.')
     expect(caseHtml('lm-designer', 'en')).not.toContain(`href="${PREFIX}/orders/new"`)
     const noOrders = textOf(caseHtml('lm-no-orders', 'en'))
@@ -375,8 +409,7 @@ describe('the brand wall', () => {
       yourNumber: { seq: n, words: { en: `Your order ${n}`, it: `Il vostro ordine ${n}` } },
       status: life === 'DELIVERED' ? 'DELIVERED' : 'CONFIRMED',
       life,
-      lifeNote: null,
-      netAmount: 123_400,
+          netAmount: 123_400,
       currency: 'EUR',
       lines: [{ id: `${brand.ids.file.slice(0, 24)}${String(600 + n).padStart(12, '0')}`, seq: 1, model: { kind: 'OWN', words: `${brand.numbers.style} Racing jacket`, garmentType: null }, material: null, sizes: '50 × 2', pieces: 2, ownValues: {} }],
       waits: [{ kind: 'LATE', count: null }],

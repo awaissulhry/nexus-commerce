@@ -127,11 +127,18 @@ a.fw-pch-kpi:focus-visible {
   margin-bottom: var(--nds-space-10);
 }
 
+/* The prototype's card head at the portal's comfortable size (base.css `.d-comfortable .cardhead h2`: 17 px, 600). */
 .fw-pch-title {
   margin: 0;
-  color: var(--nds-text-strong);
-  font-size: var(--nds-font-size-md);
+  color: var(--nds-text);
+  font-size: 17px;
   font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.3;
+}
+
+/* New order at the prototype's size: the DS lg button at the comfortable density's control height (44 px on the portal). */
+.fw-pch-cardhead .nds-btn.lg {
+  min-height: var(--nds-density-control-h);
 }
 
 .fw-pch-end {
@@ -224,9 +231,19 @@ a.fw-pch-kpi:focus-visible {
   outline-offset: 2px;
 }
 
-/* The order's picture is 84 px (the shared part's board size is 64). */
+/* The order's picture is 84 px (the shared part's board size is 64); an order with no picture: the garment drawn large in the tile
+   (the prototype's picture always shows a garment), never a small mark in an empty square. */
 .fw-pch-ocard .fw-rpic {
   --fw-rpic-size: 84px;
+}
+.fw-pch-ocard .fw-rpic-none > svg {
+  width: 44px;
+  height: 44px;
+  stroke-width: 1.5;
+}
+.fw-pch-wrow .fw-rpic-none > svg {
+  width: 28px;
+  height: 28px;
 }
 
 .fw-pch-ocard-body {
@@ -284,6 +301,12 @@ a.fw-pch-kpi:focus-visible {
 .fw-pch-deptbar > i[data-state='NOW'] {
   background: var(--fw-pch-dsolid);
   box-shadow: 0 0 0 2px var(--fw-dept-bg);
+}
+
+/* The department chip at the life chip's size (the DS Pill md: 28 px, 12 px words). */
+.fw-pch-ocard-chips .fw-dept-chip {
+  min-height: 28px;
+  font-size: var(--nds-font-size-sm);
 }
 
 .fw-pch-ocard-chips {
