@@ -1,4 +1,5 @@
 import { definePartnerView, equalsTyped, holdsTyped, idsOf } from '../view'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owb-po-f1b
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../../../../modules/shipping/shipments/orders-of'
 
@@ -22,7 +23,7 @@ export default definePartnerView({
         sourceType: true,
         sourceId: true,
         shipmentId: true, // B-OP-044
-        shipment: { select: { number: true, salesOrderId: true, salesOrder: { select: { number: true, customerRef: true } } } },
+        shipment: { select: { number: true, salesOrderId: true, salesOrder: { select: { number: true, customerRef: true, customerSeq: true /* owb-po-f1b */ } } } },
         cancellations: { select: { id: true }, take: 1 },
       },
     })
@@ -38,7 +39,9 @@ export default definePartnerView({
         companyId: row.companyId,
         theirRef: row.shipment?.salesOrder.customerRef ?? null,
         ourRef: row.number,
-        subtitle: row.shipment?.number ?? job,
+        // owb-po-f1b (the brand wall, plan §0.5): under it, its order by the customer's own number ("#12"), never the office's SH-…
+        // (the shipment's and the order's office numbers are only matched: the words).
+        subtitle: row.shipment ? customerRefOf('ORDER', row.shipment.salesOrder.customerSeq) : job,
         status: row.cancellations.length > 0 ? 'CANCELLED' : 'ISSUED',
         date: row.documentDate,
         words: [row.shipment?.number, row.shipment?.salesOrder.number, job, ...(row.shipmentId ? (ordersOf.get(row.shipmentId) ?? []).slice(1).flatMap((ref) => [ref.number, ref.customerRef]) : [])],

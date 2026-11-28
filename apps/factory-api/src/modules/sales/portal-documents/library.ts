@@ -276,7 +276,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     if (kind === null) continue
     const styleId = compliance?.styleId ?? styleByCode.get(text(created?.details.styleCode) ?? '') ?? (file.recordType === 'Style' ? file.recordId : null)
     const style = styleId ? (styleOf.get(styleId) ?? null) : null
-    const forRecord = forOf(file, { shipmentOf, orderRef, quote, orderOfQuote: version ? (orderOfVersion.get(version.id) ?? null) : null, style, /* B-PR-44 */ lineOrder: own.lineOrders.get(file.id) ?? null })
+    const forRecord = forOf(file, { shipmentOf, shipmentRef, orderRef, quote, orderOfQuote: version ? (orderOfVersion.get(version.id) ?? null) : null, style, /* B-PR-44 */ lineOrder: own.lineOrders.get(file.id) ?? null })
     const revision = compliance?.revision ?? int(created?.details.revision)
     const inSeries = file.seriesId !== null || file.supersededAt !== null || seriesRoots.has(file.id)
     const versionNo = inSeries ? file.versionNo : (compliance?.revision ?? generated?.version ?? version?.revision ?? int(created?.details.version) ?? file.versionNo)
@@ -317,7 +317,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
       replacedById: null,
       isNew: false,
       // fix-portal-numbers-1: the office's order and quote numbers are only matched (printed on the papers the customer holds).
-      search: [file.originalName, forRecord?.label, forRecord?.order?.number, forRecord?.order?.customerRef, style?.code, style?.name, reference, quote?.number].filter((value): value is string => typeof value === 'string'),
+      // owb-po-f1b: a shipment's office number (printed on its papers) is only matched, never shown.
+      search: [file.originalName, forRecord?.label, file.recordType === 'Shipment' ? shipmentOf.get(file.recordId)?.number : null, forRecord?.order?.number, forRecord?.order?.customerRef, style?.code, style?.name, reference, quote?.number].filter((value): value is string => typeof value === 'string'),
     })
   }
 
@@ -385,6 +386,8 @@ function forOf(
   file: SharedFileRow,
   facts: {
     readonly shipmentOf: Map<string, { readonly number: string; readonly salesOrderId: string }>
+    /** owb-po-f1b: a shipment as the customer names it (its DDT, else its order's own number), never the office's SH-…. */
+    readonly shipmentRef: (shipmentId: string) => string | null
     readonly orderRef: (id: string | null | undefined) => OrderRef | null
     readonly quote: { readonly id: string; readonly number: string; readonly customerSeq: number | null } | null
     readonly orderOfQuote: OrderRow | null
@@ -405,7 +408,7 @@ function forOf(
     // ---- end B-PR-44
     case 'Shipment': {
       const shipment = facts.shipmentOf.get(file.recordId)
-      return { ...base, label: shipment?.number ?? null, order: facts.orderRef(shipment?.salesOrderId) }
+      return { ...base, label: facts.shipmentRef(file.recordId) /* owb-po-f1b: never the office's SH-… */, order: facts.orderRef(shipment?.salesOrderId) }
     }
     case 'SalesOrder': {
       const order = facts.orderRef(file.recordId)
