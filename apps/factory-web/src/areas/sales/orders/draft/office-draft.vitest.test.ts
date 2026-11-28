@@ -70,7 +70,8 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(owner).not.toContain(td('en')('cf.goQuote'))
     expect(owner).toContain(td('en')('cf.quote', { seq: 2 }))
     expect(draw('draft-order')).toContain(td('en')('cf.go'))
-    expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4 */).toContain("title={t(quote ? 'cf.windowQuote' : 'cf.window', { title })}")
+    // owb-of-lm10 (LOOK MATCH, pin moved): a quote keeps "… as a quote"; an order's window says the prototype's "Confirm the order".
+    expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4 */).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
   })
 })
 

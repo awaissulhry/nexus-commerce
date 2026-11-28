@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowUpToLine, CircleAlert, Clock, Hourglass, Package, Pause, Play, Zap } from 'lucide-react'
+import { ArrowUpToLine, Check, CircleAlert, Clock, Hourglass, Package, Pause, Play, Zap } from 'lucide-react'
 import type { FloorTone } from '@nexus/ui/floor'
 import type { Department } from '../../lib/department/model'
 import { DeptChip } from '../../lib/department/view/DeptChip'
+import { useDepartmentWords } from '../../lib/department/words'
 import type { PictureSize } from '../../lib/record-picture/model'
 import { RecordPicture } from '../../lib/record-picture/view/RecordPicture'
 import { useT } from '../../lib/i18n/provider'
@@ -84,5 +85,21 @@ export function RowFlags({ first, problem, late, rush }: { readonly first?: bool
         </Flag>
       ) : null}
     </>
+  )
+}
+
+/** owb-fl-lm2b: a step's number in a disc of its department's colour (P/fsteps.js sRow `.dn`; the row carries the tone class): done =
+ * filled with a tick; Ready to ship = a box. The Steps window and the route editor draw it. */
+export function StepDot({ dept, ready, done = false }: { readonly dept: Department | null; readonly ready: boolean; readonly done?: boolean }) {
+  const t = useDepartmentWords()
+  return (
+    <span className="fw-bk-dn" data-done={done || undefined}>
+      {done ? <Check aria-hidden="true" /> : ready ? <Package aria-hidden="true" /> : dept ? (
+        <>
+          <span aria-hidden="true">{dept.no}</span>
+          <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
+        </>
+      ) : null}
+    </span>
   )
 }

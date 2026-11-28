@@ -11,9 +11,9 @@ import { useDuplicate } from '../duplicate/use-duplicate'
 import { commerceHeld } from '../import/commerce/commerce-model'
 import { useCommerceImport } from '../import/commerce/use-commerce-import'
 import { EVERY_COMPANY } from '../import/sheet-import'
-import { abilitiesOf, grainsOf, STYLE_TILES, stylesCsv, viewOf, viewQuery } from '../model'
+import { abilitiesOf, grainsOf, stylesCsv, viewOf, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
+import { CHIP_VIEWS, codeFromName, isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
 import { StylesListView } from './view/StylesListView'
 // B-W2b-236 (SCR-303): List · Gallery.
 import { galleryOn, withGallery } from '../gallery/gallery-model'
@@ -94,20 +94,7 @@ function StylesContainer() {
   const [rows, setRows] = useState<StylesListViewModel['rows']>({ items: null, more: false, count: null, problem: null })
   // B-W2b-236: the Gallery view's pictures for the rows on screen. owb-pd4 (step 4.1): read for the list too (its picture column).
   const looks = useGalleryLooks(api, true, useMemo(() => (rows.items ?? []).map((row) => row.id), [rows.items]))
-  // owb-pd4 (step 4.1): the customers for the family filter "Made for ⟨customer⟩" (parties.view).
-  const [brands, setBrands] = useState<Array<{ id: string; name: string }> | null>(null)
-  useEffect(() => {
-    if (!can.brands) return
-    let live = true
-    listBrands(api)
-      .then((list) => live && setBrands(list.map((brand) => ({ id: brand.id, name: brand.tradeName ?? brand.legalName }))))
-      .catch(() => live && setBrands(null))
-    return () => {
-      live = false
-    }
-  }, [api, can.brands])
   const [cursor, setCursor] = useState<string | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [tiles, setTiles] = useState<StylesListViewModel['tiles']>({})
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<StylesListViewModel['notice']>(null)
@@ -154,7 +141,6 @@ function StylesContainer() {
       if (mine !== readSeq.current) return
       setRows({ items: page.styles, more: page.nextCursor !== null, count: page.count, problem: null })
       setCursor(page.nextCursor)
-      setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
       if (mine === readSeq.current) setRows({ items: null, more: false, count: null, problem: readProblem(error) })
@@ -162,7 +148,8 @@ function StylesContainer() {
   }, [api, filters, query])
 
   const loadTiles = useCallback(() => {
-    for (const tile of STYLE_TILES) {
+    // owb-pd-lm1 (A1): every status chip carries its own count (Open too), read as the tiles were.
+    for (const tile of CHIP_VIEWS) {
       setTiles((current) => ({ ...current, [tile]: current[tile] ?? null }))
       countStyles(api, viewQuery(tile))
         .then((count) => setTiles((current) => ({ ...current, [tile]: count })))
@@ -298,7 +285,7 @@ function StylesContainer() {
       if (askedNew) router.replace(`${pathname}${searchOf(filters)}`)
       return
     }
-    setNewStyle({ draft: emptyDraft(companyId), companies: session.companies.map((company) => ({ id: company.id, name: company.name })), scales: null, brands: null, busy: false, problem: null, refused: [] })
+    setNewStyle({ draft: emptyDraft(companyId), scales: null, brands: null, busy: false, problem: null, refused: [] })
     listScales(api, companyId)
       .then((scales) =>
         setNewStyle((current) =>
@@ -320,7 +307,8 @@ function StylesContainer() {
     try {
       const style = await createStyle(api, {
         companyId: draft.companyId,
-        code: draft.code.trim().toUpperCase(),
+        // owb-pd-lm1 (A2): left empty, the code is made from the name (the window shows it as the field's hint).
+        code: (draft.code.trim() || codeFromName(draft.name)).toUpperCase(),
         name: draft.name.trim(),
         productType: draft.productType,
         season: draft.season.trim() || null,
@@ -347,12 +335,10 @@ function StylesContainer() {
     can,
     grains,
     looks,
-    brands,
     duplicate: duplicate.model,
     filters,
     rows,
     tiles,
-    asOf,
     updates,
     newStyle,
     commerce: commerce.state,
@@ -391,10 +377,8 @@ function StylesContainer() {
             commerce.open()
           }
         },
-        onImport: () => commerce.open(),
         commerce: commerce.actions,
         commerceSheet: commerce.sheetActions,
-        onDuplicate: (row) => duplicate.open({ id: row.id, code: row.code, name: row.name }),
         duplicate: duplicate.actions,
         onNewDraft: (draft) => setNewStyle((current) => (current ? { ...current, draft, refused: [] } : current)),
         onCreate: () => void create(),
