@@ -20,7 +20,8 @@ import { startsWith, words } from './_harness/words'
  *       (B-TH-242): the preview says it shows only on Brand Alpha's records;
  *   SW  (owb-of-f1e: Sales › Orders is the ONE orders sheet, owb-of3) each customer's OWN column (R62) on its order: on the sheet of
  *       every customer A's value shows in Details on A's row only and B's on B's; Brand Alpha's sheet (`?party=`) shows A's and
- *       nothing of B, Brand Beta's shows B's and nothing of A (W17). TODO: the prototype's Customise (S2 LM-A, not on main yet);
+ *       nothing of B, Brand Beta's shows B's and nothing of A; Customise (owb-of-lm11) lists Details and never a customer's own
+ *       column, on every customer's sheet and on A's (W17);
  *   CE  (owb-of-f1e) A's office draft: its subject typed in its row saves in place (L2: the API holds it); someone else changes the
  *       draft meanwhile (through the API) → the next typing is refused in words ("Someone changed this order meanwhile…"), nothing
  *       written; read again → the typing saves;
@@ -112,6 +113,20 @@ async function reveal(page: Page, colId: string): Promise<void> {
 
 /** owb-of-f1e: opens an address of the ONE orders sheet and waits for its read (GET /sales/orders/sheet); returns the answer. */
 const sheetRead = (desk: Desk, path: string) => answerOf(desk.page, 'GET', /^\/sales\/orders\/sheet$/, () => desk.go(path))
+
+/**
+ * owb-of-f1e: the office sheet's Customise (owb-of-lm11, the DS's ONE Customise dialog): it lists Details (the own values' column)
+ * and no customer's own column — neither customer's own column nor its Fields column is ever a column of the sheet (W17).
+ */
+async function expectCustomise(page: Page, where: string): Promise<void> {
+  await page.getByRole('button', { name: S('office.customise.open'), exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: S('office.customise.title') })
+  await dialog.waitFor({ state: 'visible' })
+  await expect(dialog.getByRole('checkbox', { name: S('part.col.details'), exact: true }), `${where}: Customise lists Details`).toBeVisible()
+  for (const name of [OWN.alpha.name, OWN.beta.name, COLUMN.alpha.labelEn, COLUMN.beta.labelEn]) await expect(dialog, `${where}: Customise offers no customer's own column`).not.toContainText(name)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+}
 
 /** The grid cell of a row and a column. */
 const cellOf = (page: Page, rowId: string, colId: string) => page.locator(`.ag-row[row-id="${rowId}"] .ag-cell[col-id="${colId}"]`).first()
@@ -331,21 +346,22 @@ export default defineStage({
       await expect(cellOf(page, `ORDER:${orders.alpha.id}`, 'details')).not.toContainText(OWN.beta.value)
       await expect(cellOf(page, `ORDER:${orders.beta.id}`, 'details')).not.toContainText(OWN.alpha.value)
       await flow.shot(page, 'sheet-every-own-values')
+      // Customise (owb-of-lm11, the prototype's): it lists the sheet's columns — Details among them, where each order's own values
+      // are — and never a customer's own column, A's or B's (W17: a customer's column is never a column of a list of every customer).
+      await expectCustomise(page, 'the sheet of every customer')
       // Brand Alpha's sheet (`?party=`, the read's own filter): A's value, nothing of B.
       const onAlpha = await sheetRead(sales, `/sales/orders?party=${alphaId}`)
       expect((onAlpha.rows as Json[]).every((row) => row.party.id === alphaId)).toBe(true)
       await reveal(page, 'details')
       await expect(cellOf(page, `ORDER:${orders.alpha.id}`, 'details')).toContainText(chip('alpha'), { timeout: 60_000 })
       await scanned(flow, page, BRAND_BETA, ofBeta, 'Brand Alpha’s sheet')
+      await expectCustomise(page, 'Brand Alpha’s sheet')
       // Brand Beta's sheet: B's value, nothing of A.
       const onBeta = await sheetRead(sales, `/sales/orders?party=${betaId}`)
       expect((onBeta.rows as Json[]).every((row) => row.party.id === betaId)).toBe(true)
       await reveal(page, 'details')
       await expect(cellOf(page, `ORDER:${orders.beta.id}`, 'details')).toContainText(chip('beta'), { timeout: 60_000 })
       await scanned(flow, page, BRAND_ALPHA, ofAlpha, 'Brand Beta’s sheet')
-      // TODO(owb-of-f1e · Customise): the prototype's Customise on the sheet's toolbar is S2 LM-A's, not on main when this moved. Once
-      // it lands: Brand Alpha's sheet offers A's own column and never B's; Brand Beta's offers B's and never A's.
-      test.info().annotations.push({ type: 'TODO', description: 'th4 SW: Customise on the ONE orders sheet (S2 LM-A, not on main yet) — A’s sheet offers A’s own column, never B’s; B’s never A’s' })
     })
 
     await flow.step('CE: a draft’s cell typed on the sheet saves in place (L2); a change made meanwhile refuses the next typing in words, nothing written; read again, it saves', async () => {
