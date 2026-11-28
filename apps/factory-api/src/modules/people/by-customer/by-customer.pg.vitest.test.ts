@@ -14,6 +14,11 @@ import { factoryPeopleGivenTo } from './given'
  *   PB-3  "Give to every customer" skips the customers already given; "Take out for every customer" ends them all
  *   PB-4  an extra right is a role assignment of the base's template: it shows in the person's role list, and ends again
  *   PB-5  the export: the names given to a customer, and under the partner role never another customer's
+ *   PB-6  owb-of-f1a (DONE-S2 (b)): GET /people/by-customer/:partyId — Sales (parties.view, no roles.assign) reads one customer's
+ *         people { userId, name }; another customer's list is its own; an unknown party is 404 in words
+ *
+ * F1 (owb-of-f1a): the extra right is read live on the role assignment's own clock (the office auth's, as GET /auth/users/:id/roles):
+ * the golden world's clock runs ahead of the system clock after each step-up, so a read on the system clock missed it (PB-4).
  */
 
 vi.setConfig({ testTimeout: 300_000 })
@@ -96,6 +101,18 @@ describe('PB-4 an extra right is today\'s role assignment', () => {
     await stepped(w, P.admin)
     const off = await ok(P.admin, 'PUT', `/people/by-customer/extra/${P.designer.id}`, { right: 'ALLOW_PRODUCTION', on: false })
     expect(off.person.extra).toEqual([])
+  })
+})
+
+describe('PB-6 one customer\'s factory people (the Factory people card)', () => {
+  it('Sales reads the people given to P1 without the write right; P3 has none; an unknown party is 404', async () => {
+    await ok(P.admin, 'PUT', `/people/by-customer/${P1()}/${P.designer.id}`, { given: true })
+    const name = (await admin<{ displayName: string }>(w, 'SELECT "displayName" FROM "User" WHERE id = $1', [P.designer.id]))[0]!.displayName
+    expect(await ok(P.sales, 'GET', `/people/by-customer/${P1()}`)).toEqual({ people: [{ userId: P.designer.id, name }] })
+    expect(await ok(P.sales, 'GET', `/people/by-customer/${P3()}`)).toEqual({ people: [] })
+    const unknown = await call(P.sales.browser, 'GET', `/people/by-customer/${newId()}`)
+    expect(unknown.status).toBe(404)
+    expect(JSON.stringify(unknown.body)).toContain('Customer not found.')
   })
 })
 

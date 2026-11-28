@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
 import { openDesignerAsks } from '../../production/calls/asks'
+import { placedOf } from '../../production/prints/placements'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/access'
 import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-order'
@@ -27,7 +28,10 @@ import type { DesignDeskView } from './contract'
  *              is the Factory designer (or backup) of: their confirmed open orders, CONFIRMED. For a reader with orders.view (Sales, the
  *              Owner): the same follow rows of each customer's Factory designer or backup, over every order it sees. Newest first, 200.
  *   approvals  the OPEN design approvals (PROOF on an order line, ARTWORK on the order) of the orders the caller sees, oldest first
- *   codes      "n of m placed" — null until S3's placement read (owb-ss2b `placedOf`) is on main: the web says one quiet line
+ *   codes      "n of m placed" (owb-of-f1a, F1): the confirmed orders it sees that are not printed yet (CONFIRMED or IN_PRODUCTION with no
+ *              OrderPrint FIRST row), newest first, 200 at most, each with S3's count (production/prints/placements.ts `placedOf`, ONE
+ *              call: page 1 of each goods line with a design file, and how many carry a place); an order with no design page is left
+ *              out (nothing to place). Never null now.
  *   floor      the floor's open asks to the designer (ASK_LOGO · ASK_PATCH · ASK_UNCLEAR), read ONLY through S5's openDesignerAsks over
  *              the orders the caller sees, oldest first
  */
@@ -123,6 +127,18 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       : []
     const orderOf = new Map(orders.map((order) => [order.id, order]))
 
+    // ---- (c) the scan codes: the confirmed orders not printed yet, "n of m placed" through S3's placedOf (one call) ----
+    const unprinted = orders.filter((order) => order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
+    const printed = unprinted.length > 0
+      ? new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: unprinted.map((order) => order.id) }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+      : new Set<string>()
+    const toPlace = unprinted.filter((order) => !printed.has(order.id)).slice(0, ASKED_MAX)
+    const placed = toPlace.length > 0 ? await placedOf(client, { orderIds: toPlace.map((order) => order.id) }) : new Map<string, { done: number; of: number }>()
+    const codes: NonNullable<DesignDeskView['codes']> = toPlace.flatMap((order) => {
+      const count = placed.get(order.id)
+      return count && count.of > 0 ? [{ orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, placed: count.done, pages: count.of }] : []
+    })
+
     // ---- (d) the floor's asks to the designer, through S5's read, per company of the orders it sees ----
     const floor: DesignDeskView['floor'] = []
     for (const companyId of unique(orders.map((order) => order.companyId))) {
@@ -154,8 +170,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         if (!order) return []
         return [{ approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status }]
       }),
-      // S3's placedOf (owb-ss2b) is not on main yet: null, the web says one quiet line.
-      codes: null,
+      codes,
       floor,
     }
   })

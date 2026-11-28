@@ -79,7 +79,8 @@ export async function shownLine(client: FactoryClient, device: Pick<FloorDevice,
 /** The device's answer (read in its site's floor scope). */
 export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, now: Date) {
   const [site, station, tenant, current, roster, badgeOnly, line] = await Promise.all([
-    client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true } }),
+    // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
+    client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     device.stationId ? client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
     client.tenant.findUniqueOrThrow({ where: { id: device.tenantId }, select: { defaultLocale: true } }),
     device.currentSessionId ? client.floorSession.findUnique({ where: { id: device.currentSessionId }, select: SESSION_SELECT }) : null,

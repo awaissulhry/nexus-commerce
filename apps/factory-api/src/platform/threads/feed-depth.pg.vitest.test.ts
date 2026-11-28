@@ -43,9 +43,10 @@ const ids = { order: '', note: '', mail: '', filesOnly: '', erased: '', file: ''
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+// owb- po2.4 (the designer wall, plan § 5 D R20): an order's thread is read in the office with orders.view beside threads.read.
 const sessions = (): Record<string, SessionContext> => ({
-  triage: { audience: 'office', tenantId: world.tenantId, actorId: reader.triage, grants: [{ permissions: ['threads.read', 'email.triage', 'files.read'], companies: 'all', sites: 'all', parties: 'all' }] },
-  plain: { audience: 'office', tenantId: world.tenantId, actorId: reader.plain, grants: [{ permissions: ['threads.read', 'files.read'], companies: 'all', sites: 'all', parties: 'all' }] },
+  triage: { audience: 'office', tenantId: world.tenantId, actorId: reader.triage, grants: [{ permissions: ['threads.read', 'email.triage', 'files.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }] },
+  plain: { audience: 'office', tenantId: world.tenantId, actorId: reader.plain, grants: [{ permissions: ['threads.read', 'files.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }] },
 })
 const asOffice = async (who: keyof typeof reader, url: string) => {
   const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': who } })

@@ -211,8 +211,8 @@ export async function sendPaymentNotice(app: FastifyInstance, request: FastifyRe
     })
     tools.audit({ action: 'portalOrders.paymentNotice', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { noticeId: id, stepId: body.stepId, amount: markMoney('price', amount), paidOn: body.paidOn, byPartner: true } })
     tools.emit({ type: 'payment_notice.sent', subject: order.id, companyId: order.companyId, payload: { noticeId: id, salesOrderId: order.id, partyId: reader.session.partyId } })
-    return row
+    return { ...row, paidOn: body.paidOn } // F1: a command answers plain JSON (the day as its string, never a Date)
   })
-  return noticeView(result)
+  return noticeView({ ...result, paidOn: new Date(`${result.paidOn}T00:00:00.000Z`) })
 }
 

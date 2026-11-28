@@ -51,7 +51,9 @@ import { findMarkers, markersOf, productionTwoBrands, supervisorPeople, supervis
 const ns = 'pr2l-notes'
 const ids = twoBrandIds(ns)
 const people = supervisorPeopleIds(ns)
-const PERMISSIONS: Permission[] = ['workorders.view', 'production.brand.manage', 'threads.read', 'threads.post', 'threads.manage', 'workorders.manage' /* fix-pr-3: the harness makes its work orders as office.all */]
+// F1 (owb-fl-f1b): + orders.view — since owb-po2 (#2082, S1's designer wall, platform/threads/order-wall.ts) an order's thread is read
+// in the office with orders.view (or orders.view.own while on the order) beside threads.read; still over each session's parties.
+const PERMISSIONS: Permission[] = ['workorders.view', 'production.brand.manage', 'threads.read', 'threads.post', 'threads.manage', 'workorders.manage' /* fix-pr-3: the harness makes its work orders as office.all */, 'orders.view']
 const grant = (permissions: Permission[], parties: 'all' | string[]) => ({ permissions, companies: 'all' as const, sites: 'all' as const, parties })
 const SESSIONS: Record<string, SessionContext> = {
   ...twoBrandSessions(ids.tenantId, ids.a, ids.b, PERMISSIONS),

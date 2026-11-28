@@ -11,7 +11,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
 import type { Reader } from '../orders/store'
-import { ASK_COLUMNS, dayOf, mayKeepAsks, type AskRow } from './file-asks'
+import { askedAgainWhy, ASK_COLUMNS, dayOf, mayKeepAsks, type AskRow } from './file-asks'
 
 /**
  * B-OF-033 (order files tab; 13-backend §2): the asks of one sales order, as the order's files read sends them (GET
@@ -53,7 +53,7 @@ export const askView = output({
   askedBy: output({ name: z.string() }),
   askedAt: instant(),
   rounds: z.number().int(),
-  /** The newest reason it was asked again (null: never; or a priced ask for a reader without prices). */
+  /** The newest reason it was asked again (null: never, asked again without a why (owb-of-f1a), or a priced ask for a reader without prices). */
   lastReason: z.string().nullable(),
   chasedAt: instant().nullable(),
   answered: output({
@@ -182,7 +182,7 @@ export async function orderAsksOf(db: Reader, actor: Actor, actorId: string, ord
       askedBy: { name: users.get(row.askedById) ?? '' },
       askedAt: toUtcIso(row.createdAt),
       rounds: row.rounds,
-      lastReason: named ? row.lastReason : null,
+      lastReason: named ? askedAgainWhy(row.lastReason) : null, // owb-of-f1a: asked again without a why → null
       chasedAt: row.lastChasedAt ? toUtcIso(row.lastChasedAt) : null,
       answered:
         row.status === 'ARRIVED' && row.answeredAt
