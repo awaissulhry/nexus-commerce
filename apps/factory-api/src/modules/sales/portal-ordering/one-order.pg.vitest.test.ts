@@ -16,7 +16,7 @@ import { acceptRequest, confirmRequest, listOfficeRequests, refuseRequest } from
 import { officeCopyLine, officeDraftView, officePutBackLine } from './office-drafts' // po1.3: the office's twins; po2.4: the draft read
 import { officeRequestView } from './office' // po2.4: the designer wall on the office reads
 import { ordersReader } from '../orders/access'
-import { readThread } from '../../../platform/threads/threads'
+import { postNote, readThread } from '../../../platform/threads/threads'
 import { unreadCounts } from '../../../platform/threads/reads'
 
 /**
@@ -148,7 +148,8 @@ describe('Take it back (owb- po1.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(sent.may.takeBack).toBe(true)
     const back = await ok(browsers.buyer, 'POST', `${url}/take-back`, { version: sent.version })
     expect(back.request).toMatchObject({ status: 'DRAFT', number, sentAt: null })
-    expect(back.request.may).toMatchObject({ send: true, takeBack: false, discard: false })
+    // owb- po2.1 (G1 (e)): "Delete" on a draft taken back withdraws it (number kept), so the draft may be deleted again.
+    expect(back.request.may).toMatchObject({ send: true, takeBack: false, discard: true })
     expect(await one('SELECT status::text AS status, "sentAt", "sentById", number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).toEqual({ status: 'DRAFT', sentAt: null, sentById: null, number })
     // The base's audit action and the event (ids only).
     expect((await admin('SELECT 1 FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [sent.id, 'portalOrdering.takeBack'])).length).toBe(1)
@@ -404,6 +405,28 @@ describe('the designer wall: the office Draft/Sent reads and the order threads; 
     const counts = await unreadCounts(designer(), [{ type: 'PortalOrderRequest', id: onIt.id }, { type: 'PortalOrderRequest', id: offIt.id }], { readable: true })
     expect(counts.counts.map((count) => [count.recordId, count.readable])).toEqual([[onIt.id, true], [offIt.id, false]])
     expect(counts.counts[1]!.newCount).toBe(0)
+  })
+
+  it('owb-po-f1b THE WALL: a designer who may post writes a note on an order it is on; on another order: 404 and nothing written', async () => {
+    const poster = () => callerFor(h.database, { audience: 'office', tenantId: T, actorId: designerId, requestId: newId(), grants: [{ permissions: ['orders.view.own', 'threads.read', 'threads.post'], companies: 'all', sites: 'all', parties: 'all' }] })
+    const onIt = await sentOrder('Made-up note on it')
+    const offIt = await sentOrder('Made-up note not on it')
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, version, "createdAt", "updatedAt") VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE', 1, now(), now())`, [newId(), T, onIt.id, designerId])
+    const written = await postNote(poster(), { type: 'PortalOrderRequest', id: onIt.id }, { body: 'Made-up: the sleeve sketch is ready.' })
+    expect(written.message.body).toBe('Made-up: the sleeve sketch is ready.')
+    const BODY = 'Made-up: a note where the designer is not.'
+    await expect(postNote(poster(), { type: 'PortalOrderRequest', id: offIt.id }, { body: BODY })).rejects.toThrow(/not found/i)
+    expect(await admin('SELECT id FROM "Message" WHERE "bodyText" = $1', [BODY])).toEqual([])
+  })
+
+  it('owb-po-f1b (po2.4 narrowed to the ask): a reader with threads.read and neither order right (a quality inspector) reads and writes order threads as before', async () => {
+    const inspector = () => callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: ['threads.read', 'threads.post'], companies: 'all', sites: 'all', parties: 'all' }] })
+    const order = await sentOrder('Made-up inspector reads it')
+    await expect(readThread(inspector(), { type: 'PortalOrderRequest', id: order.id }, { limit: 20 })).resolves.toBeTruthy()
+    const counts = await unreadCounts(inspector(), [{ type: 'PortalOrderRequest', id: order.id }], { readable: true })
+    expect(counts.counts.map((count) => count.readable)).toEqual([true])
+    const written = await postNote(inspector(), { type: 'PortalOrderRequest', id: order.id }, { body: 'Made-up: the inspection is booked.' })
+    expect(written.message.body).toBe('Made-up: the inspection is booked.')
   })
 
   it('factory people: the office people of THIS customer’s pool only — names, role words, letters; never an e-mail', async () => {

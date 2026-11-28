@@ -7,7 +7,9 @@
  *
  * A quiet line is a SYSTEM message shared with the customer (audience PARTNER) carrying `eventKey` (one of QUIET_LINE_KEYS) and
  * `eventArgs` (ids and short values only, never words: the web draws them in EN/IT; ONE JSON object — the database's guard G12).
- * `eventArgs.by` says which side caused it (CUSTOMER or FACTORY), never a person. The keys below are the list the web may copy.
+ * `eventArgs.by` says which side caused it (CUSTOMER or FACTORY). owb-po-f1b: `eventArgs.actorId` keeps the person who caused it, for
+ * the OFFICE feed only (it names them: `who`); `feedEventOf` never answers it, so the portal never reads who. The keys below are the
+ * list the web may copy.
  */
 
 export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared'] as const
@@ -17,6 +19,9 @@ export const QUIET_SIDES = ['CUSTOMER', 'FACTORY'] as const
 export type QuietSide = (typeof QUIET_SIDES)[number]
 
 export const QUIET_GROUP_MINUTES = 10
+
+/** owb-po-f1b: the argument that keeps the person who caused the line (the office reads their name; never answered as an argument). */
+export const QUIET_ACTOR_ARG = 'actorId'
 
 /** A quiet line's arguments: ids and short values only (≤ 10 keys, a string ≤ 100 characters). */
 export type QuietArgs = Readonly<Record<string, string | number>>
@@ -79,6 +84,13 @@ export function feedEventOf(row: Pick<FeedRow, 'id' | 'eventKey' | 'eventArgs'>,
   if (!isQuietLineKey(row.eventKey)) return null
   const raw = row.eventArgs !== null && typeof row.eventArgs === 'object' ? (row.eventArgs as Record<string, unknown>) : {}
   const args: Record<string, string | number> = {}
-  for (const [key, value] of Object.entries(raw)) if (typeof value === 'string' || typeof value === 'number') args[key] = value
+  for (const [key, value] of Object.entries(raw)) if (key !== QUIET_ACTOR_ARG && (typeof value === 'string' || typeof value === 'number')) args[key] = value
   return { key: row.eventKey, args, count: counts.get(row.id) ?? 1 }
+}
+
+/** owb-po-f1b: the person who caused a quiet line (its `actorId`), for the office feed's `who`; null: none kept, or not a quiet line. */
+export function quietActorOf(row: Pick<FeedRow, 'eventKey' | 'eventArgs'>): string | null {
+  if (!isQuietLineKey(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object') return null
+  const actor = (row.eventArgs as Record<string, unknown>)[QUIET_ACTOR_ARG]
+  return typeof actor === 'string' && actor !== '' ? actor : null
 }

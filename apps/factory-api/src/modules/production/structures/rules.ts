@@ -7,7 +7,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, namesFor, neverUsedOf, partyNames, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
+import { companyOf, namesFor, neverUsedOf, partyNames, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
 
 /**
  * The rules that pick an order line's structure (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C ruleModal,
@@ -110,7 +110,7 @@ export async function customerRules(caller: CommandCaller, partyId: string) {
   assertReader(context)
   return caller.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })
-    if (!party) throw new NotFoundError('Customer not found.')
+    if (!party || !reachesCustomer(context, party.id)) throw new NotFoundError('Customer not found.')
     const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES, PRODUCTION_STRUCTURES_MANAGE], party.companyId)
     if ((party.companyId !== null && party.companyId !== companyId) || !readsAt(context, { companyId, partyId })) throw new NotFoundError('Customer not found.')
     const rules = await rulesOfCompany(client, companyId)
@@ -250,7 +250,7 @@ export async function tryRules(caller: CommandCaller, body: { readonly partyId: 
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const party = body.partyId === null ? null : await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true } })
-    if (body.partyId !== null && !party) throw new NotFoundError('Customer not found.')
+    if (body.partyId !== null && (!party || !reachesCustomer(context, party.id, [PRODUCTION_STRUCTURES_RULES]))) throw new NotFoundError('Customer not found.')
     const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES], party?.companyId ?? null)
     if (party && ((party.companyId !== null && party.companyId !== companyId) || !writesRulesAt(context, { companyId, partyId: party.id }))) throw new NotFoundError('Customer not found.')
     if (!writesRulesAt(context, { companyId })) throw new ForbiddenError()
