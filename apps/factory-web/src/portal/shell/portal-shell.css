@@ -881,8 +881,8 @@ span.fw-pband-pic {
 
   /* owb-po-lm6b (design's phone band, `orderBand('portal')` at 390): "‹ Orders" with its word and the picture on row 1, the title on a
      line of its own under them (never cut: it wraps, pp-fx7), the reference and the pills under it, then the buttons with their words
-     and the primary — in the band when its `phone` is `band` (the order's, Orders'), else in the action bar. The title's line keeps room for the pages button beside it (the area's pages,
-     Owner rule 2026-11-28). The band's row wraps (the DS keeps a page band on one row). */
+     and the primary — in the band when its `phone` is `band` (the order's, Orders'), else in the action bar. The band's row wraps (the
+     DS keeps a page band on one row). */
   .fw-pband .nds-detailhdr.dense .nds-detailhdr-row {
     flex-wrap: wrap;
     row-gap: var(--nds-space-8);
@@ -894,10 +894,6 @@ span.fw-pband-pic {
 
   .fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {
     flex-basis: 100%;
-  }
-
-  .fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .fw-pband-pages) h1 {
-    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-10));
   }
 
   .fw-pband .nds-detailhdr-right {
