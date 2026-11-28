@@ -80,8 +80,8 @@ describe('what each row allows', () => {
     expect(html.match(/aria-label="The name of the department /g)?.length).toBe(3)
     expect(html).not.toContain('aria-label="Close the department Cutting"')
     expect(html).not.toContain('aria-label="The name of the department Cutting"')
-    // Every open department may go into the route at once, a new one too.
-    expect(html.match(/aria-label="Add [^"]+ to the route"/g)?.length).toBe(9)
+    // owb-pd-lm14: while managing no department row goes into the route (the prototype: Manage off for that).
+    expect(html.match(/aria-label="Add [^"]+ to the route"/g)).toBeNull()
   })
 
   it('Add is held with words until a name is typed', () => {
