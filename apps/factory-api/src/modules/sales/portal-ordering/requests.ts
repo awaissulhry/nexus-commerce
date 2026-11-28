@@ -1,4 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+// owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
+import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
+import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -323,6 +326,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
   const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices))
+  const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
@@ -377,7 +381,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
       version: row.version,
-      lines: views,
+      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
       problems,
       // od-s s.4 (addendum R1): only an invalid value holds the Send; a missing one is information (Still open, the Confirm asks it).
@@ -394,7 +398,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
       // ---- B-CP-075
-      customLines: customViews,
+      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null })), // owb-po-lms2: + picture
       laterParts: [...row.laterParts],
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
@@ -1409,3 +1413,26 @@ export async function removePerson(writer: DraftWriter, requestId: string, lineI
 
 export type { RequestRow }
 export { sizesOf }
+
+// ---- owb-po-lms2 (LOOK MATCH: the New order window's and the request page's Lines) -------------------------------------------
+/**
+ * Each draft line's small picture — the SAME read and rule as the portal order record's `lines[i].picture` (lms1; B-SA-046d's shape):
+ * the colourway's own picture, else the style's main, of a style of this customer's own label or of our own collection only, through
+ * the content wall (product/images/small-pictures portalLinePictureFiles, read in the tenant's scope for the draft's party), and only
+ * the SMALL preview's address, presigned as the tenant's system (never the original, never a priced, size or office-only file). A
+ * line naming no style has none; a custom line naming its style without a colourway: the style's main (its own id stands in for the
+ * colourway, which no picture names). Both doors read the same.
+ */
+async function linePicturesOf(writer: DraftWriter, partyId: string, lines: readonly { readonly id: string; readonly styleId: string | null; readonly colourwayId: string | null }[]): Promise<Map<string, { small: { url: string; expiresAt: string } | null } | null>> {
+  const wanted = lines.flatMap((line) => (line.styleId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId ?? line.styleId }] : []))
+  if (wanted.length === 0) return new Map()
+  const files = await writer.inTenant((client) => portalLinePictureFiles(client, partyId, wanted))
+  const addresses = files.size > 0 ? await smallAddresses(linePictureCaller(writer.request)(writer.tenantId), [...files.values()]) : new Map<string, { url: string; expiresAt: string }>()
+  return new Map(
+    wanted.map((line) => {
+      const file = files.get(linePictureKey(line))
+      return [line.id, file ? { small: addresses.get(file.id) ?? null } : null] as const
+    }),
+  )
+}
+// ---- end owb-po-lms2
