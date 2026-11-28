@@ -2,7 +2,7 @@ import type { PictureView, StylePicturesView } from '@nexus/factory-domain/produ
 import type { ProductView, RouteSummaryStep, StyleOrderLine, StyleView } from '../api'
 import { departmentToneOf, type Department } from '../../../../lib/department/model'
 import { pictureSrc, ordered } from './gallery/gallery-model'
-import type { Grains, StyleAbilities } from '../model'
+import type { StyleAbilities } from '../model'
 
 /**
  * owb-pd4 (steps 4.2–4.4; design § 5q, § 5r, prototype prod.js prodBand / prodBody / prodSizesTab) — the product page's own rules,
@@ -48,13 +48,14 @@ export const isSheet = (search: { get(name: string): string | null } | null | un
 export type OverviewSection = 'design' | 'facts' | 'sizes' | 'release' | 'prices' | 'made' | 'used' | 'variants'
 
 /**
- * Which sections a person gets (design § 5q "Who"): Agreed prices only with the price grain; How it is made for every office
- * reader (department names, never minutes); Where it is used with an orders read (orders.view or the designer's own orders);
- * Variants and markets for every reader (its own parts ask their rights).
+ * Which sections a person gets (design § 5q "Who"; owb-pd-lm2: the prototype's Overview): Agreed prices for every office reader — the
+ * amount only with the price grain, else one line that prices are not in the role; How it is made for every office reader (department
+ * names, never minutes); Where it is used with an orders read (orders.view or the designer's own orders); Variants and markets for every
+ * reader (its own parts ask their rights).
  */
-export function overviewSectionsFor(can: Pick<StyleAbilities, 'view'>, grains: Pick<Grains, 'price'>, reads: { orders: boolean }): OverviewSection[] {
+export function overviewSectionsFor(can: Pick<StyleAbilities, 'view'>, reads: { orders: boolean }): OverviewSection[] {
   if (!can.view) return []
-  return ['design', 'facts', 'sizes', 'release', ...(grains.price ? (['prices'] as const) : []), 'made', ...(reads.orders ? (['used'] as const) : []), 'variants']
+  return ['design', 'facts', 'sizes', 'release', 'prices', 'made', ...(reads.orders ? (['used'] as const) : []), 'variants']
 }
 
 /** "How it is made": the route's steps as department chips, in order. A summary step carries no minutes (the API sends none). */

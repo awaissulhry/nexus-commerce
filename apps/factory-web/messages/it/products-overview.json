@@ -1,6 +1,6 @@
 {
   "band": {
-    "sheet": "Scheda prodotto",
+    "sheet": "Scheda prodotto (PDF)",
     "takeBack": "Riprendilo",
     "picture": "L'immagine principale di {code}"
   },
@@ -28,29 +28,23 @@
   },
   "sheet": {
     "subtitle": "{code} · scheda prodotto",
-    "revision": "Revisione {revision} · {status}",
     "type": "Tipo",
     "family": "Famiglia",
-    "season": "Stagione",
     "sizes": "Taglie",
     "protection": "Protezione",
-    "sizesBase": "{sizes} (base {base})",
-    "sizesOnly": "{sizes}",
     "mtm": "Su misura",
     "noSizes": "Non ancora scelte",
     "notPpe": "Non è abbigliamento protettivo",
     "noPicture": "Ancora nessuna immagine del design.",
     "front": "Davanti",
     "back": "Dietro",
-    "sizeTable": "Tabella taglie",
-    "point": "Punto",
-    "baseColumn": "{size} (base)",
-    "tolerance": "±",
-    "inMm": "Misure finite di ogni taglia, in millimetri.",
-    "howTo": "Come misurare",
-    "noHowTo": "Ancora nessuna parola per questo punto.",
-    "protectors": "Protezioni",
-    "noPrice": "Questa scheda non mostra mai un prezzo."
+    "noPrice": "Questa scheda non mostra mai un prezzo.",
+    "label": "Scheda prodotto di {name}",
+    "material": "Materiale",
+    "revisionLabel": "Revisione",
+    "ceClass": "Classe CE {class}",
+    "ceClassStandard": "Classe CE {class} · {standard}",
+    "noClass": "Ancora nessuna classe"
   },
   "overview": {
     "answer": {
@@ -61,16 +55,19 @@
     },
     "design": {
       "title": "Design",
-      "answer": "Le immagini principali, davanti e dietro.",
-      "none": "Ancora nessuna immagine del design. Aggiungi le immagini in Varianti e mercati qui sotto.",
-      "info": "L'immagine principale della galleria e la successiva. La scheda prodotto le mette su una pagina A4, mai con un prezzo."
+      "info": "La pagina A4 del design: davanti e dietro, e i suoi dati. \"Scarica la scheda\" la apre per stamparla o salvarla in PDF. Non mostra mai un prezzo.",
+      "download": "Scarica la scheda"
     },
     "facts": {
       "title": "Dati del prodotto",
       "change": "Modifica",
-      "family": "Per chi è",
       "readOnly": "Sola lettura: il tuo ruolo legge questo prodotto.",
-      "info": "I dati fissi di questo prodotto. Cambiano con il permesso di gestire i prodotti; il designer li cambia mentre la revisione più recente è una bozza."
+      "info": "I dati fissi di questo prodotto. Cambiano con il permesso di gestire i prodotti; il designer li cambia mentre la revisione più recente è una bozza.",
+      "materials": "Materiali",
+      "notChosen": "Non ancora scelto",
+      "none": "Nessun materiale principale",
+      "ceClass": "Classe CE {class}",
+      "noClass": "Ancora nessuna classe"
     },
     "release": {
       "title": "Prima del rilascio",
@@ -81,17 +78,17 @@
     },
     "prices": {
       "title": "Prezzi concordati",
-      "answer_one": "{range} per un pezzo, da {count} prezzo concordato.",
-      "answer_other": "{range} per un pezzo, da {count} prezzi concordati.",
       "none": "Ancora nessun prezzo concordato.",
       "notRead": "I prezzi concordati non sono ancora letti.",
-      "lists": "Listini",
-      "info": "Il prezzo più basso e il più alto concordati con i clienti per un pezzo. Il prezzo viene dai prezzi concordati di ogni cliente, mai dal prodotto."
+      "lists": "Prezzi concordati",
+      "info": "Il prezzo più basso e il più alto concordati con i clienti per un pezzo. Il prezzo viene dai prezzi concordati di ogni cliente, mai dal prodotto.",
+      "answer": "{range} per un pezzo, secondo quantità e materiale.",
+      "notYours": "I prezzi non fanno parte del tuo ruolo."
     },
     "made": {
       "title": "Come si fa",
-      "answer_one": "{count} reparto, in quest'ordine.",
-      "answer_other": "{count} reparti, in quest'ordine.",
+      "answer_one": "{count} reparto.",
+      "answer_other": "{count} reparti.",
       "none": "Ancora nessun percorso.",
       "info": "I reparti da cui passa questo prodotto. Il responsabile della produzione imposta il percorso nella scheda Percorso."
     },
@@ -101,15 +98,11 @@
       "answer_other": "{count} ordini aperti, {pieces} pezzi.",
       "none": "Ancora nessun ordine aperto lo usa.",
       "info": "Gli ordini aperti con questo prodotto: quelli consegnati, chiusi e annullati restano fuori.",
-      "col": {
-        "order": "Ordine",
-        "customer": "Cliente",
-        "pieces": "Pezzi",
-        "state": "Stato"
-      },
       "noCustomer": "Nessun cliente",
       "more_one": "E ancora {count} ordine.",
-      "more_other": "E ancora {count} ordini."
+      "more_other": "E ancora {count} ordini.",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi"
     },
     "variants": {
       "title": "Varianti e mercati",
@@ -161,6 +154,12 @@
       "noWords": "Ancora nessuna parola per questo punto.",
       "failed": "Come misurare non si è potuto leggere: la tabella taglie qui sopra dice perché.",
       "info": "Una frase semplice per ogni punto. Il cliente legge le stesse parole, e sono nella scheda tecnica. Le parole sono del punto stesso (Prodotti › Taglie e misure)."
+    },
+    "sized": {
+      "label": "Come si sceglie la taglia",
+      "mtm": "Su misura",
+      "sizes": "A taglie",
+      "busy": "Salvataggio…"
     }
   }
 }

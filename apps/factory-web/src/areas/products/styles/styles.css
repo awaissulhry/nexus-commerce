@@ -57,19 +57,6 @@
   color: var(--nds-danger-text);
 }
 
-.fw-st-tablabel {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-}
-
-.fw-st-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nds-warning);
-}
-
 @media (max-width: 719px) {
   .fw-st-hide-phone {
     display: none;
