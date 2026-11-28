@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
+import { AnswerLine } from '../../../../../../lib/record-sections/Kit' // owb-of-lm8: the design's answer line
 import { CalendarClock, CircleAlert, Clock, FileText, Hourglass, ShieldAlert, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { FilterChip, Skeleton } from '@nexus/ui/primitives'
@@ -38,18 +39,26 @@ export function PeopleAnswer({ answer, filter, reading, onChip }: { answer: Answ
     )
   return (
     <div id={PEOPLE_ANSWER_ID} className="fw-ca-ans">
-      <Banner tone={answer.tone} icon={answer.tone === 'warning' ? <Clock size={18} aria-hidden /> : undefined} title={sentenceOf(answer.words.map(say), locale)}>
-        {answer.chips.length > 0 ? (
-          <div className="fw-ca-chips" role="group" aria-label={say(said('answer.chipsLabel'))}>
-            {answer.chips.map((chip) => (
-              <FilterChip key={chip.id} className={`is-${chip.tone}`} pressed={filter === chip.id} onClick={() => onChip?.(filter === chip.id ? null : chip.id)}>
-                {ICON[chip.id]}
-                {say(chip.label)}
-              </FilterChip>
-            ))}
-          </div>
-        ) : null}
-      </Banner>
+      {/* owb-of-lm8 (LOOK MATCH; prototype rec.js answerLine): the tab's ONE tinted answer line (blue, or yellow while something waits on
+          us), its chips at its end. */}
+      <AnswerLine
+        icon={answer.tone === 'warning' ? <Clock aria-hidden /> : <Users aria-hidden />}
+        tone={answer.tone === 'warning' ? 'yellow' : answer.tone === 'danger' ? 'red' : 'blue'}
+        doors={
+          answer.chips.length > 0 ? (
+            <span className="fw-ca-chips" role="group" aria-label={say(said('answer.chipsLabel'))}>
+              {answer.chips.map((chip) => (
+                <FilterChip key={chip.id} className={`is-${chip.tone}`} pressed={filter === chip.id} onClick={() => onChip?.(filter === chip.id ? null : chip.id)}>
+                  {ICON[chip.id]}
+                  {say(chip.label)}
+                </FilterChip>
+              ))}
+            </span>
+          ) : undefined
+        }
+      >
+        {sentenceOf(answer.words.map(say), locale)}
+      </AnswerLine>
     </div>
   )
 }
