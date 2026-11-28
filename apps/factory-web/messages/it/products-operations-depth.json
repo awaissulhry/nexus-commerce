@@ -390,7 +390,7 @@
     "sizes": "taglie {list}",
     "colourways": "varianti colore {list}",
     "options": "opzioni {list}",
-    "workOrders": "Un ordine di lavoro prende il passo se una delle sue celle ne ha bisogno; i suoi mazzetti di altre celle passano comunque dal passo.",
+    "workOrders": "Un ordine di lavoro prende il passo se una delle sue celle ne ha bisogno; i suoi cesti di altre celle passano comunque dal passo.",
     "manyReplace_one": "{count} passo prende esattamente queste scelte.",
     "manyReplace_other": "I {count} passi prendono esattamente queste scelte.",
     "save": "Salva",
@@ -403,7 +403,7 @@
   "checkpoint": {
     "none": "Nessuno",
     "title": "Controllo qualità · {step}",
-    "intro": "Un piano di ispezione che il reparto apre al primo avanzamento di un mazzetto in questo passo: un piano di taglio, in linea o di fine linea dell'azienda dell'articolo.",
+    "intro": "Un piano di ispezione che il reparto apre al primo avanzamento di un cesto in questo passo: un piano di taglio, in linea o di fine linea dell'azienda dell'articolo.",
     "current": "Ora: {code} · {name}",
     "loading": "Lettura dei piani di ispezione…",
     "failed": "Impossibile leggere i piani di ispezione",
