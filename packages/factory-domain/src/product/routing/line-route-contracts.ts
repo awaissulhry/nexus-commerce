@@ -26,6 +26,14 @@ export const lineRouteView = output({
   exception: output({ reason: z.string(), by: z.string().nullable(), at: instant() }).nullable(),
   /** The line route row's version (sent back by a write); null: the line has none yet. */
   version: z.number().int().nullable(),
+  /**
+   * owb-pd-lm11s (prototype "Route of each line"): the line's product main picture — its small preview (~320 px, the stripped copy),
+   * presigned for 60 seconds — for a reader holding files.read over the file's company; null: no main picture, no right, or no
+   * preview yet (the placeholder). Never the original.
+   */
+  picture: output({ fileId: id(), url: z.string() }).nullable(),
+  /** owb-pd-lm11s: the floor changed the route of a basket of this line (a BasketRouteEdit): "Changed on the floor". */
+  floorChanged: z.boolean(),
 })
 export type LineRouteView = z.infer<typeof lineRouteView>
 

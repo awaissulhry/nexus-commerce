@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, CircleAlert, QrCode, ScanLine } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer, QrCode, ScanLine } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -79,9 +79,9 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   const t = useT('print-start')
   const s = useT('shipments')
   const preview = model.preview
-  const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t('start.act'), onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
+  const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t('start.act'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t('start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
