@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openDockedChat } from './_harness/ui' // owb-of-lm22
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
@@ -871,6 +872,7 @@ export default defineStage({
 
       // The History says it (the order's own row of the act), after a fresh read of the page.
       await planner.go(`/sales/orders/${order.id}?tab=overview`)
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       await seen(page.locator('aside.fw-rcf-dock').getByText(new RegExp(escape(FEED('verb.setStageByHand')))).first(), 60_000)
 
       // ms-fx1: the Orders sheet's hand mark, read where its "Where it is" column is drawn at first — the customer page's Work tab (the
