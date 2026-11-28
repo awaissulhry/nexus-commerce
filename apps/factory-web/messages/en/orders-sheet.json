@@ -669,7 +669,6 @@
     "empty": "No order here.",
     "cards": {
       "label": "Orders",
-      "select": "Select {number}",
       "pieces_one": "{pieces} piece",
       "pieces_other": "{pieces} pieces",
       "promised": "Promised {day}"
@@ -898,6 +897,12 @@
     "newRow": "New row",
     "view": {
       "sheet": "Sheet"
+    },
+    "customise": {
+      "open": "Customise",
+      "title": "Customise",
+      "hint": "Here you pick the columns you want to see.",
+      "act": "Next step"
     }
   },
   "incoming": {

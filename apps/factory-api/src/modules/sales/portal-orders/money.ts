@@ -47,6 +47,8 @@ interface PlanStep {
 interface MoneyFacts {
   readonly currency: string
   readonly totals: { readonly order: number; readonly invoiced: number; readonly paid: number; readonly stillToPay: number }
+  /** owb-po-lms1: how many payments were recorded on the order (its invoices and deposit requests; a reversed one not). */
+  readonly payments: number
   readonly addsUp: { readonly key: AddsUpKey; readonly amount: number }[]
   readonly plan: PlanStep[]
   readonly invoices: { readonly id: string; readonly kind: 'INVOICE' | 'CREDIT_NOTE'; readonly number: string; readonly date: string; readonly amount: number; readonly open: number; readonly documentId: string | null }[]
@@ -69,8 +71,12 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const credits = ids.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
     const requestIds = [...new Set([...deposits.map((row) => row.id), ...milestones.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
+    // owb-po-lms1: the recorded payments placed on its invoices or deposit requests (a reversed placing and its reversal: none).
+    const placings = ids.length + requestIds.length > 0 ? await client.paymentAllocation.findMany({ where: { OR: [...(ids.length > 0 ? [{ invoiceId: { in: ids } }] : []), ...(requestIds.length > 0 ? [{ depositRequestId: { in: requestIds } }] : [])] }, select: { id: true, paymentId: true, reversalOfId: true } }) : []
+    const reversed = new Set(placings.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
+    const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
     const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
-    return { lines, parts, shares, invoices, credits, milestones, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    return { lines, parts, shares, invoices, credits, milestones, payments, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -100,6 +106,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
   return {
     currency: order.currency,
     totals: { order: order.grossAmount, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
+    payments: read.payments,
     addsUp: [
       { key: 'LINES', amount: sum(goods, (line) => line.netAmount) },
       { key: 'CHARGES', amount: sum(fees, (line) => line.netAmount) },
@@ -146,7 +153,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const notify = !reader.session.preview && can(reader.actor, PORTAL_PAYMENTS_NOTIFY, { companyId: reader.session.company.id, partyId: reader.session.partyId }) && money.totals.stillToPay > 0
   return {
     currency: money.currency,
-    totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay) },
+    totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay), payments: money.payments /* owb-po-lms1: a count */ },
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open) })),

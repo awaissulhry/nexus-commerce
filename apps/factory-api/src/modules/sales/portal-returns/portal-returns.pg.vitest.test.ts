@@ -496,3 +496,19 @@ describe('live: every return event names its RMA’s customer (B-SA-004b)', () =
   })
 })
 // ── end B-SA-004b ──
+
+// ---- owb-po-lms1 (LOOK MATCH, the order page's Shipments tab): the order's returns and complaints, the customer's own words.
+describe('owb-po-lms1: the Shipments tab names the order’s claims (the walls)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the buyer reads the complaint it opened on the order — its own words, by YOU, OPEN; never an office series; another customer: 404', async () => {
+    const row = await one<{ id: string; salesOrderId: string; number: string }>(`SELECT id, "salesOrderId", number FROM "Complaint" WHERE "tenantId" = $1 AND description = $2`, [T, 'The knee protector pocket tore on the first ride.'])
+    const answer = await ok(browsers.buyer, `/portal/sales-orders/${row.salesOrderId}/shipments`)
+    expect((answer.claims as Json[]).find((claim) => claim.id === row.id)).toMatchObject({ kind: 'COMPLAINT', words: 'The knee protector pocket tore on the first ride.', by: 'YOU', state: 'OPEN', at: expect.any(String) })
+    const text = JSON.stringify(answer.claims)
+    expect(text).not.toContain(row.number)
+    expect(text).not.toMatch(/\b(RMA|CMP|SH|SO)-\d|SEED-(RMA|CMP|SH|SO)-/)
+    // Only this order's: every claim listed is one of its own.
+    const own = await admin<{ id: string }>(`SELECT id FROM "Complaint" WHERE "salesOrderId" = $1 UNION SELECT id FROM "ReturnAuthorisation" WHERE "salesOrderId" = $1`, [row.salesOrderId])
+    expect((answer.claims as Json[]).every((claim) => own.some((entry) => entry.id === claim.id))).toBe(true)
+    expect((await browsers.other.get(`/portal/sales-orders/${row.salesOrderId}/shipments`)).status).toBe(404)
+  })
+})

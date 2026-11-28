@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation'
 import { MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -73,7 +74,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   // A settlement read that failed (invoices.view): one line with its own Try again, where the tiles would be.
   const failed = settlementPart?.problem ? <PartFailed part={t('moneyTab.totals.part')} problem={settlementPart.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null
   return (
-    <Section id="totals" title={title} answer={say(totals.answer)} more={<LineMenuButton label={t('moneyTab.totals.more')} items={items} />} info={info}>
+    <Section id="totals" {...sectionMarkOf(model.flow, 'totals')} title={title} answer={say(totals.answer)} more={<LineMenuButton label={t('moneyTab.totals.more')} items={items} />} info={info}>
       <div className={`fw-om-tt${totals.tiles ? '' : ' is-np'}${left ? '' : ' is-nr' /* F-OM-fx3 (W-05) */}${doorless ? ' is-nd' /* F-OM-fx5w (N10) */ : ''}`}>
         {failed ? <div className="fw-om-tt-t">{failed}</div> : null}
         {totals.tiles && !failed ? (

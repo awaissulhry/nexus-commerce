@@ -89,10 +89,10 @@ describe('who may do what on a line', () => {
     ])
   })
 
-  it('frozen (the basket cards are printed): every line read only, "Fixed at the print of the basket cards"', () => {
+  it('frozen (the basket cards are printed): every line read only, "The pages and the cards are printed"', () => {
     const frozen = answer({ frozen: true })
     for (const line of frozen.lines) expect(lineMayOf(frozen, line)).toEqual({ pick: false, exception: false, back: false })
-    expect(say(answerOfLines(frozen).key)).toContain('Fixed at the print of the basket cards')
+    expect(say(answerOfLines(frozen).key)).toContain('The pages and the cards are printed')
     expect(answerOfLines(answer()).key).toBe('line.answer.open')
   })
 
@@ -162,7 +162,7 @@ describe('the section draws its model', () => {
     expect(html).not.toContain('<select')
     expect(textOf(html)).not.toContain('Another route for this order…')
     expect(textOf(html)).not.toContain('Back to the normal route')
-    expect(textOf(html)).toContain('Fixed at the print of the basket cards')
+    expect(textOf(html)).toContain('The pages and the cards are printed')
   })
 
   it('in both languages with no key left on screen', () => {
