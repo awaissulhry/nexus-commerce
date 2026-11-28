@@ -33,8 +33,26 @@ export const previewSchema = z.object({
   needsMaterialReason: z.boolean(),
   /** count 0 while the switch is off. */
   baskets: z.object({ count: z.number(), lines: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), baskets: z.number() })) }),
-  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string().nullable(), pageCount: z.number().nullable(), placed: z.boolean() })),
+  pages: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      label: z.string(),
+      fileId: z.string().nullable(),
+      pageCount: z.number().nullable(),
+      placed: z.boolean(),
+      /** owb-ss-lm2a: the design file's type (a PDF or a picture); null with no file. */
+      contentType: z.string().nullable().default(null),
+      /** owb-ss-lm2a: the line's measurement page, only for a reader of measurements (it prints after the design page). */
+      measurement: z.object({ fileId: z.string(), contentType: z.string() }).nullable().default(null),
+    }),
+  ),
   placed: z.object({ done: z.number(), of: z.number() }),
+  /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
+  designWaits: z.boolean().default(false),
+  /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
+  printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
+  /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
+  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
@@ -109,6 +127,10 @@ export const sheetCardSchema = z.object({
   steps: z.array(sheetStepSchema),
   /** Not in the Shape: when the server says it, a shipped basket's card is never offered again (L7). */
   shipped: z.boolean().optional(),
+  /** owb-ss-lm2b: the order line it makes (Print again counts the baskets of each piece). */
+  salesOrderLineId: z.string().nullable().optional(),
+  /** owb-ss-lm2b: the floor said "Page lost or damaged" (an open PAPER help call): Print again marks it and knows "Lost". */
+  pageLost: z.boolean().optional(),
 })
 export const sheetSchema = z.object({
   printId: z.string(),
@@ -164,7 +186,16 @@ export type Placement = z.infer<typeof placementSchema>
 export const placementsSchema = z.object({
   placements: z.array(placementSchema),
   /** owb-ss-f1d (fix list 13): the order's design pages, for the same readers (the designer on the order reads no preview). */
-  pages: z.array(z.object({ salesOrderLineId: z.string(), label: z.string(), fileId: z.string(), contentType: z.string() })),
+  pages: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      label: z.string(),
+      fileId: z.string(),
+      contentType: z.string(),
+      /** owb-ss-lm2c: the line's measurement page (Design page · Measurement page), only for a reader of measurements. */
+      measurement: z.object({ fileId: z.string(), contentType: z.string() }).nullable().default(null),
+    }),
+  ),
   /** The order was printed: "Print this page again…" is offered to the people who print. */
   printed: z.boolean(),
 })

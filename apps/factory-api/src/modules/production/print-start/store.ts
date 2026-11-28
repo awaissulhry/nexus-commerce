@@ -83,7 +83,7 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
  * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
  * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
  */
-export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function measurementFilesOf(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (lines.length === 0) return out
   const rows = await db.storedFile.findMany({
@@ -181,7 +181,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
 
 /** The order's prints, oldest first. */
 export async function printsOf(db: Reader, orderId: string) {
-  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   return rows.map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',

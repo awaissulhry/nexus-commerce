@@ -1,0 +1,76 @@
+'use client'
+
+import type { CSSProperties, ReactElement, ReactNode } from 'react'
+import { departmentIconOf } from '../../../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../../../lib/department/model'
+import './basket-card.css'
+
+/**
+ * owb-ss-lm2a (look match; prototype ui.js `basketCardPrint`, v2.css `.cardprint`) — ONE basket card as it prints: the scan code on the
+ * left, the basket number big, the line words, the customer's CODE and the due day (never a name, never a price), the picture on the
+ * right, and under them the route as ONE row of equal tiles (the department's icon in its tone, "1 Pattern", the Urdu name, a line in
+ * the tone at the foot). "Print and start the work" draws a sample of it; the print sheet draws every card. Draws its props; fetches
+ * nothing. A narrow room drops the picture and puts the tiles three a row.
+ */
+export interface BasketCardPrintProps {
+  /** The scan code: a drawn QR picture, or a sample's placeholder. */
+  readonly code: ReactNode
+  /** The basket number for the eye ("B-0405"), or a sample's word. */
+  readonly basketNo: string
+  /** "Race suit · No. 27 · Kangaroo" — the line for the eye. */
+  readonly label: string
+  /** The customer's CODE (never the name). */
+  readonly customerCode: string
+  /** "due 18/12/2026", already in words; null: no day. */
+  readonly due: string | null
+  /** "Print 2 · 28/11/2026", only from the second print on. */
+  readonly mark?: string | null
+  /** The picture of the piece; null: none. */
+  readonly picture: ReactNode | null
+  /** The route of the basket, in its order. */
+  readonly steps: readonly Department[]
+  /** The tiles' list name (for a screen reader). */
+  readonly routeLabel: string
+}
+
+export function BasketCardPrint({ code, basketNo, label, customerCode, due, mark = null, picture, steps, routeLabel }: BasketCardPrintProps): ReactElement {
+  return (
+    <div className="fw-bcard">
+      <div className="fw-bcard-code">{code}</div>
+      <div className="fw-bcard-id">
+        <div className="fw-bcard-no">{basketNo}</div>
+        <div className="fw-bcard-l">{label}</div>
+        <div className="fw-bcard-c">
+          {[customerCode, due].filter(Boolean).join(' · ')}
+          {mark ? (
+            <>
+              {' · '}
+              <b>{mark}</b>
+            </>
+          ) : null}
+        </div>
+      </div>
+      {picture ? <div className="fw-bcard-pic">{picture}</div> : null}
+      {steps.length > 0 ? (
+        <ol className="fw-bcard-route" style={{ '--fw-bcard-n': steps.length } as CSSProperties} aria-label={routeLabel}>
+          {steps.map((step, index) => {
+            const Icon = departmentIconOf(step.icon)
+            return (
+              <li key={`${index}:${step.no}`} className={`fw-bcard-step ${departmentToneClass(step.tone)}`}>
+                {Icon ? <Icon className="fw-bcard-icon" aria-hidden /> : <span className="fw-bcard-dot" aria-hidden />}
+                <span className="fw-bcard-name">
+                  {step.no} {step.shortName}
+                </span>
+                {step.nameUr ? (
+                  <bdi className="fw-bcard-ur" dir="rtl" lang="ur">
+                    {step.nameUr}
+                  </bdi>
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
+    </div>
+  )
+}

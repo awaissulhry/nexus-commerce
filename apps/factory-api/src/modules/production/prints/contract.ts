@@ -68,6 +68,10 @@ export const printSheetContract = defineContract({
           steps: z.array(step),
           /** Its garments left, or its work order is closed or cancelled: never printed again (S3 lead settle 09:13). */
           shipped: z.boolean(),
+          /** owb-ss-lm2b: the order line it makes (Print again groups the baskets by piece); null: none. */
+          salesOrderLineId: id().nullable(),
+          /** owb-ss-lm2b: the floor said "Page lost or damaged" (an open PAPER help call of the basket): Print again marks it. */
+          pageLost: z.boolean(),
         }),
       ),
     }),
@@ -97,7 +101,16 @@ export const listPlacementsContract = defineContract({
        * owb-ss-f1d (fix list 13): the order's design pages for the same readers (the Factory designer on the order too, who never reads
        * the print-start preview): each goods line with a design file, its words and the file to draw.
        */
-      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
+      pages: z.array(
+        output({
+          salesOrderLineId: id(),
+          label: z.string(),
+          fileId: id(),
+          contentType: z.string(),
+          /** owb-ss-lm2c: the line's measurement page (it prints after the design page), only for a reader of measurements. */
+          measurement: output({ fileId: id(), contentType: z.string() }).nullable(),
+        }),
+      ),
       /** The order was printed (its FIRST print): "Print this page again…" is offered to the people who print. */
       printed: z.boolean(),
     }),

@@ -2,39 +2,23 @@
  * owb-ss4 — the windows "Print and start the work" and "Print again" (print/view/*). DS tokens only (no raw colour): light and dark come
  * from the tokens. The window body is a room (lib/window-shell `fwroom`): what is inside follows the window's width.
  */
-.fw-print {
+/* owb-ss-lm2a: the windows' root is `.fw-pwin` (not `.fw-print`: shell/print/print.css owns `.fw-print` and `.fw-print-hint`, the print view
+   of an office page — its `min-height: 100vh` and page background leaked into these windows). */
+.fw-pwin {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-print-what,
-.fw-print-list,
 .fw-print-problems {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
   min-width: 0;
 }
-.fw-print-what li,
-.fw-print-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4) var(--nds-space-10);
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text);
-  min-width: 0;
-}
-.fw-print-list li {
-  padding: var(--nds-space-6) 0;
-  border-top: 1px solid var(--nds-border-subtle);
-}
-.fw-print-list li:first-child { border-top: 0; }
-.fw-print-problems { gap: var(--nds-space-4); }
 .fw-print-problems li { font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
 .fw-print-h3 {
   margin: 0;
@@ -43,14 +27,118 @@
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text);
 }
-.fw-print-grow { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
-.fw-print-mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
 .fw-print-mu,
-.fw-print-hint {
+.fw-pwin-hint {
   margin: 0;
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }
+
+/* owb-ss-lm2a — Print and start the work as the prototype draws it (office.js modal 'cards', v2.css .printset / .printpg): the sentence
+   of what prints, one bordered block a piece (its picture, its name, its pages line), a row of page tiles (the page drawn whole in a
+   wide box with its code at its place; its name and the code in words), the sample basket card. */
+.fw-print-sum { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-print-set-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  min-width: 0;
+}
+.fw-print-ps-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }
+.fw-print-ps-name { font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-print-ps-pic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--nds-radius-sm);
+  border: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface-sunken);
+}
+.fw-print-ps-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fw-print-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--nds-space-12); min-width: 0; }
+@container fwroom (max-width: 520px) {
+  .fw-print-row { grid-template-columns: minmax(0, 1fr); }
+}
+.fw-print-pg {
+  display: grid;
+  gap: var(--nds-space-6);
+  align-content: start;
+  max-width: 440px;
+  padding: var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  min-width: 0;
+}
+.fw-print-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+button.fw-print-thumb { cursor: pointer; }
+button.fw-print-thumb:hover { box-shadow: 0 0 0 2px var(--nds-primary); }
+button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-print-fit { display: grid; place-items: center; aspect-ratio: 297 / 210; width: 100%; }
+.fw-print-paper {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border-subtle);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-print-paper-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
+.fw-print-paper-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--nds-space-6);
+  text-align: center;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-muted);
+  overflow-wrap: anywhere;
+}
+.fw-print-qrbox {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-text);
+  border-radius: var(--nds-radius-xs);
+  color: var(--nds-text);
+}
+.fw-print-qrbox > svg { width: 80%; height: 80%; }
+.fw-print-pg-name { display: grid; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); color: var(--nds-text); min-width: 0; overflow-wrap: anywhere; }
+.fw-print-sample-code {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  color: var(--nds-text-muted);
+}
+.fw-print-sample-code > svg { width: 64%; height: 64%; }
 .fw-print-set {
   display: flex;
   flex-direction: column;
@@ -60,52 +148,44 @@
   border: 0;
   min-width: 0;
 }
-.fw-print-chips,
-.fw-print-ticks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-6) var(--nds-space-10);
-  min-width: 0;
-}
-.fw-print-piece {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-@container fwroom (min-width: 520px) {
-  .fw-print-piece { grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr); align-items: center; }
-}
-.fw-print-piece-t { font-size: var(--nds-font-size-sm); color: var(--nds-text); overflow-wrap: anywhere; }
-.fw-print-cards {
-  display: grid;
-  gap: var(--nds-space-6) var(--nds-space-12);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-@container fwroom (min-width: 560px) {
-  .fw-print-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* owb-ss4b — "Place the scan code" (place/view/PlaceScanCodeView.tsx): the page big beside the size, the place and the quick places; a
-   narrow window stacks them. The square follows the pointer (touch-action none) and the keys; its corner resizes it. */
-.fw-place-head {
+.fw-print-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-12);
+  gap: var(--nds-space-6) var(--nds-space-8);
   min-width: 0;
 }
-.fw-place-step { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
-.fw-place-label { flex: 1 1 160px; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+
+/* owb-ss-lm2b — Print again as the prototype draws it (reprint.js, v2.css .rp-*): the field label of "Why do you print again?", a row
+   with its words at both ends, a page not ticked faded and grey, the basket card chips, "Printed again before", the foot's hint. */
+.fw-print-label { margin: 0 0 var(--nds-space-6); padding: 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.fw-print-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-6) var(--nds-space-12); min-width: 0; }
+.fw-print-pg[data-off] .fw-print-thumb { opacity: 0.38; filter: grayscale(1); }
+.fw-print-mono { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-bold); }
+.fw-print-card-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-muted); font-weight: var(--nds-font-weight-medium); }
+.fw-print-before { display: flex; flex-direction: column; gap: var(--nds-space-4); padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
+.fw-print-before-row { display: flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-xs); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-print-before-row > svg { flex: none; }
+.fw-print-foot-hint { display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); }
+
+/* owb-ss4b, owb-ss-lm2c — "Place the scan code" (place/view/PlaceScanCodeView.tsx; prototype v2.css .qrp / .mk-qr / .qrgrid): the page big
+   on a sunken ground beside a card (the size, the place, the quick places, the rule, who placed it); a narrow window stacks them. The
+   code is a box with a border that follows the pointer (touch-action none) and the keys; its round corner resizes it. */
+.fw-place-kind { align-self: flex-start; max-width: 100%; }
+.fw-place-step { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.fw-place-step-n { font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .fw-place {
   display: grid;
-  gap: var(--nds-space-16);
+  gap: var(--nds-space-18);
   grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding: var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
   min-width: 0;
 }
 @container fwroom (min-width: 760px) {
-  .fw-place { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); align-items: start; }
+  .fw-place { grid-template-columns: minmax(0, 1fr) 300px; }
 }
 .fw-place-stage { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-8); min-width: 0; }
 .fw-place-page {
@@ -113,6 +193,7 @@
   max-width: 100%;
   border: 1px solid var(--nds-border-subtle);
   background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
   overflow: hidden;
   user-select: none;
 }
@@ -123,28 +204,45 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--nds-primary);
-  background: var(--nds-primary-soft);
+  border: 2px solid var(--nds-text);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
   color: var(--nds-text);
+  box-shadow: 0 0 0 2px var(--nds-primary);
   cursor: grab;
   touch-action: none;
 }
 .fw-place-code:active { cursor: grabbing; }
 .fw-place-code:focus-visible { outline: 3px solid var(--nds-primary); outline-offset: 2px; }
-.fw-place-qr { width: 70%; height: 70%; }
+.fw-place-qr { width: 78%; height: 78%; }
 .fw-place-corner {
   position: absolute;
-  right: -7px;
-  bottom: -7px;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--nds-radius-xs);
+  right: -8px;
+  bottom: -8px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--nds-surface);
+  border-radius: var(--nds-radius-full);
   background: var(--nds-primary);
   cursor: nwse-resize;
   touch-action: none;
 }
-.fw-place-side { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.fw-place-hint { margin: 0; text-align: center; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); overflow-wrap: anywhere; }
+.fw-place-hint > svg { vertical-align: -2px; margin-inline-end: var(--nds-space-4); }
+.fw-place-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  min-width: 0;
+}
 .fw-place-size { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .fw-place-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
 .fw-place-range { width: 100%; min-height: 32px; accent-color: var(--nds-primary); }
+.fw-place-where { display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); }
+.fw-place-quick-t { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
 .fw-place-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
+.fw-place-quick > * { min-height: 40px; white-space: nowrap; padding-inline: var(--nds-space-2); }

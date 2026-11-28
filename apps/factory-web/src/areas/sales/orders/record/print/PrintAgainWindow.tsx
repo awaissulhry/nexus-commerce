@@ -1,14 +1,17 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { printAgain, printSheet, printStartPreview, type SheetCard } from './api'
+import { printAgain, printSheet, printStartPreview, readPlacements, type Placement, type PrintPreview, type SheetCard } from './api'
 import { againBodyOf, againCardsOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
+import { savedOf } from './place/model'
+import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
-import { PrintAgainView, type PrintAgainViewModel } from './view/PrintAgainView'
+import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
+import { PrintAgainView, type AgainPageView, type PrintAgainViewModel } from './view/PrintAgainView'
 
 /**
  * SLOT — owner: S3 (owb-ss4); filled by ss4 step 4.3 (the window "Print again": the same codes, ticked pages and cards, a reason).
@@ -19,6 +22,10 @@ import { PrintAgainView, type PrintAgainViewModel } from './view/PrintAgainView'
  * sheet of its first print, `GET …/print-sheet` — see the notes: the Shape names a printId only), ticks every page and every card (a
  * shipped basket's card is not offered), then ONE `POST /production/orders/:orderId/prints` (its own Idempotency-Key per choice) and opens
  * the print sheet of that print over the page. Nothing starts; the codes stay the same. Right: production.print.start.
+ *
+ * owb-ss-lm2b (look match; prototype reprint.js): also reads the saved places (`GET …/placements`), each design page's print number (the
+ * current sheet's pages), "Printed again before" (the preview's `printedAgain`), draws each page small with its code, and opens Place the
+ * scan code at a piece ("Move the code"). Opened from the order while the floor says a page is lost, the reason is "Lost" already.
  */
 export interface PrintAgainWindowProps {
   readonly open: boolean
@@ -51,7 +58,7 @@ export function PrintAgainWindow(props: PrintAgainWindowProps): ReactElement | n
 
 const EMPTY: AgainForm = Object.freeze({ pages: new Set<string>(), cards: new Set<string>(), reason: null, note: '' })
 
-function Container({ open, onClose, orderId, pageOnly = null }: PrintAgainWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, pageOnly = null }: PrintAgainWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
@@ -64,15 +71,28 @@ function Container({ open, onClose, orderId, pageOnly = null }: PrintAgainWindow
   const [problem, setProblem] = useState<PrintAgainViewModel['writeProblem']>(null)
   const [printId, setPrintId] = useState<string | null>(null)
   const key = useRef<{ body: string; key: string } | null>(null)
+  // owb-ss-lm2b: "Printed again before", each page's print number, the saved places, Place the scan code at a piece.
+  const [before, setBefore] = useState<PrintPreview['printedAgain']>([])
+  const [printNos, setPrintNos] = useState<ReadonlyMap<string, number>>(new Map())
+  const [placements, setPlacements] = useState<readonly Placement[]>([])
+  const [placing, setPlacing] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
     printStartPreview(api, orderId)
-      .then((preview) => live && setPages(againPagesWith(againPagesOf(preview.pages), preview.pages, pageOnly)))
+      .then((preview) => {
+        if (!live) return
+        setPages(againPagesWith(againPagesOf(preview.pages), preview.pages, pageOnly))
+        setBefore(preview.printedAgain)
+      })
       .catch((error: unknown) => live && setReadFailed(readProblem(error)))
     // The cards: the first print's sheet; a failed read leaves the pages (they still print) and says the cards are not known.
     printSheet(api, orderId, null)
-      .then((sheet) => live && setCards(againCardsOf(sheet.cards)))
+      .then((sheet) => {
+        if (!live) return
+        setCards(againCardsOf(sheet.cards))
+        setPrintNos(new Map(sheet.pages.filter((page) => page.kind !== 'MEASUREMENTS').map((page) => [`${page.salesOrderLineId}:${page.page}`, page.printNo])))
+      })
       .catch(() => {
         if (!live) return
         setCards([])
@@ -83,6 +103,24 @@ function Container({ open, onClose, orderId, pageOnly = null }: PrintAgainWindow
     }
     // The page asked for (pageOnly) comes with the window and does not change while it is open: read once per window.
   }, [api, orderId])
+
+  const loadPlaces = useCallback(() => {
+    readPlacements(api, orderId)
+      .then((answer) => setPlacements(answer.placements))
+      .catch(() => undefined)
+  }, [api, orderId])
+  useEffect(() => loadPlaces(), [loadPlaces])
+
+  // Each page drawn once, small, with its code at its place.
+  const drawn = useDrawnPages(api, useMemo(() => (pages ?? []).map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: page.page })), [pages]))
+  const pageViews = useMemo<AgainPageView[]>(
+    () =>
+      (pages ?? []).map((page) => {
+        const value = drawn.get(drawKeyOf(page))
+        return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(placements, page.salesOrderLineId, page.fileId, page.page), printNo: printNos.get(`${page.salesOrderLineId}:${page.page}`) ?? 1 }
+      }),
+    [pages, drawn, placements, printNos],
+  )
 
   // From the order: every page and every card offered is ticked, once both are read.
   const ticked = useRef(false)
@@ -120,30 +158,48 @@ function Container({ open, onClose, orderId, pageOnly = null }: PrintAgainWindow
     open,
     state: readFailed ? 'failed' : pages === null || cards === null ? 'reading' : 'ready',
     readProblem: readFailed,
-    pages: pages ?? [],
+    pages: pageViews,
     cards: cards ?? [],
     cardsMissing,
     form,
     held,
     busy,
     writeProblem: problem,
+    before,
+    mayPlace: may,
   }
   return (
-    <PrintAgainView
-      model={model}
-      actions={{
-        onClose: () => {
-          if (!busy) onClose()
-        },
-        onForm: (next) => {
-          setForm(next)
-          setProblem(null)
-        },
-        onTickPage: (pageKey) => setForm((current) => ({ ...current, pages: toggledIn(current.pages, pageKey) })),
-        onTickCard: (bundleId) => setForm((current) => ({ ...current, cards: toggledIn(current.cards, bundleId) })),
-        onAllCards: (all) => setForm((current) => ({ ...current, cards: new Set(all ? (cards ?? []).map((card) => card.bundleId) : []) })),
-        onPrint: () => void print(),
-      }}
-    />
+    <>
+      <PrintAgainView
+        model={model}
+        actions={{
+          onClose: () => {
+            if (!busy) onClose()
+          },
+          onForm: (next) => {
+            setForm(next)
+            setProblem(null)
+          },
+          onTickPage: (pageKey) => setForm((current) => ({ ...current, pages: toggledIn(current.pages, pageKey) })),
+          onTickCard: (bundleId) => setForm((current) => ({ ...current, cards: toggledIn(current.cards, bundleId) })),
+          onAllCards: (all) => setForm((current) => ({ ...current, cards: new Set(all ? (cards ?? []).map((card) => card.bundleId) : []) })),
+          onPrint: () => void print(),
+          onPlace: (salesOrderLineId) => setPlacing(salesOrderLineId),
+        }}
+      />
+      {placing ? (
+        <PlaceScanCodeWindow
+          open
+          onClose={() => {
+            setPlacing(null)
+            loadPlaces()
+          }}
+          companyId={companyId}
+          orderId={orderId}
+          atPiece={placing}
+          back="again"
+        />
+      ) : null}
+    </>
   )
 }
