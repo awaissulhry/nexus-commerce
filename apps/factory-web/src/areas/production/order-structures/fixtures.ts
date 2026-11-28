@@ -36,31 +36,34 @@ export const RULES_READ: RulesRead = { rules: [...RULES], neverUsed: 1, byHand: 
 
 export const ORDER_ONE: OrderStructure = {
   orderId: 'order-100',
+  order: { number: 'SO-2026-0100', status: 'CONFIRMED', party: ALPHA },
   printed: false,
   byHand: null,
   lines: [
-    { salesOrderLineId: 'line-1', label: 'Line 1 · Race suit', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: false },
-    { salesOrderLineId: 'line-2', label: 'Line 2 · Race suit, size run', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: false },
+    { salesOrderLineId: 'line-1', label: 'Line 1 · Race suit', category: 'SUIT', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: false },
+    { salesOrderLineId: 'line-2', label: 'Line 2 · Race suit, size run', category: 'SUIT', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: false },
   ],
   may: { change: true },
 }
 
 export const ORDER_MANY_PRINTED: OrderStructure = {
   orderId: 'order-104',
+  order: { number: 'SO-2026-0104', status: 'IN_PRODUCTION', party: ALPHA },
   printed: true,
   byHand: null,
   lines: [
-    { salesOrderLineId: 'line-1', label: 'Line 1 · Suit', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: true },
-    { salesOrderLineId: 'line-2', label: 'Line 2 · Gloves', structure: { id: 's-gloves', name: 'Gloves · short way' }, rule: { id: 'r-gloves' }, from: 'RULE', why: '', kept: true },
+    { salesOrderLineId: 'line-1', label: 'Line 1 · Suit', category: 'SUIT', structure: { id: 's-race', name: 'Brand Alpha · race team' }, rule: { id: 'r-alpha' }, from: 'RULE', why: '', kept: true },
+    { salesOrderLineId: 'line-2', label: 'Line 2 · Gloves', category: 'GLOVES', structure: { id: 's-gloves', name: 'Gloves · short way' }, rule: { id: 'r-gloves' }, from: 'RULE', why: '', kept: true },
   ],
   may: { change: true },
 }
 
 export const ORDER_BY_HAND: OrderStructure = {
   orderId: 'order-107',
+  order: { number: 'SO-2026-0107', status: 'CONFIRMED', party: ALPHA },
   printed: false,
   byHand: { structureId: null, why: 'A show piece', by: 'Sam Sales', at: '2026-11-27T10:00:00.000Z' },
-  lines: [{ salesOrderLineId: 'line-1', label: 'Line 1 · Jacket', structure: null, rule: null, from: 'ORDER', why: 'A show piece', kept: false }],
+  lines: [{ salesOrderLineId: 'line-1', label: 'Line 1 · Jacket', category: 'JACKET', structure: null, rule: null, from: 'ORDER', why: 'A show piece', kept: false }],
   may: { change: true },
 }
 

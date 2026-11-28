@@ -36,7 +36,7 @@ function WindowsPreview({ model }: { model: Model }): ReactElement {
     null,
     model.rule ? createElement(RuleWindow, { model: model.rule, actions: { onClose: noop, onParty: noop, onCategory: noop, onStructure: noop, onNote: noop, onSave: noop, onCloseRule: noop, onOpenStructure: noop } }) : null,
     model.structure ? createElement(StructureWindow, { model: model.structure, actions: { onClose: noop, onName: noop, onNote: noop, onTeam: noop, onPerson: noop, onSave: noop, onCloseStructure: noop, onCopy: noop, onNewRule: noop } }) : null,
-    model.order ? createElement(OrderStructureWindow, { model: model.order, actions: { onClose: noop, onPick: noop, onWhy: noop, onSave: noop } }) : null,
+    model.order ? createElement(OrderStructureWindow, { model: model.order, actions: { onClose: noop, onPick: noop, onWhy: noop, onSave: noop, onMakeRule: noop } }) : null,
   )
 }
 
@@ -52,7 +52,7 @@ const structure = (over: Partial<StructureWindowModel>): Model => ({
 const order = (read: OrderWindowModel['read'] & object, may: boolean): Model => ({
   rule: null,
   structure: null,
-  order: { open: true, read, draft: orderDraftOf(read), structures: STRUCTURES, rules: open, may, held: may ? { key: 'order.held.pick' } : null, busy: false, problem: null },
+  order: { open: true, read, draft: orderDraftOf(read), structures: STRUCTURES, rules: open, may, makeRule: may, held: may ? { key: 'order.held.pick' } : null, busy: false, problem: null },
 })
 
 export const designScreen = defineDesignScreen<Model>({

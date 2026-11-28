@@ -320,6 +320,37 @@ describe('one order (6.3): by hand, back to the rules, kept at the first print',
   })
 })
 
+describe('the page’s counts and an order’s head (owb-ss-lm4b, LOOK MATCH; prototype rulesPage, planUse, oplanModal)', () => {
+  it('the rules list counts the open orders chosen by hand and those that go the normal way; a structure names the open orders that follow it; an order answers its head and each line’s category', async () => {
+    await closeAllRules()
+    const counted = await newStructure('Made-up counted way')
+    const show = await newStructure('Made-up counted show')
+    const ruled = await anotherOrder()
+    const hand = await anotherOrder()
+    const none = await ok('sales', 'GET', '/production/structure-rules')
+    expect(none).toMatchObject({ byHand: expect.any(Number), normalNow: expect.any(Number) })
+    expect(none.normalNow).toBeGreaterThanOrEqual(2) // no rule: both new orders go the normal way
+    await newRule({ partyId: T.party, category: 'JACKET', structureId: counted.id })
+    const mid = await ok('sales', 'GET', '/production/structure-rules')
+    expect(mid.normalNow).toBeLessThanOrEqual(none.normalNow - 2) // both follow the rule now
+    expect(mid.byHand).toBe(none.byHand)
+    await ok('sales', 'PUT', `/production/orders/${hand}/structure`, { structureId: show.id, why: 'A made-up count case.' })
+    const after = await ok('sales', 'GET', '/production/structure-rules')
+    expect(after).toMatchObject({ byHand: mid.byHand + 1, normalNow: mid.normalNow })
+    // Each structure: the open orders a line of which follows it now (by a rule or by hand), on the list only.
+    const rows = (await ok('manager', 'GET', '/production/order-structures')).structures as Json[]
+    expect(rows.find((row) => row.id === show.id)!.openOrders).toEqual({ count: 1, orders: [{ id: hand, number: expect.stringMatching(/^T-SO-/) }] })
+    expect(rows.find((row) => row.id === counted.id)!.openOrders.count).toBeGreaterThanOrEqual(1)
+    expect((await ok('manager', 'GET', '/production/order-structures')).structures.every((row: Json) => row.closed || typeof row.openOrders?.count === 'number')).toBe(true)
+    // The order's head and each line's category (the window reads the rules per category).
+    const read = await ok('sales', 'GET', `/production/orders/${ruled}/structure`)
+    expect(read.order).toMatchObject({ number: expect.stringMatching(/^T-SO-/), status: 'CONFIRMED', party: { id: T.party, name: expect.any(String) } })
+    expect(read.order.party.name.length).toBeGreaterThan(0)
+    for (const line of read.lines) expect(line).toMatchObject({ category: 'JACKET', from: 'RULE', structure: { id: counted.id } })
+    expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)
+  })
+})
+
 describe('at Confirm (6.4 a): the structures give the teams and the people', () => {
   it('a confirmed order takes the teams of its rule (givenBy RULE, one in charge) and the structure’s office people; a repeat changes nothing', async () => {
     await closeAllRules()
