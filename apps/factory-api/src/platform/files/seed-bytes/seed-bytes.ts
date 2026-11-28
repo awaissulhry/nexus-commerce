@@ -27,7 +27,7 @@ import { makeStrippedCopy } from '../thumbs/strip-copy'
  *                   names its copy  a seed that wrote `thumbnailKey` (files-depth), or an earlier run: the copy through
  *                                   factory-domain's stripImageMetadata and its small preview through small.ts
  *                                   makeSmallPreview, under the keys strip-copy.ts uses — the same bytes the job makes.
- *                 The seed's pictures are ones the codec reads (seed-files.ts: a 32 × 32 JPEG, a 64 × 64 PNG); a picture the
+ *                 The seed's pictures are ones the codec reads (seed-files.ts: a 160 × 160 JPEG, a 64 × 64 PNG); a picture the
  *                 job cannot strip gets no copy (counted `noCopy`), as an upload's would not.
  *   again         a second run writes the same bytes under the same keys (files.put is idempotent) and makes no copy (every
  *                 picture names its own by then): no row changes.

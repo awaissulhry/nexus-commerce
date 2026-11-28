@@ -148,10 +148,10 @@ describe('the seeded files get their bytes (B-W2b-F59)', () => {
     )
     expect(mains.map((main) => main.code)).toEqual(['SEED-JKT-01', 'SEED-JKT-02'])
     for (const main of mains) {
-      // Recorded by the job's own command: the copy and how its small preview was made (the seed's 32 × 32 JPEG, copied).
+      // Recorded by the job's own command: the copy and how its small preview was made (the seed's 160 × 160 garment JPEG, copied).
       const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'files.recordStrippedCopy'`, [main.fileId])
       expect(audit, main.code).toHaveLength(1)
-      expect(audit[0]!.after).toMatchObject({ strippedCopy: true, smallPreview: { made: 'COPIED', width: 32, height: 32 } })
+      expect(audit[0]!.after).toMatchObject({ strippedCopy: true, smallPreview: { made: 'COPIED', width: 160, height: 160 } })
     }
 
     // The Picture cell of an order whose first line is one of them: a presigned address of the small preview, which serves it.
