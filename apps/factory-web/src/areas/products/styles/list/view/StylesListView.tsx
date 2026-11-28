@@ -327,7 +327,6 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
           <>
             <p>{t('list.cardInfo')}</p>
             {model.grains.margin ? <p>{t('list.cardInfoMargin')}</p> : null}
-            <p>{t('list.cardKeys')}</p>
           </>
         }
       >
