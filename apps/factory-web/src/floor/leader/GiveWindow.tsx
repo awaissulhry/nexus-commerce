@@ -56,6 +56,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
 
   if (!me || !from) return null
   const words = (n: number) => tb('give.person', { n })
+  const rowOf = (bundleId: string) => team?.orders.flatMap((order) => order.baskets).find((row) => row.bundleId === bundleId) ?? null
 
   const give = async (personKey: string, bundleId: string, code: string) => {
     if (busy || !team) return
@@ -81,12 +82,13 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
       to: personLabel(person, index, words),
       assignment: { id: answer.value.assignment.id, version: answer.value.assignment.version },
       backTo: was?.key ?? null,
+      pic: { id: bundleId, label: null, picture: rowOf(bundleId)?.picture ?? null, at: Date.now() },
     })
     onChanged()
     onClose()
   }
 
-  const codeOf = (bundleId: string): string => team?.orders.flatMap((order) => order.baskets).find((row) => row.bundleId === bundleId)?.code ?? ''
+  const codeOf = (bundleId: string): string => rowOf(bundleId)?.code ?? ''
   const onAction = (action: GiveAction) => {
     switch (action.type) {
       case 'close':

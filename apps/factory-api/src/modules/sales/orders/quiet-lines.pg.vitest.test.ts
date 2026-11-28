@@ -10,6 +10,9 @@ import { officeWorld, type Json, type OfficeWorld } from './testing/office-world
  *
  *   QL-1  the promise date (PUT /sales/orders/:orderId/promise): quiet.promiseSet { promiseDate }
  *   QL-2  the office Lines save (POST /sales/orders/:orderId/amendments): a line changed → quiet.lineChanged { lineId }
+ *
+ * owb-of-f2 (F2, pin moved): since owb-po-f1b (#2113) the writer also keeps the person who caused it in `eventArgs.actorId` (the
+ * office feed's `who`), so the args are matched with `expect.objectContaining`; every other check stays exact.
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -41,7 +44,7 @@ describe('QL-1 the promise date', () => {
     const answer = await send('PUT', `/sales/orders/${w.ids.so1}/promise`, { version: await versionOf(w.ids.so1), promiseDate: day, reason: 'Made-up: the leather comes later.' })
     expect(answer.statusCode, answer.body.slice(0, 400)).toBe(200)
     const lines = await quietLines(w.ids.so1)
-    expect(lines).toEqual([{ eventKey: 'quiet.promiseSet', eventArgs: { promiseDate: day, by: 'FACTORY' }, audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'The promised date was set.' }])
+    expect(lines).toEqual([{ eventKey: 'quiet.promiseSet', eventArgs: expect.objectContaining({ promiseDate: day, by: 'FACTORY' }), audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'The promised date was set.' }])
     // Never the reason's words.
     expect(JSON.stringify(lines)).not.toContain('leather')
   })
@@ -57,7 +60,7 @@ describe('QL-2 the office Lines save', () => {
     const answer = await send('POST', `/sales/orders/${w.ids.so1}/amendments`, body)
     expect(answer.statusCode, answer.body.slice(0, 400)).toBe(201)
     const added = (await quietLines(w.ids.so1)).slice(before)
-    expect(added).toEqual([{ eventKey: 'quiet.lineChanged', eventArgs: { lineId: lines[0]!.id, by: 'FACTORY' }, audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'A line was changed.' }])
+    expect(added).toEqual([{ eventKey: 'quiet.lineChanged', eventArgs: expect.objectContaining({ lineId: lines[0]!.id, by: 'FACTORY' }), audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'A line was changed.' }])
     expect(JSON.stringify(added)).not.toContain('piping')
   })
 })

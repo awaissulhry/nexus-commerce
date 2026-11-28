@@ -28,8 +28,8 @@
   height: 28px;
   padding: 0 var(--nds-space-8);
   border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg, var(--nds-text-2));
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-text-2)));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: 15px;
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 28px;
@@ -44,9 +44,9 @@
   gap: var(--nds-space-16);
   border: 0;
   border-radius: 20px;
-  background: var(--fw-dept-fg, var(--nds-primary));
-  color: var(--nds-surface);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--fw-dept-fg, var(--nds-primary)) 38%, transparent);
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
+  color: var(--fw-dept-on, var(--nds-surface));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary))) 38%, transparent);
   font-size: 26px;
   font-weight: var(--nds-font-weight-extrabold);
 }
@@ -123,6 +123,36 @@ button.fw-fy {
   width: 22px;
   height: 22px;
   color: var(--nds-text-2);
+}
+/* owb-fl-lm7 (P/css/v2.css .fnews, .fn-a, .fbtn2.inl.tone): a handover note wraps, its green "✓ Seen" on the right (under the words
+   when the card is narrow); the Team part's note uses the same button */
+.fw-fy[data-wrap='true'] {
+  flex-wrap: wrap;
+  gap: var(--nds-space-10) var(--nds-space-12);
+}
+.fw-fy[data-wrap='true'] > .fw-fy-text {
+  flex: 1 1 9.375rem;
+}
+.fw-fy-acts {
+  display: flex;
+  flex: 1 0 auto;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.nds-floor-btn.fw-fy-seen {
+  flex: 1 1 auto;
+  gap: var(--nds-space-8);
+  min-height: 3.5rem;
+  padding-inline: var(--nds-space-16);
+  border: 2px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-xl);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-fy-seen .nds-floor-icon {
+  color: var(--fw-dept-fg);
 }
 
 /* ── a basket of this department: the card in its department's colour ───────────────────────────────────────────────── */
@@ -299,8 +329,24 @@ button.fw-fy {
   white-space: nowrap;
 }
 .fw-hchain-count > svg {
+  flex: none;
   width: 1em;
   height: 1em;
+}
+/* owb-fl-lm7 (P/css/q-floor.css .fch-op): this device's step and its count on ONE line — the step's name gives way with "…", the count
+   never breaks */
+.fw-bkc-chain .fw-bkc-chips {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.fw-hchain-count.fw-hchain-op {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.fw-hchain-op-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── the department window: tiles in their own colour, three a row ────────────────────────────────────────────────────── */

@@ -21,11 +21,18 @@
 }
 .nds-floor-btn.fw-ld-seg {
   min-width: 0;
+  gap: var(--nds-space-8);
+  padding-inline: var(--nds-space-8);
   border-color: transparent;
   border-radius: var(--nds-radius-xl);
   background: transparent;
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-extrabold);
+}
+/* owb-fl-lm7 (P/css/v2.css .fsegs button: gap 8, padding 0 8, icon 22): "Baskets" stays one line at 360 px (never "Bask / ets") */
+.fw-ld-seg .nds-floor-icon {
+  width: 1.375rem;
+  height: 1.375rem;
 }
 .nds-floor-btn.fw-ld-seg[aria-selected='true'] {
   background: var(--nds-surface);
@@ -37,8 +44,16 @@
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.fw-ld-seg-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fw-ld-seg-count {
+  flex: none;
   min-width: 1.6em;
   padding-inline: var(--nds-space-6);
   border-radius: var(--nds-radius-pill);
@@ -77,15 +92,16 @@
   min-width: 0;
   line-height: 1.1;
 }
+/* owb-fl-lm7 (P/css/v2.css .ftoday.c4 .fnum 26 px, .fw 13 px): the team's four numbers are smaller than a floor numeral */
 .fw-ld-num {
-  font-size: var(--nds-density-font-numeral);
+  font-size: 1.625rem;
   font-weight: var(--nds-font-weight-extrabold);
   font-variant-numeric: tabular-nums;
 }
 .fw-ld-word {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -573,10 +589,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* owb-fl-lm7 (P/css/v2.css .fnews: align-items center): the icon, the words and "✓ Seen" on one middle line */
 .fw-ld-note {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--nds-space-10) var(--nds-space-12);
   padding: var(--nds-space-12) var(--nds-space-14);
   border: 1.5px solid var(--fw-dept-rule);

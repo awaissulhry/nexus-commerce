@@ -95,7 +95,6 @@
   "dock": {
     "label": "Il prossimo passo",
     "start": "Inizia",
-    "resume": "Riprendi",
     "pause": "Pausa",
     "done": "Fatto",
     "passed": "Superato",
@@ -105,7 +104,13 @@
     "changeStep": "Cambia la fase",
     "askLeader": "Chiedi al capo squadra",
     "sendBack": "Non va bene: rimanda a {dept}",
-    "qcFirst": "Prima spunta i punti e scatta le foto.",
+    "qcFirst": "Prima spunta {points} e scatta {photos}.",
+    "qcFirstPoints": "Prima spunta {points}.",
+    "qcFirstPhotos": "Prima scatta {photos}.",
+    "qcPoints_one": "{count} punto",
+    "qcPoints_other": "{count} punti",
+    "qcPhotos_one": "{count} foto",
+    "qcPhotos_other": "{count} foto",
     "failed": "Non è andato a buon fine. Riprova.",
     "needsNetwork": "Serve la rete. Riprova quando torna."
   },
@@ -113,8 +118,7 @@
     "title": "Questo cesto è in un altro reparto.",
     "isAt": "Si trova a",
     "offRoute": "Fuori dal suo percorso. La sua prossima fase è {step}.",
-    "offRouteNoNext": "Fuori dal suo percorso.",
-    "warned": "Prenderlo qui viene registrato con un avviso."
+    "offRouteNoNext": "Fuori dal suo percorso."
   },
   "qc": {
     "title": "Controllo qualità",
@@ -259,10 +263,12 @@
     "missing": "Persone assenti: {count}",
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
-    "handover": "Nota di passaggio turno"
+    "handover": "Nota di passaggio turno",
+    "seen": "Visto"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
+    "example": "B-0412",
     "open": "Apri"
   }
 }

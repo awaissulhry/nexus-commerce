@@ -1,4 +1,4 @@
-import { isUseOn } from '@nexus/factory-domain/sales/own-columns/rules'
+import { isUseOn, OWN_COLUMN_LIMITS, USE_OFF_FROM } from '@nexus/factory-domain/sales/own-columns/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
 import { USE_SELECT, VALUE_SELECT } from './store'
@@ -30,4 +30,24 @@ export async function carryOwnColumns(
   )
   if (copies.length > 0) await tx.orderLineOwnValue.createMany({ data: copies })
   return { uses: uses.length, values: copies.length }
+}
+
+/**
+ * owb-po-lms3 (design § 5zi C "the next order starts with the columns of the last one"; the prototype's round 34; web A's finding):
+ * a NEW draft starts with the columns ON the party's newest order or draft that uses any — the record of the party's newest use row
+ * switched on — in their order, a closed column skipped, at most OWN_COLUMN_LIMITS.perRecord. Only the columns, never a value.
+ * Inside the draft's create command (the portal's partner scope or the office's), for the draft's own party only. Returns the
+ * column ids it put on (for the create's audit row).
+ */
+export async function startWithLastColumns(tx: CommandTx, draft: { readonly id: string; readonly companyId: string; readonly partyId: string }, actorId: string, now: Date): Promise<string[]> {
+  const newest = await tx.orderLineColumnUse.findFirst({ where: { partyId: draft.partyId, seq: { lt: USE_OFF_FROM }, NOT: { portalOrderRequestId: draft.id } }, select: { salesOrderId: true, portalOrderRequestId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  if (!newest) return []
+  const record = newest.salesOrderId ? { salesOrderId: newest.salesOrderId } : { portalOrderRequestId: newest.portalOrderRequestId }
+  const uses = (await tx.orderLineColumnUse.findMany({ where: { partyId: draft.partyId, ...record }, select: { columnId: true, seq: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })).filter((use) => isUseOn(use.seq))
+  if (uses.length === 0) return []
+  const open = new Set((await tx.partyLineColumn.findMany({ where: { id: { in: uses.map((use) => use.columnId) }, partyId: draft.partyId, closedAt: null }, select: { id: true } })).map((row) => row.id))
+  const columnIds = [...new Set(uses.map((use) => use.columnId).filter((id) => open.has(id)))].slice(0, OWN_COLUMN_LIMITS.perRecord)
+  if (columnIds.length === 0) return []
+  await tx.orderLineColumnUse.createMany({ data: columnIds.map((columnId, at) => ({ id: newId(), companyId: draft.companyId, partyId: draft.partyId, salesOrderId: null, portalOrderRequestId: draft.id, columnId, seq: at + 1, createdById: actorId, createdAt: now, updatedAt: now })) })
+  return columnIds
 }
