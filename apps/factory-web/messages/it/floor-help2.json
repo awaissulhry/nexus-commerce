@@ -21,8 +21,8 @@
     }
   },
   "ask": {
-    "title": "Chiedi · {code}",
-    "lead": "Un tocco chiede. La risposta torna su questo cesto.",
+    "title": "Chiedi aiuto · {code}",
+    "whom": "A chi chiedi?",
     "question": "Di cosa hai bisogno?",
     "none": "Questo stabilimento non ha ancora richieste dal telefono. Chiedi al tuo caposquadra.",
     "code": {
@@ -61,6 +61,7 @@
     "already": "Già segnalato per {code}: il caposquadra arriva.",
     "saved": "{what}: salvato su questo telefono. Arriva al caposquadra quando torna la rete.",
     "again": "Indietro",
+    "voice": "Voce",
     "close": "Chiudi"
   },
   "department": {
@@ -81,7 +82,6 @@
     "add": "Aggiungi al problema",
     "spot": "Mostra il punto",
     "photo": "Foto",
-    "voice": "Messaggio vocale",
     "photoTitle": "Una foto del problema · {code}",
     "voiceTitle": "Un messaggio vocale sul problema · {code}",
     "answer": "Rispondi al problema",
@@ -135,7 +135,6 @@
     "offline_one": "Nessuna rete. Il tuo lavoro è salvato su questo telefono: {count} aspetta.",
     "offline_other": "Nessuna rete. Il tuo lavoro è salvato su questo telefono: {count} aspettano.",
     "myDay": "La mia giornata",
-    "myDayNote": "La mia giornata la vedi solo tu: chiede il tuo PIN. Le mie registrazioni mostrano una spunta su questo telefono, due spunte in ufficio.",
     "tell": "Di' all'ufficio",
     "large": "Parole grandi",
     "sound": "Suono e vibrazione",
@@ -143,7 +142,14 @@
     "off": "No",
     "record": "Le mie registrazioni",
     "person": "Cambia persona",
-    "language": "Lingua"
+    "language": "Lingua",
+    "started": "Iniziati",
+    "done": "Fatti",
+    "problems": "Problemi",
+    "onlyYou": "Lo vedi solo tu.",
+    "settings": "Impostazioni",
+    "recordNone": "Ancora niente. Qui si vede il lavoro salvato su questo telefono.",
+    "recordOpen": "Apri le mie registrazioni"
   },
   "tell": {
     "title": "Di' all'ufficio",
@@ -169,6 +175,8 @@
       "empty": "Dillo in poche parole o con un messaggio vocale.",
       "voiceOffline": "Un messaggio vocale ha bisogno della rete.",
       "anonOffline": "Un messaggio senza il tuo nome parte solo quando c'è la rete."
-    }
+    },
+    "voiceShort": "Voce",
+    "few": "Poche parole"
   }
 }

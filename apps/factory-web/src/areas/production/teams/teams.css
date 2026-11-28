@@ -15,39 +15,9 @@
   min-width: 0;
 }
 
-/* The head: one line of counts, and at its end New team…, "You read this page", the ⓘ. */
-.fw-tm-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8) var(--nds-space-12);
-}
-.fw-tm-sum-line {
-  flex: 1 1 260px;
-  margin: 0;
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-.fw-tm-head-r {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-.fw-tm-info {
-  margin: 0;
-  max-width: 320px;
-  font-size: var(--nds-font-size-sm);
-}
 .fw-tm-sites {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  font-size: var(--nds-font-size-sm);
-}
-.fw-tm-filter {
-  display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
@@ -70,11 +40,12 @@
   gap: var(--nds-space-10);
   min-width: 0;
   padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
 }
 .fw-tm-col.is-none {
+  border-style: dashed;
   background: var(--nds-surface-sunken);
 }
 .fw-tm-col-h {
@@ -88,11 +59,30 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: var(--nds-space-48);
-  height: var(--nds-space-48);
-  border-radius: var(--nds-radius-xl);
-  border: 1px dashed var(--nds-border);
+  width: var(--nds-space-32);
+  height: var(--nds-space-32);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-border);
   color: var(--nds-text-2);
+}
+/* owb-ss-lm3c: the column head opens the team's profile; the pencil edits it (prototype tcol-h) */
+.fw-tm-col-l {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  color: var(--nds-text);
+  text-decoration: none;
+  border-radius: var(--nds-radius-md);
+}
+.fw-tm-col-l:hover .fw-tm-col-name {
+  text-decoration: underline;
+}
+.fw-tm-col-l:focus-visible {
+  outline: 2px solid var(--nds-text-link);
+  outline-offset: 2px;
 }
 .fw-tm-col-t {
   display: flex;
@@ -115,11 +105,16 @@
   align-items: center;
   gap: var(--nds-space-6) var(--nds-space-10);
 }
-.fw-tm-load {
+.fw-tm-fact {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.fw-tm-fact > b {
   font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
 }
 
 /* A column's people: the face and the first name; a person opens "Lend". */
@@ -185,16 +180,20 @@
   padding: var(--nds-space-10);
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-raised);
+  background: var(--nds-surface);
   min-width: 0;
 }
 .fw-tm-card-main {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--nds-space-8);
+  align-items: center;
+  gap: var(--nds-space-10);
   color: var(--nds-text);
   text-decoration: none;
+  min-width: 0;
+}
+.fw-tm-card-t {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .fw-tm-card-main:hover .fw-tm-card-no,
@@ -214,15 +213,28 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-tm-card-facts {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
+/* owb-ss-lm3d (prototype V1-11): the card's button is always the last thing, at the right — also when the flags wrap it to a line of its own */
+.fw-tm-card-foot > .nds-btn:last-child {
+  margin-inline-start: auto;
 }
 .fw-tm-quiet,
 .fw-tm-privacy {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
+}
+.fw-tm-col > .fw-tm-quiet {
+  padding: var(--nds-space-8) 0;
+  text-align: center;
+}
+.fw-tm-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+}
+.fw-tm-privacy > svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 /* ── "Give to a team…" ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -409,15 +421,41 @@
   border: 0;
   min-width: 0;
 }
+.fw-tm-lend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--nds-space-12);
+}
 .fw-tm-lend-teams {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.fw-tm-lend-team {
-  display: inline-flex;
+/* owb-ss-lm3c (prototype .reqrow): a team, its baskets in work, the four one-press choices at the right */
+.fw-tm-lend-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-raised);
+}
+.fw-tm-lend-t {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.fw-tm-lend-t small {
+  color: var(--nds-text-2);
+}
+.fw-tm-lend-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
 }
 
 /* ── the order's Team part ─────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -443,11 +481,6 @@
   min-width: 0;
 }
 .fw-otm-sub {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-.fw-otm-asked {
-  margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }

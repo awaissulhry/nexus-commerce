@@ -7,6 +7,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { componentsOf, numbered, type ComponentLine } from '@nexus/factory-domain/costing/sheet-components/components'
+import { keptTypedLine } from '@nexus/factory-domain/costing/other-costs/rules' // owb-pd-lm7s
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
 import { incompleteWords, lineCost } from '@nexus/factory-domain/costing/sheet-components/rules'
 import type { CreateVersionBody, UpdateVersionBody, VersionRecordView, VersionsQuery } from '@nexus/factory-domain/costing/sheet-versions/contracts'
@@ -273,7 +274,8 @@ export async function createVersion(caller: CommandCaller, body: CreateVersionBo
       if (computed.missing.length > 0 && !body.leaveOutMissing) {
         throw refused('INCOMPLETE', incompleteWords(computed.missing.length), computed.missing.map((entry) => ({ path: `missing/${entry.code}`, message: entry.message })))
       }
-      const typed: StoredLine[] = basedOn && basedOn.revisionId === revision.id ? (await linesOf(tx, basedOn.id)).filter((line) => line.source === 'TYPED') : []
+      // owb-pd-lm7s: the lines a person typed come along; an other cost's line comes back with the live list (keptTypedLine).
+      const typed: StoredLine[] = basedOn && basedOn.revisionId === revision.id ? (await linesOf(tx, basedOn.id)).filter(keptTypedLine) : []
       lines = [...typed, ...numbered(computed.lines, new Set(typed.map((line) => line.seq)))].sort((a, b) => a.seq - b.seq)
       inputs = {
         components: { writtenAt: toUtcIso(now), on, colourwayId: loaded.colourway.id, siteId: loaded.pieceRate.siteId, piecesPerCarton: body.piecesPerCarton ?? null, leftOut: computed.missing, warnings: computed.warnings.map((warning) => warning.code) },

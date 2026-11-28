@@ -6,6 +6,7 @@ import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import type { MassApplyBody, MassApplyView, MassPreviewBody, MassPreviewView } from '@nexus/factory-domain/costing/mass-update/contracts'
 import { SERIES_WORDS, type MassChange } from '@nexus/factory-domain/costing/mass-update/rules'
 import { componentsOf, numbered } from '@nexus/factory-domain/costing/sheet-components/components'
+import { keptTypedLine } from '@nexus/factory-domain/costing/other-costs/rules' // owb-pd-lm7s
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCT_MATERIALS_COST } from '@nexus/factory-domain/product/materials/permissions'
@@ -100,7 +101,8 @@ export async function applyMassUpdate(caller: CommandCaller, body: MassApplyBody
       const revision = await findRevision(tx, style.id, sheet.revisionId)
       const loaded = await loadComponentFacts(tx, style, revision, { id: sheet.companyId, currency: costingCurrency(sheet.currency) }, on, entry.options)
       const computed = componentsOf(loaded.facts)
-      const typed: StoredLine[] = (await linesOf(tx, sheet.id)).filter((line) => line.source === 'TYPED')
+      // owb-pd-lm7s: the lines a person typed come along; an other cost's line comes back with the live list (keptTypedLine).
+      const typed: StoredLine[] = (await linesOf(tx, sheet.id)).filter(keptTypedLine)
       const lines = [...typed, ...numbered(computed.lines, new Set(typed.map((line) => line.seq)))].sort((a, b) => a.seq - b.seq)
       const id = await insertVersion(
         tools,

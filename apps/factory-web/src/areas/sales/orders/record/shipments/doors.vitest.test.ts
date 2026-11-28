@@ -36,9 +36,10 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(createDoorOf(planned, canOf('owner'), where({ planned: 4 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.planned' } })
     const one = { ...ready, progress: { ...ready.progress, planned: 3, readyNow: 1 } }
     expect(mayCreateShipment(one, canOf('owner'))).toBe(true)
-    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers Create shipment….
-    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('createShipment')
-    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('createShipment')
+    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers its ship act.
+    // owb-of5 (design plan § 5i; L9): the band's ONE main act for Ready to ship is Ship… (kind 'ship'; Create shipment… left the band).
+    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('ship')
+    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('ship')
   })
 
   it('the true words: everything shipped · still to be made or released · came back, not received · all on shipments · a final order', () => {
@@ -229,10 +230,12 @@ describe('os-fx7: the walk\'s gaps on the head, the cards and the dialogs', () =
     expect(parts([{ ...van, transportBy: 'CARRIER' }])).toContainEqual({ key: 'head.onItsWay', params: { number: 'SEED-SH-0101' } })
   })
 
-  it('W-02: a lone or odd last style card spans both columns of the two-per-row grid (no dead half at 1920)', async () => {
+  it('W-02 → owb-ss-lm1d: the piece table and the shipment lines span their section (no dead half at 1920); a phone stacks each row', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(new URL('./view/shipments.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-os-wcs > .fw-os-wc:last-child:nth-child(odd) { grid-column: 1 / -1; }')
+    expect(css).toContain('.fw-os-pr { display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.1fr);')
+    expect(css).toContain('@container os-where (max-width: 639px)')
+    expect(css).toContain('.fw-os-line-m { display: flex; flex-direction: column; gap: var(--nds-space-2); flex: 1 1 260px;')
   })
 
   it('W-04: joining an existing shipment never says it takes the next number; W-13: "Whole order" / "Tutto l\'ordine"', async () => {

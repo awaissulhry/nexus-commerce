@@ -5,6 +5,7 @@ import { TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
 import type { HelpRead } from './api'
+import type { AskTo } from './model'
 import { HelpWindow } from './HelpWindow'
 import './help2.css'
 
@@ -52,6 +53,8 @@ export interface WindowProps {
   readonly onClose: () => void
   readonly read: HelpRead
   readonly onChanged?: () => void
+  /** The Ask window: whom it asks first ("Ask your team leader" opens it on the team leader). */
+  readonly to?: AskTo
 }
 
 /** The Problem window on its own (fl5 may open it from elsewhere). */

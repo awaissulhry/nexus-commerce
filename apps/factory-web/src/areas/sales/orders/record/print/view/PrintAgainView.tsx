@@ -72,7 +72,7 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
   }, [])
   return (
     <WindowShell open={model.open} onClose={actions.onClose} title={t('again.title')} act={act} size="lg">
-      <div className="fw-print">
+      <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('again.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
         {model.state === 'ready' ? (

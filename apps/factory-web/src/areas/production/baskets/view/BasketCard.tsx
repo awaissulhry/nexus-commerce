@@ -1,66 +1,75 @@
 'use client'
 
-import { Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert, UserRound } from 'lucide-react'
-import { Pill } from '@nexus/ui/primitives'
+import type { ReactNode } from 'react'
+import { Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert } from 'lucide-react'
+import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
-import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
+import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BoardCard } from '../api'
-import { BASKETS_NAMESPACE, cardStateOf, customerWords, hasProblem, isLate, type CardState } from '../model'
+import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, customerWords, hasProblem, isLate, type CardState } from '../model'
 
 /**
- * owb-fl9 step 1 — one basket on the office's Baskets board (P/ui.js basketCard): its picture, its B-number, the customer's NAME (only
- * for people allowed that customer; else its code), its team, its state, a problem, late, the person who has it (only where the site
- * names workers), the steps done of its route. A button: it opens the basket window. Never a price.
+ * owb-fl9 step 1, owb-fl-lm3b (look match: P/ui.js basketCard, the office door; P/css/q-office.css `.office .board .bb .bcard`) — one
+ * basket on the office's Baskets board: the department's colour on its edge, its picture on top, its B-number on ONE line, the
+ * customer's NAME (only for people allowed that customer; else its code), its team's picture, its state, a problem, late, the person
+ * who has it (only where the site names workers). A button: it opens the basket window. Never a price.
  */
 
-const STATE_TONE: Readonly<Record<CardState, 'neutral' | 'info' | 'warning' | 'success'>> = { WAITING: 'neutral', WORKING: 'info', PAUSED: 'warning', READY: 'success' }
-const STATE_ICON: Readonly<Record<CardState, typeof Play>> = { WAITING: Hourglass, WORKING: Play, PAUSED: Pause, READY: Package }
+const STATE_LOOK: Readonly<Record<CardState, { readonly tone: DepartmentTone; readonly icon: ReactNode }>> = {
+  WAITING: { tone: 'slate', icon: <Hourglass /> },
+  WORKING: { tone: 'cyan', icon: <Play /> },
+  PAUSED: { tone: 'yellow', icon: <Pause /> },
+  READY: { tone: 'emerald', icon: <Package /> },
+}
+
+/** A small flag in one of the ten tones: an icon and a word (never colour alone). */
+export function BoardFlag({ tone, icon, children }: { readonly tone: DepartmentTone; readonly icon: ReactNode; readonly children: ReactNode }) {
+  return (
+    <span className={`fw-bb-flag ${departmentToneClass(tone)}`}>
+      <span aria-hidden>{icon}</span>
+      {children}
+    </span>
+  )
+}
 
 export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: boolean; onOpen: (card: BoardCard) => void }) {
   const t = useT(BASKETS_NAMESPACE)
   const state = cardStateOf(card, ready)
-  const StateIcon = STATE_ICON[state]
-  const late = card.late
+  const look = STATE_LOOK[state]
+  const tone: DepartmentTone = ready ? 'emerald' : departmentToneOf(card.step?.department?.tone)
+  const picture = cardPictureOf(card.code, card.bundleId, card.picture)
   return (
-    <button type="button" className="fw-bb-card" data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: card.code })}>
-      <span className="fw-bb-pic" aria-hidden>
-        {card.picture?.src ? <img src={card.picture.src} alt="" /> : null}
-      </span>
-      <span className="fw-bb-text">
-        <span className="fw-bb-top">
-          <bdi className="fw-bb-code">{card.code}</bdi>
-          {card.progress ? <span className="fw-bb-progress">{t('card.progress', { done: card.progress.done, total: card.progress.total })}</span> : null}
-        </span>
-        <span className="fw-bb-who">{customerWords(card, 'office')}</span>
-        <span className="fw-bb-chips">
-          {card.flags?.first ? (
-            <Pill tone="info" icon={<Pin aria-hidden />}>
-              {t('card.first')}
-            </Pill>
-          ) : null}
-          <Pill tone={STATE_TONE[state]} icon={<StateIcon aria-hidden />}>
+    <button type="button" className={`fw-bb-card ${departmentToneClass(tone)}`} data-problem={hasProblem(card) || undefined} onClick={() => onOpen(card)} aria-label={t('card.open', { code: card.code })}>
+      <RecordPicture source="basket" recordId={card.bundleId} number={card.code} picture={picture?.picture ?? null} held={picture?.held ?? null} size="line" />
+      <bdi className="fw-bb-code">{card.code}</bdi>
+      <span className="fw-bb-who">{customerWords(card, 'office')}</span>
+      <span className="fw-bb-chips">
+        {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
+        {card.flags?.first ? (
+          <BoardFlag tone="violet" icon={<Pin />}>
+            {t('card.first')}
+          </BoardFlag>
+        ) : null}
+        {ready ? null : (
+          <BoardFlag tone={look.tone} icon={look.icon}>
             {t(`state.${state}`)}
-          </Pill>
-          {hasProblem(card) ? (
-            <Pill tone="danger" icon={<TriangleAlert aria-hidden />}>
-              {t('card.problem')}
-            </Pill>
-          ) : null}
-          {isLate(card) ? (
-            <Pill tone="danger" icon={<Clock aria-hidden />}>
-              {late ? t('card.lateDays', { count: late.days }) : t('card.late')}
-            </Pill>
-          ) : null}
-        </span>
-        {card.team || card.worker?.name ? (
-          <span className="fw-bb-people">
-            {card.team ? <TeamChip team={{ name: card.team.name, kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} /> : null}
-            {card.worker?.name ? (
-              <span className="fw-bb-worker">
-                <UserRound aria-hidden />
-                {card.worker.name}
-              </span>
-            ) : null}
+          </BoardFlag>
+        )}
+        {hasProblem(card) ? (
+          <BoardFlag tone="red" icon={<TriangleAlert />}>
+            {t('card.problem')}
+          </BoardFlag>
+        ) : null}
+        {isLate(card) ? (
+          <BoardFlag tone="red" icon={<Clock />}>
+            {card.late ? t('card.lateDays', { count: card.late.days }) : t('card.late')}
+          </BoardFlag>
+        ) : null}
+        {card.worker?.name ? (
+          <span className="fw-bb-worker">
+            <PeoplePicture source={{ name: card.worker.name }} size="sm" nameBeside />
+            <bdi>{card.worker.name.split(' ')[0]}</bdi>
           </span>
         ) : null}
       </span>
