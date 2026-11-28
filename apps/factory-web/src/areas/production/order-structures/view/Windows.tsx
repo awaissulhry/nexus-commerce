@@ -479,7 +479,8 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           return (
             <div key={group.category ?? 'none'} className="fw-os-group">
               <span className="fw-os-group-h">
-                <RecordPicture source="order" recordId={`${read.orderId}:${first.salesOrderLineId}`} number={first.label} size="log" held={first.picture ?? null} read={null} />
+                {/* owb-ss-lm4g: a held address needs its picture row, or the part stays in its "reading" face and never draws it */}
+                <RecordPicture source="order" recordId={`${read.orderId}:${first.salesOrderLineId}`} number={first.label} size="log" picture={first.picture ? { styleId: '', styleCode: '', styleName: first.label, fileId: null, small: true } : null} held={first.picture ?? null} read={null} />
                 <b>{group.category ? categoryWordOf(t, group.category) : t('order.noCategory')}</b>
                 <span className="fw-os-sub">{group.lines.length === 1 ? first.label : t('order.lines', { count: group.lines.length })}</span>
               </span>
