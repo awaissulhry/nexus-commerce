@@ -195,6 +195,18 @@ export function moveAskOf(tree: Tree, drag: Drag, target: string | null): MoveAs
 
 export const isAsk = (value: MoveAsk | Words): value is MoveAsk => 'kind' in value
 
+/** owb-ss-lm3h (prototype unitPickList): every unit in Move…, the ones it may not go to greyed with the reason (null: it may). */
+export interface MoveChoice {
+  readonly node: UnitNode
+  readonly refusal: Words | null
+}
+export function moveChoicesOf(tree: Tree, drag: Drag): readonly MoveChoice[] {
+  return tree.order.map((node) => {
+    const ask = moveAskOf(tree, drag, node.unit.id)
+    return { node, refusal: isAsk(ask) ? null : ask }
+  })
+}
+
 /** The units a unit may go under in Move… (with "the top" first when it is not there already), or the units a person may go to. */
 export function moveTargetsOf(tree: Tree, drag: Drag): { readonly top: boolean; readonly units: readonly UnitNode[] } {
   if (drag.kind === 'person') {
@@ -516,6 +528,8 @@ export const HISTORY_RIGHT = 'people.view'
 export const SKILLS_RIGHT = 'people.skills.view'
 export const LOANS_RIGHT = 'people.loans.manage'
 export const TAKE_OUT_REASON_MAX = 140
+/** owb-ss-lm3h: the People tab reads the skills of at most this many members (one read each). */
+export const MEMBERS_READ_MAX = 40
 export function unitTabsOf(history: boolean): readonly UnitTab[] {
   return history ? UNIT_TABS : UNIT_TABS.filter((tab) => tab !== 'history')
 }

@@ -11,7 +11,7 @@ import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { hasSmallPreview, smallPreviewAddress } from '../../../platform/files/thumbs/small'
@@ -22,6 +22,9 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 // B-SA-046d: the portal's own read of its lines' pictures goes through the content wall.
 import { contentWalledFor } from '../../../platform/files/content-wall'
+// owb- (F1): the orders a reader sees — S2's ONE rule (the Factory designer reads only the orders it is on).
+import { seenOrdersWhere } from '../../sales/orders/access'
+import { ownOrdersOf } from '../../sales/orders/on-the-order'
 
 /**
  * B-SA-011 (sales page plan N8, picks P13, P18, R9; 12-lists-board §2.5; review C-12, BW-8): the small pictures of a page of
@@ -110,9 +113,12 @@ function stylesPerRecord(ids: readonly string[], lines: readonly { readonly reco
 }
 
 /** Each source's records the reader may see, among the asked ids, with their styles (one query for the records, one for the lines). */
-const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: readonly string[]) => Promise<RecordStyles[]>>> = Object.freeze({
-  async order(client, actor, ids) {
-    const seen = await client.salesOrder.findMany({ where: { AND: [scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput, { id: { in: [...ids] } }] }, select: { id: true } })
+const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: readonly string[], context: OfficeContext) => Promise<RecordStyles[]>>> = Object.freeze({
+  // owb- (F1, S2's ask 13:40): the orders the reader sees through S2's ONE rule — orders.view over the order, or orders.view.own while
+  // on it (the Factory designer: ../../sales/orders/on-the-order.ts ownOrdersOf + access.ts seenOrdersWhere, as the design desk reads).
+  async order(client, _actor, ids, context) {
+    const own = await ownOrdersOf(client, context)
+    const seen = await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: [...ids] } }] }, select: { id: true } })
     const visible = seen.map((row) => row.id)
     const lines = visible.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: visible } }, select: { orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
     return stylesPerRecord(visible, lines.map((line) => ({ recordId: line.orderId, styleId: line.styleId })))
@@ -178,20 +184,21 @@ const CHOSEN: Partial<Readonly<Record<PictureSource, (client: Client, ids: reado
 // ── end owb- ──
 
 /** The office reader (the routes are office only; a portal, floor or link session never reads these). */
-function officeActorOf(caller: CommandCaller): Actor {
+function officeContextOfCaller(caller: CommandCaller): OfficeContext {
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   if (context.audience !== 'office') throw new ForbiddenError()
-  return actorOf(context)
+  return context
 }
 
 /** POST /sales/{orders,quotes,inquiries,order-requests}/pictures: the small pictures of the asked records the reader may see (see the file's head). */
 export async function recordPictures(caller: CommandCaller, source: PictureSource, ids: readonly string[]): Promise<{ pictures: SmallPicture[]; asOf: string }> {
-  const actor = officeActorOf(caller)
+  const context = officeContextOfCaller(caller)
+  const actor = actorOf(context)
   if (new Set(ids).size !== ids.length) throw new ValidationError('Each id once: the same record was asked twice.', [{ path: 'body', message: 'Each id once.' }])
   type StoreFile = { readonly id: string; readonly contentType: string; readonly originalName: string; readonly storeAccountId: string; readonly thumbnailKey: string | null }
   const found = await caller.withClient(async (client) => {
-    const records = (await READS[source](client, actor, ids)).filter((record) => record.styleIds.length > 0)
+    const records = (await READS[source](client, actor, ids, context)).filter((record) => record.styleIds.length > 0)
     const firstStyles = unique(records.map((record) => record.styleIds[0]!))
     const styles = new Map<string, { readonly code: string; readonly name: string }>()
     const files = new Map<string, StoreFile>()

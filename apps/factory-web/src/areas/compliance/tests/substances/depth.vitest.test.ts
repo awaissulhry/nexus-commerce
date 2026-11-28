@@ -224,7 +224,10 @@ describe('every design case draws in both languages with no key left on screen',
     }
   }
 
-  it('sales sees no declaration: the missing right is said in words, never its code', () => {
+  it('a role without the right (the warehouse) sees no declaration: the missing right is said in words, never its code', () => {
+    // owb-b6 (the Owner's yes of 2026-11-28): Sales holds compliance.certificates.view and reads supplier declarations; the warehouse does not.
+    expect(ROLE_PERMISSIONS.sales).toContain('compliance.certificates.view')
+    expect(ROLE_PERMISSIONS.warehouse).not.toContain('compliance.certificates.view')
     const html = render(declarationsScreen as DesignScreen<unknown>, declarationsScreen.cases.find((item) => item.id === 'no-permission')!.model, 'en')
     expect(html).toContain('the right to read compliance')
     expect(html).not.toContain('compliance.certificates.view')

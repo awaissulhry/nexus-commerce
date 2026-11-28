@@ -678,7 +678,8 @@
     "whoFor": "Per chi è",
     "codeHint": "Se resta vuoto, nasce dal nome: da 1 a 24 lettere maiuscole o cifre.",
     "cancel": "Annulla",
-    "orStart": "Oppure parti da:"
+    "orStart": "Oppure parti da:",
+    "type": "Tipo"
   },
   "compliance": {
     "upload": {

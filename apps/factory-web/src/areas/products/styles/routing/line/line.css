@@ -20,6 +20,24 @@
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface-sunken);
 }
+/* owb-pd-lm12 (prototype itemPic 28): the line's picture, or a quiet tile. */
+.fw-lr-pic {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
+  color: var(--nds-text-muted);
+}
+.fw-lr-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 /* owb-pd-lm10 (prototype `reqrow payrow`): the line and its steps take the room; the flag, the chips and the doors follow. */
 .fw-lr-main {
   display: grid;

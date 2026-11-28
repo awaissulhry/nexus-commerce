@@ -39,6 +39,7 @@
     "sizes": "{what}: inviateci le taglie",
     "line": "Riga {n}",
     "later": "Potete farlo più tardi. Il lavoro va avanti.",
+    "order": "Il vostro ordine {n}",
     "label": "Inviate l’etichetta di spedizione",
     "labelWhere": "Il vostro ordine aspetta nel nostro magazzino.",
     "overdue": "Scaduto dal {date}",

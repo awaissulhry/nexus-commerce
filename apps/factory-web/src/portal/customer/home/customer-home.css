@@ -236,12 +236,14 @@ a.fw-pch-kpi:focus-visible {
 .fw-pch-ocard .fw-rpic {
   --fw-rpic-size: 84px;
 }
-.fw-pch-ocard .fw-rpic-none > svg {
+/* owb-po-lm1d: ONE garment size in every tile — no picture at all, or a picture with no small preview yet / a missing file (the shared
+   part then draws its mark inside the picture's own frame): the mark is the part's only direct svg (a real picture is an <img>). */
+.fw-pch-ocard .fw-rpic > svg {
   width: 44px;
   height: 44px;
   stroke-width: 1.5;
 }
-.fw-pch-wrow .fw-rpic-none > svg {
+.fw-pch-wrow .fw-rpic > svg {
   width: 28px;
   height: 28px;
 }
@@ -351,19 +353,6 @@ a.fw-pch-kpi:focus-visible {
   border-radius: inherit;
   color: inherit;
   text-decoration: none;
-}
-
-.fw-pch-wicon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--fw-pch-bg);
-  color: var(--fw-pch-solid);
 }
 
 .fw-pch-wrow-text {

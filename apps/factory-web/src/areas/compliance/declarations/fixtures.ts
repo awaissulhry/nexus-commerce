@@ -111,7 +111,7 @@ export const designScreen = defineDesignScreen<PageCase>({
     { id: 'offline', label: 'Offline: the last copy, writes held with the reason', model: base('quality', { online: false, live: 'offline' }) },
     { id: 'warehouse', label: 'Warehouse: reads; New declaration held with the reason', model: base('warehouse') },
     { id: 'read-only', label: 'Read-only role', model: base('readOnly') },
-    { id: 'no-permission', label: 'Sales: no compliance read', model: base('sales') },
+    { id: 'no-permission', label: 'Finance: no compliance read', model: base('finance') }, // owb-b6: Sales reads compliance now
     { id: 'new', label: 'New declaration: empty, Create held "Choose the style."', model: base('quality', { add: add() }, { add: true }) },
     { id: 'new-preview', label: 'New declaration: the preview with each value\'s source', model: base('quality', { add: filled() }, { add: true }), note: 'Point 9 typed; the warning "type who signs" until the signatory is typed. Create draft (3 languages).' },
     { id: 'new-leaflet', label: 'New declaration: user information with the DE pack', model: base('quality', { add: filled({ kind: 'USER_INFORMATION', languages: ['it'], packs: ['DE'], preview: ready(leafletPreview) }) }, { add: true }) },

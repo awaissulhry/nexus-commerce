@@ -252,7 +252,7 @@
     "info": "Which departments each line goes through, and where that route comes from: the product, a model, the customer, the order structure, or only this order. Only people of the factory see it; the customer never sees a route.",
     "answer": {
       "open": "Sales picks the model of a line. The route comes with it. Another route is an exception of the production manager.",
-      "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason."
+      "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason. It shows here."
     },
     "source": {
       "REVISION": "From the product",
@@ -271,6 +271,7 @@
     "normal": "Normal",
     "another": "Another route for this order…",
     "back": "Back to the normal route",
-    "none": "No line with a product yet."
+    "none": "No line with a product yet.",
+    "floorChanged": "Changed on the floor"
   }
 }

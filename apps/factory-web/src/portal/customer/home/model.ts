@@ -201,15 +201,25 @@ export function taskWaitsOf<T extends WaitingTask>(groups: readonly { readonly r
 /** The record word the API writes for a record with no number of its own (platform/portal/tasks/partner-label.ts NO_NUMBER). */
 const NO_NUMBER = '—'
 
+/** A task whose record is an order or a part of one (its link: the API's `/open/<type>/<id>`, or the order page `/orders/<id>`). */
+const ORDER_RECORD_LINK = /\/open\/(?:SalesOrder|Shipment|SalesOrderLine|SalesOrderAmendment)\/|\/orders\/[0-9a-f]{8}-[0-9a-f]{4}-/i
+
 /**
  * owb-po-lm1c: a task's words as a row says them — its title without a dangling "—" (the API's "Accept quote —" for a quote with no
  * number of its own: the row says "Accept quote") and the record it names under it, when the title does not say it already.
+ * owb-po-lm1d: a task of an order names it first under the title, as the prototype's rows do ("Your order 14 · …"): `order.no` from
+ * the API's partner label ("#14", "#14 · line 30": the customer's own number), null when the order has none yet ("Your order");
+ * `record` is then the rest of the label ("line 30"), if any.
  */
-export function taskWordsOf(task: { readonly title: string; readonly record: string }): { readonly title: string; readonly record: string | null } {
+export function taskWordsOf(task: { readonly title: string; readonly record: string; readonly href?: string }): { readonly title: string; readonly record: string | null; readonly order: { readonly no: number | null } | null } {
   const record = task.record.trim()
   const bare = record === '' || record === NO_NUMBER
   const title = bare ? task.title.replace(/\s*[—–-]\s*$/, '').trim() : task.title
-  return { title, record: bare || title.includes(record) ? null : record }
+  if (task.href !== undefined && ORDER_RECORD_LINK.test(task.href)) {
+    const own = /^#(\d+)\s*(?:·\s*)?(.*)$/.exec(record)
+    return { title, record: own ? own[2]!.trim() || null : null, order: { no: own ? Number(own[1]) : null } }
+  }
+  return { title, record: bare || title.includes(record) ? null : record, order: null }
 }
 
 /** How many rows wait (a task just marked done stays where it is and counts no more): the card's pill and the tile say the same. */

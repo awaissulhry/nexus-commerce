@@ -20,12 +20,14 @@ export const COMPANY = DEMO_COMPANIES[0]!
 
 const template = (key: string): string[] => [...(templateOf(key)?.permissions ?? []), 'home.view']
 
-/** The roles the design reads: the quality inspector makes and checks drafts; the warehouse builds packs; read-only looks; sales sees nothing. */
+/** The roles the design reads: the quality inspector makes and checks drafts; the warehouse builds packs; read-only and sales look
+ * (owb-b6: Sales holds compliance.certificates.view); finance has no compliance read. */
 export const ROLES_DEMO = {
   quality: template('quality_inspector'),
   warehouse: template('warehouse'),
   readOnly: [...(templateOf('read_only')?.permissions ?? []), 'home.view'],
   sales: template('sales'),
+  finance: template('finance'),
 } as const
 export type RoleDemo = keyof typeof ROLES_DEMO
 

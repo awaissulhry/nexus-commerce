@@ -44,6 +44,10 @@ import { localKeyProvider } from '../../../platform/secrets/local'
  *   TEST-SO-R1    SEED-SO-0001 copied for SEED-R1 (P4), every line the own-collection liner SEED-LNR-01 (no main picture);
  *   the quote of SEED-SO-0001 (P1); SEED-INQ-0004 (P1's line for SEED-JKT-01); SEED-INQ-0001 (a prospect's lines in words).
  * Every name and number is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/orders/pictures`.
+ *
+ * owb- (F1, S2's ask 13:40; plan.md § 5 D R20): the Factory designer (orders.view.own, no orders.view) reads the pictures of the orders
+ * it is ON only (S2's ONE rule: on-the-order.ts ownOrdersOf + access.ts seenOrdersWhere) — an order of the same customer it is not on,
+ * and another customer's, are absent as an unknown id.
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -65,8 +69,11 @@ const R1 = id('party:P4')
 const grant = (permissions: readonly Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
 const office = (permissions: readonly Permission[], parties: Grant['parties'] = 'all') => (): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(permissions, parties)] })
 const READS: Permission[] = ['orders.view', 'quotes.view', 'sales.inquiries.view', 'files.read']
+// owb- (F1): the Factory designer as the base's role template reads orders (orders.view.own) and files; one person, for its follow row.
+const designer = newId()
 const SESSIONS: Record<string, () => SessionContext> = {
   all: office(READS),
+  designer: () => ({ audience: 'office', tenantId: tenant, actorId: designer, grants: [grant(['home.view', 'files.read', 'threads.read', 'parties.view', 'orders.view.own'])] }),
   // Reads the records, not their files: the style, never its file.
   noFiles: office(READS.filter((name) => name !== 'files.read')),
   // Brand Alpha's people (a rider's team: SEED-C1) and two other customers'.
@@ -142,6 +149,8 @@ beforeAll(async () => {
         "colourwayId" = (SELECT c.id FROM "Colourway" c JOIN "Style" st ON st.id = c."styleId" WHERE st."tenantId" = '${tenant}' AND st.code = 'SEED-LNR-01' ORDER BY c.id LIMIT 1);`,
     ),
   )
+  // owb- (F1): the store's rate limit high enough for every presign of this file (the designer's read added one; 503 otherwise).
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [tenant])
   redis = testRedis()
   connection = redis.connect()
   localRoot = mkdtempSync(join(tmpdir(), 'factory-sales-pictures-test-'))
@@ -278,5 +287,23 @@ describe('the brand wall: a record the reader may not see is simply absent (B-SA
     expect((await post('partner', '/sales/orders/pictures', { orderIds: [order] })).statusCode).toBe(403)
     expect((await post('partner', '/sales/quotes/pictures', { quoteIds: [await quoteOfOrder()] })).statusCode).toBe(403)
     expect((await post('partner', '/sales/inquiries/pictures', { inquiryIds: [await idOf('Inquiry', 'SEED-INQ-0004')] })).statusCode).toBe(403)
+  })
+})
+
+describe('owb- F1: the Factory designer reads the pictures of the orders it is on, and only those (S2 ask 13:40, R20)', () => {
+  it('not on any order: nothing; put on SEED-SO-0001: that order\'s picture only — never TEST-SO-C1B (same customer, not on it) nor TEST-SO-R1', async () => {
+    const [own, sameCustomer, other, unknown] = [await idOf('SalesOrder', 'SEED-SO-0001'), await idOf('SalesOrder', 'TEST-SO-C1B'), await idOf('SalesOrder', 'TEST-SO-R1'), newId()]
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE')`, [designer, tenant, `designer.${run}@example.com`, 'Made-up designer'])
+    // Not on any order yet: every id is absent, as an unknown one (no count, no error).
+    expect(await pictures('designer', 'orders', [own, sameCustomer, other, unknown])).toEqual([])
+    // On the order (a follow row of its own: any follow row puts a person on the order): its picture, and nothing else.
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE')`, [newId(), tenant, own, designer])
+    const answer = await pictures('designer', 'orders', [own, sameCustomer, other, unknown])
+    expect(answer.map((picture) => picture.id)).toEqual([own])
+    expect(answer[0]).toMatchObject({ styleCode: 'SEED-JKT-01', fileId: expect.any(String) })
+    expect(JSON.stringify(answer)).not.toContain(sameCustomer)
+    expect(JSON.stringify(answer)).not.toContain(other)
+    expect(JSON.stringify(answer)).not.toContain('SEED-LNR-01')
+    // Every other reader (orders.view) reads through the same rule unchanged: the brand-wall tests above (onlyC1, onlyR1, onlyP3).
   })
 })

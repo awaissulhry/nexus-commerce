@@ -322,7 +322,6 @@ export function RouteBuilderWindow({ api, open, departments, fixedParty = null, 
                 setManageProblem(null)
               },
               onAddDepartment: () => void addNew(),
-              onAddToRoute: (departmentId) => change((current) => addStep(current, departmentId, kindOf)),
             }}
           />
         ) : undefined
