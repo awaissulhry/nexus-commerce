@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { LOCALES } from '@nexus/factory-domain/email/rules'
 import type { CreateDepartmentBody, DepartmentMoveBody, UpdateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
 import {
@@ -171,11 +172,13 @@ export async function updateDepartment(caller: CommandCaller, departmentId: stri
       })
       tools.emit({ type: 'production.department_changed', subject: departmentId, companyId: row.companyId, payload: { departmentId, number: row.number, change: 'RENAMED' } })
       // Its default library operation takes the new name (a route shows the department's name; the library its operation's).
+      // owb-pd-f1b: the library keeps names in its own languages only (LOCALES, it and en): the Urdu name stays on the department.
       const operation = await defaultOperationOf(tx, departmentId)
+      const operationNames = names ? Object.fromEntries(Object.entries(names).filter(([language]) => (LOCALES as readonly string[]).includes(language))) : names
       if (operation && (operation.name !== name || names !== undefined)) {
-        await tx.operation.update({ where: { id: operation.id }, data: { name, ...(names ? { nameI18n: names } : {}), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+        await tx.operation.update({ where: { id: operation.id }, data: { name, ...(operationNames ? { nameI18n: operationNames } : {}), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
         if (names === null) await tx.$executeRaw`UPDATE "Operation" SET "nameI18n" = NULL WHERE "id" = ${operation.id}::uuid`
-        tools.audit({ action: 'product.operations.update', recordType: 'Operation', recordId: operation.id, companyId: row.companyId, before: { name: operation.name }, after: { name, ...(names !== undefined ? { nameI18n: names } : {}) } })
+        tools.audit({ action: 'product.operations.update', recordType: 'Operation', recordId: operation.id, companyId: row.companyId, before: { name: operation.name }, after: { name, ...(operationNames !== undefined ? { nameI18n: operationNames } : {}) } })
         tools.emit({ type: 'operation.updated', subject: operation.id, companyId: row.companyId, payload: { operationId: operation.id, code: operation.code, fields: names !== undefined ? ['name', 'nameI18n'] : ['name'] } })
       }
       return viewInTx(tx, departmentId)

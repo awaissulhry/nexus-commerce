@@ -66,7 +66,6 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const [alone, setAlone] = useState(false)
   const [round, setRound] = useState(0)
   const again = useCallback(() => setRound((value) => value + 1), [])
-  const [keepOpen, setKeepOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [keeping, setKeeping] = useState(false)
   const [keepProblem, setKeepProblem] = useState<Words | null>(null)
@@ -129,7 +128,6 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     try {
       const answer = await keepCost(api, style.id, revisionId, { reason: reason.trim(), expectedTotal: pac.costNow! })
       setNotice(keepDoneOf(answer, money))
-      setKeepOpen(false)
       setReason('')
       again()
       actions?.onReload?.()
@@ -143,7 +141,12 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   }
 
   const target = pac?.targetPct ?? '0'
+  // owb-pd-lm5: the answer line's tone, as the prototype's: an agreed price under the cost → red; under the target, or the cost now
+  // above the standard → yellow; else green.
+  const flags = pac ? pac.rows.map((row) => row.flag) : []
+  const tone: CostPageModel['tone'] = flags.includes('UNDER_COST') ? 'danger' : flags.includes('UNDER_TARGET') || (pac?.kept && costNow !== null && Number(costNow) > Number(pac.kept.amount) + 0.005) ? 'warning' : 'success'
   const pageModel: CostPageModel = {
+    tone,
     top: topLineOf({ kept: pac ? pac.kept : undefined, costNow, rows: pac ? pac.rows : null, targetPct: target }, (amount) => money(amount)),
     frozen: revision && revision.status !== 'DRAFT' ? { revision: revision.revision } : null,
     notice,
@@ -158,11 +161,13 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     },
     price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money },
     whatIf: cost ? { input, answer: whatIf(whatIfBaseOf(cost), input, Number(target)), targetPct: Number(target), partial: !cost.complete, money } : null,
+    // owb-pd-lm5: the inline Keep row (prototype `ckeep`), whenever the cost now is known.
     keep:
-      keepOpen && pac && pac.costNow !== null
+      pac && pac.costNow !== null
         ? {
             counts: pac.kept ? { key: 'keep.counts', params: { amount: money(pac.kept.amount) } } : { key: 'keep.countsRough' },
             costNow: money(pac.costNow),
+            same: pac.kept !== null && Math.abs(Number(pac.kept.amount) - Number(pac.costNow)) < 0.005,
             reason,
             alone,
             held: keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason, busy: keeping }),
@@ -177,14 +182,11 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     <CostPageView
       model={pageModel}
       actions={{
-        onKeepOpen: () => {
-          setKeepOpen(true)
+        onKeepReason: (text: string) => {
+          setReason(text)
           setKeepProblem(null)
-          setNotice(null)
         },
-        onKeepReason: setReason,
         onKeep: () => void keep(),
-        onKeepClose: () => setKeepOpen(false),
         onRetryNow: () => actions?.onReload?.(),
         onRetryPrice: again,
         onWhatIf: setInput,
