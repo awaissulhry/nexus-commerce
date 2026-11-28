@@ -3,29 +3,13 @@
 .fw-osp {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-16);
   min-width: 0;
 }
-.fw-osp-head,
-.fw-osp-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-.fw-osp-title {
-  margin: 0;
-  font-size: var(--nds-font-size-lg);
-  font-weight: var(--nds-font-weight-semibold);
-}
-.fw-osp-grow {
-  flex: 1 1 auto;
-}
+/* owb-of-lm1: the search sits in the sheet's toolbar, after the count (prototype "Find an order…"). */
 .fw-osp-search {
-  flex: 1 1 220px;
-  max-width: 340px;
-  min-width: 0;
+  flex: 0 1 220px;
+  min-width: 140px;
 }
 .fw-osp-more {
   display: flex;

@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRightLeft, Pencil } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, Pencil, ShieldCheck, UserCheck } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -12,13 +12,17 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Section } from '../../../../lib/record-sections/Kit'
 import type { EmployeeFacts, PersonRow, UnitRow } from '../api'
 import { PERSON_TABS, STRUCTURE_NS, structureHref, type PersonTab, type Words } from '../model'
-import { HistoryList, type UnitProfileModel } from './UnitProfileView'
+import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
+import { PageBand } from '../parts/PageBand'
 import '../structure.css'
 
 /**
  * owb-ss8 (8.2; design § 5zb "the profile of a person, two tabs": Overview · History) — where the person works and whom the person
  * answers to (the home unit and the line up to the top), the role, and the facts (phone only for someone with the personal right,
  * reads and speaks, with us since). No figure about the work of one person: no speed, no count, no rank. Fetches nothing.
+ * owb-ss-lm3b (look match; prototype personBand / personBody): the band in the shell's band row (back to the home unit, the letters, the
+ * name, the role, the acts); Where this person works and Role side by side, then Picture (letters only: no photo, Owner decision K) and
+ * Facts. "Can work in", "Lend…" and "Take the person out…" have no read or command here yet (said in look/S3-teams-org.md).
  */
 
 export interface PersonProfileModel {
@@ -43,10 +47,13 @@ export interface PersonProfileModel {
   readonly notice: Words | null
 }
 
+
 export interface PersonProfileActions {
   readonly onRetry: () => void
   readonly onEdit: () => void
   readonly onMove: () => void
+  /** Make the person the leader of the home unit (today's PUT /people/teams/:id/lead). */
+  readonly onMakeLeader?: () => void
   readonly onDismissNotice: () => void
 }
 
@@ -67,27 +74,24 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
     : []
   return (
     <div className="fw-fs">
-      <div className="fw-fs-band">
-        <Link className="fw-fs-back" href={back}>
-          <ArrowLeft size={14} aria-hidden />
-          {home ? home.name : t('profile.backToStructure')}
-        </Link>
-        {row ? (
-          <div className="fw-fs-band-row">
-            <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="lg" nameBeside />
-            <span className="fw-fs-band-t">
-              <h2 className="fw-fs-band-name">{row.name}</h2>
-              <span className="fw-fs-card-sub">
-                {row.role ?? t('person.noRole')}
-                {home ? null : (
-                  <>
-                    {' '}
-                    <Tag tone="warning">{t('person.loose')}</Tag>
-                  </>
-                )}
-              </span>
-            </span>
-            <span className="fw-fs-acts">
+      {row ? (
+        <PageBand
+          inPage
+          back={<Link href={back}>{home ? home.name : t('profile.backToStructure')}</Link>}
+          picture={<PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />}
+          title={row.name}
+          meta={
+            <>
+              <span>{row.role ?? t('person.noRole')}</span>
+              {home ? null : (
+                <Tag tone="warning">
+                  <AlertTriangle size={12} aria-hidden /> {t('person.looseTag')}
+                </Tag>
+              )}
+            </>
+          }
+          actions={
+            <>
               {model.edit && facts ? (
                 <Button size="sm" onClick={() => actions?.onEdit()}>
                   <Pencil size={14} aria-hidden />
@@ -100,10 +104,10 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                   {t(home ? 'profile.move' : 'person.putIn')}
                 </Button>
               ) : null}
-            </span>
-          </div>
-        ) : null}
-      </div>
+            </>
+          }
+        />
+      ) : null}
 
       {model.notice ? (
         <Banner
@@ -136,34 +140,66 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
       ) : model.tab === 'history' ? (
         <HistoryList history={model.history} />
       ) : (
-        <div className="fw-fs-grid">
-          <Section
-            id="where"
-            title={t('person.where')}
-            answer={home ? t(row.isLeader ? 'person.inUnitLeads' : 'person.inUnit', { role: row.role ?? t('person.noRole'), unit: home.name }) + ' ' + (model.boss ? t('person.answersTo', { name: model.boss.name }) : t('person.answersToNobody')) : t('person.loose')}
-          >
-            {model.line.length ? (
-              <ul className="fw-fs-chain">
-                {model.line.map((unit) => (
-                  <li key={unit.id}>
-                    <Link className="fw-fs-chain-l" href={structureHref(model.path, { unit: unit.id })}>
-                      <PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} size="sm" nameBeside />
-                      <span className="fw-fs-card-t">
-                        <span className="fw-fs-card-name">{unit.name}</span>
-                        <span className="fw-fs-card-sub">{unit.leader ? unit.leader.name : t('unit.noLeader')}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </Section>
-          <Section id="facts" title={t('person.facts')}>
-            {facts ? <KeyValue dense labelCase="sentence" items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
-          </Section>
-        </div>
+        <>
+          <div className="fw-fs-grid2">
+            <Section
+              id="where"
+              title={t('person.where')}
+              answer={
+                home ? (
+                  <>
+                    <b>{row.role ?? t('person.noRole')}</b> {t('person.in')} <b>{home.name}</b>
+                    {row.isLeader ? ` ${t('person.leadsItParen')}` : null}
+                    {'. '}
+                    {model.boss ? (
+                      <>
+                        {t('person.answersToWord')} <b>{model.boss.name}</b>
+                        {'.'}
+                      </>
+                    ) : (
+                      t('person.answersToNobody')
+                    )}
+                  </>
+                ) : (
+                  <b>{t('person.loose')}</b>
+                )
+              }
+              buttons={model.move ? [<Button key="move" size="sm" variant={home ? 'secondary' : 'primary'} onClick={() => actions?.onMove()}><ArrowRightLeft size={14} aria-hidden />{t(home ? 'profile.move' : 'person.putIn')}</Button>] : []}
+            >
+              {model.line.length ? <LineRows path={model.path} units={model.line} here={null} /> : null}
+            </Section>
+            <Section
+              id="role"
+              title={t('person.roleTitle')}
+              answer={<b>{`${row.role ?? t('person.noRole')}.`}</b>}
+              buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
+            >
+              {model.move && home && !row.isLeader && actions?.onMakeLeader ? (
+                <span className="fw-fs-acts">
+                  <Button size="sm" onClick={() => actions?.onMakeLeader?.()}>
+                    <UserCheck size={14} aria-hidden />
+                    {t('person.makeLeaderOf', { unit: home.name })}
+                  </Button>
+                </span>
+              ) : null}
+            </Section>
+          </div>
+          <div className="fw-fs-grid2">
+            <Section id="picture" title={t('person.pictureTitle')} answer={t('person.pictureLetters')}>
+              <span className="fw-fs-bigface">
+                <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="lg" nameBeside />
+              </span>
+            </Section>
+            <Section id="facts" title={t('person.facts')} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
+              {facts ? <KeyValue dense columns={2} items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
+            </Section>
+          </div>
+        </>
       )}
-      <p className="fw-fs-quiet">{t('person.privacy')}</p>
+      <p className="fw-fs-quiet fw-fs-privacy">
+        <ShieldCheck size={14} aria-hidden />
+        {t('person.privacy')}
+      </p>
     </div>
   )
 }

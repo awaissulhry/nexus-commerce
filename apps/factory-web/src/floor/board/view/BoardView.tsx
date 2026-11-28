@@ -1,21 +1,30 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { Clock, Hourglass, Kanban, Lock, Package, Pause, Pin, Play, TriangleAlert, Users, WifiOff } from 'lucide-react'
-import { FloorButton, FloorList, FloorListRow } from '@nexus/ui/floor'
-import { departmentOfAnswer } from '../../../lib/department/model'
-import { DeptChip } from '../../../lib/department/view/DeptChip'
+import { useEffect, useRef, type CSSProperties } from 'react'
+import { CircleAlert, Clock, Kanban, Lock, Users, WifiOff } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { departmentToneClass } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
+import { DeptDisc, DeptIconDisc, FloorEmpty, LeadRow, PersonMark, rowToneOf, ToneChip, WorkChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { BoardScope, FloorBoard, FloorBoardCard } from '../api'
-import { chipsOf, customerCodeOf, listOf, READY_CHIP } from '../model'
+import { chipsOf, columnsOf, customerCodeOf, listOf, lookOf, READY_CHIP, boardDeptOf } from '../model'
+import '../../leader/leader.css'
 import '../board.css'
 
 /**
- * owb-fl9 step 2 — the phone's Board (the team leader's tab; design § 5zf C, § 5zg C, § 5zl "the open tab is in view": the picked chip
- * scrolls into view): My team · Whole floor, one chip per department in use and Ready to ship (each with its count), the list (picture,
- * B-number, the customer's CODE, state, Do this first, a problem, late); a tap opens the basket. Nothing to tap under 48 px.
+ * owb-fl9 step 2, owb-fl-lm3a (look match: design § 5zf C, § 5zg C, § 5zl "the open tab is in view"; P/floor.js floorBoard, P/ui.js
+ * boardHTML + basketCard, P/fsteps.js lbRow) — the team leader's Board:
+ *   both      My team · Whole floor (the open one in the primary's tint)
+ *   a phone   ONE row of big round department chips that scrolls inside itself (the icon in the department's disc, the name, the
+ *             count; the open one in its tint), then the open chip's baskets as the leader's rows (the step on the right opens the
+ *             Steps window)
+ *   a PC      the office's columns: one per department in use and Ready to ship, a coloured head band (number, name, count), the
+ *             basket cards inside (picture, B-number, the customer's CODE, team, state, problem, late, person)
+ * The frame's room decides (container query, never the window). Nothing to tap under 48 px; no page wider than the phone.
  */
 
 export interface FloorBoardModel {
@@ -25,55 +34,55 @@ export interface FloorBoardModel {
   readonly board: FloorBoard | null
   readonly state: 'loading' | 'ready' | 'failed'
   readonly online: boolean
+  /** When the board was read (the pictures' addresses). */
+  readonly readAt?: number
 }
 
-export type FloorBoardAction = { readonly type: 'scope'; readonly scope: BoardScope } | { readonly type: 'chip'; readonly key: string } | { readonly type: 'open'; readonly code: string } | { readonly type: 'retry' }
+export type FloorBoardAction =
+  | { readonly type: 'scope'; readonly scope: BoardScope }
+  | { readonly type: 'chip'; readonly key: string }
+  | { readonly type: 'open'; readonly code: string }
+  | { readonly type: 'step'; readonly code: string }
+  | { readonly type: 'retry' }
 
-const STATE_ICON = { WORKING: Play, PAUSED: Pause, WAITING: Hourglass } as const
-
-function Row({ card, ready, onOpen }: { card: FloorBoardCard; ready: boolean; onOpen: () => void }) {
-  const t = useT('floor-board')
-  const state = ready ? null : card.state === 'WORKING' || card.state === 'PAUSED' ? card.state : 'WAITING'
-  const StateIcon = state ? STATE_ICON[state] : Package
-  const flags: string[] = []
-  if (card.flags?.first) flags.push(t('row.first'))
-  if (card.flags?.problem) flags.push(t('row.problem'))
-  if (card.flags?.late) flags.push(t('row.late'))
+/** A basket card of a PC column (P/ui.js basketCard, the floor door): the customer's CODE, never the name. */
+function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorBoardCard; readonly ready: boolean; readonly now: number; readonly locale: string; readonly onOpen: () => void }) {
+  const tb = useT(BASKET_NS)
+  const look = lookOf(card, ready, locale)
   return (
-    <FloorListRow
-      icon={card.picture?.src ? <img className="fw-fb-pic" src={card.picture.src} alt="" /> : <StateIcon />}
-      title={<bdi className="fw-fb-code">{card.code}</bdi>}
-      meta={
-        <span className="fw-fb-meta">
-          <bdi>{customerCodeOf(card)}</bdi>
-          <span>
-            <StateIcon aria-hidden className="fw-fb-icon" /> {ready ? t('row.ready') : t(`row.${state}`)}
-          </span>
-          {card.worker?.name ? <span>{card.worker.name}</span> : null}
+    <FloorButton className={`fw-fb-bcard ${departmentToneClass(rowToneOf(look))}`} data-problem={look.problem || undefined} onClick={onOpen}>
+      <BasketPic id={card.bundleId} code={card.code} picture={look.picture} size="line" now={now} />
+      <span className="fw-fb-bcard-text">
+        <bdi className="fw-fb-bcard-id">{card.code}</bdi>
+        <bdi className="fw-fb-bcard-sub">{customerCodeOf(card)}</bdi>
+        <span className="fw-ld-chips fw-fb-bcard-meta">
+          {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
+          {ready ? null : <WorkChip state={look.state} />}
+          {look.problem ? (
+            <ToneChip tone="red" icon={<CircleAlert />} className="is-small">
+              {tb('flag.problem')}
+            </ToneChip>
+          ) : null}
+          {card.flags?.late ? (
+            <ToneChip tone="red" icon={<Clock />} className="is-small">
+              {tb('flag.late')}
+            </ToneChip>
+          ) : null}
+          {look.worker ? <PersonMark name={look.worker} /> : null}
         </span>
-      }
-      status={
-        flags.length > 0 ? (
-          <span className="fw-fb-flags">
-            {card.flags?.first ? <Pin aria-hidden className="fw-fb-icon" /> : null}
-            {card.flags?.problem ? <TriangleAlert aria-hidden className="fw-fb-icon" /> : null}
-            {card.flags?.late ? <Clock aria-hidden className="fw-fb-icon" /> : null}
-            {flags.join(' · ')}
-          </span>
-        ) : undefined
-      }
-      tone={card.flags?.problem ? 'danger' : card.flags?.first ? 'primary' : 'neutral'}
-      onPress={onOpen}
-    />
+      </span>
+    </FloorButton>
   )
 }
 
 export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; onAction: (action: FloorBoardAction) => void }) {
   const t = useT('floor-board')
+  const tb = useT(BASKET_NS)
   const locale = useLocale()
   const chipsRef = useRef<HTMLDivElement>(null)
   const chips = model.board ? chipsOf(model.board) : []
   const picked = model.chip ?? chips[0]?.key ?? READY_CHIP
+  const now = model.readAt ?? 0
 
   // The picked chip is in view when the page opens (a long row of departments on a phone).
   useEffect(() => {
@@ -86,10 +95,10 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
   return (
     <div className="fw-floor-stack fw-fb">
       <div className="fw-fb-scope" role="group" aria-label={t('scope.label')}>
-        <FloorButton size="lg" variant={model.scope === 'team' ? 'primary' : 'secondary'} icon={<Users />} aria-pressed={model.scope === 'team'} onClick={() => onAction({ type: 'scope', scope: 'team' })}>
+        <FloorButton className="fw-fb-scope-btn" icon={<Users />} aria-pressed={model.scope === 'team'} onClick={() => onAction({ type: 'scope', scope: 'team' })}>
           {t('scope.team')}
         </FloorButton>
-        <FloorButton size="lg" variant={model.scope === 'floor' ? 'primary' : 'secondary'} icon={<Kanban />} aria-pressed={model.scope === 'floor'} onClick={() => onAction({ type: 'scope', scope: 'floor' })}>
+        <FloorButton className="fw-fb-scope-btn" icon={<Kanban />} aria-pressed={model.scope === 'floor'} onClick={() => onAction({ type: 'scope', scope: 'floor' })}>
           {t('scope.floor')}
         </FloorButton>
       </div>
@@ -108,23 +117,56 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
       ) : null}
       {model.state === 'ready' && model.board ? (
         <>
-          <div className="fw-fb-chips" ref={chipsRef} role="group" aria-label={t('chips.label')}>
-            {chips.map((chip) => (
-              <FloorButton key={chip.key} variant="secondary" className="fw-fb-chip" aria-pressed={chip.key === picked} onClick={() => onAction({ type: 'chip', key: chip.key })}>
-                {chip.department ? <DeptChip dept={departmentOfAnswer({ ...chip.department, shortName: chip.department.shortName ?? null, nameI18n: chip.department.nameI18n ?? null }, locale)} /> : <span className="fw-fb-ready"><Package aria-hidden className="fw-fb-icon" /> {t('chips.ready')}</span>}
-                <span className="fw-fb-count">{chip.count}</span>
-              </FloorButton>
-            ))}
+          <div className="fw-fb-phone">
+            <div className="fw-fb-chips" ref={chipsRef} role="group" aria-label={t('chips.label')}>
+              {chips.map((chip) => {
+                const dept = chip.department ? boardDeptOf(chip.department, locale) : null
+                return (
+                  <FloorButton key={chip.key} className={`fw-fb-dchip ${departmentToneClass(dept ? dept.tone : 'emerald')}`} aria-pressed={chip.key === picked} onClick={() => onAction({ type: 'chip', key: chip.key })}>
+                    <DeptIconDisc dept={dept} />
+                    <span className="fw-fb-dchip-name">{dept ? dept.shortName : t('chips.ready')}</span>
+                    <span className="fw-fb-dchip-count">{chip.count}</span>
+                  </FloorButton>
+                )
+              })}
+            </div>
+            {list.length === 0 ? (
+              <FloorEmpty title={t('empty')} next={model.scope === 'team' ? t('emptyTeam') : t('emptyFloor')} />
+            ) : (
+              <div className="fw-fb-list" role="list" aria-label={t('list.label')}>
+                {list.map((card) => {
+                  const look = lookOf(card, picked === READY_CHIP, locale)
+                  return (
+                    <div key={card.bundleId} role="listitem">
+                      <LeadRow look={look} now={now} stepLabel={tb('stepBar.changeLabel', { code: card.code })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: card.code })} onStep={() => onAction({ type: 'step', code: card.code })} />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
-          {list.length === 0 ? (
-            <p className="fw-floor-lead">{t('empty')}</p>
-          ) : (
-            <FloorList label={t('list.label')}>
-              {list.map((card) => (
-                <Row key={card.bundleId} card={card} ready={picked === READY_CHIP} onOpen={() => onAction({ type: 'open', code: card.code })} />
+          <div className="fw-fb-pc">
+            <div className="fw-fb-board" style={{ '--fw-fb-cols': chips.length } as CSSProperties}>
+              {columnsOf(model.board, locale).map((column) => (
+                <section key={column.key} className={`fw-fb-col ${departmentToneClass(column.dept ? column.dept.tone : 'emerald')}`} aria-label={column.dept ? column.dept.name : t('chips.ready')}>
+                  <h2 className="fw-fb-col-head">
+                    <DeptDisc dept={column.dept} />
+                    <span className="fw-fb-col-name">{column.dept ? column.dept.shortName : t('chips.ready')}</span>
+                    <span className="fw-fb-col-count">{column.cards.length}</span>
+                  </h2>
+                  <div className="fw-fb-col-body">
+                    {column.cards.length === 0 ? (
+                      <span className="fw-fb-none" aria-label={t('empty')}>
+                        —
+                      </span>
+                    ) : (
+                      column.cards.map((card) => <BoardCard key={card.bundleId} card={card} ready={column.key === READY_CHIP} now={now} locale={locale} onOpen={() => onAction({ type: 'open', code: card.code })} />)
+                    )}
+                  </div>
+                </section>
               ))}
-            </FloorList>
-          )}
+            </div>
+          </div>
         </>
       ) : null}
     </div>

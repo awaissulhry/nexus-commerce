@@ -1,33 +1,45 @@
 'use client'
 
-import { Check, ChevronDown, CircleAlert, CircleCheck, CloudOff, History, Package, Pin, RotateCcw, Route, UserRound, Users, X } from 'lucide-react'
-import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
-import { DeptChip } from '../../../lib/department/view/DeptChip'
+import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, History, Package, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { departmentToneClass, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
-import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
-import { teamPictureOf, type BasketRow, type BasketTeam, type ForYouItem } from '../../basket/api'
+import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from '../../basket/home/view/DepartmentPick'
 import { ForYouList } from '../../basket/home/view/ForYouList'
-import { deptOf } from '../../basket/model'
-import { BASKET_NS, BasketPic, Flag, RowFlags, StateFlag } from '../../basket/parts'
+import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
-import { TILE_ICON } from '../../home/view/HomeView'
-import type { TileKey } from '../../model'
 import { TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
+import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 import '../leader.css'
 import '../../basket/basket.css'
 
 /**
- * owb-fl6 step 3 (design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow, ordGroups; P/fplus.js
- * leaderToday, whoHas, handCard) — ONE heading, about 1.8 screens:
- *   Baskets   the four numbers of the TEAM in ONE row (a tap = those baskets; never a number of one person) · For you · the scan · the
- *             team's baskets BY ORDER: a row opens the basket, its pin is Do this first, its step is a button (→ the Steps window);
- *             "Change all" on an order of more than one basket
- *   Team      the team card (people missing, done today) · Who has what (tap a person → tap a basket → given) · the handover note ·
- *             the phone's other jobs
- * View only.
+ * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
+ * ordGroups; P/fplus.js leaderToday, whoHas, handCard; P/teams.js leaderTeamCard) — ONE heading, about 1.8 screens:
+ *   the parts   a grey track with the open part as a white pill: Baskets (its count) · Team
+ *   Baskets     the four numbers of the TEAM in ONE row, each tinted by its meaning (a tap = those baskets; never a number of one
+ *               person) · For you · the team's baskets BY ORDER (the order's picture and code on top, "Late" there): a row opens the
+ *               basket, its step on the right is a button (→ the Steps window); "Change all" on an order of more than one basket
+ *   Team        the team card (its picture, name, orders · baskets, its people's letters, people missing today) · Done today · Asks ·
+ *               Who has what (a person → a basket → given) · the chain · the handover note
+ * No scan box here (the phone's Scan is in the bottom bar) and no old tablet links. View only.
  */
+
+export interface LeaderPerson {
+  readonly key: string
+  readonly label: string
+  /** The basket the person holds now, with the tone of its department; null: free. */
+  readonly holds: { readonly code: string; readonly tone: DepartmentTone } | null
+}
+
+export interface LeaderGroup {
+  readonly group: OrderGroup
+  readonly late: boolean
+  readonly rows: readonly RowLook[]
+}
 
 export interface LeaderHomeViewModel {
   readonly frame: FrameModel
@@ -38,19 +50,21 @@ export interface LeaderHomeViewModel {
   readonly numbers: Readonly<Record<TeamFilter, number>> | null
   readonly filter: TeamFilter | null
   readonly forYou: readonly ForYouItem[]
-  readonly groups: readonly OrderGroup[]
+  readonly groups: readonly LeaderGroup[]
   readonly total: number
-  readonly locale: string
   readonly readAt: number
-  readonly people: readonly { readonly key: string; readonly label: string; readonly holds: string | null }[]
+  readonly people: readonly LeaderPerson[]
   /** The site names no workers: Who has what says so (no give to a person there). */
   readonly noNames?: boolean
-  readonly jobs: readonly TileKey[]
-  readonly scanHeld?: boolean
-  readonly badgeRefused?: boolean
-  /** A Do this first's answer, in words. */
-  readonly said: string | null
-  readonly busy: boolean
+  /** The team's orders and baskets (the team card). */
+  readonly load: { readonly orders: number; readonly baskets: number }
+  /** The asks that wait for the leader. */
+  readonly asks: number
+  /** The chain this phone belongs to (its name), or null: no chain part. */
+  readonly chain: string | null
+  /** The handover note can be written here (the line view's note). */
+  readonly canHandover: boolean
+  readonly locale: string
 }
 
 export type LeaderHomeAction =
@@ -59,25 +73,27 @@ export type LeaderHomeAction =
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   | { readonly type: 'step'; readonly code: string }
   | { readonly type: 'changeAll'; readonly key: string }
-  | { readonly type: 'first'; readonly bundleId: string; readonly on: boolean }
   | { readonly type: 'person'; readonly key: string }
-  | { readonly type: 'scan'; readonly code: string }
+  | { readonly type: 'chain' }
+  | { readonly type: 'handover' }
   | { readonly type: 'retry' }
-  | { readonly type: 'job'; readonly key: TileKey }
   | DepartmentPickAction
 
-const NUMBER_TONE: Readonly<Record<TeamFilter, 'info' | 'neutral' | 'danger'>> = { working: 'info', waiting: 'neutral', late: 'danger', problem: 'danger' }
+/** The tone of a number with something in it (P/fplus.js leaderToday K); a zero is slate. */
+const NUMBER_TONE: Readonly<Record<TeamFilter, DepartmentTone>> = { working: 'cyan', waiting: 'slate', late: 'red', problem: 'red' }
 
-export function LeaderHomeView({ model, onAction, onFrame, camera }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly camera?: CameraScanner }) {
+export function LeaderHomeView({ model, onAction, onFrame }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
+  const tl = useT('floor-board')
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={<DepartmentButton current={model.pick.current} onPress={() => onAction({ type: 'pickOpen' })} />}>
-      <div className="fw-bk-stack">
-        <div className="fw-ld-parts" role="group" aria-label={tb('leader.parts')}>
-          <FloorButton size="md" variant={model.part === 'baskets' ? 'primary' : 'secondary'} aria-pressed={model.part === 'baskets'} icon={<Package />} onClick={() => onAction({ type: 'part', part: 'baskets' })}>
-            {tb('leader.baskets', { count: model.total })}
+      <div className="fw-bk-stack fw-ld">
+        <div className="fw-ld-segs" role="tablist" aria-label={tb('leader.parts')}>
+          <FloorButton className="fw-ld-seg" role="tab" aria-selected={model.part === 'baskets'} icon={<Package />} onClick={() => onAction({ type: 'part', part: 'baskets' })}>
+            {tl('leader.baskets')}
+            <span className="fw-ld-seg-count">{model.total}</span>
           </FloorButton>
-          <FloorButton size="md" variant={model.part === 'team' ? 'primary' : 'secondary'} aria-pressed={model.part === 'team'} icon={<Users />} onClick={() => onAction({ type: 'part', part: 'team' })}>
+          <FloorButton className="fw-ld-seg" role="tab" aria-selected={model.part === 'team'} icon={<Users />} onClick={() => onAction({ type: 'part', part: 'team' })}>
             {tb('leader.team')}
           </FloorButton>
         </div>
@@ -90,25 +106,18 @@ export function LeaderHomeView({ model, onAction, onFrame, camera }: { readonly 
             </FloorButton>
           </FloorState>
         ) : null}
-        {model.said ? (
-          <p role="status" className="fw-floor-notice" data-tone="success">
-            <span className="fw-floor-inline-icon" aria-hidden="true">
-              <CircleCheck />
-            </span>
-            {model.said}
-          </p>
-        ) : null}
-        {model.state === 'ready' && model.team ? model.part === 'baskets' ? <BasketsPart model={model} onAction={onAction} camera={camera} /> : <TeamPart model={model} team={model.team} onAction={onAction} /> : null}
+        {model.state === 'ready' && model.team ? model.part === 'baskets' ? <BasketsPart model={model} onAction={onAction} /> : <TeamPart model={model} team={model.team} onAction={onAction} /> : null}
       </div>
       <DepartmentPickWindow model={model.pick} onAction={onAction} />
     </FloorFrameView>
   )
 }
 
-function BasketsPart({ model, onAction, camera }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void; readonly camera?: CameraScanner | undefined }) {
+function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void }) {
   const tb = useT(BASKET_NS)
-  const t = useT('floor')
+  const tl = useT('floor-board')
   const numbers = model.numbers
+  const shown = model.groups.reduce((sum, group) => sum + group.rows.length, 0)
   return (
     <>
       {numbers ? (
@@ -116,8 +125,7 @@ function BasketsPart({ model, onAction, camera }: { readonly model: LeaderHomeVi
           {TEAM_FILTERS.map((filter) => (
             <FloorButton
               key={filter}
-              size="md"
-              variant={model.filter === filter ? 'primary' : numbers[filter] > 0 && NUMBER_TONE[filter] === 'danger' ? 'danger' : 'secondary'}
+              className={`fw-ld-num-tile ${departmentToneClass(numbers[filter] > 0 ? NUMBER_TONE[filter] : 'slate')}`}
               aria-pressed={model.filter === filter}
               aria-label={tb(`leader.number.${filter}`, { count: numbers[filter] })}
               onClick={() => onAction({ type: 'filter', filter: model.filter === filter ? null : filter })}
@@ -129,143 +137,176 @@ function BasketsPart({ model, onAction, camera }: { readonly model: LeaderHomeVi
         </div>
       ) : null}
       <ForYouList items={model.forYou} onOpen={(item) => onAction({ type: 'open', code: item.code!, item })} />
-      <ScanInput
-        label={tb('homePage.scan')}
-        hint={model.scanHeld ? t('tile.held.notice') : tb('homePage.scanHint')}
-        scannedLabel={(code) => t('scan.read', { code })}
-        keyboardLabel={t('scan.type')}
-        disabled={model.scanHeld}
-        camera={camera ? { scanner: camera, startLabel: t('scan.camera.start'), stopLabel: t('scan.camera.stop'), errorLabel: t('scan.camera.error') } : undefined}
-        onScan={(code) => onAction({ type: 'scan', code })}
-      />
-      {model.badgeRefused ? (
-        <p role="alert" className="fw-floor-notice" data-tone="danger">
-          {t('home.badgeRefused')}
-        </p>
-      ) : null}
       {model.filter ? (
-        <div className="fw-ld-filter">
-          <span className="fw-bk-flags">
-            <Flag tone={NUMBER_TONE[model.filter]} icon={<Check />}>
-              {tb(`leader.filter.${model.filter}`)}
-            </Flag>
-          </span>
-          <FloorButton size="md" variant="quiet" icon={<X />} onClick={() => onAction({ type: 'filter', filter: null })}>
+        <SectionHead title={tb(`leader.filter.${model.filter}`)} count={shown} tone="purple">
+          <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => onAction({ type: 'filter', filter: null })}>
             {tb('leader.showAll')}
           </FloorButton>
-        </div>
+        </SectionHead>
       ) : null}
-      {model.groups.length === 0 ? <p className="fw-bk-muted">{model.team?.team ? tb('leader.empty') : tb('leader.noTeam')}</p> : null}
-      {model.groups.map((group) => (
-        <section key={group.key} className="fw-ld-group" aria-label={group.order.customerCode}>
-          <div className="fw-ld-group-head">
-            <BasketPic id={group.key} code={group.order.customerCode} picture={group.order.picture} size="phone" now={model.readAt} />
-            <span className="fw-ld-group-name">
-              <bdi className="fw-bk-code">{group.order.customerCode}</bdi>
-              <span className="fw-bk-muted">{tb('leader.orderBaskets', { count: group.rows.length })}</span>
-            </span>
-            {group.rows.length > 1 ? (
-              <FloorButton size="md" variant="secondary" icon={<Route />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>
-                {tb('leader.changeAll')}
-              </FloorButton>
-            ) : null}
-          </div>
-          <ul className="fw-ld-rows">
-            {group.rows.map((row) => (
-              <LeadRow key={row.bundleId} row={row} locale={model.locale} now={model.readAt} busy={model.busy} onAction={onAction} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {model.groups.length === 0 ? (
+        model.team?.team ? (
+          <FloorEmpty title={tl('leader.empty')} next={model.filter ? null : tl('leader.emptyNext')} />
+        ) : (
+          <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
+        )
+      ) : (
+        <div className="fw-ld-groups">
+          {model.groups.map(({ group, late, rows }) => (
+            <section key={group.key} className="fw-ld-group" aria-label={group.order.customerCode}>
+              <div className="fw-ld-group-head">
+                <BasketPic id={group.key} code={group.order.customerCode} picture={group.order.picture} size="line" now={model.readAt} />
+                <span className="fw-ld-group-name">
+                  <span className="fw-ld-group-l1">
+                    <bdi className="fw-ld-group-code">{group.order.customerCode}</bdi>
+                    {late ? (
+                      <ToneChip tone="red" icon={<Clock />} className="is-small">
+                        {tb('flag.late')}
+                      </ToneChip>
+                    ) : null}
+                  </span>
+                  <span className="fw-ld-group-l2">{tb('leader.orderBaskets', { count: group.rows.length })}</span>
+                </span>
+                {group.rows.length > 1 ? (
+                  <FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />} onClick={() => onAction({ type: 'changeAll', key: group.key })}>
+                    {tb('leader.changeAll')}
+                  </FloorButton>
+                ) : null}
+              </div>
+              {rows.map((look) => (
+                <LeadRow key={look.key} look={look} now={model.readAt} stepLabel={tb('stepBar.changeLabel', { code: look.code })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: look.code })} onStep={() => onAction({ type: 'step', code: look.code })} />
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
     </>
-  )
-}
-
-function LeadRow({ row, locale, now, busy, onAction }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly busy: boolean; readonly onAction: (action: LeaderHomeAction) => void }) {
-  const tb = useT(BASKET_NS)
-  const dept = deptOf(row.step.department, locale)
-  return (
-    <li className="fw-ld-row">
-      <FloorButton size="lg" variant="secondary" className="fw-ld-main" onClick={() => onAction({ type: 'open', code: row.code })}>
-        <BasketPic id={row.bundleId} code={row.code} picture={row.picture} size="phone" now={now} />
-        <bdi className="fw-bk-code">{row.code}</bdi>
-        <span className="fw-bk-flags">
-          <RowFlags first={row.flags.first} problem={row.flags.problem} late={row.flags.late} />
-          <StateFlag state={row.state} />
-        </span>
-      </FloorButton>
-      <FloorButton size="lg" variant={row.flags.first ? 'primary' : 'secondary'} aria-pressed={row.flags.first} aria-label={tb('leader.firstOf', { code: row.code })} icon={<Pin />} heldReason={busy ? tb('homePage.loading') : null} onClick={() => onAction({ type: 'first', bundleId: row.bundleId, on: !row.flags.first })} />
-      <FloorButton size="lg" variant="secondary" className="fw-ld-step" aria-label={tb('stepBar.changeLabel', { code: row.code })} onClick={() => onAction({ type: 'step', code: row.code })}>
-        {dept ? <DeptChip dept={dept} /> : <StateFlag state="READY" />}
-        <ChevronDown aria-hidden="true" />
-      </FloorButton>
-    </li>
   )
 }
 
 function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewModel; readonly team: BasketTeam; readonly onAction: (action: LeaderHomeAction) => void }) {
   const tb = useT(BASKET_NS)
-  const t = useT('floor')
+  const tl = useT('floor-board')
   const topics = useT('floor-lineview')
   return (
     <>
-      <div className="fw-ld-team">
-        {team.team ? <TeamChip team={{ name: team.team.name, ...teamPictureOf(team.team) }} /> : <span className="fw-bk-muted">{tb('leader.noTeam')}</span>}
-        <Flag tone={team.missing > 0 ? 'warning' : 'neutral'} icon={<UserRound />}>
-          {tb('leader.missing', { count: team.missing })}
-        </Flag>
-        <Flag tone="success" icon={<CircleCheck />}>
-          {tb('leader.doneToday', { count: team.doneToday })}
-        </Flag>
-      </div>
-      <h2 className="fw-bk-sec">{tb('leader.whoHas')}</h2>
-      {model.people.length > 0 ? (
-        <div className="fw-bk-people">
-          {model.people.map((person) => (
-            <FloorButton key={person.key} size="md" variant="secondary" icon={<UserRound />} onClick={() => onAction({ type: 'person', key: person.key })}>
-              <bdi>{person.label}</bdi>
-              {person.holds ? (
-                <Flag tone="info" icon={<Package />}>
-                  <bdi>{person.holds}</bdi>
-                </Flag>
-              ) : (
-                <Flag tone="success" icon={<Check />}>
-                  {tb('give.free')}
-                </Flag>
-              )}
-            </FloorButton>
-          ))}
-        </div>
-      ) : (
-        <p className="fw-bk-muted">{model.noNames ? tb('give.noNames') : tb('give.nobody')}</p>
-      )}
-      {team.handover ? (
-        <div className="fw-bk-needs" data-tone="info">
-          <History aria-hidden="true" />
-          <div className="fw-bk-needs-text">
-            <span className="fw-bk-needs-title">{tb('leader.handover')}</span>
-            {team.handover.topics.length > 0 ? (
-              <span className="fw-bk-flags">
-                {team.handover.topics.map((topic) => (
-                  <Flag key={topic} tone="primary" icon={<Check />}>
-                    {topics(`topic.${topic}`)}
-                  </Flag>
+      {team.team ? (
+        <div className="fw-ld-card-box fw-ld-team">
+          <div className="fw-ld-team-head">
+            <PeoplePicture source={{ name: team.team.name, who: 'team', ...teamPictureOf(team.team) }} size="lg" nameBeside />
+            <span className="fw-ld-team-name">
+              <span className="fw-ld-team-title">{team.team.name}</span>
+              <span className="fw-ld-team-load" aria-label={tl('leader.load', { orders: model.load.orders, baskets: model.load.baskets })}>
+                <ShoppingBag aria-hidden="true" /> {model.load.orders} · <Package aria-hidden="true" /> {model.load.baskets}
+              </span>
+            </span>
+            {model.people.length > 0 ? (
+              <span className="fw-ld-faces" aria-hidden="true">
+                {model.people.slice(0, 6).map((person) => (
+                  <PeoplePicture key={person.key} source={{ name: person.label }} size="md" nameBeside />
                 ))}
               </span>
             ) : null}
-            {team.handover.text ? <bdi>{team.handover.text}</bdi> : null}
+          </div>
+          <div className="fw-ld-missing">
+            <span className="fw-ld-missing-word">{tl('leader.missingToday')}</span>
+            <b className="fw-ld-missing-n" aria-live="polite">
+              {team.missing}
+            </b>
+          </div>
+        </div>
+      ) : (
+        <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
+      )}
+      <div className="fw-ld-line">
+        <ToneChip tone="emerald" icon={<CircleCheck />}>
+          {tl('leader.doneToday')} <b>{team.doneToday}</b>
+        </ToneChip>
+        <ToneChip tone={model.asks > 0 ? 'purple' : 'slate'} icon={<UserCheck />} className={model.asks > 0 ? undefined : 'is-quiet'}>
+          {tl('leader.asks')} <b>{model.asks}</b>
+        </ToneChip>
+      </div>
+      {model.people.length > 0 ? (
+        <>
+          <h2 className="fw-ld-h2">{tb('leader.whoHas')}</h2>
+          <div className="fw-ld-card-box fw-ld-who">
+            {model.people.map((person) => (
+              <FloorButton key={person.key} className="fw-ld-who-row" onClick={() => onAction({ type: 'person', key: person.key })}>
+                <PeoplePicture source={{ name: person.label }} size="md" nameBeside />
+                <bdi className="fw-ld-who-name">{person.label}</bdi>
+                <span className="fw-ld-who-holds">
+                  {person.holds ? (
+                    <ToneChip tone={person.holds.tone}>
+                      <bdi>{person.holds.code}</bdi>
+                    </ToneChip>
+                  ) : (
+                    <ToneChip tone="emerald" icon={<Check />}>
+                      {tb('give.free')}
+                    </ToneChip>
+                  )}
+                </span>
+                <ChevronRight aria-hidden="true" className="fw-ld-who-go" />
+              </FloorButton>
+            ))}
+          </div>
+        </>
+      ) : team.team ? (
+        <>
+          <h2 className="fw-ld-h2">{tb('leader.whoHas')}</h2>
+          <FloorEmpty icon={<Users />} title={model.noNames ? tb('give.noNames') : tb('give.nobody')} next={model.noNames ? null : tl('leader.nobodyNext')} />
+        </>
+      ) : null}
+      {model.chain ? (
+        <>
+          <span className="fw-ld-cap">
+            <Route aria-hidden="true" />
+            {tl('leader.chains')}
+          </span>
+          <FloorButton className={`fw-ld-card fw-ld-chain ${departmentToneClass('cyan')}`} onClick={() => onAction({ type: 'chain' })}>
+            <span className="fw-ld-chain-icon" aria-hidden="true">
+              <Route />
+            </span>
+            <span className="fw-ld-row-text">
+              <bdi className="fw-ld-chain-name">{model.chain}</bdi>
+            </span>
+            <span className="fw-ld-go" aria-hidden="true">
+              <ChevronRight />
+            </span>
+          </FloorButton>
+        </>
+      ) : null}
+      {team.handover ? (
+        <div className={`fw-ld-note ${departmentToneClass('purple')}`}>
+          <History aria-hidden="true" className="fw-ld-note-icon" />
+          <div className="fw-ld-note-text">
+            <span className="fw-ld-note-title">
+              {tb('leader.handover')}
+              {team.handover.writtenAt ? <> · <bdi>{timeOf(team.handover.writtenAt, model.locale)}</bdi></> : null}
+            </span>
+            {team.handover.topics.length > 0 ? (
+              <span className="fw-ld-chips">
+                {team.handover.topics.map((topic) => (
+                  <ToneChip key={topic} tone="purple" icon={<Check />}>
+                    {topics(`topic.${topic}`)}
+                  </ToneChip>
+                ))}
+              </span>
+            ) : null}
+            {team.handover.text ? <bdi className="fw-ld-note-words">{team.handover.text}</bdi> : null}
           </div>
         </div>
       ) : null}
-      {model.jobs.length > 0 ? (
-        <div className="fw-bk-jobs">
-          {model.jobs.map((key) => (
-            <FloorButton key={key} size="md" variant="secondary" icon={TILE_ICON[key]} onClick={() => onAction({ type: 'job', key })}>
-              {t(`tile.${key}`)}
-            </FloorButton>
-          ))}
-        </div>
+      {model.canHandover ? (
+        <FloorButton size="md" variant="secondary" block icon={<History />} onClick={() => onAction({ type: 'handover' })}>
+          {tb('leader.handover')}
+        </FloorButton>
       ) : null}
     </>
   )
+}
+
+/** The note's time, in the page's language (hours and minutes). */
+const timeOf = (at: string, locale: string): string => {
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }

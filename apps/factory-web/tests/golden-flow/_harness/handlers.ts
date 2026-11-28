@@ -5,6 +5,7 @@ import { invoiceFilesHandler } from '../../../../factory-api/src/modules/invoici
 import { sdiArchiveHandler } from '../../../../factory-api/src/modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from '../../../../factory-api/src/modules/invoicing/sdi/copy'
 import { sdiPollHandler } from '../../../../factory-api/src/modules/invoicing/sdi/poll'
+import { structureHandlers } from '../../../../factory-api/src/modules/production/structures/handlers'
 import { tellBuyerHandler } from '../../../../factory-api/src/modules/purchasing/confirm/handler'
 import { orderHandlers } from '../../../../factory-api/src/modules/sales/orders/handlers'
 import { afterAcceptanceHandler } from '../../../../factory-api/src/modules/sales/quotes/after-acceptance'
@@ -24,7 +25,7 @@ import { printDispatchHandler } from '../../../../factory-api/src/platform/print
  * browser golden flow until it is added here too.
  */
 export function handlers(): readonly EventHandler[] {
-  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
 }
 
-export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
+export const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']

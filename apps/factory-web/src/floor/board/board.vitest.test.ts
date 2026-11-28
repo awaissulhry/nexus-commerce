@@ -1,8 +1,13 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import en from '../../../messages/en/floor-board.json'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
 import { lineOf, lotAt, plusOf, reportBody, stepOf, undoOpen, undoPayload, UNDO_KIND, UNDO_MS, type LastReport } from '../chains/model'
 import type { FloorBoard, FloorBoardCard } from './api'
-import { basketPath, boardTabShown, chipsOf, customerCodeOf, firstChip, listOf, READY_CHIP } from './model'
+import { basketPath, boardTabShown, chipsOf, columnsOf, customerCodeOf, firstChip, listOf, lookOf, READY_CHIP } from './model'
+import { FloorBoardView, type FloorBoardModel } from './view/BoardView'
 
 const dept = (number: number, name: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone: 'blue', icon: 'ruler' })
 const card = (code: string, extra: Partial<FloorBoardCard> = {}): FloorBoardCard => ({ bundleId: `bundle-${code}`, code, picture: null, customerCode: 'SEED', customer: { code: 'SEED' }, step: null, state: 'WAITING', flags: { first: false, late: false, problem: null }, team: null, worker: null, ...extra })
@@ -37,6 +42,44 @@ describe('owb-fl9 — the phone\'s Board', () => {
     expect(listOf(board, READY_CHIP).map((entry) => entry.code)).toEqual(['B-0402'])
     expect(customerCodeOf(board.readyToShip[0]!)).toBe('SEED')
     expect(basketPath('B-0431')).toBe('/floor/basket/B-0431')
+  })
+})
+
+describe('owb-fl-lm3a — the Board looks like the prototype', () => {
+  it('a card as the leader\'s row: its department, state, Do this first, a problem; Ready to ship says so', () => {
+    const look = lookOf(card('B-0431', { flags: { first: true, problem: { callId: 'c1' } }, state: 'WORKING', step: { operationId: 'op', department: dept(2, 'Cutting') } }), false, 'en')
+    expect(look).toMatchObject({ code: 'B-0431', state: 'WORKING', first: true, problem: true })
+    expect(look.dept?.no).toBe(2)
+    expect(lookOf(card('B-0402'), true, 'en').state).toBe('READY')
+    expect(lookOf(card('B-0403', { state: 'SOMETHING' }), false, 'en').state).toBe('WAITING')
+  })
+
+  it('a PC has a column per department in use and Ready to ship, in the list\'s order', () => {
+    expect(columnsOf(board, 'en').map((column) => [column.key, column.cards.map((entry) => entry.code)])).toEqual([
+      ['dept-2', ['B-0431', 'B-0432', 'B-0433']],
+      ['dept-4', []],
+      [READY_CHIP, ['B-0402']],
+    ])
+  })
+
+  const draw = (extra: Partial<FloorBoardModel> = {}) =>
+    renderToString(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board']) }, createElement(FloorBoardView, { model: { leader: true, scope: 'floor', chip: 'dept-2', board, state: 'ready', online: true, readAt: 0, ...extra }, onAction: () => undefined })),
+    )
+
+  it('draws the round chips with the phone list (the step a button) and the PC columns with their head band', () => {
+    const html = draw()
+    expect(html.match(/fw-fb-dchip /g)?.length).toBe(3)
+    expect(html.match(/fw-ld-row-step/g)?.length).toBe(3)
+    expect(html.match(/fw-fb-col-head/g)?.length).toBe(3)
+    expect(html.match(/fw-fb-bcard /g)?.length).toBe(4)
+    expect(html).toMatch(/aria-pressed="true"[^>]*>.*Whole floor/)
+  })
+
+  it('an empty department: the sentence and the next step', () => {
+    const html = draw({ chip: 'dept-4', scope: 'team' })
+    expect(html).toContain(en.empty)
+    expect(html).toContain(en.emptyTeam)
   })
 })
 

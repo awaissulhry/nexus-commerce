@@ -1,4 +1,6 @@
-import type { FloorBoard, FloorBoardCard } from './api'
+import { departmentOfAnswer, type Department } from '../../lib/department/model'
+import type { RowLook } from '../leader/view/parts'
+import type { BoardDepartment, FloorBoard, FloorBoardCard } from './api'
 
 /**
  * owb-fl9 step 2 — the phone's Board, pure (design § 5zf C, § 5zg C; P/floor.js floorBoard; P/fsteps.js lbRow): ONLY a team leader has
@@ -42,3 +44,29 @@ export const customerCodeOf = (card: FloorBoardCard): string => card.customer?.c
 
 /** The basket's page on the phone. */
 export const basketPath = (code: string): string => `/floor/basket/${encodeURIComponent(code)}`
+
+// ---- owb-fl-lm3a (look match: P/floor.js floorBoard, P/ui.js boardHTML + basketCard) -----------------------------------------------
+
+/** A department of the board in the page's language. */
+export const boardDeptOf = (department: BoardDepartment, locale: string): Department => departmentOfAnswer({ ...department, shortName: department.shortName ?? null, nameI18n: department.nameI18n ?? null }, locale)
+
+const WORK = ['WAITING', 'WORKING', 'PAUSED'] as const
+
+/** A board card as the leader's rows draw it (a card in Ready to ship says so; the worker only where the site names workers). */
+export function lookOf(card: FloorBoardCard, ready: boolean, locale: string): RowLook {
+  const state = ready ? 'READY' : ((WORK as readonly string[]).includes(card.state ?? '') ? (card.state as (typeof WORK)[number]) : 'WAITING')
+  const department = card.step?.department ?? null
+  return { key: card.bundleId, code: card.code, picture: card.picture ?? null, state, first: Boolean(card.flags?.first), problem: Boolean(card.flags?.problem), worker: card.worker?.name ?? null, dept: department ? boardDeptOf(department, locale) : null }
+}
+
+export interface BoardColumn {
+  /** A department's id, or READY. */
+  readonly key: string
+  readonly dept: Department | null
+  readonly cards: readonly FloorBoardCard[]
+}
+
+/** The PC's columns: one per department in use (the server's order), then Ready to ship; inside, as the phone's list. */
+export function columnsOf(board: FloorBoard, locale: string): BoardColumn[] {
+  return chipsOf(board).map((chip) => ({ key: chip.key, dept: chip.department ? boardDeptOf(chip.department, locale) : null, cards: listOf(board, chip.key) }))
+}
