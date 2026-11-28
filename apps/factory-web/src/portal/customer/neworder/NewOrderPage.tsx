@@ -89,7 +89,7 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { savedByWords, shipToOptions, stillOpenEntries } from '../../../lib/order-draft/model'
+import { draftSavedWords, shipToOptions, stillOpenEntries } from '../../../lib/order-draft/model'
 import { lineRowsOfDraft, modelFields, nextLineFields, ownColumnsOfRecord, piecesOfRows, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
@@ -1310,7 +1310,7 @@ function NewOrderContainer() {
     phase: windowPhase,
     title: title ?? dw.t('window.newOrder'),
     to: frame.me.company.name, // owb-po-lm2: the prototype's "To: Seed Factory A · Sales" chip
-    saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? savedByWords(request, dw.t, { time: words.time, day: words.day, today, door: 'portal' }) : dw.t('save.notYet'),
+    saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? draftSavedWords(request, dw.t, { time: words.time, day: words.day, today }) : dw.t('save.notYet'), // owb-po-lm2e: no "by …"
     savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
     drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftRowWords(row, t, words.day) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
