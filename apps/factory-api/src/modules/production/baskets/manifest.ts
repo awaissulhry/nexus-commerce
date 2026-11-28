@@ -34,5 +34,11 @@ export const manifest = defineManifest({
   'GET /production/baskets/team': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'GET /production/baskets/from-the-floor': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   'POST /production/baskets/late/:id/answer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owb-fl-lm4 (S5 LM round): the team leader's Team card — People missing today and ONE Ask the office for help (floor.lead, the
+  // device's own site; the handler checks the worker leads a team there) — and the office's line of the open asks (production.calls
+  // .view; Done is today's POST /production/calls/:callId/solve, production.calls.answer).
+  'POST /production/baskets/team/missing': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
+  'POST /production/baskets/team/ask': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
+  'GET /production/baskets/team-asks': { audiences: ['office'], permission: 'production.calls.view', scope: 'record' },
   // ---- end server B ----
 })

@@ -1,9 +1,10 @@
 'use client'
 
-import { Camera, CircleCheck, Info, ShieldCheck, Undo2 } from 'lucide-react'
+import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, Undo2, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
+import { instructionIcon } from '../../../lib/production/instruction-icons'
 import type { QualityStep } from '../api'
 import type { QualityProgress } from '../model'
 import { BASKET_NS } from '../parts'
@@ -25,6 +26,21 @@ export interface QcCardModel {
   readonly busy: boolean
 }
 
+/**
+ * owb-fl-lm5 (look match, P/fplus.js QC): each point has its own icon, as the prototype — the six standard quality points by the
+ * code a typed `[ ] CODE words` line gives them (stitching needle, measurements ruler, logos image, colour layers, zips sliders,
+ * clean shield); a published instruction step draws its own icon (lib/production/instruction-icons); a photo step the camera;
+ * any other point the shield.
+ */
+const POINT_ICONS: Readonly<Record<string, LucideIcon>> = { STITCH: Spline, SIZE: Ruler, LOGO: ImageIcon, COLOUR: Layers, ZIPS: SlidersHorizontal, CLEAN: Shield }
+
+export function qcPointIcon(step: Pick<QualityStep, 'code' | 'icon' | 'photo'>): LucideIcon {
+  if (step.photo) return Camera
+  if (step.icon) return instructionIcon(step.icon)
+  const code = step.code.toUpperCase()
+  return Object.hasOwn(POINT_ICONS, code) ? POINT_ICONS[code]! : ShieldCheck
+}
+
 export type QcAction = { readonly type: 'tick'; readonly code: string } | { readonly type: 'photo'; readonly code: string } | { readonly type: 'sendBack' }
 
 export function QcCard({ model, onAction }: { readonly model: QcCardModel; readonly onAction: (action: QcAction) => void }) {
@@ -44,6 +60,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
       <div className="fw-bk-qc-grid">
         {model.steps.map((step) => {
           const words = step.photo ? tb('qc.photo', { words: step.words }) : step.words
+          const Icon = qcPointIcon(step)
           // A step done is ticked in green and no longer a button (a tick is never taken back on the phone).
           return step.done ? (
             <span key={step.code} className="fw-bk-qc-tile" data-done="true">
@@ -52,7 +69,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
               <span className="nds-vh">{tb('qc.ticked')}</span>
             </span>
           ) : (
-            <FloorButton key={step.code} size="md" variant="secondary" className="fw-bk-qc-tile" icon={step.photo ? <Camera /> : <ShieldCheck />} heldReason={held} onClick={() => onAction({ type: step.photo ? 'photo' : 'tick', code: step.code })}>
+            <FloorButton key={step.code} size="md" variant="secondary" className="fw-bk-qc-tile" icon={<Icon />} heldReason={held} onClick={() => onAction({ type: step.photo ? 'photo' : 'tick', code: step.code })}>
               {words}
             </FloorButton>
           )

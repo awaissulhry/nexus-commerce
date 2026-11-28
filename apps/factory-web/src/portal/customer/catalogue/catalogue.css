@@ -292,9 +292,7 @@ button.fw-pcat-name:focus-visible {
 /* ---- owb-pd4 step 4.5 (gap G9): the customer's product page — the section kit's column (lib/record-sections), its answer line and
    text. DS tokens only (no raw colour): light and dark follow the theme; the kit's tables become cards in a narrow room. */
 .fw-pprod { min-width: 0; }
-.fw-pprod-answer { margin: 0; display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-success-soft); border-radius: var(--nds-radius-lg); background: var(--nds-success-soft); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
-/* owb-pd-lm8 (A9): the answer's icon tile; the orders as rows with a chevron (the prototype's link rows) */
-.fw-pprod-answer-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text-2); }
+/* owb-pd-lm8 (A9): the orders as rows with a chevron (the prototype's link rows) */
 .fw-pprod-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-pprod-row { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text); text-decoration: none; min-width: 0; }
 .fw-pprod-row:hover { border-color: var(--nds-border); }
@@ -302,7 +300,6 @@ button.fw-pcat-name:focus-visible {
 .fw-pprod-row > svg { flex: none; margin-left: auto; color: var(--nds-text-muted); }
 .fw-pprod-rowtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: var(--nds-font-size-sm); }
 .fw-pprod-rowsub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
-.fw-pprod-answer b { color: var(--nds-text-strong); }
 .fw-pprod-text { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 /* owb-pd5 (step 5.0): the product's main picture and the how-to / protector lists. */
 .fw-pprod-pic { display: block; width: 100%; max-width: 360px; max-height: 300px; object-fit: contain; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface); }

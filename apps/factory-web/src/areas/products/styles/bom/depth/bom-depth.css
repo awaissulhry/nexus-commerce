@@ -192,6 +192,12 @@
    the customer sends, the order-need inputs. DS tokens only (no raw colour); each part follows the room the section has. */
 .fw-pd-mat-views { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-muted); flex-wrap: wrap; }
 .fw-pd-mat-rows { margin: 0; padding-left: var(--nds-space-20); display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
+/* owb-pd-lm7 (A6, prototype reqrow): a wait as a light row — clock, the material, its days bold at the right */
+ol.fw-pd-mat-rows { list-style: none; padding-left: 0; gap: var(--nds-space-8); }
+.fw-pd-mat-rows li.fw-pd-mat-row { flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.fw-pd-mat-row > svg { flex: none; color: var(--nds-text-2); }
+.fw-pd-mat-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fw-pd-mat-add { display: flex; justify-content: flex-end; }
 .fw-pd-mat-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--nds-space-2) var(--nds-space-12); }
 ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
 .fw-pd-mat-need { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--nds-space-12); max-width: 420px; }

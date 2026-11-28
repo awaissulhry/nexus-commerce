@@ -10,20 +10,21 @@
   min-width: 0;
 }
 .fw-lr-row {
-  display: grid;
-  gap: var(--nds-space-8);
-  min-width: 0;
-  padding-block: var(--nds-space-10);
-  border-block-end: 1px solid var(--nds-border-subtle);
-}
-.fw-lr-row:last-child {
-  border-block-end: 0;
-}
-.fw-lr-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6) var(--nds-space-8);
+  gap: var(--nds-space-8) var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+}
+/* owb-pd-lm10 (prototype `reqrow payrow`): the line and its steps take the room; the flag, the chips and the doors follow. */
+.fw-lr-main {
+  display: grid;
+  gap: var(--nds-space-2);
+  flex: 1 1 16rem;
   min-width: 0;
 }
 .fw-lr-name {
@@ -31,15 +32,21 @@
   overflow-wrap: anywhere;
   color: var(--nds-text-strong);
 }
+.fw-lr-steps {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lr-pick {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
 .fw-lr-route,
 .fw-lr-when {
   color: var(--nds-text-muted);
-}
-.fw-lr-why {
-  margin: 0;
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  overflow-wrap: anywhere;
 }
 .fw-lr-acts {
   display: flex;
@@ -47,7 +54,4 @@
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
-}
-.fw-lr-acts .nds-select {
-  max-width: 100%;
 }

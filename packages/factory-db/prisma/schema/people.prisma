@@ -150,6 +150,8 @@ model Employee {
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): the same, by the person: marks set, suggestions with a name.
   basketFlags           BasketFlag[]       @relation("BasketFlagEmployee")
   floorSuggestions      FloorSuggestion[]  @relation("FloorSuggestionEmployee")
+  // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" this person set as their leader.
+  teamDayMissing        TeamDayMissing[]   @relation("TeamDayMissingEmployee")
   // owb-ssw (S3 schema wave "structures + units"): the units whose leader this person stands in for.
   standInForTeams       Team[]             @relation("TeamStandIn")
 
@@ -276,6 +278,9 @@ model Team {
   mergedInto           Team?                @relation("TeamMergedInto", fields: [tenantId, companyId, mergedIntoId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
   mergedFrom           Team[]               @relation("TeamMergedInto")
   standIn              Employee?            @relation("TeamStandIn", fields: [tenantId, companyId, standInEmployeeId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // owb-fl-lm4 baskets.prisma, andon.prisma (S5 LM round): its leader's "People missing today" per day, its asks to the office.
+  dayMissing           TeamDayMissing[]     @relation("TeamDayMissingTeam")
+  helpCalls            HelpCall[]           @relation("HelpCallTeam")
 
   @@unique([tenantId, siteId, code])
   // The target of the members' and loans' tenant- and site-safe references.

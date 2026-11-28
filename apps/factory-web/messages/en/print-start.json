@@ -188,6 +188,7 @@
     "keys": "Keys: arrows move it 1 mm, Shift + arrows 5 mm, + and − change its size.",
     "ruleTitle": "Each piece keeps the code on one printed page at least.",
     "saving": "Saving…",
-    "usual": "{where} — the usual place"
+    "usual": "{where} — the usual place",
+    "close": "Close"
   }
 }

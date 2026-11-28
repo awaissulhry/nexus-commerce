@@ -26,11 +26,12 @@ const bandOf = (html: string) => html.slice(html.indexOf('fw-rcf-hdr'), html.sea
 
 describe('the style on RecordFrame', () => {
   // owb-pd4 (step 4.2): the tab `routing` is named "Route" (design word table: "The product tab that holds the route").
-  it('the tabs 11 → 9: Overview & variants · Sizes & measurements · Materials (BOM) · Route · Cost · Tech pack · Compliance · Patterns · Versions & changes', () => {
+  // owb-pd-lm2 (look match A3): "Materials", as the prototype's tab.
+  it('the tabs 11 → 9: Overview & variants · Sizes & measurements · Materials · Route · Cost · Tech pack · Compliance · Patterns · Versions & changes', () => {
     expect(STYLE_TABS).toEqual(['overview', 'sizes', 'bom', 'routing', 'cost', 'techpack', 'compliance', 'patterns', 'versions'])
     const text = textOf(draw('thread-docked'))
     let at = -1
-    for (const tab of ['Overview & variants', 'Sizes & measurements', 'Materials (BOM)', 'Route', 'Cost', 'Tech pack', 'Compliance', 'Patterns', 'Versions & changes']) {
+    for (const tab of ['Overview & variants', 'Sizes & measurements', 'Materials', 'Route', 'Cost', 'Tech pack', 'Compliance', 'Patterns', 'Versions & changes']) {
       const next = text.indexOf(tab, at + 1)
       expect(next, tab).toBeGreaterThan(at)
       at = next
@@ -86,13 +87,16 @@ describe('the style on RecordFrame', () => {
     expect(wide).toEqual(['overview', 'sizes', 'bom', 'cost'])
   })
 
-  it('the band sits in the frame: ONE pill (the lifecycle), the revision in view and the PPE tag beside it, the Thread button, no "?" overlay', () => {
+  // owb-pd-lm2 (look match A3, prototype prodBand): the status chip, the revision chip ("Rev 2 released · Rev 3 draft"), no revision
+  // picker and no PPE tag in the band (Versions & changes opens another revision).
+  it('the band sits in the frame: ONE pill (the lifecycle), the revision chip beside it, the Thread button, no "?" overlay', () => {
     const html = draw('overview-owner')
     expect(html).toContain('fw-rcf-hdr')
     const band = bandOf(html)
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Viewing')
-    expect(textOf(band)).toContain('Thread')
+    expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
+    expect(textOf(band)).not.toContain('Viewing')
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
     expect(textOf(band)).toContain('Release revision 3')
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain("event.key === '?'")
@@ -159,12 +163,12 @@ describe('the style on RecordFrame', () => {
     }
   })
 
-  it('"Thread and history" on the overview shows the docked thread (no link to the gone Activity tab)', () => {
+  // owb-pd-lm2 (look match A4): the prototype's Product facts carry no thread button — the band's Thread (⌘J) shows the docked thread.
+  it('the overview links no gone Activity tab and draws no second thread button', () => {
     const html = draw('thread-docked')
     expect(html).not.toContain('tab=activity')
-    expect(textOf(html)).toContain('Show the thread and history')
+    expect(textOf(html)).not.toContain('Show the thread and history')
     const overview = readFileSync(new URL('./record/view/OverviewTab.tsx', import.meta.url), 'utf8')
-    expect(overview).toContain('frame.showThread?.()')
     expect(overview).not.toContain("'activity'")
   })
 

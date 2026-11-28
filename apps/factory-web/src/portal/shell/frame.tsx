@@ -87,6 +87,8 @@ export interface PortalBandAction {
   variant?: 'primary' | 'secondary'
   /** Why it cannot act now (held: focusable, says why). */
   heldReason?: string | null
+  /** owb-po-lm5 (design `orderBand('portal')`): its icon, drawn before the words (Review and send… · Take it back · Ask for a change…). */
+  icon?: ReactNode
 }
 
 /** One header per page (design portal.frame › band; anatomy §1.4): what a page puts in it. Unset: the navigation place. */
@@ -157,10 +159,7 @@ export interface PortalBandThread {
 export interface PortalBandChips {
   /** Late or At risk only, never On track (the shared HealthPill, customer face): a person's raise carries its curated reason code only. */
   readonly health?: { readonly computed: HealthState | null; readonly raised?: { readonly reason: PromiseReasonCode } | null } | null
-  /** "Urgent": the customer's own urgency, in the page's words; null: none. */
-  readonly urgent?: string | null
-  /** "Made from your request #7": its page, in the page's words; null: none. */
-  readonly madeFrom?: { readonly href: string; readonly label: string } | null
+  // owb-po-lm5: no "Urgent" and no "Made from" chip any more (owb-po-lm3: the design's band draws the status chip and Late only).
 }
 
 type BandSetter = (band: PortalBand | null) => void

@@ -82,9 +82,10 @@ describe('B-TH-229 — the band says how many messages are new to the reader', (
     expect(threadButtonWords(140)).toMatchObject({ key: 'thread.buttonMany', count: 99 })
     const en = CATALOGUE.en['record-frame']!
     const it = CATALOGUE.it['record-frame']!
-    expect(en['thread.buttonNew_other']).toBe('Thread · {count} new')
-    expect(en['thread.buttonNewLabel_other']).toBe('Thread, {count} new messages')
-    expect(it['thread.buttonNew_other']).toBe('Conversazione · {count} nuovi')
+    // owb-of-lm16 (LOOK MATCH, pin moved: the prototype's band says "Chat · 2 new").
+    expect(en['thread.buttonNew_other']).toBe('Chat · {count} new')
+    expect(en['thread.buttonNewLabel_other']).toBe('Chat, {count} new messages')
+    expect(it['thread.buttonNew_other']).toBe('Chat · {count} nuovi')
   })
 })
 // ---- end B-TH-229
@@ -100,9 +101,9 @@ describe('the frame on the page', () => {
     expect(html).toContain('aria-label="The order’s thread"')
     expect(html).toContain('aria-keyshortcuts="Meta+J Control+J"')
     expect(html).toContain('class="fw-rcf-band"')
-    expect(html).toContain('class="fw-rcf has-thread"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"') // owb-of-lm16 (LOOK MATCH, pin moved): the chat docks closed on arrival
     expect(textOf(html)).toContain('The body')
-    expect(textOf(html)).toContain('Thread')
+    expect(textOf(html)).toContain('Chat') // owb-of-lm16: the prototype's word
   })
 
   it('no thread for this person: no dock and no Thread button', () => {
@@ -141,11 +142,16 @@ describe('B-TH-269 — a thread that docks closed (R-10: a colleague’s or a wo
     expect(html.match(/<aside/g)?.length).toBe(1)
   })
 
-  it('without `closed` every other record docks open as before', () => {
+  // owb-of-lm16 (LOOK MATCH, pin moved; prototype: the chat is closed until the band's Chat opens it): every record docks closed on
+  // arrival now; `closed={false}` keeps a page's dock open.
+  it('without `closed` every record docks closed on arrival; closed={false} docks it open', () => {
     const html = page(undefined)
-    expect(html).toContain('class="fw-rcf has-thread"')
-    expect(html).not.toContain('is-hidden')
-    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"')
+    expect(html).toContain('aria-pressed="false"')
+    const open = page(false)
+    expect(open).toContain('class="fw-rcf has-thread"')
+    expect(open).not.toContain('is-hidden')
+    expect(open).toContain('aria-pressed="true"')
   })
 })
 
@@ -346,10 +352,10 @@ describe('F-SA-263 — the dock adapts per tab and remembers', () => {
     const band = { back: createElement('a', { href: '/w/demo/sales/quotes' }, 'Quotes'), title: 'QT-2026-0088 · Brand Alpha' }
     const html = render(createElement(RecordFrame, { recordType: 'Quote', personId: 'u1', band, thread: createElement('div', null, 'messages'), threadLabel: 'The quote’s thread', children: createElement('p', null, 'The body') }))
     expect(html).toContain('data-width="forty"')
-    expect(html).toContain('class="fw-rcf has-thread"')
+    expect(html).toContain('class="fw-rcf has-thread is-hidden"') // owb-of-lm16 (pin moved): the width is chosen, the chat closed on arrival
     const half = render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', defaultWidth: 'half', dockTab: 'changes', children: createElement('p', null, 'Changes') }))
     expect(half).toContain('data-width="half"')
-    expect(half).not.toContain('is-hidden')
+    expect(half).toContain('is-hidden') // owb-of-lm16 (pin moved): the chat closed on arrival, its width chosen
   })
 })
 // ---- end F-SA-263
@@ -614,8 +620,10 @@ describe('F-OP-302 — the band’s pills fold whole behind "+N", never cut; no 
     expect(frame).not.toContain("t('details.open')")
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rcf-meta > \.fw-rcf-meta-more \{\s*flex: 0 1 auto;\s*flex-wrap: wrap;\s*align-content: flex-start;\s*row-gap: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);/)
-    // On a phone the pills stay (folded behind "+N"): only the keys and the live state give way.
-    expect(css).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-keys,\s*\.fw-rcf-live \{\s*display: none;/)
+    // On a phone the pills stay (folded behind "+N"): only the live state gives way. owb-of-lm16: the button draws no keys hint any more
+    // (the prototype's "Chat · 2 new"; ⌘J stays its key and its hint).
+    expect(css).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-live \{\s*display: none;/)
+    expect(css).not.toContain('.fw-rcf-keys')
     // The project page's own Details button keeps the frame's word (record-frame details.open).
     for (const locale of ['it', 'en'] as const) expect(CATALOGUE[locale]['record-frame']?.['details.open'], locale).toBeTruthy()
   })

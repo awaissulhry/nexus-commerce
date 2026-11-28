@@ -1087,12 +1087,28 @@ export const PRODUCTION_NEEDS_ALLOW = Object.freeze({
   it: 'La produzione di questo ordine richiede «Consenti produzione»: chiedi al titolare o a un amministratore.',
 })
 
+/**
+ * owb-of-lm12 (LOOK MATCH B9/B10; design § 5f, prototype: the designer's order page shows Asks & changes, People, Next dates and the
+ * holds): the parts of the order's Overview that a designer ON the order reads with orders.view.own alone, when she asks for them by
+ * name. Never the work orders, never quality; `people` and the headline's office notes stay withheld (they need workorders.view, as
+ * for anybody); no part carries an amount. Asked without `?parts=` (every part: the Production tab) or with any other part, the read
+ * still needs "Allow production" (workorders.view): 403 in words.
+ */
+export const OWN_ORDER_PARTS: readonly ProductionPart[] = Object.freeze(['headline', 'lines', 'dates', 'people', 'changes'])
+
+/** Whether a reader who reaches the order only through orders.view.own may read these parts (the Overview's, asked by name). */
+export function ownOrderPartsOnly(asked: string | undefined, parts: readonly ProductionPart[]): boolean {
+  return asked !== undefined && parts.every((part) => OWN_ORDER_PARTS.includes(part))
+}
+
 /** GET /sales/orders/:orderId/production (B-SA-031, B-SA-032). */
 export async function orderProduction(caller: CommandCaller, orderId: string, query: { readonly parts?: string | undefined }) {
   const parts = partsOf(query.parts)
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!mayOn(context, ORDERS_VIEW, order) && !mayOn(context, WORKORDERS_VIEW, order)) throw new ForbiddenError(PRODUCTION_NEEDS_ALLOW.en) // owb-of1a
+  // owb-of1a: orders.view.own alone reaches here only for an order the person is ON (officeOrder: maySeeOrder). owb-of-lm12: then the
+  // Overview's parts asked by name are read; anything else needs "Allow production".
+  if (!mayOn(context, ORDERS_VIEW, order) && !mayOn(context, WORKORDERS_VIEW, order) && !ownOrderPartsOnly(query.parts, parts)) throw new ForbiddenError(PRODUCTION_NEEDS_ALLOW.en) // owb-of1a
   return readOrderProduction(caller, context, order, parts, serverClock.now())
 }
 
