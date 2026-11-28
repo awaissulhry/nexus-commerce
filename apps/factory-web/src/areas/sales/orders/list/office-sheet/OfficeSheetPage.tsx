@@ -1,7 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Plus, RefreshCw, Search } from 'lucide-react'
+import type { PreferencesValue } from '@nexus/ui/patterns'
+import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
+import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
+import { COLUMNS_KEY, columnsFromStore, columnsOfPreferences, preferencesOfColumns } from './columns'
+import { Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
 import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -59,6 +63,24 @@ function Page() {
   }, [q, actions])
   const shown = model.window
   const exportAct = actions.bulk.find((act) => act.id === 'export') ?? null
+  // owb-of-lm11: the columns the person picked in Customise (this browser only; any failure → every column).
+  const [columns, setColumns] = useState<readonly SheetColumnId[]>(OFFICE_COLUMNS)
+  const [customising, setCustomising] = useState(false)
+  useEffect(() => {
+    try {
+      setColumns(columnsFromStore(window.localStorage.getItem(COLUMNS_KEY)))
+    } catch {
+      // no storage here (a private window): every column
+    }
+  }, [])
+  const pickColumns = (next: readonly SheetColumnId[]) => {
+    setColumns(next)
+    try {
+      window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(next))
+    } catch {
+      // kept for this visit only
+    }
+  }
   const done = actions.onDone
   const close = actions.onCloseWindow
 
@@ -93,7 +115,7 @@ function Page() {
         <OrdersSheet
           kind="office"
           orders={model.orders}
-          columns={OFFICE_COLUMNS}
+          columns={columns}
           filters={{ items: filtersOf(model.tiles, t), active: model.filter, onPick: (id) => isSheetFilter(id) && actions.onFilter(id) }}
           filtersEnd={
             <SegmentedControl
@@ -125,6 +147,9 @@ function Page() {
               <Button size="sm" heldReason={model.manage ? null : t('office.refused.forbidden')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
                 <Plus size={14} aria-hidden /> {t('office.newRow')}
               </Button>
+              <Button size="sm" onClick={() => setCustomising(true)}>
+                <SlidersHorizontal size={14} aria-hidden /> {t('office.customise.open')}
+              </Button>
               {exportAct ? (
                 <Button size="sm" heldReason={model.orders.length === 0 ? t('part.empty') : null} onClick={() => exportAct.run(model.orders.map((order) => order.key))}>
                   {t('office.bulk.export')}
@@ -141,6 +166,24 @@ function Page() {
           error={model.problem}
         />
       </SheetPicturesProvider>
+      {customising && (
+        <PreferencesModal
+          open
+          onClose={() => setCustomising(false)}
+          value={preferencesOfColumns(columns)}
+          onConfirm={(next: PreferencesValue) => {
+            pickColumns(columnsOfPreferences(next))
+            setCustomising(false)
+          }}
+          allColumns={OFFICE_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? t('office.customise.act') : t(`part.col.${id}`) }))}
+          defaultVisible={OFFICE_COLUMNS}
+          pageSizeChoices={[]}
+          sortFieldOptions={[]}
+          showSticky={false}
+          title={t('office.customise.title')}
+          listHint={t('office.customise.hint')}
+        />
+      )}
       {model.more && (
         <span className="fw-osp-more">
           <Button size="sm" onClick={actions.onMore}>

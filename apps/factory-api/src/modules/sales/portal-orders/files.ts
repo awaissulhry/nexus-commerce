@@ -9,6 +9,13 @@ import { contentWalledFor } from '../../../platform/files/content-wall'
 import { ORDER_FILE_GROUP_WORDS, type OrderFileGroup } from '../orders/order-files'
 import { readLibrary, visibleEntries, type LibraryEntry } from '../portal-documents/library'
 import { partnerOrder, portalReader } from './access'
+// owb-po-lms1 (LOOK MATCH, the Files tab): what the factory asks of the customer on the order, and what the person may do.
+import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { lateDaysOf } from '@nexus/factory-domain/files/asks'
+import { taskWords } from '@nexus/factory-domain/portal/tasks/kinds'
+import { partnerLabelsOf } from '../../../platform/portal/tasks/partner-label'
 
 /**
  * B-SA-037 (Sales page plan N9, P14, R6, R7; 13-backend B11 "Portal face"; 13 §9.9): GET /portal/sales-orders/:orderId/files — the
@@ -153,6 +160,22 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     }
   }
   const files = [...byId.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? -1 : 1))
+  // ---- owb-po-lms1: the factory's open asks to this customer for a document on the order (its UPLOAD_DOCUMENT tasks), named by
+  // the customer's own reference (partnerLabelsOf: never the office's series); read in the tenant's scope, this party's only.
+  const today = businessDate(now)
+  const asks = await reader.inTenant(async (client) => {
+    const tasks = await client.partnerTask.findMany({ where: { partyId: reader.session.partyId, recordType: 'SalesOrder', recordId: order.id, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { id: true, partyId: true, recordType: true, recordId: true, recordLabel: true, dueAt: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })
+    const labels = await partnerLabelsOf(client, reader.session.partyId, tasks)
+    return tasks.map((task) => {
+      const label = labels.get(task.id) ?? orderLabel ?? ''
+      const dueOn = task.dueAt ? businessDate(task.dueAt) : null
+      return { id: task.id, from: 'FACTORY' as const, words: { it: taskWords('UPLOAD_DOCUMENT', label, 'it'), en: taskWords('UPLOAD_DOCUMENT', label, 'en') }, dueOn, lateDays: dueOn ? lateDaysOf(dueOn, today) : 0, state: 'OPEN' as const }
+    })
+  })
+  const place = { companyId: order.companyId, partyId: reader.session.partyId }
+  // add: the upload capability on an order still going; ask: "Ask the factory for a file" is not built (no place to keep it); zip: a file to download.
+  const may = { add: !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, place) && !CLOSED_ORDER.has(order.status), ask: false, zip: files.length > 0 }
+  // ---- end owb-po-lms1
   const groups = CUSTOMER_FILE_GROUPS.map((key) => ({
     key,
     words: ORDER_FILE_GROUP_WORDS[key],
@@ -163,8 +186,13 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     order: { id: order.id, customerRef: order.customerRef, yourNumber: customerNumberOf('ORDER', order.customerSeq) },
     groups,
     total: files.length,
+    asks, // owb-po-lms1
+    may, // owb-po-lms1
   }
 }
+
+/** owb-po-lms1: an order that takes no more files from the customer. */
+const CLOSED_ORDER: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])
 
 const words = output({ it: z.string(), en: z.string() })
 
@@ -199,6 +227,13 @@ export const portalOrderFilesContract = defineContract({
       ),
       /** How many files are listed (a count, not money). */
       total: notMoney(z.number().int()),
+      /**
+       * owb-po-lms1: what is asked of a file on the order: FACTORY = the factory's open asks to this customer (its UPLOAD_DOCUMENT
+       * tasks), named by the customer's own reference; `lateDays` 0 when not late.
+       */
+      asks: z.array(output({ id: id(), from: z.enum(['FACTORY', 'YOU']), words, dueOn: z.string().nullable(), lateDays: notMoney(z.number().int()), state: z.enum(['OPEN', 'ARRIVED']) })).optional(),
+      /** owb-po-lms1: add a file (portal.upload), ask the factory for one (not built: false), download all as one zip. */
+      may: output({ add: z.boolean(), ask: z.boolean(), zip: z.boolean() }).optional(),
     }),
   },
 })

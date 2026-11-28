@@ -126,7 +126,7 @@ export function OfficeFlag({ tone, icon: Icon, children }: { tone: OfficeTone; i
  * A row card: the tone's edge on the left, the picture, the title (a link when it opens), the line under it, a chip at the right, the
  * buttons under the words (or at the right with `side`). `as="a"`-free: the title link is the one door to the record.
  */
-export function RowCard({ tone, picture, title, href, sub, chip, side, problem, children }: { tone: OfficeTone; picture?: ReactNode; title: ReactNode; href?: string; sub?: ReactNode; chip?: ReactNode; side?: ReactNode; problem?: boolean; children?: ReactNode }) {
+export function RowCard({ tone, picture, title, href, sub, chip, side, problem, plain, children }: { tone: OfficeTone; picture?: ReactNode; title: ReactNode; href?: string; sub?: ReactNode; chip?: ReactNode; side?: ReactNode; problem?: boolean; /** The whole card is the door and its title reads as text (the prototype's Needs you cards). */ plain?: boolean; children?: ReactNode }) {
   const words = (
     <>
       <span className="fw-oc-row-t">{title}</span>
@@ -139,7 +139,7 @@ export function RowCard({ tone, picture, title, href, sub, chip, side, problem, 
       <div className="fw-oc-row-body">
         <div className="fw-oc-row-top">
           {href ? (
-            <Link href={href} className="fw-oc-row-words fw-oc-row-link">
+            <Link href={href} className={plain ? 'fw-oc-row-words fw-oc-row-link fw-oc-row-plain' : 'fw-oc-row-words fw-oc-row-link'}>
               {words}
             </Link>
           ) : (

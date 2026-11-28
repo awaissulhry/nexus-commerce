@@ -1,6 +1,10 @@
 'use client'
 
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { ArrowLeftRight, Clock } from 'lucide-react' // owb-of-lm2
+import { Button } from '@nexus/ui/primitives' // owb-of-lm2
+import { useFlowWords } from '../../flow-words' // owb-of-lm2
+import { changesMineOf } from '../../overview/model' // owb-of-lm2
 import type { Order } from '../../../api'
 import { readOnlyOnPage } from '../../../model' // F-OO-205: Read-only sees no moves (the band's own rule)
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -43,6 +47,7 @@ export const REQUESTS_SHOWN = GROUP_ROWS_SHOWN
  */
 export function RequestsCard({ order, model, actions, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; waiting: WaitingState }) {
   const t = useT('orders')
+  const f = useFlowWords() // owb-of-lm2
   const search = useSearchParams()?.toString() ?? '' // F-OP-210: the tab links keep the dock's scope
   const changes = tabHref(`${model.prefix}/sales/orders/${order.id}`, 'changes', search)
   const customer = order.party?.legalName ?? ''
@@ -63,13 +68,31 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
     <OverviewCard
       className="fw-so-rq"
       title={t('overview.requests.title')}
+      {...(model.flow
+        ? {
+            // owb-of-lm2 (LOOK MATCH; prototype rec.js "Asks & changes"): the tile (yellow: your turn · blue: something waits), the count,
+            // the answer ("1 thing is your turn." · "Nothing waits.") and ONE door, All changes.
+            icon: <ArrowLeftRight aria-hidden />,
+            tone: changesMineOf(card) > 0 ? ('yellow' as const) : changesBadgeOf(card) > 0 ? ('blue' as const) : ('slate' as const),
+            count: changesBadgeOf(card),
+            answer: changesMineOf(card) > 0 ? <b>{f('lm.asks.yours', { count: changesMineOf(card) })}</b> : changesBadgeOf(card) > 0 ? null : f('lm.asks.nothing'),
+          }
+        : {})}
       aside={
-        <TabLink className="fw-so-link fw-so-hint" href={changes}>
-          {t('requests.changesCount', { count: changesBadgeOf(card) })}
-        </TabLink>
+        model.flow ? (
+          <Button size="sm" variant="secondary" asChild>
+            <TabLink href={changes}>
+              <Clock size={14} aria-hidden /> {f('lm.asks.all')}
+            </TabLink>
+          </Button>
+        ) : (
+          <TabLink className="fw-so-link fw-so-hint" href={changes}>
+            {t('requests.changesCount', { count: changesBadgeOf(card) })}
+          </TabLink>
+        )
       }
     >
-      {card.nothing ? (
+      {card.nothing && model.flow ? null : card.nothing ? (
         <div className="fw-so-stack-tight">
           <p className="fw-so-hint">{t('overview.requests.nothing')}</p>
           {/* F-OO-205: the order's holds and dates are not requests — said where they are, so nothing reads as "nothing waits". */}
