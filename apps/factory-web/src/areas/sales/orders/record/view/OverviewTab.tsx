@@ -20,7 +20,8 @@ import { FactsCard } from './overview/FactsCard'
 import { OrderTextCard } from './overview/FlowParts' // owb-of5 step 2: "The order as it was written" (a text order)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
 // old overview.css moved there: F-OO-201's pairs and the shared card row). Imported after the cards, where overview.css was. ----
-import { Overview, OverviewFlow, OverviewPair } from '../../../../../lib/record-overview/Overview'
+import { Overview, OverviewPair } from '../../../../../lib/record-overview/Overview'
+import { OverviewFlow } from '../../../../../lib/record-overview/Overview' // owb-of-lm2: the design's flow of cards
 import { lifeOfOrder } from '../band/model' // owb-of-lm2: the order's life (L9)
 // ---- end F-CO-K1
 
@@ -46,28 +47,8 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
   // Where it is now reads `waiting.holds`, Next dates `waiting.dates`, Requests & changes `waiting.card` (no "who acts next", F14).
   // F-OP-301 (walk #1–#3): through the ONE call the badge and the Changes tab make too; nothing claimed before the production read.
   const waiting = orderWaitingOf(order, model, locale)
-  // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody overview): with the flow's reads the tab is the design's — "Where it is now", then
-  // "Progress by line" only while the order is in production (before, the lines sit inside the hero), then the cards FLOW in two
-  // columns in the design's order: Asks & changes · People · Next dates · Linked records · Order facts · Custom fields.
-  // owb-of5 step 2 (design § 5g): an order that came as text keeps "The order as it was written" — the customer's words and files.
-  if (model.flow) {
-    const life = lifeOfOrder(order, model.flow.legs).life
-    return (
-      <Overview>
-        <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
-        {life === 'IN_PRODUCTION' ? <ProgressCard order={order} model={model} actions={actions} /> : null}
-        <OverviewFlow>
-          <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
-          <PeopleCard order={order} model={model} actions={actions} />
-          <DatesCard order={order} model={model} actions={actions} waiting={waiting} />
-          <LinkedCard order={order} model={model} actions={actions} />
-          <FactsCard order={order} model={model} actions={actions} />
-          {customFields}
-        </OverviewFlow>
-        {model.flow?.text ? <OrderTextCard card={model.flow.text} /> : null}
-      </Overview>
-    )
-  }
+  // owb-of-lm2 (LOOK MATCH): with the flow's reads the tab is the design's (FlowOverview, below); without them — a design case — today's.
+  if (model.flow) return <FlowOverview order={order} model={model} actions={actions} customFields={customFields} waiting={waiting} />
   return (
     <Overview>
       <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
@@ -87,6 +68,30 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
         <FactsCard order={order} model={model} actions={actions /* F-OO-209: its doors */} />
         {customFields /* F-OO-211: the order's custom fields (RecordCustomFields: nothing when no field applies) */}
       </OverviewPair>
+    </Overview>
+  )
+}
+
+// owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody overview): with the flow's reads the tab is the design's — "Where it is now", then
+// "Progress by line" only while the order is in production (before, the lines sit inside the hero), then the cards FLOW in two
+// columns in the design's order: Asks & changes · People · Next dates · Linked records · Order facts · Custom fields.
+// owb-of5 step 2 (design § 5g): an order that came as text keeps "The order as it was written" — the customer's words and files.
+function FlowOverview({ order, model, actions, customFields, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; customFields?: ReactNode; waiting: ReturnType<typeof orderWaitingOf> }) {
+  if (!model.flow) return null
+  const life = lifeOfOrder(order, model.flow.legs).life
+  return (
+    <Overview>
+      <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
+      {life === 'IN_PRODUCTION' ? <ProgressCard order={order} model={model} actions={actions} /> : null}
+      <OverviewFlow>
+        <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
+        <PeopleCard order={order} model={model} actions={actions} />
+        <DatesCard order={order} model={model} actions={actions} waiting={waiting} />
+        <LinkedCard order={order} model={model} actions={actions} />
+        <FactsCard order={order} model={model} actions={actions} />
+        {customFields}
+      </OverviewFlow>
+      {model.flow?.text ? <OrderTextCard card={model.flow.text} /> : null}
     </Overview>
   )
 }
