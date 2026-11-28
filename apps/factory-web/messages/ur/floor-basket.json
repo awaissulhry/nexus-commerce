@@ -258,7 +258,8 @@
     "missing": "غیر حاضر لوگ: {count}",
     "doneToday": "آج مکمل: {count}",
     "whoHas": "کس کے پاس کیا ہے",
-    "handover": "ہینڈ اوور نوٹ"
+    "handover": "ہینڈ اوور نوٹ",
+    "seen": "دیکھ لیا"
   },
   "scanPage": {
     "typeNo": "کیمرہ نہیں؟ ٹوکری نمبر لکھیں",

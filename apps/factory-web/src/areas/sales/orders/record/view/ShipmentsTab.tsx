@@ -38,8 +38,6 @@ import { OrderLegs } from '../shipments/legs/OrderLegs'
  * shipment… opens for plan OR pack and send (shipping.plan OR shipping.manage).
  */
 export function ShipmentsTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
-  const t = useT('orders')
-  const os = useT('order-shipments')
   const search = useSearchParams()?.toString() ?? ''
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   const received = receivedOf(model.shipmentDeliveries?.value ?? null)
@@ -62,17 +60,27 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
               {model.afterSalesDoor /* F-OS-303: Returns' New return, Quality's Log complaint or the claim link, opened in place (its container) */}
               {/* F-OM-104 (P0-B11): the door lands on Money › Invoices & credit notes (invoices.view), else on Payments. owb-ss-lm1c: the
                   prototype's link row (bank icon · "Invoices and payments are on **Money**" · chevron). */}
-              <TabLink className="fw-os-linkrow" href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`}>
-                <Landmark size={15} aria-hidden />
-                <span className="fw-os-linkrow-t">
-                  {os('money.door')} <b>{t('tab.money')}</b>
-                </span>
-                <ChevronRight size={15} aria-hidden />
-              </TabLink>
+              <MoneyLinkRow href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`} />
             </div>
           )
         }}
       </OrderLegs>
     </WithMessages>
+  )
+}
+
+/** owb-ss-f2: the Money link row reads 'order-shipments' INSIDE <WithMessages namespaces={SHIPMENTS_TAB_NS}> (the tab's own hook ran
+ *  outside it, so the key showed on screen — SCR-039 "no key left on screen"). */
+function MoneyLinkRow({ href }: { href: string }) {
+  const t = useT('orders')
+  const os = useT('order-shipments')
+  return (
+    <TabLink className="fw-os-linkrow" href={href}>
+      <Landmark size={15} aria-hidden />
+      <span className="fw-os-linkrow-t">
+        {os('money.door')} <b>{t('tab.money')}</b>
+      </span>
+      <ChevronRight size={15} aria-hidden />
+    </TabLink>
   )
 }

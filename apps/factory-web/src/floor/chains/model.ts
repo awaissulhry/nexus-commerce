@@ -21,9 +21,13 @@ export interface LastReport {
   readonly at: number
 }
 
-/** The step on screen: the one asked for, else the first with pieces waiting, else the first. */
-export function stepOf(chain: Pick<FloorChain, 'steps'>, asked: string | null): string | null {
+/**
+ * The step on screen: the one asked for, else this device's step (owb-fl-lm7, P/lines.js chainSteps `mine`), else the first with pieces
+ * waiting, else the first.
+ */
+export function stepOf(chain: Pick<FloorChain, 'steps'>, asked: string | null, mine: string | null = null): string | null {
   if (asked && chain.steps.some((step) => step.operationId === asked)) return asked
+  if (mine && chain.steps.some((step) => step.operationId === mine)) return mine
   return (chain.steps.find((step) => step.waiting > 0) ?? chain.steps[0])?.operationId ?? null
 }
 
@@ -59,3 +63,46 @@ export const chainCustomerOf = (chain: Pick<FloorChain, 'customerCodes'>): strin
 
 /** owb-fl-lm8: the chain's model pictures (its orders' pictures the floor may see); none when the read names none. */
 export const chainPicturesOf = (chain: Pick<FloorChain, 'pictures'>): ChainPicture[] => chain.pictures ?? []
+
+// ---- owb-fl-lm7 (look match: P/lines.js chainSteps `mine`, P/floor.js linesCard) ----------------------------------------------------
+
+/**
+ * This device's step of the chain: the step in the phone's department (the department pick, lead settle 2) — the first of them not yet
+ * done for every piece, else the first of them; null when no step of the chain is in that department (or no department is picked).
+ */
+export function mineStepOf(chain: Pick<FloorChain, 'steps' | 'lots'>, departmentId: string | null): string | null {
+  if (!departmentId) return null
+  const pieces = chainPieces(chain)
+  const here = chain.steps.filter((step) => step.department?.id === departmentId)
+  return (here.find((step) => pieces === 0 || step.done < pieces) ?? here[0])?.operationId ?? null
+}
+
+/** The home's Chains part (P/floor.js linesCard): the chain's name, this device's step (its name, department, done / all) or, with no
+ * step of its own, how many steps are done for every piece of how many. */
+export interface HomeChain {
+  readonly name: string
+  /** owb-fl-lm8 (look row 31): its customers' code ("SEED-C4"); '' for none. */
+  readonly customer: string
+  /** owb-fl-lm8: its first model's picture (site-stamped, drawn with BasketPic) and how many other models it has ("+1"). */
+  readonly picture: ChainPicture | null
+  readonly more: number
+  readonly step: { readonly name: string; readonly department: FloorChain['steps'][number]['department'] | null; readonly done: number; readonly total: number } | null
+  readonly stepsDone: number
+  readonly steps: number
+}
+
+export function homeChainOf(chain: FloorChain, departmentId: string | null): HomeChain {
+  const pieces = chainPieces(chain)
+  const mine = mineStepOf(chain, departmentId)
+  const step = chain.steps.find((entry) => entry.operationId === mine) ?? null
+  const [picture, ...others] = chainPicturesOf(chain)
+  return {
+    name: chain.line.name,
+    customer: chainCustomerOf(chain),
+    picture: picture ?? null,
+    more: others.length,
+    step: step ? { name: step.name, department: step.department ?? null, done: step.done, total: pieces } : null,
+    stepsDone: pieces > 0 ? chain.steps.filter((entry) => entry.done >= pieces).length : 0,
+    steps: chain.steps.length,
+  }
+}

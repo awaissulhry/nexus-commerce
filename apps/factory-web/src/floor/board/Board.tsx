@@ -5,6 +5,7 @@ import { useLiveChanges } from '../../record-panels/live'
 import { fetchBasketHome } from '../basket/api'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
+import { usePhoneHead } from '../frame/phone-head'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { readFloorBoard, type BoardScope, type FloorBoard } from './api'
@@ -16,6 +17,8 @@ import { FloorBoardView, type FloorBoardAction } from './view/BoardView'
  * when the network is back, and on a live change of the floor; a tap opens the basket's page. A worker's phone has no tab: the page
  * says so in words (never a dead tab). owb-fl-lm3a: it opens on the department this phone stands in (the basket home's read names it),
  * a row's step opens the Steps window (as on the leader's home), a PC draws the columns.
+ * owb-fl-lm7 (P/floor.js floorBoard): it opens on the phone's department even with no basket there (and keeps it on Whole floor);
+ * "My team" wears the team's badge (the one the phone's head shows).
  */
 
 let keptBoard: { readonly scope: BoardScope; readonly board: FloorBoard; readonly at: number } | null = null
@@ -33,6 +36,7 @@ export function FloorBoardPage() {
   const [chip, setChip] = useState<string | null>(null)
   const [readAt, setReadAt] = useState(keptBoard?.at ?? 0)
   const [steps, setSteps] = useState<StepsTarget | null>(null)
+  const head = usePhoneHead(me?.worker.id ?? null)
   // The department this phone stands in: the board opens on it (null: the first chip with baskets).
   const [here, setHere] = useState<string | null | undefined>(undefined)
 
@@ -97,7 +101,7 @@ export function FloorBoardPage() {
   return (
     <>
       <FloorFrameView frame={frame} onFrame={onFrame}>
-        <FloorBoardView model={{ leader, scope, chip, board, state, online, readAt }} onAction={onAction} />
+        <FloorBoardView model={{ leader, scope, chip, board, state, online, readAt, team: head.team }} onAction={onAction} />
       </FloorFrameView>
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
     </>

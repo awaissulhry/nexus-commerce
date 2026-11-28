@@ -14,7 +14,7 @@ import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
-import { basketFacts, ofSalesOrder, ofTeamOrders, type BasketFact } from './board-store'
+import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, type BasketFact } from './board-store'
 import { leaderTeam } from './team'
 
 /**
@@ -188,5 +188,22 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
       people,
       asOf: toUtcIso(now),
     }
+  })
+}
+
+/**
+ * GET /production/baskets/board/count (owb-fl-lm9, LM look row 28; the prototype's number on the menu's Baskets board, P/ui.js
+ * pageCount 'board'): how many baskets the office board shows in its columns now — every basket in reach that is not at Ready to
+ * ship — under the same brand wall and by the same pair as the board (basketPlacesOf), without its cards, pictures or names. The
+ * office only (the floor has no menu).
+ */
+export async function basketsOnBoard(caller: CommandCaller): Promise<{ count: number; asOf: string }> {
+  const context = boardContextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  const right = boardRight(context)
+  const now = serverClock.now()
+  return systemView(caller).withClient(async (db) => {
+    const places = await basketPlacesOf(db, await liveBasketIds(db, readerScope(context, right, actorOf(context))))
+    return { count: [...places.values()].filter((place) => place.operationId !== null).length, asOf: toUtcIso(now) }
   })
 }

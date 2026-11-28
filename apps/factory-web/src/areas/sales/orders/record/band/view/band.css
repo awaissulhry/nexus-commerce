@@ -29,5 +29,7 @@
 .fw-flow-faces > * + * { margin-inline-start: -6px; }
 .fw-flow-faces > * { box-shadow: 0 0 0 2px var(--nds-surface); }
 
-/* owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand `ref`): the customer in plain, quieter words right after "number · subject". */
-.fw-so-title-cust { margin-inline-start: var(--nds-space-10); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); color: var(--nds-text-2); white-space: nowrap; }
+
+/* owb-of-lm20: the band's former doors in their calm places (Order facts' head: Print · More ▾; Where it is now's head: Live). */
+.fw-flow-banddoors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.fw-flow-bandlive { display: inline-flex; align-items: center; }

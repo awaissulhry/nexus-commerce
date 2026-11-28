@@ -1,9 +1,9 @@
 'use client'
 
-import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, User, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { departmentOfAnswer, departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
+import { useT } from '../../../lib/i18n/provider'
 import { BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
@@ -21,6 +21,8 @@ import '../chain-pictures.css'
  * done of all, the slowest says "Slowest" and how many wait), then ONE step's lots as big rows: the size in a dark box, the model, done
  * of pieces, what waits, a bar, **+12** (one report of the cell's next bundle) and **−12** (the worker's own Undo of that report: two
  * minutes; otherwise held, with its reason). Never colour alone.
+ * owb-fl-lm7 (P/lines.js chainSteps): a chip and the open step's head say the STEP's own name ("Sleeves and finish"), never the
+ * department's; the open step's head adds "Mine" when it is this device's step (the page opens on it).
  * owb-fl-lm8 (look row 31; P/lines.js chainHead): the head card shows the line's model pictures on top (its orders' pictures, as
  * the floor may see them) and its customers' CODE above the name; each lot row its model's picture first.
  */
@@ -36,13 +38,25 @@ export interface ChainModel {
   /** The lot being reported (its +12 waits). */
   readonly busy: string | null
   readonly problem: string | null
+  /** owb-fl-lm7: this device's step (its head says "Mine"); null: none. */
+  readonly mine?: string | null
+  /** owb-fl-lm7: a phone looks for the site's chain with a step in its department: 'busy' while it looks, 'failed' when it could not. */
+  readonly searching?: 'busy' | 'failed' | null
 }
 
 export type ChainAction = { readonly type: 'step'; readonly operationId: string } | { readonly type: 'plus'; readonly workOrderSizeId: string } | { readonly type: 'minus' } | { readonly type: 'retry' }
 
 export function ChainView({ model, onAction }: { model: ChainModel; onAction: (action: ChainAction) => void }) {
   const t = useT('floor-board')
-  const locale = useLocale()
+  if (model.searching === 'busy') return <FloorState tone="info" icon={<Route />} title={t('loading')} busy />
+  if (model.searching === 'failed')
+    return (
+      <FloorState tone="warning" icon={<WifiOff />} title={t('failed')}>
+        <FloorButton variant="secondary" onClick={() => onAction({ type: 'retry' })}>
+          {t('retry')}
+        </FloorButton>
+      </FloorState>
+    )
   if (!model.lineId) return <FloorEmpty icon={<Route />} title={t('chain.noLineTitle')} next={t('chain.noLine')} />
   if (model.state === 'loading') return <FloorState tone="info" icon={<Route />} title={t('loading')} busy />
   if (model.state === 'failed' || !model.chain)
@@ -59,7 +73,6 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
   const pieces = chainPieces(chain)
   const models = new Set(chain.lots.map((lot) => lot.model)).size
   const toneOf = (entry: FloorChain['steps'][number]): DepartmentTone => departmentToneOf(entry.department?.tone)
-  const nameOf = (entry: FloorChain['steps'][number]): string => (entry.department ? departmentOfAnswer({ ...entry.department, shortName: entry.department.shortName ?? null, nameI18n: entry.department.nameI18n ?? null }, locale).shortName : entry.name)
   const stepTone = toneOf(step)
   const customer = chainCustomerOf(chain)
   const pictures = chainPicturesOf(chain)
@@ -96,17 +109,24 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
         {chain.steps.map((entry, index) => (
           <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
             <span className="fw-ld-disc">{index + 1}</span>
-            <span className="fw-fb-dchip-name">{nameOf(entry)}</span>
+            <bdi className="fw-fb-dchip-name">{entry.name}</bdi>
             <span className="fw-fb-dchip-count">{`${entry.done}/${pieces}`}</span>
           </FloorButton>
         ))}
       </div>
       <div className={`fw-ld-sec ${departmentToneClass(stepTone)}`}>
-        <h2 className="fw-ld-sec-title">{nameOf(step)}</h2>
+        <h2 className="fw-ld-sec-title">
+          <bdi>{step.name}</bdi>
+        </h2>
         <span className="fw-ld-sec-count">{`${step.done} / ${pieces}`}</span>
         {step.slowest ? (
           <ToneChip tone="red" icon={<Hourglass />}>
             {t('chain.slowest', { count: step.waiting })}
+          </ToneChip>
+        ) : null}
+        {model.mine === step.operationId ? (
+          <ToneChip tone={stepTone} icon={<User />}>
+            {t('chain.mine')}
           </ToneChip>
         ) : null}
       </div>

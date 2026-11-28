@@ -26,6 +26,7 @@ import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow,
  *   Its card      **Print its card and pages again…** (S3's window) and the card as it is printed: the QR of its code, its number, its
  *                 words, the customer's code and due day, its picture, the departments of its route (with their Urdu names)
  * A person without the right reads the basket.
+ * owb-fl-lm7 (P/office.js `.modal.wide`, 860 px): the window is the DS's wide size (xl), not lg (660 px).
  */
 
 export interface BasketWindowModel {
@@ -92,7 +93,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
       title={t('window.title', { code: card.code })}
       icon={Package}
       tone="cyan"
-      size="lg"
+      size="xl"
       closeHeld={model.busy ? t('window.busy') : null}
     >
       <div className="fw-bb-window">

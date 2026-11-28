@@ -365,7 +365,11 @@
     "noProducts": "Prodotti: ancora nessuno",
     "none": "Niente è ancora aperto.",
     "row": "{product} · riga {seq}",
-    "title": "Ancora aperto"
+    "title": "Ancora aperto",
+    "subject": "Un oggetto — basta una parola",
+    "date": "La data in cui lo volete",
+    "intro": "Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.",
+    "introSubject": "Niente qui vi blocca, tranne l’oggetto. Potete inviare ora e completare il resto più tardi."
   },
   "tbl": {
     "count_other": "{n} prodotti",
@@ -488,7 +492,10 @@
     "only": "Serve solo un oggetto.",
     "to": "A: {company} · Vendite",
     "filesHint": "Trascinate un file su questa finestra, oppure allegatelo.",
-    "saveClose": "Salvate e chiudete"
+    "saveClose": "Salvate e chiudete",
+    "smallLabel": "Nuovo ordine (ridotto)",
+    "openSmall": "Aprite il nuovo ordine",
+    "closeSmall": "Chiudete. Resta tra le vostre bozze."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",

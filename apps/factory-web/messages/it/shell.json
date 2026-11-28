@@ -153,6 +153,8 @@
       "labour": "Manodopera e rettifiche",
       "instructions": "Istruzioni di lavoro",
       "baskets": "Tabellone dei cesti",
+      "basketsOnBoard_one": "Tabellone dei cesti, {count} cesto",
+      "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",
       "chains": "Catene",
       "teams": "Squadre",
       "orderStructures": "Strutture d’ordine"

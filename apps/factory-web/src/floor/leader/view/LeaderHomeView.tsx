@@ -2,21 +2,24 @@
 
 import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Hand, History, Hourglass, Minus, Package, Plus, RotateCcw, Route, ShoppingBag, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { departmentToneClass, type DepartmentTone } from '../../../lib/department/model'
+import { departmentIconOf } from '../../../lib/department/icons'
+import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { teamPictureOf, type BasketTeam, type ForYouItem } from '../../basket/api'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from '../../basket/home/view/DepartmentPick'
-import { ForYouList } from '../../basket/home/view/ForYouList'
+import { ForYouList, handoverTimeOf } from '../../basket/home/view/ForYouList'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import type { HomeChain } from '../../chains/model'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
 import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
 import { FloorEmpty, LeadRow, SectionHead, ToneChip, type RowLook } from './parts'
 import '../leader.css'
 import '../../basket/basket.css'
+import '../../chains/chain-pictures.css'
 
 /**
  * owb-fl6 step 3, owb-fl-lm3a (look match: design § 5zg C "The leader's home: two parts: Baskets · Team"; P/fsteps.js leaderHome, lbRow,
@@ -30,6 +33,9 @@ import '../../basket/basket.css'
  * owb-fl-lm4 (P/teams.js leaderTeamCard): the team card's writes — "People missing today" with − (held at 0) · the number · + (held
  * at 9), square buttons, and ONE purple "Ask the office for help" (→ the window of three asks); while the team has an open ask, a
  * yellow "The office is told" in its place; the ticks of the last tap under it.
+ * owb-fl-lm7 (P/fsteps.js leaderHome, P/fplus.js handCard; v2.css .fsegs, .ftoday.c4): "Baskets" on one line; the four numbers 26 px over
+ * 13 px words; the empty Baskets part says only "No basket here now"; a handover note new for this leader stands in For you, purple,
+ * with "✓ Seen"; the Team part's note ends with "✓ Seen" (a button, then a chip once seen — on THIS device only, settle 12).
  * No scan box here (the phone's Scan is in the bottom bar) and no old tablet links. View only.
  */
 
@@ -67,8 +73,12 @@ export interface LeaderHomeViewModel {
   readonly asks: number
   /** The chain this phone belongs to (its name), or null: no chain part. */
   readonly chain: string | null
+  /** owb-fl-lm8 (look row 31; P/floor.js linesCard): the chain's card — its picture, customers' code, this device's step done / all. */
+  readonly chainCard?: HomeChain | null
   /** The handover note can be written here (the line view's note). */
   readonly canHandover: boolean
+  /** owb-fl-lm7: the team's handover note was marked Seen on this device (the Team part shows the chip, not the button). */
+  readonly handoverSeen?: boolean
   readonly locale: string
   /** owb-fl-lm4: the team card's writes (people missing today, ask the office); null: nothing to write (no team). */
   readonly teamCard?: TeamCardModel | null
@@ -83,6 +93,9 @@ export type LeaderHomeAction =
   | { readonly type: 'person'; readonly key: string }
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
+  // owb-fl-lm7: "✓ Seen" on a handover note (For you's line, or the Team part's note): hidden on this device only.
+  | { readonly type: 'seen'; readonly item: ForYouItem }
+  | { readonly type: 'handoverSeen' }
   | { readonly type: 'retry' }
   // owb-fl-lm4: − / + on People missing today; Ask the office for help (opens its window).
   | { readonly type: 'missing'; readonly step: -1 | 1 }
@@ -100,7 +113,7 @@ export function LeaderHomeView({ model, onAction, onFrame }: { readonly model: L
       <div className="fw-bk-stack fw-ld">
         <div className="fw-ld-segs" role="tablist" aria-label={tb('leader.parts')}>
           <FloorButton className="fw-ld-seg" role="tab" aria-selected={model.part === 'baskets'} icon={<Package />} onClick={() => onAction({ type: 'part', part: 'baskets' })}>
-            {tl('leader.baskets')}
+            <span className="fw-ld-seg-word">{tl('leader.baskets')}</span>
             <span className="fw-ld-seg-count">{model.total}</span>
           </FloorButton>
           <FloorButton className="fw-ld-seg" role="tab" aria-selected={model.part === 'team'} icon={<Users />} onClick={() => onAction({ type: 'part', part: 'team' })}>
@@ -148,7 +161,9 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : null}
       <ForYouList
         items={model.forYou}
+        locale={model.locale}
         onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
+        onSeen={(item) => onAction({ type: 'seen', item })}
         // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
         pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
       />
@@ -161,7 +176,7 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : null}
       {model.groups.length === 0 ? (
         model.team?.team ? (
-          <FloorEmpty title={tl('leader.empty')} next={model.filter ? null : tl('leader.emptyNext')} />
+          <FloorEmpty title={tl('leader.empty')} />
         ) : (
           <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
         )
@@ -289,11 +304,19 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
             {tl('leader.chains')}
           </span>
           <FloorButton className={`fw-ld-card fw-ld-chain ${departmentToneClass('cyan')}`} onClick={() => onAction({ type: 'chain' })}>
-            <span className="fw-ld-chain-icon" aria-hidden="true">
-              <Route />
-            </span>
+            {model.chainCard?.picture ? (
+              <span className="fw-hchain-pic">
+                <BasketPic id={model.chainCard.picture.fileId} code={model.chain} picture={model.chainCard.picture} size="lineLarge" now={model.readAt} />
+                {model.chainCard.more ? <span className="fw-hchain-more">{`+${model.chainCard.more}`}</span> : null}
+              </span>
+            ) : (
+              <span className="fw-ld-chain-icon" aria-hidden="true">
+                <Route />
+              </span>
+            )}
             <span className="fw-ld-row-text">
-              <bdi className="fw-ld-chain-name">{model.chain}</bdi>
+              <bdi className="fw-ld-chain-name">{model.chainCard?.customer ? `${model.chainCard.customer} · ${model.chain}` : model.chain}</bdi>
+              {model.chainCard ? <ChainChips chain={model.chainCard} /> : null}
             </span>
             <span className="fw-ld-go" aria-hidden="true">
               <ChevronRight />
@@ -307,7 +330,7 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
           <div className="fw-ld-note-text">
             <span className="fw-ld-note-title">
               {tb('leader.handover')}
-              {team.handover.writtenAt ? <> · <bdi>{timeOf(team.handover.writtenAt, model.locale)}</bdi></> : null}
+              {team.handover.writtenAt ? <> · <bdi>{handoverTimeOf(team.handover.writtenAt, model.locale)}</bdi></> : null}
             </span>
             {team.handover.topics.length > 0 ? (
               <span className="fw-ld-chips">
@@ -320,6 +343,19 @@ function TeamPart({ model, team, onAction }: { readonly model: LeaderHomeViewMod
             ) : null}
             {team.handover.text ? <bdi className="fw-ld-note-words">{team.handover.text}</bdi> : null}
           </div>
+          {team.handover.writtenAt ? (
+            <span className="fw-fy-acts">
+              {model.handoverSeen ? (
+                <ToneChip tone="emerald" icon={<Check />}>
+                  {tb('leader.seen')}
+                </ToneChip>
+              ) : (
+                <FloorButton size="md" variant="secondary" className={`fw-fy-seen ${departmentToneClass('emerald')}`} icon={<Check />} onClick={() => onAction({ type: 'handoverSeen' })}>
+                  {tb('leader.seen')}
+                </FloorButton>
+              )}
+            </span>
+          ) : null}
         </div>
       ) : null}
       {model.canHandover ? (
@@ -390,8 +426,18 @@ function TeamCardWrites({ card, onAction }: { readonly card: TeamCardModel; read
   )
 }
 
-/** The note's time, in the page's language (hours and minutes). */
-const timeOf = (at: string, locale: string): string => {
-  const date = new Date(at)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+/** owb-fl-lm8 (look row 31; P/floor.js linesCard): this device's step of the chain and its done / all, else the steps done of all. */
+function ChainChips({ chain }: { readonly chain: HomeChain }) {
+  const step = chain.step
+  if (!step) return chain.steps > 0 ? <span className="fw-ld-chips"><ToneChip tone="cyan" icon={<Route />}>{`${chain.stepsDone}/${chain.steps}`}</ToneChip></span> : null
+  const tone = departmentToneOf(step.department?.tone)
+  const StepIcon = departmentIconOf(step.department?.icon) ?? Route
+  return (
+    <span className="fw-ld-chips">
+      <ToneChip tone={tone} icon={<StepIcon />}>
+        <bdi>{step.name}</bdi>
+      </ToneChip>
+      <ToneChip tone={tone}>{`${step.done}/${step.total}`}</ToneChip>
+    </span>
+  )
 }

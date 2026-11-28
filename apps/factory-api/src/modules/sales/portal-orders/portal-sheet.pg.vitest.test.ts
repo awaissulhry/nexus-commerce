@@ -185,6 +185,16 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     for (const word of ['Made-up W49', 'Made-up INT-1', 'SEED-PO-77', ...OFFICE_NUMBERS, 'SEED-SO-B001']) expect(text, word).not.toContain(word)
   })
 
+  it('owb-po-lms3: an order in work with no basket yet shows its lines’ route — the first department NOW (its work order is released), numbers only', async () => {
+    const order = await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, [T])
+    expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" b JOIN "WorkOrderSize" ws ON ws.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = ws."salesOrderLineId" WHERE l."orderId" = $1`, [order.id])).n).toBe(0)
+    const sheet = await ok(browsers.buyer, '/portal/sales-orders/sheet?chip=ALL')
+    const row = (sheet.items as Json[]).find((item) => item.id === order.id)
+    expect(row?.departments).toEqual([{ no: expect.any(Number), state: 'NOW' }])
+    // Never a worker, a team, a work order or a basket: the department's number and its state only.
+    expect(JSON.stringify(row!.departments)).not.toMatch(/WO-|SEED-|worker|team|basket/i)
+  })
+
   it('owb-po-lms1 (item 12): each ORDER row carries its department bar — numbers and states only, never a worker, team or basket', async () => {
     for (const browser of [browsers.buyer, browsers.beta]) {
       const sheet = await ok(browser, '/portal/sales-orders/sheet?chip=ALL')

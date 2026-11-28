@@ -16,6 +16,7 @@ import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
 import { LinesWhere, WhereHero } from '../../record/view/overview/FlowParts'
+import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20
 import './draft-overview.css'
 
 /**
@@ -66,7 +67,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
     <Overview>
-      <OverviewCard lead icon={<Route aria-hidden />} tone={TONE[life] ?? 'slate'} title={f('lm.draft.where')} answer={<b>{cells.life(`life.${life}`)}.</b>}>
+      <OverviewCard lead icon={<Route aria-hidden />} tone={TONE[life] ?? 'slate'} title={f('lm.draft.where')} answer={<b>{cells.life(`life.${life}`)}.</b>} aside={<BandLive /> /* owb-of-lm20: the shell's Live, out of the band */}>
         <WhereHero
           orderId={record.request.id}
           source="portalOrder"
@@ -150,7 +151,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </Link>
           </OverviewCard>
         ) : null}
-        <OverviewCard icon={<FileText aria-hidden />} tone="slate" title={f('lm.draft.facts')}>
+        <OverviewCard icon={<FileText aria-hidden />} tone="slate" title={f('lm.draft.facts')} aside={<BandDoorsRow /> /* owb-of-lm20: Print and the Keyboard window, out of the band */}>
           <dl className="fw-dov-kv">
             <div>
               <dt>{f('lm.draft.order')}</dt>

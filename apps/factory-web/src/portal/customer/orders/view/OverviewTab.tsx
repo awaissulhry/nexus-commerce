@@ -33,7 +33,10 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const cards = overviewOf({ ...model, record, words })
   const order = record.order
   const production = model.production?.state === 'ready' ? model.production.read : null
-  const life = lifeOf(order.status, production?.inProduction === true)
+  const life = lifeOf(order.status)
+  const partly = order.status === 'PARTLY_SHIPPED' ? { shipped: record.pieces.shipped, total: record.pieces.ordered } : null
+  // Pieces are still being made: in production, or part shipped while the rest is made (Progress by line is then its own section).
+  const making = life === 'production' || (partly !== null && production?.inProduction === true)
   // The share level the factory set: the record's, and the production read's own (a section not shared is not drawn).
   const statusLevel = record.productionLevel === 'STATUS' || production?.level === 'STATUS'
   const stage = !statusLevel && production?.inProduction && production.stage ? production.stage.words[locale] : null
@@ -54,19 +57,21 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
   const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
-  const answer = whereAnswerOf({ life, stage }, words)
+  const answer = whereAnswerOf({ life, stage, partly }, words)
   const where: WhereLookModel = {
     life,
     tone: LIFE_TONE[life],
     head: answer.head,
     line: answer.line,
     cancelled: life === 'gone' ? cards.where.headline : null,
-    steps: lifeSteps({ life, stage, stageNote: statusLevel ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: order.status === 'PARTLY_SHIPPED' }, words),
+    steps: lifeSteps({ life, stage, stageNote: statusLevel ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
     facts: { pieces: record.pieces.ordered, promised: order.promiseDate ? day(order.promiseDate) : '—', open },
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
-    where: life === 'production' && (statusLevel || cards.progress) ? null : (line) => placeOf(line, life, words),
+    // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
+    // draws it; at the share level Status each line says only "In production" (no department, no pieces).
+    where: making && !statusLevel && cards.progress ? null : (line) => placeOf(line, life, words),
     failed: cards.where.failed,
     linesHref,
     info: t(statusLevel ? 'look.where.infoStatus' : 'look.where.info'),
@@ -121,10 +126,15 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         </AnswerLine>
       ) : null}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} />
-      {life === 'production' && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
+      {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
+      {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top): LEFT Asks & changes → Next dates; RIGHT What you pay → Quality
+          and photos → Order facts → Linked records. On a phone one column in the same order. */}
       <Flow>
+        <div className="fw-plk-col">
         <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
-        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: order.promiseDate ? day(order.promiseDate) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null }} /> : null}
+        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: order.promiseDate ? day(order.promiseDate) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: stepsOf(order.status, words) }} /> : null}
+        </div>
+        <div className="fw-plk-col">
         <PayLook sentence={pay} moneyHref={record.seesPrices ? recordHref(model.prefix, order.id, 'money') : null} />
         {quality}
         <FactsLook
@@ -137,6 +147,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           ]}
         />
         {order.remakeOf ? <LinkedLook remake={{ href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') }} /> : null}
+        </div>
       </Flow>
       {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
     </div>
@@ -173,3 +184,19 @@ function shipToWords(shipTo: OrderRecord['order']['shipTo']): string | null {
   const parts = [text('name'), text('city')].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join(' · ') : null
 }
+
+/** The status order, for the six steps of Next dates. */
+const STATUS_RANK: readonly OrderRecord['order']['status'][] = ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED']
+
+/**
+ * owb-po-lm6 (design `stepsLine()`): Next dates' six steps — Confirmed · Printed · In production · Quality check · Packed · Shipped — done
+ * from what the record says (its status: printed and in production once in production, checked and packed once ready, shipped once all
+ * left); a step with no fact is "to come". None before the factory confirms, none for a cancelled order.
+ */
+function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): readonly { readonly id: string; readonly words: string; readonly done: boolean }[] {
+  const rank = STATUS_RANK.indexOf(status)
+  if (rank < 1) return []
+  const step = (id: string, from: number) => ({ id, words: words.t(`look.gate.${id}`), done: rank >= from })
+  return [step('confirmed', 1), step('printed', 2), step('production', 2), step('quality', 3), step('packed', 3), step('shipped', 5)]
+}
+

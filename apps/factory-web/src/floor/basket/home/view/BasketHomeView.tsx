@@ -2,9 +2,11 @@
 
 import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CloudOff, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
-import { departmentToneClass } from '../../../../lib/department/model'
+import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import type { HomeChain } from '../../../chains/model'
 import { useT } from '../../../../lib/i18n/provider'
-import type { BasketPicture, BasketRow, ForYouItem } from '../../api'
+import type { BasketRow, ForYouItem } from '../../api'
 import { deptOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
@@ -43,11 +45,9 @@ export interface BasketHomeViewModel {
   readonly readAt: number
   /** The line after a Done, once. */
   readonly flash: DoneFlash | null
-  /**
-   * The device's chain (its line), as the home's Chains part draws it; null: none. owb-fl-lm8 (look row 31): `customer` — its
-   * customers' code ("SEED-C4"), `picture` — its first model's picture and `more` how many other models it has ("+1").
-   */
-  readonly chain?: { readonly name: string; readonly done: number | null; readonly total: number | null; readonly customer?: string; readonly picture?: BasketPicture | null; readonly more?: number } | null
+  /** The device's chain (its line), as the home's Chains part draws it; null: none. owb-fl-lm8 (look row 31): its customers' code,
+   * its first model's picture and "+n" more models (HomeChain). */
+  readonly chain?: HomeChain | null
   /** A badge scanned here did not open this phone. */
   readonly badgeRefused?: boolean
   /** The worker notice holds the scans (the scan field says so, as Home's does). */
@@ -81,6 +81,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           <ForYouList
             items={lists.forYou}
             rtl={rtl}
+            locale={model.locale}
             onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
             pictureOf={(item) => {
               // owb-fl-lm8 (look row 1): the line's own picture (the read sends it), else the row's the page knows.
@@ -176,9 +177,16 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
   )
 }
 
-/** The device's chain: its own small caption and a lower card, so it never reads as a basket of this department (P/floor.js linesCard). */
-function ChainPart({ chain, rtl, onOpen }: { readonly chain: NonNullable<BasketHomeViewModel['chain']>; readonly rtl: boolean; readonly onOpen: () => void }) {
+/**
+ * The device's chain: its own small caption and a lower card, so it never reads as a basket of this department (P/floor.js linesCard).
+ * owb-fl-lm7: this device's step as a chip in its department's colour (its icon, its name cut with "…") and that step's "done/all" as a
+ * chip of its own (never cut); with no step of its own, a cyan chip "steps done/steps".
+ */
+function ChainPart({ chain, rtl, onOpen }: { readonly chain: HomeChain; readonly rtl: boolean; readonly onOpen: () => void }) {
   const t = useT('floor')
+  const step = chain.step
+  const tone = step ? departmentToneOf(step.department?.tone) : 'cyan'
+  const StepIcon = step ? (departmentIconOf(step.department?.icon) ?? Route) : Route
   return (
     <section className="fw-hchain" aria-labelledby="fw-bk-chain">
       <h2 id="fw-bk-chain" className="fw-hchain-cap">
@@ -194,11 +202,21 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: NonNullable<BasketH
         ) : null}
         <span className="fw-bkc-text">
           <bdi className="fw-bkc-sub fw-hchain-name">{chain.customer ? `${chain.customer} · ${chain.name}` : chain.name}</bdi>
-          {chain.done !== null && chain.total !== null ? (
+          {step ? (
+            <span className={`fw-bkc-chips ${departmentToneClass(tone)}`}>
+              <span className="fw-hchain-count fw-hchain-op">
+                <StepIcon aria-hidden="true" />
+                <bdi className="fw-hchain-op-name">{step.name}</bdi>
+              </span>
+              <span className="fw-hchain-count">
+                <bdi>{`${step.done}/${step.total}`}</bdi>
+              </span>
+            </span>
+          ) : chain.steps > 0 ? (
             <span className="fw-bkc-chips">
               <span className="fw-hchain-count">
                 <Route aria-hidden="true" />
-                <bdi>{`${chain.done}/${chain.total}`}</bdi>
+                <bdi>{`${chain.stepsDone}/${chain.steps}`}</bdi>
               </span>
             </span>
           ) : null}

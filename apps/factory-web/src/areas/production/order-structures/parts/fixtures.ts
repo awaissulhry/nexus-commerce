@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, RULES, STRUCTURES } from '../fixtures'
+import { ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, ORDER_STARTED, RULES, STRUCTURES } from '../fixtures'
 import { orderPartOf, rulesOf } from '../model'
 import { CustomerStructurePartView, OrderStructurePartView, type CustomerStructurePartViewModel, type OrderStructurePartViewModel } from '../view/Parts'
 
@@ -29,6 +29,7 @@ export const designScreen = defineDesignScreen<Model>({
   cases: [
     { id: 'order-one', label: 'One structure by a rule: its route, team and people; Another structure for this order…', model: orderPart(ORDER_ONE) },
     { id: 'order-printed', label: 'Two structures, kept since the work started: How the rules read it', model: orderPart(ORDER_MANY_PRINTED) },
+    { id: 'order-started', label: 'An order in work that kept nothing: it started before the rules (owb-ss-lm4d)', model: orderPart(ORDER_STARTED) },
     { id: 'order-kept', label: 'One structure kept at the first print: its kept steps, teams and people (owb-ss-lm4c, R18/R19)', model: orderPart(ORDER_ONE_PRINTED) },
     { id: 'order-by-hand', label: 'The normal way, chosen by hand: Back to the rules', model: orderPart(ORDER_BY_HAND) },
     { id: 'customer-rules', label: 'The customer: two rules for it and one for every customer', model: customerPart([open[0]!, open[1]!]) },

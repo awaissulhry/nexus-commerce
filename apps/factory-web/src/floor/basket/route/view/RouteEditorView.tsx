@@ -20,6 +20,7 @@ import '../../basket.css'
  * P/fsteps.js fsEditModal): for whom as two chips side by side; Why? as four low chips with their icons (the chosen one orange with a
  * tick); each step a row with its number disc; Skip outlined red; "Add a step" stands BEFORE the last step (where it goes); the last
  * step greyed with "Last step"; the foot is a short Back and a wide Save the route. View only.
+ * owb-fl-lm7 (P/fsteps.js fsEditModal): "All baskets of the order (2)" — the count of the order's baskets beside the words.
  */
 
 export interface RouteEditorModel {
@@ -29,6 +30,8 @@ export interface RouteEditorModel {
   readonly scopes: readonly RouteDraft['scope'][]
   /** How many baskets were chosen (Change all). */
   readonly chosen: number
+  /** owb-fl-lm7: how many baskets of the team the order has ("All baskets of the order (2)"); null: not known (no count). */
+  readonly orderCount?: number | null
   readonly addOpen: boolean
   /** The departments a step may be added from (open ones). */
   readonly departments: readonly Department[]
@@ -68,7 +71,21 @@ export function RouteEditorView({ model, onAction }: { readonly model: RouteEdit
         <div className="fw-bk-two" role="group" aria-label={tb('route.forWhom')}>
           {model.scopes.map((scope) => (
             <FloorButton key={scope} size="md" variant="secondary" className="fw-bk-inl" aria-pressed={model.draft.scope === scope} onClick={() => onAction({ type: 'scope', scope })}>
-              {scope === 'one' ? tb('route.onlyThis') : scope === 'order' ? tb('route.allOfOrder') : tb('route.chosen', { count: model.chosen })}
+              {scope === 'one' ? (
+                tb('route.onlyThis')
+              ) : scope === 'order' ? (
+                <>
+                  {tb('route.allOfOrder')}
+                  {model.orderCount != null ? (
+                    <>
+                      {' '}
+                      <bdi>{`(${model.orderCount})`}</bdi>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                tb('route.chosen', { count: model.chosen })
+              )}
             </FloorButton>
           ))}
         </div>

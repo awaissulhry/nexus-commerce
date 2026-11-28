@@ -9,6 +9,8 @@ import { BasketCard } from './home/view/BasketCard'
 import { BasketHomeView, type BasketHomeViewModel } from './home/view/BasketHomeView'
 import { deptOf, homeOf } from './model'
 import { subLineOf } from './row-words'
+import { floorChainSchema } from '../chains/api'
+import { homeChainOf } from '../chains/model'
 
 /**
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, rows 1, 31) — the server's new row fields as the floor draws them: the prototype's
@@ -88,12 +90,25 @@ describe('the home card and the home (look G6, rows 1, 31)', () => {
       locale: 'en',
       readAt: 0,
       flash: null,
-      chain: { name: 'Team wear', done: 36, total: 96, customer: 'SEED-C4', picture: { fileId: 'file-c', src: 'https://files.example.com/hoodie.jpg' }, more: 1 },
+      chain: { name: 'Team wear', customer: 'SEED-C4', picture: { fileId: 'file-c', src: 'https://files.example.com/hoodie.jpg' }, more: 1, step: { name: 'Sleeves and finish', department: null, done: 36, total: 96 }, stepsDone: 1, steps: 6 },
     }
     const html = draw(createElement(BasketHomeView, { model, onAction: () => undefined }))
     expect(html).toContain(PICTURE.src)
     expect(html).toContain('SEED-C4 · Team wear')
     expect(html).toContain('https://files.example.com/hoodie.jpg')
     expect(html).toContain('+1')
+    expect(html).toContain('36/96')
+  })
+
+  it('homeChainOf carries the chain\'s customer code and its first picture ("+n" more)', () => {
+    const chain = floorChainSchema.parse({
+      line: { id: 'line-1', name: 'Team wear' },
+      customerCodes: ['SEED-C4'],
+      pictures: [{ fileId: 'file-h', src: 'https://files.example.com/hoodie.jpg' }, { fileId: 'file-t', src: 'https://files.example.com/tee.jpg' }],
+      steps: [{ operationId: 'op-1', name: 'Cut the panels', department: null, waiting: 0, done: 96, slowest: false }],
+      lots: [],
+    })
+    expect(homeChainOf(chain, null)).toMatchObject({ name: 'Team wear', customer: 'SEED-C4', picture: { fileId: 'file-h' }, more: 1 })
+    expect(homeChainOf(floorChainSchema.parse({ line: { id: 'line-1', name: 'Team wear' }, steps: [], lots: [] }), null)).toMatchObject({ customer: '', picture: null, more: 0 })
   })
 })

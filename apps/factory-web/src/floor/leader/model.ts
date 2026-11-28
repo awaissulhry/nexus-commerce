@@ -1,6 +1,6 @@
 import type { Department } from '../../lib/department/model'
 import type { BasketRow, BasketTeam, TeamOrder } from '../basket/api'
-import { unseenForYou } from '../basket/home/seen'
+import { seenKeyOf, unseenForYou, type SeenItem } from '../basket/home/seen'
 import type { ForYouItem } from '../basket/api'
 import { deptOf } from '../basket/model'
 import type { RowLook } from './view/parts'
@@ -100,6 +100,35 @@ export const asksOf = (team: Pick<BasketTeam, 'forYou'>): number => team.forYou.
 
 /** The team's orders and baskets (the team card's "🛍 n · 📦 n"). */
 export const loadOf = (team: Pick<BasketTeam, 'orders'>): { readonly orders: number; readonly baskets: number } => ({ orders: team.orders.length, baskets: teamBasketsOf(team) })
+
+// ---- owb-fl-lm7 (look match: P/fsteps.js fsEditModal `sibs`, P/fplus.js handCard) --------------------------------------------------
+
+/**
+ * How many baskets of the team the order has (the route window's "All baskets of the order (2)"; the prototype counts the leader's
+ * own baskets of that order): by the order, or by one of its baskets' code; null when the team read lists neither.
+ */
+export function teamOrderCountOf(team: Pick<BasketTeam, 'orders'>, of: { readonly salesOrderId: string } | { readonly code: string }): number | null {
+  const order = team.orders.find((one) => ('salesOrderId' in of ? one.salesOrderId === of.salesOrderId : one.baskets.some((row) => row.code === of.code)))
+  return order ? order.baskets.length : null
+}
+
+/** The team's handover note as a For you line's key (the note's "Seen" lives on this device only, settle 12); null: none to see. */
+export const handoverSeenItemOf = (team: Pick<BasketTeam, 'handover'>): SeenItem | null => (team.handover?.writtenAt ? { kind: 'HANDOVER', bundleId: null, at: team.handover.writtenAt } : null)
+
+/** The note was marked Seen on this device. */
+export function handoverSeenOf(team: Pick<BasketTeam, 'handover'>, seen: readonly string[]): boolean {
+  const item = handoverSeenItemOf(team)
+  return item !== null && seen.includes(seenKeyOf(item))
+}
+
+/**
+ * owb-fl-lm7: one basket's route window offers "Only this basket · All baskets of the order" when the basket has an order and the team
+ * has more than one basket of it (the prototype's `sibs > 1`); while the count is read (undefined) none; unknown (null) both, as before.
+ */
+export function orderScopes(salesOrderId: string | null, count: number | null | undefined): boolean {
+  if (!salesOrderId || count === undefined) return false
+  return count === null || count > 1
+}
 
 // ---- owb-fl-lm8 (look row 17; P/fsteps.js ordGroups `og-h`): an order's group head -----------------------------------------------
 

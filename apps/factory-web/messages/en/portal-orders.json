@@ -948,7 +948,8 @@
       "confirmed": "The factory prepares the work.",
       "steps": "The steps of your order",
       "info": "The departments of your order, one colour each. You see where each piece is.",
-      "infoStatus": "The status of your order, step by step."
+      "infoStatus": "The status of your order, step by step.",
+      "partly": "Shipped · {shipped} of {total}"
     },
     "next": {
       "title": "Next step",
@@ -1037,7 +1038,9 @@
       "promised": "Promised",
       "notGiven": "Not given",
       "setOnConfirm": "Set when the order is confirmed",
-      "gates": "The steps of the work"
+      "gates": "The steps of the work",
+      "steps": "The steps of the order",
+      "toCome": "to come"
     },
     "pay": {
       "title": "What you pay",
@@ -1083,6 +1086,14 @@
       "remake": "Remake of",
       "anOrder": "an earlier order"
     },
-    "retry": "Try again"
+    "retry": "Try again",
+    "gate": {
+      "confirmed": "Confirmed",
+      "printed": "Printed",
+      "production": "In production",
+      "quality": "Quality check",
+      "packed": "Packed",
+      "shipped": "Shipped"
+    }
   }
 }

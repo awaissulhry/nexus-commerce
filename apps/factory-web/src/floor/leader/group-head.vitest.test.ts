@@ -60,6 +60,21 @@ const model = (): LeaderHomeViewModel => ({
   locale: 'en',
 })
 
+describe('the Team part\'s chain card (look row 31; P/floor.js linesCard)', () => {
+  it('shows the chain\'s picture with "+n", the customer\'s code before its name, and this device\'s step done / all', () => {
+    const chainCard = { name: 'Team wear', customer: 'SEED-C4', picture: { fileId: 'file-c', src: 'https://files.example.com/hoodie.jpg' }, more: 1, step: { name: 'Sleeves and finish', department: null, done: 36, total: 96 }, stepsDone: 1, steps: 6 }
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board', 'floor-lineview']) }, createElement(LeaderHomeView, { model: { ...model(), part: 'team', chain: 'Team wear', chainCard }, onAction: () => undefined })))
+    const part = html.slice(html.indexOf('fw-ld-chain'))
+    const order = ['https://files.example.com/hoodie.jpg', '+1', 'SEED-C4 · Team wear', 'Sleeves and finish', '36/96'].map((word) => part.indexOf(word))
+    expect(order.every((at) => at >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // Without a card (an older answer): the name alone, as before.
+    const plain = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board', 'floor-lineview']) }, createElement(LeaderHomeView, { model: { ...model(), part: 'team', chain: 'Team wear' }, onAction: () => undefined })))
+    expect(plain).toContain('Team wear')
+    expect(plain).not.toContain('36/96')
+  })
+})
+
 describe('the order group head (look row 17)', () => {
   it('first line: the customer\'s CODE and the order\'s subject; without a subject the code alone', () => {
     expect(groupTitleOf({ customerCode: 'SEED-C1', subject: 'Team suit — riders' })).toBe('SEED-C1 · Team suit — riders')

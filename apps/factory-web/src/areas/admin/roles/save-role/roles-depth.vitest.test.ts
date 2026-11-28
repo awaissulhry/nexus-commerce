@@ -17,6 +17,7 @@ import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { designScreen as rolesScreen } from '../fixtures'
 import { ROLE_MERGED_TABS, ROLE_TABS, ROLE_THREAD_RIGHTS, roleTabOf, roleThreadMounted } from '../model'
+import { showsOnArrival } from '../../../_shared/record-frame/model' // owb-of-f2
 
 /** B-W2b-413: New role and Change role, pure (PLT-031). */
 
@@ -167,15 +168,31 @@ describe('B-TH-269 the role on RecordFrame — Permissions · Scope rules · Use
     expect(container).toContain('roleThreadMounted(held)')
   })
 
-  it('ONE thread docked open beside every tab, its "⋯" (R-ACT) on each; no Activity tab, no record panels, no dock hook', () => {
+  // owb-of-f2 (F2, pin moved: owb-of-lm16 #2185, the prototype's truth — every record page's chat is closed on arrival): the ONE thread
+  // is still docked beside every tab, closed until the band's Chat (it controls that dock), ⌘J or the address (?thread=, the old
+  // ?tab=activity) opens it there; a static render shows the arrival, so it pins the closed dock and the doors that open it.
+  it('ONE thread docked beside every tab (closed on arrival; Chat, ⌘J or ?thread= opens it there), its "⋯" (R-ACT) on each; no Activity tab, no record panels, no dock hook', () => {
     for (const id of ['role-thread', 'role-rules', 'role-users', 'w2b-413-role-edit']) {
       const html = draw(id)
       expect(html.match(/class="fw-rcf-dock"/g)?.length, id).toBe(1)
       expect(html, id).toContain('aria-label="Thread tools"')
       expect(html, id).not.toContain('fw-rp-tabs')
       expect(html, id).not.toContain('fw-adm-record-dock')
-      expect(html, id).not.toMatch(/class="fw-rcf has-thread is-hidden"/)
+      // Beside the tab: the tab's body and the dock in the same frame; closed on arrival, the Chat button not pressed and naming it.
+      const frame = html.slice(html.indexOf('class="fw-rcf has-thread'))
+      expect(html, id).toContain('class="fw-rcf has-thread is-hidden"')
+      expect(frame.indexOf('class="fw-rcf-body"'), id).toBeGreaterThan(-1)
+      expect(frame.indexOf('class="fw-rcf-body"'), id).toBeLessThan(frame.indexOf('class="fw-rcf-dock"'))
+      const dockId = /<aside id="([^"]+)" class="fw-rcf-dock"/.exec(html)?.[1]
+      expect(dockId, id).toBeTruthy()
+      const chat = /<button[^>]*aria-keyshortcuts="Meta\+J Control\+J"[^>]*>/.exec(html)?.[0] ?? ''
+      expect(chat, id).toContain(`aria-controls="${dockId}"`)
+      expect(chat, id).toContain('aria-pressed="false"')
     }
+    // The address opens it on arrival (the frame's own rule, chat-closed.vitest): ?thread=…, and the old Activity tab (R-8).
+    expect(showsOnArrival('?thread=open')).toBe(true)
+    expect(showsOnArrival('?tab=activity')).toBe(true)
+    expect(showsOnArrival('?tab=rules')).toBe(false)
     const container = readFileSync(new URL('../RoleRecord.tsx', import.meta.url), 'utf8')
     expect(container).toMatch(/<OfficeRecordThread docked record=\{record\}[^>]*party=\{null\}/)
     expect(container).not.toContain('useThreadDock')

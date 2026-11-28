@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { CircleAlert, Clock, Kanban, Lock, Users, WifiOff } from 'lucide-react'
+import { CircleAlert, Clock, Columns3, Kanban, Lock, Users, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -26,6 +26,8 @@ import '../board.css'
  *   a PC      the office's columns: one per department in use and Ready to ship, a coloured head band (number, name, count), the
  *             basket cards inside (picture, B-number, the customer's CODE, team, state, problem, late, person)
  * The frame's room decides (container query, never the window). Nothing to tap under 48 px; no page wider than the phone.
+ * owb-fl-lm7 (P/floor.js floorBoard: `tBadge(T)` · `ic('kanban')` = the bar's Board icon): "My team" wears the team's badge, "Whole
+ * floor" the columns in a box, each on one line; an empty list says only "No basket here now".
  */
 
 export interface FloorBoardModel {
@@ -37,6 +39,8 @@ export interface FloorBoardModel {
   readonly online: boolean
   /** When the board was read (the pictures' addresses). */
   readonly readAt?: number
+  /** owb-fl-lm7: the leader's team (its badge on "My team"); null: not known (the people icon). */
+  readonly team?: { readonly id: string; readonly name: string } | null
 }
 
 export type FloorBoardAction =
@@ -101,10 +105,15 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
   return (
     <div className="fw-floor-stack fw-fb">
       <div className="fw-fb-scope" role="group" aria-label={t('scope.label')}>
-        <FloorButton className="fw-fb-scope-btn" icon={<Users />} aria-pressed={model.scope === 'team'} onClick={() => onAction({ type: 'scope', scope: 'team' })}>
+        <FloorButton
+          className="fw-fb-scope-btn"
+          icon={model.team ? <PeoplePicture source={{ name: model.team.name, who: 'team' }} size="sm" nameBeside /> : <Users />}
+          aria-pressed={model.scope === 'team'}
+          onClick={() => onAction({ type: 'scope', scope: 'team' })}
+        >
           {t('scope.team')}
         </FloorButton>
-        <FloorButton className="fw-fb-scope-btn" icon={<Kanban />} aria-pressed={model.scope === 'floor'} onClick={() => onAction({ type: 'scope', scope: 'floor' })}>
+        <FloorButton className="fw-fb-scope-btn" icon={<Columns3 />} aria-pressed={model.scope === 'floor'} onClick={() => onAction({ type: 'scope', scope: 'floor' })}>
           {t('scope.floor')}
         </FloorButton>
       </div>
@@ -137,7 +146,7 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
               })}
             </div>
             {list.length === 0 ? (
-              <FloorEmpty title={t('empty')} next={model.scope === 'team' ? t('emptyTeam') : t('emptyFloor')} />
+              <FloorEmpty title={t('empty')} />
             ) : (
               <div className="fw-fb-list" role="list" aria-label={t('list.label')}>
                 {list.map((card) => {

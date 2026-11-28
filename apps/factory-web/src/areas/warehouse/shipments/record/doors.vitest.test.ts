@@ -139,7 +139,7 @@ describe('extracted, never copied (13-backend §7): the tab mounts Warehouse\'s 
     const tab = source('../../../sales/orders/record/use-shipments-acts.ts')
     for (const name of ['ShipmentDoor', 'HoldsDoor', 'DeliveryDoor', 'ShipmentTransportDoor', 'Split', 'Move']) expect(tab, name).toContain(`createElement(${name},`)
     // No dialog is drawn by the tab's own views: every window is Warehouse's.
-    for (const file of ['ShipmentsSection.tsx', 'ShipmentRow.tsx', 'WhereSection.tsx', 'AfterSalesSection.tsx']) expect(source(`../../../sales/orders/record/shipments/view/${file}`), file).not.toMatch(/DepthDialog|<Frame\b/)
+    for (const file of ['ShipmentsSection.tsx', 'ShipmentLine.tsx' /* owb-ss-lm1d: one line per shipment replaced ShipmentRow.tsx */, 'WhereSection.tsx', 'AfterSalesSection.tsx']) expect(source(`../../../sales/orders/record/shipments/view/${file}`), file).not.toMatch(/DepthDialog|<Frame\b/)
   })
 })
 
