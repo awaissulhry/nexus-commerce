@@ -223,6 +223,9 @@
       "chargesInfo": "Extra charges of this order: development, samples, tooling. A charge changes from the quote.",
       "totalsInfo": "The pieces of this order; its amounts for who may see prices."
     },
+    "next": {
+      "salesPrints": "Sales prints the pages and starts the work."
+    },
     "confirm": {
       "title": "Confirm the order",
       "act": "Confirm the order",
