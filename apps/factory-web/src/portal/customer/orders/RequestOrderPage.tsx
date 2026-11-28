@@ -12,9 +12,9 @@ import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWind
 import { WithMessages } from '../../../record-panels/i18n'
 // ---- owb-po6.1: the ONE lines table (web A's), mounted
 import { Button } from '@nexus/ui/primitives'
-import { lineRowsOfDraft, OrderLinesTable, ownColumnsOfRecord } from '../../../lib/order-lines'
+import { OrderLinesTable } from '../../../lib/order-lines'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
-import { sendDraft } from '../neworder/api'
+import { portalDraftPort, sendDraft } from '../neworder/api'
 import { CustomerRequestRecordPage } from '../requests/RequestPage'
 import { NS } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
@@ -23,6 +23,8 @@ import { fetchRequestRecord, requestFilesOf, requestFrameOf, requestTabOf, takeB
 import { AllChangesWindow } from './view/AllChangesWindow'
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { useOffline } from './hooks'
+import { useRequestLines } from './request-lines' // owb-f1d
+import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
 
 /**
  * `/p/<party>/orders/requests/<id>` (owb-po5.2, lead settle 2): ONE route for both kinds of request. A Draft or Sent order (a
@@ -122,6 +124,23 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   }
 
   const held = preview ? t('held.preview') : offline ? t('held.offline') : null
+  // owb-f1d (lead F1 item 2): a Draft's lines change in place — A's ONE table through the draft's port; the New order window stays a door.
+  const locale = useLocale()
+  const draftPort = useMemo(() => portalDraftPort(api), [api])
+  const mayDraft = can('portal.orderDrafts.edit')
+  const windowHref = `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}`
+  const requestLines = useRequestLines({
+    api,
+    port: draftPort,
+    record,
+    locale,
+    enabled: mayDraft && shown?.status === 'DRAFT',
+    held: held ?? (mayDraft ? null : t('lines.draftHeld')),
+    onRecord,
+    onRead,
+    onFailed: () => setNotice({ tone: 'danger', text: t('lines.saveFailed') }),
+    openWindow: () => router.push(windowHref),
+  })
   const primary =
     shown?.primary === 'send'
       ? { id: 'send', label: t('band.send'), variant: 'primary' as const, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
@@ -151,30 +170,15 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     notice,
     // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
     draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
-    // owb-po6.1: the ONE lines table — a draft reads here and changes in the order window (A's, today's address); a sent order reads
-    // ("take it back to change it": the table's own words). The Your price column only for a price holder.
+    // owb-po6.1 + owb-f1d: the ONE lines table — a Draft changes here in place (owb-f1d) and in the order window (A's, still a door);
+    // a sent order reads ("take it back to change it": the table's own words). The Your price column only for a price holder.
     lines:
-      record && shown ? (
+      requestLines.model && shown ? (
         <div className="fw-pord-tab">
-          <OrderLinesTable
-            model={{
-              rows: lineRowsOfDraft(record.request),
-              mode: shown.status === 'DRAFT' ? 'draft' : 'sent',
-              columns: ownColumnsOfRecord(record.request.ownColumns),
-              styles: [],
-              kinds: [],
-              prices: record.seesPrices ? { currency: record.request.currency, edit: false, byLine: Object.fromEntries(record.request.lines.map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }])) } : null,
-              pending: false,
-              removed: [],
-              writeHeld: shown.status === 'DRAFT' ? t('lines.draftHeld') : null,
-              saving: [],
-              columnsDoor: false,
-              door: 'portal',
-            }}
-          />
+          <OrderLinesTable model={requestLines.model} {...(requestLines.actions ? { actions: requestLines.actions } : {})} />
           {shown.status === 'DRAFT' ? (
-            <Button asChild size="sm">
-              <a href={`${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}`}>{t('request.lines.open')}</a>
+            <Button asChild size="sm" variant="quiet">
+              <a href={windowHref}>{t('request.lines.open')}</a>
             </Button>
           ) : null}
         </div>

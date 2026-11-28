@@ -35,6 +35,8 @@ export const printSheetContract = defineContract({
       order: output({ number: z.string(), customerCode: z.string(), dueDate: z.string().nullable() }),
       pages: z.array(
         output({
+          /** owb-ss-f1d (fix list 1): a design page, or the line's measurement page (a reader of measurements only; page 1). */
+          kind: z.enum(['DESIGN', 'MEASUREMENTS']),
           salesOrderLineId: id(),
           label: z.string(),
           styleCode: z.string(),
@@ -58,6 +60,8 @@ export const printSheetContract = defineContract({
           styleCode: z.string(),
           label: z.string(),
           pictureFileId: id().nullable(),
+          /** owb-ss-f1d (fix list 2): the picture's content type (a PDF is drawn from its first page); null with no picture. */
+          pictureContentType: z.string().nullable(),
           customerCode: z.string(),
           dueDate: z.string().nullable(),
           printNo: z.number().int(),
@@ -84,7 +88,21 @@ const placementView = output({
   placedBy: output({ name: z.string() }),
 })
 
-export const listPlacementsContract = defineContract({ params: orderParams, response: { 200: output({ placements: z.array(placementView) }) } })
+export const listPlacementsContract = defineContract({
+  params: orderParams,
+  response: {
+    200: output({
+      placements: z.array(placementView),
+      /**
+       * owb-ss-f1d (fix list 13): the order's design pages for the same readers (the Factory designer on the order too, who never reads
+       * the print-start preview): each goods line with a design file, its words and the file to draw.
+       */
+      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
+      /** The order was printed (its FIRST print): "Print this page again…" is offered to the people who print. */
+      printed: z.boolean(),
+    }),
+  },
+})
 
 export const savePlacementContract = defineContract({
   params: input({ orderId: id(), salesOrderLineId: id() }),

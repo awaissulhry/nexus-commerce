@@ -81,8 +81,9 @@ const has = (locale: 'it' | 'en', key: string) => {
 const inBand = (html: string, label: string) => {
   expect(html, label).toContain('class="fw-pband-thread')
   expect(html.indexOf('fw-pband-thread'), label).toBeLessThan(html.indexOf('id="main-content"'))
-  expect(html.match(/Messages \(2 new\)/g)?.length, label).toBe(1)
-  expect(html, label).toContain('aria-label="Messages, 2 new"')
+  // owb-po5.1 (brief: today's thread button "Messages (2 new)" turns into Chat in the shared band, on purpose): "Chat · 2 new".
+  expect(html.match(/Chat · 2 new/g)?.length, label).toBe(1)
+  expect(html, label).toContain('aria-label="Chat, 2 new messages"')
 }
 
 describe('the web keeps the API’s codes', () => {
@@ -347,7 +348,8 @@ describe('B-TH-275 — returns, complaints and repairs dock their conversation',
     expect(REPAIR_THREAD_TYPE).toBe('RepairOrder')
     expect(repairTabOf('messages')).toBe('status')
     const html = draw(repairScreen as unknown as DesignScreen<unknown>, 'estimate')
-    expect(html.match(/<aside/g)?.length).toBe(1)
+    // owb-po4.2 (on purpose): the portal's rail is the office's AppRail, an <aside> too — count the dock.
+    expect(html.match(/<aside[^>]*class="fw-prf-dock"/g)?.length).toBe(1)
     expect(html).toContain('id="messages"')
     expect(html).toContain('data-mode="docked"')
     const page = readFileSync(new URL('./repair/RepairPage.tsx', import.meta.url), 'utf8')
@@ -360,7 +362,7 @@ describe('B-TH-275 — returns, complaints and repairs dock their conversation',
   it('a return and a complaint: ONE docked conversation beside the tab; narrower, "Messages (2 new)"', () => {
     const screen = recordScreen as unknown as DesignScreen<unknown>
     const docked = draw(screen, 'approved')
-    expect(docked.match(/<aside/g)?.length).toBe(1)
+    expect(docked.match(/<aside[^>]*class="fw-prf-dock"/g)?.length).toBe(1) // owb-po4.2: the rail is an <aside> too
     expect(docked).toContain('id="messages"')
     expect(docked).not.toContain('tab=messages')
     const narrow = draw(screen, 'th-275-narrow')

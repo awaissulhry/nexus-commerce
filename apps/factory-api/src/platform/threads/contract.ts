@@ -132,11 +132,14 @@ export const aboutView = output({ kind: z.enum(ABOUT_KINDS), id: id() })
 // arguments (ids and short values; `by`: CUSTOMER or FACTORY, never a person) and how many lines of one side and key inside 10 minutes
 // it stands for (grouped at read time). null: an ordinary message.
 export const quietEventView = output({ key: z.enum(QUIET_LINE_KEYS), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) })
+/** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
+ * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
+export const officeQuietEventView = quietEventView.extend({ who: z.string().nullable().optional() })
 
 export const messageView = output({
   id: id(),
   /** owb- po2.3: a quiet line's event; null: an ordinary message. */
-  event: quietEventView.nullable().optional(),
+  event: officeQuietEventView.nullable().optional(), // owb-po-f1b: + who
   threadId: id(),
   direction: z.enum(MESSAGE_DIRECTIONS),
   audience: z.enum(MESSAGE_AUDIENCES),

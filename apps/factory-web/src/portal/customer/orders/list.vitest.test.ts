@@ -261,10 +261,12 @@ describe('pg-t: D4 — the customer\'s own pictures', () => {
   it('the list reads the walled portal route (own orders only); the answer names no file: its small address is kept under its order', () => {
     expect(PICTURE_ROUTES.customerOrder).toEqual({ path: '/portal/sales-orders/pictures', key: 'orderIds' })
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(view.match(/source="customerOrder"/g)?.length).toBe(2) // the grid's cell and the phone card
+    // owb-po7 (owb-po1: a sent or draft order is a request, asked under requestIds): the grid's cell and the phone card pick the source by the row.
+    expect(view.match(/source=\{pictureSourceOf\((data|row)\)\}/g)?.length).toBe(2)
+    expect(view).toContain("row?.kind === 'order' && row.order.kind !== 'ORDER' ? 'customerRequest' : 'customerOrder'")
     expect(view).not.toMatch(/source="(?:order|portalOrder)"/) // never an office picture route
     const api = readFileSync(new URL('../../../lib/record-picture/api.ts', import.meta.url), 'utf8')
-    expect(api).toContain("source === 'customerOrder' && picture.fileId === null && picture.small ? { ...picture, fileId: `${source}:${picture.id}` } : picture")
+    expect(api).toContain("(source === 'customerOrder' || source === 'customerRequest') && picture.fileId === null && picture.small ? { ...picture, fileId: `${source}:${picture.id}` } : picture")
     const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('const pictures = useMemo(() => pictureReader(api), [api])')
   })

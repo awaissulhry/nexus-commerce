@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { CommandTx } from '../../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels'
@@ -169,7 +170,7 @@ export const readTracking = (db: Reader, shipmentIds: readonly string[]): Promis
   shipmentIds.length === 0 ? Promise.resolve([]) : db.trackingEvent.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: TRACKING_SELECT, orderBy: [{ occurredAt: 'asc' }, { recordedAt: 'asc' }, { id: 'asc' }] })
 
 /** Each shipment's live DDT (the newest one not cancelled): number and date. */
-export async function liveDdts(db: Reader, shipmentIds: readonly string[]): Promise<Map<string, { number: string; date: BusinessDate }>> {
+export async function liveDdts(db: Reader | CommandTx, shipmentIds: readonly string[]): Promise<Map<string, { number: string; date: BusinessDate }>> { // owb-po-f1b: also inside a command (the claim link)
   if (shipmentIds.length === 0) return new Map()
   const ddts = await db.ddt.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: { id: true, shipmentId: true, number: true, documentDate: true, issuedAt: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
   if (ddts.length === 0) return new Map()

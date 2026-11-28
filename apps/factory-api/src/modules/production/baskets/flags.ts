@@ -7,6 +7,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { floorOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
+import { auditUnchanged } from './moves'
 import type { FlagsBody } from './signals-contract'
 
 /**
@@ -99,6 +100,8 @@ export async function setFlags(caller: CommandCaller, body: FlagsBody, key?: str
           changed++
         }
       }
+      // Marked (or cleared) already, every one: the act still records that it ran.
+      if (changed === 0) auditUnchanged(tools, 'production.flagBaskets', baskets, { kind: body.kind, on: body.on, deviceId: context.deviceId })
       return { changed, stay: baskets.length - changed, flags: baskets.map((basket) => ({ bundleId: basket.id, code: basket.code, first: body.on })) }
     },
   )

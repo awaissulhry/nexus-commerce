@@ -77,6 +77,24 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
   return out
 }
 
+/**
+ * owb-ss-f1d (S3 fix list 1; design plan round 6c: "the design page and, when there is one, the measurement page"): each line's measurement page —
+ * its newest AVAILABLE measurement sheet (StoredFile category MEASUREMENTS on the order line, a PDF or a picture), or none. Body data:
+ * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
+ * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
+ */
+export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+  const out = new Map<string, { fileId: string; contentType: string }>()
+  if (lines.length === 0) return out
+  const rows = await db.storedFile.findMany({
+    where: { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null, OR: [{ contentType: 'application/pdf' }, { contentType: { startsWith: 'image/' } }] },
+    select: { id: true, recordId: true, contentType: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+  })
+  for (const row of rows) if (!out.has(row.recordId)) out.set(row.recordId, { fileId: row.id, contentType: row.contentType })
+  return out
+}
+
 /** A work order that makes the order's lines (not cancelled, not a repair), with its cells of those lines. */
 export interface OrderWorkOrder {
   readonly id: string

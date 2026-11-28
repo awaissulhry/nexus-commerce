@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { feedEventOf, groupQuietLines, QUIET_LINE_BODY, QUIET_LINE_KEYS, quietArgsFit, type FeedRow } from './quiet-lines'
+import { feedEventOf, groupQuietLines, QUIET_LINE_BODY, QUIET_LINE_KEYS, quietActorOf, quietArgsFit, type FeedRow } from './quiet-lines'
 
 /** owb- po2.3: quiet lines — the keys (G12: a lower-case letter first), the args, the grouping at read time (newest first). */
 describe('quiet lines', () => {
@@ -36,5 +36,13 @@ describe('quiet lines', () => {
     expect(feedEventOf({ id: 'q', eventKey: 'quiet.fileShared', eventArgs: { fileId: 'f-1', by: 'FACTORY', bad: { x: 1 } } }, new Map([['q', 2]]))).toEqual({ key: 'quiet.fileShared', args: { fileId: 'f-1', by: 'FACTORY' }, count: 2 })
     expect(feedEventOf({ id: 'm', eventKey: null, eventArgs: null }, new Map())).toBeNull()
     expect(feedEventOf({ id: 'x', eventKey: 'quiet.unknown', eventArgs: {} }, new Map())).toBeNull()
+  })
+
+  it('owb-po-f1b: the person who caused it is kept for the office, never answered as an argument', () => {
+    const row = { id: 'q', eventKey: 'quiet.pictureSet', eventArgs: { fileId: 'f-1', by: 'CUSTOMER', actorId: 'u-1' } }
+    expect(feedEventOf(row, new Map())).toEqual({ key: 'quiet.pictureSet', args: { fileId: 'f-1', by: 'CUSTOMER' }, count: 1 })
+    expect(quietActorOf(row)).toBe('u-1')
+    expect(quietActorOf({ eventKey: 'quiet.pictureSet', eventArgs: { by: 'FACTORY' } })).toBeNull()
+    expect(quietActorOf({ eventKey: null, eventArgs: { actorId: 'u-1' } })).toBeNull()
   })
 })

@@ -25,7 +25,6 @@ import {
   withoutPrices,
   words,
 } from '../design-data'
-import { withThreadButton } from '../../../shell/fixtures' // pp-fx3: from the shell's fixtures (design-data is no fixture file: check-view-boundaries)
 import { cancelHeld, changeHeld, EMPTY_CANCEL, EMPTY_CHANGE, shipToLines, type CancelDraft, type ChangeDraft, type RecordTab } from '../model'
 // B-TH-275: the customer's own reference in the pop-ups; what the order was made from.
 import { orderNameOf, orderRefOf } from '../model'
@@ -115,9 +114,10 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
       ...(input.facts?.(locale) ?? {}),
     }
     return {
-      shell: shellOf(locale, withThreadButton(orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts }), model.frame), { path: `/orders/${record.order.id}`, preview: input.preview ?? false }),
-      // B-TH-275: the order's ONE conversation docks beside every tab.
-      body: { kind: 'record', model, thread: { ...threadOf(locale), ...(input.thread?.(locale) ?? {}) } /* F-CP-158 */ },
+      // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
+      // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
+      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
+      body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */ },
     }
   }
 }
@@ -309,14 +309,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'files-error', label: 'Files: documents could not be read', model: recordCase({ tab: 'files', model: () => ({ documents: { state: 'error', read: null } }) }) },
     { id: 'preview', label: 'A document’s preview opening', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'loading', bytes: null } } }) }) },
     { id: 'preview-error', label: 'A document that could not be opened', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'error', bytes: null } } }) }) },
-    // ── B-TH-275: the conversation docked (no Messages tab), the state line, "Made from your request" ──
-    {
-      id: 'th-275-narrow',
-      label: 'Under 1280 px: “Messages (2 new)”',
-      model: recordCase({ model: () => ({ frame: { mode: 'stacked', newCount: 2 } }) }),
-      note: 'Open at 1024 or the phone: the body leads; the button opens the conversation full width (Back returns to the same tab and scroll). From 1280 px it docks at ~40 %.',
-    },
-    { id: 'th-275-narrow-open', label: 'Under 1280 px: the conversation open', model: recordCase({ model: () => ({ frame: { mode: 'stacked', viewOpen: true } }) }), note: '“Ask a question” in the band’s ⋯ opens this and focuses the box (no pop-up).' },
+    // ── B-TH-275: the state line, "Made from your request" (owb-f1d: the dock's narrow cases live on the return page, SCR-187-record) ──
     {
       id: 'th-275-confirmed',
       label: 'A confirmed order: “Your order is confirmed”, made from your request',

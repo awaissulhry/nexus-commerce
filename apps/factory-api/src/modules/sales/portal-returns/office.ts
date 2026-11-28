@@ -24,6 +24,7 @@ import { openSafetyEntries } from '../returns/register'
 import { lockReturn, recordOf, touchReturn } from '../returns/rma'
 import { asDay, LINE_COLUMNS } from '../returns/store'
 import type { Reader } from './store'
+import { liveDdts } from '../portal-orders/store' // owb-po-f1b: a shipment's live DDT (the portal's ONE rule)
 
 /**
  * The office's side of a request from outside (B-W2b-192; design sales.returns "Return (RMA)", the plan "the office
@@ -105,14 +106,16 @@ export interface ClaimRecord {
  * The shipment (left us) or the order a claim link names, read in the caller's scope; null when it is not one. Its label goes to the
  * customer (the claim mail, the link page): follow-up (th9-web-b; plan §0.5 "counts do not leak") — the order is named by the customer's
  * own reference and its own number ("#7"), never the office series (SO-…); a shipment keeps its delivery note's legal number.
+ * owb-po-f1b (the brand wall): a shipment is named by its live DDT ("DDT 144/2026"), never the office's shipment series (SH-…).
  */
 export async function claimRecordOf(db: Reader, recordType: ClaimRecordType, recordId: string): Promise<ClaimRecord | null> {
   if (!isUuid(recordId)) return null
   if (recordType === 'Shipment') {
-    const row = await db.shipment.findUnique({ where: { id: recordId }, select: { companyId: true, partyId: true, siteId: true, number: true, status: true, salesOrderId: true } })
+    const row = await db.shipment.findUnique({ where: { id: recordId }, select: { companyId: true, partyId: true, siteId: true, status: true, salesOrderId: true } })
     if (!row || !['SHIPPED', 'DELIVERED'].includes(row.status)) return null
     const order = row.salesOrderId ? await db.salesOrder.findUnique({ where: { id: row.salesOrderId }, select: { customerSeq: true, customerRef: true } }) : null
-    return { companyId: row.companyId, partyId: row.partyId, siteId: row.siteId, label: [row.number, order?.customerRef ?? (order ? customerRefOf('ORDER', order.customerSeq) : null)].filter(Boolean).join(' · ') }
+    const ddt = (await liveDdts(db, [recordId])).get(recordId)
+    return { companyId: row.companyId, partyId: row.partyId, siteId: row.siteId, label: [ddt ? `DDT ${ddt.number}` : null, order?.customerRef ?? (order ? customerRefOf('ORDER', order.customerSeq) : null)].filter(Boolean).join(' · ') }
   }
   const row = await db.salesOrder.findUnique({ where: { id: recordId }, select: { companyId: true, partyId: true, customerSeq: true, customerRef: true, status: true } })
   if (!row || row.status === 'CANCELLED') return null

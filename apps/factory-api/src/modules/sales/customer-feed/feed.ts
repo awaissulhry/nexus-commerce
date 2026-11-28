@@ -228,7 +228,8 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
     const viewWhere = feedAudienceWhere(audience)
     const page = await topK<FeedMessage, MergedThread>(readable, cursor, limit, CUSTOMER_FEED_BATCH, (threads) =>
       client.message.findMany({
-        where: { AND: [{ threadId: { in: threads.map((thread) => thread.id) } }, { held: false }, viewWhere, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+        // owb-po-f1b: a quiet line is never a feed card (eventKey null: ordinary messages only).
+        where: { AND: [{ threadId: { in: threads.map((thread) => thread.id) } }, { held: false }, { eventKey: null }, viewWhere, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
         take: limit + 1,
         select: FEED_MESSAGE,
