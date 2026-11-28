@@ -148,15 +148,12 @@
   height: 18px;
 }
 
-/* ── the tiles: two a row, an odd last one takes the whole row ───────────────────────────────────────────────────────── */
+/* ── the tiles: two a row, each a half tile (owb-fl-lm6 row 14, P `.acts2.c2`: an odd last one stays half — Sound and vibration) ── */
 .fw-me-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
   gap: var(--nds-space-10);
-}
-.fw-me-tiles > :last-child:nth-child(odd) {
-  grid-column: 1 / -1;
 }
 .nds-floor-btn.fw-me-tile {
   flex-direction: column;
@@ -229,17 +226,11 @@
   .fw-me-tiles {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   }
-  .fw-me-tiles > :last-child:nth-child(odd) {
-    grid-column: auto;
-  }
 }
 
 /* ── Tell the office: the three kinds in ONE row, Voice beside the words, the two sends side by side ─────────────────── */
 .fw-me-tiles.fw-tell-kinds {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.fw-me-tiles.fw-tell-kinds > :last-child:nth-child(odd) {
-  grid-column: auto;
 }
 .fw-tell-say {
   display: flex;

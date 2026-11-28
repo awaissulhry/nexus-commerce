@@ -3,6 +3,7 @@
 import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, Ruler, Shield, ShieldCheck, SlidersHorizontal, Spline, Undo2, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
+import type { Translate } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { instructionIcon } from '../../../lib/production/instruction-icons'
 import type { QualityStep } from '../api'
@@ -39,6 +40,22 @@ export function qcPointIcon(step: Pick<QualityStep, 'code' | 'icon' | 'photo'>):
   if (step.icon) return instructionIcon(step.icon)
   const code = step.code.toUpperCase()
   return Object.hasOwn(POINT_ICONS, code) ? POINT_ICONS[code]! : ShieldCheck
+}
+
+/** owb-fl-lm6 row 8: what the check asks for in all — the points to tick and the photos to take (the read's steps; else its counts). */
+export function qcNeedsOf(steps: readonly QualityStep[], counts: { readonly ticks: { readonly required: number }; readonly photos: { readonly required: number } } | null): { readonly points: number; readonly photos: number } {
+  const required = steps.filter((step) => step.required)
+  if (required.length > 0) return { points: required.filter((step) => !step.photo).length, photos: required.filter((step) => step.photo).length }
+  return { points: counts?.ticks.required ?? 0, photos: counts?.photos.required ?? 0 }
+}
+
+/** A tap on Passed before the check is complete (P/fplus.js qcFirst, with the real counts): "First tick the 6 points and take the 2 photos." */
+export function qcFirstWords(tb: Translate, needs: { readonly points: number; readonly photos: number }): string {
+  const points = tb('dock.qcPoints', { count: needs.points })
+  const photos = tb('dock.qcPhotos', { count: needs.photos })
+  if (needs.photos === 0) return tb('dock.qcFirstPoints', { points })
+  if (needs.points === 0) return tb('dock.qcFirstPhotos', { photos })
+  return tb('dock.qcFirst', { points, photos })
 }
 
 export type QcAction = { readonly type: 'tick'; readonly code: string } | { readonly type: 'photo'; readonly code: string } | { readonly type: 'sendBack' }

@@ -1,9 +1,65 @@
 /*
  * owb-fl-lm1 (look match; P css v2 `.fl-top`, `.fl-nav`, `.fl-bottom`, `.fl-foot`) — the phone's floor frame: layout and DS tokens only.
  * The department's colour is its DS group tone, set on the frame by its tone class (lib/department: `--fw-dept-bg|fg|rule`); the head
- * draws the tone's strong colour (`--fw-dept-fg`) with the page surface as its words, as the department chip's number dot does (AA in
- * light and dark, no raw colour). With no department picked yet: the primary colour. Every control 48 px or more.
+ * draws the tone's SOLID step (`--fw-dept-solid`, below) with white words, as the prototype (AA in light and dark, no raw colour). With
+ * no department picked yet: the primary colour. Every control 48 px or more.
  */
+
+/* ── G1: the department's SOLID step (P css v2 `--t-solid`: the tone's strong step, the same in light and dark; the head, the pill's
+   number, Scan and Start draw it). packages/ui is frozen and has no solid step in light mode — differs: DS freeze. Dark: the DS tone's
+   rule, which IS the prototype's solid (all ten tones exact). Light: the DS palette step of that hue — orange, cyan, violet, yellow
+   exact; emerald, blue, purple, red the nearest step that stays apart from its neighbours (red: the DS strong danger, not the red-700
+   that equals orange); slate its own text and rule; pink (no DS pink step) the DS red and purple. Set on
+   every tone class inside the floor frame, so a part in another department's colour draws ITS solid. ── */
+.fw-floor-phone.fw-dept-tone-slate,
+.fw-floor-phone .fw-dept-tone-slate {
+  --fw-dept-solid: color-mix(in oklab, var(--nds-grid-tone-slate-fg) 85%, var(--nds-grid-tone-slate-rule));
+}
+.fw-floor-phone.fw-dept-tone-purple,
+.fw-floor-phone .fw-dept-tone-purple {
+  --fw-dept-solid: var(--nds-purple-600);
+}
+.fw-floor-phone.fw-dept-tone-emerald,
+.fw-floor-phone .fw-dept-tone-emerald {
+  --fw-dept-solid: var(--nds-green-700);
+}
+.fw-floor-phone.fw-dept-tone-pink,
+.fw-floor-phone .fw-dept-tone-pink {
+  --fw-dept-solid: color-mix(in oklab, var(--nds-signal-red) 70%, var(--nds-purple-600));
+}
+.fw-floor-phone.fw-dept-tone-orange,
+.fw-floor-phone .fw-dept-tone-orange {
+  --fw-dept-solid: var(--nds-amber-700);
+}
+.fw-floor-phone.fw-dept-tone-blue,
+.fw-floor-phone .fw-dept-tone-blue {
+  --fw-dept-solid: var(--nds-blue-700);
+}
+.fw-floor-phone.fw-dept-tone-yellow,
+.fw-floor-phone .fw-dept-tone-yellow {
+  --fw-dept-solid: var(--nds-signal-yellow-edge);
+}
+.fw-floor-phone.fw-dept-tone-red,
+.fw-floor-phone .fw-dept-tone-red {
+  --fw-dept-solid: var(--nds-danger-strong);
+}
+.fw-floor-phone.fw-dept-tone-violet,
+.fw-floor-phone .fw-dept-tone-violet {
+  --fw-dept-solid: var(--nds-purple-700);
+}
+.fw-floor-phone.fw-dept-tone-cyan,
+.fw-floor-phone .fw-dept-tone-cyan {
+  --fw-dept-solid: var(--nds-cyan-700);
+}
+:root.dark .fw-floor-phone[class*='fw-dept-tone-'],
+:root.dark .fw-floor-phone [class*='fw-dept-tone-'] {
+  --fw-dept-solid: var(--fw-dept-rule);
+}
+/* the words on the solid step: white in both themes, as the prototype (set wherever a solid step is: with no department, the old pair) */
+.fw-floor-phone[class*='fw-dept-tone-'],
+.fw-floor-phone [class*='fw-dept-tone-'] {
+  --fw-dept-on: var(--nds-white);
+}
 
 /* ── G3: no part of the frame widens it — the frame's one column is the phone's width; a wide row scrolls in its own box ── */
 .fw-floor-phone > :is(.nds-floor-frame-header, .nds-floor-frame-banner, .nds-floor-frame-main, .nds-floor-frame-actions),
@@ -16,10 +72,14 @@
 
 /* ── the head: ONE bar in the department's colour ─────────────────────────────────────────────────────────────────────── */
 .fw-floor-phone > .nds-floor-frame-header {
-  background: var(--fw-dept-fg, var(--nds-primary));
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--nds-primary));
+  color: var(--nds-white);
   border-bottom: 0;
   box-shadow: 0 2px 10px rgb(var(--nds-shadow-rgb) / 0.22);
+}
+/* no department picked yet, dark: the light primary takes the page surface as its words (AA) */
+:root.dark .fw-floor-phone:not([class*='fw-dept-tone-']) > .nds-floor-frame-header {
+  color: var(--nds-surface);
 }
 .fw-fhead {
   display: flex;
@@ -72,8 +132,8 @@
   width: 36px;
   height: 36px;
   border-radius: var(--nds-radius-full);
-  background: var(--nds-surface);
-  color: var(--fw-dept-fg, var(--nds-primary));
+  background: var(--nds-white);
+  color: var(--fw-dept-solid, var(--nds-primary));
   font-size: 18px;
   font-weight: var(--nds-font-weight-extrabold);
   font-variant-numeric: tabular-nums;
@@ -112,7 +172,7 @@
   width: 40px;
   height: 40px;
   font-size: var(--nds-font-size-md);
-  box-shadow: 0 0 0 2px var(--nds-surface);
+  box-shadow: 0 0 0 2px var(--nds-white);
 }
 .fw-fhead-team {
   display: inline-flex;
@@ -190,6 +250,9 @@
   color: var(--fw-dept-fg, var(--nds-primary));
 }
 .fw-fbar .fw-fbar-item[data-scan='true'] {
+  color: var(--fw-dept-solid, var(--nds-primary));
+}
+:root.dark .fw-fbar .fw-fbar-item[data-scan='true'] {
   color: var(--fw-dept-fg, var(--nds-primary));
 }
 .fw-fbar .fw-fbar-item[data-scan='true'][aria-current='page'] {
@@ -212,9 +275,14 @@
   .fw-fhead .fw-fhead-dept {
     min-height: 48px;
     padding: 0 var(--nds-space-10) 0 var(--nds-space-6);
-    font-size: 16px;
+    font-size: 15px;
   }
   .fw-fhead-dicon {
+    display: none;
+  }
+  /* G1 (P css q-floor `.fl-top .tb + .dept > svg:last-child`): on a basket page ‹ stands in the bar — the ▾ gives its room, so
+     "3 Patch & print" stays whole beside ‹ at 390 px */
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .fw-fhead-chev {
     display: none;
   }
   .fw-fhead .fw-fhead-word {
@@ -228,7 +296,7 @@
   .fw-fhead-team .fw-ppic {
     width: 20px;
     height: 20px;
-    box-shadow: 0 0 0 2px var(--nds-surface);
+    box-shadow: 0 0 0 2px var(--nds-white);
   }
 }
 /* a 360 px phone: the department's name stays whole (two lines when it must), the ▾ gives way */

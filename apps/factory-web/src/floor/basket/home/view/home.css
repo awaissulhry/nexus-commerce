@@ -28,8 +28,8 @@
   height: 28px;
   padding: 0 var(--nds-space-8);
   border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg, var(--nds-text-2));
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-text-2)));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: 15px;
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 28px;
@@ -44,9 +44,9 @@
   gap: var(--nds-space-16);
   border: 0;
   border-radius: 20px;
-  background: var(--fw-dept-fg, var(--nds-primary));
-  color: var(--nds-surface);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--fw-dept-fg, var(--nds-primary)) 38%, transparent);
+  background: var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
+  color: var(--fw-dept-on, var(--nds-surface));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary))) 38%, transparent);
   font-size: 26px;
   font-weight: var(--nds-font-weight-extrabold);
 }

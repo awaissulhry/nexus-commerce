@@ -144,8 +144,10 @@ export type Dock =
   | { readonly kind: 'changeStep' }
   /** A changed design not looked at on this device: "I saw the new design" before the next Start. */
   | { readonly kind: 'sawDesign' }
-  | { readonly kind: 'start'; readonly resume: boolean }
-  /** Working: Pause beside Done (Passed at Quality, Packed at the last step); Passed held until the check is complete. */
+  /** Waiting or paused: Start (owb-fl-lm6: the prototype says Start for both). */
+  | { readonly kind: 'start' }
+  /** Working: Pause beside Done (Passed at Quality, Packed at the last step); `held`: the check is not complete yet (a tap on Passed
+   *  says what is left and does nothing else). */
   | { readonly kind: 'working'; readonly main: 'done' | 'passed' | 'packed'; readonly pause: boolean; readonly held: boolean; readonly back: BasketStep | null }
 
 export interface DockInput {
@@ -174,7 +176,7 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
   if (view.hold) return { kind: 'hold', hold: view.hold.kind, words: view.hold.words }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
-    return view.can.start ? { kind: 'start', resume: view.work.state === 'PAUSED' } : { kind: 'none' }
+    return view.can.start ? { kind: 'start' } : { kind: 'none' }
   }
   if (!view.can.done) return { kind: 'none' }
   const atQuality = view.quality !== null

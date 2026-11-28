@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, Package, Palette, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -28,7 +28,8 @@ import '../../basket.css'
  * worker ≤ 1.8 screens at 390 × 800, in this order and nothing more:
  *   the head          the big picture · the B-number (in <bdi>) · Listen (a round speaker) · the state · Design page
  *   the step bar      "Step 3 / 6 · Change", the route in its colours, "3 Patch & print → 4 Stitching" (number discs)
- *   the facts         ONE card of chips: the customer's CODE (never a name, no price) · the team · label, leather · due · size, colour
+ *   the facts         ONE card of chips: the customer's CODE (never a name, no price) · the team · label, leather · due (owb-fl-lm6: no size
+ *                     and colour chips — the prototype's spec row has none; the label says what it is)
  *   what needs you    a hold's words · the changed design (See the design · Got it) · the ask and the problem (fl8's cards)
  *   the quality check at Quality while it is worked on (the points, the photos, send back)
  *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C)
@@ -115,6 +116,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const stateWord = tb(`state.${ready ? 'READY' : view.work.state}`)
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
   const readText = () => tb('page.readAloud', { code: view.basket.code, state: stateWord, step: stepWords })
+  const designWord = tb('page.designPage')
 
   return (
     <div className="fw-bk-page">
@@ -135,11 +137,13 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
             <StateFlag state={ready ? 'READY' : view.work.state} />
-            <RowFlags rush={view.basket.rush} problem={view.flags.problem !== null} late={view.flags.late !== null} />
+            {/* owb-fl-lm6 row 12 (P fState): no Problem chip in the head — the red problem card says it */}
+            <RowFlags rush={view.basket.rush} late={view.flags.late !== null} />
           </span>
           {read.designPageHref ? (
-            <FloorButton size="md" variant="secondary" className="fw-bk-design" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
-              {tb('page.designPage')}
+            // owb-fl-lm6 row 4: a long word ("Pagina del disegno") stays on one line beside the picture (smaller, as a long code is)
+            <FloorButton size="md" variant="secondary" className="fw-bk-design" data-long={designWord.length > DESIGN_LONG || undefined} icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
+              {designWord}
             </FloorButton>
           ) : null}
         </div>
@@ -206,6 +210,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   )
 }
 
+/** "Design page" longer than this many letters draws smaller, on one line (owb-fl-lm6 row 4). */
+const DESIGN_LONG = 14
+
 /** A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8). */
 function Locked({ model, read, restricted, onAction }: { readonly model: BasketPageViewModel; readonly read: BasketRead; readonly restricted: 'RESTRICTED' | 'OTHER_TEAM'; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -267,7 +274,6 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
           {fw('dock.askLeader')}
         </FloorButton>
       ) : null}
-      {dock.kind === 'takeHere' ? <p className="fw-bk-muted">{tb('elsewhere.warned')}</p> : null}
       {model.dock.problem ? (
         <p role="alert" className="fw-bk-dock-note" data-tone="danger">
           {model.dock.problem}
@@ -327,18 +333,6 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             <Calendar aria-hidden="true" />
             <span className="nds-vh">{tb('facts.due', { date: due })}</span>
             <bdi aria-hidden="true">{due}</bdi>
-          </li>
-        ) : null}
-        {words.size ? (
-          <li className="fw-bk-fact">
-            <Ruler aria-hidden="true" />
-            <bdi>{words.size}</bdi>
-          </li>
-        ) : null}
-        {words.colour ? (
-          <li className="fw-bk-fact">
-            <Palette aria-hidden="true" />
-            <bdi>{words.colour}</bdi>
           </li>
         ) : null}
         {basket.smallParts || basket.quantity > 1 ? (

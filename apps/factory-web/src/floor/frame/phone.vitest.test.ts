@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,6 +8,8 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { signedInFrame } from './fixtures'
 import { phoneHead } from './phone-head'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, undoShownOn } from './phone-nav'
+import { DEPARTMENT_TONES } from '../../lib/department/model'
+import { BasketScanView } from '../scan/view/BasketScanView'
 import { FloorFrameView } from './view/FloorFrameView'
 
 /**
@@ -107,4 +110,35 @@ describe('the head and the bar drawn', () => {
     expect(html).toContain('>Help<')
     expect(html).not.toContain('fw-fbar')
   })
+})
+
+describe('owb-fl-lm6 — the frame as the prototype draws it (G1, G3, G7, row 3)', () => {
+  const css = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+
+  it('G1: the head is the department\'s SOLID step with white words — every tone has one in light, the DS rule in dark; no raw colour', () => {
+    const phone = css('./phone.css')
+    for (const tone of DEPARTMENT_TONES) expect(phone, tone).toMatch(new RegExp(`\\.fw-floor-phone\\.fw-dept-tone-${tone},\\n\\.fw-floor-phone \\.fw-dept-tone-${tone} \\{\\n  --fw-dept-solid: `))
+    expect(phone).toContain("--fw-dept-solid: var(--fw-dept-rule);")
+    expect(phone).toContain('background: var(--fw-dept-solid, var(--nds-primary));\n  color: var(--nds-white);')
+    expect(phone).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d|hsla?\(/i)
+  })
+
+  it('G1: on a basket page the ▾ gives its room beside ‹ (the pill says "3 Patch & print" whole at 390 px)', () => {
+    expect(css('./phone.css')).toContain('.fw-fhead .fw-fhead-btn + .fw-fhead-dept .fw-fhead-chev {\n    display: none;')
+  })
+
+  it('G3: the phone\'s frame on a PC fills its width (no 1100 px cap); G7: a floor window\'s title is 20 px bold, no grab bar', () => {
+    const floor = css('../floor.css')
+    expect(floor).toContain('.fw-floor-phone .fw-floor-job {\n  max-width: none;')
+    expect(floor).toContain('.nds-modal.fw-floor-dialog .nds-modal-h .t {\n  font-size: 20px;')
+    expect(floor).toContain('.nds-backdrop.sheet > .nds-modal.fw-floor-dialog > .nds-modal-grab {\n  display: none;')
+  })
+
+  for (const locale of LOCALES) {
+    it(`row 3, ${locale}: the number field shows the grey example "B-0412"`, () => {
+      const frame = { ...signedInFrame('tile.scan'), phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor/scan', from: null }), person: 'w-1' } }
+      const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(BasketScanView, { model: { frame }, onCode: () => undefined })))
+      expect(html).toContain('placeholder="B-0412"')
+    })
+  }
 })
