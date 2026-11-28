@@ -82,17 +82,13 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
             <span className="fw-ld-disc">{index + 1}</span>
             <span className="fw-fb-dchip-name">{nameOf(entry)}</span>
-            <span className="fw-fb-dchip-count">
-              {entry.done}/{pieces}
-            </span>
+            <span className="fw-fb-dchip-count">{`${entry.done}/${pieces}`}</span>
           </FloorButton>
         ))}
       </div>
       <div className={`fw-ld-sec ${departmentToneClass(stepTone)}`}>
         <h2 className="fw-ld-sec-title">{nameOf(step)}</h2>
-        <span className="fw-ld-sec-count">
-          {step.done} / {pieces}
-        </span>
+        <span className="fw-ld-sec-count">{`${step.done} / ${pieces}`}</span>
         {step.slowest ? (
           <ToneChip tone="red" icon={<Hourglass />}>
             {t('chain.slowest', { count: step.waiting })}
