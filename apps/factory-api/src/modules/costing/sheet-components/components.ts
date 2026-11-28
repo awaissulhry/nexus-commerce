@@ -20,7 +20,7 @@ import { serverClock } from '../../../core/time'
 import { contextOf, findRevision } from '../../product/bom/store'
 import { companyFor, readStyleFor, STYLE_COLUMNS, type CostingStyleRow } from '../store'
 import { componentRefusalOf, refused } from './refusals'
-import { loadComponentFacts, type ComponentOptions } from './store'
+import { keptPiecesPerCarton, loadComponentFacts, type ComponentOptions } from './store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 
 /**
@@ -84,7 +84,9 @@ export async function revisionComponents(caller: CommandCaller, styleId: string,
   const on = businessDate(now)
   return caller.withClient(async (db) => {
     const revision = await findRevision(db, styleId, revisionId)
-    const loaded = await loadComponentFacts(db, style, revision, { id: company.id!, currency: company.currency }, on, query)
+    // owb-pd-f4: garments per carton typed under More (a what-if) win; else the style's newest kept one (sheet-components/store).
+    const piecesPerCarton = query.piecesPerCarton ?? (await keptPiecesPerCarton(db, styleId, company.id!)) ?? undefined
+    const loaded = await loadComponentFacts(db, style, revision, { id: company.id!, currency: company.currency }, on, { ...query, piecesPerCarton })
     const { lines, missing, warnings } = componentsOf(loaded.facts)
     return {
       style: styleRef(style),
@@ -95,7 +97,7 @@ export async function revisionComponents(caller: CommandCaller, styleId: string,
       colourway: loaded.colourway,
       sizes: [...style.sizes],
       pieceRate: { on: loaded.pieceRate.on, siteId: loaded.pieceRate.siteId, words: pieceRateWords(loaded.pieceRate.on, loaded.pieceRate.payingSites) },
-      piecesPerCarton: query.piecesPerCarton ?? null,
+      piecesPerCarton: piecesPerCarton ?? null,
       lines: lines.map((line) => lineView(line)),
       split: splitView(lines, style.sizes, missing),
       complete: missing.length === 0 && lines.length > 0,
