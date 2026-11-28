@@ -10,6 +10,7 @@ import type { SaveOrderPicture } from '../../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../../lib/record-picture/order-picture'
 import type { PictureSource } from '../../../../../../lib/record-picture/model'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
+import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm2: the band's letter faces
 import type { BackPlace } from '../../../../../../lib/record-frame/back'
 import { useFlowWords } from '../../flow-words'
 import type { BandTag } from '../model'
@@ -64,15 +65,34 @@ export function BandTags({ tags }: { readonly tags: readonly BandTag[] }) {
   )
 }
 
-/** People: a quiet button ("People · 3") that opens the order's People card in a window (the card is the host's). */
-export function BandPeople({ count, number, children }: { readonly count: number; readonly number: string; readonly children: ReactNode }) {
+/**
+ * People: a button that opens the order's People card in a window (the card is the host's). owb-of-lm2 (LOOK MATCH; prototype ui.js
+ * peopleBtn): given the faces, an outline button with up to four letter faces and "4 people" (letters only, never a photo: K); without
+ * them, today's quiet "People · 3".
+ */
+export function BandPeople({ count, number, faces, children }: { readonly count: number; readonly number: string; readonly faces?: readonly string[]; readonly children: ReactNode }) {
   const f = useFlowWords()
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button size="sm" variant="quiet" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <Users size={14} aria-hidden /> {count > 0 ? f('people.count', { count }) : f('people.button')}
-      </Button>
+      {faces ? (
+        <Button size="sm" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {faces.length > 0 ? (
+            <span className="fw-flow-faces" aria-hidden="true">
+              {faces.slice(0, 4).map((name, index) => (
+                <Avatar key={`${index}:${name}`} name={name} size="sm" />
+              ))}
+            </span>
+          ) : (
+            <Users size={14} aria-hidden />
+          )}{' '}
+          {count > 0 ? f('lm.band.people', { count }) : f('people.button')}
+        </Button>
+      ) : (
+        <Button size="sm" variant="quiet" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Users size={14} aria-hidden /> {count > 0 ? f('people.count', { count }) : f('people.button')}
+        </Button>
+      )}
       <WindowShell open={open} onClose={() => setOpen(false)} title={f('people.window', { number })} size="lg">
         {open ? children : null}
       </WindowShell>

@@ -27,9 +27,38 @@ import './record-sections.css'
  */
 
 /** A section of the tab: a DS Card (padded), its address and its head; the body below. */
-export function Section({ id, title, answer, asOf, buttons, info, more, children }: { id: string /* owb-b5 (w5.1): the tab's own address; was SectionId | ChangesSectionId (F-OC-101) | MoneySectionId (F-OM-101), office types a shared part may not import */; title: string; answer?: ReactNode; asOf?: string | null; buttons?: readonly ReactNode[]; info?: ReactNode; more?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1): the tab's own address; was SectionId | ChangesSectionId (F-OC-101) | MoneySectionId (F-OM-101), office types a shared part may not import */; title: string; answer?: ReactNode; asOf?: string | null; buttons?: readonly ReactNode[]; info?: ReactNode; more?: ReactNode; /* owb-of-lm2 */ icon?: ReactNode; tone?: SectionTone; count?: number | null; children: ReactNode }) {
   const { shown } = headButtonsOf(buttons ?? [])
   const headId = `fw-pt-h-${id}`
+  // owb-of-lm2 (LOOK MATCH; prototype rec.js sec()): a section given its mark draws the design's head — the tinted icon tile, the title,
+  // the count chip, its buttons and ⓘ on ONE row, the answer as the section's first line under it. Without a mark: today's head, node for node.
+  if (icon) {
+    return (
+      <section id={id} className="fw-pt-sec fw-so-anchor" aria-labelledby={headId}>
+        <Card padded>
+          <div className="fw-pt-body">
+            <div className="fw-pt-head is-marked">
+              <div className="fw-pt-head-t is-marked">
+                <SectionMark icon={icon} tone={tone} />
+                <h2 className="fw-pt-h2" id={headId}>
+                  {title}
+                </h2>
+                <SectionCount count={count} />
+              </div>
+              <div className="fw-pt-head-r">
+                {asOf ? <CountsAsOf at={asOf} /> : null}
+                {shown}
+                {more}
+                {info ? <InfoTip section={title}>{info}</InfoTip> : null}
+              </div>
+            </div>
+            {answer ? <p className="fw-pt-answer is-lead">{answer}</p> : null}
+            {children}
+          </div>
+        </Card>
+      </section>
+    )
+  }
   return (
     <section id={id} className="fw-pt-sec fw-so-anchor" aria-labelledby={headId}>
       <Card padded>
@@ -52,6 +81,39 @@ export function Section({ id, title, answer, asOf, buttons, info, more, children
         </div>
       </Card>
     </section>
+  )
+}
+
+/**
+ * owb-of-lm2 (LOOK MATCH; prototype v2.css .s2i / .s2n / .ansline) — the design's section marks: the tone (one of the ten DS group
+ * tones, light and dark), the tinted icon tile before a title, the count chip after it (no chip for null; a zero is not drawn) and a
+ * tab's ONE answer line (a tinted card with its icon tile and the tab's one sentence). Decorative tile: the title says it in words.
+ */
+export const SECTION_TONES = ['slate', 'blue', 'emerald', 'yellow', 'orange', 'red', 'violet', 'pink', 'cyan', 'purple'] as const
+export type SectionTone = (typeof SECTION_TONES)[number]
+
+export function SectionMark({ icon, tone = 'slate' }: { icon: ReactNode; tone?: SectionTone }) {
+  return (
+    <span className={`fw-sec-tile fw-sec-tone-${tone}`} aria-hidden="true">
+      {icon}
+    </span>
+  )
+}
+
+export function SectionCount({ count }: { count?: number | null }) {
+  return count == null || count === 0 ? null : <span className="fw-sec-n">{count}</span>
+}
+
+/** A tab's ONE answer line: its icon tile, the sentence, and the tab's own doors at its end (prototype answerLine). */
+export function AnswerLine({ icon, tone = 'slate', children, doors }: { icon: ReactNode; tone?: SectionTone; children: ReactNode; doors?: ReactNode }) {
+  return (
+    <div className={`fw-sec-ans fw-sec-tone-${tone}`}>
+      <span className="fw-sec-ans-i" aria-hidden="true">
+        {icon}
+      </span>
+      <p className="fw-sec-ans-p">{children}</p>
+      {doors ? <span className="fw-sec-ans-d">{doors}</span> : null}
+    </div>
   )
 }
 
