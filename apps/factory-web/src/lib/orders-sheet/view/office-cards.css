@@ -204,7 +204,7 @@ a.fw-oc-tile:hover {
 }
 /* a narrow room (a phone): the picture above the words, as the prototype's cards stack */
 @container fw-oc-rows (max-width: 420px) {
-  .fw-oc-row[data-pic] {
+  .fw-oc-row[data-pic]:not(:has(.fw-oc-row-plain)) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -241,6 +241,21 @@ a.fw-oc-tile:hover {
 }
 .fw-oc-row-link:hover .fw-oc-row-t {
   text-decoration: underline;
+}
+/* a card that is a door as a whole (Needs you): its title reads as text; the link covers the card */
+.fw-oc-row-plain .fw-oc-row-t {
+  color: var(--nds-text);
+}
+.fw-oc-row:has(.fw-oc-row-plain) {
+  position: relative;
+}
+.fw-oc-row-plain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.fw-oc-row:has(.fw-oc-row-plain):hover {
+  background: var(--nds-surface-hover);
 }
 .fw-oc-row-t {
   font-weight: var(--nds-font-weight-semibold);

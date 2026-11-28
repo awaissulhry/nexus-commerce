@@ -37,19 +37,59 @@ export const NO_FILTERS: StyleFilters = { view: 'open', q: '', type: '', ppe: ''
 /** The filters beyond the saved view (the chips in the toolbar). */
 export const extraFilterCount = (filters: StyleFilters): number => (filters.q.trim() ? 1 : 0) + (filters.type ? 1 : 0) + (filters.ppe ? 1 : 0) + (filters.brand || filters.family ? 1 : 0)
 
-// ---- owb-pd5 (step 5.0): ONE "Who it is for" choice — every product, our range, made for a customer, or one customer ----------
-/** The choice's value in the select: '' · `family:OUR_RANGE` · `family:FOR_CUSTOMER` · `brand:<party id>`. */
-export const whoChoiceOf = (filters: Pick<StyleFilters, 'brand' | 'family'>): string => (filters.brand ? `brand:${filters.brand}` : filters.family ? `family:${filters.family}` : '')
-/** The filters after a choice: one customer implies "made for a customer" (the API filters by the customer). */
-export function withWhoChoice(filters: StyleFilters, value: string): StyleFilters {
-  if (value.startsWith('brand:')) return { ...filters, brand: value.slice(6), family: '' }
-  const family = value.startsWith('family:') ? value.slice(7) : ''
-  return { ...filters, brand: '', family: isFamily(family) ? family : '' }
-}
+// ---- owb-pd5 (step 5.0): who it is for — our range, made for a customer (`family=`), or one customer (`brandPartyId`, from the address)
 /** What the list read sends: `brandPartyId` for one customer, else `family=` (pd4s) — never both. */
 export const whoQuery = (filters: Pick<StyleFilters, 'brand' | 'family'>): { brandPartyId?: string; family?: Family } =>
   filters.brand ? { brandPartyId: filters.brand } : filters.family ? { family: filters.family } : {}
 // ---- end owb-pd5
+
+// ---- owb-pd-lm1 (look match A1, prototype prodList): the card's two chip rows — the saved views WITH their counts, then ONE type choice
+/** The status chips, in the prototype's order (each with its own count read). */
+export const CHIP_VIEWS = ['open', 'drafts', 'waiting', 'active', 'archived'] as const satisfies readonly StyleListView[]
+/** The product types the chip row offers (the kinds of the API). */
+export const CHIP_TYPES: readonly StyleRow['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
+/** The one pressed chip of the type row: 'all' · `family:OUR_RANGE` · `family:FOR_CUSTOMER` · `type:<kind>` (a customer from the address counts as "made for a customer"). */
+export function typeChoiceOf(filters: StyleFilters): string {
+  if (filters.type) return `type:${filters.type}`
+  if (filters.brand) return 'family:FOR_CUSTOMER'
+  return filters.family ? `family:${filters.family}` : 'all'
+}
+/** The filters after a chip of the type row: one choice at a time, as the prototype's row (a type clears the family, and back). */
+export function withTypeChoice(filters: StyleFilters, choice: string): StyleFilters {
+  if (choice.startsWith('type:')) return { ...filters, type: choice.slice(5), family: '', brand: '' }
+  const family = choice.startsWith('family:') ? choice.slice(7) : ''
+  return { ...filters, type: '', brand: '', family: isFamily(family) ? family : '' }
+}
+/** The status chip of a product: its tone and icon (prototype PROD_ST: active ✓✓ green, draft a file, archived a lock). */
+export const STATUS_LOOK: Record<StyleRow['status'], { tone: 'success' | 'neutral'; icon: 'checks' | 'file' | 'lock' }> = {
+  ACTIVE: { tone: 'success', icon: 'checks' },
+  DRAFT: { tone: 'neutral', icon: 'file' },
+  ARCHIVED: { tone: 'neutral', icon: 'lock' },
+}
+/** "Rev 1 released · Rev 2 draft" — plain words, as the prototype's revision column and band chip. */
+export function revisionWords(row: Pick<StyleRow, 'releasedRevision' | 'draftRevision'>): ListWords[] {
+  return [
+    ...(row.releasedRevision !== null ? [{ key: 'list.rev.released', params: { revision: row.releasedRevision } }] : []),
+    ...(row.draftRevision !== null ? [{ key: 'list.rev.draft', params: { revision: row.draftRevision } }] : []),
+  ]
+}
+/** A product's code made from its name while the person has not typed one: letters and digits, words joined by "-", at most 24. */
+export function codeFromName(name: string): string {
+  const words = name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean)
+  let code = ''
+  for (const word of words) {
+    const next = code ? `${code}-${word}` : word
+    if (next.length > 24) break
+    code = next
+  }
+  return code || (words[0] ?? '').slice(0, 24)
+}
+// ---- end owb-pd-lm1
 
 export interface NewStyleDraft {
   companyId: string | null
@@ -65,8 +105,6 @@ export interface NewStyleDraft {
 
 export interface NewStyleModel {
   draft: NewStyleDraft
-  /** The companies the person works in (a choice only when there are several; '' = every company). */
-  companies: Array<{ id: string; name: string }>
   scales: ScaleRow[] | null
   brands: BrandRow[] | null
   busy: boolean
@@ -75,9 +113,8 @@ export interface NewStyleModel {
   refused: string[]
 }
 
-/** New style › Start from (design pop:styles.new): Blank, Copy of a style (W2a), a Nexus Commerce product (W2b, B-W2b-209); Template (Later) is held. */
-export type StartFrom = 'blank' | 'copy' | 'template' | 'commerce'
-export const START_FROM: readonly StartFrom[] = ['blank', 'copy', 'template', 'commerce']
+/** New product's foot (owb-pd-lm1): start from a copy of a product (W2a) or a Nexus Commerce export (W2b, B-W2b-209). */
+export type StartFrom = 'copy' | 'commerce'
 
 // ---- owb-pd4 (step 4.1; design § 5q "Office › Products", prototype prod.js prodList) — the Products list, pure ----------------------
 
@@ -85,9 +122,10 @@ export const START_FROM: readonly StartFrom[] = ['blank', 'copy', 'template', 'c
  * The list's columns, in the design's order: the picture first; the agreed price only with the price grain, the margin only with the
  * margin grain (pd1 marks `marginPct` money.margin, as price lists and margins do today: a cost grain alone would give the price away).
  */
-export type ProductColumn = 'picture' | 'product' | 'type' | 'status' | 'revision' | 'sizes' | 'protection' | 'orders' | 'price' | 'margin' | 'more'
+export type ProductColumn = 'picture' | 'product' | 'type' | 'status' | 'revision' | 'sizes' | 'protection' | 'orders' | 'price' | 'margin'
 export function productColumns(grains: Pick<Grains, 'price' | 'margin'>): ProductColumn[] {
-  return ['picture', 'product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', ...(grains.price ? (['price'] as const) : []), ...(grains.margin ? (['margin'] as const) : []), 'more']
+  // owb-pd-lm1 (look match A1): no ⋯ column — the prototype's table has none (the name opens the product; a copy starts in New product…).
+  return ['picture', 'product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', ...(grains.price ? (['price'] as const) : []), ...(grains.margin ? (['margin'] as const) : [])]
 }
 
 /** A key of the products catalogue and its params. */
@@ -120,9 +158,13 @@ export function agreedText(range: { readonly low: string; readonly high: string;
 export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>): string | null =>
   row.marginPct == null ? null : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
 
-/** "S–XXL" / "Made to measure" / "—". */
-export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'>): ListWords | { text: string } {
-  if (row.sizes.length > 0) return { text: row.sizes.length === 1 ? row.sizes[0]! : `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}` }
+/** "S–XXL, base L" / its one size / "Made to measure" / "—" (owb-pd-lm1: one line, as the prototype's Sizes column). */
+export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
+  if (row.sizes.length === 1) return { text: row.sizes[0]! }
+  if (row.sizes.length > 1) {
+    const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
+    return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }
+  }
   return row.mtmAllowed ? { key: 'list.mtm' } : { text: '—' }
 }
 
@@ -189,31 +231,26 @@ export interface StylesListViewModel {
   grains: Grains
   /** owb-pd4 (step 4.1): the main picture of each row on screen (the gallery's looks read); absent: no picture column yet. */
   looks?: LooksState
-  /** owb-pd4: the customers a product can be made for (the family filter "Made for ⟨customer⟩"); absent or null: no filter. */
-  brands?: Array<{ id: string; name: string }> | null
-  /** Duplicate style (a row's ⋯, or New style › Start from: Copy of a style). */
+  /** Duplicate a product (New product › A copy of a product). */
   duplicate: DuplicateModel | null
   filters: StyleFilters
   rows: { items: ProductRow[] | null; more: boolean; count: number | null; problem: string | null }
-  /** The tiles' counts: null while unknown (drawn "—", never 0). */
+  /** The status chips' counts (owb-pd-lm1: the tiles' counts, Open too): null while unknown (drawn "—", never 0). */
   tiles: Partial<Record<StyleListView, number | null>>
-  asOf: string | null
   /** Live changes waiting behind "N updates · Show". */
   updates: number
   newStyle: NewStyleModel | null
-  /** W2b (B-W2b-209): New style › Nexus Commerce product and the header's Import (its steps and the import wizard). */
+  /** W2b (B-W2b-209): New product › a Nexus Commerce export (its steps and the import wizard). */
   commerce?: CommerceImportState
-  /** Why the header's Import is held (a key of `products-commerce-import`), null when it is not. */
+  /** Why New product › a Nexus Commerce export is held (a key of `products-commerce-import`), null when it is not. */
   importHeld?: string | null
   busy: boolean
   notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Record<string, string | number> } | null
   /** Design cases: the rows already selected, the focused row. */
   selected?: string[]
   focusRow?: number
-  /** Design cases: the phone card list (below 720 px) drawn whatever the width; its select mode; its filters sheet. */
+  /** Design cases: the phone card list (below 720 px) drawn whatever the width. */
   phone?: boolean
-  phoneSelect?: boolean
-  phoneFilters?: boolean
   /** B-W2b-236 (SCR-303): the Gallery view (on, and the looks of the rows on screen); absent: the list. */
   gallery?: StylesGalleryModel
   /** B-W2b-237 (SCR-343): the release gate summed up per row (absent: W1's readiness only). */
@@ -235,12 +272,8 @@ export interface StylesListActions {
   onNewStyle?: (open: boolean) => void
   /** New style › Start from: Copy of a style opens the Duplicate dialog on its source picker; a Nexus Commerce product the import's source step. */
   onStartFrom?: (from: StartFrom) => void
-  /** W2b (B-W2b-209): the header's Import (a Nexus Commerce export, or a sheet in its columns). */
-  onImport?: () => void
   commerce?: CommerceImportActions
   commerceSheet?: WizardActions
-  /** A row's ⋯ › Duplicate…. */
-  onDuplicate?: (row: StyleRow) => void
   duplicate?: DuplicateActions
   onNewDraft?: (draft: NewStyleDraft) => void
   onCreate?: () => void

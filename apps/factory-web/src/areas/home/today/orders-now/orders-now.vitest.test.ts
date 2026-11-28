@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, sheetHrefOf, todayTilesOf } from './model'
+import { basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, rowToneOf, sheetHrefOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 
 describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each a door to the sheet’s filter', () => {
@@ -34,9 +34,13 @@ describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each 
     expect(rowHrefOf('/w/demo', { kind: 'ORDER', id: 'o1' })).toBe('/w/demo/sales/orders/o1')
   })
 
-  it('Today shows the orders part only to a reader of every order (the designer’s orders.view.own has none)', () => {
+  it('Today is the prototype’s for every person with home.view; today’s list only by its deep links (owb-of-lm11, pin moved)', () => {
     const today = readFileSync(new URL('../Today.tsx', import.meta.url), 'utf8')
-    expect(today).toContain("permissions.has('orders.view') ? <OrdersNow />")
+    expect(today).toContain("if (!session.permissions.includes('home.view') || showsTodayList(search)) return <TodayLists />")
+    expect(today).toContain('return <OrdersNow />')
+    // the orders' parts only for a reader of every order (the designer's orders.view.own has the Design desk)
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toContain("const orders = session.permissions.includes('orders.view')")
   })
 })
 
@@ -60,9 +64,14 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     const at = (minute: number) => ({ at: `2026-11-28T10:${String(minute).padStart(2, '0')}:00Z` })
     expect(mergedChangesOf([[at(1), at(5)], [at(3)], Array.from({ length: 6 }, (_, index) => at(10 + index))]).map((row) => row.at.slice(14, 16))).toEqual(['15', '14', '13', '12', '11', '10', '05'])
   })
-  it('the orders part comes FIRST on Today, before the band and today’s own parts', () => {
+  it('owb-of-lm11: today’s list opens only by ?open= / ?kind= / ?tile=; a row’s tone by its severity; My projects is off Today', () => {
+    const at = (query: string) => showsTodayList(new URLSearchParams(query))
+    expect([at(''), at('open=k1'), at('kind=QUOTE_APPROVAL'), at('tile=ALERT'), at('q=x')]).toEqual([false, true, true, true, false])
+    expect([rowToneOf('HIGH'), rowToneOf('MEDIUM'), rowToneOf('LOW')]).toEqual(['red', 'yellow', 'slate'])
     const view = readFileSync(new URL('../view/TodayView.tsx', import.meta.url), 'utf8')
-    expect(view.indexOf('{top')).toBeGreaterThan(-1)
-    expect(view.indexOf('{top')).toBeLessThan(view.indexOf('{band}'))
+    expect(view).not.toContain('MyProjects')
+    expect(view).not.toContain('{top')
+    const close = readFileSync(new URL('../../../../../tests/golden-flow/16-close.ts', import.meta.url), 'utf8')
+    expect(close).toContain("page.getByRole('region', { name: 'Needs you' })")
   })
 })

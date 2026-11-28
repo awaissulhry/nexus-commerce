@@ -1,6 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation' // F-OP-119 (F-OP-210's tab links)
+import { ChevronRight, Landmark } from 'lucide-react'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Order } from '../../api'
@@ -38,6 +39,7 @@ import { OrderLegs } from '../shipments/legs/OrderLegs'
  */
 export function ShipmentsTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const os = useT('order-shipments')
   const search = useSearchParams()?.toString() ?? ''
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   const received = receivedOf(model.shipmentDeliveries?.value ?? null)
@@ -50,7 +52,7 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
           const where = whereOf(order, received, legs.atWarehouse)
           return (
             <div className="fw-pt fw-os">
-              <ShipmentsHead order={order} model={model} where={where} />
+              <ShipmentsHead order={order} model={model} actions={actions} where={where} legs={legs} />
               <WhereSection order={order} model={model} actions={actions} where={where} plan={legs.rights.plan} />
               <ShipmentsSection order={order} model={model} actions={actions} where={where} legs={legs} />
               {model.shipmentDoor /* F-OP-119 → F-OS-201: the one shipment window opened from its row (its container) */}
@@ -58,12 +60,15 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
               {/* F-OP-123: Record a shipment made elsewhere… — its dialog is the page's, mounted once (OrderRecordView, F-OO-111). */}
               <AfterSalesSection order={order} model={model} actions={actions} />
               {model.afterSalesDoor /* F-OS-303: Returns' New return, Quality's Log complaint or the claim link, opened in place (its container) */}
-              <p className="fw-so-hint">
-                {/* F-OM-104 (P0-B11): the door lands on Money › Invoices & credit notes (invoices.view), else on Payments. */}
-                <TabLink className="fw-so-link" href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`}>
-                  {t('ship.moneyDoor')}
-                </TabLink>
-              </p>
+              {/* F-OM-104 (P0-B11): the door lands on Money › Invoices & credit notes (invoices.view), else on Payments. owb-ss-lm1c: the
+                  prototype's link row (bank icon · "Invoices and payments are on **Money**" · chevron). */}
+              <TabLink className="fw-os-linkrow" href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`}>
+                <Landmark size={15} aria-hidden />
+                <span className="fw-os-linkrow-t">
+                  {os('money.door')} <b>{t('tab.money')}</b>
+                </span>
+                <ChevronRight size={15} aria-hidden />
+              </TabLink>
             </div>
           )
         }}

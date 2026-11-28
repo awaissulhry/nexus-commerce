@@ -58,3 +58,17 @@ export function headOf(order: Pick<Order, 'status' | 'progress' | 'chain'>, wher
   if (where.totals.closed > 0) parts.push(word('head.closed', { count: where.totals.closed }))
   return { tone, parts }
 }
+
+/**
+ * owb-ss-lm1c (look match, ship.js `shipmentsTab`: answerLine's tone) — the answer line's tint: delivered or every piece left: emerald ·
+ * partly shipped: blue · ready and not shipped yet, or a problem on a shipment: yellow · nothing yet: slate.
+ */
+export type AnswerTone = 'emerald' | 'blue' | 'yellow' | 'slate'
+
+export function answerToneOf(head: Pick<HeadModel, 'tone'>, order: Pick<Order, 'progress'>, where: Pick<WhereModel, 'state' | 'mode' | 'allOut' | 'totals'>): AnswerTone {
+  if (head.tone === 'warning') return 'yellow'
+  if (head.tone === 'success' || (where.state === 'goods' && where.allOut)) return 'emerald'
+  if (order.progress.shipped > 0) return 'blue'
+  if (where.state === 'goods' && where.mode === 'counted' && where.totals.ready > 0) return 'yellow'
+  return 'slate'
+}

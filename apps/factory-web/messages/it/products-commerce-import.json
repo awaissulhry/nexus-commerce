@@ -4,10 +4,6 @@
     "close": "Chiudi",
     "retry": "Riprova"
   },
-  "header": {
-    "import": "Importa",
-    "importHint": "Crea prodotti da un file di esportazione di Nexus Commerce, o da un foglio con le stesse colonne"
-  },
   "importer": {
     "name": "Prodotti da un'esportazione di Nexus Commerce",
     "fills": "Una riga per SKU, come Nexus Commerce esporta una famiglia di prodotti: ogni famiglia diventa un prodotto in bozza con i suoi colori, le taglie, i codici SKU e i codici a barre. A Nexus Commerce non si invia nulla."
