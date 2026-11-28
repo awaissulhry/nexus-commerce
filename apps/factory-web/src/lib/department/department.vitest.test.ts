@@ -8,7 +8,7 @@ import { CATALOGUE } from '../i18n/messages'
 import { everyCase, render, textOf } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
 import { DEPARTMENT_ICONS, departmentIconOf } from './icons'
-import { DEPARTMENT_TONES, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, routeStepsOf, stripColumnsOf, unknownDepartment, type Department } from './model'
+import { DEPARTMENT_TONES, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, fixedShortOf, routeStepsOf, stripColumnsOf, unknownDepartment, type Department } from './model'
 import { readDepartments, resetDepartments, wantDepartments } from './use-departments'
 import { DeptBar } from './view/DeptBar'
 import { DeptChip } from './view/DeptChip'
@@ -50,9 +50,29 @@ describe('the model', () => {
   it('the server\'s row in a language: the long name of the language, ONE short name, the Urdu name, closed; never a kind', () => {
     const row = { id: 'd-3', number: 3, name: 'Patchwork & printing', shortName: 'Patch & print', nameI18n: { en: 'Patchwork & printing', it: 'Patchwork e stampa', ur: 'پیچ ورک' }, tone: 'pink', icon: 'layers', status: 'ACTIVE' as const }
     expect(departmentOfAnswer(row, 'en')).toEqual({ no: 3, tone: 'pink', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch & print', nameUr: 'پیچ ورک', id: 'd-3' })
-    expect(departmentOfAnswer(row, 'it')).toMatchObject({ name: 'Patchwork e stampa', shortName: 'Patchwork e stampa' })
-    expect(departmentOfAnswer({ ...row, nameI18n: null, shortName: null, tone: 'brown', status: 'CLOSED' }, 'it')).toEqual({ no: 3, tone: 'slate', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patchwork & printing', id: 'd-3', closed: true })
+    // owb-pd-lm17 (S5's G5): one of the fixed nine, named as the seed named it → the catalogue's short name in the page's language.
+    expect(departmentOfAnswer(row, 'it')).toMatchObject({ name: 'Patchwork e stampa', shortName: 'Patch e stampa' })
+    expect(departmentOfAnswer({ ...row, nameI18n: null, shortName: null, tone: 'brown', status: 'CLOSED' }, 'it')).toEqual({ no: 3, tone: 'slate', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch e stampa', id: 'd-3', closed: true })
     expect(Object.keys(departmentOfAnswer(row, 'en'))).not.toContain('workCentreKind')
+  })
+
+  it('owb-pd-lm17: the short name of the fixed nine comes from the catalogue (it and en); a department a person named keeps the server\'s', () => {
+    const quality = { id: 'd-5', number: 5, name: 'Quality check', shortName: 'Quality', nameI18n: { it: 'Controllo qualità' }, tone: 'purple', icon: 'shield-check' }
+    expect(fixedShortOf(quality, 'it')).toBe('Qualità')
+    expect(fixedShortOf(quality, 'en')).toBe('Quality')
+    expect(departmentOfAnswer(quality, 'it').shortName).toBe('Qualità')
+    expect(departmentOfAnswer(quality, 'en').shortName).toBe('Quality')
+    // renamed by a person (its English name is no longer the seed's): the server's names, as before
+    const renamed = { ...quality, name: 'Final check', shortName: 'Final', nameI18n: { it: 'Controllo finale' } }
+    expect(fixedShortOf(renamed, 'it')).toBeNull()
+    expect(departmentOfAnswer(renamed, 'it').shortName).toBe('Controllo finale')
+    expect(departmentOfAnswer(renamed, 'en').shortName).toBe('Final')
+    // a department of the factory's own (number 10 and up): never the catalogue's
+    const own = { id: 'd-10', number: 10, name: 'Embroidery', shortName: 'Embroidery', tone: 'red', icon: 'circle-dot' }
+    expect(fixedShortOf(own, 'it')).toBeNull()
+    expect(departmentOfAnswer(own, 'it').shortName).toBe('Embroidery')
+    // a language the catalogue has no word in (the floor's Urdu): the server's, as before
+    expect(fixedShortOf(quality, 'ur')).toBeNull()
   })
 
   it('a department by its number, and one no list names', () => {

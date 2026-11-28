@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Keyboard, MessageSquare, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Kbd } from '@nexus/ui/primitives'
@@ -72,6 +72,14 @@ export interface RecordBand {
   /** The people who work on the record (their faces and "3 people", or "Add people"), after the Chat door. */
   readonly people?: ReactNode
   // ---- end owb-b5
+  // ---- owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML, rec.js orderBand, base.css .band/.bandrow): `design` draws the prototype's band
+  // — ONE row that wraps: Back · picture · title · the record's `ref` in plain words · the chips (status, meta, save) · then its acts:
+  // Chat (· n new), People, the ONE main button LAST. No ⋯, no "+N", no Live, no Print in it: a page that asks for it places those
+  // itself (`useRecordFrame().openKeys` opens the Keyboard window; the shell's Live and Print stay on `useBandSlot()`). Absent: today's.
+  readonly design?: boolean
+  /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
+  readonly ref?: ReactNode
+  // ---- end owb-of-lm20
 }
 
 export interface RecordFrameProps {
@@ -186,6 +194,8 @@ export interface RecordFrameState {
   readonly followers?: number | null
   readonly reportFollowers?: (count: number | null, record: FrameRecord) => void
   // ---- end F-OO-135
+  /** owb-of-lm20: opens the frame's Keyboard window (the design band has no ⋯: the page places this door where it fits). */
+  readonly openKeys?: () => void
 }
 
 /** F-OP-209: how `setThread` writes — the message to open the thread at (absent: dropped), a push (the narrow view opening). */
@@ -579,6 +589,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   )
   const clearCompose = useCallback(() => setComposeAsk(null), [])
   // ---- end F-OP-212
+  const openKeys = useCallback(() => setKeys(true), []) // owb-of-lm20: the Keyboard window, for a page whose band has no ⋯
   const state = useMemo<RecordFrameState>(
     () => ({
       mode,
@@ -597,8 +608,9 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       ...(hasThread ? { compose, composeAsk, clearCompose } : {}) /* F-OP-212 */,
       ...(hasThread && answer ? { answer } : {}) /* F-SA-244: only where the page has the review window and a conversation */,
       ...(hasThread ? { followers, reportFollowers } : {}) /* F-OO-135: only where the page has a conversation */,
+      openKeys /* owb-of-lm20 */,
     }),
-    [mode, width, phone, choose, closeView, door, openDoor, showThread, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers],
+    [mode, width, phone, choose, closeView, door, openDoor, showThread, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers, openKeys],
   )
 
   const buttonWords = threadButtonWords(fresh) // B-TH-229
@@ -620,7 +632,31 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       <MessageSquare size={14} aria-hidden /> <span>{mode === 'stacked' && namedButton ? namedButton : t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
     </Button>
   ) : null
-  const header = (
+  // owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML): the design band — one row that wraps; the acts at its end, the main button LAST.
+  const designBand = band.design ? (
+    <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
+      <span className="fw-rcf-dback">
+        <ChevronLeft size={14} aria-hidden />
+        {band.back}
+      </span>
+      {slots.includes('picture') ? <span className="fw-rcf-pic">{band.picture}</span> : null}
+      <h1 className="fw-rcf-dtitle">{band.title}</h1>
+      {band.ref ? <span className="fw-rcf-dref">{band.ref}</span> : null}
+      {band.status || band.meta || band.save ? (
+        <span className="fw-rcf-dchips">
+          {band.status}
+          {band.meta}
+          {band.save}
+        </span>
+      ) : null}
+      <div className="fw-rcf-dacts">
+        {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton}
+        {slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : null}
+        {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}
+      </div>
+    </div>
+  ) : null
+  const header = designBand ?? (
     <DetailHeader
       dense
       className={viewOpen ? 'fw-rcf-hdr is-thread' : 'fw-rcf-hdr'}

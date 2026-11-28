@@ -948,7 +948,8 @@
       "confirmed": "La fabbrica prepara il lavoro.",
       "steps": "Le fasi del vostro ordine",
       "info": "I reparti del vostro ordine, un colore ciascuno. Vedete dove si trova ogni pezzo.",
-      "infoStatus": "Lo stato del vostro ordine, fase per fase."
+      "infoStatus": "Lo stato del vostro ordine, fase per fase.",
+      "partly": "Spedito · {shipped} di {total}"
     },
     "next": {
       "title": "Prossimo passo",
@@ -1037,7 +1038,9 @@
       "promised": "Promesso",
       "notGiven": "Non indicata",
       "setOnConfirm": "Fissata quando l'ordine è confermato",
-      "gates": "Le fasi del lavoro"
+      "gates": "Le fasi del lavoro",
+      "steps": "Le fasi dell'ordine",
+      "toCome": "da fare"
     },
     "pay": {
       "title": "Cosa pagate",
@@ -1083,6 +1086,14 @@
       "remake": "Rifacimento di",
       "anOrder": "un ordine precedente"
     },
-    "retry": "Riprovate"
+    "retry": "Riprovate",
+    "gate": {
+      "confirmed": "Confermato",
+      "printed": "Stampato",
+      "production": "In produzione",
+      "quality": "Controllo qualità",
+      "packed": "Imballato",
+      "shipped": "Spedito"
+    }
   }
 }

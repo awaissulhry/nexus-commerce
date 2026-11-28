@@ -249,7 +249,16 @@ export function tryOf(open: readonly RuleRow[], terms: { readonly partyId: strin
 
 // ── one order: the part "Order structure" and "Another structure for this order…" ───────────────────────────────────────────
 
-export const FROM_TONE: Readonly<Record<StructureFrom, 'info' | 'warning' | 'neutral'>> = { RULE: 'info', ORDER: 'warning', NORMAL: 'neutral' }
+export const FROM_TONE: Readonly<Record<StructureFrom, 'info' | 'warning' | 'neutral'>> = { RULE: 'info', ORDER: 'warning', NORMAL: 'neutral', BEFORE: 'neutral' }
+
+/** The order's work started (a first print, or past Confirmed: nothing changes its structure); an older answer: its first print. */
+export const startedOf = (read: Pick<OrderStructure, 'printed' | 'started'>): boolean => read.started ?? read.printed
+
+/** Its lines as the part and the window read them: a line of an order in work that kept nothing "started before the rules" (prototype from 'before'). */
+export function linesOf(read: OrderStructure): OrderStructure['lines'] {
+  const started = startedOf(read)
+  return read.lines.map((line) => (started && !line.kept && line.from === 'NORMAL' ? { ...line, from: 'BEFORE' as const } : line))
+}
 
 export type OrderPartButton = 'CHANGE' | 'READ' | null
 
@@ -259,7 +268,8 @@ export interface OrderPartModel {
   /** How many structures the lines follow (the normal way counts as one). */
   readonly count: number
   readonly lines: OrderStructure['lines']
-  readonly printed: boolean
+  /** The work started: "Kept since the work started.", the rules are only read (owb-ss-lm4d: also an order past Confirmed without a print). */
+  readonly started: boolean
   /** CHANGE: "Another structure for this order…" (with the right, before the first print); READ: "How the rules read it" (else); none without lines. */
   readonly button: OrderPartButton
   /** "Back to the rules" (an order chosen by hand, before the print, with the right). */
@@ -267,7 +277,7 @@ export interface OrderPartModel {
 }
 
 /** The tag of one line's source (prototype FROM_WORD): By a rule · By hand, for this order · No rule fits. */
-export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): string => (line.from === 'RULE' ? 'from.rule' : line.from === 'ORDER' ? 'from.order' : 'from.normal')
+export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): string => (line.from === 'RULE' ? 'from.rule' : line.from === 'ORDER' ? 'from.order' : line.from === 'BEFORE' ? 'from.before' : 'from.normal')
 
 /**
  * The words of one line's source inside a sentence (prototype structSec word): by rule n (its when) · by a rule (its when: a kept rule
@@ -276,14 +286,16 @@ export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): 
 export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number, when: string | null = null): Words {
   if (line.from === 'RULE') return ruleNo > 0 ? (when ? words('fromIn.ruleWhen', { n: ruleNo, when }) : words('fromIn.ruleN', { n: ruleNo })) : when ? words('fromIn.ruleWhenOnly', { when }) : words('fromIn.rule')
   if (line.from === 'ORDER') return line.why ? words('fromIn.orderWhy', { why: line.why }) : words('fromIn.order')
-  return words('fromIn.normal')
+  return words(line.from === 'BEFORE' ? 'fromIn.before' : 'fromIn.normal')
 }
 
 export function orderPartOf(read: OrderStructure): OrderPartModel {
-  const kinds = new Set(read.lines.map((line) => `${line.structure?.id ?? ''}|${line.from}`))
-  const one = read.lines.length > 0 && kinds.size === 1
-  const may = read.may.change && !read.printed
-  return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: read.lines.length === 0 ? null : may ? 'CHANGE' : 'READ', back: may && read.byHand !== null }
+  const lines = linesOf(read)
+  const started = startedOf(read)
+  const kinds = new Set(lines.map((line) => `${line.structure?.id ?? ''}|${line.from}`))
+  const one = lines.length > 0 && kinds.size === 1
+  const may = read.may.change && !started
+  return { one, count: new Set(lines.map((line) => line.structure?.id ?? '')).size, lines, started, button: lines.length === 0 ? null : may ? 'CHANGE' : 'READ', back: may && read.byHand !== null }
 }
 
 /**

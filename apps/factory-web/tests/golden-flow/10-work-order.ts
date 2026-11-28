@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openDockedChat } from './_harness/ui' // owb-of-lm22
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, press } from './_harness/ui'
 import { words } from './_harness/words' // F-OP-218
@@ -49,6 +50,7 @@ export default defineStage({
       const OD = words('orders')
       const card = (where: typeof page) => where.locator('.fw-rcf.has-thread > aside.fw-rcf-dock section.fw-rt-column.is-docked')
       await planner.go(`/production/work-orders/${workOrder.id}`)
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       await expect(card(page)).toHaveCount(1, { timeout: 60_000 })
       const title = card(page).locator('.fw-rth-title button.fw-thread-pick-title')
       if ((await title.count()) > 0) await expect(title.locator('.fw-thread-pick-lock')).toBeVisible() // the work order's notes: office only
