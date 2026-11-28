@@ -204,7 +204,7 @@ a.fw-oc-tile:hover {
 }
 /* a narrow room (a phone): the picture above the words, as the prototype's cards stack */
 @container fw-oc-rows (max-width: 420px) {
-  .fw-oc-row[data-pic] {
+  .fw-oc-row[data-pic]:not(:has(.fw-oc-row-plain)) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
