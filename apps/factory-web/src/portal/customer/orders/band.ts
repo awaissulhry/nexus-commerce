@@ -18,10 +18,11 @@ import type { OrderWords } from './words'
 // B-W2b-194: `newOrder` = the New order page's address for a person who may order (else null: no button).
 // pg-w2 (Z8): ONE export — "Download (Excel)" of the group shown, written by the server; Export this view (CSV) and Print left.
 export function listBandOf(input: { words: OrderWords; asOf: string | null; newOrder?: string | null; /* B-TH-246 */ onDownloadAll?: (() => void) | null; downloading?: boolean }): PortalBand {
-  const { t, time } = input.words
+  const { t } = input.words
   return {
-    title: t('list.title'),
-    status: input.asOf ? { label: t('band.updated', { time: time(input.asOf) }), tone: 'neutral' } : null,
+    // owb-po-lm2 (look match, prototype `portalApp`): the band says "Orders" and its ONE "New order" — no "Updated" pill (the sheet's foot
+    // says Live · last change).
+    title: t('list.bandTitle'),
     // B-W2b-194: the band's primary "New order" (a buyer's).
     actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', href: input.newOrder }] : [],
     more: [

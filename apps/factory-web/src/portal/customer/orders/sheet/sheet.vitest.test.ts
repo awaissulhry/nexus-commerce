@@ -109,12 +109,16 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sentLineOf([sent], [])).toBeNull()
   })
 
-  it('bulk delete asks first: nothing is asked or deleted on drawing; each draft has its bin, the bar Send… and Delete the drafts', () => {
-    const html = render(createElement(DraftsBar, { model: { drafts: [{ id: 'd-1', title: 'Race suits 2027', href: '/p/X/orders/new?draft=d-1' }, { id: 'd-2', title: null, href: '/p/X/orders/new?draft=d-2' }], sendHeld: null, deleteHeld: null, busy: false } }))
+  it('a delete asks first: nothing is asked or deleted on drawing; each draft has its bin; Send and Delete the drafts are the sheet\u2019s bulk bar (prototype draftsBar)', () => {
+    const html = render(createElement(DraftsBar, { model: { drafts: [{ id: 'd-1', title: 'Race suits 2027', href: '/p/X/orders/new?draft=d-1' }, { id: 'd-2', title: null, href: '/p/X/orders/new?draft=d-2' }], deleteHeld: null } }))
     const text = textOf(html)
     expect(text).toContain('2 drafts of a new order')
-    expect(text).toContain('Delete the drafts')
-    expect(text).toContain('Send…')
+    // owb-po-lm2 (look match): the bar holds the drafts, their bins and "Not sent…" only, as the prototype draws it.
+    expect(text).not.toContain('Delete the drafts')
+    expect(text).not.toContain('Send…')
+    expect(text).toContain('Not sent. The factory does not see a draft.')
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
     expect(text).not.toContain('The factory never saw') // the question comes only after the press
     expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
     expect(html).toContain('aria-label="Delete the draft “No subject”"')

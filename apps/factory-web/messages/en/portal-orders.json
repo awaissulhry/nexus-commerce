@@ -76,7 +76,8 @@
     "requestsFailed": "Your requests could not be read: only your orders are shown.",
     "yourPo": "Your PO {ref}",
     "emptyBodyView": "Your orders show here as soon as we make them.",
-    "clearSearch": "Clear the search"
+    "clearSearch": "Clear the search",
+    "bandTitle": "Orders"
   },
   "col": {
     "shipped": "Shipped",

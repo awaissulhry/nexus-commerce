@@ -452,11 +452,9 @@ function ListContainer() {
         <DraftsBar
           model={{
             drafts: drafts.map((row) => ({ id: row.id, title: rowTitleOf(row), href: `${frame.prefix}/orders/new?draft=${encodeURIComponent(row.id)}` })),
-            sendHeld: heldOffline ?? (mayOrder ? null : ts('ordersSheet.sendNotYours')),
-            deleteHeld: heldOffline,
-            busy: draftsBusy || review !== null,
+            deleteHeld: heldOffline ?? (draftsBusy ? ts('ordersSheet.busy') : null),
           }}
-          actions={{ onSend: () => void openReview(), onDelete: (ids) => void deleteDrafts(ids) }}
+          actions={{ onDelete: (ids) => void deleteDrafts(ids) }}
         />
       ) : null}
       <span className="fw-pos-bar">
@@ -527,7 +525,8 @@ function ListContainer() {
           kind="portal"
           orders={sheetOrders}
           columns={PORTAL_SHEET_COLUMNS}
-          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`) })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
+          // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts).
+          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), ...(read?.chips.some((chip) => chip.chip === id) ? { count: read.chips.find((chip) => chip.chip === id)!.count } : {}) })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
           onCommit={commitSheet}
           onOpen={openTarget}
           {...(mayDraft ? { onNewOrder: (seed: { column: string; value: string }) => newOrderFromSheet(seed) } : {})}
