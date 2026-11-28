@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowRight, ChevronRight, Hand, Layers, List, Lock, Plus, Route, Search } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, Hand, Layers, List, Lock, Plus, Route, Search, SlidersHorizontal } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -122,7 +122,9 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       onClose={actions.onClose}
       title={row ? t('structure.title', { name: row.name }) : t('structure.newTitle')}
       size="lg"
-      act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy } : null}
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
       more={row && (model.manage || model.write) ? more : undefined}
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
@@ -274,7 +276,9 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       onClose={actions.onClose}
       title={model.rule ? t('rule.title', { n: model.ruleNo }) : t('rule.newTitle')}
       size="lg"
-      act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
       more={
         model.rule ? (
           <Button size="sm" onClick={actions.onCloseRule}>
@@ -427,7 +431,15 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
     />
   )
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t(model.may ? 'order.windowTitle' : 'order.readTitle')} size="lg" act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy } : null}>
+    <WindowShell
+      open={model.open}
+      onClose={actions.onClose}
+      title={t(model.may ? 'order.windowTitle' : 'order.readTitle')}
+      size="lg"
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
+    >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       <span className="fw-os-label">{t(read.printed ? 'order.startedWith' : 'order.howRead')}</span>
       <ul className="fw-os-lines is-boxed">
