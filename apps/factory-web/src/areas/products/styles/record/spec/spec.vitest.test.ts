@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
 import type { GradePreviewView } from './api'
 import { demoSpec } from './fixtures'
-import { addPlan, approveHeld, cellProblemOf, fillCells, gradeHeld, gradeLines, isOverride, missingCount, movedPoints, pasteCells, specCellProblem, specHeld, specProblem, specRowsOf, startHeld, toleranceCells, toleranceOf, toleranceText } from './spec-model'
+import { addPlan, approveHeld, baseStepCells, baseStepOf, cellProblemOf, fillCells, gradeHeld, gradeLines, isOverride, missingCount, movedPoints, pasteCells, specCellProblem, specHeld, specProblem, specRowsOf, startHeld, toleranceCells, toleranceOf, toleranceText } from './spec-model'
 
 const CAN = { manage: true, release: true, library: true }
 
@@ -124,5 +124,27 @@ describe('refusals in our words', () => {
     expect(specProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/EDIT_BLOCKED', message: 'x' }])).key).toBe('spec.held.rule')
     expect(specProblem(new ApiError('conflict', 409, 'invalid_state', 'The measurement spec is approved: reopen it to change it.', null, [])).messages).toEqual(['The measurement spec is approved: reopen it to change it.'])
     expect(specCellProblem(new ApiError('invalid', 400, 'invalid', 'x', null, [])).toString()).toBe('spec.problem.nominal')
+  })
+})
+
+// owb-pd-lm3 (look match A5, prototype prodSizesTab "Size table"): Base · Step · each size · ±.
+describe('the size table\'s Base and Step', () => {
+  const row = { id: 'p', point: {} as never, cells: { S: { nominal: '100' }, M: { nominal: '104' }, L: { nominal: '108' } } as never }
+  const sizes = ['S', 'M', 'L']
+  it('Base is the base size\'s value; Step the next size up minus it (at the top, it minus the size below)', () => {
+    expect(baseStepOf(row, sizes, 'M')).toEqual({ base: '104', step: '4' })
+    expect(baseStepOf(row, sizes, 'L')).toEqual({ base: '108', step: '4' })
+    expect(baseStepOf(row, sizes, null)).toEqual({ base: null, step: null })
+  })
+  it('a typed Base or Step writes every size = base + step × its place; a size of 0 or less is refused by its name', () => {
+    expect(baseStepCells(row, sizes, 'M', { base: 110, step: 5 })).toEqual({
+      cells: [
+        { pointOfMeasureId: 'p', size: 'S', nominal: '105' },
+        { pointOfMeasureId: 'p', size: 'M', nominal: '110' },
+        { pointOfMeasureId: 'p', size: 'L', nominal: '115' },
+      ],
+    })
+    expect(baseStepCells(row, sizes, 'M', { base: 3, step: 5 })).toEqual({ refused: 'S' })
+    expect(baseStepCells(row, sizes, 'M', { base: 50, step: null })).toEqual({ cells: [{ pointOfMeasureId: 'p', size: 'M', nominal: '50' }] })
   })
 })

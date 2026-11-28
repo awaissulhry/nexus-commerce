@@ -1,0 +1,47 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { FilterChip } from '@nexus/ui/primitives'
+import type { StyleView } from '../../api'
+import { mayEditFacts } from '../../model'
+import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
+import { useProductWords } from '../product-words'
+
+/**
+ * owb-pd-lm2 (look match A4 + A5, prototype prodBody / prodSizesTab "How it is sized"): two chips — Made to measure │ In sizes. They set
+ * the product's made-to-measure flag (the facts' own save); held for a person who does not change the facts (the chips still say which).
+ */
+export function SizedChips({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const { t } = useProductWords()
+  const may = mayEditFacts(style, model.can) && !model.busy
+  // a held chip says why (hover and the section's answer): busy, or the facts are not this person's to change
+  const held = model.busy ? t('sizes.sized.busy') : t('sizes.readOnly')
+  const set = (mtmAllowed: boolean) => {
+    if (may && mtmAllowed !== style.mtmAllowed) void actions?.onSaveIdentity?.({ mtmAllowed })
+  }
+  return (
+    <div className="fw-pd-field">
+      <span className="fw-pt-label" id="fw-pd-sized">
+        {t('sizes.sized.label')}
+      </span>
+      <span className="fw-pd-chips" role="group" aria-labelledby="fw-pd-sized">
+        <FilterChip pressed={style.mtmAllowed} disabled={!may} title={may ? undefined : held} onClick={() => set(true)}>
+          {t('sizes.sized.mtm')}
+        </FilterChip>
+        <FilterChip pressed={!style.mtmAllowed} disabled={!may} title={may ? undefined : held} onClick={() => set(false)}>
+          {t('sizes.sized.sizes')}
+        </FilterChip>
+      </span>
+    </div>
+  )
+}
+
+/** "Made to measure. Each piece is cut …" — the first sentence bold, as the prototype's answers. */
+export function boldFirst(text: string): ReactNode {
+  const at = text.indexOf('. ')
+  return at < 0 ? <b>{text}</b> : (
+    <>
+      <b>{text.slice(0, at + 1)}</b> {text.slice(at + 2)}
+    </>
+  )
+}
