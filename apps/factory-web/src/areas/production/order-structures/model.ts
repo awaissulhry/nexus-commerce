@@ -283,6 +283,22 @@ export function orderPartOf(read: OrderStructure): OrderPartModel {
   return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : read.lines.length ? 'READ' : null, back: may && read.byHand !== null }
 }
 
+/**
+ * "How the rules read it" (prototype oplanModal): the order's lines grouped by category, in the order they first show — one rule
+ * reading per group (the order's customer and that category). null when the server sends no categories (an older answer).
+ */
+export function lineGroupsOf(read: OrderStructure): readonly { readonly category: string | null; readonly lines: OrderStructure['lines'] }[] | null {
+  if (!read.order || read.lines.some((line) => line.category === undefined)) return null
+  const groups: { category: string | null; lines: OrderStructure['lines'][number][] }[] = []
+  for (const line of read.lines) {
+    const category = line.category ?? null
+    const group = groups.find((each) => each.category === category)
+    if (group) group.lines.push(line)
+    else groups.push({ category, lines: [line] })
+  }
+  return groups
+}
+
 /** The order window's draft: a structure, the normal way (null), or nothing chosen yet (undefined); the why is needed. */
 export interface OrderDraft {
   readonly structureId: string | null | undefined

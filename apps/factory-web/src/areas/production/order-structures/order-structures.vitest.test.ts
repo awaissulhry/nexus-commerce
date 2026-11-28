@@ -10,6 +10,7 @@ import {
   fromTagOf,
   fromWordsOf,
   headOf,
+  lineGroupsOf,
   moveRuleIds,
   newRuleDraftOf,
   newStructureDraftOf,
@@ -293,6 +294,24 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
     for (const part of ["t('structure.asProduct')", "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
     expect(text).not.toContain('Build the route') // v1: steps as the product says (plan § 5)
     expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-same', 'structure-manager', 'structure-new', 'structure-sales', 'order-change', 'order-by-hand', 'order-read'])
+  })
+})
+
+describe('lm4b the order window reads the rules per category, with the order\'s head (server owb-ss-lm4b)', () => {
+  it('the lines grouped by category in the order they show; none when the server sends no categories', () => {
+    expect(lineGroupsOf(ORDER_MANY_PRINTED)?.map((group) => [group.category, group.lines.length])).toEqual([['SUIT', 1], ['GLOVES', 1]])
+    expect(lineGroupsOf(ORDER_ONE)?.map((group) => [group.category, group.lines.length])).toEqual([['SUIT', 2]])
+    const older = { orderId: ORDER_ONE.orderId, printed: ORDER_ONE.printed, byHand: ORDER_ONE.byHand, lines: ORDER_ONE.lines, may: ORDER_ONE.may }
+    expect(lineGroupsOf(older)).toBeNull()
+    const noCategory = ORDER_ONE.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, label: line.label, structure: line.structure, rule: line.rule, from: line.from, why: line.why, kept: line.kept }))
+    expect(lineGroupsOf({ ...ORDER_ONE, lines: noCategory })).toBeNull()
+  })
+
+  it('the window: the order\'s head, one rule reading per category (Everything else when no rule fits), "Make a rule for …"', () => {
+    const text = source('./view/Windows.tsx')
+    for (const part of ['fw-os-ohead', 'lineGroupsOf(read)', "t('order.fitsTo'", "t('order.toNormal')", "t('order.makeRule'", "useT('orders')"]) expect(text, part).toContain(part)
+    expect(source('./parts/OrderStructurePart.tsx')).toContain("namespaces={[ORDER_STRUCTURES_NS, 'orders']}")
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['orders']?.['status.CONFIRMED'], locale).toBeTruthy()
   })
 })
 

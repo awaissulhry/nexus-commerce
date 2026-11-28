@@ -71,12 +71,16 @@ export type StructureFrom = (typeof STRUCTURE_FROM)[number]
 
 const orderStructureSchema = z.object({
   orderId: z.string(),
+  /** The order's head (owb-ss-lm4b; absent from an older server). */
+  order: z.object({ number: z.string(), status: z.string(), party: z.object({ id: z.string(), name: z.string() }) }).optional(),
   printed: z.boolean(),
   byHand: z.object({ structureId: z.string().nullable(), why: z.string(), by: z.string(), at: z.string() }).nullable(),
   lines: z.array(
     z.object({
       salesOrderLineId: z.string(),
       label: z.string(),
+      /** Its style's product type (what a rule reads; owb-ss-lm4b). */
+      category: z.string().nullable().optional(),
       structure: z.object({ id: z.string(), name: z.string() }).nullable(),
       rule: z.object({ id: z.string() }).nullable(),
       from: z.enum(STRUCTURE_FROM).catch('NORMAL'),

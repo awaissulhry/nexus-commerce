@@ -229,7 +229,15 @@
     "notRules": "Le regole non si usano per questo ordine.",
     "chose": "{by} ha scelto «{name}» a mano.",
     "choseWhy": "{by} ha scelto «{name}» a mano: {why}.",
-    "whoChooses": "Il titolare e le vendite scelgono un'altra struttura per un ordine."
+    "whoChooses": "Il titolare e le vendite scelgono un'altra struttura per un ordine.",
+    "noCategory": "Nessuna categoria",
+    "lines_one": "{count} riga",
+    "lines_other": "{count} righe",
+    "fitsTo": "va bene → {name}",
+    "toNormal": "→ Il modo normale",
+    "keptSince": "Tenuta da quando è iniziato il lavoro.",
+    "always": "Sempre per questo cliente?",
+    "makeRule": "Crea una regola per {name}…"
   },
   "from": {
     "rule": "Da una regola",

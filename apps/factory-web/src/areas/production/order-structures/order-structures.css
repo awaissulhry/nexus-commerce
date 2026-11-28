@@ -621,3 +621,32 @@ button.fw-os-use:focus-visible {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-semibold);
 }
+
+/* owb-ss-lm4b — the order window's head (number · customer · status) and one box per category with the rules' reading. */
+.fw-os-ohead {
+  display: grid;
+  gap: var(--nds-space-2);
+}
+.fw-os-ohead b {
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-os-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-os-group-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-os-group .fw-os-trace,
+.fw-os-group .fw-os-res {
+  margin-top: 0;
+}
