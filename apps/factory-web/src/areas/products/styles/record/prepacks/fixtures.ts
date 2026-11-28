@@ -139,7 +139,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
       model: sizes(ready(demoPrepacks(), { offline: true, marks: { [markKey(uid(1), '56')]: { state: 'waiting', value: '1' } } }), { protectors: readyProtectors(demoProtectors(), { offline: true, marks: { [placementMark(PLACEMENTS[0]!.id, 'positionNote')]: { state: 'waiting', value: 'Solo a destra' } } }) }),
       note: 'Each section says what waits on this page; nothing else is queued.',
     },
-    { id: 'selected', label: 'Prepacks selected: Archive · Restore', model: sizes(ready(demoPrepacks(), { selected: [uid(1), uid(4)] }), { protectors: readyProtectors(demoProtectors(), { selected: [PLACEMENTS[1]!.id] }) }), note: '"Archive 2" (Restore held: none is archived); "Remove 1" on the placement.' },
+    { id: 'selected', label: 'Prepacks selected: Archive · Restore', model: sizes(ready(demoPrepacks(), { selected: [uid(1), uid(4)] })), note: '"Archive 2" (Restore held: none is archived).' },
     { id: 'show-archived', label: 'Archived packs shown', model: sizes(ready(demoPrepacks(), { showArchived: true })), note: 'PP-SPRING-6 archived: its cells are text, ⋯ offers Restore.' },
     { id: 'prepack-new', label: 'New prepack', model: sizes(ready(demoPrepacks(), { dialog: { kind: 'prepack', prepackId: null } })), note: '`p` opens it; for this style or every style of the scale; Add held until a code, a name and one size.' },
     {
@@ -159,7 +159,6 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
       note: 'Held: "That pocket already has a protector for one of these sizes."',
     },
     { id: 'placement-edit', label: 'Open a placement', model: sizes(ready(demoPrepacks()), { protectors: readyProtectors(demoProtectors(), { dialog: { kind: 'placement', placementId: PLACEMENTS[0]!.id } }) }) },
-    { id: 'placement-sizes', label: 'Sizes of a placement', model: sizes(ready(demoPrepacks()), { protectors: readyProtectors(demoProtectors(), { dialog: { kind: 'sizes', placementId: PLACEMENTS[0]!.id } }) }) },
     { id: 'placement-remove', label: 'Remove a placement', model: sizes(ready(demoPrepacks()), { protectors: readyProtectors(demoProtectors(), { dialog: { kind: 'remove', ids: [PLACEMENTS[2]!.id] } }) }) },
     { id: 'agree', label: 'Placement in agreement', model: sizes(ready(demoPrepacks()), { protectors: readyProtectors(demoProtectors({ agree: true })) }), note: '"The placement agrees with the BOM and the certificates."' },
     {
