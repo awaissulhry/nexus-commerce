@@ -37,8 +37,6 @@
     "problem": "Problema",
     "newDesign": "Nuovo disegno",
     "late": "In ritardo",
-    "lateDays_one": "In ritardo: {count} giorno",
-    "lateDays_other": "In ritardo: {count} giorni",
     "rush": "Urgente"
   },
   "dept": {
@@ -77,11 +75,13 @@
       "FIRST_PIECE": "Attende il controllo del primo pezzo"
     },
     "changed": "Il disegno è cambiato",
-    "seen": "Visto su questo telefono"
+    "seeDesign": "Vedi il disegno",
+    "gotIt": "Ho capito"
   },
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
-    "OTHER_TEAM": "Questo cesto è di un'altra squadra."
+    "OTHER_TEAM": "Questo cesto è di un'altra squadra.",
+    "askLeader": "Chiedi al caposquadra"
   },
   "stepBar": {
     "step": "Fase {at} / {total}",

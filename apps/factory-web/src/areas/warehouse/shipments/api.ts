@@ -203,6 +203,10 @@ export const readyOrderSchema = z.object({
    * itself, or not asked). Only ever the same customer's orders.
    */
   shipsWith: joinVerdictSchema.nullable().optional(),
+  // owb-ss-lm1a (look match, ship.js officeShip "2 of 2 pieces ready · promised 02/12/2026"): every garment the order asks for, and
+  // the earliest promised day of its released garments (the read's ship-by day). Absent on an older answer.
+  ordered: z.number().nullable().optional(),
+  shipBy: z.object({ day: z.string() }).nullable().optional(),
   cells: z.array(readyCellSchema),
 })
 export type ReadyOrder = z.infer<typeof readyOrderSchema>
