@@ -160,7 +160,8 @@
   gap: var(--nds-space-4);
   min-width: 0;
   min-height: 76px;
-  padding: var(--nds-space-8);
+  /* owb-fl-lm6: a half tile keeps "Sound and vibration" on one line at 390 px, as the prototype */
+  padding: var(--nds-space-8) var(--nds-space-6);
   border-width: 2px;
   border-radius: var(--nds-radius-2xl);
   font-size: 16px;

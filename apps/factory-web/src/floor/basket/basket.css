@@ -982,6 +982,17 @@ button.fw-bk-stepbar:focus-visible {
   background: var(--nds-surface);
   box-shadow: 0 -8px 20px rgb(var(--nds-shadow-rgb) / 0.1);
 }
+/* owb-fl-lm6 row 24 (P `.fundo`): on a phone the bar is the prototype's full-width band at the top of the foot (a line under it when
+   the dock follows), so the picture, the number and both chips have room beside Undo and × */
+.fw-fdock > .fw-bk-undo {
+  margin: calc(-1 * var(--nds-space-12)) calc(-1 * var(--nds-space-16)) var(--nds-space-4);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.fw-fdock > .fw-bk-undo:last-child {
+  margin-block-end: calc(-1 * var(--nds-space-12));
+  border-width: 0;
+}
 .fw-bk-undo-pic {
   display: inline-flex;
   flex: none;
@@ -1009,13 +1020,14 @@ button.fw-bk-stepbar:focus-visible {
 }
 .fw-bk-undo-way .fw-bk-nx {
   max-width: 100%;
-  padding-block: var(--nds-space-2);
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) 3px;
   border: 1px solid var(--nds-border);
   font-size: var(--nds-font-size-sm-plus);
 }
 .fw-bk-undo-way .fw-bk-nx-dn {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .fw-bk-undo-p {
   display: inline-flex;
