@@ -4,8 +4,9 @@ import type { BalanceHold } from './api'
 
 /**
  * The balance before shipping in words, pure (B-W2b-417; design finance.invoices rec:Invoice deposits/payments "Balance
- * before shipping (W2b): shipment held until paid"): per order of the invoice, the before-shipping step still open (what
- * is left to pay, by grain) and the shipments the system holds until it is paid, with who may let one go (`finance-invoices-depth`).
+ * before shipping"): per order of the invoice, the before-shipping step still open (what is left to pay, by grain) and the
+ * shipments a person held for it, with who may let one go (`finance-invoices-depth`). owb- (R39 (a)): the system holds none —
+ * while the step is open the warehouse is warned when a shipment leaves to the customer.
  */
 
 const phrase = (key: string, params?: Record<string, string | number>): Phrase => (params ? { key, params } : { key })

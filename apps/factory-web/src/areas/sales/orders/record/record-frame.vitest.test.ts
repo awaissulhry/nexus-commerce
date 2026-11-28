@@ -85,7 +85,7 @@ describe('the order on RecordFrame', () => {
     // F-PT-101: Production now first, then Work orders (each its own section file), then the dates (#dates).
     // F-PT-201: the dates are Dates & plan's own section file (#dates).
     // owb-b5 (w5.5): the base's slot From the floor (S5's) stands between the baskets and the dates (the design's order).
-    expect(tab).toMatch(/<NowSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*<WorkOrdersSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*\{\/\*[^*]*\*\/\}\s*<FromTheFloorPart companyId=\{order\.companyId\} orderId=\{order\.id\} \/>\s*<DatesSection order=\{order\} model=\{model\} actions=\{actions\} \/>/)
+    expect(tab).toMatch(/<NowSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*<WorkOrdersSection order=\{order\} model=\{model\} actions=\{actions\} \/>\s*\{\/\*[^*]*\*\/\}\s*<FromTheFloorPart companyId=\{order\.companyId\} orderId=\{order\.id\} \/>[\s\S]*?<DatesSection order=\{order\} model=\{model\} actions=\{actions\} \/>/) // owb-of-lm8 (LOOK MATCH, pin moved): on the real page the dates sit in the two columns, still after From the floor
     expect(html.indexOf('id="now"')).toBeLessThan(html.indexOf('id="work-orders"'))
     expect(html.indexOf('id="work-orders"')).toBeLessThan(html.indexOf('id="dates"'))
     // F-SA-235 → F-PT-402: the tech pack in force is What we make it to's own half (#specs), inside the tab.
@@ -116,7 +116,8 @@ describe('the order on RecordFrame', () => {
     expect(textOf(manager)).toContain('Amounts are shown to people who see prices.')
     // The money left Shipments: its foot says where it is.
     const shipments = textOf(draw('shipments'))
-    expect(shipments).toContain('Invoices and payments are on Money ›')
+    // owb-of-lm4 (pin follows S3's owb-ss-lm1c #2137: the door is the prototype's link row "Invoices and payments are on **Money**").
+    expect(shipments).toContain('Invoices and payments are on Money')
     expect(shipments).not.toContain('Invoices and credit notes')
   })
 
@@ -319,7 +320,7 @@ describe('F-OS-101 — the Shipments tab: its answer, then #left · #shipments (
     }
     const tab = readFileSync(new URL('./view/ShipmentsTab.tsx', import.meta.url), 'utf8')
     // The layout only: the sections are their own files; the Money lane's foot door (F-OM-104) kept as it was.
-    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{t('ship.moneyDoor')}"]) expect(tab, part).toContain(part)
+    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{os('money.door')} <b>{t('tab.money')}</b>" /* owb-of-lm4: S3's link row (#2137) */]) expect(tab, part).toContain(part)
     expect(tab).not.toMatch(/SummaryTable|SizeGridView|useState/)
   })
 
@@ -845,23 +846,24 @@ describe('F-OP-129 — the order page at the end in the design screen: Review an
 
   it('Shipments: a carrier booked by hand with its typed number and "No live tracking"; labels with their parcel numbers; Sales reads the number only', () => {
     const owner = textOf(draw('f-op-129-ship-tracking'))
-    expect(owner).toContain('BRT, booked by hand')
+    // owb-ss-lm1d (the prototype's line): the carrier and every number on the line; "booked by hand", "No live tracking" and typing the
+    // numbers (Tracking numbers…) are on the shipment's Warehouse page (Carrier), one click from the line's open button.
+    expect(owner).toContain('BRT')
     expect(owner).toContain('0123456789')
-    expect(owner).toContain('No live tracking')
     expect(owner).toContain('GLS-778899')
-    // F-OS-101 (D2): Sales reads the number and no door — Tracking numbers… (F-OS-301) is hidden, never held for a right; the Owner's opens.
+    expect(owner).not.toContain('Tracking numbers…')
+    // F-OS-101 (D2): Sales reads the number and no door.
     const sales = draw('f-op-129-ship-tracking-sales')
     expect(textOf(sales)).toContain('0123456789')
     expect(sales).not.toContain('A warehouse person adds tracking.')
     expect(textOf(sales.slice(sales.indexOf(' id="shipments"')))).not.toContain('Tracking numbers…')
-    expect(owner).toContain('Tracking numbers…')
   })
 
   it('a shared shipment names the other order it carries; one made elsewhere names its paper DDT (F-OP-122, F-OP-123)', () => {
     expect(textOf(draw('f-op-129-ship-shared'))).toContain('Also carries SO-2026-0151')
     expect(textOf(draw('f-op-129-ship-elsewhere'))).toContain('Made elsewhere · DDT 123/2026')
-    // The typed link beside the number (F-OP-135): Track ›, https only.
-    expect(draw('f-op-129-ship-tracking')).toContain('href="https://vas.brt.example.com/track?n=0123456789"')
+    // owb-ss-lm1d: the typed link (F-OP-135, Track ›) is on the shipment's page (Carrier); the line opens that page.
+    expect(draw('f-op-129-ship-tracking')).toMatch(/aria-label="Open shipment [^"]+"/)
   })
 })
 // ---- end F-OP-129
@@ -935,7 +937,7 @@ describe('F-OO-111 — the yes and deposit banners step back on Overview (presen
   it('W07\'s follow-up: "Record a shipment made elsewhere…" is mounted ONCE, by the page — the band\'s ⋯ opens it on every tab', () => {
     const dialogOn = (file: string) => (readFileSync(new URL(file, import.meta.url), 'utf8').match(/model\.elsewhere\?\.dialog\b/g) ?? []).length
     expect(dialogOn('./view/OrderRecordView.tsx')).toBe(1)
-    for (const tab of ['./view/overview/WhereCard.tsx', './view/ShipmentsTab.tsx', './view/OverviewTab.tsx', './view/LinesTab.tsx', './view/ProductionTab.tsx', /* F-OM-101: Money's layout and its section files */ './money/view/MoneyTab.tsx', './money/view/TotalsSection.tsx', './money/view/PaymentsSection.tsx', './money/view/PlanRow.tsx', './money/view/InvoicesSection.tsx', './money/view/PriceCheckSection.tsx', './money/view/MarginSection.tsx' /* F-OM-303: the list final */, './view/FilesTab.tsx', './changes/view/ChangesTab.tsx', /* F-OC-101: its section files */ './changes/view/WaitingSection.tsx', './changes/view/FreezeSection.tsx', './changes/view/HistorySection.tsx', './changes/view/AgreementSection.tsx', /* F-OS-101: the Shipments tab's section files */ './shipments/view/WhereSection.tsx', './shipments/view/ShipmentsSection.tsx', './shipments/view/ShipmentRow.tsx', './shipments/view/AfterSalesSection.tsx']) expect(dialogOn(tab), tab).toBe(0)
+    for (const tab of ['./view/overview/WhereCard.tsx', './view/ShipmentsTab.tsx', './view/OverviewTab.tsx', './view/LinesTab.tsx', './view/ProductionTab.tsx', /* F-OM-101: Money's layout and its section files */ './money/view/MoneyTab.tsx', './money/view/TotalsSection.tsx', './money/view/PaymentsSection.tsx', './money/view/PlanRow.tsx', './money/view/InvoicesSection.tsx', './money/view/PriceCheckSection.tsx', './money/view/MarginSection.tsx' /* F-OM-303: the list final */, './view/FilesTab.tsx', './changes/view/ChangesTab.tsx', /* F-OC-101: its section files */ './changes/view/WaitingSection.tsx', './changes/view/FreezeSection.tsx', './changes/view/HistorySection.tsx', './changes/view/AgreementSection.tsx', /* F-OS-101: the Shipments tab's section files */ './shipments/view/WhereSection.tsx', './shipments/view/ShipmentsSection.tsx', './shipments/view/ShipmentLine.tsx', './shipments/view/AfterSalesSection.tsx']) expect(dialogOn(tab), tab).toBe(0)
     // Outside the tabs' bodies: beside the page's other dialogs.
     const view_ = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
     expect(view_.indexOf('{model.elsewhere?.dialog}')).toBeGreaterThan(view_.indexOf('<OrderDialogs order={order} model={model} actions={actions} />'))
@@ -992,36 +994,37 @@ describe('F-OS T.1 — the Shipments tab\'s design cases (the states the seed la
     const html = draw(id, locale)
     return textOf(html.slice(html.indexOf(' id="left"')))
   }
-  it('split: the DDT chip, the tracking problem, "Split from", the packed one\'s next step into Warehouse', () => {
+  // owb-ss-lm1d (the S3 lead's yes: the prototype's tab, nothing lost): one line per shipment with its next step and the door to its page in
+  // Warehouse — the DDT, the parcels and their typing, the proof, "Split from" and "Travels without a DDT" are on that page now.
+  it('split: the answer names the tracking problem; the packed one\'s next step into Warehouse; every line opens its shipment', () => {
     const text = shipmentsOf('os-split')
-    for (const words of ['DDT 144/2026', '1 tracking problem: No news for 3 days', 'Split from SH-2026-0072', 'Next: buy the labels ›']) expect(text, words).toContain(words)
-    // os-fx7 (W-01): no Tracking numbers… on the draft (nor where every parcel is a label, nor where the read refuses it).
+    expect(textOf(draw('os-split'))).toContain('has 1 tracking problem') // the answer line, above #left
+    expect(text).toContain('Next: buy the labels ›')
+    expect(draw('os-split')).toContain('aria-label="Open shipment SH-2026-0071"')
+    // The parcels' numbers are typed on the shipment's page (Carrier), never on this tab.
     expect(text).not.toContain('Tracking numbers…')
   })
 
-  it('os-fx7 (W-01): Tracking numbers… on the air waybill (a carrier booked by hand, shipped, its parcels typed)', () => {
-    expect(shipmentsOf('os-awb')).toContain('Tracking numbers…')
+  it('the air waybill: its typed number stands on its line (typing it is on the shipment\'s page)', () => {
+    const text = shipmentsOf('os-awb')
+    expect(text).toContain('157-12345675')
+    expect(text).not.toContain('Tracking numbers…')
   })
 
-  it('os-fx7 (W-12, W-08): the shared draft says what the other order\'s garments are; the style card shows its grid caption', () => {
-    expect(shipmentsOf('os-shared')).toContain('+ 3 pcs of SO-2026-0151 (DEMO-JKT-01 Nero 3)')
-    expect(draw('os-shared')).toContain('class="fw-os-gcap" aria-hidden="true"')
+  it('the shared draft says which other order it also carries and how much of it is this order\'s', () => {
+    const text = shipmentsOf('os-shared')
+    expect(text).toContain('Also carries SO-2026-0151')
+    expect(text).toMatch(/\(\d+ of this order\)/)
   })
 
-  it('delivered: from the carrier with its proof; set by hand with its reason', () => {
+  it('delivered: the line says when (the proof and its signer are on the shipment\'s page)', () => {
     const text = shipmentsOf('os-delivered')
-    for (const words of ['signed by M. Rossi', 'Set by hand', 'the carrier never scanned it']) expect(text, words).toContain(words)
+    expect(text).toContain('Delivered ')
+    expect(text).not.toContain('signed by M. Rossi')
   })
 
-  it('Seed Karachi Mills: one travelled without a DDT (Set by hand); the packed one says why its DDT cannot be issued — no country read', () => {
-    for (const locale of ['en', 'it'] as const) {
-      const text = shipmentsOf('os-pakistan', locale)
-      expect(text).toContain(locale === 'en' ? 'Travels without a DDT · Set by hand' : 'Viaggia senza DDT · Impostata a mano')
-      // os-fx7 (W-07): worded from the DDT preview's refusals (the company's missing details).
-      expect(text).toContain(locale === 'en' ? 'The DDT cannot be issued: the company has no Italian VAT number (partita IVA), codice fiscale, REA number yet.' : "Il DDT non si può emettere: l'azienda non ha ancora la partita IVA, il codice fiscale, il numero REA.")
-    }
-    // An Italian packed shipment whose DDT can be issued says no such line (the split case's packed one has its DDT; none reads a refusal).
-    expect(shipmentsOf('os-split')).not.toContain('cannot be issued')
+  it('Seed Karachi Mills: the DDT\'s refusal and "Travels without a DDT" are on the shipment\'s page (Documents), not on this tab', () => {
+    for (const locale of ['en', 'it'] as const) expect(shipmentsOf('os-pakistan', locale)).not.toContain(locale === 'en' ? 'cannot be issued' : 'non si può emettere')
   })
 
   it('the after-sales doors on the head; Read-only reads every cell and finds no act; a failed part says so', () => {

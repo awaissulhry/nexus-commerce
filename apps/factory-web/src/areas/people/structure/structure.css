@@ -43,6 +43,11 @@
   max-width: 340px;
   min-width: 0;
 }
+/* owb-ss-lm3d: the field takes the whole find box (the DS field is inline-flex), so the placeholder reads whole */
+.fw-fs-find > .nds-field {
+  display: flex;
+  width: 100%;
+}
 .fw-fs-hits,
 .fw-fs-quiet {
   margin: 0;

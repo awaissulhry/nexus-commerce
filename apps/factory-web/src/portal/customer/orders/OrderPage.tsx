@@ -10,7 +10,6 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { readFromStore, storeUrl } from '../../../record-panels/store'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 // ---- B-TH-275: what the order was made from (the summary read, B-TH-076: its parent, only when the customer opens it too).
-import { fetchRecordSummary } from '../../shell/record/api'
 // ---- end B-TH-275
 import {
   answerApproval,
@@ -70,8 +69,6 @@ import {
   shipToLines,
   tabOf,
   // B-TH-275
-  madeFromOf,
-  type SummaryParent,
   type CancelDraft,
   type ChangeDraft,
   type ReconfirmDecision,
@@ -110,7 +107,7 @@ import { pictureChoicesOf } from './picture'
 import { AllChangesWindow } from './view/AllChangesWindow'
 // ---- end owb-po5
 // ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
-import { ownColumnsPort, type OwnValue } from '../../../lib/order-lines'
+import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
 import { askNoteOf, askTyped, NO_ASKS, orderLineRowsOf, undoAsk, type LineAsks } from './order-lines'
 // ---- end owb-po6.1
 // ---- owb-po6.2: the money read and "I paid: tell the factory…"
@@ -388,28 +385,10 @@ function OrderContainer({ id }: { id: string }) {
     void loadRules()
   }, [load, loadRequests, loadRules])
 
-  // ---- B-TH-275 (P-CUS-ORD.body "Made from your request"): the order read does not name its source; its summary does (its parent,
-  // through the partner views only) — a request directly, or a quote whose own summary names the request. A failed read draws nothing.
-  const [madeFrom, setMadeFrom] = useState<OrderRecordViewModel['madeFrom']>(null)
   // ---- F-CP-143 (customer page plan C3, D2): the price check on the Lines tab — read only for a price holder (its Buyer, Finance,
   // Admin), again with the order; "Your prices…" for the Buyer and the Admin while the order is open.
   const priceCheck = usePortalPriceCheck({ api, orderId: id, seesPrices, status: record?.order.status ?? null, mayAsk, preview, offline, refreshKey: loadedAt ?? '', t, locale })
   // ---- end F-CP-143
-  useEffect(() => {
-    const abort = new AbortController()
-    const parentOf = (answer: { summary: { parent: SummaryParent | null } }): SummaryParent | null => answer.summary.parent
-    void (async () => {
-      try {
-        const order = parentOf(await fetchRecordSummary(api, 'SalesOrder', id, abort.signal))
-        const quote = order?.recordType === 'Quote' ? await fetchRecordSummary(api, 'Quote', order.recordId, abort.signal).then(parentOf, () => null) : null
-        setMadeFrom(madeFromOf(frame.prefix, order, quote))
-      } catch {
-        setMadeFrom(null)
-      }
-    })()
-    return () => abort.abort()
-  }, [api, id, frame.prefix])
-  // ---- end B-TH-275
 
   const reconfirmNeeded = record?.order.reconfirmNeeded ?? false
   // F-OC fx4: the revised order names this order by the party's own number ("#12"). pp-w1 (13-backend C-1): the only one — the
@@ -991,6 +970,43 @@ function OrderContainer({ id }: { id: string }) {
       .then(() => void load())
       .catch(() => setNotice({ tone: 'danger', key: 'lines.ownFailed' }))
   }
+  // owb-po-lm3 (design: "Add a column…" in the Lines answer): the order's own columns, in the ONE window (lib/order-lines).
+  const [ownWin, setOwnWin] = useState<{ columns: OwnColumn[] | null; busy: boolean; refused: string | null } | null>(null)
+  const mayColumns = !preview && (can('portal.orderDrafts.edit') || can('portal.orderRequests.manage'))
+  const ownHeld = offline ? t('held.offline') : null
+  const readColumns = () =>
+    ownPort
+      .list()
+      .then((columns) => setOwnWin((now) => (now ? { ...now, columns } : now)))
+      .catch(() => setOwnWin((now) => (now ? { ...now, columns: [], refused: pageT('look.columnsFailed') } : now)))
+  const openColumns = () => {
+    setOwnWin({ columns: null, busy: false, refused: null })
+    void readColumns()
+  }
+  const applyColumns = (columnIds: string[], dropValues: boolean) => {
+    setOwnWin((now) => (now ? { ...now, busy: true, refused: null } : now))
+    ownPort
+      .useOnOrder(id, { columnIds, dropValues })
+      .then(() => {
+        setOwnWin(null)
+        void load()
+      })
+      .catch(() => setOwnWin((now) => (now ? { ...now, busy: false, refused: pageT('look.columnsFailed') } : now)))
+  }
+  const createColumn = (input: { name: string; kind: OwnColumnKind; choices: string[] }) => {
+    setOwnWin((now) => (now ? { ...now, busy: true, refused: null } : now))
+    ownPort
+      .create({ name: input.name, kind: input.kind, ...(input.choices.length > 0 ? { choices: input.choices } : {}) })
+      .then((column) => applyColumns([...(record?.ownColumns?.used ?? []).map((entry) => entry.id), column.id], false))
+      .catch(() => setOwnWin((now) => (now ? { ...now, busy: false, refused: pageT('look.columnsFailed') } : now)))
+  }
+  const closeColumn = (column: OwnColumn) => {
+    setOwnWin((now) => (now ? { ...now, busy: true, refused: null } : now))
+    ownPort
+      .close(column.id, column.version)
+      .then(() => readColumns().then(() => setOwnWin((now) => (now ? { ...now, busy: false } : now))))
+      .catch(() => setOwnWin((now) => (now ? { ...now, busy: false, refused: pageT('look.columnsFailed') } : now)))
+  }
 
   // ── owb-po6.2: the money read (price grain) and "I paid: tell the factory…" ───────────────────────────────────────────
   const [money, setMoney] = useState<NonNullable<OrderRecordViewModel['money']>>({ state: 'loading', read: null })
@@ -1112,10 +1128,9 @@ function OrderContainer({ id }: { id: string }) {
             confirmation: readsDocuments,
             pay: firstPay ? { held: firstPay[1].held } : null,
             problem: reportFacts, // F-PR-24
-            // pp-w1 (w1.2): the health and urgency chips from the order's production read — only for a person who sees production
-            // (PW-O02); "Made from your request #7" from the summary read.
+            // pp-w1 (w1.2): the Late chip from the order's production read — only for a person who sees production (PW-O02).
+            // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
-            madeFrom,
           },
           onAsk: () => openAsk(),
           onCancel: openCancel,
@@ -1239,9 +1254,6 @@ function OrderContainer({ id }: { id: string }) {
         tab,
         prefix: frame.prefix,
         // B-W2b-194: a line's ⋯ "Reorder this line" opens New order's reorder of this order.
-        reorderHref: frame.me.permissions.includes('portal.orderRequests.manage') && !preview ? `${frame.prefix}/orders/new?reorder=${encodeURIComponent(id)}` : null,
-        // B-TH-275
-        madeFrom,
         offlineSince: offline ? loadedAt : null,
         notice,
         revision,
@@ -1299,7 +1311,6 @@ function OrderContainer({ id }: { id: string }) {
         onReconfirm: () => void openReconfirm(),
         onPay: openPay,
         onWithdraw: withdraw,
-        onChangeLine: (lineId) => openAsk('CHANGE', lineId), // pp-w1 (w1.2): the ONE Ask, at this line
         onLine: (lineId) => setOpenLine(lineId),
         onCopy: copy,
         // B-W2b-170
@@ -1334,6 +1345,8 @@ function OrderContainer({ id }: { id: string }) {
         onNoticeFile: chooseNoticeFile, // owb-f1d
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3
         ...(mayPicture ? { onUsePicture: pictureFromFile } : {}), // owb-po6.4
+        ...(mayPicture ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
+        ...(mayColumns && record && record.order.status !== 'CANCELLED' ? { onColumns: openColumns } : {}), // owb-po-lm3: Add a column…
         // ---- F-PR-12a
         onRetryProduction: () => {
           setProduction({ state: 'loading', read: null })
@@ -1472,6 +1485,13 @@ function OrderContainer({ id }: { id: string }) {
     </OrderRecordView>
     {/* owb-po5.3: All changes — the ONE log over the portal's route (its faces: "The factory", "You", "your colleague"). */}
     <AllChangesWindow open={changesOpen} onClose={() => setChangesOpen(false)} name={record ? orderNameOf(record.order, locale, t) : ''} read={changeLog} />
+    {/* owb-po-lm3: "Add a column…" — the order's own columns in the ONE window (lib/order-lines). */}
+    {ownWin && record ? (
+      <OwnColumnsWindow
+        model={{ open: true, door: 'portal', columns: ownWin.columns, used: (record.ownColumns?.used ?? []).map((column) => column.id), values: record.ownColumns?.values ?? {}, busy: ownWin.busy, refused: ownWin.refused, writeHeld: ownHeld }}
+        actions={{ onClose: () => setOwnWin(null), onUse: applyColumns, onCreate: createColumn, onCloseColumn: closeColumn }}
+      />
+    ) : null}
     {/* owb-po5.1: "The picture of the order" — the order's own files the customer can open, or back to the first line's design. */}
     {record ? (
       <OrderPictureWindow

@@ -5,6 +5,9 @@ import type { OrderRecordModel } from '../../record-model'
 import { moneyHeadOf } from '../head'
 import { MoneyAnswer } from './parts' // F-CM-k1: the shared answer line (its look); this file keeps the order's rule
 import { keepNumbers, sentenceOf, useSay } from './say'
+import { Banknote, Lock } from 'lucide-react' // owb-of-lm8
+import { AnswerLine } from '../../../../../../lib/record-sections/Kit' // owb-of-lm8: the design's answer line
+import { ANSWER_TONE } from '../../marks' // owb-of-lm8
 
 /**
  * F-OM-101 (order MONEY tab, 10-design §3) — the tab's one answer, above the five sections (no card, no h2): a DS Banner in the
@@ -16,5 +19,22 @@ export function MoneyHead({ order, model }: { order: Order; model: OrderRecordMo
   const say = useSay(order.currency)
   const head = moneyHeadOf({ order, schedule: model.schedule, settlement: model.settlement?.value ?? null, can: model.can, today: model.today, settlementFailed: model.can.viewInvoices && !!model.settlement?.problem })
   const below = [...head.wall, ...(head.closed ? [head.closed] : [])].map(say)
-  return <MoneyAnswer tone={head.tone} reading={head.reading} title={keepNumbers(sentenceOf(head.parts.map(say))) /* F-OM-fx6 (N11) */} below={below} />
+  const title = keepNumbers(sentenceOf(head.parts.map(say))) /* F-OM-fx6 (N11) */
+  // owb-of-lm8 (LOOK MATCH; prototype rec.js moneyTab answerLine + its lock line): on the real page ONE tinted answer line in the case's
+  // tone, the money wall said once under it.
+  if (model.flow) {
+    return (
+      <>
+        <AnswerLine icon={<Banknote aria-hidden />} tone={ANSWER_TONE[head.reading ? 'neutral' : head.tone] ?? 'slate'}>
+          <b>{title}</b>
+        </AnswerLine>
+        {below.length > 0 ? (
+          <p className="fw-pt-quiet">
+            <Lock size={13} aria-hidden /> {below.join(' ')}
+          </p>
+        ) : null}
+      </>
+    )
+  }
+  return <MoneyAnswer tone={head.tone} reading={head.reading} title={title} below={below} />
 }

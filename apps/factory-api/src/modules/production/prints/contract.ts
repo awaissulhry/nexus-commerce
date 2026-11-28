@@ -68,6 +68,10 @@ export const printSheetContract = defineContract({
           steps: z.array(step),
           /** Its garments left, or its work order is closed or cancelled: never printed again (S3 lead settle 09:13). */
           shipped: z.boolean(),
+          /** owb-ss-lm2b: the order line it makes (Print again groups the baskets by piece); null: none. */
+          salesOrderLineId: id().nullable(),
+          /** owb-ss-lm2b: the floor said "Page lost or damaged" (an open PAPER help call of the basket): Print again marks it. */
+          pageLost: z.boolean(),
         }),
       ),
     }),

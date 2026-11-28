@@ -1,11 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { Layers, Route as RouteIcon } from 'lucide-react'
 import { Banner, Card } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { CostOfOne, CostPart, Words } from '../model'
 import { KeepRow, type KeepRowModel } from './KeepRow'
+import { OtherCostAdd, OtherCostRows, type OtherCostsActions, type OtherCostsModel } from './OtherCosts'
 import '../cost.css'
 
 /**
@@ -46,6 +49,8 @@ export interface CostNowModel {
   readonly money: (amount: string | null | undefined) => string
   /** Why "Keep" waits (null: it opens the window). */
   readonly keepHeld: Words | null
+  /** owb-pd-lm6: the record's Materials and Route tabs (the head's buttons, prototype `sbtn('tab', …)`); null: not in a record. */
+  readonly tabs?: { readonly materials: string; readonly route: string } | null
 }
 
 export function CostNowCard({
@@ -55,6 +60,7 @@ export function CostNowCard({
   onKeep,
   onRetry,
   ratesDoor,
+  other,
 }: {
   model: CostNowModel
   /** owb-pd-lm5: the Keep row at the card's foot (prototype `ckeep`); null: the cost now is not known (the head's words say why). */
@@ -63,14 +69,35 @@ export function CostNowCard({
   onKeep: () => void
   onRetry: () => void
   ratesDoor?: ReactNode
+  /** owb-pd-lm6: the product's other costs of one piece (their rows under "Other costs" and "Add a cost"); null: not read here. */
+  other?: { readonly model: OtherCostsModel; readonly actions: OtherCostsActions } | null
 }) {
   const t = useT('products-cost')
   const say = (words: Words) => t(words.key, words.params)
   const cost = model.cost
-  // owb-pd-lm5 (LOOK MATCH): the head carries the doors only; Keep is the inline row at the foot.
-  const doors = <span className="fw-ct-doors">{ratesDoor}</span>
+  // owb-pd-lm5/lm6 (LOOK MATCH): the head carries the doors only — Materials · Route (the record's tabs) · The factory's rates…; Keep
+  // is the inline row at the foot.
+  const doors = (
+    <span className="fw-ct-doors">
+      {model.tabs && (
+        <>
+          <Button asChild size="sm">
+            <Link href={model.tabs.materials}>
+              <Layers size={13} aria-hidden /> {t('now.toMaterials')}
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href={model.tabs.route}>
+              <RouteIcon size={13} aria-hidden /> {t('now.toRoute')}
+            </Link>
+          </Button>
+        </>
+      )}
+      {ratesDoor}
+    </span>
+  )
   return (
-    <Card header={t('now.title')} headingLevel={2} description={cost ? t('now.intro', { size: cost.size }) : undefined} headerAction={model.state === 'ready' ? doors : ratesDoor}>
+    <Card header={t('now.title')} headingLevel={2} description={cost ? t('now.intro', { size: cost.size }) : undefined} headerAction={doors}>
       {model.state === 'reading' && (
         <div className="fw-ct-body" aria-busy="true">
           <Skeleton height={28} />
@@ -152,10 +179,20 @@ export function CostNowCard({
                   ...(row.more > 0
                     ? [
                         <tr key={`${row.part}:more`} className="fw-ct-sub">
-                          <td colSpan={4}>{t('now.moreLines', { count: row.more })}</td>
+                          <td colSpan={4}>
+                            {row.part === 'materials' && model.tabs ? (
+                              <Link className="fw-ct-link" href={model.tabs.materials}>
+                                {t('now.moreOnMaterials', { count: row.more })}
+                              </Link>
+                            ) : (
+                              t('now.moreLines', { count: row.more })
+                            )}
+                          </td>
                         </tr>,
                       ]
                     : []),
+                  // owb-pd-lm6: the product's other costs, each its own row, under the group row "Other costs".
+                  ...(row.part === 'other' && other ? [<OtherCostRows key="other:rows" model={other.model} actions={other.actions} />] : []),
                 ])}
                 <tr className="fw-ct-total">
                   <td>{t('now.total')}</td>
@@ -166,6 +203,7 @@ export function CostNowCard({
               </tbody>
             </table>
           </div>
+          {other && <OtherCostAdd model={other.model} actions={other.actions} />}
           {keep ? (
             <KeepRow model={keep} onReason={onKeepReason ?? (() => undefined)} onKeep={onKeep} />
           ) : model.keepHeld ? (

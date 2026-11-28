@@ -24,7 +24,8 @@
     },
     "languageDialog": {
       "title": "Language",
-      "body": "For this screen only. After sign-in the screen speaks your own language."
+      "body": "For this screen only. After sign-in the screen speaks your own language.",
+      "signedIn": "Your language on this phone until you sign out."
     },
     "idle": {
       "title": "Are you still there?",
@@ -875,5 +876,16 @@
     "LINE": "Line tablet",
     "DISPLAY": "Line board",
     "PHONE": "Personal phone"
+  },
+  "nav": {
+    "label": "Floor pages",
+    "baskets": "Baskets",
+    "board": "Board",
+    "boardLong": "Baskets board",
+    "scan": "Scan",
+    "chains": "Chains",
+    "me": "Me",
+    "back": "Back",
+    "language": "Language: {name}"
   }
 }

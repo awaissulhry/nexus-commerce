@@ -13,7 +13,7 @@ import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
-import { openOrdersOf, STRUCTURE_NS, structureHref, UNIT_TABS, type UnitNode, type UnitTab, type Words } from '../model'
+import { openOrdersOf, STRUCTURE_NS, structureHref, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
 
@@ -47,6 +47,8 @@ export interface UnitProfileModel {
   /** Add a person (today's employee create + move). */
   readonly addPerson: boolean
   readonly notice: Words | null
+  /** owb-ss-lm3d: the History tab (the histories are read with people.view); false hides it. Absent: shown. */
+  readonly historyTab?: boolean
 }
 
 export interface UnitProfileActions {
@@ -68,7 +70,7 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
   const up = model.chain[0] ?? null
   const back = up ? structureHref(model.path, { unit: up.id }) : model.path
   const record = model.record
-  const tabs = UNIT_TABS.map((id) => ({
+  const tabs = unitTabsOf(model.historyTab !== false).map((id) => ({
     id,
     label: t(`tab.${id}`),
     href: structureHref(model.path, { unit: unit?.id ?? null, tab: id }),

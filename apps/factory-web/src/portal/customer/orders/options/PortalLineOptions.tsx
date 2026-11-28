@@ -62,5 +62,8 @@ export function PortalLineOptions({ api, orderId, fileHeld, refreshKey }: { api:
     [api, orderId],
   )
 
+  // owb-po-lm3 (LOOK MATCH: the design's Lines tab has no options section): drawn only once a line has options or artwork — reading or
+  // none, the tab stays calm (a failed read still says so).
+  if (read.status === 'loading' || (read.status === 'ready' && read.value.lines.length === 0)) return null
   return <OptionsSection model={{ read, fileHeld: fileHeld ? { words: { it: fileHeld, en: fileHeld } } : null, problem, opening }} actions={{ onOpen: (file) => void open(file), onDownload: (file) => void download(file), onRetry: () => setTries((value) => value + 1) }} />
 }

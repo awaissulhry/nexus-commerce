@@ -6,32 +6,46 @@
     "printed": "Stampato il {day}",
     "printedWhy": "Il lavoro è avviato. Per stampare di nuovo una pagina o una scheda, usa Stampa di nuovo….",
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
-    "pages_one": "{count} pagina di design con il suo codice",
-    "pages_other": "{count} pagine di design con il loro codice",
-    "cards_one": "{count} scheda cesto",
-    "cards_other": "{count} schede cesto",
-    "cardsAtCutting": "Le schede cesto si stampano al taglio in questo sito",
-    "placed": {
-      "some": "{done} di {of} posizionati — il codice va al posto solito",
-      "all": "Tutti i {of} codici posizionati da una persona",
-      "none": "Il codice va al posto solito: in alto a destra"
+    "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
+    "sum": {
+      "pages_one": "{count} pagina",
+      "pages_other": "{count} pagine",
+      "sheets_one": "{count} foglio",
+      "sheets_other": "{count} fogli",
+      "cards_one": "{count} scheda cesto",
+      "cards_other": "{count} schede cesto",
+      "withCards": "Si stampano {pages} su {sheets} e {cards}.",
+      "atCutting": "Si stampano {pages} su {sheets}."
     },
-    "basketsOfLine_one": "{count} cesto",
-    "basketsOfLine_other": "{count} cesti",
-    "workOrders_one": "L’ordine di lavoro che crea e avvia ({count})",
-    "workOrders_other": "Gli ordini di lavoro che crea e avvia ({count})",
-    "newWorkOrder": "Nuovo",
-    "pieces_one": "{count} capo",
-    "pieces_other": "{count} capi",
-    "willStart": "Si avvia",
-    "willMake": "Si crea e si avvia",
+    "noPages": "Nessun capo di questo ordine ha ancora una pagina di design.",
+    "pieceLine_one": "{on} di {count} pagina · codice su {codes}",
+    "pieceLine_other": "{on} di {count} pagine · codice su {codes}",
+    "page": {
+      "design": "Pagina di design",
+      "measurements": "Pagina delle misure",
+      "code": "codice {where} · {mm} mm",
+      "codeBy": "codice {where} · {mm} mm · da {name}",
+      "place": "{page}: sposta il codice"
+    },
+    "codeRule": "Ogni capo tiene il codice su almeno una pagina stampata.",
+    "codeRuleWhy": "Ogni foglio sciolto porta il codice, così nessun foglio si perde.",
+    "codeTap": "Tocca una pagina per spostare il suo codice o cambiarne la misura.",
+    "placedByPerson_one": "{count} pagina di design posizionata da una persona.",
+    "placedByPerson_other": "{count} pagine di design posizionate da una persona.",
+    "card": {
+      "title": "La scheda cesto",
+      "no": "Cesto 1",
+      "due": "consegna {day}",
+      "route": "I passi di questo cesto",
+      "codeLater": "Ogni cesto riceve il suo codice alla stampa"
+    },
+    "cardsAtCutting": "Le schede cesto si stampano al taglio in questo sito",
     "mustFix_one": "Da sistemare prima ({count})",
     "mustFix_other": "Da sistemare prima ({count})",
     "warnings_one": "Avviso ({count}): puoi andare avanti",
     "warnings_other": "Avvisi ({count}): puoi andare avanti",
     "reason": "Perché vai avanti senza il materiale?",
-    "reasonHint": "Lo storico tiene queste parole con l’avvio.",
-    "hint": "Le pagine e le schede si stampano in questo browser. I codici sono i numeri degli ordini di lavoro e i codici dei cesti: non cambiano mai."
+    "reasonHint": "Lo storico tiene queste parole con l’avvio."
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",
@@ -47,7 +61,7 @@
   "again": {
     "title": "Stampa di nuovo",
     "act": "Stampa di nuovo",
-    "actCount": "Stampa di nuovo · pagine: {pages} · schede: {cards}",
+    "actCount": "Stampa di nuovo · {pages}, {cards}",
     "readFailed": "Non è stato possibile leggere le pagine",
     "nothingStarts": "Non si avvia niente e nessun cesto si sposta.",
     "sameCodes": "I codici restano gli stessi. Una vecchia pagina che torna apre ancora lo stesso cesto.",
@@ -58,15 +72,11 @@
       "SMALL_CHANGE": "Una piccola modifica",
       "ONE_MORE_COPY": "Una copia in più"
     },
-    "note": "Cosa è cambiato?",
-    "noteHint": "I cesti di questo capo mostrano “Il design è cambiato” in produzione, con queste parole.",
+    "note": "Cosa è cambiato? Il reparto legge queste parole sul cesto.",
+    "noteHint": "I cesti di questi capi mostrano “Il design è cambiato”. L’operaio tocca “Ho visto il nuovo design” prima del prossimo avvio. La nuova pagina dice “Stampa 2”, così la pagina vecchia si riconosce subito.",
     "notePlaceholder": "Per esempio: il logo sul petto è più grande di 2 cm",
-    "pages_one": "La pagina ({count})",
-    "pages_other": "Le pagine ({count})",
     "noPages": "Nessun capo di questo ordine ha una pagina di mockup.",
     "page": "Pagina {n}",
-    "cards_one": "La scheda cesto ({count})",
-    "cards_other": "Le schede cesto ({count})",
     "allCards": "Tutte",
     "noCards": "Nessuna",
     "cardsMissing": "Non è stato possibile leggere le schede cesto. Le pagine si stampano comunque.",
@@ -78,6 +88,29 @@
       "why": "Scegli il perché",
       "note": "Scrivi cosa è cambiato",
       "noteLong": "Al massimo {max} caratteri"
+    },
+    "pagesTitle": "Le pagine",
+    "ticked": "{n} di {of} spuntate · tocca una pagina per spuntarla",
+    "basketsOnFloor_one": "{count} cesto in produzione",
+    "basketsOnFloor_other": "{count} cesti in produzione",
+    "tile": {
+      "on": "{page}: si stampa di nuovo",
+      "off": "{page}: non si stampa",
+      "printsAs": "si stampa come stampa {n}",
+      "stays_one": "stampata una volta · resta com’è",
+      "stays_other": "stampata {count} volte · resta com’è"
+    },
+    "print": "Stampa",
+    "moveCode": "Sposta il codice",
+    "moveCodeHint": "Sposta prima il codice su questa pagina",
+    "cardsTitle": "Le schede cesto",
+    "pageLost": "pagina persa",
+    "before": "Stampato di nuovo prima",
+    "n": {
+      "pages_one": "{count} pagina",
+      "pages_other": "{count} pagine",
+      "cards_one": "{count} scheda",
+      "cards_other": "{count} schede"
     }
   },
   "sheet": {
@@ -107,28 +140,24 @@
   },
   "place": {
     "title": "Posiziona il codice",
-    "act": "Salva la posizione",
     "printAgain": "Stampa di nuovo questa pagina…",
     "readFailed": "Non è stato possibile leggere le pagine",
     "notForYou": "Le pagine di questo ordine si aprono per chi stampa e avvia il lavoro, e per il suo designer. Chiedi alle vendite di metterti sull'ordine.",
     "none": "Nessun capo di questo ordine ha ancora una pagina di mockup.",
     "piecePrev": "Il capo prima",
     "pieceNext": "Il capo dopo",
-    "pieceOf": "Capo {n} di {of}",
-    "pages": "Le pagine di questo capo",
-    "page": "Pagina {n}",
+    "pieceOf": "{n} di {of}",
     "drawFailed": "Non è stato possibile disegnare questa pagina.",
-    "drag": "Trascina il codice in un posto libero. Tira il suo angolo per ingrandirlo o rimpicciolirlo. Tasti: le frecce lo spostano di 1 mm, Maiusc + frecce di 5 mm, + e − cambiano la misura.",
+    "drag": "Trascina il codice in un posto libero. Tira il suo angolo per ingrandirlo o rimpicciolirlo.",
     "rule": "Resta sulla pagina e non è mai più piccolo di {min} mm, così un telefono lo legge.",
-    "savedNow": "Salvato. La stampa mette il codice qui.",
+    "savedNow": "Salvato: la stampa mette il codice qui.",
     "savedBy": "Posizionato da {name} · {at}",
-    "notSaved": "Non ancora posizionato da una persona: la stampa lo mette al posto solito, in alto a destra.",
+    "notSaved": "Non ancora posizionato da una persona.",
     "pageAlt": "La pagina di design",
-    "codeLabel": "Il codice: {where}",
+    "codeLabel": "Il codice: {where}, largo {mm} mm",
     "size": "Misura",
-    "mm": "{mm} mm",
+    "mm": "largo {mm} mm",
     "whereTitle": "Posizione",
-    "at": "{x} mm da sinistra · {y} mm dall’alto · {size} mm",
     "quick": "Posizioni rapide",
     "spot": {
       "TOP_LEFT": "In alto a sinistra",
@@ -143,10 +172,22 @@
       "max": "Si ferma alla misura della pagina.",
       "edge": "Si ferma al bordo: il codice resta sulla pagina."
     },
-    "held": {
-      "noRight": "Il tuo ruolo non posiziona il codice",
-      "drawing": "La pagina si sta ancora disegnando",
-      "unchanged": "Sposta o ridimensiona prima il codice: questa posizione è salvata"
-    }
+    "region": {
+      "TOP_LEFT": "In alto a sinistra",
+      "TOP_MIDDLE": "In alto al centro",
+      "TOP_RIGHT": "In alto a destra",
+      "MIDDLE_LEFT": "Al centro a sinistra",
+      "MIDDLE": "Al centro",
+      "MIDDLE_RIGHT": "Al centro a destra",
+      "BOTTOM_LEFT": "In basso a sinistra",
+      "BOTTOM_MIDDLE": "In basso al centro",
+      "BOTTOM_RIGHT": "In basso a destra"
+    },
+    "titleOf": "Posiziona il codice · {label}",
+    "goPrint": "Vai alla stampa…",
+    "keys": "Tasti: le frecce lo spostano di 1 mm, Maiusc + frecce di 5 mm, + e − cambiano la misura.",
+    "ruleTitle": "Ogni capo tiene il codice su almeno una pagina stampata.",
+    "saving": "Salvataggio…",
+    "usual": "{where} — il posto solito"
   }
 }

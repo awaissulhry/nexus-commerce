@@ -213,6 +213,10 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owb-ss-lm3d (prototype V1-11): the card's button is always the last thing, at the right — also when the flags wrap it to a line of its own */
+.fw-tm-card-foot > .nds-btn:last-child {
+  margin-inline-start: auto;
+}
 .fw-tm-quiet,
 .fw-tm-privacy {
   margin: 0;

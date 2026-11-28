@@ -337,6 +337,8 @@ describe('the walls', () => {
       'QualitySettings',
       'Shipment',
       'ShipmentLine',
+      // owb-b1 (order workflow 1/1): a shipment's leg through our own warehouse — no money, the floor reads none.
+      'ShipmentWarehouseLeg',
       'ShippingSettings',
       'TrackingEvent',
     ])
@@ -379,7 +381,8 @@ describe('the walls', () => {
       }
     }
     const partnerTables = models.filter(({ ownership }) => ownership.access[PARTNER_ROLE]).map(({ model }) => model.name)
-    expect(partnerTables.sort()).toEqual(['Ddt', 'DdtCancellation', 'Parcel', 'Shipment', 'ShipmentLine', 'TrackingEvent'])
+    // owb-b1: the customer reads its own shipments' legs (never who in the office acted).
+    expect(partnerTables.sort()).toEqual(['Ddt', 'DdtCancellation', 'Parcel', 'Shipment', 'ShipmentLine', 'ShipmentWarehouseLeg', 'TrackingEvent'])
   })
 
   it('the floor reads only its own site’s inspections, releases, serials, shipments and DDTs', async () => {
