@@ -89,7 +89,11 @@ describe('PW-O03 — an order with a charge line (FEE) loads', () => {
         const html = draw(record, tab, locale)
         expect(html, `${tab} ${locale}`).toContain('main-content')
         expect(html, `${tab} ${locale}`).not.toContain(`line-${FEE_ID}`)
-        expect(textOf(html), `${tab} ${locale}`).not.toContain(FEE_WORDS)
+        // owb-po-lm3 (LOOK MATCH, design `linesTab()` › Charges, on purpose): a charge is no line — Lines names it once, in its Charges.
+        if (tab === 'lines') {
+          expect(html.split(FEE_WORDS).length - 1, `${tab} ${locale}`).toBe(1)
+          expect(html.indexOf(FEE_WORDS), `${tab} ${locale}`).toBeGreaterThan(html.indexOf('id="charges"'))
+        } else expect(textOf(html), `${tab} ${locale}`).not.toContain(FEE_WORDS)
       }
     }
     expect(shownLinesOf(record.lines).map((line) => line.id)).toEqual(orderRecord().lines.map((line) => line.id))

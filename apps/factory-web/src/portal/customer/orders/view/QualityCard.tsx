@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, FileText } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { Banner, Disclosure, KeyValue, SummaryTable, type KeyValueItem } from '@nexus/ui/components'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { FileRow, Modal } from '../../../../lib/i18n/ds-parts'
@@ -10,7 +10,7 @@ import type { FinalInspection, ProductionQuality, QualityPhoto } from '../../pro
 import { anyTakenBack, checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, reportNamesOf, type QualityLineRow } from '../../production/model'
 import { useOrderWords } from '../words'
 import { Loading, ReadFailed, SizeRunTable } from './parts'
-import { OverviewCard } from '../../../../lib/record-overview/Overview' // pp-w2 (w2.3)
+import { Section } from './sections' // owb-po-lm3: the design's section head (web D's kit, the same file)
 
 /**
  * F-PR-12c — portal order › Overview (pp-w2; was Status & progress), part 3: + Quality & photos (production plan §4 "first piece, in-line, final
@@ -64,13 +64,14 @@ export function ProductionQualityCard({
     )
   ) : null
   return (
-    // pp-w2 (w2.3; 10-design § 5.4): its body as it is, inside the SHARED kit's card (Overview's pair B, level QUALITY only).
-    <OverviewCard title={t('production.quality.title')} aside={fresh}>
+    // pp-w2 (w2.3; 10-design § 5.4): its body as it is. owb-po-lm3 (LOOK MATCH, design "Quality and photos"): the section kit's head —
+    // the camera tile (cyan), the title, the freshness at the right and ONE ⓘ.
+    <Section id="quality" wide={false} title={t('production.quality.title')} icon={<Camera size={16} aria-hidden />} tone="cyan" buttons={fresh ? [fresh] : []} info={t('look.quality.info')}>
       <div className="fw-pord-stack">
         {quality.state === 'error' ? <ReadFailed title={t('production.quality.failed')} onRetry={actions?.onRetryQuality} /> : null}
         {read ? <QualityBody read={read} fileHeld={fileHeld} actions={actions} /> : quality.state === 'loading' ? <Loading rows={2} height={40} label={t('production.quality.label')} /> : null}
       </div>
-    </OverviewCard>
+    </Section>
   )
 }
 
