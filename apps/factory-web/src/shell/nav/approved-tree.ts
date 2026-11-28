@@ -148,7 +148,7 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
-          { id: 'products.styles', title: 'Styles', titleIt: 'Modelli', wave: 'W1', href: '/products/styles' },
+          { id: 'products.styles', title: 'Products', titleIt: 'Prodotti', wave: 'W1', href: '/products/styles' },
           { id: 'products.materials', title: 'Materials & trims', titleIt: 'Materiali e accessori', wave: 'W1', href: '/products/materials' },
         ],
       },

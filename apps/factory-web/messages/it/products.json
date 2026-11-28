@@ -79,15 +79,13 @@
   "tab": {
     "overview": "Panoramica e varianti",
     "sizes": "Taglie e misure",
-    "bom": "Distinta base",
+    "bom": "Materiali",
     "routing": "Percorso",
     "cost": "Costo",
     "techpack": "Scheda tecnica",
     "compliance": "Conformità",
     "patterns": "Cartamodelli",
-    "versions": "Versioni e modifiche",
-    "problems_one": "{count} problema prima del rilascio",
-    "problems_other": "{count} problemi prima del rilascio"
+    "versions": "Versioni e modifiche"
   },
   "record": {
     "back": "Prodotti",
@@ -108,14 +106,9 @@
       }
     },
     "tabsLabel": "Parti del prodotto",
-    "viewing": "Stai vedendo",
-    "revisionPicker": "Revisione visualizzata",
-    "revisionOption": "Rev {revision} · {status}",
     "noRevision": "Nessuna revisione",
-    "releasedIs": "La Rev {revision} è quella rilasciata",
     "thingsBefore_one": "{count} cosa prima del rilascio",
     "thingsBefore_other": "{count} cose prima del rilascio",
-    "readyToRelease": "Pronta per il rilascio",
     "dockLabel": "Conversazione del prodotto",
     "more": "Altre azioni",
     "changed": "Qualcun altro ha modificato questo prodotto alle {time}.",
