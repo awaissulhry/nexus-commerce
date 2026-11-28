@@ -134,8 +134,9 @@ describe('the floor', () => {
         },
       }),
     )
-    expect(seen).toHaveLength(1)
-    const [style] = seen
+    // owb-pd2w (seed/product.ts, lead 88's yes): the molded knee slider SEED-KS-01 is a style of the tenant too.
+    expect(seen.map((row) => row.code).sort()).toEqual(['SEED-JKT-01', 'SEED-KS-01'])
+    const style = seen.find((row) => row.code === 'SEED-JKT-01')
     expect(style!.code).toBe('SEED-JKT-01')
     expect(style!.sizes).toEqual(['50', '52', '54'])
     expect(style!.colourways.map((colourway) => [colourway.code, colourway.variants.length])).toEqual([
@@ -446,9 +447,12 @@ describe('the seeds', () => {
   it('are idempotent: a second run changes nothing', async () => {
     // W2a wave 3's TypeChangeReview (compliance.prisma) is seeded by seed/sourcing.ts, and W2b wave 2's CertificateRenewal
     // by seed/followups-quality-money.ts, not by these seeds.
+    // owb-pd2w: a style's model and customer routes and an order line's route choice are written by the office (the CLI seeds write
+    // none; the tests' rows come from testing/product-routes.ts, which needs the sales seed) — the ready-made routes are seeded here.
+    const unseeded = new Set(['TypeChangeReview', 'CertificateRenewal', 'StyleRoute', 'StyleRouteStep', 'SalesOrderLineRoute'])
     const tables = models()
       .map(({ model }) => model.table)
-      .filter((table) => table !== 'TypeChangeReview' && table !== 'CertificateRenewal')
+      .filter((table) => !unseeded.has(table))
     const count = async () => {
       const out: Record<string, number> = {}
       for (const table of tables) out[table] = Number((await one(`SELECT count(*)::int AS n FROM "${table}" WHERE "tenantId" = $1`, [b.tenantId])).n)
