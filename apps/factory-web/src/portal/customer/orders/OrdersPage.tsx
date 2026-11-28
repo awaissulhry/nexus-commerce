@@ -12,7 +12,7 @@ import { downloadSheet, fetchSheet } from './api'
 import { sheetFileName } from './model'
 import { saveBytes } from './hooks'
 import { listBandOf } from './band'
-import { NAV_KEY, NS, opens, rowHref } from './model'
+import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, rowHref } from './model'
 // pg-w2 (portal grid plan § 3): the groups of the band, the rows of a group, the address.
 import { groupOfAddress, groupQuery, holdsOrders, listRowsOf, sheetChipOf } from './list-view-model'
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
@@ -28,7 +28,7 @@ import { NotInAccess } from './view/parts'
 import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
 import { Banner } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons
+import { Button, Input } from '@nexus/ui/primitives' // owb-po7b: the delete question's buttons · owb-po-lm2: Find an order…
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import { DRAFT_NS } from '../../../lib/order-draft/words'
@@ -45,7 +45,7 @@ import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/Sheet
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { parseTarget } from '../../../lib/orders-sheet/rows'
-import type { SheetCommit, SheetCommitAnswer } from '../../../lib/orders-sheet/model'
+import type { SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
 import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, type PortalSheetFilter } from './sheet/adapter'
 import { ViewSwitch } from './sheet/view/SheetParts'
 import { addCustomLine, changeCustomLine, changeHeader, createDraft } from '../neworder/api'
@@ -83,6 +83,9 @@ export function Closed({ title }: { title: string }) {
   usePortalBand({ title })
   return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
 }
+
+/** owb-po-lm2 (prototype `P_FILTERS`): the tabs' count tints — In work orange, Shipped blue, Delivered emerald. */
+const SHEET_TAB_TONE: Readonly<Record<PortalSheetFilter, SheetTabTone>> = { ALL: 'slate', OPEN: 'orange', SHIPPED: 'blue', DELIVERED: 'emerald' }
 
 function ListContainer() {
   const frame = usePortalFrame()
@@ -414,9 +417,12 @@ function ListContainer() {
   // ---- end owb-po7b
   const above = (
     <>
-      <span className="fw-pos-bar">
-        <ViewSwitch view={view} onPick={pickView} />
-      </span>
+      {/* owb-po-lm2: in the Sheet the switch sits on the tabs row (the part's filtersEnd); the List keeps it here. */}
+      {sheetMode ? null : (
+        <span className="fw-pos-bar">
+          <ViewSwitch view={view} onPick={pickView} />
+        </span>
+      )}
       {askDelete ? (
         <Banner
           tone="warning"
@@ -530,8 +536,8 @@ function ListContainer() {
           kind="portal"
           orders={sheetOrders}
           columns={PORTAL_SHEET_COLUMNS}
-          // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts).
-          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), ...(read?.chips.some((chip) => chip.chip === id) ? { count: read.chips.find((chip) => chip.chip === id)!.count } : {}) })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
+          // owb-po-lm2 (prototype `filterTabs`): each tab with its count (the server's own chip counts), tinted as the prototype's.
+          filters={{ items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], ...(read?.chips.some((chip) => chip.chip === id) ? { count: read.chips.find((chip) => chip.chip === id)!.count } : {}) })), active: sheetFilter, onPick: (id) => (isPortalSheetFilter(id) ? setSheetFilter(id) : undefined) }}
           onCommit={commitSheet}
           onOpen={openTarget}
           {...(mayDraft ? { onNewOrder: (seed: { column: string; value: string }) => newOrderFromSheet(seed) } : {})}
@@ -541,6 +547,32 @@ function ListContainer() {
             { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
           ]}
           live={{ lastChange: read?.asOf ?? null, flashKeys: [] }}
+          // owb-po-lm2 (prototype `sheetHTML`, S2's props #2129): Sheet | List on the tabs row; Find an order… and Export in the toolbar; the
+          // office-ticked portal columns after Details (never a money column: the orders sheet has no price for anybody).
+          filtersEnd={<ViewSwitch view={view} onPick={pickView} />}
+          toolbar={
+            <span className="fw-pos-acts">
+              <Input
+                key={q}
+                type="search"
+                aria-label={ts('ordersSheet.find')}
+                placeholder={ts('ordersSheet.find')}
+                defaultValue={q}
+                onKeyDown={(event) => (event.key === 'Enter' ? go(group, (event.target as HTMLInputElement).value) : undefined)}
+                onBlur={(event) => (event.target.value.trim() !== q.trim() ? go(group, event.target.value) : undefined)}
+              />
+              <Button size="sm" heldReason={downloading ? ts('ordersSheet.busy') : null} onClick={() => void downloadAll()}>
+                {ts('ordersSheet.export')}
+              </Button>
+            </span>
+          }
+          extraColumns={portalColumnsOf(read)
+            .filter((column) => !column.grain)
+            .map((column) => ({
+              id: column.columnId,
+              words: portalColumnLabel(column, locale),
+              valueOf: (key: string) => portalCellText(column, rows.find((row) => row.id === key)?.values?.[column.columnId], locale, { yes: t('sheet.yes'), no: t('sheet.no'), day: words.day }),
+            }))}
           loading={state === 'loading' && !read}
           error={state === 'error' ? ts('ordersSheet.failed') : null}
         />

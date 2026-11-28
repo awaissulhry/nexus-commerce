@@ -193,6 +193,12 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     // owb-po-lm2: the Home's tiles (`?chip=OPEN|SHIPPED|ALL|DELIVERED`) land on their tab of the Sheet; another word leaves All.
     expect(['OPEN', 'SHIPPED', 'ALL', 'DELIVERED', 'REQUESTS', null].map((chip) => isPortalSheetFilter(chip))).toEqual([true, true, true, true, false, false])
     expect(page).toContain("useState<PortalSheetFilter>(() => (isPortalSheetFilter(chipParam) ? chipParam : 'ALL'))")
+    // owb-po-lm2 (S2's props #2129): Sheet | List on the tabs row, Find an order… + Export in the toolbar, tinted counts, and the
+    // office-ticked portal columns after Details — never a money column.
+    expect(page).toContain('filtersEnd={<ViewSwitch view={view} onPick={pickView} />}')
+    expect(page).toContain("placeholder={ts('ordersSheet.find')}")
+    expect(page).toContain('.filter((column) => !column.grain)')
+    expect(page).toContain("const SHEET_TAB_TONE: Readonly<Record<PortalSheetFilter, SheetTabTone>> = { ALL: 'slate', OPEN: 'orange', SHIPPED: 'blue', DELIVERED: 'emerald' }")
   })
 
   it('every row kind becomes the part\u2019s order: ORDER an order, a Sent or Draft request a request; only a draft is typed in place', () => {

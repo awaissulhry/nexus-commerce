@@ -500,10 +500,8 @@
   .fw-odw-main, .fw-odw-three, .fw-odw-top { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* owb-po-lm2 — the New order window as the prototype draws it: the icon tile in the head, white section cards on the grey body, the
+/* owb-po-lm2 — the New order window as the prototype draws it (the head's icon tile is S2's WindowShell): white section cards on the grey body, the
    "To:" chip, the side summary with its picture, the foot's "Only a subject is needed.", Still open rows that never run off the card. */
-.fw-odw-title { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
-.fw-odw-tile { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: var(--nds-radius-md); background: var(--nds-success-soft, var(--nds-surface-sunken)); color: var(--nds-success, var(--nds-primary)); }
 .fw-odw-main { background: var(--nds-surface-sunken); padding: var(--nds-space-12); border-radius: var(--nds-radius-md); }
 .fw-odw-body .fw-odw-sec { padding-top: 0; border-top: 0; }
 .fw-odw-to { display: inline-flex; }

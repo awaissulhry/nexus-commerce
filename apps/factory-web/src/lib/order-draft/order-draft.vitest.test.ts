@@ -296,6 +296,10 @@ describe('owb-po3: the New order window', () => {
     expect(windowKeyOf({ key: 'Enter', metaKey: false, ctrlKey: true, altKey: false }, { acts: true, held: 'Ask Bianca Brand' })).toBeNull()
     const win = source('./view/DraftWindow.tsx')
     expect(win).toMatch(/<WindowShell open=\{model\.open\} onClose=\{actions\.onClose\}/)
+    // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
+    expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\') } : {})}')
+    expect(win).toContain('size="full"')
+    expect(win).toContain("icon: <Send size={14} aria-hidden />")
     expect(win).toMatch(/words: t\('window\.send'\), onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toMatch(/void flush\(\)\.finally\(\(\) => router\.push\(`\$\{frame\.prefix\}\/orders`\)\)/)

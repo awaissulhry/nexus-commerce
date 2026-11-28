@@ -487,7 +487,8 @@
     "sent3": "Fino ad allora potete cambiare tutto: le righe, i file, l’immagine — oppure ritirarlo. Dopo, una modifica è una richiesta.",
     "only": "Serve solo un oggetto.",
     "to": "A: {company} · Vendite",
-    "filesHint": "Trascinate un file su questa finestra, oppure allegatelo."
+    "filesHint": "Trascinate un file su questa finestra, oppure allegatelo.",
+    "saveClose": "Salvate e chiudete"
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",

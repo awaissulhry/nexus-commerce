@@ -118,7 +118,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   const editing = model.phase === 'draft'
   const openHref = sent ? model.sent?.openHref : model.end?.openHref
   const act = editing
-    ? { words: t('window.send'), onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
+    ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
     : openHref
       ? { words: t('window.openOrder'), onAct: () => actions.onOpenOrder?.() }
       : null
@@ -137,17 +137,10 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       </Button>
     </>
   ) : null
-  // owb-po-lm2 (prototype head): the icon tile beside the window's name — a mail while it is written, a tick once it is sent.
-  const title = (
-    <span className="fw-odw-title">
-      <span className="fw-odw-tile" aria-hidden>
-        {sent ? <CircleCheck size={18} /> : <Mail size={18} />}
-      </span>
-      <span>{sent ? t('window.sentTitle') : model.title}</span>
-    </span>
-  )
+  // owb-po-lm2 (prototype head, S2's WindowShell #2132): the icon tile beside the window's name — a mail while it is written, a tick once
+  // it is sent; the window near the whole screen; the way out says "Save and close" (every field saves as it is left).
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={title} subtitle={editing ? model.saved : undefined} act={act} more={more} size="xl" closeHeld={model.busy ? t('window.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? model.saved : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose') } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
       <DraftWindowBody model={model} actions={actions} slots={slots} />
     </WindowShell>
   )

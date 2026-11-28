@@ -487,7 +487,8 @@
     "sent3": "Until then you can change everything: the lines, the files, the picture — or take it back. After that a change is an ask.",
     "only": "Only a subject is needed.",
     "to": "To: {company} · Sales",
-    "filesHint": "Drop a file on this window, or attach one."
+    "filesHint": "Drop a file on this window, or attach one.",
+    "saveClose": "Save and close"
   },
   "review": {
     "title": "Review and send to the factory",
