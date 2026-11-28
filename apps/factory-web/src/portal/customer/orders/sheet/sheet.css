@@ -17,3 +17,11 @@
 @media (max-width: 719px), (hover: none) {
   .fw-pos-cam { opacity: 1; }
 }
+
+/* owb-po-lm2e (look S1 row 2, final round; prototype `portalOrders()` on a phone): the Sheet's cards draw the order's picture at 64 px
+   (`ocardHTML(o, …, orderPage(o, 64))`), and a phone shows the tabs only — no Sheet | List switch (the List keeps its own switch, so
+   whoever is there can come back). */
+.fw-pos-top .fw-osh-card .fw-rpic-phone { --fw-rpic-size: 64px; }
+@media (max-width: 719px) {
+  .fw-pos-top .fw-pos-view { display: none; }
+}
