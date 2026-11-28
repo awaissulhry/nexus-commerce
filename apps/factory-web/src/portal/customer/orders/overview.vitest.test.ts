@@ -11,7 +11,7 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import type { ChangeRequest, OrderRecord } from './api'
 import { approvalPage, at, dayAt, documentsRead, orderRecord, orderWords, PREFIX, productionReadOf, progressRead, requestsOf, shipmentsRead, withoutPrices } from './design-data'
-import { datesOf, factsOf, overviewOf, pairsOf, payOf, progressOf, requestsOf as requestsModelOf, whereOf, type OverviewInput } from './overview/model'
+import { datesOf, factsOf, overviewOf, payOf, progressOf, requestsOf as requestsModelOf, whereOf, type OverviewInput } from './overview/model'
 import { designScreen } from './record/fixtures'
 import type { CustomerCaseModel } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -181,27 +181,19 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
 
   // pp-fx4 (walk W-08): a card whose partner was left out took a whole row ("What you pay" ≈430 px of content in 749–1620 px), and Order
   // facts stood alone below it. The pairs are built from the cards that are present, in the picture's order.
-  it('W-08: the pairs come from the cards that are present, in the picture’s order — a left-out card’s partner pairs with the next', () => {
-    expect(pairsOf(['dates', 'requests', null, 'pay', 'facts'])).toEqual([['dates', 'requests'], ['pay', 'facts']])
-    expect(pairsOf([null, 'requests', 'quality', 'pay', 'facts'])).toEqual([['requests', 'quality'], ['pay', 'facts']])
-    expect(pairsOf(['dates', 'requests', null, null, 'facts'])).toEqual([['dates', 'requests'], ['facts']])
-    // Seed-like order: Next dates, Requests & changes, What you pay, Order facts (no Quality) — two full pairs, no lone card.
+  // owb-po-lm3 (LOOK MATCH, design `secFlow()`, on purpose): no pairs any more — the sections FLOW in two columns, each column from the
+  // top (a short card is never stretched, no white hole: W-08's aim); Where and Progress by line span both. W-09's tracker went with
+  // the six steps: the five steps of the design stand in a column of their own room and stack under 560 px.
+  it('W-08 / W-09: the sections flow in two columns; the five steps stack on a phone', () => {
     const html = draw(IN_PRODUCTION(), { requests: { state: 'ready', items: [] } })
-    expect(html.match(/class="fw-so-ov-pair"/g)?.length).toBe(2)
-    const view = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
-    // owb-po5.3 (plan § 5i, on purpose): + Linked records and "Ask the factory designer" after Order facts, in the same pairs.
-    expect(view).toContain('{pairsOf([dates, requests, quality, pay, <FactsCard key="facts" model={cards.facts} />, linked, designer]).map((pair, index) => (')
-  })
-
-  // pp-fx4 (walk W-09): at 1440 with the dock open the steps stood vertical (≈360 px) beside the promise, ≈450×300 px empty under it —
-  // the rule read the WINDOW. It reads the card now (the picture's rule): under 900 px of card, the steps keep the whole width
-  // (the DS tracker is horizontal from 40 rem of its own) and the promise is one row under them.
-  it('W-09: the steps and the promise by the card’s room — under 900 px of card, the promise is a row under horizontal steps', () => {
-    const css = readFileSync(new URL('./orders.css', import.meta.url), 'utf8')
-    expect(css).not.toMatch(/@media \(max-width: 899px\) \{\s*\.fw-pord-tracker/)
-    const narrow = css.indexOf('@container fw-so-ov-card (max-width: 899px) {')
-    expect(narrow).toBeGreaterThan(css.indexOf('.fw-pord-promise {\n  display: flex;\n  flex-direction: column;'))
-    expect(css.slice(narrow, narrow + 500)).toMatch(/\.fw-pord-tracker \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.fw-pord-promise \{\s*flex-direction: row;/)
+    expect(html).toContain('class="fw-pord-flow"')
+    expect(html.indexOf('class="fw-pord-flow"')).toBeGreaterThan(html.indexOf('Where your order is'))
+    // The section kit is web D's (po/view/sections.css, the same file for every tab): two columns from the top, a wide one spans both.
+    const sections = readFileSync(new URL('./view/sections.css', import.meta.url), 'utf8')
+    expect(sections).toContain('.fw-pord-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-14); align-items: start;')
+    expect(sections).toContain('.fw-pord-flow > .fw-pord-sec.is-wide { grid-column: 1 / -1; }')
+    const look = readFileSync(new URL('./view/overview/look.css', import.meta.url), 'utf8')
+    expect(look).toMatch(/@media \(max-width: 559px\) \{\s*\.fw-plk-life \{\s*flex-direction: column;/)
   })
 
   // pp-fx4 (walk W-12): "Next dates" held only "Requested date —" (orders 5 and 7): a card that says nothing is left out.
@@ -222,21 +214,19 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
 
   it('the tab: the kit’s Overview with its cards in the office’s order; Quality only at its level for a reader who sees production', () => {
     const html = draw(IN_PRODUCTION())
-    expect(html).toContain('fw-so-overview')
-    // owb-po5.3 (plan § 5i, on purpose): "Requests & changes" is "Asks & changes".
-    const order = ['Where your order is', 'Progress by line', 'Next dates', 'Asks &amp; changes', 'What you pay', 'Order facts'].map((title) => html.indexOf(title))
+    // owb-po-lm3 (LOOK MATCH, design `orderBody('portal')`, on purpose): Where · Progress by line · then the flow Asks & changes · Next
+    // dates · What you pay · Order facts (po5.3: "Requests & changes" is "Asks & changes").
+    expect(html).toContain('fw-plk-overview')
+    const order = ['Where your order is', 'Progress by line', 'Asks &amp; changes', 'Next dates', 'What you pay', 'Order facts'].map((title) => html.indexOf(title))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(overviewOf(inputOf(IN_PRODUCTION(), { quality: { state: 'ready', read: null } })).quality).toBe(true)
     expect(overviewOf(inputOf(IN_PRODUCTION(), { production: { state: 'hidden', read: null }, quality: { state: 'ready', read: null } })).quality).toBe(false)
-    // The band holds "Made from" and the health chip (L6, lead 11-25). owb-po5.3 (brief po5.3 / plan § 5i, on purpose, after L6): the
-    // Overview's own "Linked records" card names it too — once, and only there; the health chip stays the band's.
-    const made = textOf(draw(IN_PRODUCTION(), { madeFrom: { kind: 'request', href: `${PREFIX}/orders/requests/r7`, label: '#7' } }))
-    expect(made.match(/Made from your request/g)?.length).toBe(1)
-    expect(made.indexOf('Made from your request')).toBeGreaterThan(made.indexOf('Linked records'))
-    expect(made.indexOf('Linked records')).toBeGreaterThanOrEqual(0)
-    expect(made).not.toContain('Late')
-    expect(readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain("from '../../../../lib/record-overview/Overview'")
+    // owb-po-lm3 (lead decision: the prototype decides): no "Made from" anywhere — the design draws none; Late is the band's chip.
+    const text = textOf(html)
+    expect(text).not.toContain('Made from your')
+    expect(text).not.toContain('Linked records')
+    expect(readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')).toContain("from './sections'")
   })
 
   it('the new words exist in both languages with the same placeholders; the Italian speaks "voi"', () => {

@@ -1,0 +1,136 @@
+import type { OrderLine, OrderRecord } from '../api'
+import { shownLinesOf } from '../model'
+import type { OrderWords } from '../words'
+
+/**
+ * owb-po-lm3 (LOOK MATCH; design `ui.js lifeLine()`, `rec.js nextBox()`, `orderBody('portal')`, `linesTab()`) — the facts the order
+ * page's look needs, in the prototype's own terms, from the page's reads only. Pure.
+ *
+ *   life       the order's place in the customer's FIVE steps: Sent · Confirmed · In production · Shipped · Delivered (a cancelled
+ *              order has none: `gone`); ready shares the production step ("Ready to ship"), partly shipped is on Shipped
+ *   lifeline   each step done / now / to come, its sub-line ("Done", "Now", "To come", the department while in production at the share
+ *              level Progress or more, "Ready to ship", "2 of 7 shipped")
+ *   next step  ONE sentence per life (the customer's words), with Pieces · Promised · Open points
+ *   groups     the lines as one card per product + material (a charge line is no line: it is a charge)
+ */
+
+export type OrderLife = 'sent' | 'confirmed' | 'production' | 'ready' | 'shipped' | 'delivered' | 'gone'
+export const LIFE_STEPS = ['sent', 'confirmed', 'production', 'shipped', 'delivered'] as const
+export type LifeStep = (typeof LIFE_STEPS)[number]
+
+/** `inProduction`: the production read says pieces are still being made — a partly shipped order then stands on In production (the
+ * design's lines say "2 of 7 shipped"), else on Shipped. */
+export function lifeOf(status: OrderRecord['order']['status'], inProduction = false): OrderLife {
+  if (status === 'PARTLY_SHIPPED' && inProduction) return 'production'
+  switch (status) {
+    case 'REQUESTED':
+      return 'sent'
+    case 'CONFIRMED':
+      return 'confirmed'
+    case 'IN_PRODUCTION':
+      return 'production'
+    case 'READY':
+      return 'ready'
+    case 'PARTLY_SHIPPED':
+    case 'SHIPPED':
+      return 'shipped'
+    case 'DELIVERED':
+      return 'delivered'
+    default:
+      return 'gone'
+  }
+}
+
+const STEP_AT: Readonly<Record<OrderLife, number>> = { sent: 0, confirmed: 1, production: 2, ready: 2, shipped: 3, delivered: 4, gone: -1 }
+
+export interface LifeStepModel {
+  readonly key: LifeStep
+  readonly state: 'done' | 'now' | 'next'
+  readonly label: string
+  readonly sub: string
+}
+
+/**
+ * The five steps; `stage` = the department's name while in production (null at the share level Status, or unknown); `stageNote` = the
+ * same with its count from + Progress ("Sewing · 32 of 40 sewn · 1 line ahead"), said under "In production" when known.
+ */
+export function lifeSteps(input: { life: OrderLife; stage: string | null; stageNote?: string | null; shipped: number; total: number; partly: boolean }, words: Pick<OrderWords, 't'>): LifeStepModel[] {
+  const { t } = words
+  const at = STEP_AT[input.life]
+  const delivered = input.life === 'delivered'
+  return LIFE_STEPS.map((key, index) => {
+    const done = index < at || delivered
+    const now = !done && index === at
+    const sub = done
+      ? t('look.step.done')
+      : !now
+        ? t('look.step.toCome')
+        : key === 'production'
+          ? input.life === 'ready'
+            ? t('look.step.ready')
+            : (input.stageNote ?? input.stage ?? t('look.step.now'))
+          : key === 'shipped' && input.partly
+            ? t('look.step.partly', { shipped: input.shipped, total: input.total })
+            : t('look.step.now')
+    return { key, state: done ? 'done' : now ? 'now' : 'next', label: t(`look.life.${key}`), sub }
+  })
+}
+
+/** "Confirmed." — the bold head of Where your order is; then its one sentence ("The factory prepares the work."). */
+export function whereAnswerOf(input: { life: OrderLife; stage: string | null }, words: Pick<OrderWords, 't'>): { readonly head: string; readonly line: string | null } {
+  const { t } = words
+  const head = input.life === 'production' && input.stage ? `${t('look.life.production')} · ${input.stage}` : t(`look.place.${input.life}`)
+  return { head, line: input.life === 'confirmed' ? t('look.where.confirmed') : null }
+}
+
+/** The NEXT STEP box's ONE sentence (the customer's words); in production at the share level Status no department is named. */
+export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<OrderWords, 't'>): string {
+  const { t } = words
+  if (life === 'production') return t(statusLevel ? 'look.next.productionStatus' : 'look.next.production')
+  return t(`look.next.${life}`)
+}
+
+// ---- Lines (linesTab) --------------------------------------------------------------------------------------------------------
+export interface LineGroup {
+  readonly key: string
+  /** The product's words: the style's name, else the line's own words. */
+  readonly product: string
+  /** The material (the colourway's name), or null: "Material: not decided". */
+  readonly material: string | null
+  readonly lines: readonly OrderLine[]
+  readonly pieces: number
+}
+
+/** One card per product + material, in the order of the lines (a charge line is no line). */
+export function lineGroupsOf(lines: readonly OrderLine[], words: Pick<OrderWords, 't'>): LineGroup[] {
+  const groups = new Map<string, { product: string; material: string | null; lines: OrderLine[] }>()
+  for (const line of shownLinesOf(lines)) {
+    const product = line.style ? line.style.name.trim() || line.style.code : line.measurement ? words.t('look.lines.madeToMeasure') : line.description?.trim() || words.t('look.lines.inWords')
+    const material = line.colourway?.name ?? null
+    const key = `${line.style?.code ?? product}|${material ?? ''}`
+    const group = groups.get(key) ?? { product, material, lines: [] }
+    group.lines.push(line)
+    groups.set(key, group)
+  }
+  return [...groups.entries()].map(([key, group]) => ({ key, ...group, pieces: group.lines.reduce((sum, line) => sum + line.quantity, 0) }))
+}
+
+/** The order's charges: its charge lines (FEE) with their amounts (minor units, price grain only). */
+export function chargesOf(lines: readonly OrderLine[]): { readonly id: string; readonly label: string; readonly amount: number | null }[] {
+  return lines.filter((line) => line.kind === 'FEE').map((line) => ({ id: line.id, label: line.description?.trim() || line.style?.name || '—', amount: typeof line.netAmount === 'number' ? line.netAmount : null }))
+}
+
+/** The Lines tab's answer: "3 pieces · 3 lines · 0 charges · promised 18/12/2026 · total € 1,080." (money for a price holder only). */
+export function linesAnswerOf(record: OrderRecord, words: OrderWords): { readonly pieces: string; readonly rest: string; readonly promised: string | null; readonly total: string | null } {
+  const { t, day } = words
+  const lines = shownLinesOf(record.lines)
+  const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
+  const charges = chargesOf(record.lines).length
+  const gross = record.seesPrices && typeof record.order.grossAmount === 'number' ? words.money(record.order.grossAmount, record.order.currency) : null
+  return {
+    pieces: t('look.lines.pieces', { count: pieces }),
+    rest: [t('look.lines.lines', { count: lines.length }), t('look.lines.charges', { count: charges })].join(' · '),
+    promised: record.order.promiseDate ? day(record.order.promiseDate) : null,
+    total: gross,
+  }
+}

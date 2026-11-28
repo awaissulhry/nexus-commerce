@@ -669,7 +669,6 @@
     "empty": "Nessun ordine qui.",
     "cards": {
       "label": "Ordini",
-      "select": "Seleziona {number}",
       "pieces_one": "{pieces} pezzo",
       "pieces_other": "{pieces} pezzi",
       "promised": "Promesso il {day}"

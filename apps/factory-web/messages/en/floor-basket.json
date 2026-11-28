@@ -5,13 +5,12 @@
     "scanHint": "Point the camera at the basket card, or type its number.",
     "here": "In this department",
     "next": "Coming next",
-    "nothingHere": "No basket here now. Scan a basket card to start.",
+    "nothingHere": "No basket here now",
     "noDepartment": "Pick your department first: tap the department at the top.",
     "loading": "Reading the baskets…",
     "offline": "No network: the baskets show when it is back. Scan still works.",
     "unavailable": "The baskets could not be read.",
     "retry": "Try again",
-    "otherJobs": "Other jobs",
     "flash": {
       "done": "{code} → {dept}",
       "moved": "{code}: moved on to {dept}",
@@ -36,6 +35,7 @@
   "flag": {
     "first": "First",
     "problem": "Problem",
+    "newDesign": "New design",
     "late": "Late",
     "rush": "Rush"
   },
@@ -43,12 +43,11 @@
     "button": "Department: {name}. Tap to change it.",
     "none": "Pick a department",
     "title": "Department",
-    "note": "Pick the department this phone works in.",
+    "note": "This phone stands in one department. Tap to change it.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
     "offline": "No network: the department changes when it is back.",
-    "failed": "The department did not change. Try again.",
-    "close": "Close"
+    "failed": "The department did not change. Try again."
   },
   "page": {
     "title": "Basket {code}",
@@ -261,5 +260,9 @@
     "doneToday": "Done today: {count}",
     "whoHas": "Who has what",
     "handover": "Handover note"
+  },
+  "scanPage": {
+    "typeNo": "No camera? Type the basket number",
+    "open": "Open"
   }
 }

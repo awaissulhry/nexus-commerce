@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StyleView } from '../../api'
@@ -11,8 +12,11 @@ import { lineWords } from '../components/model'
 import { useOfficeReach } from '../../routing/route/office'
 import { CS_NS } from '../versions/model'
 import { useCostSheets } from '../versions/use-cost-sheets'
-import { keepCost, readPriceAgainstCost, type PriceAgainstCost } from '../now/api'
-import { costOfOne, costSizeOf, howOf, keepDoneOf, keepHeldOf, keepsAlone, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, topLineOf, type Words } from '../now/model'
+import { readVersion, type VersionRecord } from '../versions/api'
+import { keptAnswerOf, keptRowsOf, keptVersionsOf, waitingOf } from '../kept/model'
+import { addOtherCost, changeOtherCost, keepCost, readOtherCosts, readPriceAgainstCost, removeOtherCost, type OtherCostRow, type PriceAgainstCost } from '../now/api'
+import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
+import { costOfOne, costSizeOf, howOf, keepDoneOf, keepHeldOf, keepsAlone, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, topLineOf, type Kept, type Words } from '../now/model'
 import { readSettings } from '../rates/api'
 import { settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
@@ -50,6 +54,7 @@ export function CostPage(props: CostPageProps): ReactElement | null {
 type Read<T> = { status: 'reading' } | { status: 'failed'; problem: string } | { status: 'ready'; value: T }
 
 const NO_INPUT: WhatIfInput = { materialsPct: '', workPct: '', price: '' }
+const NO_ROWS: readonly OtherCostRow[] = []
 
 function Page({ style, model, actions, detail, api, companyId, can }: CostPageProps & { api: ApiClient; companyId: string | null; can: (permission: string) => boolean }): ReactElement {
   const t = useT('products-cost')
@@ -71,6 +76,13 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const [keepProblem, setKeepProblem] = useState<Words | null>(null)
   const [notice, setNotice] = useState<Words | null>(null)
   const [input, setInput] = useState<WhatIfInput>(NO_INPUT)
+  // owb-pd-lm6: the product's other costs of one piece (owb-pd-lm7s), read with the cost grain; written with costing.sheets.manage.
+  const [otherRead, setOtherRead] = useState<Read<OtherCostRow[]>>({ status: 'reading' })
+  const [otherDraft, setOtherDraft] = useState<OtherDraft>(EMPTY_OTHER)
+  const [otherBusy, setOtherBusy] = useState(false)
+  const [otherProblem, setOtherProblem] = useState<Words | null>(null)
+  const [otherRound, setOtherRound] = useState(0)
+  const otherCompany = style.companyId ? null : companyId
 
   useEffect(() => {
     if (!revisionId || !pricesOpen) return
@@ -84,6 +96,18 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     return () => control.abort()
   }, [api, style.id, revisionId, round, pricesOpen])
 
+  useEffect(() => {
+    if (!model.grains.cost) return
+    const control = new AbortController()
+    readOtherCosts(api, style.id, otherCompany, control.signal).then(
+      (value) => setOtherRead({ status: 'ready', value }),
+      (error: unknown) => {
+        if (!control.signal.aborted) setOtherRead({ status: 'failed', problem: problemKeyOf(error) })
+      },
+    )
+    return () => control.abort()
+  }, [api, style.id, otherCompany, otherRound, model.grains.cost])
+
   // The company's switch "one person may keep a cost": the Keep window says before the press who keeps it.
   useEffect(() => {
     const control = new AbortController()
@@ -94,6 +118,26 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     )
     return () => control.abort()
   }, [api, companyId, round, can])
+
+  // owb-pd-lm6: "Standard cost, kept" — the kept versions (with their yes), each read once for its parts and its why.
+  const versionList = sheets.model.versions?.list
+  const versionRows = versionList?.status === 'ready' ? versionList.value.versions : null
+  const keptKey = useMemo(() => (versionRows ? keptVersionsOf(versionRows).map((row) => `${row.id}:${row.version}`).join(',') : ''), [versionRows])
+  const [keptRecords, setKeptRecords] = useState<Readonly<Record<string, VersionRecord>>>({})
+  useEffect(() => {
+    const ids = keptKey ? keptKey.split(',').map((entry) => entry.split(':')[0]!) : []
+    if (ids.length === 0) return
+    const control = new AbortController()
+    void Promise.all(ids.map((id) => readVersion(api, id, control.signal).then((record) => [id, record] as const, () => null))).then((list) => {
+      if (control.signal.aborted) return
+      setKeptRecords((current) => {
+        const next: Record<string, VersionRecord> = { ...current }
+        for (const entry of list) if (entry) next[entry[0]] = entry[1]
+        return next
+      })
+    })
+    return () => control.abort()
+  }, [api, keptKey])
 
   const pac = price.status === 'ready' ? price.value : null
   const currency = pac?.currency ?? 'EUR'
@@ -106,20 +150,83 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const kindWords = (kind: string) => tp(`kind.${kind}`)
   const number = (value: string) => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 3 }).format(Number(value))
 
+  const otherRows = otherRead.status === 'ready' ? otherRead.value : NO_ROWS
   const rows = useMemo(() => {
     if (!view || !size || !cost) return []
     return cost.parts.map((part) => {
-      const lines = linesOfPart(view, size, part.part)
-      const shown = lines.slice(0, 3).map((line, index) => {
+      // owb-pd-lm6: an other cost of the product is its own editable row (OtherCostRows), never a line here too.
+      const lines = linesOfPart(view, size, part.part).filter((line) => part.part !== 'other' || !isOtherCostLine(line, otherRows))
+      // The prototype shows every step of the route under Work ("min × € …"), the three biggest of the other parts.
+      const limit = part.part === 'work' ? lines.length : 3
+      const shown = lines.slice(0, limit).map((line, index) => {
         const phrase = lineWords(line, kindWords)
         const name = line.category === 'LABOUR' && line.workCentreKind ? tp(`department.${line.workCentreKind}`) : ts(phrase.key, phrase.params)
-        const how = line.uom === null && line.category === 'LABOUR' ? t('now.line.minutes', { minutes: number(line.quantity) }) : line.uom ? `${number(line.quantity)} ${tp(`uom.${line.uom}`)}` : ''
+        const how =
+          line.uom === null && line.category === 'LABOUR'
+            ? line.unitCost
+              ? t('now.line.minutesAt', { minutes: number(line.quantity), rate: money(line.unitCost) })
+              : t('now.line.minutes', { minutes: number(line.quantity) })
+            : line.uom
+              ? `${number(line.quantity)} ${tp(`uom.${line.uom}`)}`
+              : ''
         return { key: `${line.category}:${line.sourceRecordId ?? index}`, name, how, amount: line.cost ?? null }
       })
-      return { part: part.part, amount: part.amount, share: part.share, how: howOf(view, size, part.part), lines: shown, more: Math.max(0, lines.length - 3) }
+      return { part: part.part, amount: part.amount, share: part.share, how: howOf(view, size, part.part), lines: shown, more: Math.max(0, lines.length - limit) }
     })
     // The words functions follow the language: the language is the dependency.
-  }, [view, size, cost, locale])
+  }, [view, size, cost, locale, otherRows, money])
+
+  // owb-pd-lm6: after a write of an other cost the list is the answer; the live components and the price against cost are read
+  // again, so "Cost now" moves (walk 101: "Cost now goes up by € 6.50").
+  const afterOther = (list: OtherCostRow[]) => {
+    setOtherRead({ status: 'ready', value: list })
+    sheets.actions.steps?.onRetry?.()
+    again()
+  }
+  const otherWrite = async (run: () => Promise<OtherCostRow[]>, after?: () => void) => {
+    setOtherBusy(true)
+    setOtherProblem(null)
+    try {
+      afterOther(await run())
+      after?.()
+    } catch (error) {
+      setOtherProblem(otherRefusalOf(error))
+      // A stale version: read the list again, so the next change starts from it.
+      if ((error as { kind?: string } | null)?.kind === 'conflict') setOtherRound((value) => value + 1)
+    } finally {
+      setOtherBusy(false)
+    }
+  }
+  const otherActions = {
+    onDraft: (patch: Partial<OtherDraft>) => {
+      setOtherDraft((current) => ({ ...current, ...patch }))
+      setOtherProblem(null)
+    },
+    onAdd: () => {
+      if (otherBusy) return
+      const refused = addRefusalOf(otherDraft, otherRows)
+      if (refused) return setOtherProblem(refused)
+      void otherWrite(
+        () => addOtherCost(api, style.id, otherCompany, { name: otherDraft.name.trim(), category: otherDraft.category, amount: amountOf(otherDraft.amount)! }),
+        () => setOtherDraft(EMPTY_OTHER),
+      )
+    },
+    onChange: (row: OtherCostRow, field: 'name' | 'category' | 'amount', typed: string): 'refused' | 'sent' | 'same' => {
+      const change = rowChangeOf(row, field, typed, otherRows)
+      if (change === null) return 'same'
+      if ('refused' in change) {
+        setOtherProblem(change.refused)
+        return 'refused'
+      }
+      void otherWrite(() => changeOtherCost(api, style.id, row, change.patch))
+      return 'sent'
+    },
+    onRemove: (row: OtherCostRow) => {
+      if (!otherBusy) void otherWrite(() => removeOtherCost(api, style.id, row))
+    },
+    onRetry: () => setOtherRound((value) => value + 1),
+  }
+  const recordHref = (tab: string) => `${model.prefix}/products/styles/${style.id}?tab=${tab}${model.revisionId ? `&rev=${model.revisionId}` : ''}`
 
   const keep = async () => {
     if (!revisionId || !pac || keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason, busy: keeping })) return
@@ -140,6 +247,11 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     }
   }
 
+  const newestKept = versionRows ? keptVersionsOf(versionRows)[0] : undefined
+  // The standard cost the orders count with: the price against cost names it; not read → the newest kept version.
+  const keptNow: Kept | null = pac ? pac.kept : newestKept?.baseCost && newestKept.approvedAt ? { amount: newestKept.baseCost, version: newestKept.sheetVersion, keptAt: newestKept.approvedAt } : null
+  const day = (iso: string) => formatDate(iso, { locale })
+
   const target = pac?.targetPct ?? '0'
   // owb-pd-lm5: the answer line's tone, as the prototype's: an agreed price under the cost → red; under the target, or the cost now
   // above the standard → yellow; else green.
@@ -157,6 +269,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       rows,
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
       money,
+      tabs: { materials: recordHref('bom'), route: recordHref('routing') },
       keepHeld: pac ? keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
     price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money },
@@ -176,6 +289,25 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
           }
         : null,
     sheets: sheets.model,
+    kept: {
+      state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
+      answer: keptAnswerOf(keptNow, money, day),
+      rows: versionRows ? keptRowsOf(versionRows, keptRecords, keptNow) : [],
+      waiting: versionRows ? waitingOf(versionRows) : [],
+      money,
+      day,
+    },
+    other: model.grains.cost
+      ? {
+          state: otherRead.status,
+          rows: otherRows,
+          change: can('costing.sheets.manage'),
+          draft: otherDraft,
+          busy: otherBusy,
+          problem: otherProblem,
+          money,
+        }
+      : null,
   }
 
   return (
@@ -191,6 +323,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
         onRetryPrice: again,
         onWhatIf: setInput,
         onWhatIfClear: () => setInput(NO_INPUT),
+        other: otherActions,
         sheets: sheets.actions,
       }}
       ratesDoor={

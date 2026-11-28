@@ -7,7 +7,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, namesFor, neverUsedOf, partyNames, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
+import { companyOf, namesFor, neverUsedOf, openOrdersOf, partyNames, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
 import { replanInCommand } from './replan'
 
 /**
@@ -19,7 +19,8 @@ import { replanInCommand } from './replan'
  * production.moveStructureRule).
  *
  *   GET   /production/structure-rules                the screen's company's list: dead ("Never used"), the structure's closed,
- *                                                    fitsNow; neverUsed; may.write
+ *                                                    fitsNow; neverUsed; byHand + normalNow (the open orders chosen by hand,
+ *                                                    and those that go the normal way: the page's answer line, owb-ss-lm4b); may.write
  *   POST  /production/structure-rules                a new rule, placed above the first rule that would take all its orders
  *                                                    (rulePlace) unless the body names its place
  *   PATCH /production/structure-rules/:ruleId        its customer, category, structure, on/off, note (an open rule; it keeps its place)
@@ -101,8 +102,9 @@ export async function listRules(caller: CommandCaller) {
     const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES, PRODUCTION_STRUCTURES_MANAGE], null)
     if (!readsAt(context, { companyId })) throw new ForbiddenError()
     const rules = await rulesOfCompany(client, companyId)
-    const rows = await ruleRows(client, context, companyId, rules)
-    return { rules: rows, neverUsed: neverUsedOf(rows), may: { write: writesRulesAt(context, { companyId }) } }
+    const open = await openOrdersOf(client, companyId, rules, (order) => readsAt(context, order))
+    const rows = await ruleRows(client, context, companyId, rules, { open })
+    return { rules: rows, neverUsed: neverUsedOf(rows), byHand: open.byHand, normalNow: open.normalNow, may: { write: writesRulesAt(context, { companyId }) } }
   })
 }
 

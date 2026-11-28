@@ -1,0 +1,116 @@
+/*
+ * owb-fl-lm1 (look match; P css v2 `.cam`, `.typeno`, `.fcardx`) — the phone's Scan page: layout and DS tokens only. The camera's box
+ * is dark in light and dark alike (a viewfinder): the grey scale's darkest step, white corners, the green line in the success colour.
+ * Every control 48 px or more; nothing scrolls sideways at 360 px.
+ */
+.fw-bscan {
+  display: grid;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+.fw-bscan-cam {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding-bottom: 46px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--nds-grey-900);
+  color: var(--nds-grey-100);
+}
+.fw-bscan-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fw-bscan-cam[data-off='true'] .fw-bscan-video {
+  display: none;
+}
+.fw-bscan-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(58%, 230px);
+  aspect-ratio: 1;
+  border: 5px solid var(--nds-white);
+  border-radius: 18px;
+  box-shadow: 0 0 0 2000px rgb(var(--nds-shadow-rgb) / 0.45);
+}
+.fw-bscan-laser {
+  position: absolute;
+  inset-inline: 8%;
+  top: 50%;
+  height: 3px;
+  background: var(--nds-green-500);
+  box-shadow: 0 0 14px var(--nds-green-500);
+  animation: fw-bscan-laser 1.8s ease-in-out infinite;
+}
+@keyframes fw-bscan-laser {
+  0%,
+  100% {
+    transform: translateY(-60px);
+  }
+  50% {
+    transform: translateY(60px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-bscan-laser {
+    animation: none;
+  }
+}
+.fw-bscan-off {
+  width: 48px;
+  height: 48px;
+  opacity: 0.8;
+}
+.fw-bscan-hint {
+  position: absolute;
+  inset-inline: var(--nds-space-12);
+  bottom: var(--nds-space-12);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+}
+.fw-bscan-card {
+  display: grid;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+}
+.fw-bscan-label {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bscan-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-bscan-type > .fw-bscan-field {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 56px;
+  border-width: 2px;
+  border-radius: var(--nds-radius-xl);
+}
+.fw-bscan-field > input {
+  min-width: 0;
+  font: var(--nds-font-weight-bold) 20px/1 var(--nds-font-mono);
+}
+.fw-bscan-type > .fw-bscan-open {
+  flex: none;
+  min-height: 56px;
+  border: 2px solid var(--fw-dept-fg, var(--nds-primary));
+  background: var(--fw-dept-bg, var(--nds-primary-soft));
+  color: var(--fw-dept-fg, var(--nds-primary));
+  font-weight: var(--nds-font-weight-bold);
+}
