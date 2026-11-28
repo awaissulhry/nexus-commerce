@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, UserRound, X } from 'lucide-react'
 import { Banner, Menu, SearchTrigger } from '@nexus/ui/components'
@@ -42,7 +42,10 @@ import { useLocale } from '../../../lib/i18n/provider'
  *    `pinned`) — a band on top of the page with the toggle BUTTON at its start and the page's place beside it (a dense
  *    `DetailHeader`: the page as its title, the area › group as its meta — the crumbs). The button opens the area's
  *    pages as an overlay from the left, under the top bar and beside the rail; there is no permanent column. Enter
- *    opens it, Esc closes it and the focus goes back to the button; choosing a page closes it. The same on a phone;
+ *    opens it, Esc closes it and the focus goes back to the button; choosing a page closes it. The same on a phone.
+ *    owb-of-lm23 — the Owner, 2026-11-28 22:14 (as on 2026-10-28): "it isn't supposed to be a vertical bar along the left side of
+ *    the page. It's supposed to be a button just next to the heading, like it's on nexus-commerce": never docked, at any size
+ *    (owb-of-lm18's PC column is undone; heading-button.vitest holds it);
  *  - on a phone (under 720 px) no rail: the DS `BottomBar` — B-W2b-05 (PLT-162): the person's own 4 tabs
  *    (phone-bar.ts), each opening the area's page used last, and More (the DS sheet) with every other area.
  * B-W2b-05 also: the band says the tab's live state and holds Print (the page's print view in a new tab, PLT-171); a
@@ -131,17 +134,6 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-/** owb-of-lm16b: whether the area's sub-sidebar stands docked (a screen 1280 px or wider); the server and the first paint: not. */
-const DOCKED_QUERY = '(min-width: 1280px)'
-function subscribeDocked(onChange: () => void): () => void {
-  const query = window.matchMedia(DOCKED_QUERY)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-export function useDockedNav(): boolean {
-  return useSyncExternalStore(subscribeDocked, () => window.matchMedia(DOCKED_QUERY).matches, () => false)
-}
-
 export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery }: OfficeShellViewProps) {
   const t = useT('shell')
   const named = useScopedT('shell')
@@ -174,8 +166,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const frame = model.frame ?? 'office'
-  // owb-of-lm16b: the area's sub-sidebar is docked from 1280 px of screen (useDockedNav); the band row is the same either way.
-  const docked = useDockedNav()
   // B-W2b-05 (PLT-162): the person's own phone tabs; a tab opens the area's page used last.
   const phone = useMemo(() => phoneNav(nav), [nav])
   const tabHref = (address: string) => toHref(areaTabHref(nav, model.lastPages ?? {}, address))
@@ -239,8 +229,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   ) : undefined
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; live and Print stay beside it) ----
   const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction })
-  // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
-  const headerRow = band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} actions={printAction} />
 
   if (frame === 'print') {
     const company = model.switcher.companies.find((entry) => entry.code === model.switcher.company) ?? null
@@ -388,51 +376,29 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />
-        <div className={docked && area?.sections?.length ? 'fw-office-page is-docked' : 'fw-office-page'}>
-          {area?.sections?.length && docked ? (
-            // owb-of-lm16b (LOOK MATCH; prototype: the area's sub-sidebar stands open beside the page on PC): from 1280 px the DS
-            // subheader is a docked column (`pinned`: its own Collapse folds it to the toggle strip), the band row and the page beside it.
-            <div className="fw-office-pinrow">
+        <div className="fw-office-page">
+          {area?.sections?.length ? (
+            <div className="fw-office-subheader">
               <WorkspaceSubheader
-                pinned
                 chrome={chrome}
                 navigationLabel={t('subnav.label', { area: area.label })}
                 title={area.label}
                 groups={areaSubNavGroups(area, { path: model.path, href: toHref, count })}
                 onNavigate={(event, item) => openRow(event, item.href)}
+                navigationOpen={areaNavOpen}
+                onNavigationOpenChange={setAreaNavOpen}
                 labels={ds.workspaceSubheader} /* B-W2b-F41 */
+                header={
+                  // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
+                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} actions={printAction} />
+                }
               />
-              <div className="fw-office-pincol">
-                <div className="fw-office-subheader fw-office-pinhead">{headerRow}</div>
-                <main id="main-content" tabIndex={-1} className="fw-office-main">
-                  {/* B-TH-213: the page reads the band slot */}
-                  <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
-                </main>
-              </div>
             </div>
-          ) : (
-            <>
-              {area?.sections?.length ? (
-                <div className="fw-office-subheader">
-                  <WorkspaceSubheader
-                    chrome={chrome}
-                    navigationLabel={t('subnav.label', { area: area.label })}
-                    title={area.label}
-                    groups={areaSubNavGroups(area, { path: model.path, href: toHref, count })}
-                    onNavigate={(event, item) => openRow(event, item.href)}
-                    navigationOpen={areaNavOpen}
-                    onNavigationOpenChange={setAreaNavOpen}
-                    labels={ds.workspaceSubheader} /* B-W2b-F41 */
-                    header={headerRow}
-                  />
-                </div>
-              ) : null}
-              <main id="main-content" tabIndex={-1} className="fw-office-main">
-                {/* B-TH-213: the page reads the band slot */}
-                <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
-              </main>
-            </>
-          )}
+          ) : null}
+          <main id="main-content" tabIndex={-1} className="fw-office-main">
+            {/* B-TH-213: the page reads the band slot */}
+            <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
+          </main>
         </div>
       </div>
 
