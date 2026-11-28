@@ -1,6 +1,7 @@
 'use client'
 
 import { Ban, Check, Clock, Eye, FileText, Info, Layers, Phone, Plus, TriangleAlert, Truck } from 'lucide-react'
+import { MapPin } from 'lucide-react' // owb-of-lm8: the design's section mark
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -51,7 +52,7 @@ export function AddressesSection({ model, actions }: { model: PeopleTabModel; ac
       <p>{say(said('keys'))}</p>
     </>
   )
-  const head = { id: peopleKitId('addresses'), title, buttons, info, more: <LineMenuButton label={say(said('addresses.more'))} items={more} />, answer: sentenceOf(addresses.answer.map(say), locale) }
+  const head = { id: peopleKitId('addresses'), icon: <MapPin aria-hidden />, tone: 'emerald' as const, count: addresses.all.length, title, buttons, info, more: <LineMenuButton label={say(said('addresses.more'))} items={more} />, answer: sentenceOf(addresses.answer.map(say), locale) }
   const filter = addressFilterOf(model.filter)
   if (addresses.all.length === 0) return <Section {...head}>{null}</Section>
   return (

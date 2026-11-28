@@ -1,9 +1,8 @@
-import { isFloorLocale, type FloorLocale } from '../../lib/i18n/locales'
 import type { QueueItem } from '../queue/model'
 
 /**
  * owb-fl8 step 4 — the Me page's rules, without React or the network (design § 5zf B "Me"; P/floor.js floorMe): my team and its
- * leader, what I can do, My day (today's, behind the PIN), the language (the site's floor languages), Large words, Sound, Tell the
+ * leader, what I can do, My day (today's, behind the PIN), the language (the frame's), Large words, Sound, Tell the
  * office (an idea · something is wrong · thank you; with or without my name; voice or words), Change person, My record (one tick
  * on this phone, two at the office: today's queue) and the strip "Saved on this phone". Pure, so the tests hold them.
  *
@@ -53,18 +52,16 @@ export const mayQueueSuggestion = (withName: boolean): boolean => withName
 /** The person's place on the floor, by today's right: a team leader holds `floor.lead`. */
 export const roleOf = (permissions: readonly string[]): 'LEADER' | 'WORKER' => (permissions.includes('floor.lead') ? 'LEADER' : 'WORKER')
 
-/**
- * The site's floor languages this web speaks, in the site's order (an unknown tag is left out, never shown raw). owb-fl7: Urdu too
- * (pick J: a site lists `ur` only with an Urdu worker notice in force; its words are drafts until a native reader checks them).
- */
-export function floorLanguages(floorLocales: readonly string[]): FloorLocale[] {
-  return [...new Set(floorLocales.filter((tag): tag is FloorLocale => isFloorLocale(tag)))]
-}
-
 /** "Saved on this phone": this person's actions not yet recorded by the office (waiting, or refused and to be sent again). */
 export function savedHere(items: readonly Pick<QueueItem, 'state' | 'workerId' | 'refusal'>[], workerId: string | null): number {
   if (!workerId) return 0
   return items.filter((item) => item.workerId === workerId && (item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final))).length
+}
+
+/** owb-fl-lm1: this person's actions on this phone's record (the queue's page: waiting, refused, recorded), never a discarded one. */
+export function onRecord(items: readonly Pick<QueueItem, 'state' | 'workerId'>[], workerId: string | null): number {
+  if (!workerId) return 0
+  return items.filter((item) => item.workerId === workerId && item.state !== 'discarded').length
 }
 
 /** The net strip stands when the network is gone or something waits; else the page stays short. */

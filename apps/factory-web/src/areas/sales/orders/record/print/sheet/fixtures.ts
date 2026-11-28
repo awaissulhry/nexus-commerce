@@ -1,4 +1,5 @@
 import { defineDesignScreen } from '../../../../../../lib/design/design-screen'
+import { DEMO_CODE, DEMO_DESIGN_PAGE, DEMO_SIZES_PAGE } from '../demo-pages'
 import { cardSheetsOf, sheetPagesOf, sheetTitleOf } from './model'
 import type { PrintSheetAnswer } from '../api'
 import { PrintSheetView, type PrintSheetViewModel } from './view/PrintSheetView'
@@ -6,7 +7,8 @@ import { PrintSheetView, type PrintSheetViewModel } from './view/PrintSheetView'
 /**
  * owb-ss4 step 4.2 — the print sheet in the design index (`/design/SCR-owb-print-sheet`): a first print (one design page and its
  * measurement page — owb-ss-f1d —, 10 cards on two
- * A4 sheets) and a print again ("Print 2 · date" on the page and the card), with no picture drawn (the index reads no file). Made-up
+ * A4 sheets) and a print again ("Print 2 · date" on the page and the card), with made-up drawings for the page, the pictures and the codes
+ * (the index reads no file; owb-ss-lm2d). Made-up
  * data only (example numbers, the customer CODE only).
  */
 
@@ -44,8 +46,9 @@ const viewOf = (answer: PrintSheetAnswer): PrintSheetViewModel => ({
   state: 'ready',
   problem: null,
   title: sheetTitleOf(answer),
-  pages: sheetPagesOf(answer).map((page) => ({ ...page, src: null, pageMm: null, failed: true, qrSrc: null })),
-  cardSheets: cardSheetsOf(answer).map((sheet) => sheet.map((card) => ({ ...card, pictureSrc: null, qrSrc: null }))),
+  customerCode: answer.order.customerCode,
+  pages: sheetPagesOf(answer).map((page) => ({ ...page, src: page.measurements ? DEMO_SIZES_PAGE : DEMO_DESIGN_PAGE, pageMm: page.measurements ? { widthMm: 210, heightMm: 297 } : { widthMm: 297, heightMm: 210 }, failed: false, qrSrc: DEMO_CODE })),
+  cardSheets: cardSheetsOf(answer).map((sheet) => sheet.map((card) => ({ ...card, pictureSrc: DEMO_DESIGN_PAGE, qrSrc: DEMO_CODE }))),
   drawing: false,
 })
 const AGAIN: PrintSheetAnswer = { ...ANSWER, kind: 'AGAIN', printId: 'print-2', pages: ANSWER.pages.filter((page) => page.kind === 'DESIGN').map((page) => ({ ...page, printNo: 2 })), cards: ANSWER.cards.slice(0, 1).map((card) => ({ ...card, printNo: 2 })) }

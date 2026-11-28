@@ -215,12 +215,44 @@
       "people_one": "{count} person",
       "people_other": "{count} people"
     },
+    "lines": {
+      "add": "Add a line",
+      "promised": "promised",
+      "noPromise": "no promised date yet",
+      "noCharge": "No extra charge.",
+      "chargesInfo": "Extra charges of this order: development, samples, tooling. A charge changes from the quote.",
+      "totalsInfo": "The pieces of this order; its amounts for who may see prices."
+    },
+    "next": {
+      "salesPrints": "Sales prints the pages and starts the work."
+    },
     "confirm": {
       "title": "Confirm the order",
       "act": "Confirm the order",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "promiseTitle": "You promise this day. The customer sees it."
+    },
+    "draft": {
+      "where": "Where it is now",
+      "asks": "Asks & changes",
+      "onUs": "Waiting on us",
+      "waitsConfirm": "The order waits for your confirmation",
+      "yourTurn": "your turn",
+      "stillOpen": "Still open",
+      "openLines": "Open Lines",
+      "dates": "Next dates",
+      "wanted": "Wanted for",
+      "notGiven": "Not given",
+      "promisedLater": "Set when the order is confirmed",
+      "linked": "Linked records",
+      "customer": "Customer",
+      "facts": "Order facts",
+      "order": "Order",
+      "theirPo": "Their PO",
+      "overview": "Overview",
+      "lines": "Lines",
+      "tabs": "The order’s tabs"
     }
   }
 }

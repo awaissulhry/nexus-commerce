@@ -11,7 +11,7 @@ import { productionOrderSchema, type ProductionGates, type ProductionOrder } fro
 import { holdsOf, stageNoteOf, waitingHrefOf } from '../production/model'
 import { gatesEmpty, gatesWaitOnYou, piecesOf, productionOwnsProgress } from '../production/model' // F-PR-12b
 import type { ChangeRequest, OrderRecord } from './api'
-import { at, dayAt, documentsRead, ORDER_ID, orderRecord, orderWords, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { at, dayAt, documentsRead, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from status-production onto the Overview
 import { bandChipsOf, bandProductionOf } from './band'
@@ -121,9 +121,12 @@ describe('the order’s production on the Overview, part 1 (every level): the le
     expect(text).toContain('Sewing · 32 of 40 sewn · 1 line ahead')
     // pp-w2 (L6, lead 11-25): the health chip is the band's only; who waits is the lead card's strip.
     expect(text).not.toContain('At risk')
-    expect(bandChipsOf(orderWords('en'), { production: bandProductionOf(production(), true) })?.health).toEqual({ computed: 'AT_RISK', raised: { reason: 'MATERIAL_LATE' } })
+    // owb-po-lm3 (LOOK MATCH, design `orderBand('portal')`, on purpose): the band's ONE extra chip is Late — At risk draws none.
+    expect(bandChipsOf({ production: bandProductionOf(production(), true) })).toBeNull()
     expect(text).toContain('We are waiting for you on this order')
-    expect(text).toContain(`${betaRecord().order.words.en} · Sewing`)
+    // owb-po-lm3 (LOOK MATCH, design `placeWords()`, on purpose): a partly shipped order still in production reads "In production ·
+    // Sewing" (its band chip keeps "Partly shipped"; its lines say how many left).
+    expect(text).toContain('In production · Sewing')
     // In Italian, the same facts in Italian words.
     const it = textOf(draw({}, 'it'))
     expect(it).toContain('Confezione · 32 di 40 cuciti · 1 riga avanti')

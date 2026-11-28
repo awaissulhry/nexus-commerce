@@ -78,8 +78,11 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, facto
       <PeopleSection model={model} actions={actions} recordHref={recordHref} />
       {/* owb-of7 step 3: who of the factory is given to this customer (People by customer). */}
       {factory}
-      <AddressesSection model={model} actions={actions} />
-      <RidersSection model={model} actions={actions} />
+      {/* owb-of-lm8 (LOOK MATCH; prototype rec.js custBody people): Addresses | Riders & measurements side by side, each from the top. */}
+      <div className="fw-pt-pairs fw-pt-cols">
+        <AddressesSection model={model} actions={actions} />
+        <RidersSection model={model} actions={actions} />
+      </div>
       <PrivacySection model={model} actions={actions} />
       {portal && portal.model.access ? (
         <PortalAccessMessages>

@@ -1,0 +1,182 @@
+'use client'
+
+import type { ReactElement, ReactNode } from 'react'
+import Link from 'next/link'
+import { CheckCheck, CheckCircle2, FileText, Hourglass, Maximize2, Package, Pause, Truck, Undo2, Warehouse, XCircle } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, Tag } from '@nexus/ui/primitives'
+import { formatDate } from '../../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
+import { rowAnchor } from '../../dock/discuss'
+import type { RowAct } from '../doors'
+import type { NextAct, ShipLine } from '../look'
+import type { LegAct } from '../legs/model'
+import { shipmentHref, shipmentTabHref } from './hrefs'
+import { useShipSay } from './say'
+
+/**
+ * owb-ss-lm1d (look match, ship.js `shRow` + the warehouse note of `shipmentsTab`) — ONE line per shipment that carries this order: its
+ * state icon, "**SH-0042** · 4 pieces (2 of this order) · 1 parcel", under it "To our Milan warehouse · DHL · Also carries SO-… · Left
+ * 25/11 · tracking", the "On hold" flag, the state chip, its ONE next step and the button that opens it — its page in Warehouse, where
+ * the parcels, the size grids, the dates, the DDT and every act of the old row ⋯ are (one click). A shipment that sits at our warehouse
+ * has its note under the line: it waits for the customer's label (or the label is here) and **Send on to the customer**.
+ */
+export interface ShipmentLineProps {
+  readonly line: ShipLine
+  readonly prefix: string
+  readonly companyId: string
+  readonly next: NextAct
+  readonly note: { readonly kind: 'waits' | 'label'; readonly place: string } | null
+  /** Send on from the note (the leg's window); false: the reader may not. */
+  readonly sendOn: boolean
+  readonly onLegAct?: (act: LegAct) => void
+  readonly onRowAct?: (act: RowAct) => void
+}
+
+const ICON: Readonly<Record<string, ReactNode>> = Object.freeze({
+  DRAFT: <FileText size={16} aria-hidden />,
+  PACKED: <Package size={16} aria-hidden />,
+  SHIPPED: <Truck size={16} aria-hidden />,
+  DELIVERED: <CheckCheck size={16} aria-hidden />,
+  RETURNED: <Undo2 size={16} aria-hidden />,
+  CANCELLED: <XCircle size={16} aria-hidden />,
+})
+
+export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, onLegAct, onRowAct }: ShipmentLineProps): ReactElement {
+  const t = useT('order-shipments')
+  const s = useT('shipments')
+  const w = useT('ship-ways')
+  const o = useT('orders')
+  const say = useShipSay()
+  const locale = useLocale()
+  const ref = { id: line.id, number: line.number }
+  const href = shipmentHref(prefix, companyId, ref)
+  const day = (at: string) => formatDate(at, { locale })
+  const carrier = line.carrier ?? (line.transportBy === 'SENDER' ? t('line.ownVan') : line.transportBy === 'RECIPIENT' ? t('line.collected') : t('line.noCarrier'))
+  const small = [
+    line.to.kind === 'warehouse' ? t('line.toWarehouse', { name: line.to.name }) : t('line.toCustomer', { name: line.to.name }),
+    ...(line.sentOn ? [t('line.sentOn')] : []),
+    carrier,
+    ...(line.others.length > 0 ? [t('line.alsoCarries', { orders: line.others.join(', ') })] : []),
+    ...(line.leftAt ? [t('line.left', { day: day(line.leftAt) })] : []),
+    ...(line.expectedAt ? [t('line.expected', { day: day(line.expectedAt) })] : []),
+    ...(line.arrivedAt ? [t('line.arrived', { day: day(line.arrivedAt) })] : []),
+    ...(line.deliveredAt ? [t('line.delivered', { day: day(line.deliveredAt) })] : []),
+    ...(line.ddt ? [s('ready.ddt.ok', { number: line.ddt })] : []),
+    ...(line.elsewhere ? [o(line.elsewhere.key, line.elsewhere.params)] : []),
+    ...(line.noDdt ? [t('ships.chip.noDdt')] : []),
+    ...(line.splitFrom ? [t('ships.chip.splitFrom', { number: line.splitFrom })] : []),
+    ...(line.mergedInto ? [t('ships.chip.mergedInto', { number: line.mergedInto })] : []),
+  ]
+  const chip =
+    line.status === 'SHIPPED' ? (
+      <StateChip life={line.atWarehouse ? 'AT_OUR_WAREHOUSE' : 'SHIPPED'} />
+    ) : line.status === 'DELIVERED' ? (
+      <StateChip life="DELIVERED" />
+    ) : (
+      <StateChip chip={{ words: s(`status.${line.status}`), tone: line.status === 'PACKED' ? 'info' : line.status === 'RETURNED' ? 'warning' : 'neutral', mark: line.status === 'PACKED' ? Package : line.status === 'RETURNED' ? Undo2 : line.status === 'CANCELLED' ? XCircle : FileText, line: true }} />
+    )
+  const icon = line.atWarehouse ? <Warehouse size={16} aria-hidden /> : (ICON[line.status] ?? <FileText size={16} aria-hidden />)
+  return (
+    <div className="fw-os-line-wrap">
+      <div className={`fw-os-line${line.status === 'CANCELLED' ? ' is-cancelled' : ''}`} id={rowAnchor('Shipment', line.id) /* F-SA-266: the thread's and the legend's link to the row */} tabIndex={-1}>
+        <span className="fw-os-line-i">{icon}</span>
+        <span className="fw-os-line-m">
+          <span>
+            <b>{line.number}</b>
+            {line.all !== null ? ` · ${t('line.pieces', { count: line.all })}` : ''}
+            {line.mine !== null && line.all !== null && line.mine !== line.all ? ` ${t('line.ofThis', { count: line.mine })}` : ''}
+            {line.parcels !== null && line.parcels > 0 ? ` · ${t('line.parcels', { count: line.parcels })}` : ''}
+          </span>
+          <small className="fw-os-line-s">
+            {small.join(' · ')}
+            {line.tracking.length > 0 ? (
+              <>
+                {' · '}
+                <span className="fw-os-code">{line.tracking.join(', ')}</span>
+              </>
+            ) : null}
+          </small>
+        </span>
+        {line.held ? (
+          <Tag tone="danger">
+            <Pause size={12} aria-hidden /> {t('line.onHold')}
+          </Tag>
+        ) : null}
+        {chip}
+        <NextButton next={next} href={href} companyId={companyId} prefix={prefix} line={line} onLegAct={onLegAct} onRowAct={onRowAct} say={say} w={w} t={t} />
+        <Button size="sm" variant="quiet" asChild>
+          <Link href={href} aria-label={t('line.open', { number: line.number })} title={t('line.open', { number: line.number })}>
+            <Maximize2 size={14} aria-hidden />
+          </Link>
+        </Button>
+      </div>
+      {note ? (
+        <Banner
+          tone={note.kind === 'label' ? 'info' : 'warning'}
+          icon={note.kind === 'label' ? <CheckCircle2 size={16} aria-hidden /> : <Hourglass size={16} aria-hidden />}
+          title={note.kind === 'label' ? t('note.label') : t('note.waits', { place: note.place })}
+          action={
+            sendOn ? (
+              <Button size="sm" variant={note.kind === 'label' ? 'primary' : undefined} onClick={() => onLegAct?.('SEND_ON')}>
+                <Truck size={14} aria-hidden /> {w('leg.act.sendOn')}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function NextButton({
+  next,
+  href,
+  companyId,
+  prefix,
+  line,
+  onLegAct,
+  onRowAct,
+  say,
+  w,
+  t,
+}: {
+  next: NextAct
+  href: string
+  companyId: string
+  prefix: string
+  line: ShipLine
+  onLegAct?: (act: LegAct) => void
+  onRowAct?: ShipmentLineProps['onRowAct']
+  say: ReturnType<typeof useShipSay>
+  w: ReturnType<typeof useT>
+  t: ReturnType<typeof useT>
+}): ReactElement | null {
+  if (!next) return null
+  if (next.kind === 'open')
+    return (
+      <Button size="sm" asChild>
+        <Link href={href}>
+          <Package size={14} aria-hidden /> {t(next.word === 'pack' ? 'line.pack' : 'line.plan')}
+        </Link>
+      </Button>
+    )
+  if (next.kind === 'step')
+    return (
+      <Button size="sm" asChild>
+        <Link href={shipmentTabHref(prefix, companyId, { id: line.id, number: line.number }, next.tab)}>{t(`ships.next.${next.step}`)}</Link>
+      </Button>
+    )
+  if (next.kind === 'leg')
+    return (
+      <Button size="sm" onClick={() => onLegAct?.(next.act)}>
+        <Warehouse size={14} aria-hidden /> {w('leg.act.arrived')}
+      </Button>
+    )
+  return (
+    <Button size="sm" onClick={() => onRowAct?.(next.act)}>
+      <CheckCheck size={14} aria-hidden /> {say(next.act.label)}
+    </Button>
+  )
+}

@@ -21,11 +21,30 @@ import { chargesOf, natureKindOf, type LinesReader, type TaxBasis, type TotalRow
 const KINDS = new Set(['DEVELOPMENT', 'SAMPLE', 'TOOLING'])
 const rateText = (rate: string | null, locale: 'it' | 'en') => (rate === null ? null : formatNumber(Number(rate), locale, { maximumFractionDigits: 2 }))
 
-export function ChargesBlock({ order, reader }: { order: Order; reader: LinesReader }) {
+export function ChargesBlock({ order, reader, bare = false }: { order: Order; reader: LinesReader; /** owb-of-lm4: the rows only (the design's Charges card draws the head) */ bare?: boolean }) {
   const t = useT('orders')
   const locale = useLocale()
   const charges = chargesOf(order)
   if (charges.length === 0) return null
+  if (bare) {
+    return (
+      <>
+        {charges.map((charge) => (
+          <div key={charge.id} className="fw-lt-charge">
+            <span className="fw-lt-head-facts">
+              <strong>{t(`lines.charges.kind.${charge.kind && KINDS.has(charge.kind) ? charge.kind : 'other'}`)}</strong>
+              {charge.forStyle && <span>· {t('lines.charges.forStyle', { style: charge.forStyle })}</span>}
+              <span>· {t('lines.charges.once')}</span>
+            </span>
+            {reader.prices && <span className="fw-lt-head-total">{money(charge.amount, order.currency, locale)}</span>}
+          </div>
+        ))}
+        <p className="fw-lt-quiet">
+          <Info size={13} aria-hidden /> {t('lines.charges.fromQuote')}
+        </p>
+      </>
+    )
+  }
   return (
     <Card padded className="fw-lt-card" aria-label={t('lines.charges.title')}>
       <div className="fw-lt-card-head">
@@ -49,7 +68,7 @@ export function ChargesBlock({ order, reader }: { order: Order; reader: LinesRea
   )
 }
 
-export function TotalsBlock({ order, rows, basis }: { order: Order; rows: readonly TotalRow[]; basis: TaxBasis }) {
+export function TotalsBlock({ order, rows, basis, bare = false }: { order: Order; rows: readonly TotalRow[]; basis: TaxBasis; /** owb-of-lm4: the sums only (the design's Totals card draws the head) */ bare?: boolean }) {
   const t = useT('orders')
   const locale = useLocale()
   const label = (row: TotalRow) => {
@@ -74,6 +93,20 @@ export function TotalsBlock({ order, rows, basis }: { order: Order; rows: readon
         return t('lines.sum.total')
     }
   }
+  const sums = (
+    <dl className="fw-lt-sums">
+      {rows.map((row) => (
+        <Fragment key={row.key}>
+          <dt className={row.grand ? 'is-grand' : undefined}>{label(row)}</dt>
+          <dd className={row.grand ? 'is-grand' : undefined}>
+            {money(row.amount, order.currency, locale)}
+            {row.was !== null && <span className="fw-lt-sub">{t('lines.cell.was', { value: money(row.was, order.currency, locale) })}</span>}
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+  if (bare) return sums
   return (
     <Card padded className="fw-lt-card" aria-label={t('lines.totals')}>
       <dl className="fw-lt-sums">

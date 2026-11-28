@@ -104,3 +104,9 @@
 .fw-sec-flow > * { break-inside: avoid; margin: 0 0 var(--nds-space-14); display: block; }
 .fw-sec-flow > *:last-child { margin-bottom: 0; }
 @container pt (max-width: 859px) { .fw-sec-flow { columns: 1; } }
+
+/* owb-of-lm8 (prototype rec.js secFlow on the order's tabs): two columns, each from the top — a short card is never stretched to its
+   neighbour's height; one column under 900 px of the tab (the pairs' own rule). */
+.fw-pt-pairs.fw-pt-cols { align-items: start; }
+.fw-pt-pairs.fw-pt-cols > .fw-pt-sec > .nds-card { flex: 0 0 auto; }
+.fw-pt-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
 import { COMPANY, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
+import { answerOf } from './_harness/ui'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { startsWith, words } from './_harness/words'
 
@@ -17,14 +18,14 @@ import { startsWith, words } from './_harness/words'
  *       buyer; an order for each (A's from the seeded jacket, B's from a style the production manager makes for B's own label);
  *   C   the owner, on Admin › Fields "Add field to Order", makes a Text column FOR ONE CUSTOMER — Brand Alpha — shown in its portal
  *       (B-TH-242): the preview says it shows only on Brand Alpha's records;
- *   SW  sales on Sales › Orders: the sheet of every customer never offers A's or B's own column (Customise lists the column for every
- *       customer only); the Customer switcher picks Brand Alpha → its sheet offers A's column and the shared one, never B's; A's
- *       column is ticked in Customise and shows; Brand Beta's sheet offers B's column, never A's; A's sheet shows nothing of B;
- *   CE  A's column edited in its cell on A's order (saved: the API holds the value); someone else changes the order meanwhile (its
- *       note, through the API) → the next cell edit is refused in words ("someone changed it since you saw it"), nothing written;
- *       read again → the edit saves;
- *   OV  the overall view (All customers, "Group by customer"): A's header carries the server's figures and its order count opens
- *       exactly A's rows (the rows the API's filter of that door returns, all A's); the grand total is pinned under the grid;
+ *   SW  (owb-of-f1e: Sales › Orders is the ONE orders sheet, owb-of3) each customer's OWN column (R62) on its order: on the sheet of
+ *       every customer A's value shows in Details on A's row only and B's on B's; Brand Alpha's sheet (`?party=`) shows A's and
+ *       nothing of B, Brand Beta's shows B's and nothing of A; Customise (owb-of-lm11) lists Details and never a customer's own
+ *       column, on every customer's sheet and on A's (W17);
+ *   CE  (owb-of-f1e) A's office draft: its subject typed in its row saves in place (L2: the API holds it); someone else changes the
+ *       draft meanwhile (through the API) → the next typing is refused in words ("Someone changed this order meanwhile…"), nothing
+ *       written; read again → the typing saves;
+ *       (the old OV, the overall view grouped by customer, went with the old sheet: not in the prototype);
  *   T39 customer A's buyer reads its own sheet in its portal (Orders & requests): A's column with the value as edited, never B's
  *       column, never the office's note; "Download (Excel)" — the server's file holds A's column, its value and A's own order
  *       reference, nothing of B;
@@ -33,14 +34,14 @@ import { startsWith, words } from './_harness/words'
  *       of A (no name, code, contact, order number or id, column, value or note of A).
  * Writes outside the screens (set-up only, each said where it happens): the two customers' set-up (two-brands.ts), the two orders and
  * B's style (POST /sales/orders/manual, POST /product/styles), B's own column and the column for every customer (POST /fields) with
- * B's value (PUT /fields/values), and the "someone else" change of A's order note (POST /views/bulk/apply). The xlsx files are read
+ * B's value and A's edited value (PUT /fields/values), A's order note (POST /views/bulk/apply), each customer's own column, its use
+ * on the order and one value (POST /sales/own-columns, PUT …/own-columns, PUT /sales/own-values), A's office draft
+ * (POST /sales/order-requests) and the "someone else" change of its subject (PATCH /sales/order-requests/:id). The xlsx files are read
  * with a small zip reader (node:zlib): the file's XML parts are scanned as text — every cell, header and sheet name.
  */
 
 const S = words('orders-sheet')
-const L = words('lists')
 const F = words('admin-fields')
-const DS = words('ds-words')
 const PO = words('portal-orders')
 const PORTAL = words('portal')
 
@@ -56,6 +57,9 @@ const COLUMN = {
 } as const
 const VALUE = { alpha: 'Made-up AL-31', alphaEdited: 'Made-up AL-32', beta: 'Made-up BH-41' } as const
 const NOTE = 'Made-up: pack the Alpha jackets by size, UI flow.'
+/** owb-of-f1e: each customer's OWN column (R62) on its order, and the words typed in A's office draft. */
+const OWN = { alpha: { name: 'Alpha sleeve UI (made up)', value: 'Made-up AS-12' }, beta: { name: 'Beta crest UI (made up)', value: 'Made-up BC-77' } } as const
+const DRAFT = { typed: 'Made-up Alpha draft UI-1', other: 'Made-up Alpha draft, changed elsewhere', again: 'Made-up Alpha draft UI-2' } as const
 
 type Order = { id: string; number: string }
 type Json = Record<string, any>
@@ -63,7 +67,6 @@ type Json = Record<string, any>
 /** A day `days` after today (YYYY-MM-DD). */
 const dayAhead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 const columnOf = (code: string) => `cf:${code}`
-const toolLabel = (label: string) => L('custom.toolLabel', { label })
 
 /** The page shows nothing of `brand` nor the run's own words of it; a screenshot for the record. */
 async function scanned(flow: Flow, page: Page, brand: BrandFixture, extra: readonly string[], where: string): Promise<void> {
@@ -87,46 +90,6 @@ async function ownerDesk(flow: Flow): Promise<Desk> {
   return desk
 }
 
-/** The answer of the list's custom fields read (`GET /fields?recordType=ORDER`, the list's scope: one customer's sheet or none). */
-function fieldsRead(page: Page, partyId: string | null): Promise<unknown> {
-  return page.waitForResponse(
-    (response) => {
-      const url = new URL(response.url())
-      return url.pathname === '/api/fields' && url.searchParams.get('recordType') === 'ORDER' && (url.searchParams.get('partyId') || null) === partyId && response.ok()
-    },
-    { timeout: 60_000 },
-  )
-}
-
-/** A custom column's line in Customise ("<label> (custom field)"). */
-const offered = (dialog: Locator, label: string) => dialog.getByRole('checkbox', { name: toolLabel(label), exact: true })
-
-/**
- * Columns ▾ › Customise columns…: the dialog, once it lists `expected` (the list's custom fields are read a moment after the rows:
- * a dialog opened before lists none, so it is closed and opened again).
- */
-async function openCustomise(page: Page, expected: string): Promise<Locator> {
-  const dialog = page.getByRole('dialog', { name: L('tools.customise.title') })
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    await page.getByRole('button', { name: L('tools.columnsLabel') }).first().click()
-    await page.getByRole('menuitem', { name: startsWith(L('tools.customiseItem')) }).click()
-    await dialog.waitFor({ state: 'visible' })
-    const listed = await offered(dialog, expected)
-      .waitFor({ state: 'visible', timeout: 5_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (listed) return dialog
-    await closeDialog(page, dialog)
-  }
-  await expect(offered(dialog, expected), `Customise lists ${expected}`).toBeVisible()
-  return dialog
-}
-
-async function closeDialog(page: Page, dialog: Locator): Promise<void> {
-  await page.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
-}
-
 /**
  * Scrolls the grid to its right end (the custom columns sit before the ⋯ column; the grid draws only the columns in view) until the
  * column's header is drawn — again while the grid is still drawing its columns.
@@ -148,19 +111,21 @@ async function reveal(page: Page, colId: string): Promise<void> {
   await seen(header)
 }
 
-/** Ticks a custom column in Customise (Apply) unless it is shown already, then brings it into view. */
-async function showColumn(page: Page, label: string, colId: string): Promise<void> {
-  const dialog = await openCustomise(page, label)
-  const box = offered(dialog, label)
-  if (await box.isChecked()) {
-    await closeDialog(page, dialog)
-  } else {
-    await box.check()
-    await dialog.getByRole('button', { name: L('tools.customise.apply'), exact: true }).click()
-    await dialog.waitFor({ state: 'hidden' })
-  }
-  await reveal(page, colId)
-  await expect(page.getByRole('columnheader', { name: label })).toBeVisible()
+/** owb-of-f1e: opens an address of the ONE orders sheet and waits for its read (GET /sales/orders/sheet); returns the answer. */
+const sheetRead = (desk: Desk, path: string) => answerOf(desk.page, 'GET', /^\/sales\/orders\/sheet$/, () => desk.go(path))
+
+/**
+ * owb-of-f1e: the office sheet's Customise (owb-of-lm11, the DS's ONE Customise dialog): it lists Details (the own values' column)
+ * and no customer's own column — neither customer's own column nor its Fields column is ever a column of the sheet (W17).
+ */
+async function expectCustomise(page: Page, where: string): Promise<void> {
+  await page.getByRole('button', { name: S('office.customise.open'), exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: S('office.customise.title') })
+  await dialog.waitFor({ state: 'visible' })
+  await expect(dialog.getByRole('checkbox', { name: S('part.col.details'), exact: true }), `${where}: Customise lists Details`).toBeVisible()
+  for (const name of [OWN.alpha.name, OWN.beta.name, COLUMN.alpha.labelEn, COLUMN.beta.labelEn]) await expect(dialog, `${where}: Customise offers no customer's own column`).not.toContainText(name)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
 }
 
 /** The grid cell of a row and a column. */
@@ -175,13 +140,6 @@ async function typeInCell(page: Page, rowId: string, colId: string, value: strin
   await editor.waitFor({ state: 'visible' })
   await editor.fill(value)
   await editor.press('Enter')
-}
-
-/** A custom value as the API holds it (the office's read of the rows' values). */
-async function valueOf(flow: Flow, page: Page, orderId: string, code: string): Promise<unknown> {
-  const answer = await flow.write(page, 'POST', '/fields/rows/ORDER', { ids: [orderId] })
-  const row = (answer.rows as Json[]).find((entry) => entry.id === orderId)
-  return row?.values?.[code]?.value ?? null
 }
 
 // ---- the xlsx file: a zip whose XML parts hold every cell, header and sheet name -------------------------------------------------
@@ -243,7 +201,7 @@ async function downloadAll(desk: PortalDesk): Promise<{ text: string; name: stri
 
 export default defineStage({
   proves:
-    'a column for customer A only is made on Admin › Fields and shows on A’s sheet only; a cell edit saves and a stale one is refused in words; the overall view’s totals open exactly the rows they count; A reads its own portal sheet and Excel; every page and the file customer B gets hold nothing of A',
+    'a column for customer A only is made on Admin › Fields; each customer’s own values show on its own rows of the ONE orders sheet, A’s sheet holds nothing of B and B’s nothing of A; a draft’s typed cell saves in place and a stale one is refused in words; A reads its own portal sheet and Excel; every page and the file customer B gets hold nothing of A',
   async run(flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -307,9 +265,9 @@ export default defineStage({
     })
 
     /** What of customer A customer B must never see (the brand fixture's markers come from the scan itself). */
-    const ofAlpha = [orders.alpha.number, orders.alpha.id, COLUMN.alpha.code, COLUMN.alpha.labelEn, COLUMN.alpha.labelIt, VALUE.alpha, VALUE.alphaEdited, NOTE]
+    const ofAlpha = [orders.alpha.number, orders.alpha.id, COLUMN.alpha.code, COLUMN.alpha.labelEn, COLUMN.alpha.labelIt, VALUE.alpha, VALUE.alphaEdited, NOTE, OWN.alpha.name, OWN.alpha.value, DRAFT.typed, DRAFT.other, DRAFT.again]
     /** And the other way round: what this flow made of B's is on none of A's pages. */
-    const ofBeta = [orders.beta.number, orders.beta.id, COLUMN.beta.code, COLUMN.beta.labelEn, COLUMN.beta.labelIt, VALUE.beta]
+    const ofBeta = [orders.beta.number, orders.beta.id, COLUMN.beta.code, COLUMN.beta.labelEn, COLUMN.beta.labelIt, VALUE.beta, OWN.beta.name, OWN.beta.value]
 
     await flow.step('the owner makes a Text column for Brand Alpha only on Admin › Fields, shown in its portal; set-up: B’s own column and one for every customer', async () => {
       const owner = await ownerDesk(flow)
@@ -353,106 +311,85 @@ export default defineStage({
       await flow.shot(page, 'fields-of-orders')
     })
 
-    await flow.step('sales: the sheet of every customer offers no customer’s own column; Brand Alpha’s sheet offers A’s (never B’s) and shows it; Brand Beta’s offers B’s (never A’s)', async () => {
+    // ---- owb-of-f1e (lead 88, F1): Sales › Orders is the ONE orders sheet (owb-of3, lib/orders-sheet). It has no Customise of the
+    // custom fields, no cell edit of a custom field on an order and no overall view; a customer's OWN columns (R62, S1's own-columns)
+    // show on its orders as chips in Details, and a draft's cells are typed in place (L2). SW and CE below are the moved checks; the
+    // overall view (OV) went with the old sheet (not in the prototype).
+    const draft = await flow.step('set-up: an own column of each customer used on its order with one value; A’s Fields value and A’s office note (read by T39); an office draft for A', async () => {
       const { page } = sales
-      // Every customer: the column for every customer only (W17: a customer's own column is never on a list of every customer).
-      const everyRead = fieldsRead(page, null)
-      await sales.go('/sales/orders?rows=all')
-      await everyRead
-      let dialog = await openCustomise(page, COLUMN.every.labelEn)
-      await expect(offered(dialog, COLUMN.alpha.labelEn)).toHaveCount(0)
-      await expect(offered(dialog, COLUMN.beta.labelEn)).toHaveCount(0)
-      await closeDialog(page, dialog)
-      // The Customer switcher picks Brand Alpha: its title, its rows, its own columns.
-      const alphaRead = fieldsRead(page, alphaId)
-      await page.getByRole('button', { name: new RegExp(S('switcher.all')) }).click()
-      await page.getByRole('combobox', { name: S('switcher.search') }).fill(BRAND_ALPHA.tradeName)
-      await page.getByRole('option', { name: new RegExp(escape(BRAND_ALPHA.legalName)) }).click()
-      await page.waitForURL(new RegExp(`party=${alphaId}`))
-      await expect(page.getByRole('heading', { name: S('titleOf', { name: BRAND_ALPHA.legalName }) })).toBeVisible()
-      await alphaRead
-      dialog = await openCustomise(page, COLUMN.alpha.labelEn)
-      await expect(offered(dialog, COLUMN.every.labelEn)).toBeVisible()
-      await expect(offered(dialog, COLUMN.beta.labelEn)).toHaveCount(0)
-      await closeDialog(page, dialog)
-      await showColumn(page, COLUMN.alpha.labelEn, columnOf(COLUMN.alpha.code))
-      await seen(page.getByRole('link', { name: orders.alpha.number, exact: true }))
-      await expectNothingOf(page, BRAND_BETA, ofBeta, 'Brand Alpha’s sheet')
-      await flow.shot(page, 'sheet-alpha-column')
-      // Brand Beta's sheet: its own column, never A's.
-      const betaRead = fieldsRead(page, betaId)
-      await sales.go(`/sales/orders?rows=all&party=${betaId}`)
-      await betaRead
-      dialog = await openCustomise(page, COLUMN.beta.labelEn)
-      await expect(offered(dialog, COLUMN.alpha.labelEn)).toHaveCount(0)
-      await closeDialog(page, dialog)
-      await flow.shot(page, 'sheet-beta')
-    })
-
-    await flow.step('A’s column edited in its cell: saved; a change made meanwhile refuses the next edit in words, nothing written; read again, it saves', async () => {
-      const { page } = sales
-      const colId = columnOf(COLUMN.alpha.code)
-      const alphaRead = fieldsRead(page, alphaId)
-      await sales.go(`/sales/orders?rows=all&party=${alphaId}`)
-      await alphaRead
-      await showColumn(page, COLUMN.alpha.labelEn, colId)
-      // 1. The value typed in the cell: saved through the order's own command (the list's bulk target).
-      await typeInCell(page, orders.alpha.id, colId, VALUE.alpha)
-      await seen(page.getByText(shaped(DS('saveStatus.savedAt'))), 60_000)
-      await expect(cellOf(page, orders.alpha.id, colId)).toContainText(VALUE.alpha)
-      expect(await valueOf(flow, page, orders.alpha.id, COLUMN.alpha.code)).toBe(VALUE.alpha)
-      // 2. Someone else changes the order meanwhile (set-up, through the API: the order note at the version it has now).
+      for (const [who, partyId, order] of [['alpha', alphaId, orders.alpha], ['beta', betaId, orders.beta]] as const) {
+        const column = await flow.write(page, 'POST', '/sales/own-columns', { partyId, name: OWN[who].name, kind: 'TEXT' }, 201)
+        await flow.write(page, 'PUT', `/sales/orders/${order.id}/own-columns`, { columnIds: [column.id] })
+        const lineId = ((await flow.read(page, `/sales/orders/${order.id}`)).order.lines as Json[])[0]!.id as string
+        await flow.write(page, 'PUT', '/sales/own-values', { line: { kind: 'ORDER_LINE', id: lineId }, columnId: column.id, value: OWN[who].value })
+      }
+      // T39 reads A's Fields column as edited and never the office note: both written here (the sheet edits neither any more).
+      const onA = await flow.write(page, 'PUT', `/fields/values/ORDER/${orders.alpha.id}`, { values: [{ code: COLUMN.alpha.code, value: VALUE.alphaEdited, version: null }] })
+      expect(onA.set).toEqual([COLUMN.alpha.code])
       const rows = (await flow.read(page, `/sales/orders?partyId=${alphaId}&limit=200`)).orders as Json[]
       const now = rows.find((row) => row.id === orders.alpha.id)!
       const applied = (await flow.write(page, 'POST', '/views/bulk/apply', { listKey: 'sales.orders', rows: [{ id: orders.alpha.id, version: now.version, changes: { note: NOTE } }] })).results as Json[]
       expect(applied[0]).toMatchObject({ id: orders.alpha.id, ok: true })
-      // The screen still holds the version it read: its next edit is refused in words, never written over the other change.
-      await typeInCell(page, orders.alpha.id, colId, VALUE.alphaEdited)
-      // The save status says it in words: "1 change not saved — Not changed: someone changed it since you saw it. …".
-      await seen(page.getByText(L('edit.refusal.stale')), 60_000)
-      await seen(page.getByText(DS('saveStatus.failed', { count: 1 })))
-      expect(await valueOf(flow, page, orders.alpha.id, COLUMN.alpha.code)).toBe(VALUE.alpha)
-      await flow.shot(page, 'cell-stale')
-      // 3. Read again: the edit saves.
-      const again = fieldsRead(page, alphaId)
-      await page.reload()
-      await again
-      await showColumn(page, COLUMN.alpha.labelEn, colId)
-      await typeInCell(page, orders.alpha.id, colId, VALUE.alphaEdited)
-      await seen(page.getByText(shaped(DS('saveStatus.savedAt'))), 60_000)
-      expect(await valueOf(flow, page, orders.alpha.id, COLUMN.alpha.code)).toBe(VALUE.alphaEdited)
-      await flow.shot(page, 'cell-saved')
+      const started = await flow.write(page, 'POST', '/sales/order-requests', { companyId: flow.companyId, partyId: alphaId }, 201)
+      await flow.settle()
+      return { id: started.request.id as string }
     })
 
-    await flow.step('the overall view grouped by customer: A’s header holds the server’s figures and its order count opens exactly A’s rows; the grand total is pinned', async () => {
+    await flow.step('SW: each order’s own values show in Details on its own row — A’s on A’s, B’s on B’s; Brand Alpha’s sheet holds nothing of B, Brand Beta’s nothing of A (W17)', async () => {
       const { page } = sales
-      await sales.go('/sales/orders?rows=all')
-      await page.getByRole('combobox', { name: S('group.label') }).selectOption('party')
-      await page.waitForURL(/group=party/)
-      // The server's figures, as the page reads them (rows=all: the summary's terms are the customer grouping alone).
-      const summary = await flow.read(page, '/sales/orders/summary?group=party')
-      const group = (summary.groups as Json[]).find((entry) => entry.partyId === alphaId)
-      expect(group, 'Brand Alpha has its group').toBeTruthy()
-      const count = group!.figures.orders.count as number
-      expect(count).toBeGreaterThan(0)
-      const all = summary.all.orders.count as number
-      const total = page.getByRole('group', { name: S(summary.limited ? 'totals.allMine' : 'totals.all'), exact: true })
-      await expect(total.getByRole('link', { name: S('totals.orders', { count: all, n: all }), exact: true })).toBeVisible({ timeout: 60_000 })
-      const figures = page.getByRole('group', { name: S('totals.of', { name: group!.name as string }), exact: true })
-      const door = figures.getByRole('link', { name: S('totals.orders', { count, n: count }), exact: true })
-      await door.waitFor({ state: 'visible', timeout: 60_000 })
-      await flow.shot(page, 'overall-grouped')
-      await door.click()
-      await page.waitForURL(new RegExp(`party=${alphaId}`))
-      // The door opens exactly what it counts: the rows its own filter returns, every one Brand Alpha's.
-      const filter = group!.figures.orders.filter as Record<string, string>
-      const opened = (await flow.read(page, `/sales/orders?limit=200&${new URLSearchParams(filter).toString()}`)).orders as Json[]
-      expect(opened.length, 'the door counts its rows').toBe(count)
-      expect(new Set(opened.map((row) => row.partyId))).toEqual(new Set([alphaId]))
-      expect(opened.map((row) => row.id)).toContain(orders.alpha.id)
-      await seen(page.getByRole('link', { name: orders.alpha.number, exact: true }), 60_000)
-      expect(await pageWords(page)).not.toContain(orders.beta.number)
-      await flow.shot(page, 'overall-door-alpha')
+      const chip = (who: 'alpha' | 'beta') => `${OWN[who].name}: ${OWN[who].value}`
+      // Every customer: each value on its own order's row only.
+      await sheetRead(sales, '/sales/orders')
+      await reveal(page, 'details')
+      await expect(cellOf(page, `ORDER:${orders.alpha.id}`, 'details')).toContainText(chip('alpha'), { timeout: 60_000 })
+      await expect(cellOf(page, `ORDER:${orders.beta.id}`, 'details')).toContainText(chip('beta'))
+      await expect(cellOf(page, `ORDER:${orders.alpha.id}`, 'details')).not.toContainText(OWN.beta.value)
+      await expect(cellOf(page, `ORDER:${orders.beta.id}`, 'details')).not.toContainText(OWN.alpha.value)
+      await flow.shot(page, 'sheet-every-own-values')
+      // Customise (owb-of-lm11, the prototype's): it lists the sheet's columns — Details among them, where each order's own values
+      // are — and never a customer's own column, A's or B's (W17: a customer's column is never a column of a list of every customer).
+      await expectCustomise(page, 'the sheet of every customer')
+      // Brand Alpha's sheet (`?party=`, the read's own filter): A's value, nothing of B.
+      const onAlpha = await sheetRead(sales, `/sales/orders?party=${alphaId}`)
+      expect((onAlpha.rows as Json[]).every((row) => row.party.id === alphaId)).toBe(true)
+      await reveal(page, 'details')
+      await expect(cellOf(page, `ORDER:${orders.alpha.id}`, 'details')).toContainText(chip('alpha'), { timeout: 60_000 })
+      await scanned(flow, page, BRAND_BETA, ofBeta, 'Brand Alpha’s sheet')
+      await expectCustomise(page, 'Brand Alpha’s sheet')
+      // Brand Beta's sheet: B's value, nothing of A.
+      const onBeta = await sheetRead(sales, `/sales/orders?party=${betaId}`)
+      expect((onBeta.rows as Json[]).every((row) => row.party.id === betaId)).toBe(true)
+      await reveal(page, 'details')
+      await expect(cellOf(page, `ORDER:${orders.beta.id}`, 'details')).toContainText(chip('beta'), { timeout: 60_000 })
+      await scanned(flow, page, BRAND_ALPHA, ofAlpha, 'Brand Beta’s sheet')
+    })
+
+    await flow.step('CE: a draft’s cell typed on the sheet saves in place (L2); a change made meanwhile refuses the next typing in words, nothing written; read again, it saves', async () => {
+      const { page } = sales
+      const key = `REQUEST:${draft.id}`
+      const saveWords = (words: string) => page.getByRole('status').filter({ hasText: words })
+      const subject = async () => ((await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json).subject ?? null
+      // 1. The subject typed in the draft's row: saved through the draft's own command (PATCH /sales/order-requests/:id).
+      await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
+      await typeInCell(page, key, 'what', DRAFT.typed)
+      await seen(saveWords(S('part.save.saved')), 60_000)
+      await expect(cellOf(page, key, 'what')).toContainText(DRAFT.typed)
+      expect(await subject()).toBe(DRAFT.typed)
+      // 2. Someone else changes the draft meanwhile (set-up, through the API, at the version it has now).
+      const now = (await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json
+      await flow.write(page, 'PATCH', `/sales/order-requests/${draft.id}`, { version: now.version, subject: DRAFT.other })
+      // The screen still holds the version it read: its next typing is refused in words, never written over the other change.
+      await typeInCell(page, key, 'what', DRAFT.again)
+      await seen(saveWords(S('office.refused.stale')), 60_000)
+      expect(await subject()).toBe(DRAFT.other)
+      await flow.shot(page, 'cell-stale')
+      // 3. Read again: the typing saves.
+      await page.reload()
+      await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
+      await typeInCell(page, key, 'what', DRAFT.again)
+      await seen(saveWords(S('part.save.saved')), 60_000)
+      expect(await subject()).toBe(DRAFT.again)
+      await flow.shot(page, 'cell-saved')
     })
 
     const alpha = await test.step('customer A’s buyer signs in through the portal’s screens', () => signInToPortal(flow, BRAND_ALPHA, alphaId))

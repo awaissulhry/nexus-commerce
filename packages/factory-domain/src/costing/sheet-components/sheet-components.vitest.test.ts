@@ -344,3 +344,27 @@ describe('the split from the sheet through the actuals to the margin', () => {
     expect([split.planned, split.actual, split.difference, split.notOnLedger]).toEqual([94797, 94000, -797, 45])
   })
 })
+
+// ---- owb-pd-lm7s: a style's other costs of one piece (the Cost tab's "Other costs") ----------------------------------------
+describe("the style's other costs of one piece (owb-pd-lm7s)", () => {
+  it('add each as a TYPED line in every size, after the overhead and never on its base; OTHER goes in with the commissions', () => {
+    const plain = componentsOf(facts())
+    const { lines, missing } = componentsOf(facts({ otherCosts: [{ id: ID(901), name: 'Freight to the port', category: 'FREIGHT', amount: '6.5' }, { id: ID(902), name: 'CE test and papers, the share of one piece', category: 'OTHER', amount: '0.4' }] }))
+    expect(missing).toEqual([])
+    // The lines before are the same; the two come last, once for every size, at their amount.
+    expect(lines.slice(0, plain.lines.length)).toEqual(plain.lines)
+    expect(lines.slice(plain.lines.length).map((line) => [line.category, line.source, line.label, line.size, line.quantity, line.cost, line.sourceRecordType, line.sourceRecordId])).toEqual([
+      ['FREIGHT', 'TYPED', 'Freight to the port', null, '1', '6.5', null, null],
+      ['COMMISSION', 'TYPED', 'CE test and papers, the share of one piece', null, '1', '0.4', null, null],
+    ])
+    // Cost now of each size goes up by 6.90 (307.515 and 333.39 without them: the first case above).
+    expect(splitBySize(plain.lines, ['50', '52'], []).map((size) => size.total)).toEqual(['307.515', '333.39'])
+    expect(splitBySize(lines, ['50', '52'], []).map((size) => size.total)).toEqual(['314.415', '340.29'])
+  })
+
+  it('leave the settings overhead as it was (an other cost is never on its base)', () => {
+    const settings = { leatherBases: [], overheadRules: [], settingsOverhead: { id: ID(120), companyId: null, overheadPct: '10', updatedAt: null } }
+    const overheadOf = (given: ComponentFacts) => componentsOf(given).lines.filter((line) => line.category === 'OVERHEAD').map((line) => line.cost)
+    expect(overheadOf(facts({ ...settings, otherCosts: [{ id: ID(903), name: 'Polybag and hanger', category: 'PACKAGING', amount: '1.2' }] }))).toEqual(overheadOf(facts(settings)))
+  })
+})

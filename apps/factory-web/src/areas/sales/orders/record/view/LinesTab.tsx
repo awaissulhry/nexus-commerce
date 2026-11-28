@@ -19,6 +19,7 @@ import { useLineMenu } from './LineMenu'
 import { LinesHead, ADD_STYLE_ID } from './lines/LinesHead'
 import { lineNameOf, StyleTable, type LinesCtx } from './lines/StyleTable'
 import { ChargesBlock, TotalsBlock } from './lines/LinesMoney'
+import { LinesFoot } from './lines/LinesLook' // owb-of-lm4: Charges | Totals, the design's cards
 import { SaveBar } from './lines/SaveBar' // F-OL-03
 import { ReviewSave } from './lines/ReviewSave' // F-OL-03
 import { AddColourDialog, AddStyleDialog } from './lines/AddStyleDialog' // F-OL-04
@@ -103,8 +104,14 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
         <Card padded>
           <OrderLinesTable model={{ rows: orderLineRowsOf(order), mode: oneMode, columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, door: 'office' }} />
         </Card>
-        <ChargesBlock order={order} reader={reader} />
-        {reader.prices && cards.length > 0 && <TotalsBlock order={order} rows={totals} basis={basis} />}
+        {model.flow ? (
+          <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
+        ) : (
+          <>
+            <ChargesBlock order={order} reader={reader} />
+            {reader.prices && cards.length > 0 && <TotalsBlock order={order} rows={totals} basis={basis} />}
+          </>
+        )}
       </div>
     )
   }
@@ -131,8 +138,15 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
       ) : (
         cards.map((card, index) => <StyleTable key={card.styleId} card={card} first={index === 0} ctx={ctx} />)
       )}
-      <ChargesBlock order={order} reader={reader} />
-      {reader.prices && cards.length > 0 && <TotalsBlock order={order} rows={totals} basis={basis} />}
+      {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab): on the real page the two cards under the lines, side by side — Charges | Totals. */}
+      {model.flow ? (
+        <LinesFoot order={order} pieces={headOf(order, draft).pieces} prices={reader.prices} charges={<ChargesBlock order={order} reader={reader} bare />} totals={cards.length > 0 ? <TotalsBlock order={order} rows={totals} basis={basis} bare /> : null} />
+      ) : (
+        <>
+          <ChargesBlock order={order} reader={reader} />
+          {reader.prices && cards.length > 0 && <TotalsBlock order={order} rows={totals} basis={basis} />}
+        </>
+      )}
       {/* ---- F-OL-03: the save bar (only while the draft holds a change), the ONE Review window ---- */}
       {tab && reader.writes && <SaveBar order={order} draft={draft} canUndo={tab.canUndo} held={busy ? t('held.busy') : holds[0] ? say(holdPhrase(holds[0], (key) => lineNameOf(order, draft, key))) : null} saving={tab.saving} actions={actions?.linesTab} />}
       {/* ---- F-OL-04: Add a style (the order's own search), + Add a colour ---- */}
