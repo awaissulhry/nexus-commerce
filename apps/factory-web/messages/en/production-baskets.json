@@ -1,29 +1,19 @@
 {
   "board": {
+    "title": "Baskets board",
+    "line": "Tap a basket to move it, give it to a person or print its card.",
     "label": "Baskets by department",
-    "count_one": "{count} basket",
-    "count_other": "{count} baskets",
     "keys": "Tab moves from basket to basket · Enter opens the basket · Esc closes its window",
     "loading": "Reading the baskets…",
-    "retry": "Try again",
-    "empty": "No basket is on the floor now.",
-    "emptyHint": "A basket appears here when its order is printed and the work starts. Change a filter to see more."
-  },
-  "filter": {
-    "team": "Team",
-    "allTeams": "All teams",
-    "department": "Department",
-    "allDepartments": "All departments",
-    "order": "Order",
-    "allOrders": "All orders"
+    "retry": "Try again"
   },
   "column": {
     "ready": "Ready to ship",
-    "none": "—"
+    "none": "—",
+    "empty": "No basket here now"
   },
   "card": {
     "open": "Open basket {code}",
-    "progress": "{done} of {total} steps",
     "first": "First",
     "problem": "Problem",
     "late": "Late",
@@ -42,14 +32,12 @@
     "loading": "Reading its route…",
     "routeFailed": "Its route could not be read now. Close and open the basket again.",
     "readOnly": "You read this basket. The production manager or the team leader moves it.",
-    "has": "{name} has it",
     "designPage": "Design page",
     "openOrder": "Open the order",
     "solved": "Problem solved",
     "solvedDone": "The problem is solved. The floor is told.",
     "moveTo": "Move it to",
-    "moveHint": "Forward or back, to a step of its route. Back asks why. The history keeps who moved it.",
-    "back": "back",
+    "moveHint": "Forward or back, to a department of its route. The history keeps who moved it.",
     "why": "Why back?",
     "packFirst": "Pack it first: Packed at Packing makes it ready to ship.",
     "backLeader": "Only the production manager or the team leader moves a basket back.",
@@ -58,7 +46,11 @@
     "giveTo": "Give it to",
     "given": "Given. The person sees it first.",
     "printAgain": "Print its card and pages again…",
-    "failed": "It did not go. Try again."
+    "failed": "It did not go. Try again.",
+    "itsCard": "Its card",
+    "qrOf": "The QR of {code}",
+    "cardDue": "{code} · due {date}",
+    "cardRoute": "The departments of its route"
   },
   "reason": {
     "REDO": "Work again",

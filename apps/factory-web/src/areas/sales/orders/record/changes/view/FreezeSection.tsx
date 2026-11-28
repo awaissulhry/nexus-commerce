@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -98,7 +99,7 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   )
   if (verdict.kind === 'reading' || verdict.kind === 'failed') {
     return (
-      <Section id="freeze" title={title} answer={verdict.kind === 'reading' ? answer : null} info={info} buttons={buttons}>
+      <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={verdict.kind === 'reading' ? answer : null} info={info} buttons={buttons}>
         {verdict.kind === 'reading' ? <PartReading rows={1} height={22} /> : <PartFailed part={title} problem={freezePart?.problem ?? 'problem.read.unavailable'} onRetry={() => actions?.depth?.onRetry?.('freeze')} />}
       </Section>
     )
@@ -108,7 +109,7 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   if (isFinalVerdict(verdict)) {
     const left = verdict.kind === 'goodsLeft' ? order.chain.shipments.filter((shipment) => shipment.shippedAt !== null) : []
     return (
-      <Section id="freeze" title={title} answer={answer} info={info}>
+      <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={answer} info={info}>
         {left.length > 0 ? <p className="fw-pt-quiet fw-oc-foot">{t('changesTab.freeze.shipped', { shipments: left.map((shipment) => `${shipment.number} · ${formatDate(shipment.shippedAt!, { locale })}`).join(', ') })}</p> : null}
         {verdict.kind === 'goodsLeft' ? <p className="fw-pt-quiet">{t('changesTab.freeze.portal')}</p> : null}
       </Section>
@@ -123,7 +124,7 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   const locked = verdict.kind === 'locked'
   const allOpen = parts.length > 0 && parts.every((part) => part.word === 'canChange')
   return (
-    <Section id="freeze" title={title} answer={answer} info={info} buttons={buttons}>
+    <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={answer} info={info} buttons={buttons}>
       {/* fx6 (walk 11): where the floor is and the customer's own ask | each part — side by side from 1000 (changes.css). */}
       <div className="fw-oc-fz">
         <div className="fw-oc-fz-a">

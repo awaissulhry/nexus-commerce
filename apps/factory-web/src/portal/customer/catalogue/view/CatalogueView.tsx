@@ -10,7 +10,7 @@ import type { CatalogueRead, StyleCard } from '../api'
 import { filterCount, filtered, isPpe, ppeKey, ppeWords, styleName, typeKey, type CatalogueFilters, type CatalogueViewMode } from '../model'
 import { useOrderingWords } from '../../neworder/words'
 import { Loading, PricesNote, ReadFailed } from '../../neworder/view/parts'
-import { StyleCardView } from './StyleCards'
+import { ProductGroups } from './ProductGroups'
 import { StyleDetailDialog, type StyleDetailModel, type StyleDetailActions } from './StyleDetailDialog'
 import '../catalogue.css'
 
@@ -202,16 +202,8 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
         }
       />
     )
-  else if (model.view === 'cards')
-    body = (
-      <ul className="fw-pcat-grid" aria-label={t('catalogue.stylesLabel')}>
-        {read.styles.map((style) => (
-          <li key={style.id}>
-            <StyleCardView style={style} currency={read.currency} seesPrices={read.seesPrices} onOpen={() => actions?.onOpen?.(style.id)} add={{ heldReason: addHeld, onAdd: () => actions?.onAdd?.([style.id]) }} />
-          </li>
-        ))}
-      </ul>
-    )
+  // owb-pd-lm8 (look match A8, prototype prodCatalogue): the cards as two groups — Your designs │ The factory's range.
+  else if (model.view === 'cards') body = <ProductGroups styles={read.styles} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} onOpen={actions?.onOpen} onAdd={actions?.onAdd} />
   else
     body = (
       <ListFrame<StyleCard>
@@ -265,20 +257,14 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
           }
         />
       ) : null}
-      <section className="fw-pcat-section" aria-labelledby="catalogue-find">
-        <h2 id="catalogue-find" className="fw-pno-h2">
-          {t('filters.title')}
-        </h2>
+      {/* owb-pd-lm8 (A8): the search and filters on one row above the groups (the prototype's 13 products need none; a real
+          catalogue pages); no section headings of their own — each group card names itself. */}
+      <section className="fw-pcat-section" aria-label={t('filters.title')}>
         {toolbar}
         {filters}
       </section>
-      <section className="fw-pcat-section" aria-labelledby="catalogue-styles">
-        <h2 id="catalogue-styles" className="fw-pno-h2">
-          {t('catalogue.stylesTitle')}
-        </h2>
-        {read && !read.seesPrices ? <PricesNote /> : null}
-        {body}
-      </section>
+      {read && !read.seesPrices ? <PricesNote /> : null}
+      {body}
       {model.detail ? <StyleDetailDialog model={model.detail} actions={actions?.detail} /> : null}
     </div>
   )
