@@ -219,7 +219,7 @@
     "clear": "Clear filters",
     "empty": {
       "title": "No style is set to sell in a market yet",
-      "body": "Set markets on the style (Products › Styles › Compliance) and switch the markets on in Rules & markets."
+      "body": "Set markets on the style (Products › Products › Compliance) and switch the markets on in Rules & markets."
     }
   },
   "feed": {
