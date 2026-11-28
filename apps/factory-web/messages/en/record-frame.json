@@ -1,14 +1,14 @@
 {
   "thread": {
-    "button": "Thread",
-    "hintDocked": "Show or hide the thread beside the record (⌘J)",
-    "hintView": "Open the thread (⌘J); Back returns to the same tab",
+    "button": "Chat",
+    "hintDocked": "Show or hide the chat beside the record (⌘J)",
+    "hintView": "Open the chat (⌘J); Back returns to the same tab",
     "back": "Back to the record",
-    "buttonNew_one": "Thread · {count} new",
-    "buttonNew_other": "Thread · {count} new",
-    "buttonMany": "Thread · 99+ new",
-    "buttonNewLabel_one": "Thread, {count} new message",
-    "buttonNewLabel_other": "Thread, {count} new messages"
+    "buttonNew_one": "Chat · {count} new",
+    "buttonNew_other": "Chat · {count} new",
+    "buttonMany": "Chat · 99+ new",
+    "buttonNewLabel_one": "Chat, {count} new message",
+    "buttonNewLabel_other": "Chat, {count} new messages"
   },
   "more": "More actions",
   "details": {
