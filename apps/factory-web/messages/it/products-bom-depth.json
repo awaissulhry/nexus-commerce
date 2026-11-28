@@ -429,8 +429,6 @@
       "sentBy": "La manda {customer}"
     },
     "list": {
-      "title_one": "Lista dei materiali ({count} riga)",
-      "title_other": "Lista dei materiali ({count} righe)",
       "info": "Una riga per materiale: per un pezzo e la sua unità, lo scarto, quanto in più per ogni taglia, chi lo porta, l'attesa e il costo di un pezzo per chi vede i costi. Per taglia riempie le taglie dalla base e tiene ogni taglia scritta a mano.",
       "view": "Lista",
       "step": "+{step} {unit}",
@@ -443,7 +441,8 @@
         "waste": "Scarto %"
       },
       "more": "Altro per la distinta",
-      "add": "Aggiungi un materiale"
+      "add": "Aggiungi un materiale",
+      "titlePlain": "Lista dei materiali"
     },
     "need": {
       "title": "Cosa serve a un ordine",
