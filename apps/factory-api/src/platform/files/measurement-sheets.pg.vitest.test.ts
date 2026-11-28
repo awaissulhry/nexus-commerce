@@ -59,8 +59,10 @@ const SESSIONS: Record<string, () => SessionContext> = {
   finance: () => office(template('finance')),
   // Holds the permission, but only for brand A (RoleAssignment.partyIds).
   alphaOnly: () => office(['files.read', 'sales.measurements.view'], [P1]),
-  // Reads the thread, not files: a message's files are counted, never dropped.
-  threadOnly: () => office(['threads.read']),
+  // Reads the thread, not files: a message's files are counted, never dropped. owb-po2.4 (R20): an order's thread also needs
+  // orders.view (or orders.view.own on the order) beside threads.read; without it the thread is not found (threadNoOrder).
+  threadOnly: () => office(['threads.read', 'orders.view']),
+  threadNoOrder: () => office(['threads.read']),
   alphaPortal: () => partner(() => P1),
   betaPortal: () => partner(() => second.partyId),
 }
@@ -174,6 +176,11 @@ describe('W25 / W26: only sales.measurements.view opens a sheet; each opening is
     // B-TH-231 (B-TH-029): a reader of the thread who may not read files sees the count, never the file.
     const counted = (await call('threadOnly', 'GET', `/threads/SalesOrder/${SO1}`)).body.messages.find((message: Json) => message.id === messageId)
     expect(counted).toMatchObject({ attachments: [], hiddenAttachments: 1 })
+    // owb-po2.4 (R20): threads.read alone does not open an order's thread — not found, no message, no file name.
+    const walled = await call('threadNoOrder', 'GET', `/threads/SalesOrder/${SO1}`)
+    expect(walled.status).toBe(404)
+    expect(JSON.stringify(walled.body)).not.toContain(ALPHA_SHEET)
+    expect(walled.body.messages).toBeUndefined()
     expect(template('finance')).toContain('threads.post')
     const refused = await call('finance', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'Forwarding it.', attachments: [alphaSheet.id] })
     expect(refused.status).toBe(400)

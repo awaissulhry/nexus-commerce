@@ -75,7 +75,7 @@
   "cf": {
     "windowTitle": "Conferma l’ordine",
     "promised": "Promesso",
-    "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi da Produzione › Cambia la promessa….",
+    "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi sull'ordine con Cambia data promessa…",
     "promiseEmpty": "Scrivi il giorno che prometti.",
     "promisePast": "Questo giorno è passato. Prometti oggi o un giorno successivo.",
     "wanted": "Il cliente lo vuole per il",

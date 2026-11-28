@@ -639,15 +639,17 @@ describe('G5 — prints, basket moves and route changes: append-only, and what e
     const back = moveRow({})
     expect(await insert(floor(), 'BasketMove', back)).toBe(1)
     // Ready to ship: no step to go to.
-    expect(await insert(floor(), 'BasketMove', moveRow({ kind: 'FORWARD', reason: null, fromOperationId: ow.stepIds.pack, toOperationId: null }))).toBe(1)
+    const ready = moveRow({ kind: 'FORWARD', reason: null, fromOperationId: ow.stepIds.pack, toOperationId: null })
+    expect(await insert(floor(), 'BasketMove', ready)).toBe(1)
     expect(await refusalOf(insert(floor(), 'BasketMove', moveRow({ kind: 'UNDO', reason: null })))).toMatch(MOVE_UNDO_NAMES)
     expect(await refusalOf(insert(floor(), 'BasketMove', moveRow({ kind: 'FORWARD', reason: null, undoesId: back.id })))).toMatch(MOVE_UNDO_NAMES)
     const undo = moveRow({ kind: 'UNDO', reason: null, undoesId: back.id, fromOperationId: ow.stepIds.cut, toOperationId: ow.stepIds.sew })
     expect(await insert(floor(), 'BasketMove', undo)).toBe(1)
     expect(await refusalOf(insert(floor(), 'BasketMove', { ...undo, id: randomUUID() }))).toMatch(UNIQUE)
     expect(await refusalOf(insert(floor(), 'BasketMove', moveRow({ kind: 'UNDO', reason: null, undoesId: undo.id })))).toMatch(MOVE_UNDO)
-    // Another basket's move is not this basket's to undo (the reference names the basket too).
-    expect(await refusalOf(insert(office(), 'BasketMove', moveRow({ bundleId: ow.bundleIds[0], kind: 'UNDO', reason: null, undoesId: back.id, workerId: null, userId: a.actorId })))).toMatch(/_fkey|foreign key|undoes an earlier hand move/)
+    // Another basket's move is not this basket's to undo (the reference names the basket too). F1: a move nothing undid yet
+    // (Ready to ship), so BasketMove_undo_once does not answer first (it did for `back`, undone just above).
+    expect(await refusalOf(insert(office(), 'BasketMove', moveRow({ bundleId: ow.bundleIds[0], kind: 'UNDO', reason: null, undoesId: ready.id, workerId: null, userId: a.actorId })))).toMatch(/_fkey|foreign key|undoes an earlier hand move/)
     expect(await refusalOf(update(floor(), 'BasketMove', back.id as string, `note = 'x'`))).toMatch(DENIED)
     await expect(admin(`UPDATE "BasketMove" SET note = 'x' WHERE id = $1::uuid`, [back.id])).rejects.toThrow(APPEND_ONLY('UPDATE', 'BasketMove'))
     await expect(admin(`DELETE FROM "BasketMove" WHERE id = $1::uuid`, [back.id])).rejects.toThrow(APPEND_ONLY('DELETE', 'BasketMove'))
@@ -888,7 +890,8 @@ describe('G11 — the People-by-customer pool (factory_party_office_person_guard
     const row = poolRow(a.actorId)
     expect(await insert(office(), 'PartyOfficePerson', row)).toBe(1)
     expect(await refusalOf(update(office(), 'PartyOfficePerson', row.id as string, `"endedAt" = now(), version = version + 1`))).toMatch(POOL_END)
-    expect(await refusalOf(update(office(), 'PartyOfficePerson', row.id as string, `"userId" = $2::uuid, version = version + 1`, ow.memberId))).toMatch(/only ends/)
+    // F1: another office person with no open row of P1 (the member's open row would answer first: PartyOfficePerson_one_open).
+    expect(await refusalOf(update(office(), 'PartyOfficePerson', row.id as string, `"userId" = $2::uuid, version = version + 1`, key('user:invited')))).toMatch(/only ends/)
     expect(await update(office(), 'PartyOfficePerson', row.id as string, `"endedAt" = now(), "endedById" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
     expect(await refusalOf(update(office(), 'PartyOfficePerson', row.id as string, `"endedAt" = NULL, "endedById" = NULL, version = version + 1`))).toMatch(POOL_ENDED)
     // Ended, the same person may join the pool again.

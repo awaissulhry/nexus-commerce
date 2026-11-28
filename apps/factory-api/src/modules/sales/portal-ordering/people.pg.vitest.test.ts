@@ -468,10 +468,10 @@ describe('od-ts: nothing is required to send; every cell of a product row is opt
     // Custom size: made to measure in one update — by person, its total gone (its people will carry the sizes).
     const custom = await ok('aBuyer', 'PUT', `${base(id)}/custom-lines/${lineId}`, { version: described.request.version, sizing: 'MADE_TO_MEASURE', garmentType: 'JACKET' })
     expect(customOf(custom, lineId)).toMatchObject({ kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, quantity: null, garmentType: { code: 'JACKET' }, description: 'Made-up caps with our logo' })
-    // Back to standard sizes: a described row again, its garment type gone.
+    // Back to standard sizes: a described row again; owb- po1.3 (lead add): its garment type stays ("A new design: <kind>").
     const standard = await ok('aBuyer', 'PUT', `${base(id)}/custom-lines/${lineId}`, { version: custom.request.version, sizing: 'STANDARD' })
-    expect(customOf(standard, lineId)).toMatchObject({ kind: 'DESCRIBED', sizing: 'STANDARD', garmentType: null })
-    expect((await admin('SELECT kind::text AS kind, sizing::text AS sizing, "garmentType" FROM "PortalOrderRequestLine" WHERE id = $1', [lineId]))[0]).toEqual({ kind: 'DESCRIBED', sizing: 'STANDARD', garmentType: null })
+    expect(customOf(standard, lineId)).toMatchObject({ kind: 'DESCRIBED', sizing: 'STANDARD', garmentType: { code: 'JACKET' } })
+    expect((await admin('SELECT kind::text AS kind, sizing::text AS sizing, "garmentType" FROM "PortalOrderRequestLine" WHERE id = $1', [lineId]))[0]).toEqual({ kind: 'DESCRIBED', sizing: 'STANDARD', garmentType: 'JACKET' })
     // A catalogue row whose Sizing turns to custom size: made to measure (its style and colour kept as the hint), its sizes gone.
     const picked = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: standard.request.version, lines: [{ styleId: G.style, colourwayId: G.colour, sizes: [{ size: '50', quantity: 2 }, { size: '52', quantity: 1 }] }] })
     const catalogueId = picked.request.lines[0].id as string

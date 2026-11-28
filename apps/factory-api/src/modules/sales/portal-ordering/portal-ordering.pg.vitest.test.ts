@@ -557,7 +557,7 @@ describe('B-CP-070: the Designer starts, fills and discards its own drafts; neve
     const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: priced.request.version })
     expect(sent.request.status).toBe('SENT')
     expect((await call(browsers.designer, 'POST', `${url}/withdraw`, { version: sent.request.version })).status).toBe(403)
-    expect((await ok(browsers.designer, 'GET', url)).request.may).toEqual({ send: false, withdraw: false, discard: false })
+    expect((await ok(browsers.designer, 'GET', url)).request.may).toEqual({ send: false, withdraw: false, discard: false, takeBack: false }) // owb- po1.2: takeBack
   })
 
   it('discards a draft it started; never a colleague\'s; a Buyer discards any draft of the party', async () => {

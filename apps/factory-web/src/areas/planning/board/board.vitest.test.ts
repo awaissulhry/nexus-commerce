@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PICTURE_ROUTES } from '../../../lib/record-picture/api'
+import { isBatchSource, PICTURE_ROUTES } from '../../../lib/record-picture/api'
 import { SCHEDULE_REASONS, SCHEDULE_STATUSES } from '@nexus/factory-domain/planning/schedule/backward'
 import { READINESS_WORDS } from '@nexus/factory-domain/planning/readiness/readiness'
 import { createApiClient, type ApiClient } from '../../../lib/api/client'
@@ -440,11 +440,22 @@ describe('F-SA-283 — the planning board: the work order’s style picture in t
     expect(PICTURE_ROUTES.workorder).toEqual({ path: '/production/work-orders/pictures', key: 'workOrderIds' })
   })
 
-  it('a shared floor or TV screen never draws a customer’s design: no floor file mounts the picture part', () => {
+  // owb-fl-f1c (moved to the new truth, plan.md S5 "the basket on a phone (scan, picture, ONE big button)", design § 5zi E): the floor
+  // draws ONE picture, the basket's (its order's picture stamped for the device's site, base b4's `basket` source, no batch route).
+  // The wall stays: no floor file names a work order's, order's or quote's picture (an office batch route) or the batch reader.
+  it('a shared floor or TV screen never draws a customer’s design: the floor mounts the picture part only as the site-stamped basket picture', () => {
     const floor = fileURLToPath(new URL('../../../floor', import.meta.url))
-    const files = readdirSync(floor, { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name))
+    const files = readdirSync(floor, { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && !name.includes('.vitest.test.'))
     expect(files.length).toBeGreaterThan(0)
-    for (const name of files) expect(readFileSync(join(floor, name), 'utf8'), name).not.toContain('record-picture')
+    const naming = files.filter((name) => readFileSync(join(floor, name), 'utf8').includes('record-picture'))
+    expect(naming.sort()).toEqual([join('basket', 'model.ts'), join('basket', 'parts.tsx')])
+    for (const name of naming) {
+      const source = readFileSync(join(floor, name), 'utf8')
+      expect(source, name).not.toContain('record-picture/api')
+      expect(source, name).not.toMatch(/PICTURE_ROUTES|pictureReader|readPictures/)
+      for (const mount of source.matchAll(/<RecordPicture\b[^>]*>/g)) expect(mount[0], name).toContain('source="basket"')
+    }
+    expect(isBatchSource('basket')).toBe(false)
   })
 })
 // ── end F-SA-283

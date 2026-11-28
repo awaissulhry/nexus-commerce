@@ -28,7 +28,7 @@ import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { BasketView, HISTORY_KINDS } from './contract'
-import { departmentLooks, hereOfDevice, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
+import { asUnknownBasket, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -78,7 +78,7 @@ function readingRight(context: FloorContext | OfficeContext) {
 async function codeOf(caller: CommandCaller, value: string): Promise<string> {
   if (!isUuid(value)) return value
   const row = await caller.withClient((db) => db.bundle.findUnique({ where: { id: value }, select: { code: true } }))
-  if (!row) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+  if (!row) throw new NotFoundError(NOT_A_BASKET_WORDS)
   return row.code
 }
 
@@ -130,7 +130,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const actor = actorOf(context)
   const right = readingRight(context)
   const floor = context.audience === 'floor' ? context : null
-  const card = await bundleCard(caller, { code: await codeOf(caller, bundleIdOrCode) }, right)
+  // The card answers another site's or customer's basket as not found: in the basket's words, as an unknown one (the brand wall).
+  const card = await asUnknownBasket(NOT_A_BASKET_WORDS, async () => bundleCard(caller, { code: await codeOf(caller, bundleIdOrCode) }, right))
   const bundleId = card.bundle.id
   const workOrderId = card.workOrder.id
   const now = serverClock.now()
@@ -138,7 +139,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const facts = await caller.withClient(async (db: Reader) => {
     const bundle = await readBundle(db, bundleId)
     const own = await readBasketRow(db, bundleId)
-    if (!bundle || !own) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+    if (!bundle || !own) throw new NotFoundError(NOT_A_BASKET_WORDS)
     const operations = await readOperations(db, workOrderId)
     const scans = await readBundleScans(db, bundleId)
     const flow = await bundleFlowOf(db, bundle, operations, standingScans(scans))

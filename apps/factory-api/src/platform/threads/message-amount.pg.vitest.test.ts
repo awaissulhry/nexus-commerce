@@ -36,7 +36,7 @@ const partyA = seedUuid(NS, 'party:P1')
 const partyB = seedUuid(NS, 'party:P3')
 const OFFICE = { priced: newId(), plain: newId() } as const
 const grant = (permissions: string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
-const WRITE = ['threads.read', 'threads.post', 'files.read']
+const WRITE = ['threads.read', 'threads.post', 'files.read', 'orders.view'] // owb- po2.4 (the designer wall, plan § 5 D R20): an order's thread is read in the office with orders.view beside threads.read.
 const SESSIONS: Record<string, SessionContext> = {
   priced: { audience: 'office', tenantId: T, actorId: OFFICE.priced, grants: [grant([...WRITE, 'money.price'])] },
   plain: { audience: 'office', tenantId: T, actorId: OFFICE.plain, grants: [grant(WRITE)] },
