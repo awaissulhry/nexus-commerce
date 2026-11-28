@@ -364,7 +364,7 @@ function Sheet(props: OrdersSheetProps) {
       {phone ? (
         <div className="fw-osh-phonecard">
           {tabRow}
-          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} />
+          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} department={department} />
         </div>
       ) : (
         <GridSheet

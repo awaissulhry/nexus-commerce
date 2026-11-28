@@ -106,6 +106,19 @@ describe('the chip drawn', () => {
     expect(text(before)).toBe('Ready')
   })
 
+  it('owb-of-lm24: `size: md` is the portal Home card\'s bigger chip (the DS Pill md, mark 13 px); absent or sm is today\'s markup', () => {
+    const today = draw(createElement(StateChip, { life: 'CONFIRMED' }))
+    expect(draw(createElement(StateChip, { life: 'CONFIRMED', size: 'sm' }))).toBe(today)
+    expect(today).toContain('class="nds-pill success fw-sheet-st is-line"')
+    expect(today).toContain('width="11"')
+    const md = draw(createElement(StateChip, { life: 'CONFIRMED', size: 'md' }))
+    expect(md).toContain('class="nds-pill success md fw-sheet-st is-line"')
+    expect(md).toContain('width="13"')
+    expect(text(md)).toBe('Confirmed')
+    expect(draw(createElement(StateChip, { status: 'READY', size: 'md' }))).toContain('nds-pill success md fw-sheet-st')
+    expect(draw(createElement(StateChip, { chip: { words: 'Ready', tone: 'info', mark: LIFE_ICON.READY_TO_SHIP }, size: 'md' }))).toContain('nds-pill info md fw-sheet-st')
+  })
+
   it('the customer reads "At the factory’s warehouse"; the office "At our warehouse"', () => {
     expect(text(draw(createElement(StateChip, { life: 'AT_OUR_WAREHOUSE' })))).toBe('At our warehouse')
     expect(text(draw(createElement(StateChip, { life: 'AT_OUR_WAREHOUSE' }), 'outside'))).toBe('At the factory’s warehouse')

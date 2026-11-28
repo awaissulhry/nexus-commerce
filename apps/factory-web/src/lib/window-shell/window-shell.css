@@ -72,4 +72,7 @@
   .nds-modal.fw-wsh > .nds-modal-f > .nds-tooltip > .nds-btn { width: 100%; justify-content: center; }
   .nds-modal.fw-wsh > .nds-modal-f > .fw-wsh-more { justify-content: center; }
   .nds-modal.full.fw-wsh-full { width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
+  /* owb-of-lm24 (S1's ask): the DS Modal opens `full` without its phone sheet, so its backdrop keeps `padding: 20px`; a full window
+     fills the whole phone screen, no gap around it (as the DS's own `.nds-backdrop:has(> .nds-modal.xxl)`). */
+  .nds-backdrop:has(> .nds-modal.fw-wsh-full) { padding: 0; }
 }

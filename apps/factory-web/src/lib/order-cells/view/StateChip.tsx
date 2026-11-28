@@ -15,10 +15,17 @@ import '../order-cells.css'
  *   chip     pg-w1 — today's model (the words the caller has, its tone and mark): the office's sheet and the portal's list and band
  *            draw it until S2 / S1 pass `life` or `status` (then this input goes, after a grep shows no caller).
  */
-export type StateChipProps =
+export type StateChipProps = (
   | { readonly life: OrderLife; readonly note?: LifeNote | null }
   | { readonly status: OrderStatusCode; readonly pieces?: { readonly shipped: number; readonly total: number } | null }
   | { readonly chip: StateChipModel }
+) & {
+  /**
+   * owb-of-lm24 (S1's ask, shared-asks 19:17) — how big: `md` = the bigger chip of the portal Home's order cards (prototype portal.js
+   * portalHome: the DS Pill's `md`, its mark 13 px); absent or `sm` = today's in-cell chip (the mark 11 px), unchanged.
+   */
+  readonly size?: 'sm' | 'md'
+}
 
 /**
  * pg-w1 (18-lead-settles Z1, Z16 P4; 10-design § 1.5) — the status chip of an order: the DS Pill with its mark (11 px), the words and,
@@ -28,11 +35,14 @@ export type StateChipProps =
  */
 export function StateChip(props: StateChipProps) {
   const words = useCellWords()
+  const md = props.size === 'md'
+  const pill = md ? 'md' : undefined
+  const mark = md ? 13 : 11
   if ('chip' in props) {
     const { chip } = props
     const Icon = chip.mark
     return (
-      <Pill tone={chip.tone} icon={<Icon size={11} aria-hidden />} className={chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'}>
+      <Pill tone={chip.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'}>
         {chip.words}
         {chip.tail ? ` · ${chip.tail}` : ''}
       </Pill>
@@ -42,7 +52,7 @@ export function StateChip(props: StateChipProps) {
   const say = (phrase: Phrase) => words.life(phrase.key, phrase.params)
   const Icon = model.mark
   return (
-    <Pill tone={model.tone} icon={<Icon size={11} aria-hidden />} className={model.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'} data-life={model.life}>
+    <Pill tone={model.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={model.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'} data-life={model.life}>
       {say(model.word)}
       {model.tail ? ` · ${say(model.tail)}` : ''}
     </Pill>
