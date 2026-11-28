@@ -1,8 +1,10 @@
 'use client'
 
-import { FileText, Image as ImageIcon, Lock, Send, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowRight, FileText, Hourglass, Image as ImageIcon, Lock, Plus, Send, Shirt, Users } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
+import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index' // owb-of-lm2: the order's five steps
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
@@ -11,7 +13,10 @@ import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
 import { DeptStrip } from '../../../../../../lib/department/view/DeptStrip'
 import type { Department } from '../../../../../../lib/department/model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
+import type { SectionTone } from '../../../../../../lib/record-sections/Kit' // owb-of-lm2
 import { useFlowWords } from '../../flow-words'
+import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
+import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import type { TextCard } from '../../band/model'
 import './flow-parts.css'
 
@@ -42,26 +47,136 @@ export function MockupViewer({ orderId, number, read }: { readonly orderId: stri
   )
 }
 
-/** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it. */
-export function NextBox({ life, act }: { readonly life: OrderLife; /** The band's act words when this reader may do it (one door, the band's). */ readonly act?: string | null }) {
+/** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it, then the order's three facts. */
+export function NextBox({ life, act, facts, tone = 'slate' }: { readonly life: OrderLife; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** The band's act words when this reader may do it (one door, the band's). */ readonly act?: string | null; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[] }) {
   const f = useFlowWords()
   return (
     <div className="fw-flow-next" role="note">
-      <span className="fw-flow-next-h">{f('next.title')}</span>
-      <span>{f(`next.${life}`)}</span>
-      {act ? <span className="fw-flow-next-act">{f('next.yours', { act })}</span> : null}
+      <span className="fw-flow-next-row">
+        <span className={`fw-flow-next-i fw-sec-tone-${tone}`} aria-hidden="true">
+          <ArrowRight size={15} />
+        </span>
+        <span className="fw-flow-next-said">
+          <span className="fw-flow-next-h">{f('next.title')}</span>
+          <span className="fw-flow-next-w">{f(`next.${life}`)}</span>
+          {act ? <span className="fw-flow-next-act">{f('next.yours', { act })}</span> : null}
+        </span>
+      </span>
+      {facts && facts.length > 0 ? (
+        <dl className="fw-flow-next-kv">
+          {facts.map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
     </div>
   )
 }
 
-/** The mockup beside the next box and the departments strip (the hero of "Where it is now"; one column in a narrow card). */
-export function WhereHero({ orderId, number, read, life, act, departments }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null }) {
+/**
+ * owb-of-lm2 (LOOK MATCH; prototype ui.js lifeLine) — the order's five steps, Sent · Confirmed · In production · Shipped · Delivered,
+ * each done, now or to come (the DS MilestoneTracker, across). The step words are the base's nine (`order-life`, L9: no second word
+ * map); "now" in production names the department (`stage`). A draft has none done; a withdrawn order draws no steps.
+ */
+const LIFE_STEPS = ['SENT', 'CONFIRMED', 'IN_PRODUCTION', 'SHIPPED', 'DELIVERED'] as const
+const LIFE_STEP_AT: Record<OrderLife, number> = { DRAFT: -1, SENT: 0, CONFIRMED: 1, IN_PRODUCTION: 2, READY_TO_SHIP: 2, SHIPPED: 3, AT_OUR_WAREHOUSE: 3, DELIVERED: 4, WITHDRAWN: -2 }
+export function lifeStepsOf(life: OrderLife): { readonly id: (typeof LIFE_STEPS)[number]; readonly state: 'done' | 'todo'; readonly current: boolean }[] {
+  const at = LIFE_STEP_AT[life]
+  if (at < -1) return []
+  return LIFE_STEPS.map((step, index) => ({ id: step, state: index < at || (index === at && life === 'DELIVERED') ? 'done' : 'todo', current: index === at }))
+}
+export function LifeSteps({ life, stage }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null }) {
+  const f = useFlowWords()
+  const words = useCellWords()
+  const shown = lifeStepsOf(life)
+  if (shown.length === 0) return null
+  const steps = shown.map((step) => ({
+    id: step.id,
+    label: words.life(`life.${step.id}`),
+    state: step.state,
+    current: step.current,
+    note: step.current && life === 'IN_PRODUCTION' && stage ? stage : step.current && life !== step.id ? words.life(`life.${life}`) : null,
+  }))
+  return (
+    <MilestoneTracker
+      className="fw-flow-life"
+      layout="horizontal"
+      steps={steps}
+      label={f('lm.steps.list')}
+      labels={{ list: f('lm.steps.list'), states: { done: f('lm.steps.done'), partly: f('lm.steps.done'), current: f('lm.steps.now'), todo: f('lm.steps.todo'), skipped: f('lm.steps.todo') } }}
+    />
+  )
+}
+
+/**
+ * owb-of-lm2 (LOOK MATCH; prototype rec.js whereTable compact) — "Progress by line" inside "Where it is now" while the order is not in
+ * production: one row a line — its picture, its name and pieces, and where it is (Not started · Waits for the print · the order's life).
+ */
+export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
+  const f = useFlowWords()
+  if (lines.length === 0) return null
+  const where =
+    life === 'DRAFT' || life === 'SENT' ? (
+      <Tag tone="neutral">
+        <Hourglass size={12} aria-hidden /> {f('lm.where.notStarted')}
+      </Tag>
+    ) : life === 'CONFIRMED' ? (
+      <Tag tone="neutral">
+        <Hourglass size={12} aria-hidden /> {f('lm.where.waitsPrint')}
+      </Tag>
+    ) : (
+      <StateChip life={life} />
+    )
+  return (
+    <div className="fw-flow-lw">
+      <div className="fw-flow-lw-h">
+        <span className="fw-flow-lw-t">{f('lm.where.lines')}</span>
+        <span className="fw-sec-n">{lines.length}</span>
+        <span className="fw-flow-lw-grow" />
+        {onAll}
+      </div>
+      <table className="fw-flow-lw-table">
+        <thead>
+          <tr>
+            <th>
+              <span className="fw-flow-vh">{f('lm.where.picture')}</span>
+            </th>
+            <th>{f('lm.where.piece')}</th>
+            <th>{f('lm.where.where')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.id}>
+              <td className="fw-flow-lw-pic">{line.picture ? <img src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
+              <td className="fw-flow-lw-name">
+                {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
+              </td>
+              <td>{where}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
+ * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
+ * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
+ */
+export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone }: { readonly tone?: SectionTone; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
     <div className="fw-flow-hero">
       <MockupViewer orderId={orderId} number={number} read={read} />
       <div className="fw-flow-hero-side">
-        <NextBox life={life} act={act} />
+        <LifeSteps life={life} stage={stage ?? null} />
+        <NextBox life={life} act={act} facts={facts} tone={tone} />
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
+        {life !== 'IN_PRODUCTION' ? lines : null}
       </div>
     </div>
   )
@@ -102,12 +217,13 @@ export function PeopleDoors({ onFollowers, designer }: { readonly onFollowers: (
   const f = useFlowWords()
   return (
     <div className="fw-flow-peopledoors">
-      <Button size="sm" variant="quiet" onClick={onFollowers}>
-        {f('people.add')}
+      {/* owb-of-lm2 (prototype rec.js "People"): outline buttons with their icons (+ · picture). */}
+      <Button size="sm" variant="secondary" onClick={onFollowers}>
+        <Plus size={14} aria-hidden /> {f('people.add')}
       </Button>
       {designer ? (
-        <Button size="sm" variant="quiet" onClick={onFollowers}>
-          {f('people.designer')}
+        <Button size="sm" variant="secondary" onClick={onFollowers}>
+          <ImageIcon size={14} aria-hidden /> {f('people.designer')}
         </Button>
       ) : null}
     </div>

@@ -146,6 +146,10 @@ export interface CardModel {
   readonly late: boolean
   /** This column's team is in charge of an order that several teams make (one team alone is not marked). */
   readonly inCharge: boolean
+  /** owb-ss-lm3c (prototype card): past Confirmed; how many teams of the board make it; the column team's share when they split it. */
+  readonly started: boolean
+  readonly teams: number
+  readonly share: number | null
 }
 
 export interface ColumnModel {
@@ -188,7 +192,7 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
       team: column.team,
       load: loadOf(column.load),
       marks: column.team ? marksOf(column.marks) : [],
-      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1 })),
+      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share })),
       people: column.team && people ? (own?.members ?? []) : null,
       lineId: own?.lineId ?? null,
     }
@@ -196,13 +200,6 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
   const columns = [none ?? EMPTY_NONE, ...teams].map(columnOf)
   const withTeam = new Set(teams.flatMap((column) => column.orders.map((order) => order.orderId)))
   return { columns, teams: teams.length, withTeam: withTeam.size, noTeam: none?.orders.length ?? 0 }
-}
-
-/** The phone's filter: every column, "No team yet", or one team. An unknown filter (a team gone) shows every column. */
-export function filterColumns(columns: readonly ColumnModel[], filter: string): readonly ColumnModel[] {
-  if (filter === 'all') return columns
-  const hit = columns.filter((column) => column.key === filter)
-  return hit.length > 0 ? hit : columns
 }
 
 /** The order's Production tab address (its Team part): a card opens it. */
@@ -450,6 +447,27 @@ export interface Candidate {
   readonly facts: RowFacts
   /** The team that worked for this customer most recently and takes new orders: first in the list, marked "Suggested". */
   readonly suggested: boolean
+}
+
+/**
+ * owb-ss-lm3c (look match; prototype tmInit + suggestTeam): the team the window puts on an order that has none when it opens — the
+ * suggested one (worked for this customer, takes new orders), else the team that takes new orders with the least baskets in work
+ * (a small team, whose load is not told, comes after), else none.
+ */
+export function suggestionOf(draft: GiveDraft, board: TeamsBoard | null): string | null {
+  if (draft.rows.length > 0 || draft.printed) return null
+  const list = candidatesOf(draft, board, '')
+  const picked = list.find((candidate) => candidate.suggested)
+  if (picked) return picked.facts.face.id
+  const loadOfFacts = (facts: RowFacts) => (facts.load.kind === 'small' ? Number.POSITIVE_INFINITY : facts.load.inWork)
+  const open = list.map((candidate) => candidate.facts).filter((facts) => facts.takesNewOrders)
+  return open.length ? open.reduce((best, facts) => (loadOfFacts(facts) < loadOfFacts(best) ? facts : best)).face.id : null
+}
+
+/** The draft as the window opens it: an order with no team gets the suggestion in its first row (Save still waits for the person). */
+export function openDraftOf(draft: GiveDraft, board: TeamsBoard | null): GiveDraft {
+  const teamId = suggestionOf(draft, board)
+  return teamId ? addTeam(draft, teamId) : draft
 }
 
 /**
