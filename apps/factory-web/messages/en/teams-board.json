@@ -72,17 +72,15 @@
     "body": "The home team stays. After the last day the person is back in it. The history keeps who lent whom, until when and why.",
     "to": "To which team",
     "noOther": "There is no other team.",
-    "until": "Until",
     "untilChoice": {
       "TODAY": "Today",
       "THREE_DAYS": "3 days",
       "WEEK": "A week",
-      "DAY": "A day you pick"
+      "DAY": "Until that day"
     },
-    "pick": "The last day (at most 31 days)",
+    "pick": "Until (the last day; at most 31 days)",
     "reason": "Why",
     "reasonHint": "For example: a big order",
-    "act": "Lend",
     "done": "{name} works with {team} until {date}.",
     "held": {
       "team": "Choose the team first.",
@@ -98,7 +96,10 @@
       "TEAM_ARCHIVED": "The team is closed.",
       "TEAM_OTHER_LINE": "The team works on another line.",
       "LOAN_OVERLAP": "The person is already lent in those days: one loan at a time."
-    }
+    },
+    "inWork_one": "{count} basket in work",
+    "inWork_other": "{count} baskets in work",
+    "busy": "The loan is being saved."
   },
   "privacy": "The numbers here are for a team, never for one person. The customer sees no team.",
   "failed": "The teams could not be read.",

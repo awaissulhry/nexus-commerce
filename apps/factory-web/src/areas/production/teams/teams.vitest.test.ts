@@ -459,5 +459,8 @@ describe('walls and seams', () => {
   it('the page replaces the base\'s stub and the window speaks through the window shell', () => {
     expect(source('../../../app/(office)/w/[company]/production/teams/page.tsx')).toContain('<TeamsPage />')
     for (const file of ['./view/GiveTeamsWindow.tsx', './view/LendWindow.tsx', './view/AskTeamWindow.tsx']) expect(source(file), file).toContain('<WindowShell')
+    // owb-ss-lm3c (look match, prototype lendModal): Lend = one press a team row (Until that day first), the date and Why above; foot Close.
+    expect(source('./view/LendWindow.tsx')).toContain("const CHOICES: readonly LendUntil[] = ['DAY', ...LEND_UNTIL.filter((until) => until !== 'DAY')]")
+    expect(source('./view/LendWindow.tsx')).not.toContain('act={')
   })
 })

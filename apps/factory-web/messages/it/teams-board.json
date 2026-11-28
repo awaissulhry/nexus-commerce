@@ -72,17 +72,15 @@
     "body": "La squadra di casa resta. Dopo l'ultimo giorno la persona torna in essa. La cronologia tiene chi ha prestato chi, fino a quando e perché.",
     "to": "A quale squadra",
     "noOther": "Non c'è un'altra squadra.",
-    "until": "Fino a",
     "untilChoice": {
       "TODAY": "Oggi",
       "THREE_DAYS": "3 giorni",
       "WEEK": "Una settimana",
-      "DAY": "Un giorno a scelta"
+      "DAY": "Fino a quel giorno"
     },
-    "pick": "L'ultimo giorno (al massimo 31 giorni)",
+    "pick": "Fino a (l’ultimo giorno; al massimo 31 giorni)",
     "reason": "Perché",
     "reasonHint": "Per esempio: un ordine grande",
-    "act": "Presta",
     "done": "{name} lavora con {team} fino al {date}.",
     "held": {
       "team": "Scegli prima la squadra.",
@@ -98,7 +96,10 @@
       "TEAM_ARCHIVED": "La squadra è chiusa.",
       "TEAM_OTHER_LINE": "La squadra lavora su un'altra linea.",
       "LOAN_OVERLAP": "La persona è già prestata in quei giorni: un prestito alla volta."
-    }
+    },
+    "inWork_one": "{count} cesto in lavoro",
+    "inWork_other": "{count} cesti in lavoro",
+    "busy": "Il prestito si sta salvando."
   },
   "privacy": "I numeri qui sono di una squadra, mai di una sola persona. Il cliente non vede nessuna squadra.",
   "failed": "Non è stato possibile leggere le squadre.",
