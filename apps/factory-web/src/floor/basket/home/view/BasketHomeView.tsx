@@ -180,9 +180,7 @@ function ChainPart({ chain, rtl, onOpen }: { readonly chain: NonNullable<BasketH
             <span className="fw-bkc-chips">
               <span className="fw-hchain-count">
                 <Route aria-hidden="true" />
-                <bdi>
-                  {chain.done}/{chain.total}
-                </bdi>
+                <bdi>{`${chain.done}/${chain.total}`}</bdi>
               </span>
             </span>
           ) : null}
