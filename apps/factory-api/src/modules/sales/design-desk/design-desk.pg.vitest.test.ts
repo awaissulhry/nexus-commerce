@@ -9,7 +9,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from '../
  * the database's rules off). Written, not run (Owner rule). Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/sales/design-desk`.
  *
- *   DD-1  the designer sees only its own orders in every list: asked (HELP_ASKED, GIVEN), approvals, floor; codes is null
+ *   DD-1  the designer sees only its own orders in every list: asked (HELP_ASKED, GIVEN), approvals, floor, codes (F1 owb-of-f1a: S3's
+ *         placedOf is on main, so `codes` is a list now — only orders it is on, each "placed of pages" with pages ≥ 1)
  *   DD-2  Sales (orders.view) sees every order's approvals; asked lists the follow rows of each customer's Factory designer
  *   DD-3  the customer's Factory designer slot: its confirmed open orders come as CONFIRMED; a mention stays HELP_ASKED
  *   DD-4  no price key anywhere; neither right 403; another customer's role sees none of P1's rows
@@ -48,13 +49,18 @@ const desk = async (who: Parameters<OfficeWorld['get']>[0]) => {
 }
 
 describe('DD-1 the designer sees only its own orders', () => {
-  it('asked: SO-0001 (asked in the thread) and RQ-0001 (given); approvals: only SO-0001\'s; codes null', async () => {
+  it('asked: SO-0001 (asked in the thread) and RQ-0001 (given); approvals: only SO-0001\'s; codes only of SO-0001', async () => {
     const answer = await desk('designer')
     expect(answer.asked.map((row) => [row.id, row.kind, row.why]).sort()).toEqual([[w.ids.rq1, 'REQUEST', 'GIVEN'], [w.ids.so1, 'ORDER', 'HELP_ASKED']].sort())
     expect(answer.asked.find((row) => row.id === w.ids.so1)).toMatchObject({ number: 'SEED-SO-0001', party: { code: expect.any(String) } })
     expect(answer.approvals.map((row) => row.approvalId)).toEqual([proof])
     expect(answer.approvals[0]).toMatchObject({ orderId: w.ids.so1, kind: 'PROOF', state: 'OPEN' })
-    expect(answer.codes).toBeNull()
+    expect(Array.isArray(answer.codes)).toBe(true)
+    for (const row of answer.codes!) {
+      expect(row.orderId).toBe(w.ids.so1)
+      expect(Number(row.pages)).toBeGreaterThanOrEqual(1)
+      expect(Number(row.placed)).toBeLessThanOrEqual(Number(row.pages))
+    }
     expect(answer.floor.every((row) => row.orderNumber === null || row.orderNumber === 'SEED-SO-0001')).toBe(true)
     expect(JSON.stringify(answer)).not.toContain('SEED-SO-0002')
   })
