@@ -419,6 +419,16 @@ describe('the designer wall: the office Draft/Sent reads and the order threads; 
     expect(await admin('SELECT id FROM "Message" WHERE "bodyText" = $1', [BODY])).toEqual([])
   })
 
+  it('owb-po-f1b (po2.4 narrowed to the ask): a reader with threads.read and neither order right (a quality inspector) reads and writes order threads as before', async () => {
+    const inspector = () => callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: ['threads.read', 'threads.post'], companies: 'all', sites: 'all', parties: 'all' }] })
+    const order = await sentOrder('Made-up inspector reads it')
+    await expect(readThread(inspector(), { type: 'PortalOrderRequest', id: order.id }, { limit: 20 })).resolves.toBeTruthy()
+    const counts = await unreadCounts(inspector(), [{ type: 'PortalOrderRequest', id: order.id }], { readable: true })
+    expect(counts.counts.map((count) => count.readable)).toEqual([true])
+    const written = await postNote(inspector(), { type: 'PortalOrderRequest', id: order.id }, { body: 'Made-up: the inspection is booked.' })
+    expect(written.message.body).toBe('Made-up: the inspection is booked.')
+  })
+
   it('factory people: the office people of THIS customer’s pool only — names, role words, letters; never an e-mail', async () => {
     await admin(`INSERT INTO "PartyOfficePerson" (id, "tenantId", "companyId", "partyId", "userId", version, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 1, now(), now()), ($6, $2, $3, $7, $8, 1, now(), now())`, [newId(), T, companyA, P1, designerId, newId(), world.partyId, otherOfficeId])
     const mine = await ok(browsers.buyer, 'GET', '/portal/factory-people')
