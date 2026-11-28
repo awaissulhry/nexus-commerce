@@ -39,6 +39,7 @@ describe('owb-of7 step 4: the part renders the words and calls Go on', () => {
   it('one part in lib (no office code), its word in both languages, used by the Confirm window\'s open details', () => {
     for (const locale of LOCALES) expect(CATALOGUE[locale].orders?.['kit.goOn'], locale).toBeTruthy()
     expect(read('./YellowLine.tsx')).not.toMatch(/from '\.\.\/\.\.\/(areas|portal|app)\//)
-    expect(read('../../areas/sales/orders/draft/view/ConfirmOrderWindowView.tsx')).toContain('<YellowLine onGoOn={() => actions?.onSend?.()} held={actHeld}>')
+    // owb-of-lm10 (LOOK MATCH; prototype confirm window): the Confirm window's yellow line is words only — its ONE act is the window's (pin moved).
+    expect(read('../../areas/sales/orders/draft/view/ConfirmOrderWindowView.tsx')).toContain('<YellowLine>')
   })
 })

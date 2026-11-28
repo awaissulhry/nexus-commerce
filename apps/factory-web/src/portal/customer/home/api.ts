@@ -50,6 +50,16 @@ export const homeOrderSchema = z.object({
   lines: z.array(homeLineSchema).optional().catch(undefined),
   /** "Waits · news": a kind Home does not draw is kept and left alone. */
   waits: z.array(z.object({ kind: z.string(), count: z.number().nullable() })).optional().catch(undefined),
+  /**
+   * owb-po-lm1b (the server's owb-po-lms1): an ORDER row's department bar — each department of its route by its NUMBER (the name, tone
+   * and icon are the web's: lib/department) and where the work stands there; null or absent: no bar (waiting for our yes, cancelled,
+   * no route yet, an older answer, a draft or a sent order).
+   */
+  departments: z
+    .array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) }))
+    .nullable()
+    .optional()
+    .catch(undefined),
 })
 export type HomeOrder = z.infer<typeof homeOrderSchema>
 

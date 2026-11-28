@@ -222,6 +222,13 @@
       "noCharge": "Nessun costo extra.",
       "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dal preventivo.",
       "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi."
+    },
+    "confirm": {
+      "title": "Conferma l’ordine",
+      "act": "Conferma l’ordine",
+      "pieces_one": "{count} capo",
+      "pieces_other": "{count} capi",
+      "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
     }
   }
 }

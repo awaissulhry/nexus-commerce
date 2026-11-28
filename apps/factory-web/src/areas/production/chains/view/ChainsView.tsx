@@ -2,18 +2,22 @@
 
 import { Check, Hourglass, Route, RotateCcw } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Pill, Select } from '@nexus/ui/primitives'
-import { DeptChip } from '../../../../lib/department/view/DeptChip'
+import { Button, Select } from '@nexus/ui/primitives'
+import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { departmentOf } from '../../baskets/model'
+import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainLine } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, slowestOf } from '../model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from '../model'
 import '../chains.css'
 
 /**
- * owb-fl9 step 3 — Production › Chains (design § 4.8, § 5d; P/lines.js chainHead, chainMatrix): pick a chain, then every model and size
- * (a lot) at every step: done and waiting per cell; the slowest step in red with its number and the word "Slowest" and how many wait
- * (never colour alone). The table scrolls inside its frame on a narrow window, never the page. The view fetches nothing.
+ * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8, § 5d; P/lines.js chainHead, chainMatrix; P/office.js page `lines`) — Production
+ * › Chains: the head "Chains" and its grey line in the shell's band row, then the chain's head card (its code, its name · pieces, "One
+ * chain · n models · n size lots · bundles of n", a bar a step in the step's colour) and the matrix "Every model and size, at every
+ * step": a tinted head a step (its number, name, done of all; the slowest one outlined red with "n wait"), a row a lot (model, size,
+ * pieces) and a cell a lot at a step (done / pieces, a tick when full, a bar in the step's colour). A picker only when there are
+ * several chains. The table scrolls inside its frame on a narrow window, never the page. The view fetches nothing.
  */
 
 export interface ChainsModel {
@@ -29,85 +33,133 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
   const locale = useLocale()
   const chain = model.chain
   const slow = chain ? slowestOf(chain) : null
+  const facts = chain ? chainFacts(chain) : null
+  const toneOf = (step: Chain['steps'][number]) => departmentToneOf(step.department?.tone)
   return (
     <div className="fw-ch-page">
-      <div className="fw-ch-bar">
-        <Field label={t('chain.pick')} htmlFor="fw-ch-line">
-          <Select id="fw-ch-line" value={model.lineId ?? ''} onChange={(event) => onLine(event.target.value)}>
-            {model.lineId === null ? <option value="">{t('chain.none')}</option> : null}
-            {model.lines.map((line) => (
-              <option key={line.id} value={line.id}>
-                {line.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {slow ? (
-          <Pill tone="danger" icon={<Hourglass aria-hidden />}>
-            {t('chain.slowest', { no: slow.index + 1, step: slow.step.name, count: slow.step.waiting })}
-          </Pill>
-        ) : null}
-      </div>
-      {model.state === 'failed' ? <Banner tone="danger" title={t(model.problem ?? 'error.read')} action={<Button size="sm" onClick={onRetry}><RotateCcw aria-hidden /> {t('chain.retry')}</Button>} /> : null}
+      <PageBand title={t('chain.title')} line={t('chain.line')} />
+      {model.lines.length > 1 ? (
+        <div className="fw-ch-bar">
+          <Field label={t('chain.pick')} htmlFor="fw-ch-line">
+            <Select id="fw-ch-line" value={model.lineId ?? ''} onChange={(event) => onLine(event.target.value)}>
+              {model.lines.map((line) => (
+                <option key={line.id} value={line.id}>
+                  {line.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      ) : null}
+      {model.state === 'failed' ? (
+        <Banner
+          tone="danger"
+          title={t(model.problem ?? 'error.read')}
+          action={
+            <Button size="sm" onClick={onRetry}>
+              <RotateCcw aria-hidden /> {t('chain.retry')}
+            </Button>
+          }
+        />
+      ) : null}
       {model.state === 'loading' ? <p className="fw-ch-muted">{t('chain.loading')}</p> : null}
       {model.state === 'ready' && model.lines.length === 0 ? <EmptyState icon={<Route aria-hidden />} title={t('chain.noLines')} description={t('chain.noLinesHint')} /> : null}
-      {model.state === 'ready' && chain && chain.lots.length === 0 ? <p className="fw-ch-muted">{t('chain.noLots')}</p> : null}
-      {model.state === 'ready' && chain && chain.lots.length > 0 ? (
-        <div className="fw-ch-frame">
-          <table className="fw-ch-table">
-            <caption className="fw-ch-caption">{t('chain.caption', { name: chain.line.name })}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="fw-ch-lot">
-                  {t('chain.lot')}
-                </th>
-                {chain.steps.map((step, index) => (
-                  <th key={step.operationId} scope="col" data-slowest={step.slowest || undefined}>
-                    <span className="fw-ch-head">
-                      <span className="fw-ch-no">{index + 1}</span>
-                      {step.department ? <DeptChip dept={departmentOf(step.department, locale)} /> : <span>{step.name}</span>}
-                    </span>
-                    <span className="fw-ch-total">{t('chain.done', { count: step.done })}</span>
-                    {step.slowest ? (
-                      <span className="fw-ch-slow">
-                        <Hourglass aria-hidden /> {t('chain.slowWord', { count: step.waiting })}
-                      </span>
-                    ) : null}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {chain.lots.map((lot) => (
-                <tr key={lot.workOrderSizeId}>
-                  <th scope="row" className="fw-ch-lot">
-                    <span className="fw-ch-model">{lot.model}</span> <span className="fw-ch-size">{lot.size}</span>
-                    {lot.quantity !== undefined ? <span className="fw-ch-muted">{t('chain.pieces', { count: lot.quantity })}</span> : null}
-                  </th>
-                  {chain.steps.map((step) => {
-                    const cell = cellOf(lot, step.operationId)
-                    const full = cellFull(lot, cell.done)
-                    return (
-                      <td key={step.operationId} data-full={full || undefined} data-slowest={step.slowest || undefined}>
-                        <span className="fw-ch-cell">
-                          {full ? <Check aria-hidden className="fw-ch-tick" /> : null}
-                          <b>{cell.done}</b>
-                          {lot.quantity !== undefined ? <span className="fw-ch-of">/ {lot.quantity}</span> : null}
-                        </span>
-                        {cell.waiting > 0 ? <span className="fw-ch-wait">{t('chain.waiting', { count: cell.waiting })}</span> : null}
-                        {lot.quantity !== undefined ? (
-                          <span className="fw-ch-bar-track" aria-hidden>
-                            <i style={{ inlineSize: `${cellShare(lot, cell.done)}%` }} />
+      {model.state === 'ready' && chain && facts ? (
+        <>
+          <section className="fw-ch-hero" aria-labelledby="fw-ch-name">
+            <span className="fw-ch-hero-icon" aria-hidden>
+              <Route />
+            </span>
+            <div className="fw-ch-hero-text">
+              {chain.line.code ? <span className="fw-ch-hero-code">{chain.line.code}</span> : null}
+              <h2 id="fw-ch-name" className="fw-ch-hero-name">
+                {facts.pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: facts.pieces }) : chain.line.name}
+              </h2>
+              <span className="fw-ch-hero-facts">
+                {[t('chain.one'), t('chain.models', { count: facts.models }), t('chain.lots', { count: facts.lots }), ...(facts.bundle ? [t('chain.bundles', { count: facts.bundle })] : [])].join(' · ')}
+              </span>
+              {chain.steps.length > 0 ? (
+                <span className="fw-ch-hero-bar" aria-hidden>
+                  {chain.steps.map((step) => (
+                    <i key={step.operationId} className={departmentToneClass(toneOf(step))}>
+                      <b style={{ inlineSize: `${stepShare(step, facts.pieces)}%` }} />
+                    </i>
+                  ))}
+                </span>
+              ) : null}
+            </div>
+          </section>
+          {chain.lots.length === 0 ? (
+            <EmptyState icon={<Route aria-hidden />} title={t('chain.noLots')} description={t('chain.noLotsHint')} />
+          ) : (
+            <section className="fw-ch-card" aria-labelledby="fw-ch-matrix">
+              <div className="fw-ch-cardhead">
+                <h2 id="fw-ch-matrix" className="fw-ch-cardtitle">
+                  {t('chain.matrix')}
+                </h2>
+                <span className="fw-ch-muted">{t('chain.legend')}</span>
+              </div>
+              <div className="fw-ch-frame">
+                <table className="fw-ch-table">
+                  <caption className="nds-vh">{t('chain.caption', { name: chain.line.name })}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="fw-ch-lot">
+                        {t('chain.lot')}
+                      </th>
+                      {chain.steps.map((step, index) => (
+                        <th key={step.operationId} scope="col" className={departmentToneClass(toneOf(step))} data-slowest={step.slowest || undefined}>
+                          <span className="fw-ch-head">
+                            <span className="fw-ch-no">{index + 1}</span>
+                            <span className="fw-ch-stepname">{step.department ? departmentOf(step.department, locale).shortName : step.name}</span>
                           </span>
-                        ) : null}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                          <span className="fw-ch-total">
+                            {step.done} / {facts.pieces}
+                          </span>
+                          {step.slowest ? (
+                            <span className="fw-ch-slow">
+                              <Hourglass aria-hidden /> {t('chain.slowWord', { count: step.waiting })}
+                            </span>
+                          ) : null}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {chain.lots.map((lot) => (
+                      <tr key={lot.workOrderSizeId}>
+                        <th scope="row" className="fw-ch-lot">
+                          <span className="fw-ch-model">{lot.model}</span> <span className="fw-ch-size">{lot.size}</span>
+                          {lot.quantity !== undefined ? <span className="fw-ch-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
+                        </th>
+                        {chain.steps.map((step) => {
+                          const cell = cellOf(lot, step.operationId)
+                          const full = cellFull(lot, cell.done)
+                          return (
+                            <td key={step.operationId}>
+                              <span className={`fw-ch-cell ${departmentToneClass(toneOf(step))}`} data-full={full || undefined} data-part={(!full && cell.done > 0) || undefined}>
+                                {full ? <Check aria-hidden className="fw-ch-tick" /> : null}
+                                <b>{cell.done}</b>
+                                {lot.quantity !== undefined ? <span className="fw-ch-of">/ {lot.quantity}</span> : null}
+                                {cell.waiting > 0 ? <span className="nds-vh">{t('chain.waiting', { count: cell.waiting })}</span> : null}
+                                <i style={{ inlineSize: `${cellShare(lot, cell.done)}%` }} aria-hidden />
+                              </span>
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {slow ? (
+                <p className="fw-ch-muted">
+                  <Hourglass aria-hidden className="fw-ch-icon" /> {t('chain.slowest', { no: slow.index + 1, step: slow.step.name, count: slow.step.waiting })}
+                </p>
+              ) : null}
+            </section>
+          )}
+        </>
       ) : null}
     </div>
   )

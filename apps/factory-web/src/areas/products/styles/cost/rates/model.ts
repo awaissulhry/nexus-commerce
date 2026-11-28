@@ -6,9 +6,9 @@ import type { CostingSettings, CreateRate, RateRow, SaveSettings, SettingsRow } 
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh; prototype cost.js costRates, crFields, crLim, costModal, costRatesSave) — the factory's rates,
  * ONE window for every product, its pure side: the cost of one minute in each department (the department's own rate wins over its
- * kind's; the kind's is shown as the fallback), the planned efficiency, the overhead in force, and the company switch "One person may
- * keep a cost" (only for the person who may change the costing settings: costing.rates.manage). What is sent: only what changed. No
- * React, no API.
+ * kind's), the planned efficiency (owb-pd-lm6: ONE for the whole factory, as the prototype), the overhead in force, and the company
+ * switch "One person may keep a cost" (only for the person who may change the costing settings: costing.rates.manage). What is sent:
+ * only what changed. No React, no API.
  */
 
 export const RATES_RIGHT = 'costing.rates.manage'
@@ -43,14 +43,14 @@ export function deptRatesOf(looks: readonly DeptLook[], rates: readonly RateRow[
     })
 }
 
-/** What is typed for a department ('' = keep what is there). */
-export interface RateDraft {
-  readonly cpm: string
-  readonly eff: string
-}
-
+/**
+ * owb-pd-lm6 (LOOK MATCH, prototype costModal): what the window holds — ONE € field per department (it opens with the cost of one
+ * minute the department counts with today), ONE planned efficiency for the whole factory (it opens with the one every department
+ * has; '' when they differ: each keeps its own until a number is typed), the overhead, the switch and its reason.
+ */
 export interface RatesDraft {
-  readonly depts: Readonly<Record<string, RateDraft>>
+  readonly cpm: Readonly<Record<string, string>>
+  readonly eff: string
   readonly overhead: string
   readonly oneKeeper: boolean
   readonly reason: string
@@ -63,16 +63,22 @@ export const EFF_MIN = 20
 export const EFF_MAX = 100
 export const OVERHEAD_MAX = 300
 
+/** The rate a department counts with today: its own, else its kind's (null: none). */
+export const rateInUse = (row: DeptRate): RateRow | null => row.own ?? row.kindRate
+
+/** A saved figure as the field shows it ("0.0800" → "0.08"); '' when unknown. */
+const shown = (value: string | null | undefined): string => (value === null || value === undefined || value === '' ? '' : String(Number(value)))
+
 /**
- * The cost of one minute the window counts with for a department (its preview): what is typed, else the department's own rate, else
- * its kind's — the department's rate wins over the kind's. null: none known (or no cost grain).
+ * The planned efficiency today. The server keeps it on each rate (a department's or its kind's), the prototype has ONE for the whole
+ * factory: one number when every department with a rate counts with the same, else the lowest and the highest.
  */
-export function previewOf(row: DeptRate, draft: RateDraft | undefined): { readonly cpm: string | null; readonly eff: string | null; readonly from: 'TYPED' | 'DEPARTMENT' | 'KIND' | 'NONE' } {
-  const typed = draft && DECIMAL.test(norm(draft.cpm)) ? norm(draft.cpm) : null
-  if (typed) return { cpm: typed, eff: draft && DECIMAL.test(norm(draft.eff)) ? norm(draft.eff) : (row.own ?? row.kindRate)?.plannedEfficiencyPct ?? '100', from: 'TYPED' }
-  if (row.own) return { cpm: row.own.costPerMinute ?? null, eff: row.own.plannedEfficiencyPct, from: 'DEPARTMENT' }
-  if (row.kindRate) return { cpm: row.kindRate.costPerMinute ?? null, eff: row.kindRate.plannedEfficiencyPct, from: 'KIND' }
-  return { cpm: null, eff: null, from: 'NONE' }
+export function effToday(rows: readonly DeptRate[]): { readonly same: string | null; readonly low: number | null; readonly high: number | null } {
+  const values = rows.map(rateInUse).flatMap((rate) => (rate ? [Number(rate.plannedEfficiencyPct)] : []))
+  if (values.length === 0) return { same: null, low: null, high: null }
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  return { same: low === high ? String(low) : null, low, high }
 }
 
 /** The overhead row in force (the company's own, else the tenant-wide one), and the company's switch (its OWN row only: none → off). */
@@ -83,24 +89,25 @@ export function settingsInForce(settings: CostingSettings): { readonly row: Sett
   return { row, oneKeeper }
 }
 
-/** The draft the window opens with: nothing typed for the departments, the overhead and the switch as they are. */
-export function draftOf(settings: CostingSettings): RatesDraft {
+/** The draft the window opens with: each department's cost of one minute today, the efficiency, the overhead and the switch as they are. */
+export function draftOf(settings: CostingSettings, rows: readonly DeptRate[] = []): RatesDraft {
   const { row, oneKeeper } = settingsInForce(settings)
-  return { depts: {}, overhead: row ? String(Number(row.overheadPct)) : '', oneKeeper, reason: '' }
+  const cpm: Record<string, string> = {}
+  for (const entry of rows) cpm[entry.departmentId] = shown(rateInUse(entry)?.costPerMinute)
+  return { cpm, eff: effToday(rows).same ?? '', overhead: row ? String(Number(row.overheadPct)) : '', oneKeeper, reason: '' }
 }
 
-/** Every field the window refuses, in words (the field's own; the cursor goes to the first). */
+/** Every field the window refuses, in words (the field's own; the cursor goes to the first). The prototype's limits (crLim). */
 export function draftProblems(rows: readonly DeptRate[], draft: RatesDraft, settings: CostingSettings): Readonly<Record<string, Words>> {
   const problems: Record<string, Words> = {}
   for (const row of rows) {
-    const typed = draft.depts[row.departmentId]
-    if (!typed) continue
-    const cpm = norm(typed.cpm)
-    const eff = norm(typed.eff)
-    if (cpm !== '' && (!DECIMAL.test(cpm) || Number(cpm) <= 0 || Number(cpm) > CPM_MAX)) problems[`cpm.${row.departmentId}`] = { key: 'rates.bad.cpm', params: { max: CPM_MAX } }
-    if (eff !== '' && (!DECIMAL.test(eff) || Number(eff) < EFF_MIN || Number(eff) > EFF_MAX)) problems[`eff.${row.departmentId}`] = { key: 'rates.bad.eff', params: { min: EFF_MIN, max: EFF_MAX } }
-    if (eff !== '' && cpm === '' && !row.own && !row.kindRate) problems[`cpm.${row.departmentId}`] = { key: 'rates.bad.cpmFirst' }
+    const cpm = norm(draft.cpm[row.departmentId] ?? '')
+    // Empty: allowed only for a department with no rate known yet (it stays without one).
+    if (cpm === '' ? rateInUse(row)?.costPerMinute != null : !DECIMAL.test(cpm) || Number(cpm) <= 0 || Number(cpm) > CPM_MAX) problems[`cpm.${row.departmentId}`] = { key: 'rates.bad.cpm', params: { max: CPM_MAX } }
   }
+  const eff = norm(draft.eff)
+  // Empty: allowed only while the departments differ (each keeps its own).
+  if (eff === '' ? effToday(rows).same !== null : !DECIMAL.test(eff) || Number(eff) < EFF_MIN || Number(eff) > EFF_MAX) problems.eff = { key: 'rates.bad.eff', params: { min: EFF_MIN, max: EFF_MAX } }
   const overhead = norm(draft.overhead)
   if (overhead !== '' && (!DECIMAL.test(overhead) || Number(overhead) > OVERHEAD_MAX)) problems.overhead = { key: 'rates.bad.overhead', params: { max: OVERHEAD_MAX } }
   if (draft.oneKeeper !== settingsInForce(settings).oneKeeper && !draft.reason.trim()) problems.reason = { key: 'rates.bad.reason' }
@@ -113,8 +120,10 @@ export type RateWrite = { readonly kind: 'create'; readonly body: CreateRate } |
 export const keeperShown = (companyId: string | null): boolean => companyId !== null
 
 /**
- * What Save sends — only what changed: a department with its own rate is corrected (PATCH, its version); one that follows its kind gets
- * its own rate from today (POST with `departmentId`). The overhead goes on the row in force (none: the company's own, made with it).
+ * What Save sends — only what changed. A department whose cost of one minute or efficiency changed: its own rate is corrected (PATCH,
+ * its version); one that follows its kind (or has none) gets its own rate from today (POST with `departmentId`). The factory's ONE
+ * efficiency goes on the rate of every department (the server keeps it per rate: the nearest honest thing to the prototype's one
+ * number). The overhead goes on the row in force (none: the company's own, made with it).
  * owb-pd8b (pd3 as landed): the switch goes on the COMPANY's own row, with its reason — in the overhead's write when that row is the
  * company's own, else in a write of its own: the company's row as it is (its version; one that follows the whole factory's overhead
  * keeps following it, with 0), or, none yet, a new row that follows the whole factory's overhead (`overheadFromTenant: true`, 0) —
@@ -123,18 +132,14 @@ export const keeperShown = (companyId: string | null): boolean => companyId !== 
 export function writesOf(rows: readonly DeptRate[], draft: RatesDraft, settings: CostingSettings, companyId: string | null, today: string): RateWrite[] {
   const writes: RateWrite[] = []
   for (const row of rows) {
-    const typed = draft.depts[row.departmentId]
-    if (!typed) continue
-    const base = row.own ?? row.kindRate
-    const cpm = norm(typed.cpm) || row.own?.costPerMinute || ''
-    const eff = norm(typed.eff) || base?.plannedEfficiencyPct || '100'
+    const inUse = rateInUse(row)
+    const cpm = norm(draft.cpm[row.departmentId] ?? '') || inUse?.costPerMinute || ''
+    const eff = norm(draft.eff) || inUse?.plannedEfficiencyPct || '100'
     if (!cpm) continue
-    if (row.own) {
-      if (Number(cpm) === Number(row.own.costPerMinute ?? NaN) && Number(eff) === Number(row.own.plannedEfficiencyPct)) continue
-      writes.push({ kind: 'update', rate: row.own, body: { costPerMinute: cpm, plannedEfficiencyPct: eff } })
-    } else if (norm(typed.cpm) !== '' && row.kind) {
-      writes.push({ kind: 'create', body: { companyId, workCentreKind: row.kind, departmentId: row.departmentId, costPerMinute: cpm, plannedEfficiencyPct: eff, validFrom: today } })
-    }
+    const same = inUse !== null && inUse.costPerMinute !== undefined && Number(cpm) === Number(inUse.costPerMinute) && Number(eff) === Number(inUse.plannedEfficiencyPct)
+    if (same) continue
+    if (row.own) writes.push({ kind: 'update', rate: row.own, body: { costPerMinute: cpm, plannedEfficiencyPct: eff } })
+    else if (row.kind) writes.push({ kind: 'create', body: { companyId, workCentreKind: row.kind, departmentId: row.departmentId, costPerMinute: cpm, plannedEfficiencyPct: eff, validFrom: today } })
   }
   const { row, oneKeeper } = settingsInForce(settings)
   const own = settings.settings.company

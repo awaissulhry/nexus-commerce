@@ -1,6 +1,6 @@
 'use client'
 
-import { RotateCcw } from 'lucide-react'
+import { Info, Undo2 } from 'lucide-react'
 import { Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
@@ -30,7 +30,9 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
   const say = (words: Words) => t(words.key, words.params)
   const { input, answer } = model
   const set = (patch: Partial<WhatIfInput>) => onInput({ ...input, ...patch })
-  const change = answer.change === null || Number(answer.change) === 0 ? null : Number(answer.change) > 0 ? t('whatif.more', { amount: model.money(answer.change) }) : t('whatif.less', { amount: model.money(String(Math.abs(Number(answer.change)))) })
+  // owb-pd-lm6 (prototype: "+ € 4.20" up, "− € 1.00" down, one sign, the € with its number).
+  const up = answer.change !== null && Number(answer.change) > 0
+  const change = answer.change === null || Number(answer.change) === 0 ? null : up ? t('whatif.more', { amount: model.money(answer.change) }) : t('whatif.less', { amount: model.money(String(Math.abs(Number(answer.change)))) })
   return (
     <Card
       header={t('whatif.title')}
@@ -39,7 +41,7 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
       headerAction={
         answer.touched ? (
           <Button size="sm" variant="quiet" onClick={onClear}>
-            <RotateCcw size={13} aria-hidden /> {t('whatif.clear')}
+            <Undo2 size={13} aria-hidden /> {t('whatif.clear')}
           </Button>
         ) : undefined
       }
@@ -47,25 +49,36 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
       <div className="fw-ct-body">
         <div className="fw-ct-fields">
           <Field label={t('whatif.materials')} error={answer.problems.materialsPct ? say(answer.problems.materialsPct) : undefined}>
-            <Input value={input.materialsPct} inputMode="decimal" placeholder="+10" suffix="%" onChange={(event) => set({ materialsPct: event.target.value })} />
+            <Input value={input.materialsPct} inputMode="text" maxLength={8} placeholder="+10" aria-label={t('whatif.materialsLabel')} onChange={(event) => set({ materialsPct: event.target.value })} />
           </Field>
           <Field label={t('whatif.work')} error={answer.problems.workPct ? say(answer.problems.workPct) : undefined}>
-            <Input value={input.workPct} inputMode="decimal" placeholder="+5" suffix="%" onChange={(event) => set({ workPct: event.target.value })} />
+            <Input value={input.workPct} inputMode="text" maxLength={8} placeholder="+5" aria-label={t('whatif.workLabel')} onChange={(event) => set({ workPct: event.target.value })} />
           </Field>
           <Field label={t('whatif.price')} error={answer.problems.price ? say(answer.problems.price) : undefined}>
-            <Input value={input.price} inputMode="decimal" prefix="€" onChange={(event) => set({ price: event.target.value })} />
+            <Input value={input.price} inputMode="decimal" maxLength={12} aria-label={t('whatif.priceLabel')} onChange={(event) => set({ price: event.target.value })} />
           </Field>
         </div>
         <KeyValue
           dense
           labelCase="sentence"
           items={[
-            { label: t('whatif.cost'), value: answer.cost === null ? '—' : <span className="fw-ct-name"><b>{model.money(answer.cost)}</b>{change}</span> },
+            {
+              label: t('whatif.cost'),
+              value:
+                answer.cost === null ? (
+                  '—'
+                ) : (
+                  <span className="fw-ct-name">
+                    <b>{model.money(answer.cost)}</b>
+                    {change && <span className={up ? 'fw-ct-up' : 'fw-ct-down'}>{change}</span>}
+                  </span>
+                ),
+            },
             {
               label: t('whatif.margin'),
               value:
                 answer.margin === null ? (
-                  t('whatif.noPrice')
+                  '—'
                 ) : (
                   <span className="fw-ct-name">
                     <b>{`${answer.margin < 0 ? '− ' : ''}${Math.abs(answer.margin)} %`}</b>
@@ -76,7 +89,9 @@ export function WhatIfCard({ model, onInput, onClear }: { model: WhatIfModel; on
             { label: t('whatif.forTarget', { target: model.targetPct }), value: answer.priceForTarget === null ? '—' : <b>{model.money(answer.priceForTarget)}</b> },
           ]}
         />
-        <p className="fw-ct-hint">{t(model.partial ? 'whatif.nothingSavedPartial' : 'whatif.nothingSaved', { target: model.targetPct })}</p>
+        <p className="fw-ct-note">
+          <Info size={14} aria-hidden /> {t(model.partial ? 'whatif.nothingSavedPartial' : 'whatif.nothingSaved', { target: model.targetPct })}
+        </p>
       </div>
     </Card>
   )
