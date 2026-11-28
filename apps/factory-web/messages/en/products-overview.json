@@ -169,5 +169,8 @@
     "lock": "Revision {revision} is released: it is frozen.",
     "answerShort": "{from} to {to}. The base size is {base}.",
     "sizesLabel": "Sizes"
+  },
+  "mat": {
+    "lock": "Revision {revision} is released: its material list is frozen."
   }
 }

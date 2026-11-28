@@ -2,15 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Lock, Ruler } from 'lucide-react'
+import { ChevronRight, Ruler } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, FilterChip, Pill, Select } from '@nexus/ui/primitives'
+import { FilterChip, Pill, Select } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
 import type { RangeValue } from '../../forms'
-import { draftOf, mayEditFacts, nextRevisionNumber, rangeEffect, revisionInView, startRevisionHeld } from '../../model'
+import { mayEditFacts, rangeEffect } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { howToOf, ridersOf, sizesAnswerOf } from '../product-model'
 import { useProductWords } from '../product-words'
@@ -18,6 +18,7 @@ import { PrepacksSection } from '../prepacks/view/PrepacksSection'
 import { ProtectorsSection } from '../protectors/view/ProtectorsSection'
 import { SpecSection } from '../spec/view/SpecSection'
 import { boldFirst, SizedChips } from './SizedChips'
+import { LockLine } from './LockLine'
 
 /**
  * SCR-041 Sizes & measurements — owb-pd4 step 4.4 (design § 5r, prototype prod.js prodSizesTab): the tab in the section kit, top to
@@ -34,7 +35,7 @@ export function SizesTab({ style, model, actions }: { style: StyleView; model: S
   return (
     <div className="fw-pt fw-pd-sz">
       <SizesAnswer style={style} model={model} riders={riders} />
-      <LockLine style={style} model={model} actions={actions} />
+      <LockLine style={style} model={model} actions={actions} words="sizes.lock" />
       <SizesSection style={style} model={model} actions={actions} />
       {/* owb-pd5 (step 5.0; pd4s s.2): the size table, how to measure and the protectors read with the product's own right (Sales reads them). */}
       <SpecSection spec={model.spec} actions={actions?.spec} />
@@ -76,30 +77,6 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
           {[style.baseSize ? t('sizes.answerLine.base', { base: style.baseSize }) : t('sizes.answerLine.noBase'), pointWords].filter(Boolean).join(' · ')}
         </span>
       )}
-    </p>
-  )
-}
-
-/** owb-pd-lm3 (A5, prototype lockLine): a released revision in view is frozen — one line, and the way to the next revision. */
-function LockLine({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
-  const { t } = useProductWords()
-  const tp = useT('products')
-  const revision = revisionInView(style.revisions, model.revisionId)
-  if (!revision || revision.status === 'DRAFT') return null
-  const draft = draftOf(style.revisions)
-  const startHeld = startRevisionHeld(style, model.can)
-  return (
-    <p className="fw-pd-lock">
-      <Lock size={14} aria-hidden /> {t('sizes.lock', { revision: revision.revision })}
-      {draft && draft.id !== revision.id ? (
-        <Button size="sm" variant="quiet" onClick={() => actions?.onRevision?.(draft.id)}>
-          {tp('record.goToDraft', { revision: draft.revision })}
-        </Button>
-      ) : !startHeld ? (
-        <Button size="sm" variant="quiet" onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
-          {tp('action.startRevision', { revision: nextRevisionNumber(style.revisions) })}
-        </Button>
-      ) : null}
     </p>
   )
 }
