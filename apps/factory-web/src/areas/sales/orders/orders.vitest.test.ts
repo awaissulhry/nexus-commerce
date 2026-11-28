@@ -1015,10 +1015,10 @@ describe('F-SA-266: what a row discusses — the chip per audience, the office-o
     expect(row).toContain('if (model.can.threadsPost && frame?.discuss) {')
     // F-OM-203: an invoice's Discuss is an item of its ONE ⋯ (an office note, threads.post), by the invoice's reference.
     expect(read('./record/money/view/InvoicesSection.tsx')).toContain("{ part, target: { kind: 'Invoice', id: invoice.id }, officeOnly: true }")
-    // F-OS-103: a shipment's Discuss lives in its row file now (the tab is the layout only), by the shipment's reference.
-    const shipments = read('./record/shipments/view/ShipmentRow.tsx')
-    expect(shipments).toContain("target={{ kind: 'Shipment', id: view.id }} />")
-    expect(shipments).toContain('id={view.anchor /* F-SA-266 */}')
+    // F-OS-103 → owb-ss-lm1d (the Owner's look match: the tab is the prototype's, one line per shipment): a shipment's Discuss lives on
+    // its own Warehouse page now (its docked thread, one click from the line); the line keeps the row anchor the thread jumps back to.
+    const shipments = read('./record/shipments/view/ShipmentLine.tsx')
+    expect(shipments).toContain("id={rowAnchor('Shipment', line.id) /* F-SA-266: the thread's and the legend's link to the row */}")
     // F-OC-102: a request waiting on us is a row of Changes › Waiting — its Discuss by the request's reference.
     const requests = read('./record/changes/view/WaitingSection.tsx')
     // F-OC-302: its Discuss is an item of the ONE row ⋯ (RowMenu), by the request's reference.

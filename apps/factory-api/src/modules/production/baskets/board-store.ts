@@ -126,11 +126,20 @@ const groupBy = <Row, Key>(rows: readonly Row[], key: (row: Row) => Key): Map<Ke
   return out
 }
 
+/** The ACTIVE baskets of released work matching `where`, oldest first: the ones the board reads. */
+const liveBaskets = (where: Prisma.BundleWhereInput): Prisma.BundleWhereInput => ({ AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: [...LIVE_WORK] } } }] })
+const OLDEST_FIRST: Prisma.BundleOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }]
+
+/** owb-fl-lm9: the ids of the baskets basketFacts reads (the same baskets, order and limit), for a count without the facts. */
+export async function liveBasketIds(db: Reader, where: Prisma.BundleWhereInput): Promise<string[]> {
+  return (await db.bundle.findMany({ where: liveBaskets(where), orderBy: OLDEST_FIRST, take: BASKETS_MAX, select: { id: true } })).map((row) => row.id)
+}
+
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
 export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({
-    where: { AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: [...LIVE_WORK] } } }] },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    where: liveBaskets(where),
+    orderBy: OLDEST_FIRST,
     take: BASKETS_MAX + 1,
     select: BUNDLE,
   })
