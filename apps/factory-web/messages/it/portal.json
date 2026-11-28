@@ -345,6 +345,7 @@
       "portal_search": "Cercare i vostri documenti con i vostri riferimenti e i nostri",
       "portal_payments_view": "Vedere cosa deve pagare la vostra organizzazione",
       "portal_payments_pay": "Pagare online fatture e acconti aperti",
+      "portal_payments_notify": "Avvisare la fabbrica che avete pagato una rata di un ordine (la fabbrica registra il pagamento)",
       "portal_accounting_view": "Vedere i periodi consegnati dall'amministrazione: esportazioni, fatture elettroniche e registri (solo file)",
       "portal_jobs_view": "Vedere le nostre lavorazioni per il vostro laboratorio",
       "portal_shipNotices_view": "Vedere e annunciare le vostre consegne",
