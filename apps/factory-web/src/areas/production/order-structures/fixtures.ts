@@ -3,16 +3,17 @@ import type { OrderStructure, RuleRow, RulesRead, StructureRow } from './api'
 import { OrderStructuresView, type OrderStructuresViewModel } from './view/OrderStructuresView'
 
 /**
- * owb-ss8 — Production › Order structures with made-up data (design index `/design/SCR-owb-order-structures`): three structures (one
- * closed), four rules — the customer's gloves above the customer's everything, molded… — one never used, the try answer, sales's read.
+ * owb-ss8 + owb-ss-lm4a — Production › Order structures with made-up data (design index `/design/SCR-owb-order-structures`): three
+ * structures (one closed), four rules — the customer's gloves above the customer's everything, … — one never used, Try on Brand Alpha's
+ * gloves, the counts on top (by a rule, by hand, the normal way), sales's and the manager's read.
  * The tests read the same data. Made-up names and codes only.
  */
 
 const team = (id: string, name: string, icon: string | null, colour: string) => ({ id, name, picture: { kind: icon ? ('ICON' as const) : ('LETTERS' as const), icon, colour, letters: '' } })
 
 export const STRUCTURES: readonly StructureRow[] = [
-  { id: 's-race', name: 'Brand Alpha · race team', teams: [team('team-noor', 'Team Noor', 'scissors', 'orange')], people: [{ userId: 'user-sam', name: 'Sam Sales' }], note: null, closed: false, usedByRules: 1, version: 2 },
-  { id: 's-gloves', name: 'Gloves · short way', teams: [team('team-kian', 'Team Kian', 'shirt', 'cyan'), team('team-lia', 'Team Lia', null, 'violet')], people: [], note: 'Two teams together for gloves.', closed: false, usedByRules: 2, version: 1 },
+  { id: 's-race', name: 'Brand Alpha · race team', teams: [team('team-noor', 'Team Noor', 'scissors', 'orange')], people: [{ userId: 'user-sam', name: 'Sam Sales' }, { userId: 'user-dina', name: 'Dina Designer' }], note: null, closed: false, usedByRules: 1, openOrders: { count: 2, orders: [{ id: 'order-100', number: 'SO-2026-0100' }, { id: 'order-107', number: 'SO-2026-0107' }] }, version: 2 },
+  { id: 's-gloves', name: 'Gloves · short way', teams: [team('team-kian', 'Team Kian', 'shirt', 'cyan'), team('team-lia', 'Team Lia', null, 'violet')], people: [], note: 'Two teams together for gloves.', closed: false, usedByRules: 2, openOrders: { count: 1, orders: [{ id: 'order-104', number: 'SO-2026-0104' }] }, version: 1 },
   { id: 's-old', name: 'Old way', teams: [], people: [], note: null, closed: true, usedByRules: 0, version: 5 },
 ]
 
@@ -31,7 +32,7 @@ export const RULES: readonly RuleRow[] = [
   rule('r-closed', 50, null, 'VEST', 's-race', { closed: true }),
 ]
 
-export const RULES_READ: RulesRead = { rules: [...RULES], neverUsed: 1, may: { write: true } }
+export const RULES_READ: RulesRead = { rules: [...RULES], neverUsed: 1, byHand: 1, normalNow: 1, may: { write: true } }
 
 export const ORDER_ONE: OrderStructure = {
   orderId: 'order-100',
@@ -71,7 +72,6 @@ const page = (over: Partial<OrderStructuresViewModel> = {}): OrderStructuresView
   may: { manage: true, write: true },
   customers: [ALPHA, { id: 'party-beta', name: 'Brand Beta' }],
   tryTerms: { partyId: 'party-alpha', category: 'GLOVES' },
-  tryAnswer: { value: { winner: { ruleId: 'r-gloves', structureId: 's-gloves', words: 'Brand Alpha · gloves fits first: Gloves · short way.' }, others: [{ ruleId: 'r-alpha', words: 'A rule above fits first.' }, { ruleId: 'r-any-gloves', words: 'A rule above fits first.' }] }, reading: false, problem: null },
   moving: null,
   notice: null,
   ...over,

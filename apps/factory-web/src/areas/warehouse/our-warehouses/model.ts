@@ -48,10 +48,25 @@ export function sectionsOf(warehouses: readonly OurWarehouse[]): WarehouseSectio
 /** The acts the page offers: Send on and It arrived (pack and send); a planner or a reader sees none. */
 export const actsOf = (rights: Pick<ShipRights, 'send'>): { readonly sendOn: boolean; readonly arrived: boolean } => ({ sendOn: rights.send, arrived: rights.send })
 
-/** The section's answer: "2 at our warehouse · 1 on the way", or "Nothing here now". */
-export function answerOf(section: Pick<WarehouseSection, 'at' | 'onTheWay'>): { readonly key: string; readonly params?: Readonly<Record<string, number>> } {
-  if (section.at.length === 0 && section.onTheWay.length === 0) return { key: 'section.nothing' }
-  return { key: 'section.answer', params: { at: section.at.length, onTheWay: section.onTheWay.length } }
+/**
+ * owb-ss-lm1a (office.js `officeWarehouse`: ONE list per warehouse) — the section's cards: what sits there (the oldest first), then what is
+ * on its way there (the oldest first); each says where it is and whether the customer's label came.
+ */
+export interface WarehouseRow {
+  readonly shipmentId: string
+  readonly number: string
+  readonly customer: AtWarehouseRow['customer']
+  readonly salesOrders: readonly { readonly id: string; readonly number: string }[]
+  readonly pieces: number
+  readonly label: boolean
+  readonly where: 'here' | 'way'
+}
+
+export function rowsOf(section: Pick<WarehouseSection, 'at' | 'onTheWay'>): WarehouseRow[] {
+  return [
+    ...section.at.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.label, where: 'here' as const })),
+    ...section.onTheWay.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.labelSentAt !== null, where: 'way' as const })),
+  ]
 }
 
 /** How many days a shipment has waited at our warehouse (whole days, never below 0). */

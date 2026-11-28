@@ -8,16 +8,17 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import * as PrintAgainSlot from '../../sales/orders/record/print/PrintAgainWindow'
 import { useCoalesced, useLive } from '../_shared/hooks'
-import { giveBasket, moveBasket, readBasket, readBoard, solveCall, type BasketRead, type Board, type BoardCard, type BoardFilters, type MoveReason } from './api'
-import { BASKETS_NAMESPACE, BASKETS_NAMESPACES, columnsOf, filterOptions, printAgainReady, type MoveTarget } from './model'
+import { giveBasket, moveBasket, readBasket, readBoard, solveCall, type BasketRead, type Board, type BoardCard, type MoveReason } from './api'
+import { BASKETS_NAMESPACE, BASKETS_NAMESPACES, columnsOf, printAgainReady, type MoveTarget } from './model'
 import { BasketWindow } from './view/BasketWindow'
-import { BoardView, type FilterKey } from './view/BoardView'
+import { BoardView } from './view/BoardView'
 
 /**
- * owb-fl9 step 1 — `/w/<company>/production/baskets`: reads the Baskets board (filters team · department · order), reads it again when
- * the floor moves a basket (a burst of changes is one read), and opens a basket's window: its route read on opening (fl1), Move it to
- * (fl2), Problem solved (today's call answer), Give it to (fl4's seam), Print its card and pages again… (S3's window by the base's
- * slot, shown only once that slot is built).
+ * owb-fl9 step 1 — `/w/<company>/production/baskets`: reads the Baskets board, reads it again when the floor moves a basket (a burst of
+ * changes is one read), and opens a basket's window: its route read on opening (fl1), Move it to (fl2), Problem solved (today's call
+ * answer), Give it to (fl4's seam), Print its card and pages again… (S3's window by the base's slot, shown only once that slot is
+ * built). owb-fl-lm3b (look match): no filter row (the prototype has none); the window draws the basket's card with the QR of its code
+ * (the `qrcode` library, loaded only when a window opens, as S3's print sheet does).
  */
 
 const { PrintAgainWindow } = PrintAgainSlot
@@ -48,7 +49,6 @@ function Container() {
   const session = useOfficeSession()
   const locale = useLocale()
   const prefix = usePathname().replace(/\/production\/baskets\/?$/, '')
-  const [filters, setFilters] = useState<BoardFilters>({})
   const [board, setBoard] = useState<Board | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [problem, setProblem] = useState<string | null>(null)
@@ -59,13 +59,14 @@ function Container() {
   const [windowProblem, setWindowProblem] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [printAgain, setPrintAgain] = useState<string | null>(null)
+  const [qr, setQr] = useState<{ readonly code: string; readonly src: string } | null>(null)
   const reading = useRef<AbortController | null>(null)
 
   const load = useCallback(() => {
     reading.current?.abort()
     const controller = new AbortController()
     reading.current = controller
-    readBoard(api, filters, controller.signal)
+    readBoard(api, {}, controller.signal)
       .then((value) => {
         setBoard(value)
         setState('ready')
@@ -76,7 +77,7 @@ function Container() {
         setState('failed')
         setProblem(isApiError(error) && error.kind === 'forbidden' ? 'error.forbidden' : 'error.read')
       })
-  }, [api, filters])
+  }, [api])
 
   useEffect(() => {
     load()
@@ -100,6 +101,20 @@ function Container() {
     },
     [api],
   )
+
+  // The QR of the open basket's code (the card's preview), drawn once per code.
+  const openCode = open?.code ?? null
+  useEffect(() => {
+    if (!openCode || qr?.code === openCode) return
+    let live = true
+    void import('qrcode')
+      .then(({ toDataURL }) => toDataURL(openCode, { margin: 0, width: 256, errorCorrectionLevel: 'M' }))
+      .then((src) => (live ? setQr({ code: openCode, src }) : undefined))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [openCode, qr?.code])
 
   const openCard = (card: BoardCard) => {
     setOpen(card)
@@ -149,23 +164,21 @@ function Container() {
     }),
     [perms],
   )
-  const options = useMemo(() => (board ? filterOptions(board, locale) : { teams: [], departments: [], orders: [] }), [board, locale])
   const problemCall = read.value?.flags?.problem?.callId ?? open?.flags?.problem?.callId ?? null
   const orderId = open?.salesOrderId ?? read.value?.basket.salesOrderId ?? null
 
   return (
     <>
       <BoardView
-        model={{ state, columns: board ? columnsOf(board, locale) : [], filters, options, problem }}
+        model={{ state, columns: board ? columnsOf(board, locale) : [], problem }}
         actions={{
-          onFilter: (key: FilterKey, value) => setFilters((now) => ({ ...now, [key]: value })),
           onOpen: openCard,
           onRetry: load,
         }}
       />
       {open ? (
         <BasketWindow
-          model={{ card: open, read: read.value, state: read.state, prefix, can, people: board?.people ?? [], backTo, busy, problem: windowProblem, done }}
+          model={{ card: open, read: read.value, state: read.state, prefix, can, people: board?.people ?? [], backTo, busy, problem: windowProblem, done, qr: qr?.code === open.code ? qr.src : null }}
           actions={{
             onClose: () => (busy ? undefined : setOpen(null)),
             onMove: (target) => move(target),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, ShipmentRow } from '../shipments/api'
-import { addLinesOf, byCustomer, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer } from './model'
+import { addLinesOf, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer } from './model'
+import { titleOf } from '../../sales/orders/record/shipments/ways/model'
 
 /**
  * owb-ss3 step 3.4 (design plan § 5n "Shipping › Ready to ship") — the page, pure: the orders with ready garments BY CUSTOMER; the
@@ -34,7 +35,7 @@ describe('every order with ready garments, by customer', () => {
     expect(groups.map((group) => group.name)).toEqual(['Brand Alpha', 'Brand Beta'])
     expect(groups[0]!.orders.map((row) => row.number)).toEqual(['SO-2026-0101', 'SO-2026-0102'])
     expect(groups[0]!.pieces).toBe(8)
-    expect(groups[0]!.orders[0]).toEqual({ salesOrderId: 'so-1', number: 'SO-2026-0101', customerRef: 'PO-101', pieces: 5 })
+    expect(groups[0]!.orders[0]).toEqual({ salesOrderId: 'so-1', number: 'SO-2026-0101', customerRef: 'PO-101', title: 'Jacket', pieces: 5, ordered: null, promised: null })
     expect(byCustomer([])).toEqual([])
   })
 
@@ -44,6 +45,30 @@ describe('every order with ready garments, by customer', () => {
     expect([...toggled(new Set(['so-1']), 'so-1')]).toEqual([])
     expect([...toggledCustomer(new Set(['so-1']), groups[0]!)].sort()).toEqual(['so-1', 'so-2'])
     expect([...toggledCustomer(new Set(['so-1', 'so-2']), groups[0]!)]).toEqual([])
+  })
+})
+
+describe('owb-ss-lm1a (ship.js officeShip): each order as the prototype draws it', () => {
+  it('"NUMBER · what it is": the first style, "+N" with more; "2 of 2 pieces ready · promised …" from the read', () => {
+    expect(titleOf({ cells: [cell('x', 1), { ...cell('y', 1), styleName: 'Gloves' }, cell('z', 1)] })).toBe('Jacket +1')
+    expect(titleOf({ cells: [] })).toBe('')
+    const [row] = byCustomer([{ ...ready('so-9', 'SO-2026-0109', 'A', [cell('c9', 2)]), ordered: 2, shipBy: { day: '2026-12-02' } }])[0]!.orders
+    expect(row).toMatchObject({ title: 'Jacket', pieces: 2, ordered: 2, promised: '2026-12-02' })
+  })
+
+  it('its own act: Ship… when all is ready, Ship the ready pieces… when some, Plan a shipment… without pack and send, none without the plan right', () => {
+    expect(rowActOf({ pieces: 2, ordered: 2 }, { plan: true, send: true })).toEqual({ key: 'act.ship' })
+    expect(rowActOf({ pieces: 1, ordered: 3 }, { plan: true, send: true })).toEqual({ key: 'act.shipReady' })
+    expect(rowActOf({ pieces: 1, ordered: null }, { plan: true, send: true })).toEqual({ key: 'act.ship' })
+    expect(rowActOf({ pieces: 2, ordered: 2 }, { plan: true, send: false })).toEqual({ key: 'act.plan' })
+    expect(rowActOf({ pieces: 2, ordered: 2 }, { plan: false, send: false })).toBeNull()
+  })
+
+  it('every chip counts its first page ("100+" beyond)', () => {
+    expect(chipCountOf({ shipments: [1, 2], nextCursor: null })).toEqual({ n: 2, more: false })
+    expect(chipCountWords({ n: 100, more: true })).toBe('100+')
+    expect(chipCountWords({ n: 0, more: false })).toBe('0')
+    expect(chipCountWords(undefined)).toBeUndefined()
   })
 })
 
@@ -78,7 +103,7 @@ describe('One shipment for the n orders: ONE customer only', () => {
   })
 })
 
-describe('the shipments part: Open · On the way · Arrived · All', () => {
+describe('the shipments part: Open · Shipped · Arrived · All', () => {
   it('each chip\'s filter; an unknown address chip is Open', () => {
     expect(SHIPMENT_CHIPS).toEqual(['open', 'onTheWay', 'arrived', 'all'])
     expect(chipQuery('open')).toEqual({ open: true })
@@ -92,8 +117,10 @@ describe('the shipments part: Open · On the way · Arrived · All', () => {
 
   it('a row in a few words: the orders it carries (the first alone on an older answer), the day it left else was made', () => {
     const row = { id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', partyName: 'Brand Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-2026-0101', garments: 8, parcels: 2, carrierName: 'GLS', carrierCode: 'gls', shippedAt: '2026-11-25T09:00:00.000Z', createdAt: '2026-11-24T09:00:00.000Z' } as unknown as ShipmentRow
-    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z' }])
+    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', place: null, leftAt: '2026-11-25T09:00:00.000Z', tracking: [] }])
+    // owb-ss-lm1a (ship.js shRow): where it goes and its tracking numbers
+    expect(shipmentLinesOf([{ ...row, shipTo: { city: 'Milan', country: 'IT' }, trackingNumbers: ['1Z999'] } as unknown as ShipmentRow])[0]).toMatchObject({ place: 'Milan, IT', tracking: ['1Z999'] })
     const two = { ...row, salesOrders: [{ id: 'so-1', number: 'SO-2026-0101', customerRef: null }, { id: 'so-2', number: 'SO-2026-0102', customerRef: null }], shippedAt: null, carrierName: null } as unknown as ShipmentRow
-    expect(shipmentLinesOf([two])[0]).toMatchObject({ orders: ['SO-2026-0101', 'SO-2026-0102'], carrier: 'gls', at: '2026-11-24T09:00:00.000Z' })
+    expect(shipmentLinesOf([two])[0]).toMatchObject({ orders: ['SO-2026-0101', 'SO-2026-0102'], carrier: 'gls', at: '2026-11-24T09:00:00.000Z', leftAt: null })
   })
 })

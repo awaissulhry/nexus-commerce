@@ -1,6 +1,6 @@
 'use client'
 
-import { Calendar, CircleAlert, CloudOff, FileImage, Image as ImageIcon, Layers, Lock, Package, Palette, RotateCcw, Ruler, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, Package, Palette, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -12,11 +12,13 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../../fram
 import { FloorState } from '../../../frame/view/FloorState'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
 import { teamPictureOf, type BasketRead } from '../../api'
-import { BasketDock, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
+import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
+import { departmentToneClass } from '../../../../lib/department/model'
+import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
-import { BASKET_NS, BasketPic, Flag, RowFlags, StateFlag, StepName } from '../../parts'
+import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
 import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
 import '../../basket.css'
@@ -24,16 +26,17 @@ import '../../basket.css'
 /**
  * owb-fl5 steps 2–4 — one basket on a phone (`/floor/basket/<code>`; design § 4.3–4.5, § 5zg C; P/floor.js floorBasket). ONE short page,
  * worker ≤ 1.8 screens at 390 × 800, in this order and nothing more:
- *   the head          the big picture · the B-number (in <bdi>) · the state · Listen · Design page
- *   the step bar      "Step 3 / 6 · Change" (Change only once fl6's window exists)
- *   another department (after a scan, settle 8): "This basket is in another department." + where it is, or "Not on its route. Its
- *                     next step is 4 Stitching."
- *   the facts         the customer's CODE (never a name, no price) · the team · size, colour, label, leather · pieces · due
- *   what needs you    a hold's words · the changed design · the problem and the ask (fl8's cards; an answer for you)
+ *   the head          the big picture · the B-number (in <bdi>) · Listen (a round speaker) · the state · Design page
+ *   the step bar      "Step 3 / 6 · Change", the route in its colours, "3 Patch & print → 4 Stitching" (number discs)
+ *   the facts         ONE card of chips: the customer's CODE (never a name, no price) · the team · label, leather · due · size, colour
+ *   what needs you    a hold's words · the changed design (See the design · Got it) · the ask and the problem (fl8's cards)
  *   the quality check at Quality while it is worked on (the points, the photos, send back)
- *   4 tiles           Problem · Ask · Photo · Notes (fl8; drawn only when built)
- *   the leader's row  Give to… · Do this first · Will be late (fl6)
- * The ONE next action is the dock in the frame's foot. A restricted basket shows its lock and nothing of it. View only.
+ *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C)
+ *   the leader's row  "Team leader" · Give to… · Do this first · Will be late (fl6)
+ * owb-fl-lm2a (look match, P/floor.js floorBasket): a PC (the frame 900 px and wider) draws two columns — the head with the big picture
+ * on the left, the rest on the right — on one screen. A worker in another department sees the basket's number only, "This basket is in
+ * another department." and Take it here in the department's colour (P: `maySeeBasket`); a lock says why and "Ask the team leader".
+ * The ONE next action is the dock in the frame's foot. View only.
  */
 
 export interface BasketPageViewModel {
@@ -79,7 +82,10 @@ export type BasketPageAction =
 
 export function BasketPageView({ model, onAction, onFrame }: { readonly model: BasketPageViewModel; readonly onAction: (action: BasketPageAction) => void; readonly onFrame?: (action: FrameAction) => void }) {
   const tb = useT(BASKET_NS)
-  const actions = dockDraws(model.dock) ? <BasketDock model={model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
+  const ready = model.state === 'ready'
+  // A worker in another department sees its number and where it goes, nothing of it (P: maySeeBasket); Take it here is in that card.
+  const elsewhere = ready && model.view && model.read && !model.read.restricted && model.elsewhere && !model.leader ? model.view : null
+  const actions = !elsewhere && dockDraws(model.dock) ? <BasketDock model={model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions}>
       {model.state === 'loading' ? <FloorState tone="info" icon={<Package />} title={tb('page.loading')} busy /> : null}
@@ -93,8 +99,9 @@ export function BasketPageView({ model, onAction, onFrame }: { readonly model: B
           ) : null}
         </FloorState>
       ) : null}
-      {model.state === 'ready' && model.read?.restricted ? <Locked model={model} read={model.read} restricted={model.read.restricted} onAction={onAction} /> : null}
-      {model.state === 'ready' && model.view && model.read && !model.read.restricted ? <Basket model={model} view={model.view} read={model.read} onAction={onAction} /> : null}
+      {ready && model.read?.restricted ? <Locked model={model} read={model.read} restricted={model.read.restricted} onAction={onAction} /> : null}
+      {elsewhere ? <Elsewhere model={model} view={elsewhere} onAction={onAction} /> : null}
+      {ready && model.view && model.read && !model.read.restricted && !elsewhere ? <Basket model={model} view={model.view} read={model.read} onAction={onAction} /> : null}
     </FloorFrameView>
   )
 }
@@ -110,71 +117,88 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const readText = () => tb('page.readAloud', { code: view.basket.code, state: stateWord, step: stepWords })
 
   return (
-    <div className="fw-bk-stack">
+    <div className="fw-bk-page">
       <header className="fw-bk-head">
-        <BasketPic id={view.basket.id} code={view.basket.code} label={view.basket.words.label} picture={read.picture} size="board" now={model.readAt} />
+        <span className="fw-bk-head-pic">
+          <BasketPic id={view.basket.id} code={view.basket.code} label={view.basket.words.label} picture={read.picture} size="board" now={model.readAt} />
+        </span>
         <div className="fw-bk-head-text">
           <div className="fw-bk-head-top">
-            <h1 className="fw-bk-id">
+            <h1 className="fw-bk-id" data-long={view.basket.code.length > 8 || undefined}>
               <bdi>{view.basket.code}</bdi>
             </h1>
-            <ReadAloudButton text={readText} lang={model.speechLang} size="sm" showVoice={false} labels={ds.readAloud} />
+            {/* Listen: the round speaker of P (its words stay for the screen reader). */}
+            <span className="fw-bk-listen">
+              <ReadAloudButton text={readText} lang={model.speechLang} size="md" showVoice={false} labels={ds.readAloud} />
+            </span>
           </div>
-          <span className="fw-bk-flags">
+          <span className="fw-bk-flags fw-bk-head-flags">
+            <RowFlags first={view.flags.first} />
             <StateFlag state={ready ? 'READY' : view.work.state} />
-            <RowFlags first={view.flags.first} rush={view.basket.rush} problem={view.flags.problem !== null} late={view.flags.late !== null} lateDays={view.flags.late?.days ?? null} />
+            <RowFlags rush={view.basket.rush} problem={view.flags.problem !== null} late={view.flags.late !== null} />
           </span>
           {read.designPageHref ? (
-            <div className="fw-bk-head-acts">
-              <FloorButton size="sm" variant="secondary" icon={<FileImage />} onClick={() => onAction({ type: 'designPage' })}>
-                {tb('page.designPage')}
-              </FloorButton>
-            </div>
+            <FloorButton size="md" variant="secondary" className="fw-bk-design" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
+              {tb('page.designPage')}
+            </FloorButton>
           ) : null}
         </div>
       </header>
-      {bar ? <StepBar bar={bar} code={view.basket.code} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
-      {model.elsewhere && (model.scanned || !model.leader) && bar ? <Elsewhere view={view} now={bar.now} next={bar.next} /> : null}
-      <Facts view={view} timeZone={model.timeZone} />
-      {view.hold ? (
-        <div className="fw-bk-needs" data-tone="danger" role="status">
-          <TriangleAlert aria-hidden="true" />
-          <div className="fw-bk-needs-text">
-            <span className="fw-bk-needs-title">{tb(`needs.hold.${view.hold.kind}`)}</span>
-            <bdi>{view.hold.words}</bdi>
+      <div className="fw-bk-stack">
+        {bar ? <StepBar bar={bar} code={view.basket.code} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
+        {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
+        <Facts view={view} timeZone={model.timeZone} />
+        {view.hold ? (
+          <div className="fw-bk-needs" data-tone="danger" role="status">
+            <TriangleAlert aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{tb(`needs.hold.${view.hold.kind}`)}</span>
+              <bdi>{view.hold.words}</bdi>
+            </div>
           </div>
-        </div>
-      ) : null}
-      {model.designWords ? (
-        <div className="fw-bk-needs" data-tone="warning">
-          <ImageIcon aria-hidden="true" />
-          <div className="fw-bk-needs-text">
-            <span className="fw-bk-needs-title">{tb('needs.changed')}</span>
-            <bdi>{model.designWords}</bdi>
-            {model.designPending ? null : (
-              <span className="fw-bk-flags">
-                <Flag tone="success" icon={<ImageIcon />}>
-                  {tb('needs.seen')}
-                </Flag>
-              </span>
-            )}
+        ) : null}
+        {model.designWords ? (
+          <div className="fw-bk-needs" data-tone="warning">
+            <ImageIcon aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{tb('needs.changed')}</span>
+              <bdi>{model.designWords}</bdi>
+            </div>
+            <span className="fw-bk-needs-acts">
+              {model.designPending ? null : (
+                <span className="fw-bk-flag" data-tone="success">
+                  <Check aria-hidden="true" />
+                  {tb('needs.gotIt')}
+                </span>
+              )}
+              {read.designPageHref ? (
+                <FloorButton size="md" variant="secondary" icon={<Maximize2 />} onClick={() => onAction({ type: 'designPage' })}>
+                  {tb('needs.seeDesign')}
+                </FloorButton>
+              ) : null}
+              {model.designPending ? (
+                <FloorButton size="md" variant="secondary" className="fw-bk-got" icon={<Check />} onClick={() => onAction({ type: 'dock', action: 'sawDesign' })}>
+                  {tb('needs.gotIt')}
+                </FloorButton>
+              ) : null}
+            </span>
           </div>
-        </div>
-      ) : null}
-      <ProblemCard read={view} onChanged={changed} />
-      <AskCard read={view} onChanged={changed} />
-      {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
-      {model.helpReady ? (
-        <div className="fw-bk-tiles">
-          <ProblemTile read={view} onChanged={changed} />
-          <AskTile read={view} onChanged={changed} />
-          <PhotoTile read={view} onChanged={changed} />
-          <NotesTile read={view} onChanged={changed} />
-        </div>
-      ) : null}
-      {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
+        ) : null}
+        <AskCard read={view} onChanged={changed} />
+        <ProblemCard read={view} onChanged={changed} />
+        {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
+        {model.helpReady ? (
+          <div className="fw-bk-tiles">
+            <ProblemTile read={view} onChanged={changed} />
+            <AskTile read={view} onChanged={changed} />
+            <PhotoTile read={view} onChanged={changed} />
+            <NotesTile read={view} onChanged={changed} />
+          </div>
+        ) : null}
+        {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
+      </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
-      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
@@ -182,107 +206,148 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   )
 }
 
-/** A basket this person may not open (R23, R44): its number and why, nothing of it; "Ask your team leader" once fl8 is built. */
+/** A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8). */
 function Locked({ model, read, restricted, onAction }: { readonly model: BasketPageViewModel; readonly read: BasketRead; readonly restricted: 'RESTRICTED' | 'OTHER_TEAM'; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
   // fl8's ask names the basket: only when the read names it (a lock may come with nothing of it).
   const help = read.basket && read.flags ? { ...read, basket: read.basket, flags: read.flags } : null
   return (
-    <div className="fw-bk-stack">
+    <section className="fw-bk-card fw-bk-lock" data-tone={restricted === 'OTHER_TEAM' ? 'warning' : undefined} role="status">
+      {restricted === 'OTHER_TEAM' ? <Route className="fw-bk-lock-icon" aria-hidden="true" /> : <Lock className="fw-bk-lock-icon" aria-hidden="true" />}
       {read.basket ? (
-        <h1 className="fw-bk-id">
+        <p className="fw-bk-lock-id">
           <bdi>{read.basket.code}</bdi>
-        </h1>
+        </p>
       ) : null}
-      <FloorState tone="warning" icon={<Lock />} title={tb(`lock.${restricted}`)}>
-        {model.helpReady && help ? (
-          <FloorButton size="lg" variant="primary" icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
-            {tb('dock.askLeader')}
-          </FloorButton>
-        ) : null}
-      </FloorState>
-      {model.helpReady && help ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
-    </div>
+      <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
+      {model.helpReady && help ? (
+        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+          {fw('lock.askLeader')}
+        </FloorButton>
+      ) : null}
+      {model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+    </section>
   )
 }
 
 /** A step in words for Listen ("4 Stitching"). */
 const stepWord = (step: StepBarStep): string => (step.dept ? `${step.dept.no} ${step.dept.shortName}` : step.name)
 
-function Elsewhere({ view, now, next }: { readonly view: BasketView; readonly now: StepBarStep | null; readonly next: StepBarStep | null }) {
+/**
+ * A worker's basket in another department (P/floor.js `flock felse`): the amber card — the route mark, its number, "This basket is in
+ * another department.", where it is, and the ONE action in this department's colour: Take it here (on its route, settle 8), else "Not on
+ * its route. Its next step is 4 Stitching." and Ask your team leader.
+ */
+function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewModel; readonly view: BasketView; readonly onAction: (action: BasketPageAction) => void }) {
   const tb = useT(BASKET_NS)
-  if (!view.here.onRoute) {
-    const step = next ?? now
-    return (
-      <div className="fw-bk-else" role="status">
-        <p className="fw-bk-else-title">{step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')}</p>
-      </div>
-    )
-  }
+  const fw = useFloorWords(BASKET_NS)
+  const bar = model.bar
+  const { dock } = model.dock
+  const held = model.dock.busy ? tb('homePage.loading') : null
+  const here = model.dock.here
+  const offRoute = !view.here.onRoute
+  const step = bar ? (bar.next ?? bar.now) : null
+  return (
+    <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
+      <Route className="fw-bk-lock-icon" aria-hidden="true" />
+      <p className="fw-bk-lock-id">
+        <bdi>{view.basket.code}</bdi>
+      </p>
+      <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')) : tb('elsewhere.title')}</h1>
+      {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
+      {dock.kind === 'takeHere' ? (
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
+          {fw('dock.takeHere')}
+          {here ? <DockChip dept={here} /> : null}
+        </FloorButton>
+      ) : null}
+      {dock.kind === 'offRoute' && model.dock.canAsk ? (
+        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+          {fw('dock.askLeader')}
+        </FloorButton>
+      ) : null}
+      {dock.kind === 'takeHere' ? <p className="fw-bk-muted">{tb('elsewhere.warned')}</p> : null}
+      {model.dock.problem ? (
+        <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+          {model.dock.problem}
+        </p>
+      ) : null}
+      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
+    </section>
+  )
+}
+
+/** A team leader who scanned it in another department: the line under the step bar (P/fsteps.js stepBar's `fwarn`). */
+function ElsewhereLine({ view, now, next }: { readonly view: BasketView; readonly now: StepBarStep | null; readonly next: StepBarStep | null }) {
+  const tb = useT(BASKET_NS)
+  const step = next ?? now
   return (
     <div className="fw-bk-else" role="status">
-      <p className="fw-bk-else-title">{tb('elsewhere.title')}</p>
-      {now ? (
-        <span className="fw-bk-flags">
-          {tb('elsewhere.isAt')} <StepName dept={now.dept} name={now.name} />
-        </span>
-      ) : null}
+      <TriangleAlert aria-hidden="true" />
+      <p className="fw-bk-else-title">{view.here.onRoute ? tb('elsewhere.title') : step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : tb('elsewhere.offRouteNoNext')}</p>
     </div>
   )
 }
 
+/** The facts as ONE card of chips (P/floor.js floorBasket `spec`): the customer's code, the team, the label, the leather, the day. */
 function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZone?: string | undefined }) {
   const tb = useT(BASKET_NS)
   const locale = useLocale() as Locale
   const { basket } = view
   const words = basket.words
+  const due = basket.due ? formatDate(basket.due, { locale, ...(timeZone ? { timeZone } : {}) }) : null
   return (
-    <ul className="fw-bk-facts" aria-label={tb('facts.label')}>
-      <li className="fw-bk-fact">
-        <Tag aria-hidden="true" />
-        <bdi>{tb('facts.customer', { code: basket.customerCode })}</bdi>
-      </li>
-      {basket.team ? (
+    <div className="fw-bk-card">
+      <ul className="fw-bk-facts" aria-label={tb('facts.label')}>
         <li className="fw-bk-fact">
-          <TeamChip team={{ name: basket.team.name, ...teamPictureOf(basket.team) }} />
+          <Tag aria-hidden="true" />
+          <span className="nds-vh">{tb('facts.customer', { code: basket.customerCode })}</span>
+          <bdi aria-hidden="true">{basket.customerCode}</bdi>
         </li>
-      ) : null}
-      {words.label ? (
-        <li className="fw-bk-fact">
-          <Shirt aria-hidden="true" />
-          <bdi>{words.label}</bdi>
-        </li>
-      ) : null}
-      {words.size ? (
-        <li className="fw-bk-fact">
-          <Ruler aria-hidden="true" />
-          <bdi>{words.size}</bdi>
-        </li>
-      ) : null}
-      {words.colour ? (
-        <li className="fw-bk-fact">
-          <Palette aria-hidden="true" />
-          <bdi>{words.colour}</bdi>
-        </li>
-      ) : null}
-      {words.leather ? (
-        <li className="fw-bk-fact">
-          <Layers aria-hidden="true" />
-          <bdi>{words.leather}</bdi>
-        </li>
-      ) : null}
-      {basket.smallParts || basket.quantity > 1 ? (
-        <li className="fw-bk-fact">
-          <Package aria-hidden="true" />
-          <bdi>{tb('facts.pieces', { count: basket.quantity })}</bdi>
-        </li>
-      ) : null}
-      {basket.due ? (
-        <li className="fw-bk-fact">
-          <Calendar aria-hidden="true" />
-          <bdi>{tb('facts.due', { date: formatDate(basket.due, { locale, ...(timeZone ? { timeZone } : {}) }) })}</bdi>
-        </li>
-      ) : null}
-    </ul>
+        {basket.team ? (
+          <li className="fw-bk-fact">
+            <TeamChip team={{ name: basket.team.name, ...teamPictureOf(basket.team) }} />
+          </li>
+        ) : null}
+        {words.label ? (
+          <li className="fw-bk-fact">
+            <Shirt aria-hidden="true" />
+            <bdi>{words.label}</bdi>
+          </li>
+        ) : null}
+        {words.leather ? (
+          <li className="fw-bk-fact">
+            <Layers aria-hidden="true" />
+            <bdi>{words.leather}</bdi>
+          </li>
+        ) : null}
+        {due ? (
+          <li className="fw-bk-fact">
+            <Calendar aria-hidden="true" />
+            <span className="nds-vh">{tb('facts.due', { date: due })}</span>
+            <bdi aria-hidden="true">{due}</bdi>
+          </li>
+        ) : null}
+        {words.size ? (
+          <li className="fw-bk-fact">
+            <Ruler aria-hidden="true" />
+            <bdi>{words.size}</bdi>
+          </li>
+        ) : null}
+        {words.colour ? (
+          <li className="fw-bk-fact">
+            <Palette aria-hidden="true" />
+            <bdi>{words.colour}</bdi>
+          </li>
+        ) : null}
+        {basket.smallParts || basket.quantity > 1 ? (
+          <li className="fw-bk-fact">
+            <Package aria-hidden="true" />
+            <bdi>{tb('facts.pieces', { count: basket.quantity })}</bdi>
+          </li>
+        ) : null}
+      </ul>
+    </div>
   )
 }

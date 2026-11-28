@@ -1,16 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageCircleQuestion, TriangleAlert } from 'lucide-react'
+import { TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
 import type { HelpRead } from './api'
+import type { AskTo } from './model'
 import { HelpWindow } from './HelpWindow'
 import './help2.css'
 
 /**
  * owb-fl8 — two of the basket's four tiles (Problem · Ask · Photo · Notes, one row, fl5's page draws the row): each tile is ONE
- * button (48 px and more, icon above its word) that opens its own window. One tap opens, one tap tells it.
+ * button (48 px and more, icon above its word) that opens its own window. One tap opens, one tap tells it. owb-fl-lm2a (look match,
+ * P/floor.js floorBasket): Problem outlined red with red words, Ask filled purple, Photo and Notes plain.
  */
 
 export interface TileProps {
@@ -38,7 +40,7 @@ export function AskTile({ read, onChanged }: TileProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <FloorButton className="fw-h2-tile" data-tone="info" variant="secondary" icon={<MessageCircleQuestion />} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <FloorButton className="fw-h2-tile" data-tone="ask" variant="secondary" icon={<UserCheck />} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         {t('tile.ask')}
       </FloorButton>
       <AskWindow open={open} onClose={() => setOpen(false)} read={read} onChanged={onChanged} />
@@ -51,6 +53,8 @@ export interface WindowProps {
   readonly onClose: () => void
   readonly read: HelpRead
   readonly onChanged?: () => void
+  /** The Ask window: whom it asks first ("Ask your team leader" opens it on the team leader). */
+  readonly to?: AskTo
 }
 
 /** The Problem window on its own (fl5 may open it from elsewhere). */

@@ -17,9 +17,10 @@ export default defineStage({
         const desk = await flow.desk(key)
         const { page } = desk
         await desk.go('/home/today')
-        const region = page.getByRole('region', { name: 'Needs me now' })
+        // owb-of-lm11 (lead 88 YES 2026-11-28): Today is the prototype's — every row that needs the person is in "Needs you".
+        const region = page.getByRole('region', { name: 'Needs you' })
         await expect(region).toBeVisible()
-        await expect(page.getByText('Reading what needs you…')).toHaveCount(0, { timeout: 30_000 })
+        await expect(region.getByText('Reading…')).toHaveCount(0, { timeout: 30_000 })
         for (let more = 0; more < 10; more++) {
           const button = region.getByRole('button', { name: 'Show more' })
           if (!(await button.isVisible())) break

@@ -33,6 +33,8 @@ const BAND_ACTS = 'areas/sales/orders/record/band/ActWindows.tsx'
 /** owb-of6 step 1: Print again… on the Baskets section, Place the scan code… on What we make it to. */
 const BASKETS = 'areas/sales/orders/record/view/production/WorkOrdersSection.tsx'
 const MAKE_TO = 'areas/sales/orders/record/view/production/MakeToSection.tsx'
+/** owb-of-lm4: the Design desk (LM-A's owb-of-lm1) mounts Print and start for its own rows, once. */
+const DESIGN_DESK = 'areas/home/design-desk/view/DesignDeskView.tsx'
 /** owb-of3 step 4: Sales › Orders, the Sheet, mounts Print and start, Print again and Ship for its bulk acts. */
 const OFFICE_SHEET = 'areas/sales/orders/list/office-sheet/OfficeSheetPage.tsx'
 
@@ -40,9 +42,9 @@ const windowProps = { open: true, onClose: () => undefined, companyId: 'company-
 const part = { companyId: 'company-1', orderId: 'order-1' }
 
 const STUBS = [
-  { path: 'areas/sales/orders/record/print/PrintStartWindow.tsx', name: 'PrintStartWindow', owner: 'S3 (owb-ss4)', draw: () => PrintStartWindow(windowProps), mounts: [BAND_ACTS, OFFICE_SHEET, 'areas/home/design-desk/view/DesignDeskView.tsx' /* owb-of-lm1 */, 'areas/sales/orders/record/print/PlaceScanCodeWindow.tsx' /* owb-ss-lm2c: Go to the print… */] as string[], filled: true /* owb-ss4 */ },
+  { path: 'areas/sales/orders/record/print/PrintStartWindow.tsx', name: 'PrintStartWindow', owner: 'S3 (owb-ss4)', draw: () => PrintStartWindow(windowProps), mounts: [BAND_ACTS, OFFICE_SHEET, DESIGN_DESK /* owb-of-lm1 (#2126): the Design desk's print door opens the same window */, 'areas/sales/orders/record/print/PlaceScanCodeWindow.tsx' /* owb-ss-lm2c: Go to the print… */] as string[], filled: true /* owb-ss4 */ },
   { path: 'areas/sales/orders/record/print/PrintAgainWindow.tsx', name: 'PrintAgainWindow', owner: 'S3 (owb-ss4)', draw: () => PrintAgainWindow(windowProps), mounts: [BASKETS, 'areas/production/baskets/BasketsBoardPage.tsx', 'areas/sales/orders/record/print/PlaceScanCodeWindow.tsx' /* owb-ss4b: Print this page again… */, OFFICE_SHEET] as string[], filled: true /* owb-ss4 */ },
-  { path: 'areas/sales/orders/record/print/PlaceScanCodeWindow.tsx', name: 'PlaceScanCodeWindow', owner: 'S3 (owb-ss4)', draw: () => PlaceScanCodeWindow(windowProps), mounts: [MAKE_TO, 'areas/home/design-desk/view/DesignDeskView.tsx' /* owb-of7 step 1 */, 'areas/sales/orders/record/print/PrintStartWindow.tsx' /* owb-ss-lm2a: a tap on a page */, 'areas/sales/orders/record/print/PrintAgainWindow.tsx' /* owb-ss-lm2b: Move the code */] as string[], filled: true /* owb-ss4b */ },
+  { path: 'areas/sales/orders/record/print/PlaceScanCodeWindow.tsx', name: 'PlaceScanCodeWindow', owner: 'S3 (owb-ss4)', draw: () => PlaceScanCodeWindow(windowProps), mounts: [MAKE_TO, DESIGN_DESK /* owb-of7 step 1 */, 'areas/sales/orders/record/print/PrintStartWindow.tsx' /* owb-ss-lm2a: a tap on a page */, 'areas/sales/orders/record/print/PrintAgainWindow.tsx' /* owb-ss-lm2b: Move the code */] as string[], filled: true /* owb-ss4b */ },
   { path: 'areas/sales/orders/record/shipments/ShipWholeOrderWindow.tsx', name: 'ShipWholeOrderWindow', owner: 'S3 (owb-ss3)', draw: () => ShipWholeOrderWindow(windowProps), mounts: [BAND_ACTS, OFFICE_SHEET] as string[], filled: true /* owb-ss3 */ },
   { path: 'areas/sales/orders/record/shipments/WarehouseLegWindow.tsx', name: 'WarehouseLegWindow', owner: 'S3 (owb-ss3)', draw: () => WarehouseLegWindow({ ...windowProps, act: 'SEND_ON' }), mounts: [BAND_ACTS] as string[], filled: true /* owb-ss3 */ },
   { path: 'areas/production/teams/parts/OrderTeamPart.tsx', name: 'OrderTeamPart', owner: 'S3 (owb-ss7)', draw: () => OrderTeamPart(part), mounts: [PRODUCTION_TAB], filled: true /* owb-ss7 7.3 */ },

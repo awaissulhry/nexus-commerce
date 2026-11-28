@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
-import { orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, ruleNoOf, rulesOf, type OrderDraft } from '../model'
+import { orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
 import { OrderStructurePartView } from '../view/Parts'
 import { OrderStructureWindow } from '../view/Windows'
 
@@ -19,7 +19,8 @@ import { OrderStructureWindow } from '../view/Windows'
  * owb-ss8 8.4 (design § 5zj C; prototype rules.js structSec, oplanModal) — reads GET /production/orders/:orderId/structure (owb-ss6) and
  * the rules (their numbers): each line's structure and why, "Kept since the work started" after the first print; before it, with the
  * right (`may.change`), "Another structure for this order…" (a structure or the normal way, with why: PUT) and "Back to the rules"
- * (DELETE). 403/404 (the designer, the floor) → no part; no session (design index, the tab's server-drawn tests) → nothing.
+ * (DELETE); without it "How the rules read it" opens the same window to read. The structures are read too (one structure's route, team
+ * and people — owb-ss-lm4b); without the right, the name alone. 403/404 (the designer, the floor) → no part; no session → nothing.
  */
 export interface OrderStructurePartProps {
   /** The company the page works in (the session's). */
@@ -59,20 +60,18 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     getRules(api)
       .then((answer) => id === readId.current && setRules(answer.rules))
       .catch(() => undefined) // without the rules a line says "by a rule" without its number
+    getStructures(api)
+      .then((answer) => id === readId.current && setStructures(answer.structures))
+      .catch(() => id === readId.current && setStructures(null)) // without the right: the structure's name alone
   }, [api, orderId])
   useEffect(() => load(), [load])
 
   const open = useMemo(() => rulesOf(rules).open, [rules])
-  const ruleNo = useCallback((ruleId: string) => ruleNoOf(open, ruleId), [open])
   const part = useMemo(() => (read.value ? orderPartOf(read.value) : null), [read.value])
 
   const openWindow = () => {
     if (!read.value) return
     setWin({ draft: orderDraftOf(read.value), busy: false, problem: null })
-    if (!structures)
-      getStructures(api)
-        .then((answer) => setStructures(answer.structures))
-        .catch(() => setStructures([]))
   }
   const held = win.draft ? orderHeldOf(win.draft, structures ?? []) : null
   const save = async () => {
@@ -100,11 +99,11 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   return (
     <>
       <OrderStructurePartView
-        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, ruleNo, pageHref: `${prefix}/production/order-structures` }}
+        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, pageHref: `${prefix}/production/order-structures` }}
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow
-        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, ruleNo, held, busy: win.busy, problem: win.problem }}
+        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, rules: open, may: part?.button === 'CHANGE', held, busy: win.busy, problem: win.problem }}
         actions={{
           onClose: () => setWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onPick: (structureId) => setWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, structureId }, problem: null } : current)),

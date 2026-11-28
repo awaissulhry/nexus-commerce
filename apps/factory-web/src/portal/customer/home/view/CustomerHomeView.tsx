@@ -1,17 +1,20 @@
 'use client'
 
-import type { MouseEvent, ReactNode } from 'react'
+import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertCircle, Check, CheckCheck, ClipboardCheck, Clock, Factory, Hourglass, Plus, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
+import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
+import { useDepartmentWords } from '../../../../lib/department/words'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { TaskRowState } from '../../../shell/view/TasksView'
-import type { HomeTile, PictureRef, TileId, WaitingRow, WorkCard } from '../model'
+import type { DepartmentStep, HomeTile, PictureRef, TileId, WaitingRow, WorkCard } from '../model'
 import { useHomeWords } from '../words'
 import { ApproveDialog, type ApproveActions, type ApproveDialogModel } from './ApproveDialog'
+import '../../../../lib/department/department.css'
 import '../customer-home.css'
 
 /**
@@ -32,8 +35,11 @@ export interface CustomerHomeViewModel {
   tiles: { readonly state: Async; readonly items: readonly HomeTile[] } | null
   /** Your orders in work; null: the person does not see orders. `newOrderHref` null: no New order (no right, a preview). */
   work: { readonly state: Async; readonly items: readonly WorkCard[]; readonly newOrderHref: string | null } | null
-  /** Waiting for you: the rows (what the orders need, then the task list) and how many wait. `error`: a read failed (rows kept). */
-  waiting: { readonly state: Async; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number }
+  /**
+   * Waiting for you: the rows (what the orders need, then the task list) and how many wait. `error`: a read failed (rows kept).
+   * owb-po-lm1b: `allHref` — "All waiting" in the card's head, the Waiting for you page; null or absent: no door (not built, no right).
+   */
+  waiting: { readonly state: Async; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly allHref?: string | null }
   /** The page's batch picture read; none: the placeholder. */
   pictures?: ReadPictures | null
   /** A read takes longer than a second: "Still loading…". */
@@ -185,6 +191,7 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
                         </Pill>
                       ) : null}
                     </span>
+                    {card.departments ? <DeptSegments steps={card.departments} /> : null}
                   </span>
                 </Link>
               </li>
@@ -193,6 +200,26 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
         </ul>
       )}
     </Card>
+  )
+}
+
+/**
+ * owb-po-lm1b — an order's department bar as the prototype draws it (ui.js `deptBar`): one thin segment per department of its route,
+ * in the department's own tone (lib/department: the names and tones by number), full where the work is done, with a ring where it
+ * is now, quiet where it is to come. An image with words (its name says every department and where the work stands), never a control.
+ */
+function DeptSegments({ steps }: { steps: readonly DepartmentStep[] }) {
+  const say = useDepartmentWords()
+  const list = useMemo(() => fixedDepartments(say), [say])
+  const stateWord = { DONE: say('bar.done'), NOW: say('bar.now'), TO_COME: say('bar.next') } as const
+  const named = steps.map((step) => ({ step, dept: departmentByNo(list, step.no) ?? unknownDepartment(step.no, say('unknown', { no: step.no })) }))
+  const label = `${say('bar.label', { count: steps.length })}: ${named.map(({ step, dept }) => `${dept.shortName} ${stateWord[step.state]}`).join(' · ')}`
+  return (
+    <span className="fw-pch-deptbar" role="img" aria-label={label}>
+      {named.map(({ step, dept }, index) => (
+        <i key={`${index}:${step.no}`} className={departmentToneClass(dept.tone)} data-state={step.state} title={`${dept.shortName} · ${stateWord[step.state]}`} />
+      ))}
+    </span>
   )
 }
 
@@ -211,6 +238,13 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
             <span className="nds-vh">{t('waiting.count', { count: model.count })}</span>
           </Pill>
         )}
+        {model.allHref ? (
+          <span className="fw-pch-end">
+            <Button size="sm" variant="quiet" asChild>
+              <Link href={model.allHref}>{t('waiting.all')}</Link>
+            </Button>
+          </span>
+        ) : null}
       </div>
       {model.state === 'loading' ? (
         <Reading rows={2} height={72} slow={slow} />

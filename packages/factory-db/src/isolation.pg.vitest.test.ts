@@ -308,6 +308,8 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   // ---- owb-pd2w (S4 schema wave "routes", …_product_routes_guards): what a partial unique or a unique key of ids keeps once moves.
   // A ready-made route's name is once among the OPEN ones (RouteTemplate_open_name(_factory)): the copy takes another name.
   if (model === 'RouteTemplate') return { ...copy, name: `${String(copy.name)} copy ${randomUUID().slice(0, 8)}` }
+  // owb-pd-lm7s: an other cost's name is once per style and company (StyleOtherCost_one_name): the copy takes another name.
+  if (model === 'StyleOtherCost') return { ...copy, name: `${String(copy.name)} copy ${randomUUID().slice(0, 8)}` }
   // One route choice per line (its unique key, made of ids only): the copy goes to another line of an order of the same company
   // and customer that has none, on an order not printed yet (a printed order's line routes never change).
   if (model === 'SalesOrderLineRoute') {
@@ -1335,6 +1337,7 @@ it('covers every classified table and every runtime role', () => {
     'StyleCuttingLoss',
     'StyleImage',
     'StyleOptionGroup',
+    'StyleOtherCost', // owb-pd-lm7s
     'StyleRevision',
     'StyleRevisionFile',
     'StyleRoute', // owb-pd2w
