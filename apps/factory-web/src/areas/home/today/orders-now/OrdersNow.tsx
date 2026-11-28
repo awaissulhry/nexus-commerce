@@ -113,7 +113,7 @@ function Now() {
   const rowsNeeding = queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []
   // Ready when the queue answered (or failed) and, for a reader of every order, the sheet too.
   const ready = queue.status !== 'loading' && (!orders || first.status !== 'loading')
-  const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'log' = 'board') => (
+  const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
 
@@ -194,14 +194,15 @@ function Now() {
                 <RowCard
                   key={`${need.kind}:${need.row.kind}:${need.row.id}`}
                   tone={NEED_TONE[need.kind]}
-                  picture={picture(need.row)}
+                  picture={picture(need.row, 'phone')}
                   href={rowHrefOf(prefix, need.row)}
+                  plain
                   title={need.kind === 'problem' ? t('orders.need.problem', { count: need.problems ?? 1 }) : t(`orders.need.${need.kind}`)}
                   sub={`${need.row.number ?? sheet('part.noNumber')} · ${need.row.party.name}`}
                 />
               ))}
               {rowsNeeding.map((item) => (
-                <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
+                <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
               ))}
             </RowCards>
           )}

@@ -263,7 +263,7 @@ function Page() {
           }
         >
           <NexusGrid<PoolPerson>
-            fill
+            domLayout="autoHeight"
             rows="media"
             rowData={value.people as PoolPerson[]}
             columnDefs={columnDefs}
