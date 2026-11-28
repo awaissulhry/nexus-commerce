@@ -56,24 +56,6 @@
  * owb-ss-lm1b — the three ways as the prototype's tiles (v2.css `.ways` / `.way`): side by side while the window has room (each at least
  * 200 px), one under the other on a phone; a toned icon tile, the way's name, its line. The tile is the DS SelectableCard (a press acts).
  */
-.fw-ways-head {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-}
-.fw-ways-mi {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-grid-tone-emerald-bg);
-  color: var(--nds-grid-tone-emerald-fg);
-  flex: none;
-}
-.fw-ways-mi.is-slate { background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg); }
-.fw-ways-mi.is-blue { background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); }
 .fw-ways-order-row {
   display: flex;
   align-items: center;

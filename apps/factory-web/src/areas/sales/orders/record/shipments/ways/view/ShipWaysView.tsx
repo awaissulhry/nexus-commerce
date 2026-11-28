@@ -12,6 +12,7 @@ import type { ReadPictures } from '../../../../../../../lib/record-picture/cache
 import { RecordPicture } from '../../../../../../../lib/record-picture/view/RecordPicture'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
+import { useWindowWords } from '../../../../../../../lib/window-shell/words'
 import type { Said, ShipWay, TogetherRow, WarehouseChoice, WaysChoice, WayModel } from '../model'
 import '../../legs/legs.css'
 
@@ -71,16 +72,9 @@ export function ShipWaysView({ model, actions = NO_ACTIONS }: { model: ShipWaysV
   const s = useT('shipments')
   const d = useT('warehouse-shipments-depth')
   const ds = useDsLabels()
+  const w = useWindowWords()
   const say = (said: Said): string => (said.ns === 'depth' ? d(said.key, said.params) : t(said.key, said.params))
   const { choice, order } = model
-  const title = (
-    <span className="fw-ways-head">
-      <span className="fw-ways-mi" aria-hidden>
-        <Truck size={18} />
-      </span>
-      <span>{t('ways.title')}</span>
-    </span>
-  )
   const more =
     model.state === 'made' && model.made ? (
       <Button size="sm" variant="primary" asChild>
@@ -88,7 +82,9 @@ export function ShipWaysView({ model, actions = NO_ACTIONS }: { model: ShipWaysV
       </Button>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={title} act={null} more={more} size="xl">
+    // owb-ss-lm1e: the head's tile is the window frame's own (WindowShell icon/tone, #2132); the way out says Cancel as the prototype
+    // (a window whose act is a press on a way, before anything is made), Close once the draft is made.
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Truck} tone="emerald" title={t('ways.title')} act={null} more={more} size="xl" leave={model.state === 'made' ? undefined : w('cancel')}>
       <div className="fw-ways">
         {model.state === 'reading' ? <PartReading rows={3} height={64} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('ways.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
