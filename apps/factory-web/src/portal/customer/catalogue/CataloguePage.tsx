@@ -7,10 +7,10 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { useOffline } from '../orders/hooks'
 import { newOrderHref } from '../neworder/model'
-// B-TH-304: "Start an order" opens the catalogue door's style picker while the door is open.
-import { catalogueStartHref } from '../neworder/request-model'
+// owb-pd-lm8 (A8): the band's "A new design…" opens the New order window (was B-TH-304 "Start an order", the style picker).
 import { NotInAccess } from '../neworder/view/parts'
 import { useOrderingWords } from '../neworder/words'
+import { useT } from '../../../lib/i18n/provider'
 import { fetchCatalogue, fetchStyle, type CatalogueRead, type StyleDetail } from './api'
 import { catalogueBandOf } from './band'
 import { catalogueHref, filtersOf, NO_FILTERS, NS, orderHeld, resultIds, viewOf, type CatalogueFilters, type CatalogueViewMode } from './model'
@@ -161,10 +161,13 @@ function CatalogueContainer() {
     router.push(newOrderHref(frame.prefix, { way: 'pick', styles: ids }))
   }
 
+  // owb-pd-lm8 (look match A8): the band says "Products" and "A new design…" — the New order window, where a new design is described and
+  // sent (the factory makes the product from it, office "Make style draft").
+  const tp = useT('portal-product')
   usePortalBand(
     allowed
-      ? catalogueBandOf({ words, asOf: read?.asOf ?? null, start: catalogueStartHref(frame.prefix) /* B-TH-304 */, startHeld: held ? words.t(held) : null })
-      : { title: words.t('catalogue.title') },
+      ? catalogueBandOf({ words, asOf: read?.asOf ?? null, start: newOrderHref(frame.prefix), startHeld: held ? words.t(held) : null, labels: { title: tp('list.title'), start: tp('list.newDesign') } })
+      : { title: tp('list.title') },
   )
 
   if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
