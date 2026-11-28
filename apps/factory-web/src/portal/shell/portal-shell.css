@@ -14,6 +14,24 @@
   font-size: var(--nds-density-font-body, var(--nds-font-size-base));
 }
 
+/* owb-po-lm5 (LOOK MATCH, design `.app.portal.brand`: base.css .brand): the portal's own accent is TEAL — the rail's active tile, the
+   primary buttons, the logo tile — made of DS tokens (cyan-700 + green-700 ≈ the design's teal; no raw colour). The whole document
+   while the portal is shown, so the DS windows and menus drawn outside the frame take it too. A company's own colour (checkBranding's
+   inline `--nds-primary` on `.fw-portal`) still wins inside the frame. */
+:root:has(.fw-portal) {
+  --nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));
+  --nds-primary-hover: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
+  --nds-primary-dark: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
+  --nds-primary-soft: color-mix(in srgb, var(--nds-grid-tone-emerald-bg), var(--nds-cyan-bg));
+}
+
+.dark:has(.fw-portal) {
+  --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
+  --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
+  --nds-primary-dark: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
+  --nds-primary-soft: var(--nds-grid-tone-emerald-bg);
+}
+
 .fw-sr {
   position: absolute;
   width: 1px;
@@ -41,6 +59,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  gap: var(--nds-space-10);
   min-height: 44px;
   color: var(--nds-text-strong);
   text-decoration: none;
@@ -72,11 +91,32 @@
   white-space: nowrap;
 }
 
+/* owb-po-lm5: the square logo tile (the company's first letter), teal */
+.fw-ptop-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nds-space-32);
+  height: var(--nds-space-32);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-weight: var(--nds-font-weight-extrabold);
+  font-size: var(--nds-font-size-md);
+}
+
+/* the thin line between the company and the customer */
+.fw-ptop-sep {
+  flex: none;
+  width: 1px;
+  height: var(--nds-space-20);
+  background: var(--nds-border);
+}
+
 .fw-ptop-party {
   flex: 0 1 auto;
   min-width: 0;
-  padding-left: var(--nds-space-12);
-  border-left: 1px solid var(--nds-border);
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
   overflow: hidden;
@@ -114,6 +154,50 @@
 
 .fw-ptop-bell {
   display: inline-flex;
+}
+
+/* owb-po-lm5: the bell's count is red, as the design's */
+.fw-ptop-bell .nds-tbtn-badge {
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+}
+
+/* owb-po-lm5: Chat WITH its word and a red count badge on its corner */
+.fw-ptop-chat {
+  position: relative;
+  gap: var(--nds-space-6);
+}
+
+.fw-ptop-badge {
+  position: absolute;
+  top: calc(-1 * var(--nds-space-6));
+  right: calc(-1 * var(--nds-space-6));
+  min-width: var(--nds-space-18);
+  height: var(--nds-space-18);
+  padding: 0 var(--nds-space-4);
+  border: 2px solid var(--nds-surface);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 14px;
+  text-align: center;
+}
+
+/* owb-po-lm5: the person's letters (person photos are OUT) */
+.fw-pavatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nds-space-26);
+  height: var(--nds-space-26);
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
 }
 
 .fw-pmenu-name {
@@ -261,11 +345,15 @@ span.fw-pband-pic {
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pfoot-legal {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-2) var(--nds-space-12);
+/* owb-po-lm5 (S1-webC's ask): ONE line — the company block parted by "·", the two links at its end; it wraps on a narrow screen. */
+.fw-pfoot-line {
+  margin: 0;
   min-width: 0;
+  line-height: 1.6;
+}
+
+.fw-pfoot-part::before {
+  content: ' · ';
 }
 
 .fw-pfoot-name {
@@ -274,8 +362,12 @@ span.fw-pband-pic {
 }
 
 .fw-pfoot-links {
-  display: flex;
-  gap: var(--nds-space-16);
+  margin-left: var(--nds-space-16);
+  white-space: nowrap;
+}
+
+.fw-pfoot-links a + a {
+  margin-left: var(--nds-space-16);
 }
 
 .fw-pfoot-links a {
@@ -731,10 +823,18 @@ span.fw-pband-pic {
     padding: var(--nds-space-4) var(--nds-space-8) var(--nds-space-4) var(--nds-space-12);
   }
 
-  .fw-ptop-party,
+  /* owb-po-lm5 (design's phone top bar): the logo tile and the customer's name · Chat (icon and badge) · the bell · the letters. */
+  .fw-ptop-name,
+  .fw-ptop-sep,
+  .fw-ptop-chat-words,
   .fw-pmenu-name,
   .fw-ptop-search > .nds-searchtrigger {
     display: none;
+  }
+
+  .fw-ptop-party {
+    max-width: 16ch;
+    color: var(--nds-text);
   }
 
   .fw-ptop-search {

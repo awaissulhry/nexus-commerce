@@ -16,7 +16,8 @@ export const structureRowSchema = z.object({
   id: z.string(),
   name: z.string(),
   teams: z.array(z.object({ id: z.string(), name: z.string(), picture: pictureSchema })),
-  people: z.array(z.object({ userId: z.string(), name: z.string() })),
+  /** Its office people; `role` = the names of the office roles they hold (owb-ss-lm4c; absent from an older server). */
+  people: z.array(z.object({ userId: z.string(), name: z.string(), role: z.string().optional() })),
   note: z.string().nullable(),
   closed: z.boolean(),
   usedByRules: count,
@@ -69,6 +70,15 @@ export const closeRule = (api: ApiClient, id: string, open: boolean) => api.post
 export const STRUCTURE_FROM = ['RULE', 'ORDER', 'NORMAL'] as const
 export type StructureFrom = (typeof STRUCTURE_FROM)[number]
 
+const whenSchema = z.object({ party: z.object({ id: z.string(), name: z.string() }).nullable(), category: z.string().nullable() })
+
+const keptSchema = z.object({
+  name: z.string().nullable(),
+  when: whenSchema.nullable(),
+  teams: z.array(z.object({ id: z.string(), name: z.string(), picture: pictureSchema.nullable() })),
+  people: z.array(z.object({ id: z.string(), name: z.string() })),
+})
+
 const orderStructureSchema = z.object({
   orderId: z.string(),
   /** The order's head (owb-ss-lm4b; absent from an older server). */
@@ -86,11 +96,14 @@ const orderStructureSchema = z.object({
       from: z.enum(STRUCTURE_FROM).catch('NORMAL'),
       why: z.string(),
       kept: z.boolean(),
+      /** What a kept line kept at the first print (owb-ss-lm4c): name and rule's when as they were, teams, people; absent from an older server. */
+      keptAs: keptSchema.nullish(),
     }),
   ),
   may: z.object({ change: z.boolean() }),
 })
 export type OrderStructure = z.infer<typeof orderStructureSchema>
+export type KeptAs = z.infer<typeof keptSchema>
 
 export const getOrderStructure = (api: ApiClient, orderId: string, signal?: AbortSignal) => api.get(`/production/orders/${seg(orderId)}/structure`, { schema: orderStructureSchema, signal })
 export const putOrderStructure = (api: ApiClient, orderId: string, body: { structureId: string | null; why: string }) =>
@@ -101,6 +114,29 @@ const customerRulesSchema = z.object({ rules: z.array(ruleRowSchema), may: z.obj
 export type CustomerRules = z.infer<typeof customerRulesSchema>
 export const getCustomerRules = (api: ApiClient, partyId: string, signal?: AbortSignal) => api.get(`/production/customers/${seg(partyId)}/structure-rules`, { schema: customerRulesSchema, signal })
 
-/** The office people a structure may name (its own read, under production.structures.manage: active office users, by name). */
+/** The office people a structure may name (its own read, under production.structures.manage: active office users, by name, each with its role word). */
 export const officePeople = (api: ApiClient, signal?: AbortSignal) =>
-  api.get('/production/order-structures/people', { schema: z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) }), signal }).then((answer) => answer.people)
+  api.get('/production/order-structures/people', { schema: z.object({ people: z.array(z.object({ id: z.string(), name: z.string(), role: z.string().optional() })) }), signal }).then((answer) => answer.people)
+
+/** The kinds of change "Changes" names (the server's STRUCTURE_CHANGE_KINDS). */
+export const CHANGE_KINDS = ['RULE_ADDED', 'RULE_CHANGED', 'RULE_ON', 'RULE_OFF', 'RULE_MOVED', 'RULE_CLOSED', 'RULE_REOPENED', 'STRUCTURE_ADDED', 'STRUCTURE_CHANGED', 'STRUCTURE_CLOSED', 'STRUCTURE_REOPENED', 'ORDER_BY_HAND', 'ORDER_BACK'] as const
+
+const named = z.object({ id: z.string(), name: z.string() })
+export const changeSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  who: z.object({ face: z.string(), name: z.string().nullable() }),
+  kind: z.enum(CHANGE_KINDS),
+  place: z.number().int().nullable(),
+  when: whenSchema.nullable(),
+  wasWhen: whenSchema.nullable(),
+  structure: named.nullable(),
+  wasStructure: named.nullable(),
+  order: z.object({ id: z.string(), number: z.string() }).nullable(),
+})
+export type StructureChange = z.infer<typeof changeSchema>
+const changesSchema = z.object({ changes: z.array(changeSchema), count })
+export type ChangesRead = z.infer<typeof changesSchema>
+
+/** "Changes" (owb-ss-lm4c; prototype rulesPage): who changed a rule, a structure or one order by hand, and when — the newest, and how many. */
+export const getChanges = (api: ApiClient, signal?: AbortSignal) => api.get('/production/order-structures/changes', { schema: changesSchema, signal })

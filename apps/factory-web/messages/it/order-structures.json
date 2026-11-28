@@ -305,6 +305,33 @@
     "ruleWhen": "dalla regola {n} ({when})",
     "order": "scelta a mano per questo ordine",
     "orderWhy": "scelta a mano per questo ordine: {why}",
-    "normal": "nessuna regola va bene per questo ordine"
+    "normal": "nessuna regola va bene per questo ordine",
+    "ruleWhenOnly": "da una regola ({when})"
+  },
+  "changes": {
+    "title": "Modifiche",
+    "info": "Chi ha cambiato una regola o una struttura, e quando.",
+    "failed": "Non è stato possibile leggere le modifiche.",
+    "system": "Il sistema",
+    "someone": "Qualcuno",
+    "ruleAdded": "Regola aggiunta al posto {place}: {when} → {name}",
+    "ruleChanged": "Regola {n} cambiata: {was} ⇒ {now}",
+    "ruleChangedNoN": "Regola cambiata: {was} ⇒ {now}",
+    "ruleEdited": "Regola {n} cambiata: {now}",
+    "ruleEditedNoN": "Regola cambiata: {now}",
+    "ruleOn": "Regola {n} ({when}) accesa",
+    "ruleOnNoN": "Regola «{when}» accesa",
+    "ruleOff": "Regola {n} ({when}) spenta",
+    "ruleOffNoN": "Regola «{when}» spenta",
+    "ruleMoved": "Regola «{when}» spostata al posto {place}",
+    "ruleClosed": "Regola {n} chiusa: {when}",
+    "ruleClosedNoN": "Regola chiusa: {when}",
+    "ruleReopened": "Regola aperta di nuovo al posto {place}: {when}",
+    "structureAdded": "Struttura aggiunta: {name}",
+    "structureChanged": "Struttura cambiata: {name}",
+    "structureClosed": "Struttura chiusa: {name}",
+    "structureReopened": "Struttura aperta di nuovo: {name}",
+    "orderByHand": "{order}: scelta a mano → {name}",
+    "orderBack": "{order}: torna alle regole"
   }
 }

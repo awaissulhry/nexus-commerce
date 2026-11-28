@@ -6,7 +6,7 @@ import { ChevronRight, Pencil, Plus, Search, SlidersHorizontal, Undo2 } from 'lu
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
-import { sourceOfPicture } from '../../../../lib/people-picture/schema'
+import { sourceOfPicture, type ApiPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { PartReading, Section } from '../../../../lib/record-sections/Kit'
@@ -18,24 +18,34 @@ import '../order-structures.css'
 
 /**
  * owb-ss8 + owb-ss-lm4b (design § 5zj C; prototype rules.js structSec, custStructSec, LOOK MATCH) — the order's part "Order structure"
- * ("**Seed Racing · race team** — by rule 3 (Seed Racing · any category)." and, for one structure, its route, team and people; for
- * several, one row a line with its source; "Another structure for this order…" before the first print with the right, else "How the
- * rules read it"; "Back to the rules"; "Order structures ›") and the customer's part "How its orders are handled" (the rules that name
- * this customer AND the rules for every customer, in reading order: chips → structure · summary). Office only. They draw; they fetch
- * nothing.
+ * ("**Seed Racing · race team** — by rule 3 (Seed Racing · any category)." and, for one structure, its route, team and people — after
+ * the first print what the order KEPT, owb-ss-lm4c; for several, one row a line with its source; "Another structure for this order…"
+ * before the first print with the right, else "How the rules read it"; "Back to the rules"; "Order structures ›") and the customer's
+ * part "How its orders are handled" (the rules that name this customer AND the rules for every customer, in reading order: chips →
+ * structure · summary). Office only. They draw; they fetch nothing.
  */
 
 type T = (key: string, params?: Words['params']) => string
 
-/** One line's source in a sentence, with its rule's "when" ("by rule 3 (Seed Racing · any category)"). */
+/** One line's source in a sentence, with its rule's "when" ("by rule 3 (Seed Racing · any category)"); a kept line says the when it kept. */
 const fromOf = (t: T, line: OrderPartModel['lines'][number], open: readonly RuleRow[]): string => {
   const rule = line.rule ? (open.find((each) => each.id === line.rule!.id) ?? null) : null
-  const words = fromWordsOf(line, rule ? open.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
+  const when = line.keptAs?.when ? whenWordsOf(t, line.keptAs.when) : rule ? whenWordsOf(t, rule) : null
+  const words = fromWordsOf(line, rule ? open.indexOf(rule) + 1 : 0, when)
   return t(words.key, words.params)
 }
 
-/** A structure's route, team and people in one row (the part's body for one structure; the card's rows). */
-export function StructureFacts({ row }: { row: Pick<StructureRow, 'teams' | 'people'> }): ReactElement {
+/** What StructureFacts draws: a structure's teams (a picture, or letters) and its office people. */
+interface FactsRow {
+  readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture | null }[]
+  readonly people: readonly { readonly userId: string; readonly name: string }[]
+}
+
+/**
+ * A structure's route, team and people in one row (the part's body for one structure; the card's rows) — today's structure before the
+ * first print, what the order KEPT after it (owb-ss-lm4c; prototype planKeptHTML: a team since gone keeps its name, in letters).
+ */
+export function StructureFacts({ row }: { row: FactsRow }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
     <div className="fw-os-facts">
@@ -97,6 +107,9 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
     </>
   )
   const oneRow = part?.one && first?.structure && !part.printed ? (model.structures?.find((row) => row.id === first.structure!.id) ?? null) : null
+  // After the first print: what the order kept (its snapshot), never today's structure (owb-ss-lm4c).
+  const keptAs = part?.one && first?.kept && first.keptAs ? first.keptAs : null
+  const oneKept: FactsRow | null = keptAs ? { teams: keptAs.teams, people: keptAs.people.map((person) => ({ userId: person.id, name: person.name })) } : null
   const buttons = [
     ...(part?.button === 'CHANGE'
       ? [
@@ -140,7 +153,9 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           {t(model.problem ?? 'error.read')}
         </Banner>
       ) : part.one ? (
-        oneRow ? (
+        oneKept ? (
+          <StructureFacts row={oneKept} />
+        ) : oneRow ? (
           <StructureFacts row={oneRow} />
         ) : null
       ) : (

@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, RULES, STRUCTURES } from './fixtures'
+import { CHANGES, designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, ORDER_ONE_PRINTED, RULES, STRUCTURES } from './fixtures'
 import {
   aboveIds,
   CATEGORIES,
@@ -36,7 +36,7 @@ import {
   toggleTeam,
 } from './model'
 import { CustomerStructurePartView, OrderStructurePartView } from './view/Parts'
-import { OrderStructuresView, RuleChips } from './view/OrderStructuresView'
+import { changeTimeOf, changeWordsOf, OrderStructuresView, RuleChips } from './view/OrderStructuresView'
 import { WithBold } from './view/Windows'
 import { designScreen as windowsScreen } from './windows/fixtures'
 
@@ -263,7 +263,80 @@ describe('8.3 what a reader sees', () => {
   })
 
   it('every case in Italian, no key left', () => {
-    for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|rules|rule|try|how|structures|structure|category|categoryMany|parts|sum|common|error|notice)\.[A-Za-z]/)
+    for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|rules|rule|try|how|structures|structure|category|categoryMany|parts|sum|common|error|notice|changes)\.[A-Za-z]/)
+  })
+})
+
+describe('lm4c "Changes" as the prototype draws it (rulesPage: "26/11 08:00 · Otto · Rule … moved to place 1")', () => {
+  const html = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === id)!.model }), locale)
+  const t = (key: string, params?: Readonly<Record<string, string | number>>) => {
+    const words = CATALOGUE.en['order-structures'] ?? {}
+    return Object.entries(params ?? {}).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), words[key] ?? key)
+  }
+
+  it('the newest six, newest first: the time in the site\'s zone · who · what; nothing changed yet → no section', () => {
+    const text = textOf(html('owner'))
+    expect(text).toContain('Changes')
+    expect(text).toContain('26/11 08:00 · Sam Sales · SO-2026-0107: chosen by hand → The normal way')
+    expect(text).toContain('26/11 07:40 · Otto Owner · Rule “Brand Alpha · Gloves” moved to place 1')
+    expect(text).toContain('Sam Sales · Rule 4 (Any customer · Gloves) switched off')
+    expect(text).toContain('Rule 2 changed: Brand Alpha · Suit → Gloves · short way ⇒ Brand Alpha · any category → Brand Alpha · race team')
+    expect(text).toContain('Rule added at place 3: Brand Alpha · Suit → Gloves · short way')
+    expect(text).toContain('Otto Owner · Structure added: Gloves · short way')
+    expect(text.indexOf('chosen by hand')).toBeLessThan(text.indexOf('Structure added'))
+    expect(textOf(html('no-changes'))).not.toContain('Structure added')
+    expect(textOf(html('owner', 'it'))).toContain('Regola «Brand Alpha · Guanti» spostata al posto 1')
+    expect(changeTimeOf('2026-07-01T06:05:00.000Z', 'it')).toBe('01/07 08:05') // summer time in the site's zone
+  })
+
+  it('every kind in words; a rule with no number now says none; who: the system, or someone without a name', () => {
+    const base = CHANGES.changes[1]!
+    expect(changeWordsOf(t, { ...base, kind: 'RULE_CLOSED', place: null })).toBe('Rule closed: Brand Alpha · Gloves')
+    expect(changeWordsOf(t, { ...base, kind: 'RULE_CLOSED', place: 3 })).toBe('Rule 3 closed: Brand Alpha · Gloves')
+    expect(changeWordsOf(t, { ...base, kind: 'RULE_REOPENED', place: 2 })).toBe('Rule opened again at place 2: Brand Alpha · Gloves')
+    expect(changeWordsOf(t, { ...base, kind: 'RULE_ON', place: null })).toBe('Rule “Brand Alpha · Gloves” switched on')
+    expect(changeWordsOf(t, { ...base, kind: 'RULE_CHANGED', place: 1 })).toBe('Rule 1 changed: Brand Alpha · Gloves → Gloves · short way')
+    expect(changeWordsOf(t, { ...base, kind: 'STRUCTURE_CLOSED' })).toBe('Structure closed: Gloves · short way')
+    expect(changeWordsOf(t, { ...base, kind: 'STRUCTURE_REOPENED' })).toBe('Structure opened again: Gloves · short way')
+    expect(changeWordsOf(t, { ...base, kind: 'STRUCTURE_CHANGED' })).toBe('Structure changed: Gloves · short way')
+    expect(changeWordsOf(t, { ...base, kind: 'ORDER_BACK', order: { id: 'o', number: 'SO-1' } })).toBe('SO-1: back to the rules')
+    expect(changeWordsOf(t, { ...base, kind: 'ORDER_BY_HAND', order: { id: 'o', number: 'SO-1' } })).toBe('SO-1: chosen by hand → Gloves · short way')
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['order-structures'] ?? {}
+      for (const key of ['ruleChanged', 'ruleEdited', 'ruleOn', 'ruleOff', 'ruleClosed']) {
+        expect(words[`changes.${key}`], `${locale} ${key}`).toContain('{n}')
+        expect(words[`changes.${key}NoN`], `${locale} ${key}NoN`).not.toContain('{n}')
+      }
+    }
+    const view = source('./view/OrderStructuresView.tsx')
+    expect(view).toContain("t('changes.system')")
+    expect(view).toContain("t('changes.someone')")
+    expect(source('./api.ts')).toContain("'/production/order-structures/changes'")
+    expect(source('./api.ts')).not.toContain('structure-rules/try') // nothing unused: Try is read in the web
+  })
+})
+
+describe('lm4c an order in work shows what it KEPT (rows R18, R19; prototype planKeptHTML) and the people chips carry the role word (R12)', () => {
+  const orderPart = (read: typeof ORDER_ONE, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(read), rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }), locale))
+
+  it('one structure kept: its sentence, the route as the product says, the teams (one gone since) and people it kept — not today\'s structure', () => {
+    const text = orderPart(ORDER_ONE_PRINTED)
+    expect(text).toContain('Brand Alpha · race team — by rule 2 (Brand Alpha · any category). Kept since the work started.')
+    for (const part of ['Route: as the product says', 'Team Noor', 'Team Ugo', 'Sam Sales']) expect(text, part).toContain(part)
+    expect(text).not.toContain('Dina Designer') // today's structure names Dina; the order kept only Sam
+    expect(text).toContain('How the rules read it')
+    expect(text).not.toContain('Another structure for this order…')
+    expect(orderPart(ORDER_ONE_PRINTED, 'it')).not.toMatch(/\b(order|from|fromIn|rules|rule|structures|common|error)\.[A-Za-z]/)
+    // A kept rule that is no open rule now still says the when it kept.
+    expect(fromWordsOf({ from: 'RULE', why: '' }, 0, 'Brand Alpha · Suit')).toEqual({ key: 'fromIn.ruleWhenOnly', params: { when: 'Brand Alpha · Suit' } })
+    // The "no team yet" note is not drawn: since #2121 a confirmed order not printed takes its structure's teams by itself.
+    expect(source('./view/Parts.tsx')).not.toMatch(/noTeamYet|Give it to that team/)
+  })
+
+  it('the structure window\'s people chips carry the role word (the office roles\' names), never a personal field', () => {
+    const text = source('./view/Windows.tsx')
+    expect(text.match(/person\.role \? <small className="fw-os-pick-s">\{person\.role\}<\/small> : null/g)).toHaveLength(2)
+    expect(STRUCTURES[0]!.people.map((person) => person.role)).toEqual(['Sales', 'Designer'])
   })
 })
 
