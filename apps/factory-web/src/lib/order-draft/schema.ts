@@ -6,6 +6,7 @@ import { CUSTOM_LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/r
 import { PROBLEM_CODES } from '@nexus/factory-domain/sales/portal-ordering/rules' // B-CP-075: the domain's codes, one source
 // owb-po3: the ONE lines table's shapes (own columns, a line taken out) — read as optional until the server's owb-po1 lands.
 import { recordOwnColumnsSchema, removedLineSchema } from '../order-lines/schema'
+import { browserAddress } from '../api/browser-address' // owb-po-lm2c: a line picture's address
 
 /**
  * The ONE draft order's record (THE SIMPLE ORDER START, od-w1.1): the shapes both doors read — the portal's
@@ -110,6 +111,9 @@ export const stillOpenSchema = z.object({ items: z.array(stillOpenItemSchema), o
 export type StillOpen = z.infer<typeof stillOpenSchema>
 // ---- end od-
 
+/** owb-po-lm2c (#2187): a line's small picture — only the preview's address, opened through this app (`browserAddress`). */
+export const linePictureSchema = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined)
+
 export const lineSchema = z.object({
   id: z.string(),
   seq: z.number(),
@@ -137,6 +141,8 @@ export const lineSchema = z.object({
   choices: choicesSchema,
   /** owb-po1 (settle 4): the line's material in words — its colourway or its "Material" option; absent from an older answer. */
   material: z.string().nullable().optional().catch(undefined),
+  /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
+  picture: linePictureSchema,
 })
 export type DraftLine = z.infer<typeof lineSchema>
 
@@ -189,6 +195,8 @@ export const customLineSchema = z.object({
   choices: choicesSchema,
   /** owb-po1 (settle 4): the line's material in words; absent from an older answer. */
   material: z.string().nullable().optional().catch(undefined),
+  /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
+  picture: linePictureSchema,
 })
 export type CustomLine = z.infer<typeof customLineSchema>
 

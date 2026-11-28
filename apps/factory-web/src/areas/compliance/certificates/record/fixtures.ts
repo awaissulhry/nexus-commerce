@@ -191,7 +191,8 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'thread-brand', label: 'The thread of a brand-held certificate: Reply to the brand only', model: recordCase(own, { tab: 'coverage' }), note: 'The brand that holds the certificate is the thread’s only party (the API’s rule).' },
     { id: 'product', label: 'Product developer (production manager): every write held', model: recordCase(draftReady, {}, 'production', false), note: 'Reads everything; Register, Edit, Add coverage and the moves say why they are held.' },
     { id: 'quality', label: 'Quality (inspector): registers and keeps coverage', model: recordCase(draftReady, {}, 'inspector') },
-    { id: 'no-permission', label: 'Sales: not for this role', model: recordCase(valid, {}, 'sales', false) },
+    // owb-b6: Sales reads certificates now; the warehouse holds no compliance.certificates.view.
+    { id: 'no-permission', label: 'Warehouse: not for this role', model: recordCase(valid, {}, 'warehouse', false) },
     { id: 'loading', label: 'Loading', model: recordCase(null, { asOf: null, live: 'connecting' }, 'owner', false) },
     { id: 'error', label: "The API didn't answer", model: recordCase(null, { detail: failedRead('problem.unavailable') }, 'owner', false) },
     { id: 'not-found', label: 'Not found (another company’s certificate)', model: recordCase(null, { detail: failedRead('problem.notFound') }, 'owner', false) },

@@ -144,6 +144,9 @@ type DraftForLines = Pick<DraftRequest, 'lines' | 'files'> &
     readonly removedLines?: readonly RemovedLine[]
   }
 
+/** owb-po-lm2c (#2187): a draft line's small picture for the table's picture place (none: the model's kind mark). */
+const pictureOf = (line: { readonly picture?: { readonly small: { readonly url: string } | null } | null }): { url: string } | null => (line.picture?.small ? { url: line.picture.small.url } : null)
+
 /** The rows of a draft, in ONE order by seq (catalogue and the customer's own lines together; a row never jumps under the cursor). */
 export function lineRowsOfDraft(request: DraftForLines, options: { readonly styles?: readonly ModelStyle[]; readonly kinds?: readonly NewDesignKind[] } = {}): LineRow[] {
   const styles = options.styles ?? []
@@ -169,6 +172,7 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
       sizes: { mode: line.sizing === 'MADE_TO_MEASURE' ? 'MTM' : run !== '' ? 'SIZES' : 'NONE', run: run !== '' ? run : null, people: 0 },
       pieces: { count: line.pieces > 0 ? line.pieces : null, typed: false },
       ...valuesOf(line.id),
+      picture: pictureOf(line),
     })
   }
   for (const line of linesInOrder(request.customLines ?? [])) {
@@ -197,6 +201,7 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
       sizes: { mode, run: run !== '' ? run : null, people: line.people.length },
       pieces: { count: line.pieces > 0 ? line.pieces : line.quantity, typed: !line.byPerson && run === '' },
       ...valuesOf(line.id),
+      picture: pictureOf(line),
     })
   }
   return rows.sort((a, b) => a.seq - b.seq)
