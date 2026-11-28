@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { keyPaths } from './_harness/checks'
+import { answerOf, press } from './_harness/ui'
 import { defineStage } from './_harness/stages'
 
 export default defineStage({
@@ -17,6 +18,11 @@ export default defineStage({
       const now = finance.page.getByRole('table', { name: 'Cost of one piece, now' })
       const total = now.getByRole('row').filter({ hasText: /^Cost now/ }).last()
       await expect(total).toContainText(/€\s?\d/)
+      // The live cost asks how many garments the carton holds (nothing keeps it: "Say it to cost each garment's share of the carton");
+      // finance says it under More (the other costs step by step), the same read the table counts with.
+      await finance.page.locator('summary', { hasText: /^More: the versions/ }).click()
+      await finance.page.getByRole('textbox', { name: 'Garments per carton' }).fill('10')
+      await answerOf(finance.page, 'GET', /\/components$/, () => press(finance.page.getByRole('button', { name: 'Cost the carton' })))
       await expect(total).not.toContainText(/known so far|missing/)
       await flow.shot(finance.page, 'cost-finance')
       const sheet = (await flow.read(finance.page, `${sheetPath}?companyId=${flow.companyId}`)).sheet
