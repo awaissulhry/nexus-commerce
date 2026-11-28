@@ -89,6 +89,9 @@ describe('SAL-084: a customer finds its records by its references and ours', { t
     const documents = await search(buyer, q(ddt!.number, '&group=documents'))
     expect(documents.groups.map((group: Json) => group.group)).toEqual(['documents'])
     expect(all(documents).find((result) => result.recordType === 'Ddt')).toMatchObject({ ourRef: ddt!.number, group: 'documents' })
+    // owb-po-f1b (the brand wall): a delivery's DDT says its order by the customer's own number ("#12"), never the office's SH-….
+    for (const result of all(documents).filter((entry) => entry.recordType === 'Ddt')) expect(result.subtitle ?? '').not.toMatch(/SH-\d/)
+    expect(all(documents).filter((entry) => entry.recordType === 'Ddt').some((entry) => /^#\d+$/.test(entry.subtitle ?? ''))).toBe(true)
   })
 
   it('an invoice only with the price grain (a buyer yes, a viewer no), never an amount', async () => {

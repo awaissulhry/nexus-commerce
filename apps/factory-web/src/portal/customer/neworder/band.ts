@@ -1,7 +1,5 @@
-import type { MenuItemDef } from '@nexus/ui/components'
 import type { PortalBand } from '../../shell/frame'
 import type { OrderingWords } from './words'
-import { newOrderHref } from './model' // F-CP-150
 
 /**
  * The frame's band of New order & reorder (design portal.customer.neworder h): the title, their PO first (RefPair), the
@@ -12,53 +10,6 @@ import { newOrderHref } from './model' // F-CP-150
 
 export type NewOrderPhase = 'start' | 'draft' | 'sent' | 'closed'
 
-export function newOrderBandOf(input: {
-  words: OrderingWords
-  phase: NewOrderPhase
-  prefix: string
-  template: string
-  customerRef?: string | null
-  /** Discard's held reason in words (null: it may go). */
-  discardHeld?: string | null
-  onDiscard?: () => void
-  // ---- F-CP-150 (12 §2): the draft's name ("Draft order · <title>") and its conversation (the ⋯ "Ask a question" focuses the dock).
-  title?: string | null
-  ask?: { type: string; id: string; label?: string | null } | null
-  // ---- end F-CP-150
-}): PortalBand {
-  const { t } = input.words
-  // No ‹ back: New order is a page of Orders, and the band's Pages already leads to Orders & tracking (a phone keeps the title).
-  const template: MenuItemDef = { id: 'template', label: t('band.template'), href: input.template, target: '_blank' }
-  if (input.phase === 'sent') {
-    return {
-      title: t('band.sentTitle'),
-      // B-TH-304 (pick A): their PO only — the office's request number would tell how much the others order.
-      refs: input.customerRef ? { theirs: input.customerRef, ours: null } : null,
-      status: { label: t('band.pillSent'), tone: 'info' },
-      actions: [],
-      more: [],
-      ask: input.ask ?? null, // F-CP-150: the thread stays after Send
-    }
-  }
-  if (input.phase === 'draft') {
-    // ---- F-CP-150 (12 §2; picture 22): "‹ New order" (the start, with the drafts), "Draft order · <title>". od-w1.2 (THE SIMPLE ORDER
-    // START R1): Send lives in its own card under Still open (beside what is open); Discard… is in ⋯, held with words, never hidden.
-    return {
-      title: input.title ? t('draftPage.titleOf', { title: input.title }) : t('draftPage.title'),
-      back: { href: newOrderHref(input.prefix), label: t('draftPage.back') },
-      actions: [],
-      more: [{ id: 'discard', label: t('draftPage.discard'), disabled: (input.discardHeld ?? null) !== null, description: input.discardHeld ?? undefined, onSelect: () => input.onDiscard?.() }, template],
-      ask: input.ask ?? null,
-      keys: draftKeys(input.words),
-    }
-    // ---- end F-CP-150
-  }
-  // F-CP-150: a draft no longer a draft keeps its conversation (the ⋯ asks about it) and the way back to the start.
-  if (input.phase === 'closed') return { title: input.title ? t('draftPage.titleOf', { title: input.title }) : t('draftPage.title'), back: { href: newOrderHref(input.prefix), label: t('draftPage.back') }, actions: [], more: [], ask: input.ask ?? null }
-  return { title: t('band.title'), actions: [], more: [template] }
-}
-
-// ── B-TH-220: New order as an e-mail ─────────────────────────────────────────────────────────────────────────────────
 /**
  * The band of New order as an e-mail: the title; Send lives at the compose's foot (under the message, as in a mail), so the
  * band has no button; ⌘ Enter in the keys. After Send: "Request sent", their PO first, the request's true state.
@@ -88,16 +39,3 @@ export function requestBandOf(input: {
   }
 }
 
-// ---- F-CP-150 (review G3): the draft page's keys — in the shortcuts dialog (?) and ONE information icon in the draft's footer,
-// never as hints above the cards.
-export function draftKeys(words: OrderingWords): { keys: string[]; words: string }[] {
-  const { t } = words
-  return [
-    { keys: ['←', '→', '↑', '↓'], words: t('keys.cells') },
-    { keys: ['↵'], words: t('keys.down') },
-    { keys: ['Esc'], words: t('keys.restore') },
-    { keys: ['⌘', '↵'], words: t('draftPage.keySend') },
-    { keys: ['⌘', 'J'], words: t('draftPage.keyThread') },
-  ]
-}
-// ---- end F-CP-150
