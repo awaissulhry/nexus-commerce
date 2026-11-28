@@ -96,7 +96,6 @@
   "dock": {
     "label": "The next step",
     "start": "Start",
-    "resume": "Resume",
     "pause": "Pause",
     "done": "Done",
     "passed": "Passed",
@@ -106,7 +105,13 @@
     "changeStep": "Change the step",
     "askLeader": "Ask your team leader",
     "sendBack": "Not good: send back to {dept}",
-    "qcFirst": "First tick the points and take the photos.",
+    "qcFirst": "First tick the {points} and take the {photos}.",
+    "qcFirstPoints": "First tick the {points}.",
+    "qcFirstPhotos": "First take the {photos}.",
+    "qcPoints_one": "{count} point",
+    "qcPoints_other": "{count} points",
+    "qcPhotos_one": "{count} photo",
+    "qcPhotos_other": "{count} photos",
     "failed": "That did not go through. Try again.",
     "needsNetwork": "This needs the network. Try again when it is back."
   },
@@ -114,8 +119,7 @@
     "title": "This basket is in another department.",
     "isAt": "It is at",
     "offRoute": "Not on its route. Its next step is {step}.",
-    "offRouteNoNext": "Not on its route.",
-    "warned": "Taking it here is logged with a warning."
+    "offRouteNoNext": "Not on its route."
   },
   "qc": {
     "title": "Quality check",
@@ -265,6 +269,7 @@
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",
+    "example": "B-0412",
     "open": "Open"
   }
 }

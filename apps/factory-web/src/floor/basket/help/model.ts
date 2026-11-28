@@ -13,7 +13,7 @@ import type { CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Raised } from '
  *   one tap      online: the office answers at once; a second worker's tap of the same type at the same station answers "Already
  *                told for B-0431: the team leader comes." (today's one open call per station and type); offline: saved here
  *   the card     Told → The team leader comes → Solved, with the minutes; no answer in its time → "It is at the office now";
- *                "Page lost or damaged" says "The office prints it again" until the print solves it
+ *                "Page lost or damaged" says the same (owb-fl-lm6: "Told", as the prototype); the office's print solves it
  *   media        a photo, a voice note and the place need the network ("Needs the network")
  */
 
@@ -119,11 +119,9 @@ export function cardStateOf(flag: Pick<CallFlag, 'state' | 'escalated'> | null |
   }
 }
 
-/** The card's words for its state (`floor-help2` keys): a lost or damaged page is the office's print, not the team leader's walk. */
-export function cardWordsKey(state: CardState, typeCode: string): string {
-  if (typeCode === 'PAPER' && (state === 'TOLD' || state === 'COMES')) return 'card.state.reprint'
-  return `card.state.${state}`
-}
+/** The card's words for its state (`floor-help2` keys). owb-fl-lm6 row 32 (P/fplus.js probState): the same words for every kind — a
+ *  lost or damaged page says "Told" too. */
+export const cardWordsKey = (state: CardState): string => `card.state.${state}`
 
 /** The card's tone: told amber, coming blue, at the office red, solved green (never colour alone: an icon and words with it). */
 export const CARD_TONE: Readonly<Record<CardState, 'warning' | 'info' | 'danger' | 'success'>> = { TOLD: 'warning', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' }

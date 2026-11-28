@@ -14,7 +14,7 @@ import { readScan } from '../scan/scan-model'
 import { basketPageFor, FLOOR_NAMESPACES, TASK_ROUTES } from '../tasks/routes'
 import { basketHomeSchema, basketReadSchema, FOR_YOU_KINDS, WORK_STATES } from './api'
 import { BasketDock, dockDraws, type BasketDockModel } from './dock/BasketDock'
-import { qcPointIcon } from './dock/QcCard'
+import { qcFirstWords, qcNeedsOf, qcPointIcon } from './dock/QcCard'
 import { atQuality, basketHome, basketRead, FRAME, PACKING, QUALITY, route, STITCHING } from './fixtures'
 import { HELP_READY } from './help'
 import { memorySeenStore, SEEN_KEPT, seenKeyOf, unseenForYou, withSeen } from './home/seen'
@@ -122,9 +122,13 @@ describe('the step bar: "Step 4 / 6", the route\'s colours, "4 Stitching → 5 Q
 })
 
 describe('the dock: ONE next action', () => {
-  it('waiting: Start; paused: Resume', () => {
-    expect(dockOf(input())).toEqual({ kind: 'start', resume: false })
-    expect(dockOf(input(basketRead({ work: { state: 'PAUSED', mine: true } })))).toEqual({ kind: 'start', resume: true })
+  it('waiting and paused alike: Start (owb-fl-lm6, P/fplus.js floorDock)', () => {
+    expect(dockOf(input())).toEqual({ kind: 'start' })
+    expect(dockOf(input(basketRead({ work: { state: 'PAUSED', mine: true } })))).toEqual({ kind: 'start' })
+    const html = draw(createElement(BasketDock, { model: { dock: { kind: 'start' }, next: null, here: null, now: deptOf(STITCHING, 'en'), canAsk: false, busy: false, problem: null }, onAction: () => undefined }), 'en')
+    expect(html).toContain('>Start<')
+    expect(html).not.toContain('Resume')
+    expect(Object.keys(CATALOGUE.en['floor-basket'] ?? {})).not.toContain('dock.resume')
   })
 
   it('a hold: no Start, the reason (pick B)', () => {
@@ -276,7 +280,7 @@ describe('every word of the basket screens exists in it and en', () => {
       ...FOR_YOU_KINDS.map((kind) => `item.${kind}`),
       ...['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'].map((kind) => `needs.hold.${kind}`),
       ...['RESTRICTED', 'OTHER_TEAM'].map((kind) => `lock.${kind}`),
-      ...['done', 'passed', 'packed', 'start', 'resume'].map((main) => `dock.${main}`),
+      ...['done', 'passed', 'packed', 'start'].map((main) => `dock.${main}`),
       ...['noStation', 'offline', 'failed'].map((problem) => `dept.${problem}`),
     ]
     const has = (key: string) => LOCALES.every((locale) => {
@@ -336,12 +340,59 @@ describe('the basket page at 390 px', () => {
     })
   }
 
-  it('at Quality the card lists the points and the photos; Passed is held with its reason on screen', () => {
+  it('at Quality the card lists the points and the photos; Passed stays green and enabled, with no line under it (owb-fl-lm6, lead settle)', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(atQuality(7)), onAction: () => undefined }), 'en')
     expect(html).toContain('Quality check')
     expect(html).toContain('7 / 8')
-    expect(html).toContain('First tick the points and take the photos.')
-    expect(html).toContain('aria-disabled="true"')
+    expect(html).not.toContain('First tick')
+    expect(html).not.toContain('aria-disabled="true"')
+    // The live region stands, empty, until a tap: a screen reader says the message when it comes.
+    expect(html).toMatch(/<p class="fw-bk-dock-say" role="status" aria-live="polite"><\/p>/)
+  })
+
+  it('a tap on Passed before the check is complete says the prototype\'s words with the real counts, over the dock', () => {
+    const read = atQuality(7)
+    const needs = qcNeedsOf(read.quality?.steps ?? [], read.quality)
+    expect(needs).toEqual({ points: 6, photos: 2 })
+    const t = (locale: (typeof LOCALES)[number]) => (key: string, params?: Record<string, string | number>) => {
+      const words = CATALOGUE[locale]['floor-basket'] ?? {}
+      const plural = params && typeof params['count'] === 'number' ? (params['count'] === 1 ? `${key}_one` : `${key}_other`) : key
+      return (words[plural] ?? words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+    }
+    expect(qcFirstWords(t('en'), needs)).toBe('First tick the 6 points and take the 2 photos.')
+    expect(qcFirstWords(t('it'), needs)).toBe('Prima spunta 6 punti e scatta 2 foto.')
+    expect(qcFirstWords(t('en'), { points: 6, photos: 0 })).toBe('First tick the 6 points.')
+    expect(qcFirstWords(t('en'), { points: 0, photos: 1 })).toBe('First take the 1 photo.')
+    // No steps in the read: its counts.
+    expect(qcNeedsOf([], { ticks: { required: 4 }, photos: { required: 1 } })).toEqual({ points: 4, photos: 1 })
+    const dock = dockOf(input(read))
+    const html = draw(createElement(BasketDock, { model: { dock, next: deptOf(PACKING, 'en'), here: null, canAsk: false, busy: false, problem: null, said: 'First tick the 6 points and take the 2 photos.' }, onAction: () => undefined }), 'en')
+    expect(html).toContain('role="status" aria-live="polite">First tick the 6 points and take the 2 photos.</p>')
+    expect(html).not.toContain('aria-disabled="true"')
+  })
+
+  it('the head: Working in cyan (as the leader rows), no Problem chip; the facts: no size and no colour chip (owb-fl-lm6 rows 1, 4, 12)', () => {
+    const read = basketRead({ work: { state: 'WORKING', mine: true }, flags: { ...basketRead().flags!, problem: { callId: 'c1', typeCode: 'MATERIAL', state: 'SENT', minutes: 4, escalated: false } } })
+    const html = draw(createElement(BasketPageView, { model: pageModel(read), onAction: () => undefined }), 'en')
+    expect(html).toMatch(/class="fw-bk-flag fw-bk-flag-tone fw-dept-tone-cyan"><span aria-hidden="true"><svg[^]*?<\/span>Working<\/span>/)
+    expect(html).not.toContain('>Problem<')
+    expect(html).toContain('Suit · No. 19')
+    expect(html).toContain('Kangaroo')
+    expect(html).not.toContain('>52<')
+    expect(html).not.toContain('Red and black')
+  })
+
+  it('another department: Take it here carries no warning line (owb-fl-lm6 row 9)', () => {
+    const read = basketRead({ here: { departmentId: 'dept-3', sameDepartment: false, onRoute: true, takeHereOperationId: 'op-3' } })
+    const v = view(read)
+    const dock = dockOf({ view: v, scanned: true, leader: false, designPending: false, stepsReady: STEPS_READY, quality: null })
+    expect(dock.kind).toBe('takeHere')
+    const html = draw(createElement(BasketPageView, { model: pageModel(read, { elsewhere: true, scanned: true, dock: { dock, next: null, here: deptOf(STITCHING, 'en'), canAsk: false, busy: false, problem: null } }), onAction: () => undefined }), 'en')
+    expect(html).toContain('This basket is in another department.')
+    expect(html).toContain('Take it here')
+    expect(html).not.toContain('warning.')
+    const docked = draw(createElement(BasketDock, { model: { dock, next: null, here: deptOf(STITCHING, 'en'), canAsk: false, busy: false, problem: null }, onAction: () => undefined }), 'en')
+    expect(docked).not.toContain('fw-bk-dock-note')
   })
 
   it('the step bar says "Change" only once fl6\'s window exists; until fl8 no tile row', () => {

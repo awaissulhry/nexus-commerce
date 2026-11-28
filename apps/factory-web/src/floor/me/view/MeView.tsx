@@ -29,11 +29,12 @@ import '../my-day.css'
  *   the net strip "Saved on this phone · 3 wait" (only while offline or while something waits)
  *   My day      three tiles (Started · Done · Problems) and "Only you see this." — owb-fl-lm8: each with today's number (counts only,
  *               the lead's settle 2026-11-28); ONE tap opens My day, behind the PIN (its money is never on this page)
- *   Settings    tiles: Language (the frame's language: one tap) · Large words · Sound and vibration — the prototype's "Test: no
- *               network" is its own test switch, left out
- *   then        Tell the office · Change person; the phone's own jobs that were the home's "Other jobs" (Clock in & out, Report an
- *               incident: the prototype keeps a person's own things here)
- *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page
+ *   Settings    half tiles, two a row: Language (the frame's language: one tap) · Large words · Sound and vibration — the
+ *               prototype's "Test: no network" is its own test switch, left out
+ *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out and Report
+ *               an incident — the prototype's Me has neither)
+ *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page; none yet:
+ *               "Nothing yet. Your scans show here."
  */
 
 export type MeAction =

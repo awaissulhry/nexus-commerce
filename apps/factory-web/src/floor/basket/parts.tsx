@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowUpToLine, Check, CircleAlert, Clock, Hourglass, Package, Pause, Play, Zap } from 'lucide-react'
 import type { FloorTone } from '@nexus/ui/floor'
-import type { Department } from '../../lib/department/model'
+import { departmentToneClass, type Department, type DepartmentTone } from '../../lib/department/model'
 import { DeptChip } from '../../lib/department/view/DeptChip'
 import { useDepartmentWords } from '../../lib/department/words'
 import type { PictureSize } from '../../lib/record-picture/model'
@@ -41,21 +41,19 @@ export function Flag({ tone, icon, children }: { readonly tone: FloorTone; reado
   )
 }
 
-const STATE_LOOK: Readonly<Record<WorkState | 'READY', { readonly tone: FloorTone; readonly icon: ReactNode }>> = {
-  WAITING: { tone: 'neutral', icon: <Hourglass /> },
-  WORKING: { tone: 'info', icon: <Play /> },
-  PAUSED: { tone: 'warning', icon: <Pause /> },
-  READY: { tone: 'success', icon: <Package /> },
-}
+/** owb-fl-lm6 (P/floor.js fState): the state's colour is a group tone, as the leader's rows draw it — Working cyan, Paused yellow,
+ *  Waiting slate, Ready to ship emerald. */
+const STATE_TONE: Readonly<Record<WorkState | 'READY', DepartmentTone>> = { WAITING: 'slate', WORKING: 'cyan', PAUSED: 'yellow', READY: 'emerald' }
+const STATE_ICON: Readonly<Record<WorkState | 'READY', ReactNode>> = { WAITING: <Hourglass />, WORKING: <Play />, PAUSED: <Pause />, READY: <Package /> }
 
 /** Waiting · Working · Paused · Ready to ship. */
 export function StateFlag({ state }: { readonly state: WorkState | 'READY' }) {
   const tb = useT(BASKET_NS)
-  const look = STATE_LOOK[state]
   return (
-    <Flag tone={look.tone} icon={look.icon}>
+    <span className={`fw-bk-flag fw-bk-flag-tone ${departmentToneClass(STATE_TONE[state])}`}>
+      <span aria-hidden="true">{STATE_ICON[state]}</span>
       {tb(`state.${state}`)}
-    </Flag>
+    </span>
   )
 }
 

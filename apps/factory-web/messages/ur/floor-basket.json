@@ -96,7 +96,6 @@
   "dock": {
     "label": "اگلا قدم",
     "start": "شروع کریں",
-    "resume": "دوبارہ شروع کریں",
     "pause": "روکیں",
     "done": "مکمل",
     "passed": "پاس",
@@ -106,7 +105,13 @@
     "changeStep": "مرحلہ بدلیں",
     "askLeader": "ٹیم لیڈر سے پوچھیں",
     "sendBack": "ٹھیک نہیں: {dept} کو واپس بھیجیں",
-    "qcFirst": "پہلے نکات چیک کریں اور تصاویر لیں۔",
+    "qcFirst": "پہلے {points} چیک کریں اور {photos} لیں۔",
+    "qcFirstPoints": "پہلے {points} چیک کریں۔",
+    "qcFirstPhotos": "پہلے {photos} لیں۔",
+    "qcPoints_one": "{count} نکتہ",
+    "qcPoints_other": "{count} نکات",
+    "qcPhotos_one": "{count} تصویر",
+    "qcPhotos_other": "{count} تصاویر",
     "failed": "یہ نہیں ہوا۔ دوبارہ کوشش کریں۔",
     "needsNetwork": "اس کے لیے نیٹ ورک چاہیے۔ نیٹ ورک آنے پر دوبارہ کوشش کریں۔"
   },
@@ -114,8 +119,7 @@
     "title": "یہ ٹوکری دوسرے شعبے میں ہے۔",
     "isAt": "یہ یہاں ہے",
     "offRoute": "اس کے راستے پر نہیں۔ اس کا اگلا مرحلہ {step} ہے۔",
-    "offRouteNoNext": "اس کے راستے پر نہیں۔",
-    "warned": "یہاں لینا ایک انتباہ کے ساتھ لکھا جاتا ہے۔"
+    "offRouteNoNext": "اس کے راستے پر نہیں۔"
   },
   "qc": {
     "title": "کوالٹی چیک",
@@ -263,6 +267,7 @@
   },
   "scanPage": {
     "typeNo": "کیمرہ نہیں؟ ٹوکری نمبر لکھیں",
+    "example": "B-0412",
     "open": "کھولیں"
   }
 }

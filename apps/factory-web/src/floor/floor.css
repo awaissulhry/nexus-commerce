@@ -58,6 +58,10 @@
   margin: 0 auto;
   outline: none;
 }
+/* owb-fl-lm6 G3: the phone's frame on a PC fills its width, as the prototype's frame (the tablet's screens keep 1100 px) */
+.fw-floor-phone .fw-floor-job {
+  max-width: none;
+}
 .fw-floor-stack {
   display: flex;
   flex-direction: column;
@@ -291,6 +295,15 @@
 }
 
 /* ── the frame's pop-ups (DS Modal; the body at floor size) ───────────────────────────────────────────────────────── */
+/* owb-fl-lm6 G7 (P css `#modal-root.d-floor .mhead h2`): a floor window's title is 20 px bold, and its phone sheet has no grab bar
+   (the prototype's floor window has none; × closes it) */
+.nds-modal.fw-floor-dialog .nds-modal-h .t {
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-backdrop.sheet > .nds-modal.fw-floor-dialog > .nds-modal-grab {
+  display: none;
+}
 .fw-floor-dialog-body {
   display: flex;
   flex-direction: column;
