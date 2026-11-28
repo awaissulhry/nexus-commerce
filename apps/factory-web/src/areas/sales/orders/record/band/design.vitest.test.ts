@@ -42,7 +42,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     const design = { state: null, may: true, held: null, busy: false, problem: null }
     expect(html(createElement(SendDesignDoor, { design }))).toContain('Send the design for approval')
     expect(html(createElement(SendDesignDoor, { design: { ...design, may: false } }))).toBe('')
-    expect(read('../view/overview/WhereCard.tsx')).toContain('<SendDesignDoor design={model.flow.design}')
+    // owb-of-lm2 (LOOK MATCH): the prototype's Overview has no such door — it stays on Changes › Customer's agreement (pin moved).
+    expect(read('../view/overview/WhereCard.tsx')).not.toContain('<SendDesignDoor')
     expect(read('../changes/view/AgreementSection.tsx')).toContain('<SendDesignDoor design={model.flow.design}')
   })
   it('the state is the latest ARTWORK / PROOF request — the band\'s Design tag', () => {

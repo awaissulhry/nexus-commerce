@@ -124,7 +124,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
     <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structure" title={t('order.title')} answer={answer} buttons={buttons} info={t('order.info')}>
+    <Section id="order-structure" title={t('order.title')} icon={<SlidersHorizontal size={16} />} tone={first?.from === 'ORDER' ? 'orange' : first?.from === 'RULE' ? 'violet' : 'slate'} answer={answer} buttons={buttons} info={t('order.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' || !part ? (
@@ -201,7 +201,7 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
     <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structures" title={t('customer.title')} answer={answer} buttons={buttons} info={t('customer.info')}>
+    <Section id="order-structures" title={t('customer.title')} icon={<SlidersHorizontal size={16} />} tone="violet" count={model.state === 'ready' ? rows.length : null} answer={answer} buttons={buttons} info={t('customer.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' ? (

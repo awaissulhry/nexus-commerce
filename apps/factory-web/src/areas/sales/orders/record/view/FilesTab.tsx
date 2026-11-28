@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks
 import { FileArchive, FileText, ShieldAlert, Upload } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
@@ -62,7 +63,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
       <div className="fw-pt fw-of">
         {files.read && !files.problem && <FilesHead read={files.read} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
-          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} />}
+          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip}>
             <OrderFilesBody model={files} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
           </FilesSection>
@@ -75,7 +76,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
 /** F-OF-201: the kit's Section for "Waiting for files" (#asks) — its answer, [Ask for a file…], ⋯ and ONE ⓘ; the rows are the band's. */
 const asksKitId = (id: 'asks'): SectionId => id as string as SectionId
 
-function AsksSection({ read, state, actions, customer }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null }) {
+function AsksSection({ read, state, actions, customer, marked }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null; /** owb-of-lm2: the real page (the flow's reads) draws the design's mark. */ marked?: unknown }) {
   const t = useT(ASKS_NS)
   const answer = useAsksAnswer(read, state) // fx5w (W-03): the one line
   const items: MenuItemDef[] = [{ id: 'copy-link', label: t('band.menu.copyLink'), onSelect: () => copyLinkTo('asks') }]
@@ -86,7 +87,7 @@ function AsksSection({ read, state, actions, customer }: { read: OrderFilesRead;
     </>
   )
   return (
-    <Section id={asksKitId('asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={<LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
+    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={<LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
       <AsksBody read={read} state={state} actions={actions} customer={customer} />
     </Section>
   )
@@ -161,7 +162,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, children }: { 
     </>
   )
   return (
-    <Section id={filesKitId('files')} title={o('files.title')} answer={words.length > 0 ? words.join(' · ') : null} buttons={buttons} more={<LineMenuButton label={t('menu.label')} items={items} />} info={info}>
+    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 ? words.join(' · ') : null} buttons={buttons} more={<LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
       {zip?.problem ? <Banner tone="danger" title={zip.problem === 'zip.failed' ? f('zip.failed') : zip.problem} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}

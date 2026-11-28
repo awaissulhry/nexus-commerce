@@ -70,8 +70,9 @@ describe('owb-of5 step 2: "The order as it was written"', () => {
 
 describe('owb-of5 step 2: Where it is now — the mockup, the next box, the departments; People\'s doors; the words', () => {
   it('the next box says every life in words', () => {
-    for (const life of ORDER_LIFE) expect(html(createElement(NextBox, { life })), life).toContain('What happens next')
-    expect(html(createElement(NextBox, { life: 'CONFIRMED' }))).toContain('Confirmed: waits for the print')
+    // owb-of-lm2 (LOOK MATCH): the pins follow the prototype's words (rec.js nextBox: "Next step", "Print and start the work: …").
+    for (const life of ORDER_LIFE) expect(html(createElement(NextBox, { life })), life).toContain('Next step')
+    expect(html(createElement(NextBox, { life: 'CONFIRMED' }))).toContain('Print and start the work: the pages and the basket cards.')
   })
   it('the cards mount the parts: Where it is now (the hero), People (Add people, the designer), Linked records (Customer)', () => {
     expect(read('./WhereCard.tsx')).toContain('<WhereHero orderId={order.id}')

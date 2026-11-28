@@ -24,3 +24,13 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* owb-of-lm11: a person who reads no order sees "Needs you" alone, across the page; "Show more" under the rows. */
+.fw-onow-one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fw-onow-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--nds-space-10);
+}

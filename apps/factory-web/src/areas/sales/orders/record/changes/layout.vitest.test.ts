@@ -34,7 +34,8 @@ describe('F-OC-101: four sections, top to bottom, each its own file and address'
     expect(waiting).toContain('<PartReading rows={3} height={44} />')
     expect(waiting).toContain('<PartFailed part={title} problem={waiting.problem} onRetry={() => actions?.onRetryProduction?.()} />')
     // owb-b5 (w5.1): the kit takes the tab's own address (a shared part names no office type); no copy is left at the old place.
-    expect(source('../../../../../lib/record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, children }: { id: string /* owb-b5 (w5.1)')
+    // owb-of-lm2 (LOOK MATCH, pin moved): the kit's Section takes the prototype's mark (icon, tone, count).
+    expect(source('../../../../../lib/record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1)')
     expect(() => source('../view/production/Kit.tsx')).toThrow()
   })
 

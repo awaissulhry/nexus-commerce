@@ -224,7 +224,7 @@ function Sheet(props: OrdersSheetProps) {
       },
     })
     const bands: Array<ColGroupDef<SheetRow>> = [
-      { groupId: 'identity', headerName: t(kind === 'portal' ? 'part.group.yours' : 'part.group.orders'), headerClass: groupToneClasses('slate'), children: [identity] },
+      { groupId: 'identity-band' /* owb-of-lm11: not the column's id (AG warned: 'identity' already in use) */, headerName: t(kind === 'portal' ? 'part.group.yours' : 'part.group.orders'), headerClass: groupToneClasses('slate'), children: [identity] },
       ...groupsOf(columns).map(({ group, columns: ids }: { group: SheetGroup; columns: SheetColumnId[] }) => ({
         groupId: `${group}:${ids[0]}`,
         headerName: group === 'act' ? '' : t(`part.group.${group}`),
