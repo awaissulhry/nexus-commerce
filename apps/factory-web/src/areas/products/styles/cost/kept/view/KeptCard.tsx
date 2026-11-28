@@ -1,0 +1,99 @@
+'use client'
+
+import { Card } from '@nexus/ui/components'
+import { Skeleton, Tag } from '@nexus/ui/primitives'
+import { useT } from '../../../../../../lib/i18n/provider'
+import type { Words } from '../../now/model'
+import type { KeptRow } from '../model'
+import '../../now/cost.css'
+
+/**
+ * owb-pd-lm6 (S4 look match; prototype cost.js prodCostTab › kept) — "Standard cost, kept": the answer ("The orders count with version
+ * n: € x, kept <day>." / "No version is kept yet …") and ONE table of the kept versions, newest first: Version (+ "in use") · Kept · By ·
+ * Materials · Work + overhead · Other · Total · Why. A version sent for approval says it waits. On a narrow room each row is a small
+ * card (the cost table's container query). The versions' own work (approve, compare, a new version, a draft's lines) stays under
+ * "More". Draws its model; fetches nothing.
+ */
+
+export interface KeptCardModel {
+  readonly state: 'reading' | 'failed' | 'ready'
+  readonly answer: Words
+  readonly rows: readonly KeptRow[]
+  /** Version numbers sent for approval that wait for their yes. */
+  readonly waiting: readonly number[]
+  readonly money: (amount: string | null | undefined) => string
+  readonly day: (iso: string) => string
+}
+
+export function KeptCard({ model }: { model: KeptCardModel }) {
+  const t = useT('products-cost')
+  const cell = (amount: string | null) => (amount === null ? '—' : model.money(amount))
+  return (
+    <Card header={t('kept.title')} headingLevel={2} description={model.state === 'ready' ? t(model.answer.key, model.answer.params) : undefined}>
+      {model.state === 'reading' && <Skeleton height={96} />}
+      {model.state === 'failed' && <p className="fw-ct-hint">{t('kept.failed')}</p>}
+      {model.state === 'ready' && (
+        <div className="fw-ct-body">
+          {model.rows.length > 0 && (
+            <div className="fw-ct-scroll">
+              <table className="fw-ct-table fw-ct-kept" aria-label={t('kept.title')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('kept.col.version')}</th>
+                    <th scope="col">{t('kept.col.kept')}</th>
+                    <th scope="col">{t('kept.col.by')}</th>
+                    <th scope="col" className="fw-ct-num">
+                      {t('kept.col.materials')}
+                    </th>
+                    <th scope="col" className="fw-ct-num">
+                      {t('kept.col.workOverhead')}
+                    </th>
+                    <th scope="col" className="fw-ct-num">
+                      {t('kept.col.other')}
+                    </th>
+                    <th scope="col" className="fw-ct-num">
+                      {t('kept.col.total')}
+                    </th>
+                    <th scope="col">{t('kept.col.why')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.rows.map((row) => (
+                    <tr key={row.id} className={row.inUse ? 'fw-ct-inuse' : undefined}>
+                      <td>
+                        <span className="fw-ct-name">
+                          <b>{t('kept.version', { version: row.version })}</b>
+                          {row.inUse && <Tag tone="success">{t('kept.inUse')}</Tag>}
+                        </span>
+                      </td>
+                      <td data-label={t('kept.col.kept')}>{row.keptAt ? model.day(row.keptAt) : '—'}</td>
+                      <td data-label={t('kept.col.by')}>{row.by ?? '—'}</td>
+                      <td className="fw-ct-num" data-label={t('kept.col.materials')}>
+                        {cell(row.materials)}
+                      </td>
+                      <td className="fw-ct-num" data-label={t('kept.col.workOverhead')}>
+                        {cell(row.workOverhead)}
+                      </td>
+                      <td className="fw-ct-num" data-label={t('kept.col.other')}>
+                        {cell(row.other)}
+                      </td>
+                      <td className="fw-ct-num" data-label={t('kept.col.total')}>
+                        <b>{cell(row.total)}</b>
+                      </td>
+                      <td className="fw-ct-why">{row.why ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {model.waiting.map((version) => (
+            <p key={version} className="fw-ct-hint">
+              {t('kept.waiting', { version })}
+            </p>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}

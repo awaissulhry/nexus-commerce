@@ -153,7 +153,7 @@
     "min": "min",
     "removeOf": "Take step {no}, {name}, out",
     "dropEnd": "Drop a department here: it goes to the end",
-    "empty": "The route is empty. Drag a department here, or press its +.",
+    "empty": "The route is empty. Drag a department here.",
     "errorsTitle_one": "{count} thing holds Save",
     "errorsTitle_other": "{count} things hold Save",
     "error": {
@@ -199,8 +199,8 @@
       "placeholder": "For example: Molded, checked twice",
       "save": "Save as ready-made",
       "done": "“{name}” is a ready-made route now: every product can copy it.",
-      "list_one": "Ready-made routes ({count})",
-      "list_other": "Ready-made routes ({count})",
+      "list_one": "Your ready-made routes",
+      "list_other": "Your ready-made routes",
       "takeOut": "Take the ready-made route {name} out of the list (it is kept)",
       "closed": "Closed routes",
       "openAgain": "Open again",
@@ -226,7 +226,7 @@
   },
   "manage": {
     "switch": "Manage",
-    "hint": "Add a department, change its name, or close it. The departments on the floor keep their name and stay open. Press Manage again when you are done.",
+    "hint": "Add a department, change its name, or close it. Press Manage again when you are done.",
     "listLabel": "The departments of the factory",
     "nameOf": "The name of the department {name}",
     "onFloor": "on the floor",
@@ -250,8 +250,8 @@
     "section": "Route of each line",
     "info": "Which departments each line goes through, and where that route comes from: the product, a model, the customer, the order structure, or only this order. Only people of the factory see it; the customer never sees a route.",
     "answer": {
-      "open": "Sales picks the model of a line; the route comes with it. Another route is an exception of the production manager.",
-      "frozen": "Fixed at the print of the basket cards: the route of each line does not change here any more."
+      "open": "Sales picks the model of a line. The route comes with it. Another route is an exception of the production manager.",
+      "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason."
     },
     "source": {
       "REVISION": "From the product",
