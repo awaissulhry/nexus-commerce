@@ -127,6 +127,14 @@ export interface WorkCard {
   readonly note: LifeNote | null
   /** The promise passed and pieces are still to ship (the server's LATE). */
   readonly late: boolean
+  /** owb-po-lm1b: the department bar (each department of the route by its number and where the work stands); null: no bar. */
+  readonly departments: readonly DepartmentStep[] | null
+}
+
+/** One segment of an order's department bar: a department by its number, its work done, here now, or to come. */
+export interface DepartmentStep {
+  readonly no: number
+  readonly state: 'DONE' | 'NOW' | 'TO_COME'
 }
 
 /** One card per order in work, in the read's order (the drafts first, then the orders as Orders lists them). */
@@ -134,7 +142,7 @@ export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale:
   return (read?.items ?? []).flatMap((row): WorkCard[] => {
     const life = lifeOfRow(row)
     if (life === null || !WORK_LIVES.includes(life)) return []
-    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), subject: subjectOfRow(row), life, note: row.lifeNote ?? null, late: waits(row, 'LATE') }]
+    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), subject: subjectOfRow(row), life, note: row.lifeNote ?? null, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
   })
 }
 
