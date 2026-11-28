@@ -47,6 +47,7 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
   const t = useT('order-shipments')
   const s = useT('shipments')
   const w = useT('ship-ways')
+  const o = useT('orders')
   const say = useShipSay()
   const locale = useLocale()
   const ref = { id: line.id, number: line.number }
@@ -62,6 +63,9 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
     ...(line.expectedAt ? [t('line.expected', { day: day(line.expectedAt) })] : []),
     ...(line.arrivedAt ? [t('line.arrived', { day: day(line.arrivedAt) })] : []),
     ...(line.deliveredAt ? [t('line.delivered', { day: day(line.deliveredAt) })] : []),
+    ...(line.ddt ? [s('ready.ddt.ok', { number: line.ddt })] : []),
+    ...(line.elsewhere ? [o(line.elsewhere.key, line.elsewhere.params)] : []),
+    ...(line.noDdt ? [t('ships.chip.noDdt')] : []),
     ...(line.splitFrom ? [t('ships.chip.splitFrom', { number: line.splitFrom })] : []),
     ...(line.mergedInto ? [t('ships.chip.mergedInto', { number: line.mergedInto })] : []),
   ]

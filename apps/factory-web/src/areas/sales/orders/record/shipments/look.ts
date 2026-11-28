@@ -2,6 +2,7 @@ import type { Order } from '../../api'
 import type { Leg } from './legs/api'
 import type { LegAct } from './legs/model'
 import type { RowAct } from './doors'
+import { madeElsewhereChip } from './elsewhere/model'
 import { goodsOf, type AtWarehouse, type Received, type ShipmentRow, type WhereModel } from './where'
 
 /**
@@ -165,6 +166,10 @@ export interface ShipLine {
   /** Where it came from or went (the old row's chips, kept as words): split from SH-…, merged into SH-…. */
   readonly splitFrom: string | null
   readonly mergedInto: string | null
+  /** Its paper: the live DDT's number, "Made elsewhere · DDT …" (F-OP-123), or it travels without a DDT (set by hand). */
+  readonly ddt: string | null
+  readonly elsewhere: ReturnType<typeof madeElsewhereChip>
+  readonly noDdt: boolean
 }
 
 export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>, leg: Pick<Leg, 'state' | 'warehouse' | 'arrivedAt'> | null): ShipLine {
@@ -192,6 +197,9 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
     atWarehouse: leg?.state === 'AT_OUR_WAREHOUSE',
     splitFrom: row.splitFrom?.number ?? null,
     mergedInto: row.mergedInto?.number ?? null,
+    ddt: row.ddt?.number ?? null,
+    elsewhere: madeElsewhereChip(row),
+    noDdt: madeElsewhereChip(row) === null && row.ddtRequired === false && row.status !== 'CANCELLED',
   }
 }
 
