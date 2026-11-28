@@ -527,3 +527,68 @@ button.fw-os-use:focus-visible {
   border: 0;
   min-width: 0;
 }
+
+/* owb-ss-lm4b — the windows as the prototype draws them: the rule's sentence in one grey box, the chosen structure in a violet box,
+   "What this rule does now" / "Where it is used" in a bordered box with a lock line, team and people chips with their picture. */
+.fw-os-sentence {
+  display: grid;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-os-sentence-r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-os-sentence-r > .nds-select {
+  flex: 1 1 170px;
+  min-width: min(100%, 170px);
+}
+.fw-os-sentence-r select {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-os-to {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-os-res.is-violet {
+  margin-top: 0;
+  border-color: var(--nds-grid-tone-violet-rule);
+  background: var(--nds-grid-tone-violet-bg);
+}
+.fw-os-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.fw-os-box-h {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-os-box-p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+}
+.fw-os-pick {
+  gap: var(--nds-space-8);
+}
+.fw-os-pick-s {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-medium);
+}
+.fw-os-chosen {
+  min-height: 30px;
+}

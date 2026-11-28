@@ -106,6 +106,10 @@ function OrderStructuresContainer() {
     rules: rules.value?.rules ?? null,
     customers,
     manageStructures: structures.value?.may.manage ?? false,
+    onOpenStructure: (structureId) => {
+      const row = (structures.value?.structures ?? []).find((each) => each.id === structureId)
+      if (row) openStructure(row)
+    },
     onSaved: (done) => {
       setNotice({ key: `notice.rule.${done}` })
       load()
@@ -201,7 +205,7 @@ function OrderStructuresContainer() {
       />
       <RuleWindow model={ruleWindow.model} actions={ruleWindow.actions} />
       <StructureWindow
-        model={{ open: structureWin.draft !== null, draft: structureWin.draft, row: structureWin.row, teams, people, manage: may.manage, write: may.write, held: structureHeld, busy: structureWin.busy, problem: structureWin.problem }}
+        model={{ open: structureWin.draft !== null, draft: structureWin.draft, row: structureWin.row, rules: open, teams, people, manage: may.manage, write: may.write, held: structureHeld, busy: structureWin.busy, problem: structureWin.problem }}
         actions={{
           onClose: () => setStructureWin((current) => (current.busy ? current : { draft: null, row: null, busy: false, problem: null })),
           onName: (name) => setStructure((draft) => ({ ...draft, name })),

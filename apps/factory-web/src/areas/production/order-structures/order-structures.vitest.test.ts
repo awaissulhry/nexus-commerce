@@ -36,6 +36,8 @@ import {
 } from './model'
 import { CustomerStructurePartView, OrderStructurePartView } from './view/Parts'
 import { OrderStructuresView } from './view/OrderStructuresView'
+import { WithBold } from './view/Windows'
+import { designScreen as windowsScreen } from './windows/fixtures'
 
 /**
  * owb-ss8 (S3 web B; design plan § 5zj C) — Production › Order structures (8.3) and the order's and the customer's parts (8.4). Written,
@@ -237,6 +239,36 @@ describe('8.3 what a reader sees', () => {
 
   it('every case in Italian, no key left', () => {
     for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|rules|rule|try|how|structures|structure|category|categoryMany|parts|sum|common|error|notice)\.[A-Za-z]/)
+  })
+})
+
+describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', () => {
+  it('one part of a sentence in bold, wherever the language puts it', () => {
+    expect(render(createElement(WithBold, { text: (marker: string) => `It goes to ${marker}, the last place.`, bold: 'place 5' }))).toContain('It goes to <b>place 5</b>, the last place.')
+    expect(render(createElement(WithBold, { text: (marker: string) => `Va al ${marker}.`, bold: 'posto 5' }), 'it')).toContain('Va al <b>posto 5</b>.')
+  })
+
+  it('the rule window: the sentence in one box, the chosen structure with "Open the structure", what it does now with its place, two rules for the same orders in words', () => {
+    const text = source('./view/Windows.tsx')
+    for (const part of ['fw-os-sentence', "t('rule.openStructure')", "t('rule.placeN'", "t('rule.sameTitle'", "t('rule.fitsWhat'", "t('rule.keptNote')"]) expect(text, part).toContain(part)
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['order-structures'] ?? {}
+      expect(words['rule.place'], locale).toContain('{place}')
+      expect(words['rule.place'], locale).toContain('{when}')
+      expect(words['rule.placeLast'], locale).toContain('{place}')
+      expect(words['rule.fitsWhat'], locale).toContain('{what}')
+      expect(words['structure.follows_other'], locale).toContain('{what}')
+      expect(words['structure.readOnly']!.startsWith(words['structure.readOnlyLead']!), locale).toBe(true)
+      expect(words['how.structure']!.startsWith(words['how.lead.structure']!), locale).toBe(true)
+      expect(words['rules.answer']!.startsWith(words['rules.answerLead']!), locale).toBe(true)
+    }
+  })
+
+  it('the structure window: the route is the product\'s (one chosen chip, nothing to press), team and people chips with their picture, Where it is used', () => {
+    const text = source('./view/Windows.tsx')
+    for (const part of ["t('structure.asProduct')", "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
+    expect(text).not.toContain('Build the route') // v1: steps as the product says (plan § 5)
+    expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-same', 'structure-manager', 'structure-new', 'structure-sales'])
   })
 })
 
