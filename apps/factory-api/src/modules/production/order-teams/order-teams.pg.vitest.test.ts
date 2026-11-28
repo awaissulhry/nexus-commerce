@@ -83,7 +83,7 @@ async function anotherOrder(): Promise<string> {
   await db.admin.query('BEGIN')
   try {
     await db.admin.query("SET LOCAL session_replication_role = 'replica'")
-    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(0, 8)}`, customerSeq: null }), production.salesOrderId])
+    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(-12)}`, customerSeq: null }), production.salesOrderId])
     // Its lines too (made at A1, the same pieces), each under a new id.
     await db.admin.query(
       `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'orderId', $1::uuid))).* FROM "SalesOrderLine" l WHERE l."orderId" = $2::uuid`,
@@ -136,7 +136,7 @@ describe('an order’s teams (GET, PUT)', () => {
     // A stale version is a 409 in words.
     expect((await put(orderId, 1, [])).statusCode).toBe(409)
     // One audit row a PUT on the order, with the rows, the mode and why.
-    const audit = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.setOrderTeams' ORDER BY "createdAt"`, [orderId])
+    const audit = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.setOrderTeams' ORDER BY at, id`, [orderId])
     expect(audit).toHaveLength(3)
     expect(audit[2]!.after).toMatchObject({ mode: 'TOGETHER', why: null })
   })
