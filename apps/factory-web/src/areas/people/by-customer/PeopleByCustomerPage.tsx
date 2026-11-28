@@ -8,7 +8,7 @@ import {
   GridFooterSpacer,
   GridFooterStrip,
   GridSelectionActions,
-  GridSheet,
+  GridCard,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
@@ -37,7 +37,7 @@ import './people-by-customer.css'
  * NexusGrid "Factory people for each customer" of office people × customers ("✓ Works for it" / "+ Add" per cell, the picture as
  * letters, the role as a tag), bulk over the selected people (Give to every customer · Take out for every customer…, asks first), and
  * the card "Extra rights — your yes for one person" (a button per right). Read only without `may.write` (only the owner and admin
- * write it). On a phone the same grid scrolls sideways, as the prototype's.
+ * write it). On a phone the same grid scrolls sideways, as the prototype's. The grid card (GridCard) is as tall as its rows; the page scrolls.
  */
 export function PeopleByCustomerPage() {
   return (
@@ -237,9 +237,7 @@ function Page() {
 
       {/* owb-of-lm1 (LOOK MATCH, prototype peoplePage): the grid on every size — on a phone it scrolls sideways, as the prototype's. */}
       {value && context && (
-        <GridSheet
-          density="compact"
-          gutter={0}
+        <GridCard
           toolbar={
             <GridToolbar
               count={<span className="fw-pbc-strong">{t('sheetTitle')}</span>}
@@ -276,7 +274,7 @@ function Page() {
             onGridReady={onGridReady}
             onSelectionChanged={onSelectionChanged}
           />
-        </GridSheet>
+        </GridCard>
       )}
 
       {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
