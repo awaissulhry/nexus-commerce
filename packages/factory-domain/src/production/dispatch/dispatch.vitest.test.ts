@@ -325,7 +325,7 @@ describe('the printed list (MES-032)', () => {
     expect(it_.facts).toContainEqual({ label: 'Stampata', value: '2026-11-17 07:00' })
     expect(it_.sections).toHaveLength(1)
     expect(it_.sections[0]).toMatchObject({ title: 'SEW-01 · Machine 1', operators: 'Operatori: Made-up Person', footer: 'Totale: 12 · 60.0 min' })
-    expect(it_.columns).toEqual(['N.', 'Ordine di lavoro', 'Cliente', 'Modello', 'Operazione', 'Mazzi', 'Pezzi', 'Min', 'Consegna', 'Materiale', 'Fatto'])
+    expect(it_.columns).toEqual(['N.', 'Ordine di lavoro', 'Cliente', 'Modello', 'Operazione', 'Cesti', 'Pezzi', 'Min', 'Consegna', 'Materiale', 'Fatto'])
     // B-PR-11 (L13): the customer by its code.
     expect(it_.sections[0]!.rows[0]!.cells).toEqual(['1', 'WO-1 URGENTE', 'C-DEMO', 'JKT Giacca', 'Op 20 Sewing', 'B-1, B-2', '12', '60.0', '2026-11-20', 'Manca', ''])
     expect(dispatchPaper({ ...facts, sections: [{ ...facts.sections[0], cards: [{ ...card, customer: null }] }] }, 'en').sections[0]!.rows[0]!.cells[2]).toBe('—')

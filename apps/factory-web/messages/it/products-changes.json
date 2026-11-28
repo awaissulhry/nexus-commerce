@@ -461,7 +461,7 @@
   },
   "impact": {
     "nothingMade": "Ancora niente prodotto",
-    "made": "{cut} mazzette tagliate ({cutPieces} pezzi), {worked} lavorate ({workedPieces} pezzi)",
+    "made": "{cut} cesti tagliati ({cutPieces} pezzi), {worked} lavorati ({workedPieces} pezzi)",
     "driftFailed": "Non è stato possibile leggere preventivi e ordini aperti",
     "noDrift": "Nessun preventivo o ordine aperto è su una revisione più vecchia.",
     "held": "Non nel tuo ruolo: {kinds}",

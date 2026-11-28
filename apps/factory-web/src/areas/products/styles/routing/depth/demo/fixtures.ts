@@ -47,7 +47,7 @@ const CHECKPOINT_CUT: StepDepth['checkpoint'] = {
   plan: { id: uid('2357', 1), code: 'DEMO-INL-TAG', name: 'Primo pezzo taglio pelle', stage: 'CUTTING', companyId: COMPANY_ID },
   approvedVersion: { id: uid('2358', 1), number: 1, frequency: 'FIRST_PIECE', frequencyValue: null },
   kind: 'FIRST_PIECE',
-  does: words('Apre un controllo primo pezzo al primo avanzamento di ogni mazzetto.', 'Opens a first-piece check at each bundle’s first report.'),
+  does: words('Apre un controllo primo pezzo al primo avanzamento di ogni cesto.', 'Opens a first-piece check at each bundle’s first report.'),
   warning: null,
 }
 const CHECKPOINT_SLEEVE: StepDepth['checkpoint'] = {

@@ -73,7 +73,7 @@
     "title": "Metti {number} in sospeso",
     "titleMany_one": "Metti in sospeso {count} ordine di produzione",
     "titleMany_other": "Metti in sospeso {count} ordini di produzione",
-    "body": "Un blocco ferma il lavoro: rilascio, prelievi, taglio, mazzetti e scansioni aspettano finché la qualità non lo toglie.",
+    "body": "Un blocco ferma il lavoro: rilascio, prelievi, taglio, cesti e scansioni aspettano finché la qualità non lo toglie.",
     "reason": "Motivo",
     "reasonPick": "Scegli un motivo…",
     "reasonsLoading": "Lettura dei motivi di blocco…",
@@ -292,8 +292,8 @@
   },
   "split": {
     "menu": "Dividi…",
-    "title": "Dividi il mazzetto {code}",
-    "body": "Il mazzetto {code} ({cell}) contiene {quantity} capi. Quelli separati vanno in un mazzetto figlio con un cartellino proprio; la storia resta a entrambi.",
+    "title": "Dividi il cesto {code}",
+    "body": "Il cesto {code} ({cell}) contiene {quantity} capi. Quelli separati vanno in un cesto figlio con un cartellino proprio; la storia resta a entrambi.",
     "quantity": "Capi da separare",
     "quantityHint": "Da 1 a {max}: almeno uno resta.",
     "reason": "Perché",
@@ -306,7 +306,7 @@
       "HOLDHint": "Messi da parte finché la qualità non decide."
     },
     "note": "Nota",
-    "ticket": "Il cartellino del mazzetto figlio si stampa sulla stampante di etichette della sede.",
+    "ticket": "Il cartellino del cesto figlio si stampa sulla stampante di etichette della sede.",
     "go": "Dividi",
     "held": {
       "quantity": "Separa da 1 a {max} capi.",
@@ -364,9 +364,9 @@
     "nothingReleased": "La qualità non ha ancora rilasciato nessun capo.",
     "allInStock": "Ogni capo rilasciato è già a magazzino.",
     "noReserve": "Per prenotare serve il ruolo di prenotazione scorte.",
-    "noBundles": "Per dividere serve il ruolo dei mazzetti.",
-    "bundleVoid": "Il mazzetto è annullato.",
-    "bundleOne": "Un mazzetto di un solo capo non si può dividere.",
+    "noBundles": "Per dividere serve il ruolo dei cesti.",
+    "bundleVoid": "Il cesto è annullato.",
+    "bundleOne": "Un cesto di un solo capo non si può dividere.",
     "noQualityHold": "Un blocco qualità richiede il ruolo blocchi qualità.",
     "noProductionHold": "Per mettere o togliere un blocco di produzione serve il permesso di blocco di produzione."
   },
@@ -379,8 +379,8 @@
     "finished_other": "{count} capi caricati nei prodotti finiti.",
     "reserved_one": "{count} pelle prenotata per questo ordine di produzione.",
     "reserved_other": "{count} pelli prenotate per questo ordine di produzione.",
-    "split_one": "{count} capo separato in un nuovo mazzetto.",
-    "split_other": "{count} capi separati in un nuovo mazzetto.",
+    "split_one": "{count} capo separato in un nuovo cesto.",
+    "split_other": "{count} capi separati in un nuovo cesto.",
     "heldProduction": "Messo in blocco di produzione: il reparto rifiuta il lavoro finché non lo togliamo.",
     "holdLifted": "Blocco tolto: il lavoro riparte, salvo un altro blocco ancora attivo."
   },
