@@ -665,12 +665,14 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
                 </Select>
               </label>
               {model.newRoleHref ? (
-                <Button size="sm" asChild>
-                  <Link href={model.newRoleHref}>
-                    <Plus size={14} aria-hidden />
-                    {t('person.newRole')}
-                  </Link>
-                </Button>
+                <span className="fw-fs-acts">
+                  <Button size="sm" asChild>
+                    <Link href={model.newRoleHref}>
+                      <Plus size={14} aria-hidden />
+                      {t('person.newRole')}
+                    </Link>
+                  </Button>
+                </span>
               ) : null}
             </div>
           ) : (
