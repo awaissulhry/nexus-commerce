@@ -83,6 +83,8 @@ export interface SpecActions {
   onSettings?: (patch: { baseSize?: string; gradeRuleId?: string | null }) => Promise<boolean>
   onAdd?: (points: ReadonlyArray<{ pointOfMeasureId: string; nominal: string }>) => Promise<boolean>
   onCells?: (cells: readonly CellInput[], done: { key: string; params?: Record<string, string | number> }) => Promise<boolean>
+  /** owb-pd-lm3 (A5): a row's Base, Step or ± typed in the size table — written quietly (the table shows the new values). */
+  onRowCells?: (cells: readonly CellInput[]) => Promise<boolean>
   onRemove?: (ids: string[]) => Promise<boolean>
   onMove?: (pointId: string, delta: -1 | 1) => void
   onGrade?: (ruleId: string, keepOverrides: boolean) => void
@@ -344,3 +346,36 @@ export function specCellProblem(error: unknown): string {
   if (problem.key === 'problem.write.state') return 'spec.problem.state'
   return 'spec.problem.write'
 }
+
+// ---- owb-pd-lm3 (look match A5, prototype prodSizesTab "Size table"): Base · Step · each size · ± ----------------------------------
+const round2 = (value: number): string => String(Math.round(value * 100) / 100)
+
+/** A row's base value (its base size's nominal) and its step (the next size up minus the base; at the top, the base minus the size below). */
+export function baseStepOf(row: SpecRow, sizes: readonly string[], base: string | null): { base: string | null; step: string | null } {
+  const at = base ? sizes.indexOf(base) : -1
+  const value = (size: string | undefined) => (size && row.cells[size]?.nominal != null ? Number(row.cells[size]!.nominal) : null)
+  const own = at >= 0 ? value(sizes[at]) : null
+  if (own === null) return { base: null, step: null }
+  const up = value(sizes[at + 1])
+  const down = value(sizes[at - 1])
+  const step = up !== null ? up - own : down !== null ? own - down : null
+  return { base: round2(own), step: step === null ? null : round2(step) }
+}
+
+/**
+ * The cells a typed Base or Step writes: every size = base + step × (its place − the base's place). A size that would be 0 or less is
+ * refused with its name (nothing is written); without a step only the base cell is written.
+ */
+export function baseStepCells(row: SpecRow, sizes: readonly string[], base: string, values: { base: number; step: number | null }): { cells: CellInput[] } | { refused: string } {
+  const at = sizes.indexOf(base)
+  if (at < 0) return { refused: base }
+  const targets = values.step === null ? [base] : sizes
+  const cells: CellInput[] = []
+  for (const size of targets) {
+    const value = values.base + (values.step ?? 0) * (sizes.indexOf(size) - at)
+    if (!(value > 0)) return { refused: size }
+    cells.push({ pointOfMeasureId: row.id, size, nominal: round2(value) })
+  }
+  return { cells }
+}
+// ---- end owb-pd-lm3

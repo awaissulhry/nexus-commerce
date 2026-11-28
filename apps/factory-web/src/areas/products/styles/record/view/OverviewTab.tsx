@@ -2,30 +2,30 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CircleCheck, CircleX, FileText, ImageOff, MessageSquare, Pencil, Route as RouteIcon, Shirt } from 'lucide-react'
+import { ChevronRight, CircleCheck, CircleX, Download, Pencil, Route as RouteIcon, Shirt, Tag } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { DeptBar } from '../../../../../lib/department/view/DeptBar'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import type { StylePatch, StyleView } from '../../api'
 import { countryName, countryOptions } from '../../../../parties/_shared/model'
 import { PpeFields, settlePpe, type PpeValue } from '../../forms'
 import { complianceAfterRelease, decimalText, draftOf, issueHash, issueTab, issueWords, mayEditFacts, releasedOf, revisionChips, revisionInView, VARIANTS_ANCHOR } from '../../model'
-import { agreedText } from '../../list/list-model'
+import { agreedText, revisionWords } from '../../list/list-model'
+import { isMainLine } from '../../bom/materials-model'
+import { productSheetOf } from '../../sheet/sheet-model'
+import { SheetPage } from '../../sheet/view/ProductSheetView'
+import { boldFirst, SizedChips } from './SizedChips'
 import { customsDraftOf, customsErrors, customsPatch, hsCodeText, refusedCustoms, type CustomsDraft, type CustomsField } from '../customs'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
-// B-TH-261: "Thread and history" shows the docked thread (the Activity tab is gone).
-import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { howItIsMadeOf, madeForOf, mainPicturesOf, overviewSectionsFor, sheetHref, sizesAnswerOf, whereUsedOf } from '../product-model'
+import { bandPictureOf, howItIsMadeOf, madeForOf, overviewSectionsFor, sheetHref, sizesAnswerOf, whereUsedOf } from '../product-model'
 import { useProductWords } from '../product-words'
-import { pictureSrc } from '../gallery/gallery-model'
 import { GallerySection } from '../gallery/view/GallerySection'
 import { VariantsTab } from './VariantsTab'
 // ---- end owb-pd4
@@ -106,28 +106,25 @@ function applyDesignDraft(base: Identity, patch: StylePatch): Partial<Identity> 
  * lifecycle (S4 settle 12: short pages, nothing lost). A pair never leaves an empty half: a section without its partner takes the row.
  */
 export function OverviewTab({ style, model, actions, depth }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; depth?: StyleDepthSlots }) {
-  const sections = overviewSectionsFor(model.can, model.grains, { orders: model.orders !== undefined })
+  const sections = overviewSectionsFor(model.can, { orders: model.orders !== undefined })
   const has = (section: (typeof sections)[number]) => sections.includes(section)
-  const partner = has('prices') ? <PricesSection model={model} /> : has('used') ? <UsedSection model={model} actions={actions} /> : null
-  const release = <ReleaseSection style={style} model={model} actions={actions} gate={depth?.gate} />
+  // owb-pd-lm2 (look match A4, prototype prodBody): Design wide → Product facts │ Sizes → Before release │ Agreed prices → How it is made
+  // → Where it is used → (ours) Variants and markets, closed. The price card is there for every reader: without the price grain it says
+  // so in one line (no amount, no key of one).
   return (
     <div className="fw-pt fw-pd-ov">
       <AnswerLine style={style} model={model} />
       <DesignSection style={style} model={model} />
       <div className="fw-pt-pairs">
         <FactsSection style={style} model={model} actions={actions} />
-        <SizesShort style={style} model={model} />
+        <SizesShort style={style} model={model} actions={actions} />
       </div>
-      {partner ? (
-        <div className="fw-pt-pairs">
-          {release}
-          {partner}
-        </div>
-      ) : (
-        release
-      )}
+      <div className="fw-pt-pairs">
+        <ReleaseSection style={style} model={model} actions={actions} gate={depth?.gate} />
+        <PricesSection model={model} />
+      </div>
       <MadeSection model={model} />
-      {has('prices') && has('used') ? <UsedSection model={model} actions={actions} /> : null}
+      {has('used') ? <UsedSection model={model} actions={actions} /> : null}
       <VariantsSection style={style} model={model} actions={actions} depth={depth} />
     </div>
   )
@@ -138,9 +135,12 @@ function AnswerLine({ style, model }: { style: StyleView; model: StyleRecordView
   const { t, tp } = useProductWords()
   const revisions = revisionChips({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const orders = model.orders?.status === 'ready' ? model.orders.value.totals.openOrders : null
+  const things = draftOf(style.revisions) && model.bom.status === 'ready' ? model.bom.value.issues.length : 0
   return (
-    <p className="fw-pd-answer" data-state={style.status}>
-      <Shirt size={16} aria-hidden />
+    <p className="fw-pd-answer" data-state={style.status} data-things={things > 0 ? 'yes' : undefined}>
+      <span className="fw-pd-answer-ic" aria-hidden>
+        <Shirt size={16} />
+      </span>
       <span>
         <b>{tp(`status.${style.status}`)}.</b> {revisions.length ? `${revisions.map((chip) => tp(`list.rev.${chip.kind}`, { revision: chip.revision })).join(' · ')}.` : t('overview.answer.noRevision')}{' '}
         {orders === null ? '' : orders > 0 ? t('overview.answer.inOrders', { count: orders }) : t('overview.answer.noOrders')}
@@ -149,38 +149,31 @@ function AnswerLine({ style, model }: { style: StyleView; model: StyleRecordView
   )
 }
 
-/** Design: the main pictures, front and back (the gallery's main one first); the Product sheet beside them. */
+/** Design (owb-pd-lm2, A4): the A4 product sheet itself on a paper — the same page the print view draws; "Download the sheet" opens it. */
 function DesignSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
   const { t } = useProductWords()
+  const locale = useLocale()
   const part = model.gallery?.part
-  const pictures = mainPicturesOf(part?.status === 'ready' ? part.value : null)
-  const sheet = (
+  const sheet = productSheetOf({
+    style,
+    gallery: part?.status === 'ready' ? part.value : null,
+    material: model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : null,
+    locale,
+  })
+  const download = (
     <Button key="sheet" size="sm" asChild>
       <a href={sheetHref(model.prefix, style.id, model.revisionId)} target="_blank" rel="noopener">
-        <FileText size={14} aria-hidden /> {t('band.sheet')}
+        <Download size={14} aria-hidden /> {t('overview.design.download')}
       </a>
     </Button>
   )
   return (
-    <Section id="pd-design" title={t('overview.design.title')} answer={pictures.length ? t('overview.design.answer') : undefined} buttons={[sheet]} info={<p>{t('overview.design.info')}</p>}>
+    <Section id="pd-design" title={t('overview.design.title')} buttons={[download]} info={<p>{t('overview.design.info')}</p>}>
       {part?.status === 'loading' ? (
-        <PartReading rows={1} height={160} />
-      ) : pictures.length === 0 ? (
-        <Quiet>
-          <ImageOff size={14} aria-hidden /> {t('overview.design.none')}
-        </Quiet>
+        <PartReading rows={1} height={220} />
       ) : (
-        <div className="fw-pd-pics">
-          {pictures.map((picture, index) => {
-            const src = pictureSrc(picture)
-            const caption = picture.caption ?? t(index === 0 ? 'sheet.front' : 'sheet.back')
-            return src ? (
-              <figure key={picture.id} className="fw-pd-pic">
-                <img src={src} alt={caption} loading="lazy" decoding="async" />
-                <figcaption>{caption}</figcaption>
-              </figure>
-            ) : null
-          })}
+        <div className="fw-pd-paper">
+          <SheetPage model={sheet} heading="h3" />
         </div>
       )}
     </Section>
@@ -190,29 +183,21 @@ function DesignSection({ style, model }: { style: StyleView; model: StyleRecordV
 /** Product facts: what the product is, read; "Change" opens today's identity form in the section (product.styles.manage, or the designer on a draft). */
 function FactsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t, tp, say } = useProductWords()
-  const locale = useLocale()
-  const hydrated = useHydrated()
   const may = mayEditFacts(style, model.can)
   const [editing, setEditing] = useState(Boolean(model.identityDraft) && may)
-  // B-TH-261 (R-ACT): the thread docks beside every tab; this button shows it (docked) or opens it full width (narrower).
-  const frame = useRecordFrame()
-  const buttons = [
-    ...(may && !editing
+  const buttons =
+    may && !editing
       ? [
           <Button key="change" size="sm" onClick={() => setEditing(true)}>
             <Pencil size={13} aria-hidden /> {t('overview.facts.change')}
           </Button>,
         ]
-      : []),
-    ...(model.can.thread && frame?.showThread
-      ? [
-          <Button key="thread" size="sm" variant="quiet" onClick={() => frame.showThread?.()}>
-            <MessageSquare size={13} aria-hidden /> {tp('side.activity')}
-          </Button>,
-        ]
-      : []),
-  ]
-  const ppe = style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard, style.ppeClass ? `CE ${style.ppeClass}` : null].filter(Boolean).join(' · ')
+      : []
+  // owb-pd-lm2 (look match A4, prototype prodBody "Product facts"): Code, Name, Type, Family, Materials, Protection, Revision — the
+  // rest of the facts (season, numbering, customs, SKUs, description) stand in Variants and markets below.
+  const main = model.bom.status === 'ready' ? (model.bom.value.lines.find(isMainLine)?.item.name ?? null) : undefined
+  const ppe = style.ppeCategory !== 'NOT_PPE'
+  const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   return (
     <Section
       id="pd-facts"
@@ -226,21 +211,14 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
       ) : (
         <KeyValue
           columns={2}
-          labelCase="sentence"
           items={[
-            { label: tp('identity.code'), value: style.code },
+            { label: tp('identity.code'), value: <span className="fw-st-mono">{style.code}</span> },
             { label: tp('identity.name'), value: style.name },
-            { label: tp('identity.type'), value: tp(`productType.${style.productType}`) },
-            { label: t('overview.facts.family'), value: say(madeForOf(style)) },
-            { label: tp('identity.season'), value: style.season ?? '—' },
-            { label: tp('identity.ppe'), value: ppe },
-            { label: tp('identity.tracking'), value: tp(`tracking.${style.tracking}`) },
-            { label: tp('customs.hsCode'), value: hsCodeText(style.hsCode) },
-            { label: tp('customs.origin'), value: style.originCountry ? (hydrated ? `${countryName(style.originCountry, locale)} (${style.originCountry})` : style.originCountry) : '—' },
-            { label: tp('customs.netMass'), value: style.netMassKg ? tp('customs.kg', { kg: decimalText(style.netMassKg, locale, 3) }) : '—' },
-            { label: tp('side.skus'), value: tp('side.skusValue', { skus: style.skuCount, colourways: style.colourwayCount }) },
-            { label: tp('side.updated'), value: formatDateTime(style.updatedAt, { locale }) },
-            { label: tp('identity.description'), value: style.description ?? '—' },
+            { label: t('sheet.type'), value: tp(`productType.${style.productType}`) },
+            { label: t('sheet.family'), value: say(madeForOf(style)) },
+            ...(main === undefined ? [] : [{ label: t('overview.facts.materials'), value: main ?? <span className="fw-st-hint">{t(ppe ? 'overview.facts.notChosen' : 'overview.facts.none')}</span> }]),
+            ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
+            { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
         />
       )}
@@ -248,17 +226,13 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
   )
 }
 
-/** Sizes (short): the range and the base size, or made to measure; the Sizes tab holds the rest. */
-function SizesShort({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
-  const { t, tp } = useProductWords()
+/** Sizes (owb-pd-lm2, A4): the answer (its first sentence bold), How it is sized (Made to measure │ In sizes), the sizes with the base marked. */
+function SizesShort({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const { t } = useProductWords()
   const answer = sizesAnswerOf(style)
-  const open = (
-    <Button key="open" size="sm" asChild>
-      <Link href={`${model.prefix}/products/styles/${style.id}?tab=sizes${model.revisionId ? `&rev=${model.revisionId}` : ''}`}>{tp('tab.sizes')}</Link>
-    </Button>
-  )
   return (
-    <Section id="pd-sizes" title={t('sizes.title')} answer={t(answer.key, answer.params)} buttons={[open]} info={<p>{t('sizes.info')}</p>}>
+    <Section id="pd-sizes" title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
+      <SizedChips style={style} model={model} actions={actions} />
       {style.sizes.length > 0 ? (
         <span className="fw-pd-sizes" aria-label={t('sizes.title')}>
           {style.sizes.map((size) => (
@@ -363,32 +337,45 @@ function ReleaseSection({ style, model, actions, gate }: { style: StyleView; mod
   )
 }
 
-/** Agreed prices (price grain only): the lowest and highest agreed price of the product over every customer (the list row's extras). */
+/** Agreed prices (owb-pd-lm2, A4): the lowest and highest agreed price of the product over every customer (price grain); without it one line. */
 function PricesSection({ model }: { model: StyleRecordViewModel }) {
   const { t } = useProductWords()
   const locale = useLocale()
   const part = model.agreed
   const row = part?.status === 'ready' ? part.value : null
   const text = row ? agreedText(row.agreedRange ?? null, locale) : null
-  const lists = model.can.prices ? (
-    <Button key="lists" size="sm" asChild>
-      <Link href={`${model.prefix}/sales/price-lists`}>{t('overview.prices.lists')}</Link>
-    </Button>
-  ) : null
+  const lists =
+    model.grains.price && model.can.prices ? (
+      <Button key="lists" size="sm" asChild>
+        <Link href={`${model.prefix}/sales/price-lists`}>
+          <Tag size={13} aria-hidden /> {t('overview.prices.lists')}
+        </Link>
+      </Button>
+    ) : null
+  // "€ 480 – € 520 for one piece, by quantity and material." — the range bold, as the prototype (both catalogues start with {range}).
+  const said = text ? t('overview.prices.answer', { range: text }) : ''
+  const answer = !model.grains.price ? (
+    t('overview.prices.notYours')
+  ) : text ? (
+    said.startsWith(text) ? (
+      <>
+        <b>{text}</b>
+        {said.slice(text.length)}
+      </>
+    ) : (
+      said
+    )
+  ) : part?.status === 'ready' ? (
+    t('overview.prices.none')
+  ) : undefined
   return (
-    <Section
-      id="pd-prices"
-      title={t('overview.prices.title')}
-      answer={text ? t('overview.prices.answer', { range: text, count: row?.agreedRange?.count ?? 0 }) : part?.status === 'ready' ? t('overview.prices.none') : undefined}
-      buttons={lists ? [lists] : []}
-      info={<p>{t('overview.prices.info')}</p>}
-    >
-      {!part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
+    <Section id="pd-prices" title={t('overview.prices.title')} answer={answer} buttons={lists ? [lists] : []} info={<p>{t('overview.prices.info')}</p>}>
+      {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )
 }
 
-/** How it is made: the route of the revision as department chips, in order — never a minute; the Route button only for the person who changes routes. */
+/** How it is made (owb-pd-lm2, A4): "6 departments. Pattern → Cutting → …" — the route's departments in order, never a minute; Route for the person who changes routes. */
 function MadeSection({ model }: { model: StyleRecordViewModel }) {
   const { t, tp } = useProductWords()
   const route = howItIsMadeOf(model.routeSummary)
@@ -399,66 +386,65 @@ function MadeSection({ model }: { model: StyleRecordViewModel }) {
       </Link>
     </Button>
   ) : null
-  return (
-    <Section id="pd-made" title={t('overview.made.title')} answer={route.length ? t('overview.made.answer', { count: route.length }) : t('overview.made.none')} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
-      {route.length > 0 ? <DeptBar route={route} current={null} /> : null}
-    </Section>
+  const answer = route.length ? (
+    <>
+      <b>{t('overview.made.answer', { count: route.length })}</b> {route.map((step) => step.shortName).join(' → ')}.
+    </>
+  ) : (
+    t('overview.made.none')
   )
+  return <Section id="pd-made" title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>} />
 }
 
-/** Where it is used: the open orders with this product — order, customer, pieces, its state; none: one plain line. */
+/** Where it is used (owb-pd-lm2, A4): one row per open order — its picture, number · customer, its state and pieces, a chevron — as the prototype. */
 function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
   const part = model.orders
   const rows = part?.status === 'ready' ? whereUsedOf(part.value.lines) : []
-  const shown = rows.slice(0, 8)
+  const shown = rows.slice(0, 6)
+  const picture = bandPictureOf(model.gallery?.part.status === 'ready' ? model.gallery.part.value : null)
   return (
     <Section
       id="pd-used"
       title={t('overview.used.title')}
-      answer={part?.status === 'ready' ? (rows.length ? t('overview.used.answer', { count: rows.length, pieces: part.value.totals.openPieces }) : undefined) : undefined}
+      answer={part?.status === 'ready' ? (rows.length ? t('overview.used.answer', { count: rows.length, pieces: part.value.totals.openPieces }) : t('overview.used.none')) : undefined}
       info={<p>{t('overview.used.info')}</p>}
     >
       {!part || part.status === 'idle' || part.status === 'loading' ? (
         <PartReading rows={2} />
       ) : part.status === 'error' ? (
         <PartFailed part={t('overview.used.title')} problem={part.problem} onRetry={actions?.onRetryOrders} />
-      ) : rows.length === 0 ? (
-        <Quiet>{t('overview.used.none')}</Quiet>
-      ) : (
+      ) : rows.length === 0 ? null : (
         <>
-          <table className="fw-pt-table">
-            <thead>
-              <tr>
-                <th>{t('overview.used.col.order')}</th>
-                <th>{t('overview.used.col.customer')}</th>
-                <th className="fw-pt-x">{t('overview.used.col.pieces')}</th>
-                <th>{t('overview.used.col.state')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((row) => (
-                <tr key={row.orderId}>
-                  <td className="fw-pt-first">
-                    {model.ordersOpen ? (
-                      <Link className="fw-pt-link" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}`}>
-                        {row.orderNumber}
-                      </Link>
-                    ) : (
-                      row.orderNumber
-                    )}
-                  </td>
-                  <td data-label={t('overview.used.col.customer')}>{row.customer ?? t('overview.used.noCustomer')}</td>
-                  <td className="fw-pt-x" data-label={t('overview.used.col.pieces')}>
-                    {row.pieces}
-                  </td>
-                  <td data-label={t('overview.used.col.state')}>
-                    <StateChip life={row.life} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="fw-pd-rows">
+            {shown.map((row) => {
+              const inner = (
+                <>
+                  {picture ? <img className="fw-pd-rowpic" src={picture} alt="" /> : <span className="fw-pd-rowpic" aria-hidden />}
+                  <span className="fw-pd-rowtext">
+                    <span>
+                      <b>{row.orderNumber}</b> · {row.customer ?? t('overview.used.noCustomer')}
+                    </span>
+                    <span className="fw-pd-rowsub">
+                      <StateChip life={row.life} /> {t('overview.used.pieces', { count: row.pieces })}
+                    </span>
+                  </span>
+                  {model.ordersOpen ? <ChevronRight size={16} aria-hidden /> : null}
+                </>
+              )
+              return (
+                <li key={row.orderId}>
+                  {model.ordersOpen ? (
+                    <Link className="fw-pd-row" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}`}>
+                      {inner}
+                    </Link>
+                  ) : (
+                    <span className="fw-pd-row">{inner}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
           {rows.length > shown.length && <Quiet>{t('overview.used.more', { count: rows.length - shown.length })}</Quiet>}
         </>
       )}
@@ -488,6 +474,7 @@ function VariantsSection({ style, model, actions, depth }: { style: StyleView; m
     <Section id={VARIANTS_ANCHOR} title={t('overview.variants.title')} answer={t('overview.variants.answer', { colourways: style.colourwayCount, skus: style.skuCount })} info={<p>{t('overview.variants.info')}</p>}>
       <Disclosure summary={t(open ? 'overview.variants.close' : 'overview.variants.open')} open={open} onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <div className="fw-st-stack-lg">
+          <MoreFacts style={style} />
           {depth?.identity /* B-W2b-237: type, names per language, private label */}
           {depth?.sideTop /* B-W2b-237: the lifecycle */}
           <GallerySection model={model.gallery} actions={actions?.gallery} />
@@ -497,6 +484,29 @@ function VariantsSection({ style, model, actions, depth }: { style: StyleView; m
         </div>
       </Disclosure>
     </Section>
+  )
+}
+
+/** owb-pd-lm2 (A4): the facts the prototype's Product facts leave out — season, numbering, customs, SKUs, last change, description. */
+function MoreFacts({ style }: { style: StyleView }) {
+  const { t, tp } = useProductWords()
+  const locale = useLocale()
+  const hydrated = useHydrated()
+  return (
+    <KeyValue
+      columns={2}
+      items={[
+        { label: tp('identity.season'), value: style.season ?? '—' },
+        { label: tp('identity.ppe'), value: style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard].filter(Boolean).join(' · ') },
+        { label: tp('identity.tracking'), value: tp(`tracking.${style.tracking}`) },
+        { label: tp('customs.hsCode'), value: hsCodeText(style.hsCode) },
+        { label: tp('customs.origin'), value: style.originCountry ? (hydrated ? `${countryName(style.originCountry, locale)} (${style.originCountry})` : style.originCountry) : '—' },
+        { label: tp('customs.netMass'), value: style.netMassKg ? tp('customs.kg', { kg: decimalText(style.netMassKg, locale, 3) }) : '—' },
+        { label: tp('side.skus'), value: tp('side.skusValue', { skus: style.skuCount, colourways: style.colourwayCount }) },
+        { label: tp('side.updated'), value: formatDateTime(style.updatedAt, { locale }) },
+        { label: tp('identity.description'), value: style.description ?? '—' },
+      ]}
+    />
   )
 }
 

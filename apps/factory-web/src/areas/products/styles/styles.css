@@ -57,19 +57,6 @@
   color: var(--nds-danger-text);
 }
 
-.fw-st-tablabel {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-}
-
-.fw-st-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nds-warning);
-}
-
 @media (max-width: 719px) {
   .fw-st-hide-phone {
     display: none;
@@ -258,8 +245,7 @@
 }
 
 /* ---- forms ---- */
-.fw-st-choices,
-.fw-st-chips {
+.fw-st-choices {
   margin: 0;
   padding: 0;
   border: 0;
@@ -272,14 +258,7 @@
   gap: var(--nds-space-2);
 }
 
-.fw-st-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-6);
-}
-
-.fw-st-ppe,
-.fw-st-range {
+.fw-st-ppe {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
@@ -466,19 +445,30 @@
 }
 
 /* ---- the list (SCR-040) ---- */
-.fw-stl-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--nds-space-8) var(--nds-space-16);
+/* owb-pd-lm1 (look match A1, prototype prodList): the head in the shell's band row — "Products" and New product… — then ONE card:
+   its chip rows (each saved view with its count │ one type choice), the table. On a phone the chips wrap and each row is a card. */
+.fw-stl-live,
+.fw-stl-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
 }
-
-.fw-stl-head-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
-  min-width: 0;
+.fw-stl-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 var(--nds-space-4);
+  background: var(--nds-border);
+}
+.fw-stl-from {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.fw-st-small {
+  font-size: var(--nds-font-size-sm);
+}
+.fw-st-strong {
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
 }
 
 .fw-stl-chips {
@@ -806,10 +796,10 @@
 
 .fw-stc-card {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
-  padding: var(--nds-space-10) var(--nds-space-12);
+  padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
@@ -832,36 +822,36 @@
   color: var(--nds-text-2);
 }
 
-.fw-stc-body {
+.fw-stc-top {
   display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--nds-space-4);
+  align-items: center;
+  gap: var(--nds-space-10);
   min-width: 0;
 }
 
-.fw-stc-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-6);
+/* the table's columns as labelled pairs, two a line (the prototype's stacked row) */
+.fw-stc-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10) var(--nds-space-12);
+  margin: 0;
 }
-
-.fw-stc-name {
-  overflow-wrap: anywhere;
-  color: var(--nds-text-2);
-}
-
-.fw-stc-price {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--nds-font-weight-medium);
-}
-
-.fw-stc-filters {
+.fw-stc-kv > div {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-10);
+  align-items: flex-start;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-stc-kv dt {
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+.fw-stc-kv dd {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 .fw-stc-search > * {

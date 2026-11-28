@@ -209,9 +209,8 @@ describe('every W2a key exists in it and en', () => {
     const built = [
       ...COPY_PARTS.map((part) => `duplicate.part.${part}`),
       ...['BOM', 'ROUTING', 'LABELS', 'MEASUREMENTS'].map((part) => `duplicate.reason.noRight.${part}`),
-      ...['blank', 'copy', 'template', 'commerce'].flatMap((from) => [`newStyle.from.${from}`, `newStyle.fromHint.${from}`]),
-      // W2b (B-W2b-209): only Template is still held ("Later"); a Nexus Commerce product starts the import.
-      ...['template'].map((from) => `newStyle.fromWhen.${from}`),
+      // owb-pd-lm1 (A2): New product's foot starts from a copy (W2a) or a Nexus Commerce export (W2b, B-W2b-209).
+      ...['copy', 'commerce'].map((from) => `newStyle.from.${from}`),
       ...['xlsx', 'csv', 'pdf'].flatMap((format) => [`bom.export.${format}`, `bom.export.${format}Hint`]),
     ]
     expect(literal.size).toBeGreaterThan(80)

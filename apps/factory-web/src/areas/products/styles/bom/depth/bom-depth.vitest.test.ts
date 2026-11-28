@@ -22,7 +22,6 @@ import {
   addAlternateHeld,
   alternateQty,
   bomFindings,
-  bomMarkCount,
   customerHeld,
   depthHeld,
   groupChoices,
@@ -131,9 +130,6 @@ describe('THE check on this tab', () => {
     expect(own.blockers.map((item) => item.code)).not.toContain('NO_STEPS')
     expect(own.blockers).toHaveLength(5)
     expect(own.warnings).toHaveLength(2)
-    expect(bomMarkCount(structure)).toBe(5)
-    expect(bomMarkCount(demoStructure({ released: true }))).toBeNull()
-    expect(bomMarkCount(null)).toBeNull()
   })
   it('names the line, the sub-assembly and the alternate in a structure finding', () => {
     const structure = demoStructure({ check: 'w2b' })

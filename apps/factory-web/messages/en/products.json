@@ -79,15 +79,13 @@
   "tab": {
     "overview": "Overview & variants",
     "sizes": "Sizes & measurements",
-    "bom": "Materials (BOM)",
+    "bom": "Materials",
     "routing": "Route",
     "cost": "Cost",
     "techpack": "Tech pack",
     "compliance": "Compliance",
     "patterns": "Patterns",
-    "versions": "Versions & changes",
-    "problems_one": "{count} problem before release",
-    "problems_other": "{count} problems before release"
+    "versions": "Versions & changes"
   },
   "record": {
     "back": "Products",
@@ -108,14 +106,9 @@
       }
     },
     "tabsLabel": "Parts of the product",
-    "viewing": "Viewing",
-    "revisionPicker": "Revision in view",
-    "revisionOption": "Rev {revision} · {status}",
     "noRevision": "No revision yet",
-    "releasedIs": "Rev {revision} is the released one",
     "thingsBefore_one": "{count} thing before release",
     "thingsBefore_other": "{count} things before release",
-    "readyToRelease": "Ready to release",
     "dockLabel": "Thread of the product",
     "more": "More actions",
     "changed": "Someone else changed this product at {time}.",
@@ -308,17 +301,10 @@
   },
   "range": {
     "title": "Size range",
-    "intro": "The scale, the sizes it is made in and the base size. The SKUs follow the range.",
     "scale": "Size scale",
-    "scaleHint": "Scales are kept in Sizes & measurements.",
-    "scaleLocked": "Fixed: the product has SKUs.",
     "chooseScale": "Choose a scale",
     "base": "Base size",
-    "baseHint": "The sample size; quantities and grading start from it.",
-    "noBase": "Not chosen yet",
     "baseMark": "base",
-    "sizes_one": "Sizes in the range: {count}",
-    "sizes_other": "Sizes in the range: {count}",
     "noSizes": "Choose a scale to see its sizes.",
     "effectTitle": "What Apply does",
     "effectAdd_one": "Adds {sizes}: {count} new SKU, one per active colourway.",
@@ -563,41 +549,11 @@
     "NOT_REQUIRED": "Not required"
   },
   "list": {
-    "intro": "Every product with its colourways and sizes, BOM, routing, cost and compliance in one studio.",
-    "updated": "Updated {time} · live",
-    "notYet": "Reading…",
-    "new": "New product",
+    "new": "New product…",
     "keyNew": "New product",
     "tableLabel": "Products",
     "search": "Search code, name or season",
-    "viewFilter": "Saved filter",
-    "typeFilter": "Product type",
-    "ppeFilter": "PPE",
-    "allTypes": "Every type",
-    "allPpe": "Every PPE category",
-    "view": {
-      "open": "Open (draft and active)",
-      "drafts": "Drafts (never released)",
-      "waiting": "Waiting for release",
-      "active": "Active",
-      "archived": "Archived",
-      "all": "All"
-    },
-    "tile": {
-      "drafts": "Drafts",
-      "waiting": "Waiting for release",
-      "active": "Active",
-      "archived": "Archived"
-    },
-    "tileHint": {
-      "drafts": "Never released",
-      "waiting": "A draft revision is open",
-      "active": "Can be ordered and made",
-      "archived": "Out of new use"
-    },
-    "activeFilters": "Filters in use",
-    "removeFilter": "Remove this filter",
-    "chipSearch": "Search: {q}",
+    "allTypes": "All types",
     "clearAll": "Clear filters",
     "count_one": "{count} product",
     "count_other": "{count} products",
@@ -621,7 +577,6 @@
     "col": {
       "status": "Status",
       "revision": "Revision",
-      "more": "Actions",
       "margin": "Margin",
       "picture": "Picture",
       "product": "Product",
@@ -636,14 +591,9 @@
       "draft": "Rev {revision} draft"
     },
     "noRevision": "No revision",
-    "base": "base {size}",
-    "rowMenu": "Actions for {code}",
-    "open": "Open",
-    "openNewTab": "Open in a new tab",
-    "openVariants": "Open colourways & sizes",
     "bulk": {
-      "export_one": "Export {count} (CSV)",
-      "export_other": "Export {count} (CSV)",
+      "export_one": "Export the list",
+      "export_other": "Export the list",
       "archive_one": "Archive {count}…",
       "archive_other": "Archive {count}…",
       "archiveHeld_one": "{count} of them is archived already: take it out of the selection.",
@@ -651,17 +601,13 @@
       "archiveTitle_one": "Archive {count} product?",
       "archiveTitle_other": "Archive {count} products?"
     },
-    "duplicate": "Duplicate…",
-    "techPackPdf": "Tech pack PDF (new tab)",
     "margin": {
       "pct": "{pct} %",
       "fromKept": "from the kept cost",
       "fromKind": "rough standard of its kind"
     },
     "agreed": {
-      "none": "No agreed price",
-      "count_one": "{count} agreed price",
-      "count_other": "{count} agreed prices"
+      "none": "No agreed price"
     },
     "things_one": "{count} thing before release",
     "things_other": "{count} things before release",
@@ -673,8 +619,20 @@
     },
     "noPicture": "No picture yet",
     "pictureOf": "The main picture of {code}",
-    "familyFilter": "Who it is for",
-    "allFamilies": "Every customer and our range"
+    "pageTitle": "Products",
+    "cardTitle": "Products",
+    "cardSub": "A product is a design that can be ordered again.",
+    "cardInfo": "Each chip filters the list: the number is how many products it holds. Tick rows to export or archive them.",
+    "cardInfoMargin": "The margin comes from the product's kept standard cost; where none is kept yet, from a rough standard of its kind.",
+    "chipsLabel": "Filter the products",
+    "chip": {
+      "open": "Open",
+      "drafts": "Drafts",
+      "waiting": "Waiting for release",
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "sizesBase": "{range}, base {base}"
   },
   "completeness": {
     "colourways": "Missing: colourways",
@@ -700,36 +658,27 @@
     "class": "Class"
   },
   "newStyle": {
-    "title": "New product",
-    "intro": "A draft product with revision 1: its colourways, BOM and routing follow in its studio.",
-    "company": "Company",
-    "companyHint": "Every company: made by all the companies of the group.",
+    "title": "A new product",
+    "intro": "It starts as a draft, then it is released.",
     "everyCompany": "Every company",
-    "create": "Create draft product",
-    "after": "It opens on its Overview with revision 1 (draft).",
+    "create": "Make the draft",
     "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",
     "refused": "The server refused this value.",
     "held": {
       "code": "Type a code: 1 to 24 capital letters or digits, with . _ - inside.",
-      "name": "Type a name.",
+      "name": "Type the name of the product first.",
       "scale": "Choose a size scale."
     },
-    "startFrom": "Start from",
     "from": {
-      "blank": "Blank",
-      "copy": "Copy of a product",
-      "template": "Template",
-      "commerce": "Nexus Commerce product"
+      "copy": "A copy of a product",
+      "commerce": "A Nexus Commerce export"
     },
-    "fromWhen": {
-      "template": "Later"
-    },
-    "fromHint": {
-      "blank": "Type the product here; colourways, BOM and routing follow in its studio.",
-      "copy": "Pick a product and the parts to copy: BOM, measurements, routing, label.",
-      "template": "Product templates come later.",
-      "commerce": "Upload a Nexus Commerce export: each product family becomes a draft product with its colours, sizes and SKUs."
-    }
+    "name": "Its name",
+    "namePlaceholder": "For example: Race suit 2027, blue",
+    "whoFor": "Who it is for",
+    "codeHint": "Left empty, it is made from the name: 1 to 24 capital letters or digits.",
+    "cancel": "Cancel",
+    "orStart": "Or start from:"
   },
   "compliance": {
     "upload": {
@@ -1308,19 +1257,7 @@
     "SERIAL_why": "Each garment gets its own serial at the final operation; recalls and the evidence trail follow each one."
   },
   "phone": {
-    "selectAll": "Select every loaded product",
-    "selected_one": "{count} selected",
-    "selected_other": "{count} selected",
-    "done": "Done",
-    "filters": "Filters",
-    "filtersN": "Filters ({count})",
-    "select": "Select",
-    "nothingToSelect": "There is no product to select.",
-    "selectOne": "Select {code}",
-    "filtersTitle": "Filter the products",
-    "showResults": "Show the products",
-    "orders_one": "in {count} order",
-    "orders_other": "in {count} orders"
+    "selectOne": "Select {code}"
   },
   "duplicate": {
     "title": "Duplicate {code}",
