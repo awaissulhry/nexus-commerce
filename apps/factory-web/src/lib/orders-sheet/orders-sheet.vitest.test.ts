@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs'
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS } from './fixtures'
+import { createTranslator, messagesFor } from '../i18n/messages'
+import { I18nProvider, ReaderProvider } from '../i18n/provider'
+import { fixedDepartments } from '../department/model'
+import { departmentWordsFor } from '../department/words'
+import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS, line, order } from './fixtures'
+import type { OrdersSheetOrder } from './model'
+import { IdentityCell, type SheetContext } from './view/SheetCells'
+import { SheetCards } from './view/SheetCards'
 import {
   NEW_ROW_KEY,
   SHEET_KEYS,
@@ -207,3 +216,66 @@ describe('owb-of3 step 1 — the keys live in ONE information icon', () => {
     }
   })
 })
+
+// ── owb-of-lm24 (S1's asks; prototype ui.js deptBar, sheet.js sheetIdentity, oplus.js ocardHTML) ─────────────────────────────────────
+describe('owb-of-lm24 — the sheet\u2019s optional departments, line pictures and the phone card', () => {
+  const t = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)
+  const depts = new Map(fixedDepartments(departmentWordsFor('en')).map((dept) => [dept.no, dept]))
+  const noop = () => undefined
+  const ctx = (kind: 'office' | 'portal'): SheetContext => ({ kind, withNew: false, shut: new Set(), totals: { orders: 0, lines: 0, pieces: 0, selected: false }, t, locale: 'en', department: (no) => depts.get(no) ?? null, onToggle: noop, onOpen: noop, onNewOrder: noop })
+  const draw = (element: ReactElement, reader: 'office' | 'outside' = 'office') => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture']) }, createElement(ReaderProvider, { reader }, element)))
+  const pRow = (of: OrdersSheetOrder, kind: 'office' | 'portal' = 'office') => draw(createElement(IdentityCell, { data: { key: of.key, kind: 'P', order: of, line: null, index: -1 }, context: ctx(kind) } as never))
+  const cRow = (of: OrdersSheetOrder) => draw(createElement(IdentityCell, { data: { key: of.lines[0]!.key, kind: 'C', order: of, line: of.lines[0]!, index: 0 }, context: ctx('portal') } as never))
+
+  it('departments → the small dot strip after the number: one bar per department in its tone, done · here now · to come in words', () => {
+    const html = pRow({ ...IN_PRODUCTION, departments: [{ no: 1, state: 'done' }, { no: 2, state: 'done' }, { no: 4, state: 'now' }, { no: 5, state: 'later' }, { no: 12, state: 'later' }] })
+    expect(html).toContain('class="fw-osh-dots" role="img"')
+    expect(html.match(/<i class="fw-dept-tone-/g)).toHaveLength(5)
+    expect(html).toContain('<i class="fw-dept-tone-cyan" data-state="now">')
+    expect(html).toContain('<i class="fw-dept-tone-slate" data-state="later">') // a department the table does not know: slate, "Department 12"
+    expect(html).toContain('aria-label="The route: 5 steps: Pattern done · Cutting done · Stitching here now · Quality to come · Department 12 to come"')
+    expect(html).toContain('--fw-osh-dn:5')
+    expect(html).not.toContain('fw-dept-chip') // the strip replaces the office's chip
+    expect(html.indexOf('fw-osh-number')).toBeLessThan(html.indexOf('fw-osh-dots'))
+  })
+
+  it('no departments passed: the P row as before (the office\u2019s chip in production, nothing in the portal); an empty list draws no strip', () => {
+    const office = pRow(IN_PRODUCTION)
+    expect(office).toContain('fw-dept-chip')
+    expect(office).not.toContain('fw-osh-dots')
+    expect(pRow(IN_PRODUCTION, 'portal')).not.toMatch(/fw-dept-chip|fw-osh-dots/)
+    expect(pRow({ ...IN_PRODUCTION, departments: [] })).not.toMatch(/fw-dept-chip|fw-osh-dots/)
+  })
+
+  it('a line\u2019s picture → its small picture after the C; null or missing: the row exactly as before', () => {
+    const withPicture = order('ORDER:p1', { lines: [line('ORDER:p1', 1, { picture: { url: '/api/local-files?token=t1' } })] })
+    const html = cRow(withPicture)
+    expect(html).toContain('<span class="fw-osh-linepic"><img src="/api/local-files?token=t1" alt="The picture of piece 1" loading="lazy"/></span>')
+    expect(html.indexOf('>C<')).toBeLessThan(html.indexOf('fw-osh-linepic'))
+    expect(html.indexOf('fw-osh-linepic')).toBeLessThan(html.indexOf('Piece 1 of 1'))
+    const today = cRow(order('ORDER:p1'))
+    expect(today).not.toContain('fw-osh-linepic')
+    expect(cRow(order('ORDER:p1', { lines: [line('ORDER:p1', 1, { picture: null })] }))).toBe(today)
+    const italian = JSON.parse(readFileSync(new URL('../../../messages/it/orders-sheet.json', import.meta.url), 'utf8')) as { part: { line: Record<string, string> } }
+    expect(italian.part.line['picture']).toBe('L\u2019immagine del pezzo {seq}')
+    const css = readFileSync(new URL('./orders-sheet.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-osh-linepic \{[^}]*width: 30px;[^}]*height: 30px;/)
+  })
+
+  it('the phone card: picture 64 px with the camera; the customer reads the number, then "subject · n pieces"; the office as before; the dots', () => {
+    const cards = (kind: 'office' | 'portal', orders: readonly OrdersSheetOrder[]) => draw(createElement(SheetCards, { orders, kind, t, locale: 'en', onOpen: noop, department: (no: number) => depts.get(no) ?? null }), kind === 'portal' ? 'outside' : 'office')
+    const portal = cards('portal', [{ ...CONFIRMED_ASKED, number: 'Your order 12', departments: [{ no: 1, state: 'now' }, { no: 2, state: 'later' }] }])
+    expect(portal).toContain('<span class="fw-osh-strong">Your order 12</span><span class="fw-osh-muted">Team suits · 5 pieces</span>')
+    expect(portal).toContain('class="fw-osh-dots" role="img"')
+    expect(portal).toContain('class="lucide lucide-camera fw-osh-cam"')
+    expect(portal).toContain('width="14"')
+    const office = cards('office', [CONFIRMED_ASKED])
+    expect(office).toContain('<span class="fw-osh-strong">SO-2026-0101 · Team suits</span><span class="fw-osh-muted">Alpha Racing · 5 pieces</span>')
+    expect(office).not.toContain('fw-osh-dots')
+    const css = readFileSync(new URL('./orders-sheet.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-osh-card .fw-rpic-phone {\n  --fw-rpic-size: 64px;\n}')
+    expect(css).toMatch(/\.fw-osh-card \.fw-osh-cam \{[^}]*top: -7px;[^}]*background: var\(--nds-primary\);/)
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  })
+})
+// ── end owb-of-lm24

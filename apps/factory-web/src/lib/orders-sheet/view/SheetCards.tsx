@@ -4,8 +4,10 @@ import { StateChip } from '../../order-cells/view/StateChip'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatNumber } from '../../i18n/format'
+import type { Department } from '../../department/model'
 import type { OrdersSheetOrder, SheetKind } from '../model'
 import { targetOf } from '../rows'
+import { DeptDots } from './DeptDots'
 import { dayWords, OrderPictureButton } from './SheetCells'
 
 /**
@@ -13,24 +15,31 @@ import { dayWords, OrderPictureButton } from './SheetCells'
  * one card per order, never the grid: the picture (its own button: the camera always shows) and the card's door to the order with
  * "number · subject", "customer · n pieces" (the office) and the state with its promised day. No tick box and no act buttons on a phone,
  * as the prototype's cards: the order page does the acts. 48 px to touch (orders-sheet.css).
+ * owb-of-lm24 (S1's ask; prototype portal.js portalOrders `card` + oplus.js ocardHTML): the picture 64 px with the camera in its corner
+ * (every door); the customer's card says the number, then "subject · n pieces"; the order's departments as the dot strip when the door
+ * passes them (`department`: the sheet's lookup; absent, the fixed table).
  */
-export function SheetCards({ orders, kind, t, locale, onOpen }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void }) {
+export function SheetCards({ orders, kind, t, locale, onOpen, department }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null }) {
   if (orders.length === 0) return <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
   return (
     <ul className="fw-osh-cards" aria-label={t('part.cards.label')}>
       {orders.map((order) => {
         const number = order.number ?? t('part.noNumber')
+        const subject = order.subject ?? t('part.noSubject')
         const pieces = t('part.cards.pieces', { count: order.pieces, pieces: formatNumber(order.pieces, locale) })
+        const title = kind === 'portal' ? number : `${number} · ${subject}`
+        const sub = kind === 'portal' ? `${subject} · ${pieces}` : order.customer ? `${order.customer.name} · ${pieces}` : pieces
         return (
           <li key={order.key} className={order.life === 'WITHDRAWN' ? 'fw-osh-card is-gone' : 'fw-osh-card'}>
             <OrderPictureButton order={order} number={number} onOpen={() => onOpen(targetOf('picture', order.key))} t={t} size="phone" />
             <button type="button" className="fw-osh-card-door" onClick={() => onOpen(targetOf('open', order.key))}>
-              <span className="fw-osh-strong">{`${number} · ${order.subject ?? t('part.noSubject')}`}</span>
-              <span className="fw-osh-muted">{kind === 'office' && order.customer ? `${order.customer.name} · ${pieces}` : pieces}</span>
+              <span className="fw-osh-strong">{title}</span>
+              <span className="fw-osh-muted">{sub}</span>
               <span className="fw-osh-card-facts">
                 <StateChip life={order.life} />
                 {order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' && <span className="fw-osh-muted">{t('part.cards.promised', { day: dayWords(order.promised, locale) })}</span>}
               </span>
+              {order.departments && <DeptDots steps={order.departments} department={department} />}
             </button>
           </li>
         )

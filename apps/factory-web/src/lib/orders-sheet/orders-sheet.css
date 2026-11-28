@@ -365,3 +365,61 @@
   gap: var(--nds-space-6);
 }
 
+
+/* ---- owb-of-lm24 (S1's asks; prototype v2.css `.deptbar`, `.idc .deptbar`, `.idc .pic`, `.covbtn.big .covcam`) ---- */
+/* The order's route as small dots: one bar per department in its DS group tone (lib/department's tone class sets --fw-dept-*); done
+   and now full in the tone's strong colour (the department dot's own fill: department.css), now with a ring, to come quiet. */
+.fw-osh-dots {
+  display: grid;
+  grid-template-columns: repeat(var(--fw-osh-dn, 6), minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+}
+.fw-osh-dots > i {
+  display: block;
+  height: 6px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+}
+.fw-osh-dots > i[data-state='done'],
+.fw-osh-dots > i[data-state='now'] {
+  background: var(--fw-dept-fg);
+}
+.fw-osh-dots > i[data-state='now'] {
+  box-shadow: 0 0 0 2px var(--fw-dept-bg);
+}
+/* In the P row after the number: 54 px, and the first thing to give way (the number is never cut). */
+.fw-osh-id > .fw-osh-dots {
+  flex: 0 1 54px;
+  overflow: hidden;
+}
+/* A line's small picture after its C (30 px, the garment fits). */
+.fw-osh-linepic {
+  display: inline-flex;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
+}
+.fw-osh-linepic > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* The phone card: the picture 64 px; its camera a round primary mark in the top corner, always shown. */
+.fw-osh-card .fw-rpic-phone {
+  --fw-rpic-size: 64px;
+}
+.fw-osh-card .fw-osh-cam {
+  top: -7px;
+  right: -7px;
+  bottom: auto;
+  padding: 4px;
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  box-shadow: 0 0 0 2px var(--nds-surface);
+}

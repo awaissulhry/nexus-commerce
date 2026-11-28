@@ -625,7 +625,8 @@
       "type": "Scrivete per iniziare un ordine…"
     },
     "line": {
-      "of": "Pezzo {seq} di {count}"
+      "of": "Pezzo {seq} di {count}",
+      "picture": "L’immagine del pezzo {seq}"
     },
     "noNumber": "Bozza",
     "lines": {
