@@ -147,7 +147,6 @@
     "piecePrev": "Il capo prima",
     "pieceNext": "Il capo dopo",
     "pieceOf": "{n} di {of}",
-    "pages": "Le pagine di questo capo",
     "drawFailed": "Non è stato possibile disegnare questa pagina.",
     "drag": "Trascina il codice in un posto libero. Tira il suo angolo per ingrandirlo o rimpicciolirlo.",
     "rule": "Resta sulla pagina e non è mai più piccolo di {min} mm, così un telefono lo legge.",

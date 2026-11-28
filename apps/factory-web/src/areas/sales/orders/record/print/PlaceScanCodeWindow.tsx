@@ -9,7 +9,7 @@ import { fileBytes, readPlacements, savePlacement, type Placement, type Placemen
 import { mayPrintOf, PRINT_NS } from './model'
 import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
 import { isPdfBytes, placeBodyOf, savedOf, samePlace, startPlaceOf, withSaved, type Place, type Said } from './place/model'
-import { PlaceScanCodeView, type PlaceKind, type PlaceScanCodeViewModel } from './place/view/PlaceScanCodeView'
+import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './place/view/PlaceScanCodeView'
 import { PrintAgainWindow } from './PrintAgainWindow'
 import { PrintStartWindow } from './PrintStartWindow'
 import { isPdf } from './sheet/model'
@@ -26,8 +26,8 @@ import { isPdf } from './sheet/model'
  * place). "Print this page again…" opens Print again with only that page ticked. Mounted only while open.
  *
  * owb-ss-lm2c (look match; prototype ui.js `qrModal`): the place is saved by itself when a move ends (a drag let go, a key, a quick
- * place, the slider at rest — once, a moment later), as the prototype does: no "Save" press. One page at a time: the design page, or
- * the line's measurement page (Design page · Measurement page, for a reader of measurements). At the foot: ‹ 1 of 3 › and ONE act —
+ * place, the slider at rest — once, a moment later), as the prototype does: no "Save" press. The design page only: the database keeps a
+ * scan code off body data, so a measurement page keeps its code at the usual place (the print sheet). At the foot: ‹ 1 of 3 › and ONE act —
  * opened from a print window, "Go to the print…" back to it (Print and start) or Close (Print again); else "Print this page again…"
  * once the order is printed, "Go to the print…" before (it opens Print and start), for the people who print.
  */
@@ -64,7 +64,6 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [pieceIndex, setPieceIndex] = useState(0)
-  const [kind, setKind] = useState<PlaceKind>('DESIGN')
   const [drawn, setDrawn] = useState<DrawnPage | null>(null)
   const [drawFailed, setDrawFailed] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
@@ -92,7 +91,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
   }, [api, orderId])
   useEffect(() => load(), [load])
 
-  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId, contentType: entry.contentType, measurement: entry.measurement })), [read])
+  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId, contentType: entry.contentType })), [read])
   // Opened from a page of a print window: that piece first (once, when the pages are read).
   const started = useRef(false)
   useEffect(() => {
@@ -102,8 +101,8 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     if (index > 0) setPieceIndex(index)
   }, [pieces, atPiece])
   const piece = pieces[pieceIndex] ?? null
-  // The page shown: the design page, or the line's measurement page (page 1 of its file: what the print sheet prints).
-  const file = piece ? (kind === 'MEASUREMENTS' && piece.measurement ? piece.measurement : { fileId: piece.fileId, contentType: piece.contentType }) : null
+  // The page shown: the design page (page 1 of its file: what the print sheet prints).
+  const file = piece ? { fileId: piece.fileId, contentType: piece.contentType } : null
   const saved = piece && file && placements ? savedOf(placements, piece.salesOrderLineId, file.fileId, 1) : null
 
   // The page drawn with its own size in mm; the square starts at its saved place, else at the usual place.
@@ -200,9 +199,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     flush()
     onClose()
   }
-  // Print again names design pages only: on a measurement page a printed order offers no "Print this page again…".
-  const onMeasurements = kind === 'MEASUREMENTS' && piece?.measurement != null
-  const act: PlaceScanCodeViewModel['act'] = back === 'print' ? 'goPrint' : back === 'again' || !mayPrint ? null : read?.printed ? (onMeasurements ? null : 'printAgain') : 'goPrint'
+  const act: PlaceScanCodeViewModel['act'] = back === 'print' ? 'goPrint' : back === 'again' || !mayPrint ? null : read?.printed ? 'printAgain' : 'goPrint'
 
   const model: PlaceScanCodeViewModel = {
     open,
@@ -210,7 +207,6 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
     readProblem: readFailed,
     pieces,
     pieceIndex,
-    kind: kind === 'MEASUREMENTS' && piece?.measurement ? 'MEASUREMENTS' : 'DESIGN',
     drawn,
     drawFailed,
     place,
@@ -230,12 +226,6 @@ function Container({ open, onClose, companyId, orderId, atPiece, back }: PlaceSc
           onPiece: (index) => {
             flush()
             setPieceIndex(index)
-            setKind('DESIGN')
-            setProblem(null)
-          },
-          onKind: (next) => {
-            flush()
-            setKind(next)
             setProblem(null)
           },
           onPlace: (next, stopped) => {
