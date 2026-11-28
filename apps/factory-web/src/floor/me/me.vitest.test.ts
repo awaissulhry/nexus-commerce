@@ -1,8 +1,13 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
 import en from '../../../messages/en/floor-help2.json'
 import { PROFILE_PATH, SUGGESTION_KIND, profileSchema } from './api'
-import { floorLanguages, mayQueueSuggestion, NEW_SUGGESTION, netStripShown, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
+import { mayQueueSuggestion, NEW_SUGGESTION, netStripShown, onRecord, roleOf, savedHere, suggestionHeld, suggestionPayload } from './model'
 import { DEFAULT_SETTINGS, floorSettings, readSettings, resetFloorSettings, setFloorSetting, SETTINGS_KEY } from './settings'
+import { MeView, type MeModel } from './view/MeView'
 
 const word = (path: string): string => path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], en) as string
 
@@ -48,11 +53,10 @@ describe('owb-fl8 — the Me page', () => {
     expect(roleOf(['floor.work'])).toBe('WORKER')
   })
 
-  it('offers the site\'s floor languages this web speaks, in the site\'s order, never a raw tag', () => {
-    expect(floorLanguages(['en', 'it', 'xx', 'en'])).toEqual(['en', 'it'])
-    expect(floorLanguages([])).toEqual([])
-    // owb-fl7 (pick J): Urdu where the site lists it.
-    expect(floorLanguages(['it', 'ur'])).toEqual(['it', 'ur'])
+  it('owb-fl-lm1: My record counts this person\'s actions on this phone (waiting, refused, recorded), never a discarded one or another\'s', () => {
+    const item = (workerId: string, state: string) => ({ workerId, state }) as never
+    expect(onRecord([item('w1', 'waiting'), item('w1', 'recorded'), item('w1', 'refused'), item('w1', 'discarded'), item('w2', 'recorded')], 'w1')).toBe(3)
+    expect(onRecord([item('w1', 'waiting')], null)).toBe(0)
   })
 
   it('counts this person\'s actions saved on this phone, and shows the strip only offline or while something waits', () => {
@@ -84,4 +88,32 @@ describe('owb-fl8 — Large words and Sound live on this phone only', () => {
     expect(setFloorSetting('sound', false, broken)).toEqual({ large: false, sound: false })
     expect(floorSettings(broken)).toEqual({ large: false, sound: false })
   })
+})
+
+describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
+  const model: MeModel = {
+    name: 'Omar Operator',
+    role: 'WORKER',
+    profile: { team: { id: 't-1', name: 'Team Tilde' }, leader: { name: 'Tilde Team-leader' }, departments: [], floorLocales: ['en', 'ur'] },
+    state: 'ready',
+    departments: [],
+    department: null,
+    languageName: 'English',
+    settings: { large: false, sound: true },
+    online: true,
+    waiting: 0,
+    recorded: 0,
+    jobs: ['clock', 'incident'],
+  }
+  const draw = (element: ReturnType<typeof createElement>) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, element))
+
+  it('in order: the card, My day (three tiles, only you), Settings (Language, Large words, Sound), Tell · Change person, the jobs, My record; no test switch', () => {
+    const html = draw(createElement(MeView, { model, onAction: () => undefined }))
+    const order = ['Omar Operator', 'Team Tilde', 'My day', 'Started', 'Problems', 'Only you see this.', 'Settings', 'English', 'Large words', 'Sound and vibration', 'Tell the office', 'Change person', 'Clock in &amp; out', 'Report an incident', 'My record', 'Nothing yet.'].map((word) => html.indexOf(word))
+    expect(order.every((at) => at > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(html).not.toContain('network')
+    expect(html).not.toContain('My day is for your eyes only')
+  })
+
 })

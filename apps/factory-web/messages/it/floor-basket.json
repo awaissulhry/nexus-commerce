@@ -260,5 +260,9 @@
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
     "handover": "Nota di passaggio turno"
+  },
+  "scanPage": {
+    "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
+    "open": "Apri"
   }
 }

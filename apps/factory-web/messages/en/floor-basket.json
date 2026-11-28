@@ -260,5 +260,9 @@
     "doneToday": "Done today: {count}",
     "whoHas": "Who has what",
     "handover": "Handover note"
+  },
+  "scanPage": {
+    "typeNo": "No camera? Type the basket number",
+    "open": "Open"
   }
 }

@@ -135,7 +135,6 @@
     "offline_one": "Nessuna rete. Il tuo lavoro è salvato su questo telefono: {count} aspetta.",
     "offline_other": "Nessuna rete. Il tuo lavoro è salvato su questo telefono: {count} aspettano.",
     "myDay": "La mia giornata",
-    "myDayNote": "La mia giornata la vedi solo tu: chiede il tuo PIN. Le mie registrazioni mostrano una spunta su questo telefono, due spunte in ufficio.",
     "tell": "Di' all'ufficio",
     "large": "Parole grandi",
     "sound": "Suono e vibrazione",
@@ -143,7 +142,14 @@
     "off": "No",
     "record": "Le mie registrazioni",
     "person": "Cambia persona",
-    "language": "Lingua"
+    "language": "Lingua",
+    "started": "Iniziati",
+    "done": "Fatti",
+    "problems": "Problemi",
+    "onlyYou": "Lo vedi solo tu.",
+    "settings": "Impostazioni",
+    "recordNone": "Ancora niente. Qui si vede il lavoro salvato su questo telefono.",
+    "recordOpen": "Apri le mie registrazioni"
   },
   "tell": {
     "title": "Di' all'ufficio",
@@ -169,6 +175,8 @@
       "empty": "Dillo in poche parole o con un messaggio vocale.",
       "voiceOffline": "Un messaggio vocale ha bisogno della rete.",
       "anonOffline": "Un messaggio senza il tuo nome parte solo quando c'è la rete."
-    }
+    },
+    "voiceShort": "Voce",
+    "few": "Poche parole"
   }
 }
