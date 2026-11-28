@@ -49,6 +49,8 @@ export const officeMessageSchema = messageSchema.extend({
     })
     .nullable()
     .optional(),
+  // owb-f1d (server po2.3 + f1b): a quiet line's key, args and grouped count, and — office feed only — who made the change (null: the side).
+  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional() }).nullable().optional().catch(undefined),
 })
 export type OfficeMessage = z.infer<typeof officeMessageSchema>
 export const waitingMailSchema = z.object({ count: z.number().int(), reasons: z.array(z.string()), mayReview: z.boolean() })

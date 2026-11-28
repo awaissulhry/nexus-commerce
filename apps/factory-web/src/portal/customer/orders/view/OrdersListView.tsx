@@ -24,10 +24,10 @@ import { OrderCard } from '../../../../lib/order-cells/view/OrderCard'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { useCellWords } from '../../../../lib/order-cells/words'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
-// owb-po7.3: the picture as a button, the life word, Waits · news and Details (the customer's own columns as chips).
-import { detailsOf, lifeOf, pictureDoorOf, waitChipsOf, type WaitChip } from '../sheet/model'
+// owb-po7.3: the picture as a button, the life word; Waits · news on the phone card (the grid's Waits · news and Details live in the Sheet,
+// owb-po7b: the List keeps its own columns and room).
+import { lifeOf, pictureDoorOf, waitChipsOf, type WaitChip } from '../sheet/model'
 import { PictureButton, SHEET_NS, WaitsChips } from '../sheet/view/SheetParts'
-import { OwnChips } from '../../../../lib/order-lines/own-columns/OwnChips'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { LAST_MESSAGE_NS } from '../../../../lib/last-message-cell/view/LastMessageCell'
 import { MessagesHeader, NewMessagesBubble } from '../../../../lib/last-message-cell/view/NewMessagesBubble'
@@ -208,16 +208,6 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
         chips
       )
     }
-    const WaitsCell = ({ data }: ICellRendererParams<ListRow>) => {
-      if (data?.kind !== 'order') return null
-      const order = data.order
-      return <WaitsChips chips={waitChipsOf(order.waits)} onChip={(chip) => latest.current.actions?.onWait?.(order, chip)} />
-    }
-    const DetailsCell = ({ data }: ICellRendererParams<ListRow>) => {
-      if (data?.kind !== 'order') return null
-      const details = detailsOf(data.order, latest.current.model.read?.ownColumns ?? [])
-      return details.columns.length > 0 ? <OwnChips columns={details.columns} lines={details.lines} /> : <span className="fw-ocl-sub">—</span>
-    }
     const PromisedCell = ({ data }: ICellRendererParams<ListRow>) => {
       const view = viewOf(data)
       return view ? <PromiseCell cell={view.promise} t={t} /> : null
@@ -261,9 +251,6 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
       // The phone card's title is the column's text: the customer's own number, else their PO, else the kind.
       column('number', t('col.number'), NumberCell, { minWidth: LIST_WIDTHS.number, flex: 0.8 }, (view) => view.number.text),
       column('whereItIs', t('col.whereItIs'), WhereCell, { minWidth: LIST_WIDTHS.whereItIs, flex: 1.4 }, (view) => view.state.words, snug),
-      // owb-po7.3: Waits · news (each chip a door) and Details (the customer's own columns: two chips, then "+ n"); no price column.
-      column('waits', ts('ordersSheet.col.waits'), WaitsCell, { minWidth: 180, flex: 1 }),
-      ...((read?.ownColumns ?? []).length > 0 ? [column('details', ts('ordersSheet.col.details'), DetailsCell, { minWidth: 160, flex: 0.9 })] : []),
       column('promised', t('col.promised'), PromisedCell, fixed(LIST_WIDTHS.promised), (view) => view.promise.day ?? '', { ...snug, ...plainHead }),
       ...(fit.ordered ? [column('ordered', t('col.orderedOn'), OrderedCell, fixed(LIST_WIDTHS.ordered), (view) => view.ordered.day ?? '', { ...snug, ...plainHead })] : []),
       column('shipped', t('col.shipped'), ShippedColumn, fixed(LIST_WIDTHS.shipped), (view) => ('bar' in view.shipped ? cells.sheet('shippedOf', { shipped: view.shipped.bar.shipped, units: view.shipped.bar.units }) : view.shipped.asked)),
@@ -295,7 +282,7 @@ function List({ model, actions, above }: { model: OrdersListViewModel; actions?:
         return { ...column(entry.columnId, label, Cell, fixed(LIST_WIDTHS.portal)), wrapHeaderText: true, headerClass: 'fw-pgl-hwrap', headerTooltip: `${label} · ${t('sheet.columnHint')}`, valueGetter: ({ data }: { data?: ListRow }) => text(data) ?? '' }
       }),
     ]
-  }, [t, l, ts, cells, locale, words, seesPrices, model.unread ? 1 : 0, read?.columns, read?.ownColumns, fit.ordered, fit.portal])
+  }, [t, l, ts, cells, locale, words, seesPrices, model.unread ? 1 : 0, read?.columns, fit.ordered, fit.portal])
 
   // The phone (D3): the shared Work card — the number (a door) and the bubble on top; the picture at the left (orders only); the PO or
   // the request's subject; the chips; Promised (+ "was …") and the pieces.
