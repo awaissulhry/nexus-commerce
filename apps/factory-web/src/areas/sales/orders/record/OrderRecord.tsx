@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { OWN_ORDER_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -341,7 +342,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   // ---- F-SA-232: the production read (every part on arrival: the band's health and Overview need it); the line sizes' window is
   // use-overview-acts' (F-OP-134). F-OO-145: read before the tabs' acts — Overview's gate acts build Planning's model from it ----
-  const production = useOrderProduction(api, order.status === 'ready' ? order.value.id : null)
+  // owb-of-lm12 (B9/B10): a designer on the order without "Allow production" reads the Overview's parts by name (the server's own list).
+  const production = useOrderProduction(api, order.status === 'ready' ? order.value.id : null, true, can.viewOwn && !can.viewWorkOrders ? OWN_ORDER_PARTS : null)
   // ---- end F-SA-232
   // ---- F-PT-103: the order's asks and questions (the ONE issues list, orders.view), read while Production shows ----
   const asks = useOrderAsks(api, order.status === 'ready' ? order.value.id : null, tab === 'production')
