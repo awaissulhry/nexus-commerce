@@ -181,5 +181,11 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     const tab = read('./view/DocumentsTab.tsx')
     expect(tab).not.toMatch(/useApi|fetch\(|api\./)
     expect(read('./files-tab.ts')).toContain('export function useFilesTabActs(')
+    // OrderPage mounts it and opens the band's picture window from Files; the Files tab reads no documents' versions any more.
+    const page = read('./OrderPage.tsx')
+    expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null')
+    expect(page).toContain('...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),')
+    expect(page).toContain('filesActs: filesActs.model')
+    expect(page).not.toMatch(/pictureFromFile|onUsePicture|tab === 'files'\) void loadDocuments/)
   })
 })
