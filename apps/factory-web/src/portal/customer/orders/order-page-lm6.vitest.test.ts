@@ -131,7 +131,7 @@ describe('items 8, 9, 10 — the pictures (look round 4)', () => {
 
   it('the band’s picture carries the order’s pictures (a line each): web A’s mark draws "+N"', () => {
     const record = orderRecord()
-    const band = orderBandOf({ words: orderWords('en'), record, prefix: PREFIX, facts: { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }, picture: { onOpen: null } })
+    const band = orderBandOf({ words: orderWords('en'), record, prefix: PREFIX, facts: { ask: { held: null } }, picture: { onOpen: null } })
     expect(band.picture?.count).toBe(record.lines.filter((line) => line.kind !== 'FEE').length)
     expect(read('../../shell/view/PortalShellView.tsx')).toContain('{...(picture.count ? { styleCount: picture.count } : {})}')
   })

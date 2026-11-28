@@ -6,7 +6,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { changeRequestSchema, orderRecordSchema, rulesSchema, type OrderLine, type OrderRecord } from './api'
 import { orderBandOf, orderTabsOf, type OrderBandFacts } from './band'
-import { documentsRead, orderRecord, orderWords, PREFIX, progressRead, requestsOf, rulesOf, shellOf, shipmentsRead } from './design-data'
+import { orderRecord, orderWords, PREFIX, progressRead, requestsOf, rulesOf, shellOf, shipmentsRead } from './design-data'
 import { RECORD_TABS, shownLinesOf, type RecordTab } from './model'
 import { CustomerCase, type CustomerCaseModel } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -45,7 +45,7 @@ const withFee = (): OrderRecord => {
   const record = orderRecord()
   return { ...record, lines: [...record.lines, feeLine(record.lines[0]!)] }
 }
-const FACTS: OrderBandFacts = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
+const FACTS: OrderBandFacts = { ask: { held: null } }
 
 function modelOf(record: OrderRecord, tab: RecordTab): OrderRecordViewModel {
   return {
@@ -63,7 +63,6 @@ function modelOf(record: OrderRecord, tab: RecordTab): OrderRecordViewModel {
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,

@@ -271,7 +271,9 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
 describe('owb-po-lm2e — the Orders sheet on a phone: 64 px card pictures, tabs only', () => {
   it('the cards draw the order picture at 64 px; a phone hides Sheet | List in the Sheet (the List keeps its switch to come back)', () => {
     const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-pos-top .fw-osh-card .fw-rpic-phone { --fw-rpic-size: 64px; }')
+    // owb-po-lm7 (moved on purpose): the 64 px card picture is S2's part now (#2229); the portal's own rule went.
+    expect(css).not.toContain('--fw-rpic-size: 64px')
+    expect(readFileSync(new URL('../../../../lib/orders-sheet/orders-sheet.css', import.meta.url), 'utf8')).toContain('.fw-osh-card .fw-rpic-phone {\n  --fw-rpic-size: 64px;\n}')
     expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.fw-pos-top \.fw-pos-view \{ display: none; \}/)
     const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
     expect(parts).toContain('<span className="fw-pos-acts fw-pos-view" role="group" aria-label={t(\'ordersSheet.view.aria\')}>')
@@ -281,3 +283,29 @@ describe('owb-po-lm2e — the Orders sheet on a phone: 64 px card pictures, tabs
   })
 })
 // ── end owb-po-lm2e
+
+// ── owb-po-lm7 (S2's lm24, #2229): the department dot strip on orders, the C row's picture ──────────────────────────────────────────
+describe('owb-po-lm7 — the sheet gets each order\u2019s departments and each line\u2019s picture', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [] }
+  const departments = [{ no: 1, state: 'DONE' }, { no: 3, state: 'NOW' }, { no: 5, state: 'TO_COME' }]
+  const linePicture = { small: { url: 'https://store.example/l-1.webp', expiresAt: '2026-11-29T10:01:00.000Z' } }
+
+  it('an order passes its departments in the part\u2019s words; a draft or a sent order none ([] = no strip)', () => {
+    expect(sheetOrderOf(row('ORDER', { departments }), ctx).departments).toEqual([{ no: 1, state: 'done' }, { no: 3, state: 'now' }, { no: 5, state: 'later' }])
+    expect(sheetOrderOf(row('ORDER'), ctx).departments).toEqual([])
+    expect(sheetOrderOf(row('REQUEST', { departments }), ctx).departments).toEqual([])
+    expect(sheetOrderOf(row('DRAFT'), ctx).departments).toEqual([])
+    // A word the page does not know never fails the read (the strip is left out).
+    expect(row('ORDER', { departments: [{ no: 1, state: 'SOMEWHERE' }] }).departments).toBeUndefined()
+  })
+
+  it('a line passes its small picture (null: the kind mark); an answer without one reads null', () => {
+    const base = row('ORDER')
+    const withPicture = row('ORDER', { lines: base.lines!.map((line) => ({ ...line, picture: linePicture })) })
+    expect(sheetOrderOf(withPicture, ctx).lines[0]!.picture).toEqual({ url: 'https://store.example/l-1.webp' })
+    expect(sheetOrderOf(base, ctx).lines[0]!.picture).toBeNull()
+    expect(keysOf(sheetOrdersOf([withPicture], ctx, true)).filter((key) => MONEY.test(key))).toEqual([])
+  })
+})
+// ── end owb-po-lm7

@@ -23,7 +23,7 @@ import { quietLineOf, requestFrameOf, requestTabOf, takeBackRefusal } from './re
  * before Confirm), Asks & changes → All changes, Chat in the top bar. Written, not run (Owner rule: checks at the end).
  */
 
-const FACTS: OrderBandFacts = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
+const FACTS: OrderBandFacts = { ask: { held: null } }
 const bandOf = (status: OrderRecord['order']['status'], over: Partial<OrderRecord['order']> = {}, locale: Locale = 'en') =>
   orderBandOf({ words: orderWords(locale), record: orderRecord({ status, ...over }), prefix: PREFIX, facts: FACTS, picture: { onOpen: () => undefined } })
 const drawRequest = (id: string, locale: Locale = 'en') => render(createElement(requestScreen.view, { model: requestScreen.cases.find((item) => item.id === id)!.model }), locale)

@@ -403,10 +403,11 @@ describe('owb-po-lm2d: the New order window', () => {
     for (const locale of ['en', 'it'] as const) for (const key of ['window.smallLabel', 'window.openSmall', 'window.closeSmall', 'still.subject', 'still.date', 'still.intro', 'still.introSubject']) expect(td(locale)(key), `${locale} ${key}`).not.toBe(key)
   })
 
-  it('on a phone the window fills the screen (no gap of the backdrop around it)', () => {
-    const css = source('./order-draft.css')
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.nds-backdrop:has\(\.fw-odw-frame\) \{ padding: 0; \}/)
-    expect(source('./view/DraftWindow.tsx')).toContain('<div className="fw-odw-frame">')
+  it('on a phone the window fills the screen (no gap of the backdrop around it) — through S2\u2019s window shell (owb-po-lm7, #2229)', () => {
+    // Moved on purpose: S2's shell does it for every full window, so this part's own rule and its mark went.
+    expect(source('./order-draft.css')).not.toContain('fw-odw-frame')
+    expect(source('./view/DraftWindow.tsx')).not.toContain('fw-odw-frame')
+    expect(source('../window-shell/window-shell.css')).toContain('.nds-backdrop:has(> .nds-modal.fw-wsh-full) { padding: 0; }')
   })
 })
 

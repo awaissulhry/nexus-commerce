@@ -41,7 +41,8 @@ const partyA = seedUuid(NS, 'party:P1')
 const WRITER = newId()
 const grant = (permissions: string[]): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties: 'all' })
 const SESSIONS: Record<string, SessionContext> = {
-  writer: { audience: 'office', tenantId: T, actorId: WRITER, grants: [grant(['threads.read', 'threads.post', 'files.read', 'money.price'])] },
+  // owb-po-f3: the strict order-thread rule of #2209 (owb-po2.4) — an office person posts on an order's thread with orders.view over it.
+  writer: { audience: 'office', tenantId: T, actorId: WRITER, grants: [grant(['threads.read', 'threads.post', 'files.read', 'money.price', 'orders.view'])] },
 }
 const BUYER = 'ada.buyer.cp020@brand-alpha.example'
 

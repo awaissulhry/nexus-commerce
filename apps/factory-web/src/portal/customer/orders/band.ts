@@ -47,14 +47,6 @@ export interface OrderBandFacts {
    * limits open) — and why it cannot open (words: a preview, no right to ask, offline; null: it opens).
    */
   ask: { held: string | null }
-  /** "Ask to cancel" cannot open: the reason in words. */
-  cancelHeld: string | null
-  /** A revised version waits for the person's re-confirmation (its number); null: none. */
-  reconfirm: { revision: number; held: string | null } | null
-  /** The order confirmation PDF can open in a new tab. */
-  confirmation: boolean
-  /** An open deposit may be paid here (null: no such deposit). */
-  pay: { held: string | null } | null
   /** F-PR-24: "Report a problem" (the order in production, a person who writes to us): why it waits, or null; absent: not offered. */
   problem?: { held: string | null } | null
   /** pp-w1 (w1.2): the order's production read for the health and urgency chips (`bandProductionOf`); null / absent: no chip. */
@@ -134,10 +126,6 @@ export function orderBandOf(input: {
   facts: OrderBandFacts
   /** pp-w1 (w1.2): "Ask for a change…" opens the Ask dialog at its first step. */
   onAsk?: () => void
-  onCancel?: () => void
-  onReconfirm?: () => void
-  onConfirmation?: () => void
-  onPay?: () => void
   onProblem?: () => void // F-PR-24
   /** owb-po5.1: the picture button (null: none); its `onOpen` null = a plain picture. */
   picture?: Omit<PortalBandPicture, 'recordId' | 'number'> | null
@@ -147,16 +135,15 @@ export function orderBandOf(input: {
   const order = record.order
   // pp-w1 (w1.2; O1-B1, O1-B2): ONE "Ask for a change…" — the Ask dialog at its first step (the line ⋯ opens the same dialog at its
   // line). owb-po5.1 (settle 2: Confirmed…Ready "Ask for a change…"): only while pieces are still at the factory — none once it all
-  // left (shipped, delivered) or when cancelled. The ⋯ keeps the real acts; the promise's history is the tracker's own popover.
+  // left (shipped, delivered) or when cancelled. The promise's history is the tracker's own popover.
   const open = order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'SHIPPED'
   // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…"; owb-po-lm6b: big (DS `lg`) and in the band on a
   // phone (the design's phone band).
   const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
+  // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): each act is where the design shows it — Confirm again on the
+  // Overview's notice, Cancel in "Ask for a change…" (its first step), Pay on the Overview and in Money, the order confirmation in
+  // Files. Only "Report a problem" (F-PR-24) has no place in the design: it stays in the ⋯, which is drawn only when it holds it.
   const more: MenuItemDef[] = [
-    ...(facts.reconfirm ? [{ id: 'reconfirm', label: t('band.reconfirm', { version: facts.reconfirm.revision }), disabled: facts.reconfirm.held !== null, description: facts.reconfirm.held ?? undefined, onSelect: () => input.onReconfirm?.() }] : []),
-    ...(open ? [{ id: 'cancel', label: t('band.cancel'), disabled: facts.cancelHeld !== null, description: facts.cancelHeld ?? undefined, onSelect: () => input.onCancel?.() }] : []),
-    ...(facts.pay ? [{ id: 'pay', label: t('band.pay'), disabled: facts.pay.held !== null, description: facts.pay.held ?? undefined, onSelect: () => input.onPay?.() }] : []),
-    ...(facts.confirmation ? [{ id: 'confirmation', label: t('band.confirmation'), onSelect: () => input.onConfirmation?.() }] : []),
     // F-PR-24: one message in this order's thread; we answer there.
     ...(facts.problem ? [{ id: 'problem', label: t('reported.report'), disabled: facts.problem.held !== null, description: facts.problem.held ?? undefined, onSelect: () => input.onProblem?.() }] : []),
   ]
