@@ -100,9 +100,13 @@ const boardColumnSchema = z.object({
 })
 export type BoardColumn = z.infer<typeof boardColumnSchema>
 
+/** A customer a team was ever given an order of (its code) and the last time (ISO): "worked for this customer". */
+const workedForSchema = z.object({ customerCode: z.string(), last: z.string() })
+
 const boardSchema = z.object({
   columns: z.array(boardColumnSchema),
-  teams: z.array(teamFaceSchema.extend({ takesNewOrders: z.boolean() })),
+  /** workedFor: the most recent first; an older answer without it reads as none. */
+  teams: z.array(teamFaceSchema.extend({ takesNewOrders: z.boolean(), workedFor: z.array(workedForSchema).catch([]) })),
 })
 export type TeamsBoard = z.infer<typeof boardSchema>
 export type BoardTeam = TeamsBoard['teams'][number]

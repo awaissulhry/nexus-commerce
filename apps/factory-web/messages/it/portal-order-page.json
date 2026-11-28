@@ -26,7 +26,7 @@
       "sent": "Finché la fabbrica non lo conferma, potete ritirarlo per modificarlo."
     },
     "lines": {
-      "draft": "Le righe di una bozza si modificano nella finestra dell'ordine.",
+      "draft": "Modificate le righe qui, oppure aprite l'ordine per taglie, opzioni e colonne.",
       "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
       "open": "Aprite l'ordine"
     }
@@ -103,7 +103,8 @@
     "askLine": "Riga {seq}: {pieces} pezzi (ora {now})",
     "unsaved_one": "{count} modifica alle righe non è ancora chiesta.",
     "unsaved_other": "{count} modifiche alle righe non sono ancora chieste.",
-    "draftHeld": "Le righe di una bozza si modificano nella finestra dell'ordine."
+    "draftHeld": "Il vostro ruolo legge le bozze: un collega che può modificare le bozze cambia le righe.",
+    "saveFailed": "La riga non è stata salvata. Riprovate tra un momento."
   },
   "money": {
     "totals": "Totali",
@@ -160,7 +161,8 @@
       "amount": "Importo pagato",
       "paidOn": "Pagato il",
       "method": "Come (bonifico, carta…)",
-      "note": "Nota per la fabbrica"
+      "note": "Nota per la fabbrica",
+      "file": "Prova del pagamento (facoltativa)"
     },
     "send": "Avvisate la fabbrica",
     "sendFailed": "La fabbrica non è stata avvisata. Riprovate tra un momento.",
@@ -169,6 +171,14 @@
       "tooMuch": "È più di quanto resta aperto su questa rata.",
       "day": "Scegliete il giorno in cui avete pagato: oggi o prima.",
       "long": "Il testo è troppo lungo."
+    },
+    "file": {
+      "hint": "Una ricevuta della banca o il PDF del bonifico. Viene condivisa con la fabbrica su questo ordine.",
+      "choose": "Allegate un file…",
+      "remove": "Togliete",
+      "busy": "Invio in corso…",
+      "checking": "Il file è ancora in controllo. Riprovate tra un momento, oppure toglietelo e inviate l'avviso senza.",
+      "mayUpload": "Per allegare un file serve il permesso di caricare file."
     }
   },
   "shipments": {

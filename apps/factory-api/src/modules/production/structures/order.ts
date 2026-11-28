@@ -10,6 +10,7 @@ import { refuse } from '../../people/employees/access'
 import { mayOn, officeContextOf } from '../../sales/orders/access'
 import { readOrder, type OrderRow } from '../order-teams/read'
 import { isOpenStatus, isPrinted, madeLinesOf, namesFor, openOverridesOf, partyNames, readsAt, rulesOfCompany, structuresByIds, userNames } from './facts'
+import { replanInCommand } from './replan'
 
 /**
  * One order's structure (owb-ss6 step 6.3; build/briefs/owb-ss6.md § Shape; design § 5zj C structSec, oplanModal): each made line
@@ -25,7 +26,8 @@ import { isOpenStatus, isPrinted, madeLinesOf, namesFor, openOverridesOf, partyN
  *
  * PUT and DELETE need production.structures.rules over the order's company and customer, and only before the order's FIRST print
  * while it is not started (PENDING_APPROVAL, CONFIRMED). One audit row on the order (recordType SalesOrder). Refusals are 409s
- * with `refusal/<CODE>`: PRINTED, ORDER_STARTED, ORDER_STRUCTURE_NOT_OPEN.
+ * with `refusal/<CODE>`: PRINTED, ORDER_STARTED, ORDER_STRUCTURE_NOT_OPEN. Both re-plan the order's teams when a rule gave them or
+ * it has none (./replan.ts: a confirmed order that is not printed follows its structure live).
  */
 
 const NOT_FOUND = 'Sales order not found.'
@@ -132,6 +134,7 @@ export async function putOrderStructure(caller: CommandCaller, orderId: string, 
       before: current ? { byHand: { structureId: current.structureId, why: current.why } } : { byHand: null },
       after: { byHand: { structureId: body.structureId, why } },
     })
+    await replanInCommand(tools, { orderId }, context.actorId, 'production.setOrderStructure')
     return orderStructureAnswer(tx, context, order)
   })
   return result
@@ -157,6 +160,7 @@ export async function endOrderStructure(caller: CommandCaller, orderId: string, 
       before: { byHand: current ? { structureId: current.structureId, why: current.why } : null },
       after: { byHand: null, backToTheRules: true },
     })
+    await replanInCommand(tools, { orderId }, context.actorId, 'production.endOrderStructure')
     return orderStructureAnswer(tx, context, order)
   })
   return result

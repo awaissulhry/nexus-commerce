@@ -44,8 +44,9 @@ const FACTS = { preview: false, offline: false, busy: false }
 const inBand = (html: string, label: string) => {
   expect(html, label).toContain('class="fw-pband-thread')
   expect(html.indexOf('fw-pband-thread'), label).toBeLessThan(html.indexOf('id="main-content"'))
-  expect(html.match(/Messages \(2 new\)/g)?.length, label).toBe(1)
-  expect(html, label).toContain('aria-label="Messages, 2 new"')
+  // owb-po5.1 (brief: today's thread button "Messages (2 new)" turns into Chat in the shared band, on purpose): "Chat · 2 new".
+  expect(html.match(/Chat · 2 new/g)?.length, label).toBe(1)
+  expect(html, label).toContain('aria-label="Chat, 2 new messages"')
 }
 
 describe('the address and the period picker', () => {
@@ -214,7 +215,7 @@ describe('B-TH-276 — Ask finance docked like every portal record page', () => 
     inBand(narrow, 'narrow')
     const open = renderCase('narrow-open')
     expect(open).toContain('data-view="thread"')
-    expect(open).not.toContain('Messages (2 new)')
+    expect(open).not.toContain('Chat · 2 new')
     expect(open).not.toContain('fw-pband-thread')
     expect(renderCase('narrow-open', 'it')).toContain('Indietro')
   })
