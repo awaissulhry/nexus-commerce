@@ -418,7 +418,8 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     expect(together).toContain('In charge')
     expect(together).toContain('Change the team…')
     const asked = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'sales-asked')!.model })))
-    expect(asked).toContain('Asked: the production manager answers.')
+    // owb-ss-lm3c (look match, prototype teamSec): an ask already sent is the yellow "asked" flag where the button was.
+    expect(asked).toMatch(/\basked\b/)
     expect(asked).not.toContain('Ask for another team')
   })
 })
