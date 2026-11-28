@@ -12,9 +12,13 @@
     "addPerson": "Aggiungi una persona…",
     "readyMade": "Pronte…",
     "readOnly": "Puoi solo leggere questa pagina",
-    "infoLabel": "Su questa pagina",
-    "info": "Un'unità sta sotto un'unità; una persona sta in un'unità; nient'altro è fisso. Una squadra è un'unità che prende ordini. Apri una scheda per il suo profilo. Qui non si tiene nessun numero sul lavoro di una persona.",
-    "infoManage": "Un'unità sta sotto un'unità; una persona sta in un'unità; nient'altro è fisso. Trascina un'unità su un'altra unità, o una persona su un'unità: una finestra chiede prima e dice cosa si sposta. Su un telefono o con la tastiera, premi Sposta…. Una squadra ha persone sotto di sé, non unità."
+    "title": "Struttura della fabbrica",
+    "subtitle": "Chi guida chi. Ogni unità e ogni persona ha un profilo.",
+    "toStructures": "Come si trattano gli ordini: Strutture d’ordine",
+    "levels_one": "{count} livello",
+    "levels_other": "{count} livelli",
+    "dragTitle": "Trascina un'unità su un'altra unità: va sotto di essa. Trascina una persona su un'unità: la persona va lì.",
+    "dragMore": "Nient'altro è fisso: un operaio può stare sotto il titolare, una squadra sotto un supervisore. Su un telefono, apri un profilo e premi Sposta."
   },
   "notice": {
     "dismiss": "Chiudi",
@@ -44,14 +48,17 @@
     "showAll": "Mostra tutto",
     "openAll": "Apri tutto",
     "closeAll": "Chiudi tutto",
-    "chartLabel": "La struttura della fabbrica come organigramma"
+    "chartLabel": "La struttura della fabbrica come organigramma",
+    "fit": "Adatta",
+    "smaller": "Più piccolo",
+    "bigger": "Più grande"
   },
   "failed": "Non è stato possibile leggere la struttura della fabbrica.",
   "empty": "Ancora nessuna unità. Inizia con Nuova unità… o Pronte….",
   "privacy": "Un profilo tiene chi è una persona e dove lavora. Non tiene nessun numero sul lavoro di una persona.",
   "loose": {
     "title": "Ancora in nessuna unità",
-    "hint": "Trascina una persona su un'unità, o apri il profilo e premi Sposta…."
+    "hint": "Trascina una persona su un'unità, o apri il profilo e premi Sposta."
   },
   "tab": {
     "overview": "Panoramica",
@@ -130,7 +137,9 @@
       "taken": "C'è già un'unità con questo nome. Scrivi un altro nome.",
       "max": "Cesti alla volta: un numero intero da 1 a 999, o vuoto per nessun limite.",
       "until": "L'ultimo giorno della sostituzione è una data."
-    }
+    },
+    "leadsShort": "guida",
+    "noLeaderLower": "ancora nessun capo"
   },
   "icon": {
     "factory": "Una fabbrica",
