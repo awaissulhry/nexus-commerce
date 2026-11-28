@@ -75,7 +75,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
   ) : undefined
   return (
     <WindowShell open={model.open} onClose={actions.onClose} title={t('place.title')} subtitle={piece?.label} act={act} more={more} size="xl">
-      <div className="fw-print">
+      <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} height={48} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}
         {model.state === 'none' ? <p className="fw-print-mu">{t('place.none')}</p> : null}
@@ -123,7 +123,7 @@ function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: Pla
       <div className="fw-place">
         <div className="fw-place-stage">
           {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} onPlace={actions.onPlace} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}
-          <p className="fw-print-hint">{t('place.drag')}</p>
+          <p className="fw-pwin-hint">{t('place.drag')}</p>
         </div>
         <div className="fw-place-side">
           {model.drawn && model.place ? <Side drawn={model.drawn} place={model.place} onPlace={actions.onPlace} /> : null}

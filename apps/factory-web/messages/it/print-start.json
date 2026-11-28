@@ -6,32 +6,46 @@
     "printed": "Stampato il {day}",
     "printedWhy": "Il lavoro è avviato. Per stampare di nuovo una pagina o una scheda, usa Stampa di nuovo….",
     "notConfirmed": "Conferma prima l’ordine: poi aspetta la stampa.",
-    "pages_one": "{count} pagina di design con il suo codice",
-    "pages_other": "{count} pagine di design con il loro codice",
-    "cards_one": "{count} scheda cesto",
-    "cards_other": "{count} schede cesto",
-    "cardsAtCutting": "Le schede cesto si stampano al taglio in questo sito",
-    "placed": {
-      "some": "{done} di {of} posizionati — il codice va al posto solito",
-      "all": "Tutti i {of} codici posizionati da una persona",
-      "none": "Il codice va al posto solito: in alto a destra"
+    "designWaits": "Il cliente non ha ancora approvato il design. Puoi stampare adesso.",
+    "sum": {
+      "pages_one": "{count} pagina",
+      "pages_other": "{count} pagine",
+      "sheets_one": "{count} foglio",
+      "sheets_other": "{count} fogli",
+      "cards_one": "{count} scheda cesto",
+      "cards_other": "{count} schede cesto",
+      "withCards": "Si stampano {pages} su {sheets} e {cards}.",
+      "atCutting": "Si stampano {pages} su {sheets}."
     },
-    "basketsOfLine_one": "{count} cesto",
-    "basketsOfLine_other": "{count} cesti",
-    "workOrders_one": "L’ordine di lavoro che crea e avvia ({count})",
-    "workOrders_other": "Gli ordini di lavoro che crea e avvia ({count})",
-    "newWorkOrder": "Nuovo",
-    "pieces_one": "{count} capo",
-    "pieces_other": "{count} capi",
-    "willStart": "Si avvia",
-    "willMake": "Si crea e si avvia",
+    "noPages": "Nessun capo di questo ordine ha ancora una pagina di design.",
+    "pieceLine_one": "{on} di {count} pagina · codice su {codes}",
+    "pieceLine_other": "{on} di {count} pagine · codice su {codes}",
+    "page": {
+      "design": "Pagina di design",
+      "measurements": "Pagina delle misure",
+      "code": "codice {where} · {mm} mm",
+      "codeBy": "codice {where} · {mm} mm · da {name}",
+      "place": "{page}: sposta il codice"
+    },
+    "codeRule": "Ogni capo tiene il codice su almeno una pagina stampata.",
+    "codeRuleWhy": "Ogni foglio sciolto porta il codice, così nessun foglio si perde.",
+    "codeTap": "Tocca una pagina per spostare il suo codice o cambiarne la misura.",
+    "placedByPerson_one": "{count} pagina di design posizionata da una persona.",
+    "placedByPerson_other": "{count} pagine di design posizionate da una persona.",
+    "card": {
+      "title": "La scheda cesto",
+      "no": "Cesto 1",
+      "due": "consegna {day}",
+      "route": "I passi di questo cesto",
+      "codeLater": "Ogni cesto riceve il suo codice alla stampa"
+    },
+    "cardsAtCutting": "Le schede cesto si stampano al taglio in questo sito",
     "mustFix_one": "Da sistemare prima ({count})",
     "mustFix_other": "Da sistemare prima ({count})",
     "warnings_one": "Avviso ({count}): puoi andare avanti",
     "warnings_other": "Avvisi ({count}): puoi andare avanti",
     "reason": "Perché vai avanti senza il materiale?",
-    "reasonHint": "Lo storico tiene queste parole con l’avvio.",
-    "hint": "Le pagine e le schede si stampano in questo browser. I codici sono i numeri degli ordini di lavoro e i codici dei cesti: non cambiano mai."
+    "reasonHint": "Lo storico tiene queste parole con l’avvio."
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",
@@ -147,6 +161,17 @@
       "noRight": "Il tuo ruolo non posiziona il codice",
       "drawing": "La pagina si sta ancora disegnando",
       "unchanged": "Sposta o ridimensiona prima il codice: questa posizione è salvata"
+    },
+    "region": {
+      "TOP_LEFT": "In alto a sinistra",
+      "TOP_MIDDLE": "In alto al centro",
+      "TOP_RIGHT": "In alto a destra",
+      "MIDDLE_LEFT": "Al centro a sinistra",
+      "MIDDLE": "Al centro",
+      "MIDDLE_RIGHT": "Al centro a destra",
+      "BOTTOM_LEFT": "In basso a sinistra",
+      "BOTTOM_MIDDLE": "In basso al centro",
+      "BOTTOM_RIGHT": "In basso a destra"
     }
   }
 }

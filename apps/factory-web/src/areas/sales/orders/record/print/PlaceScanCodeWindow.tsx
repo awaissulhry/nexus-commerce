@@ -30,6 +30,8 @@ export interface PlaceScanCodeWindowProps {
   readonly companyId: string
   /** The order (SalesOrder id). */
   readonly orderId: string
+  /** owb-ss-lm2a: open at this piece (an order line; a tap on its page in "Print and start the work"); absent: the first piece. */
+  readonly atPiece?: string
 }
 
 export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactElement | null {
@@ -41,7 +43,7 @@ export function PlaceScanCodeWindow(props: PlaceScanCodeWindowProps): ReactEleme
   )
 }
 
-function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, atPiece }: PlaceScanCodeWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const mayPrint = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
@@ -72,6 +74,14 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
   useEffect(() => load(), [load])
 
   const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId })), [read])
+  // owb-ss-lm2a: opened from a page of "Print and start the work": that piece first (once, when the pages are read).
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || pieces.length === 0) return
+    started.current = true
+    const index = atPiece ? pieces.findIndex((entry) => entry.salesOrderLineId === atPiece) : -1
+    if (index > 0) setPieceIndex(index)
+  }, [pieces, atPiece])
   const piece = pieces[pieceIndex] ?? null
   const saved = piece && placements ? savedOf(placements, piece.salesOrderLineId, piece.fileId, page) : null
 

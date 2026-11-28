@@ -6,18 +6,21 @@ import {
   againFormOf,
   againHeldOf,
   againPagesOf,
+  A4_UPRIGHT,
+  codeWordsOf,
   mayPrintOf,
   NOTE_MAX,
   pageKey,
-  placedLineOf,
-  printsLineOf,
+  printSumOf,
   problemGroupsOf,
   reasonShown,
   startBodyOf,
   startHeldOf,
+  startPiecesOf,
   startStateOf,
   toggledIn,
 } from './model'
+import { regionOf } from './place/model'
 
 /**
  * owb-ss4 steps 4.1 + 4.3 (design plan § 1 row 1, § 4.1, § 5f, § 5zj B; settles L1, L6, L7) — the two print windows, pure: refused /
@@ -40,11 +43,13 @@ const PREVIEW: PrintPreview = {
   needsMaterialReason: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
-    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true },
-    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false },
-    { salesOrderLineId: 'line-3', label: 'Patch', fileId: null, pageCount: null, placed: false },
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'image/png' } },
+    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/jpeg', measurement: null },
+    { salesOrderLineId: 'line-3', label: 'Patch', fileId: null, pageCount: null, placed: false, contentType: null, measurement: null },
   ],
   placed: { done: 1, of: 3 },
+  designWaits: false,
+  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
 const DEPOSIT = { code: 'DEPOSIT', class: 'MONEY' as const, workOrderNumber: null, words: 'The deposit is not paid.' }
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock.' }
@@ -82,16 +87,30 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(mayPrintOf(['orders.view'])).toBe(false)
   })
 
-  it('what prints: the pages of the pieces with a mockup, and the cards — or "at cutting on this site" where the switch is off', () => {
-    expect(printsLineOf(PREVIEW)).toEqual({ pages: 3, cards: { key: 'start.cards', params: { count: 13 } } })
-    expect(printsLineOf({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }).cards).toEqual({ key: 'start.cardsAtCutting' })
+  it('owb-ss-lm2a — the pieces: the design page, then the measurement page; a line with no page is not shown', () => {
+    const pieces = startPiecesOf(PREVIEW.pages)
+    expect(pieces.map((piece) => [piece.salesOrderLineId, piece.pages.map((page) => page.kind)])).toEqual([
+      ['line-1', ['DESIGN', 'MEASUREMENTS']],
+      ['line-2', ['DESIGN']],
+    ])
+    expect(pieces[0]!.pages[1]).toEqual({ key: 'line-1:MEASUREMENTS', salesOrderLineId: 'line-1', kind: 'MEASUREMENTS', fileId: 'file-1m', contentType: 'image/png' })
   })
 
-  it('the placed line is never a stop: "0 of 3 placed — the code goes to the usual place"', () => {
-    expect(placedLineOf({ done: 0, of: 3 })).toEqual({ key: 'start.placed.some', params: { done: 0, of: 3 } })
-    expect(placedLineOf({ done: 3, of: 3 })).toEqual({ key: 'start.placed.all', params: { of: 3 } })
-    expect(placedLineOf({ done: 0, of: 0 })).toEqual({ key: 'start.placed.none' })
-    expect(startHeldOf({ may: true, preview: { ...PREVIEW, placed: { done: 0, of: 3 } }, reason: '', busy: false })).toBeNull()
+  it('owb-ss-lm2a — "3 pages on 3 sheets and 13 basket cards print"; the cards null where the site prints them at cutting', () => {
+    expect(printSumOf(PREVIEW)).toEqual({ pages: 3, sheets: 3, cards: 13 })
+    expect(printSumOf({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } })).toEqual({ pages: 3, sheets: 3, cards: null })
+    expect(printSumOf({ ...PREVIEW, pages: [] })).toEqual({ pages: 0, sheets: 0, cards: 13 })
+  })
+
+  it('owb-ss-lm2a — the code in words: the usual place is top right, 20 mm; a saved place says where, how big and who placed it', () => {
+    expect(codeWordsOf(null, A4_UPRIGHT)).toMatchObject({ region: 'TOP_RIGHT', mm: 20, by: null })
+    const across = { widthMm: 297, heightMm: 210 }
+    expect(codeWordsOf({ xMm: 10, yMm: 170, sizeMm: 30, placedBy: { name: 'Dina Designer' } }, across)).toMatchObject({ region: 'BOTTOM_LEFT', mm: 30, by: 'Dina Designer' })
+    // A place saved on a bigger page is kept on this one (never off the page).
+    expect(codeWordsOf({ xMm: 400, yMm: 400, sizeMm: 25 }, A4_UPRIGHT).place).toEqual({ xMm: 185, yMm: 272, sizeMm: 25 })
+    expect(regionOf({ xMm: 95, yMm: 138, sizeMm: 20 }, A4_UPRIGHT)).toBe('MIDDLE')
+    expect(regionOf({ xMm: 95, yMm: 10, sizeMm: 20 }, A4_UPRIGHT)).toBe('TOP_MIDDLE')
+    expect(regionOf({ xMm: 5, yMm: 138, sizeMm: 20 }, A4_UPRIGHT)).toBe('MIDDLE_LEFT')
   })
 })
 
