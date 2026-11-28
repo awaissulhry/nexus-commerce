@@ -30,7 +30,8 @@ import { placeKey, placementsOf } from './placements' // owb-ss2b
  *                     sees it, else the line's design) with its content type (owb-ss-f1d, fix list 2: a PDF picture is drawn from
  *                     its first page), the customer's CODE (never the name, never a price), the due date, the
  *                     route's steps with their department's number, names (Urdu too) and look, the print number, and `shipped`
- *                     (its garments left, or its work order is closed: the window does not offer it again)
+ *                     (its garments left, or its work order is closed: the window does not offer it again); owb-ss-lm2b: the order
+ *                     line it makes and `pageLost` (an open PAPER help call: "Page lost or damaged")
  * 404 in words before the FIRST print, and for a print of another order.
  */
 export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined }) {
@@ -103,6 +104,9 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const pictures = new Map<string, { fileId: string; contentType: string } | null>()
     for (const siteId of new Set(chosen.map((basket) => basket.workOrder.siteId))) pictures.set(siteId, await floorOrderPicture(db, { salesOrderId: order.id, siteId }))
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
+    // owb-ss-lm2b: the baskets whose page the floor said lost (an open PAPER help call), as Print again solves them.
+    const lost = chosen.length > 0 ? await db.helpCall.findMany({ where: { bundleId: { in: chosen.map((basket) => basket.id) }, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' } }, select: { bundleId: true } }) : []
+    const pageLost = new Set(lost.flatMap((call) => (call.bundleId ? [call.bundleId] : [])))
     const cards = chosen.flatMap((basket) => {
       const cell = cellOf.get(basket.workOrderSizeId)
       if (!cell) return []
@@ -123,6 +127,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           printNo: cardPrintNo(upTo, basket.id),
           steps: steps.get(basket.workOrderId) ?? [],
           shipped: cardShipped(basket.workOrderStatus, basket.shipped),
+          salesOrderLineId: cell.salesOrderLineId ?? null,
+          pageLost: pageLost.has(basket.id),
         },
       ]
     })

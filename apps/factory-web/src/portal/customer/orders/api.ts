@@ -245,6 +245,12 @@ export const orderLineSchema = z.object({
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
+  // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
+  picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
+  // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
+  // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
+  mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -292,6 +298,11 @@ export const orderRecordSchema = z.object({
     stillToPay: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
+    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
+    // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
+    design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional().catch(undefined),
+    remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable() }).nullable().optional().catch(undefined),
+    delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),

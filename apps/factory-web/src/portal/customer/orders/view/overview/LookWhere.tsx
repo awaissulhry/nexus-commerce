@@ -1,0 +1,243 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import { ArrowRight, Check, CheckCheck, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button, Pill } from '@nexus/ui/primitives'
+import type { OrderLine } from '../../api'
+import type { LifeStep, LifeStepModel, OrderLife } from '../../overview/look'
+import { useOrderWords } from '../../words'
+import { Section, type SectionTone } from '../sections'
+import './look.css'
+
+/**
+ * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal')` › where, `ui.js mockViewer()`, `lifeLine()`, `rec.js nextBox()`,
+ * `whereTable()`) — "Where your order is", the Overview's wide lead section: its answer ("Confirmed. The factory prepares the work."),
+ * LEFT the design of a line big with the strip of every line's picture, RIGHT the five steps, the NEXT STEP box (Pieces · Promised ·
+ * Open points) and — outside production — PROGRESS BY LINE (each line with its picture and where it is) with "All lines".
+ */
+
+export interface WhereLookModel {
+  readonly life: OrderLife
+  readonly tone: SectionTone
+  readonly head: string
+  readonly line: string | null
+  readonly cancelled: string | null
+  readonly steps: readonly LifeStepModel[]
+  readonly next: string
+  readonly facts: { readonly pieces: number; readonly promised: string; readonly open: number }
+  readonly lines: readonly OrderLine[]
+  /** Each line's place ("The factory prepares it", "2 of 7 shipped" …); null: no PROGRESS BY LINE here (production draws its own card). */
+  readonly where: ((line: OrderLine) => { readonly words: string; readonly tone: 'neutral' | 'info' | 'success' | 'warning' }) | null
+  readonly linesHref: string
+  readonly info: string
+  /** The production read failed: said here with Try again (the rest of the tab works). */
+  readonly failed: string | null
+}
+
+const STEP_ICON: Readonly<Record<LifeStep, ReactNode>> = {
+  sent: <Mail size={16} aria-hidden />,
+  confirmed: <Check size={16} aria-hidden />,
+  production: <Factory size={16} aria-hidden />,
+  shipped: <Truck size={16} aria-hidden />,
+  delivered: <CheckCheck size={16} aria-hidden />,
+}
+
+export function WhereLook({ model, onPicture, onRetry }: { model: WhereLookModel; onPicture?: () => void; onRetry?: () => void }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section
+      id="where"
+      title={t('look.where.title')}
+      icon={<Route size={16} aria-hidden />}
+      tone={model.tone}
+      info={model.info}
+      answer={
+        <>
+          <strong>{model.head}.</strong>
+          {model.line ? ` ${model.line}` : ''}
+        </>
+      }
+    >
+      <div className="fw-plk-hero">
+        <MockViewer lines={model.lines} onPicture={onPicture} />
+        <div className="fw-plk-stack">
+          {model.cancelled ? (
+            <p className="fw-plk-stop">
+              <XCircle size={16} aria-hidden /> {model.cancelled}
+            </p>
+          ) : (
+            <LifeLine steps={model.steps} label={t('look.where.steps')} />
+          )}
+          {model.failed ? (
+            <Banner
+              tone="danger"
+              title={model.failed}
+              action={
+                onRetry ? (
+                  <Button size="sm" onClick={onRetry}>
+                    {t('look.retry')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
+          <NextBox model={model} />
+          {model.where ? <WhereTable lines={model.lines} where={model.where} linesHref={model.linesHref} /> : null}
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+/** The five steps: an icon dot each (done: a check), its word and its sub-line ("Done", "Now", "To come"). */
+export function LifeLine({ steps, label }: { steps: readonly LifeStepModel[]; label: string }): ReactNode {
+  return (
+    <ol className="fw-plk-life" aria-label={label}>
+      {steps.map((step) => (
+        <li key={step.key} className={`is-${step.state}`} aria-current={step.state === 'now' ? 'step' : undefined}>
+          <span className="fw-plk-dot">{step.state === 'done' ? <Check size={16} aria-hidden /> : STEP_ICON[step.key]}</span>
+          <span className="fw-plk-lab">{step.label}</span>
+          <span className="fw-plk-sub">{step.sub}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function NextBox({ model }: { model: WhereLookModel }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <div className="fw-plk-next">
+      <div className="fw-plk-next-row">
+        <span className={`fw-pord-sec-tile fw-pord-tone-${model.tone}`} aria-hidden="true">
+          <ArrowRight size={16} aria-hidden />
+        </span>
+        <div>
+          <div className="fw-plk-k">{t('look.next.title')}</div>
+          <div className="fw-plk-v">{model.next}</div>
+        </div>
+      </div>
+      <div className="fw-plk-facts">
+        {(
+          [
+            [t('look.facts.pieces'), String(model.facts.pieces)],
+            [t('look.facts.promised'), model.facts.promised],
+            [t('look.facts.open'), String(model.facts.open)],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <div className="fw-plk-k">{label}</div>
+            <div className="fw-plk-v">{value}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A line's picture (its design), or a quiet garment tile. */
+export function LinePicture({ line, size = 34 }: { line: Pick<OrderLine, 'picture'> & { readonly style: OrderLine['style'] }; size?: number }): ReactNode {
+  const url = line.picture?.small?.url ?? null
+  return (
+    <span className="fw-plk-pic" style={{ width: size, height: size }}>
+      {url ? <img src={url} alt="" loading="lazy" /> : <ImageIcon size={Math.round(size / 2)} aria-hidden />}
+    </span>
+  )
+}
+
+const lineName = (line: OrderLine, t: (key: string, params?: Readonly<Record<string, string | number>>) => string) =>
+  t('look.lines.lineName', { seq: line.seq, product: line.style ? line.style.name.trim() || line.style.code : line.description?.trim() || t('look.lines.inWords') })
+
+/** LEFT: the design of one line big, its name and "1 of 3", the strip of every line's picture (no picture: "No picture yet"). */
+function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPicture?: () => void }): ReactNode {
+  const { t } = useOrderWords()
+  const [at, setAt] = useState(0)
+  const index = Math.max(0, Math.min(lines.length - 1, at))
+  const line = lines[index] ?? null
+  const url = line?.picture?.small?.url ?? null
+  return (
+    <div className="fw-plk-mock">
+      <div className={`fw-plk-stage${url ? '' : ' is-plain'}`}>{url ? <img src={url} alt={line ? lineName(line, t) : ''} /> : <ImageIcon size={40} aria-hidden />}</div>
+      <div className="fw-plk-cap">
+        {url && line ? (
+          <>
+            <span className="fw-plk-fn">
+              <strong>{line.mockup ? line.mockup.name : lineName(line, t)}</strong>
+              <span className="fw-plk-sub">{line.mockup ? lineName(line, t) : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
+            </span>
+            {lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
+          </>
+        ) : (
+          <>
+            <span className="fw-plk-fn">
+              <strong>{t('look.mock.none')}</strong>
+              <span className="fw-plk-sub">{t('look.mock.noneHint')}</span>
+            </span>
+            {onPicture ? (
+              <Button size="sm" variant="secondary" onClick={onPicture}>
+                <ImageIcon size={14} aria-hidden /> {t('look.mock.attach')}
+              </Button>
+            ) : null}
+          </>
+        )}
+      </div>
+      {lines.length > 1 && lines.some((entry) => entry.picture?.small) ? (
+        <div className="fw-plk-strip" role="group" aria-label={t('look.mock.strip')}>
+          {lines.map((entry, k) => (
+            <button key={entry.id} type="button" className="fw-plk-th" aria-pressed={k === index} aria-label={lineName(entry, t)} onClick={() => setAt(k)}>
+              <LinePicture line={entry} size={56} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** PROGRESS BY LINE (outside production): each line with its picture, its pieces and where it is; "All lines" opens Lines. */
+function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; where: NonNullable<WhereLookModel['where']>; linesHref: string }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <div className="fw-plk-where">
+      <div className="fw-pord-rows-h fw-plk-where-h">
+        {t('look.progress.title')}
+        <span className="fw-pord-sec-n">{lines.length}</span>
+        <Button asChild size="sm" variant="secondary">
+          <a href={linesHref}>
+            <List size={14} aria-hidden /> {t('look.progress.all')}
+          </a>
+        </Button>
+      </div>
+      <table className="fw-plk-table">
+        <thead>
+          <tr>
+            <th aria-label={t('look.progress.picture')} />
+            <th>{t('look.progress.piece')}</th>
+            <th>{t('look.progress.whereItIs')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => {
+            const place = where(line)
+            return (
+              <tr key={line.id}>
+                <td className="fw-plk-pc">
+                  <LinePicture line={line} />
+                </td>
+                <td>
+                  {lineName(line, t)} <span className="fw-plk-sub">· {t('look.lines.pieces', { count: line.quantity })}</span>
+                </td>
+                <td data-label={t('look.progress.whereItIs')}>
+                  <Pill tone={place.tone}>
+                    {place.tone === 'neutral' ? <Hourglass size={12} aria-hidden /> : null} {place.words}
+                  </Pill>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}

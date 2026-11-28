@@ -1,0 +1,127 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, Package, Route, ScanLine, UserRound } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { departmentIconOf } from '../../../lib/department/icons'
+import type { Department } from '../../../lib/department/model'
+import { FLOOR_LOCALE_NAMES, type FloorLocale } from '../../../lib/i18n/locales'
+import { useT } from '../../../lib/i18n/provider'
+import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
+import type { PhoneNav, PhonePage } from '../phone-nav'
+import '../../../lib/department/department.css'
+import '../phone.css'
+
+/**
+ * owb-fl-lm1 (look match; P/floor.js floorApp, css v2 `.fl-top`, `.fl-nav`, `.fl-bottom`) — the phone's floor frame, views only:
+ *
+ *   PhoneHead     ONE bar in the department's colour: "‹ Back" (a page outside the bar) · the department pill (white number disc, icon,
+ *                 short name, ▾: opens the department window) · the person's letters with their team's badge · the language button
+ *   PhoneTabs     a frame 760 px wide or more: the tab row under the head (Baskets · Baskets board · Scan · Chains · Me)
+ *   PhoneBar      a phone-wide frame: the bottom bar (Baskets · Board · Scan · Me), Scan in the department's colour, the page open
+ *                 tinted
+ * No Chat (pick C), no Help and no title in the head (the prototype has neither; the page's name stays the content's name).
+ */
+
+const PAGE_ICON: Readonly<Record<PhonePage, ReactNode>> = { home: <Package />, board: <Columns3 />, scan: <ScanLine />, chains: <Route />, me: <UserRound /> }
+const PAGE_WORD: Readonly<Record<PhonePage, string>> = { home: 'nav.baskets', board: 'nav.board', scan: 'nav.scan', chains: 'nav.chains', me: 'nav.me' }
+
+export interface PhoneHeadProps {
+  readonly nav: PhoneNav
+  readonly department: Department | null
+  readonly person: string
+  readonly team: { readonly id: string; readonly name: string } | null
+  readonly locale: FloorLocale
+  readonly locales: readonly FloorLocale[]
+  readonly onBack: () => void
+  readonly onDepartment: () => void
+  /** Two languages: the other one at once; more: the language window. */
+  readonly onLanguage: (next: FloorLocale | null) => void
+}
+
+export function PhoneHead({ nav, department, person, team, locale, locales, onBack, onDepartment, onLanguage }: PhoneHeadProps) {
+  const t = useT('floor')
+  const tb = useT('floor-basket')
+  const rtl = locale === 'ur'
+  const Icon = department ? departmentIconOf(department.icon) : null
+  const other = locales.length === 2 ? (locales.find((option) => option !== locale) ?? null) : null
+  const shown = other ?? locale
+  return (
+    <div className="fw-fhead">
+      {nav.back ? (
+        <FloorButton size="sm" variant="quiet" className="fw-fhead-btn" icon={rtl ? <ChevronRight /> : <ChevronLeft />} aria-label={t('nav.back')} onClick={onBack}>
+          <span className="fw-fhead-word">{t('nav.back')}</span>
+        </FloorButton>
+      ) : null}
+      <FloorButton
+        size="sm"
+        variant="quiet"
+        className="fw-fhead-dept"
+        aria-haspopup="dialog"
+        aria-label={department ? tb('dept.button', { name: department.name }) : tb('dept.none')}
+        icon={department ? undefined : <MapPin />}
+        onClick={onDepartment}
+      >
+        {department ? (
+          <>
+            <span className="fw-fhead-dn" aria-hidden="true">
+              {department.no}
+            </span>
+            {Icon ? <Icon className="fw-fhead-dicon" aria-hidden="true" /> : null}
+            <span className="fw-fhead-dname">{department.shortName}</span>
+          </>
+        ) : (
+          <span className="fw-fhead-dname">{tb('dept.none')}</span>
+        )}
+        <ChevronDown className="fw-fhead-chev" aria-hidden="true" />
+      </FloorButton>
+      <span className="fw-fhead-grow" />
+      <span className="fw-fhead-who">
+        <span className="fw-fhead-face">
+          <PeoplePicture source={{ name: person, who: 'person' }} size="md" />
+          {team ? (
+            <span className="fw-fhead-team">
+              <PeoplePicture source={{ name: team.name, who: 'team' }} size="sm" />
+            </span>
+          ) : null}
+        </span>
+        <span className="fw-fhead-word fw-fhead-name">
+          <bdi>{person}</bdi>
+        </span>
+      </span>
+      <FloorButton size="sm" variant="quiet" className="fw-fhead-btn" icon={<Languages />} aria-label={t('nav.language', { name: FLOOR_LOCALE_NAMES[locale] })} aria-haspopup={other ? undefined : 'dialog'} onClick={() => onLanguage(other)}>
+        <span className="fw-fhead-word" lang={shown} dir={shown === 'ur' ? 'rtl' : 'ltr'}>
+          {FLOOR_LOCALE_NAMES[shown]}
+        </span>
+      </FloorButton>
+    </div>
+  )
+}
+
+/** The PC tab row: every page of this person, the open one marked. */
+export function PhoneTabs({ nav, onPage }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void }) {
+  const t = useT('floor')
+  return (
+    <nav className="fw-ftabs" aria-label={t('nav.label')}>
+      {nav.tabs.map((page) => (
+        <FloorButton key={page} size="md" variant="secondary" className="fw-ftab" icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
+          {t(page === 'board' ? 'nav.boardLong' : PAGE_WORD[page])}
+        </FloorButton>
+      ))}
+    </nav>
+  )
+}
+
+/** The phone's bottom bar: icon over word, Scan in the department's colour. */
+export function PhoneBar({ nav, onPage }: { readonly nav: PhoneNav; readonly onPage: (page: PhonePage) => void }) {
+  const t = useT('floor')
+  return (
+    <nav className="fw-fbar" aria-label={t('nav.label')}>
+      {nav.bar.map((page) => (
+        <FloorButton key={page} size="sm" variant="quiet" className="fw-fbar-item" data-scan={page === 'scan' ? 'true' : undefined} icon={PAGE_ICON[page]} aria-current={nav.current === page ? 'page' : undefined} onClick={() => onPage(page)}>
+          {t(PAGE_WORD[page])}
+        </FloorButton>
+      ))}
+    </nav>
+  )
+}

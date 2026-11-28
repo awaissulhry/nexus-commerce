@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { pickOverhead } from '@nexus/factory-domain/costing/inputs'
-import type { ComponentFacts, ComponentStep, ComponentSubcontract, ComponentWorkshop, PackagingTypeFacts } from '@nexus/factory-domain/costing/sheet-components/components'
+import type { ComponentFacts, ComponentStep, ComponentSubcontract, ComponentWorkshop, OtherCostFacts, PackagingTypeFacts } from '@nexus/factory-domain/costing/sheet-components/components'
 import { pieceRateSite, type GradeShares, type LeatherBasisFacts, type UpliftFacts } from '@nexus/factory-domain/costing/sheet-components/rules'
 import { paysOn, windowsOf, type RateCandidate } from '@nexus/factory-domain/people/earnings/rules'
 import { inForceOn, type AgreementFacts } from '@nexus/factory-domain/purchasing/subcontract-depth/terms'
@@ -184,6 +184,12 @@ async function packagingTypesOf(db: Reader, companyId: string): Promise<Map<stri
   return new Map(rows.map((row) => [row.id, { id: row.id, name: row.name, kind: row.kind, costPerUnit: textOrNull(row.costPerUnit), costCurrency: row.costCurrency }]))
 }
 
+/** owb-pd-lm7s: a style's other costs of one piece for the company, oldest first (factory-db StyleOtherCost). */
+async function otherCostsOf(db: Reader, styleId: string, companyId: string): Promise<OtherCostFacts[]> {
+  const rows = await db.styleOtherCost.findMany({ where: { styleId, companyId }, select: { id: true, name: true, category: true, amount: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return rows.map((row) => ({ id: row.id, name: row.name, category: row.category, amount: text(row.amount) }))
+}
+
 /** The labour rates written by a cost-per-minute calculation that carries overhead per minute (B-W2b-419's OVERHEAD_TWICE). */
 async function ratesWithOverheadOf(db: Reader, companyId: string): Promise<Set<string>> {
   const rows = await db.costPerMinuteCalc.findMany({ where: { companyId, labourRateId: { not: null }, overheadPerMinute: { gt: 0 } }, select: { labourRateId: true } })
@@ -265,6 +271,9 @@ export async function loadComponentFacts(db: Reader, style: CostingStyleRow, rev
   // B-W2b-GB02 (G056): each step's minutes per size, the cells it is for, and whether it is worked at a machine.
   const routing = await routingFactsOf(db, revision.id, steps)
   const componentSteps: ComponentStep[] = steps.map((step) => ({ id: step.id, seq: step.seq, operationId: step.operationId, code: step.code, name: step.name, workCentreKind: step.workCentreKind, standardMinutes: step.standardMinutes, departmentId: step.departmentId ?? null /* owb-pd2 2.5 */, ...routing.get(step.id) }))
+  // owb-pd-lm7s: the style's other costs of one piece for the company (the Cost tab's "Other costs"), each a TYPED line in every
+  // size; the product sold only (a sub-assembly costed for its parent's roll-up adds none of its own).
+  const otherCosts = options.rollup !== undefined ? [] : await otherCostsOf(db, style.id, company.id)
   // B-W2b-423 (FIN-019, KS4:02): each sub-assembly line at its own cost, every level down.
   const rolledUp = await rolledUpFor(db, { revisionId: revision.id, lines, materials, sizes: style.sizes, colourwayCode: colourway.code, company, on, level: options.rollup?.level ?? 1, path: options.rollup?.path ?? [revision.id], priceOverrides: options.priceOverrides }, loadComponentFacts)
   return {
@@ -294,6 +303,7 @@ export async function loadComponentFacts(db: Reader, style: CostingStyleRow, rev
       packaging: { defaults, types, sizeScaleId: scale?.sizeScaleId ?? null, sizeSeqs: new Map(sizes.map((size) => [size.code, size.seq])) },
       piecesPerCarton: options.piecesPerCarton ?? null,
       rolledUp,
+      otherCosts, // owb-pd-lm7s
     },
   }
 }

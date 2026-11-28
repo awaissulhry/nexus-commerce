@@ -215,6 +215,17 @@
       "people_one": "{count} person",
       "people_other": "{count} people"
     },
+    "lines": {
+      "add": "Add a line",
+      "promised": "promised",
+      "noPromise": "no promised date yet",
+      "noCharge": "No extra charge.",
+      "chargesInfo": "Extra charges of this order: development, samples, tooling. A charge changes from the quote.",
+      "totalsInfo": "The pieces of this order; its amounts for who may see prices."
+    },
+    "next": {
+      "salesPrints": "Sales prints the pages and starts the work."
+    },
     "confirm": {
       "title": "Confirm the order",
       "act": "Confirm the order",
