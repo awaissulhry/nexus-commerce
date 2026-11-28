@@ -63,7 +63,9 @@ export function teamRowsProblems(rows: readonly TeamRowIn[], facts: { readonly p
   if (rows.length > 0 && rows.filter((row) => row.inCharge).length !== 1) problems.push('ONE_IN_CHARGE')
   if (rows.some((row) => row.basketShare !== null && (!Number.isInteger(row.basketShare) || row.basketShare < 1))) problems.push('SHARE_TOO_SMALL')
   const split = rows.some((row) => row.basketShare !== null)
-  if (split && rows.some((row) => row.basketShare === null)) problems.push('SHARE_MISSING')
+  // Before the first print a split names every team's share; after it a row without a share is a team that works together
+  // with the split (the only row that may still be added), so a share is not missing.
+  if (split && !facts.printed && rows.some((row) => row.basketShare === null)) problems.push('SHARE_MISSING')
   if (split && facts.plannedBaskets > 0 && rows.every((row) => row.basketShare !== null)) {
     const sum = rows.reduce((total, row) => total + (row.basketShare ?? 0), 0)
     if (sum !== facts.plannedBaskets) problems.push('SHARES_DO_NOT_ADD_UP')

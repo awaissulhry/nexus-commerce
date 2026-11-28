@@ -563,41 +563,11 @@
     "NOT_REQUIRED": "Non richiesto"
   },
   "list": {
-    "intro": "Ogni prodotto con varianti e taglie, distinta, ciclo, costo e conformità in un unico studio.",
-    "updated": "Aggiornato alle {time} · in tempo reale",
-    "notYet": "Lettura…",
-    "new": "Nuovo prodotto",
+    "new": "Nuovo prodotto…",
     "keyNew": "Nuovo prodotto",
     "tableLabel": "Prodotti",
     "search": "Cerca codice, nome o stagione",
-    "viewFilter": "Filtro salvato",
-    "typeFilter": "Tipo di prodotto",
-    "ppeFilter": "DPI",
-    "allTypes": "Ogni tipo",
-    "allPpe": "Ogni categoria DPI",
-    "view": {
-      "open": "Aperti (bozza e attivi)",
-      "drafts": "Bozze (mai rilasciate)",
-      "waiting": "In attesa di rilascio",
-      "active": "Attivi",
-      "archived": "Archiviati",
-      "all": "Tutti"
-    },
-    "tile": {
-      "drafts": "Bozze",
-      "waiting": "In attesa di rilascio",
-      "active": "Attivi",
-      "archived": "Archiviati"
-    },
-    "tileHint": {
-      "drafts": "Mai rilasciati",
-      "waiting": "Una revisione in bozza è aperta",
-      "active": "Si possono ordinare e produrre",
-      "archived": "Fuori uso"
-    },
-    "activeFilters": "Filtri attivi",
-    "removeFilter": "Togli questo filtro",
-    "chipSearch": "Ricerca: {q}",
+    "allTypes": "Tutti i tipi",
     "clearAll": "Togli i filtri",
     "count_one": "{count} prodotto",
     "count_other": "{count} prodotti",
@@ -621,7 +591,6 @@
     "col": {
       "status": "Stato",
       "revision": "Revisione",
-      "more": "Azioni",
       "margin": "Margine",
       "picture": "Immagine",
       "product": "Prodotto",
@@ -636,14 +605,9 @@
       "draft": "Rev {revision} bozza"
     },
     "noRevision": "Nessuna revisione",
-    "base": "base {size}",
-    "rowMenu": "Azioni per {code}",
-    "open": "Apri",
-    "openNewTab": "Apri in una nuova scheda",
-    "openVariants": "Apri varianti e taglie",
     "bulk": {
-      "export_one": "Esporta {count} (CSV)",
-      "export_other": "Esporta {count} (CSV)",
+      "export_one": "Esporta l’elenco",
+      "export_other": "Esporta l’elenco",
       "archive_one": "Archivia {count}…",
       "archive_other": "Archivia {count}…",
       "archiveHeld_one": "{count} è già archiviato: toglilo dalla selezione.",
@@ -651,17 +615,13 @@
       "archiveTitle_one": "Archiviare {count} prodotto?",
       "archiveTitle_other": "Archiviare {count} prodotti?"
     },
-    "duplicate": "Duplica…",
-    "techPackPdf": "PDF scheda tecnica (nuova scheda)",
     "margin": {
       "pct": "{pct} %",
       "fromKept": "dal costo tenuto",
       "fromKind": "stima standard del suo tipo"
     },
     "agreed": {
-      "none": "Nessun prezzo concordato",
-      "count_one": "{count} prezzo concordato",
-      "count_other": "{count} prezzi concordati"
+      "none": "Nessun prezzo concordato"
     },
     "things_one": "{count} cosa prima del rilascio",
     "things_other": "{count} cose prima del rilascio",
@@ -673,8 +633,20 @@
     },
     "noPicture": "Nessuna immagine ancora",
     "pictureOf": "L'immagine principale di {code}",
-    "familyFilter": "Per chi è",
-    "allFamilies": "Ogni cliente e la nostra gamma"
+    "pageTitle": "Prodotti",
+    "cardTitle": "Prodotti",
+    "cardSub": "Un prodotto è un design che si può ordinare di nuovo.",
+    "cardInfo": "Ogni chip filtra l’elenco: il numero dice quanti prodotti contiene. Spunta le righe per esportarle o archiviarle.",
+    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, da uno standard indicativo del suo tipo.",
+    "chipsLabel": "Filtra i prodotti",
+    "chip": {
+      "open": "Aperti",
+      "drafts": "Bozze",
+      "waiting": "In attesa di rilascio",
+      "active": "Attivi",
+      "archived": "Archiviati"
+    },
+    "sizesBase": "{range}, base {base}"
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -700,36 +672,27 @@
     "class": "Classe"
   },
   "newStyle": {
-    "title": "Nuovo prodotto",
-    "intro": "Un prodotto in bozza con la revisione 1: varianti, distinta e ciclo seguono nel suo studio.",
-    "company": "Azienda",
-    "companyHint": "Ogni azienda: prodotto da tutte le aziende del gruppo.",
+    "title": "Un nuovo prodotto",
+    "intro": "Nasce come bozza, poi viene rilasciato.",
     "everyCompany": "Ogni azienda",
-    "create": "Crea il prodotto in bozza",
-    "after": "Si apre sulla Panoramica con la revisione 1 (bozza).",
+    "create": "Crea la bozza",
     "noScales": "Nessuna scala taglie: prima si crea una scala in Taglie e misure.",
     "refused": "Il server ha rifiutato questo valore.",
     "held": {
       "code": "Scrivi un codice: da 1 a 24 lettere maiuscole o cifre, con . _ - all’interno.",
-      "name": "Scrivi un nome.",
+      "name": "Scrivi prima il nome del prodotto.",
       "scale": "Scegli una scala taglie."
     },
-    "startFrom": "Parti da",
     "from": {
-      "blank": "Vuoto",
-      "copy": "Copia di un prodotto",
-      "template": "Prodotto base",
-      "commerce": "Prodotto di Nexus Commerce"
+      "copy": "Una copia di un prodotto",
+      "commerce": "Un export di Nexus Commerce"
     },
-    "fromWhen": {
-      "template": "Più avanti"
-    },
-    "fromHint": {
-      "blank": "Scrivi qui il prodotto; varianti, distinta e ciclo seguono nel suo studio.",
-      "copy": "Scegli un prodotto e le parti da copiare: distinta, misure, ciclo, etichetta.",
-      "template": "I prodotti base arrivano più avanti.",
-      "commerce": "Carica un'esportazione di Nexus Commerce: ogni famiglia di prodotti diventa un prodotto in bozza con colori, taglie e SKU."
-    }
+    "name": "Il suo nome",
+    "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
+    "whoFor": "Per chi è",
+    "codeHint": "Se resta vuoto, nasce dal nome: da 1 a 24 lettere maiuscole o cifre.",
+    "cancel": "Annulla",
+    "orStart": "Oppure parti da:"
   },
   "compliance": {
     "upload": {
@@ -1308,19 +1271,7 @@
     "SERIAL_why": "Ogni capo riceve il suo seriale all’operazione finale; richiami e traccia delle prove seguono ognuno."
   },
   "phone": {
-    "selectAll": "Seleziona tutti i prodotti caricati",
-    "selected_one": "{count} selezionato",
-    "selected_other": "{count} selezionati",
-    "done": "Fine",
-    "filters": "Filtri",
-    "filtersN": "Filtri ({count})",
-    "select": "Seleziona",
-    "nothingToSelect": "Non c’è nessun prodotto da selezionare.",
-    "selectOne": "Seleziona {code}",
-    "filtersTitle": "Filtra i prodotti",
-    "showResults": "Mostra i prodotti",
-    "orders_one": "in {count} ordine",
-    "orders_other": "in {count} ordini"
+    "selectOne": "Seleziona {code}"
   },
   "duplicate": {
     "title": "Duplica {code}",

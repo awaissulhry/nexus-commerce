@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
-import { actHeldOf, windowFootOf, windowKeyOf } from '../model'
+import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone } from '../model'
 import { useWindowWords } from '../words'
 import '../room.css'
 import '../window-shell.css'
@@ -30,6 +31,8 @@ export interface WindowAct {
   readonly danger?: boolean
   /** The act runs: the button says "Working on it…" and holds; ⌘ Enter does nothing. */
   readonly busy?: boolean
+  /** owb-of-lm6 (prototype ui.js modalShell): the act's icon before its words (a send arrow, a printer). */
+  readonly icon?: ReactNode
 }
 
 export interface WindowShellProps {
@@ -44,15 +47,25 @@ export interface WindowShellProps {
   readonly act?: WindowAct | null
   /** The host's other doors, at the foot's left (a quiet "Print again…"). */
   readonly more?: ReactNode
-  /** How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920); a phone always gets the bottom sheet. */
-  readonly size?: 'md' | 'lg' | 'xl'
+  /**
+   * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the whole screen less 60 px at each edge, its body
+   * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
+   */
+  readonly size?: 'md' | 'lg' | 'xl' | 'full'
+  /** owb-of-lm6 (prototype ui.js modalShell + M_ICON): the head's icon tile, left of the name, in its tone (one of the DS group tones). */
+  readonly icon?: LucideIcon
+  readonly tone?: WindowTone
+  /** owb-of-lm6: a minimise button in the head (the host keeps what is typed and draws the window small). Absent: none. */
+  readonly onMinimise?: () => void
+  /** owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`. */
+  readonly leave?: string
   /** Why the window cannot close now (while an act runs): the X, Escape and the backdrop wait and say why. */
   readonly closeHeld?: string | null
   /** The body: it scrolls between the name and the foot. */
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, icon: Icon, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
@@ -84,20 +97,41 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
       case 'leave':
         return (
           <Button key="leave" size="sm" onClick={onClose} heldReason={closeHeld}>
-            {t(foot.leave)}
+            {leave ?? t(foot.leave)}
           </Button>
         )
       case 'act':
         return act ? (
           <Button key="act" size="sm" variant={act.danger ? 'danger' : 'primary'} heldReason={held} aria-busy={act.busy || undefined} aria-keyshortcuts="Meta+Enter Control+Enter" onClick={act.onAct}>
+            {act.icon ? (
+              <span className="fw-wsh-act-i" aria-hidden="true">
+                {act.icon}
+              </span>
+            ) : null}
             {act.words}
           </Button>
         ) : null
     }
   })
 
+  // owb-of-lm6: the head's icon tile beside the name; the minimise button among the head's actions (before the DS X).
+  const named = Icon ? (
+    <span className="fw-wsh-title">
+      <span className={`fw-wsh-tile fw-wsh-tone-${tone}`} aria-hidden="true">
+        <Icon size={16} />
+      </span>
+      <span className="fw-wsh-title-w">{title}</span>
+    </span>
+  ) : (
+    title
+  )
+  const headActions = onMinimise ? (
+    <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
+      <Minus size={16} aria-hidden />
+    </Button>
+  ) : undefined
   return (
-    <Modal open={open} onClose={onClose} title={title} subtitle={subtitle} size={size} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
+    <Modal open={open} onClose={onClose} title={named} subtitle={subtitle} size={size} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

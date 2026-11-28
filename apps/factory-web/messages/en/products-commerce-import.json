@@ -4,10 +4,6 @@
     "close": "Close",
     "retry": "Try again"
   },
-  "header": {
-    "import": "Import",
-    "importHint": "Start products from a Nexus Commerce export file, or a sheet in its columns"
-  },
   "importer": {
     "name": "Products from a Nexus Commerce export",
     "fills": "One row per SKU, as Nexus Commerce exports a product family: each family becomes a draft product with its colours, sizes, SKU codes and barcodes. Nothing is sent to Nexus Commerce."

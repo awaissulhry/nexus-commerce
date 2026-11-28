@@ -55,8 +55,6 @@ import { KeyNumbersSection } from '../numbers/view/KeyNumbers'
 import { WaitingOn } from '../waiting-on/WaitingOn'
 import { Following } from '../following/Following'
 import { MyViews } from '../my-views/MyViews'
-// B-TH-252: Today › My projects (a self-loading section, hidden when I am in no project).
-import { MyProjects } from '../projects/MyProjects'
 // B-W2b-435: the flow's value per stage at cost (cost grain) and ⋯ Daily digest by e-mail.
 import { FlowValue } from '../flow-value/FlowValue'
 import { DigestDialog } from '../../reports/digest/DigestDialog'
@@ -140,16 +138,15 @@ const SEVERITY_TONE = { HIGH: 'danger', MEDIUM: 'warning', LOW: 'neutral' } as c
  * acknowledged, a decision in flight). "Handled today: N · Show" closes the list; "Arrange this page" (band ⋯) orders and
  * hides the sections and lists, sets each list's width and the main lens.
  */
-/** owb-of4 step 2: `top` — the orders on Today (the six tiles, The factory now, Last changes), drawn under the band, above Needs you. */
-export function TodayView({ model, actions, top = null }: { model: TodayViewModel; actions?: TodayActions; top?: ReactNode }) {
+export function TodayView({ model, actions }: { model: TodayViewModel; actions?: TodayActions }) {
   return (
     <WithMessages namespaces={['home', 'lists']}>
-      <Today model={model} actions={actions} top={top} />
+      <Today model={model} actions={actions} />
     </WithMessages>
   )
 }
 
-function Today({ model, actions, top }: { model: TodayViewModel; actions?: TodayActions; top: ReactNode }) {
+function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActions }) {
   const t = useT('home')
   const locale = useLocale()
   // Without a container (the design index) the view keeps its own filter, open row and lens, so every key works.
@@ -535,8 +532,8 @@ function Today({ model, actions, top }: { model: TodayViewModel; actions?: Today
   const head = order.slice(0, at).map((id) => node[id])
   // B-W2b-388: My work after Coming up, in the design's order (only where the page has its container — it drives the tiles —:
   // these sections load themselves; the design index shows them as SCR-540 … 542).
-  // B-TH-252: My projects after Changed since you looked (PROJ.home-F03).
-  const myWork = actions?.onTile ? [<WaitingOn key="waiting-on" />, <Following key="following" />, <MyProjects key="my-projects" />, <MyViews key="my-views" />] : []
+  // owb-of-lm11 (lead 88): My projects left Today (it keeps its own page, Products › Projects).
+  const myWork = actions?.onTile ? [<WaitingOn key="waiting-on" />, <Following key="following" />, <MyViews key="my-views" />] : []
   // B-TH-239: "New incoming requests" (Incoming's New tile, one read) right after "Needs me now", for a reader of requests.
   const incomingSection = model.incoming ? <IncomingSection key="incoming" state={model.incoming} now={model.now} live={model.live} onRetry={actions?.onRetryIncoming} /> : null
   const work = [...order.slice(at).filter((id) => id !== 'role-panels').flatMap((id) => (id === 'needs-me' ? [node[id], incomingSection] : [node[id]])), numbersSection, comingSection, ...myWork]
@@ -556,8 +553,6 @@ function Today({ model, actions, top }: { model: TodayViewModel; actions?: Today
           action={actions?.onDismissNotice ? <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>{t('today.dismiss')}</Button> : undefined}
         />
       )}
-      {top /* owb-of4: the orders on Today */}
-
       {head}
 
       {/* Wide screens: the work (the list, the flow strip) and my lists side by side (design: panels half / two-thirds). */}
