@@ -216,7 +216,7 @@ function OrderTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; ac
   useActiveTabInView(root, `${active}:${tabs.length}`)
   return (
     <div ref={root} className="fw-pord-tabs">
-      <Tabs ariaLabel={label} tabs={tabs} active={active} size="sm" overflow="scroll" linkAs={TabLink} />
+      <Tabs ariaLabel={label} tabs={tabs} active={active} size="lg" overflow="scroll" linkAs={TabLink} />
     </div>
   )
 }

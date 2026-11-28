@@ -32,6 +32,11 @@
   --nds-primary-soft: var(--nds-grid-tone-emerald-bg);
 }
 
+/* owb-po-lm6: the root layout's skip link speaks the request's language; the portal draws its own in the reader's (PortalShellView). */
+body:has(.fw-portal) > .fw-skip {
+  display: none;
+}
+
 .fw-sr {
   position: absolute;
   width: 1px;
@@ -962,4 +967,19 @@ span.fw-pband-pic {
     transform: none;
     pointer-events: auto;
   }
+}
+
+/* owb-po-lm6: the area's sub-sidebar as an open column beside the page from 1280 px (the DS pinned subheader, as the office's) */
+.fw-ppinrow {
+  display: flex;
+  align-items: stretch;
+  min-height: 100%;
+  min-width: 0;
+}
+
+.fw-ppincol {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }

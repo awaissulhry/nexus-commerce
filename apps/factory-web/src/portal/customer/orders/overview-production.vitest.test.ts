@@ -124,8 +124,8 @@ describe('the order’s production on the Overview, part 1 (every level): the le
     // owb-po-lm3 (LOOK MATCH, design `orderBand('portal')`, on purpose): the band's ONE extra chip is Late — At risk draws none.
     expect(bandChipsOf({ production: bandProductionOf(production(), true) })).toBeNull()
     expect(text).toContain('We are waiting for you on this order')
-    // owb-po-lm3 (LOOK MATCH, design `placeWords()`, on purpose): a partly shipped order still in production reads "In production ·
-    // Sewing" (its band chip keeps "Partly shipped"; its lines say how many left).
+    // owb-po-lm3 (LOOK MATCH, design `placeWords()`): in production the answer is "In production · <stage>" (a partly shipped order reads
+    // its chip's "Shipped · n of m" since owb-po-lm6: order-page-lm6).
     expect(text).toContain('In production · Sewing')
     // In Italian, the same facts in Italian words.
     const it = textOf(draw({}, 'it'))
@@ -293,7 +293,11 @@ describe('the order’s production on the Overview, part 2 (by level): Progress 
 
   it('a level without + Progress draws no pieces; one without + Gates & dates draws no gates (a section not shared is not drawn)', () => {
     const status = textOf(draw(ready(production({ level: 'STATUS', levelWords: w('Status only'), progress: null, gates: null }))))
-    for (const words of ['Progress by line', 'Cut and bundled', 'PP sample', 'Cutting starts']) expect(status).not.toContain(words)
+    for (const words of ['Cut and bundled', 'PP sample', 'Cutting starts', 'Sewing']) expect(status).not.toContain(words)
+    // owb-po-lm6 (design `whereTable()`, on purpose: every order with lines): at the level Status Progress by line lists the lines, each
+    // only "In production" — no department, no pieces.
+    expect(status).toContain('Progress by line')
+    expect(status).toContain('In production')
     const progress = textOf(draw(ready(production({ progress: withPieces(), gates: null }))))
     expect(progress).toContain('Cut and bundled')
     expect(progress).not.toContain('PP sample')

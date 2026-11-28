@@ -200,9 +200,12 @@ function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; 
   const { t } = useOrderWords()
   return (
     <div className="fw-plk-where">
-      <div className="fw-pord-rows-h fw-plk-where-h">
-        {t('look.progress.title')}
-        <span className="fw-pord-sec-n">{lines.length}</span>
+      {/* owb-po-lm6: the small caps are the label's only — "All lines" keeps its own case (the design's button). */}
+      <div className="fw-plk-where-h">
+        <span className="fw-pord-rows-h">
+          {t('look.progress.title')}
+          <span className="fw-pord-sec-n">{lines.length}</span>
+        </span>
         <Button asChild size="sm" variant="secondary">
           <a href={linesHref}>
             <List size={14} aria-hidden /> {t('look.progress.all')}

@@ -365,7 +365,11 @@
     "noProducts": "Products: none yet",
     "none": "Nothing is open.",
     "row": "{product} · row {seq}",
-    "title": "Still open"
+    "title": "Still open",
+    "subject": "A subject — one word is enough",
+    "date": "The date you want it",
+    "intro": "Nothing here stops you. You can send now and fill the rest later.",
+    "introSubject": "Nothing here stops you, but a subject. You can send now and fill the rest later."
   },
   "tbl": {
     "count_other": "{n} products",
@@ -488,7 +492,10 @@
     "only": "Only a subject is needed.",
     "to": "To: {company} · Sales",
     "filesHint": "Drop a file on this window, or attach one.",
-    "saveClose": "Save and close"
+    "saveClose": "Save and close",
+    "smallLabel": "New order (small)",
+    "openSmall": "Open the new order",
+    "closeSmall": "Close. It stays in your drafts."
   },
   "review": {
     "title": "Review and send to the factory",

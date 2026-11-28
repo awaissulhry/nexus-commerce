@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { RecordFrame } from './RecordFrame'
+
+/**
+ * owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML, rec.js orderBand, base.css .band/.bandrow) — the design band: ONE row that wraps,
+ * Back · picture · title · the record's plain words · chips · Chat · People · the ONE main button LAST; no ⋯, no "+N", no Live, no
+ * Print in it (the page places them). Without `design` every other record keeps today's band.
+ */
+
+const band = {
+  back: createElement('a', { href: '/w/demo/sales/orders' }, 'Orders'),
+  title: 'SO-2026-0101 · Race suits',
+  ref: 'Brand Alpha S.r.l.',
+  status: createElement('span', null, 'Confirmed'),
+  meta: createElement('span', null, 'Late'),
+  primary: createElement('button', { type: 'button' }, 'Print and start the work…'),
+  people: createElement('button', { type: 'button' }, '4 people'),
+  more: [{ id: 'cancel', label: 'Cancel the order…' }],
+}
+const page = (design: boolean) => render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band: { ...band, ...(design ? { design: true } : {}) }, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', children: createElement('p', null, 'The body') }))
+
+describe('owb-of-lm20: the design band', () => {
+  it('one row: Back · title · the customer · the chips · Chat · People · the main button LAST', () => {
+    const html = page(true)
+    expect(html).toContain('class="fw-rcf-dband"')
+    const text = textOf(html)
+    const at = ['Orders', 'SO-2026-0101 · Race suits', 'Brand Alpha S.r.l.', 'Confirmed', 'Late', 'Chat', '4 people', 'Print and start the work…'].map((part) => text.indexOf(part))
+    expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+  it('no ⋯ menu, no fold, no shell Live or Print in it; without `design` today\'s band (the ⋯ is there)', () => {
+    const html = page(true)
+    expect(html).not.toContain('Cancel the order…')
+    expect(html).not.toContain('fw-rcf-meta-fold')
+    expect(html).not.toContain('fw-rcf-live')
+    expect(html).not.toContain('nds-detailhdr')
+    expect(page(false)).toContain('nds-detailhdr')
+  })
+  it('the frame hands the page the Keyboard window (openKeys); the CSS wraps the row and keeps the title whole', () => {
+    const frame = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
+    expect(frame).toContain('openKeys /* owb-of-lm20 */')
+    const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-rcf-dband \{ display: flex; flex-wrap: wrap;/)
+    expect(css).toMatch(/\.fw-rcf-dacts \{ margin-left: auto;/)
+    expect(css).toMatch(/\.fw-rcf-dtitle \{[^}]*max-width: 100%;/)
+  })
+})
+
+describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  it('the order page: Print + More ▾ (its ⋯ items, Keyboard) in Order facts, Live in Where it is now', () => {
+    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
+    expect(read('../../sales/orders/record/view/overview/FactsCard.tsx')).toContain('{ aside: <BandDoorsRow /> }')
+    expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
+  })
+  it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {
+    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, ref: model.customer?.name }')
+    const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
+    expect(overview).toContain('aside={<BandDoorsRow />')
+    expect(overview).toContain('aside={<BandLive />')
+  })
+})
+
+describe('owb-of-lm20: a section title is never cut either', () => {
+  it('the marked head wraps its buttons to a second line; the title wraps, no ellipsis', () => {
+    const css = readFileSync(new URL('../../../lib/record-sections/record-sections.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }')
+    expect(css).toContain('.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }')
+    expect(css).not.toMatch(/\.fw-pt-head-t\.is-marked \.fw-pt-h2 \{[^}]*ellipsis/)
+    expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }')
+  })
+})

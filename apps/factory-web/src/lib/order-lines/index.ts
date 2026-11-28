@@ -25,11 +25,13 @@
  *   onSizes(rowId) · onPieces(rowId, count | null) · onOwnValue(rowId, columnId, value, version | null) · onPrice(rowId, text) ·
  *   onCopy · onTakeOut · onPutBack(lineId) · onAdd · onDropPending · onColumns · onRefused(rowId, words) · onAsk(rowId, field, value).
  * foot: the host's own doors beside "Add a line" (the portal's "Add from: …").
+ * columnsDoor?: 'foot' (default) | 'host' — owb-po-lm2d: 'host' keeps the own columns' door out of the foot; the host draws
+ *   `<OrderLinesColumnsDoor model actions />` in its own head (the New order window's Lines head, as the prototype).
  *
  * ── Columns of your own: `<OwnColumnsWindow model={…} actions={…} />` (+ `OwnColumnsBody`), `<OwnChips columns lines max? />`
  *   (2 chips + "+ n"; `ownChipsOf` pure), the rules in `own-columns/rules.ts`, the commands `ownColumnsPort(api, door, partyId?)`.
  */
-export { lineTotalOf, linesRoomOf, OrderLinesTable, sizesWords, type AskField, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
+export { lineTotalOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, sizesWords, type AskField, type OrderLinesActions, type OrderLinesModel } from './view/OrderLinesTable'
 export {
   FIXED_COLUMNS,
   LINE_MODES,

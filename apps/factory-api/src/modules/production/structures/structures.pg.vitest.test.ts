@@ -284,7 +284,7 @@ describe('one order (6.3): by hand, back to the rules, kept at the first print',
     const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: jackets.id })
     const orderId = await anotherOrder()
     const live = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
-    expect(live).toMatchObject({ orderId, printed: false, byHand: null, may: { change: true } })
+    expect(live).toMatchObject({ orderId, printed: false, started: false, byHand: null, may: { change: true } })
     expect(live.lines.length).toBeGreaterThan(0)
     for (const line of live.lines) expect(line).toMatchObject({ structure: { id: jackets.id }, rule: { id: rule.id }, from: 'RULE', kept: false })
     expect(JSON.stringify(live.lines)).not.toMatch(/400\.000000|unitPrice/)
@@ -308,7 +308,7 @@ describe('one order (6.3): by hand, back to the rules, kept at the first print',
     await ok('sales', 'PUT', `/production/orders/${orderId}/structure`, { structureId: show.id, why: 'Before the print (made up).' })
     await printFirst(orderId)
     const printed = await ok('sales', 'GET', `/production/orders/${orderId}/structure`)
-    expect(printed).toMatchObject({ printed: true, may: { change: false } })
+    expect(printed).toMatchObject({ printed: true, started: true, may: { change: false } })
     expect(pathsOf(await no('sales', 'PUT', `/production/orders/${orderId}/structure`, { structureId: null, why: 'After the print' }, 409))).toContain('refusal/PRINTED')
     expect(pathsOf(await no('sales', 'DELETE', `/production/orders/${orderId}/structure`, undefined, 409))).toContain('refusal/PRINTED')
     // A line kept at the print (the print command writes it: planted here) keeps its structure whatever the rules do after.
@@ -352,6 +352,11 @@ describe('the page’s counts and an order’s head (owb-ss-lm4b, LOOK MATCH; pr
     // The order's head and each line's category (the window reads the rules per category).
     const read = await ok('sales', 'GET', `/production/orders/${ruled}/structure`)
     expect(read.order).toMatchObject({ number: expect.stringMatching(/^T-SO-/), status: 'CONFIRMED', party: { id: T.party, name: expect.any(String) } })
+    // owb-ss-lm4d: an order past Confirmed without a first print has started too (the part says "started before the rules").
+    await setStatus(hand, 'IN_PRODUCTION')
+    const inWork = await ok('sales', 'GET', `/production/orders/${hand}/structure`)
+    expect(inWork).toMatchObject({ printed: false, started: true, may: { change: false } })
+    for (const line of inWork.lines) expect(line).toMatchObject({ from: 'NORMAL', structure: null, kept: false, keptAs: null })
     expect(read.order.party.name.length).toBeGreaterThan(0)
     for (const line of read.lines) expect(line).toMatchObject({ category: 'JACKET', from: 'RULE', structure: { id: counted.id } })
     expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)

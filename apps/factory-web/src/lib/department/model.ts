@@ -8,6 +8,9 @@
  * base: S4 (PL-split § 3). Pure: no React, no API.
  */
 
+import { CATALOGUE } from '../i18n/messages'
+import { LOCALES, type Locale } from '../i18n/locales'
+
 /** The ten DS group tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, packages/ui tokens.css): the only colours a department takes. */
 export const DEPARTMENT_TONES = ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan'] as const
 export type DepartmentTone = (typeof DEPARTMENT_TONES)[number]
@@ -87,15 +90,30 @@ export interface DepartmentAnswer {
   readonly version?: number
 }
 
+/** A word of the department catalogue in a page language (`department:<key>`); null: no such language or key. */
+const catalogueWord = (locale: string, key: string): string | null => ((LOCALES as readonly string[]).includes(locale) ? (CATALOGUE[locale as Locale]?.department?.[key] ?? null) : null)
+
 /**
- * A department of the answer in a language: its long name in that language (`nameI18n[locale]`, else `name`); its short name the
- * server's `shortName` in English, in another language the language's name (the server keeps one short name, in English), else the
- * long name; the Urdu name from `nameI18n.ur`.
+ * owb-pd-lm17 (S5's gap G5): a department of the fixed table (the seed's nine) still named as the seed named it — its English name is
+ * the catalogue's `fixed.<no>.name`, so nobody named it — takes the catalogue's SHORT name in the page's language (`fixed.<no>.short`:
+ * "Patch e stampa", "Qualità"). null: not one of the nine, renamed by a person, or a language the catalogue has no word in.
+ */
+export function fixedShortOf(row: Pick<DepartmentAnswer, 'number' | 'name'>, locale: string): string | null {
+  if (!FIXED_DEPARTMENTS.some((fixed) => fixed.no === row.number)) return null
+  if (row.name.trim() !== catalogueWord('en', `fixed.${row.number}.name`)) return null
+  return catalogueWord(locale, `fixed.${row.number}.short`)
+}
+
+/**
+ * A department of the answer in a language: its long name in that language (`nameI18n[locale]`, else `name`); its short name — for one
+ * of the fixed nine nobody renamed, the catalogue's short name in that language (`fixedShortOf`); else the server's `shortName` in
+ * English, in another language the language's name (the server keeps one short name, in English), else the long name; the Urdu name
+ * from `nameI18n.ur`.
  */
 export function departmentOfAnswer(row: DepartmentAnswer, locale: string): Department {
   const names = row.nameI18n ?? {}
   const name = names[locale]?.trim() || row.name
-  const short = locale === 'en' ? row.shortName?.trim() || name : names[locale]?.trim() || row.shortName?.trim() || name
+  const short = fixedShortOf(row, locale) ?? (locale === 'en' ? row.shortName?.trim() || name : names[locale]?.trim() || row.shortName?.trim() || name)
   const ur = names.ur?.trim()
   return { no: row.number, tone: departmentToneOf(row.tone), icon: row.icon, name, shortName: short, ...(ur ? { nameUr: ur } : {}), id: row.id, ...(row.status === 'CLOSED' ? { closed: true } : {}) }
 }
