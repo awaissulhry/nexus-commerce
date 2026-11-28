@@ -304,7 +304,7 @@ export function stepRowsOf(state: BuilderState, looks: readonly DeptLook[]): Ste
  * FROZEN 409, ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400; NAME_TAKEN 409 means another thing by what was saved (a department, a route
  * of the revision, an open ready-made route).
  */
-export const REFUSAL_CODES = ['NAME_EMPTY', 'NAME_TAKEN', 'FLOOR_FIXED', 'CLOSED', 'CODE_TAKEN', 'FROZEN', 'PRINTED', 'NOT_DRAFT', 'ONLY_PRODUCTION_MANAGER', 'NOT_A_MODEL'] as const
+export const REFUSAL_CODES = ['NAME_EMPTY', 'NAME_TAKEN', 'FLOOR_FIXED', 'CLOSED', 'CODE_TAKEN', 'FROZEN', 'PRINTED', 'NOT_DRAFT', 'ONLY_PRODUCTION_MANAGER', 'NOT_A_MODEL', /* owb-pd-f1d (pd-f1b): a route an order line picked */ 'ROUTE_IN_USE'] as const
 const RULE_CODES: readonly string[] = ['TOO_FEW', 'LAST_NOT_PACKING', 'DEPARTMENT_CLOSED']
 /** What a refused write was about: NAME_TAKEN says the department's, the route's or the ready-made route's words. */
 export type RefusalAbout = 'department' | 'route' | 'template' | 'line'

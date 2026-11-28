@@ -195,7 +195,8 @@
     "NAME_TAKEN_ROUTE": "Another route of this revision has this name: give it another one.",
     "NAME_TAKEN_TEMPLATE": "A ready-made route with this name is open already: give it another one.",
     "ONLY_PRODUCTION_MANAGER": "Only the production manager changes the route of one line.",
-    "NOT_A_MODEL": "This is not a model route of this product for this customer."
+    "NOT_A_MODEL": "This is not a model route of this product for this customer.",
+    "ROUTE_IN_USE": "An order line uses this route: it stays until no line picks it."
   },
   "manage": {
     "switch": "Manage",
