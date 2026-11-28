@@ -26,6 +26,8 @@ const instant = z.string()
 
 export const PRODUCTION_PARTS = ['headline', 'lines', 'work', 'dates', 'quality', 'people', 'changes'] as const
 export type ProductionPart = (typeof PRODUCTION_PARTS)[number]
+/** owb-of-lm12 (B9/B10): the parts a designer ON the order reads with orders.view.own alone (the server's OWN_ORDER_PARTS, the same list). */
+export const OWN_ORDER_PARTS: readonly ProductionPart[] = Object.freeze(['headline', 'lines', 'dates', 'people', 'changes'])
 export const BRAND_STAGES = ['PREPARING', 'CUTTING', 'SEWING', 'QUALITY', 'READY'] as const
 export type BrandStage = (typeof BRAND_STAGES)[number]
 export const BRAND_HEALTHS = ['LATE', 'AT_RISK', 'NO_DATE', 'ON_TRACK'] as const

@@ -14,6 +14,7 @@ import { dateOf, dayOf, todayOf } from '../../people/employees/access'
 import { faceOnly, teamFaces, type TeamFace } from '../../people/teams/faces'
 import { loansOfDay } from '../../people/teams/teams'
 import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
+import { departmentBarsOf } from './progress'
 
 /**
  * Teams own the work (owb-ss5 step 5.1; build/briefs/owb-ss5.md § Shape; design § 5za; _owb-ss-common L3, walls). Reads only.
@@ -30,7 +31,8 @@ import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/acce
  * and customer — the designer (orders.view.own only) and the floor do not; the board, workorders.view over the site (the Teams
  * page), and on it only the orders the caller's grants reach (company, site and customer). A team's figure (baskets in work,
  * missing today, late, an order's baskets in its column) is null for a team smaller than its company's smallest group. The customer
- * is its CODE, never its name.
+ * is its CODE; owb-ss-lm3f: an office reader with orders.view over the customer also reads its name and the order's subject (the
+ * Teams page is an office page; the floor never reads the board), and each order's departments DONE / NOW / NEXT (progress.ts).
  */
 
 type Client = FactoryClient | CommandTx
@@ -51,9 +53,11 @@ export interface OrderRow {
   readonly number: string
   readonly status: string
   readonly promiseDate: Date | null
+  /** owb-ss-lm3f: the customer's reference, the subject when the order came without a request's. */
+  readonly customerRef?: string | null
 }
 
-const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, status: true, promiseDate: true } as const
+const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, status: true, promiseDate: true, customerRef: true } as const
 
 export const readOrder = async (client: Client, orderId: string): Promise<OrderRow | null> =>
   isUuid(orderId) ? ((await client.salesOrder.findUnique({ where: { id: orderId }, select: ORDER_SELECT })) as OrderRow | null) : null
@@ -212,7 +216,19 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     // Worked for: every order a team was ever given (open or ended rows), one line a customer with its last time; only the customers
     // the caller's grants reach at this site, by code.
     const worked = teams.length === 0 ? [] : (await client.orderTeam.groupBy({ by: ['teamId', 'partyId'], where: { teamId: { in: teams.map((team) => team.id) } }, _max: { createdAt: true } })).filter((row) => can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId, partyId: row.partyId }))
-    const codes = new Map((await client.party.findMany({ where: { id: { in: [...new Set([...[...shown.values()].map((order) => order.partyId), ...worked.map((row) => row.partyId)])] } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+    const parties = await client.party.findMany({ where: { id: { in: [...new Set([...[...shown.values()].map((order) => order.partyId), ...worked.map((row) => row.partyId)])] } }, select: { id: true, code: true, legalName: true } })
+    const codes = new Map(parties.map((party) => [party.id, party.code]))
+    // owb-ss-lm3f (S3 lead's decision: the Teams page is an OFFICE page): an office reader who holds orders.view over the customer reads
+    // the order's subject and the customer's name, as the prototype's card; every other reader keeps the CODE alone. The floor never reads
+    // this board (manifest: office only).
+    const legalNames = new Map(parties.map((party) => [party.id, party.legalName]))
+    const readsOrders = (order: OrderRow): boolean => can(actor, ORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })
+    const named = [...shown.values()].filter(readsOrders).map((order) => order.id)
+    const subjects = new Map<string, string>()
+    if (named.length > 0)
+      for (const request of await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: named }, subject: { not: null } }, orderBy: [{ createdAt: 'asc' }], select: { salesOrderId: true, subject: true } }))
+        if (request.salesOrderId && request.subject && !subjects.has(request.salesOrderId)) subjects.set(request.salesOrderId, request.subject)
+    const bars = await departmentBarsOf(client, [...shown.values()].map((order) => ({ id: order.id, companyId: order.companyId })), now)
     const workedFor = (teamId: string) =>
       worked
         .filter((row) => row.teamId === teamId && (codes.get(row.partyId) ?? '') !== '' && row._max.createdAt !== null)
@@ -226,6 +242,9 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       orderId: order.id,
       number: order.number,
       customerCode: codes.get(order.partyId) ?? '',
+      customer: { code: codes.get(order.partyId) ?? '', name: readsOrders(order) ? (legalNames.get(order.partyId) ?? null) : null },
+      subject: readsOrders(order) ? (subjects.get(order.id) ?? order.customerRef ?? null) : null,
+      departments: bars.get(order.id) ?? [],
       baskets: teamShown ? (baskets.get(order.id)?.planned ?? 0) : null,
       inCharge,
       due: order.promiseDate ? dayOf(order.promiseDate) : null,

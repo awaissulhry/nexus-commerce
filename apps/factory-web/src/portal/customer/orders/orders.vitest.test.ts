@@ -372,7 +372,9 @@ describe('B-TH-223 — Orders & requests read by Brand Beta', () => {
       }
     }
     const html = render('en', 'th-223-list')
-    expect(html).toContain('Orders &amp; requests')
+    // owb-po-lm2 (look match, prototype `portalApp`): the band says "Orders" (was "Orders & requests").
+    expect(html).toMatch(/>Orders</)
+    expect(html).not.toContain('Orders &amp; requests')
     expect(html).toContain('Closed requests')
   })
 

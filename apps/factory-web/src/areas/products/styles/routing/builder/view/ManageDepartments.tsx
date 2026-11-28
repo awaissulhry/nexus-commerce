@@ -2,13 +2,12 @@
 
 import { Lock, LockOpen, Plus, SlidersHorizontal } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Input, Tag, Toggle, ToolbarButton } from '@nexus/ui/primitives'
-import { departmentToneClass } from '../../../../../../lib/department/model'
-import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
+import { Button, Input, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import type { Words } from '../../route/model'
 import { DEPARTMENT_NAME_MAX, type ManageRow } from '../manage'
 import '../../../../../../lib/department/department.css'
+import { DeptFlag } from './DeptFlag'
 import '../builder.css'
 
 /**
@@ -45,11 +44,10 @@ export interface ManageViewActions {
 export function ManageSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const t = useT('products-route')
   return (
-    <label className="fw-rb-manage">
-      <SlidersHorizontal size={14} aria-hidden />
-      <span>{t('manage.switch')}</span>
-      <Toggle size="sm" checked={on} onChange={onChange} />
-    </label>
+    // owb-pd-lm10 (LOOK MATCH, prototype `rbManage`): a button that stays pressed while the list is the departments' own.
+    <Button size="sm" active={on} aria-pressed={on} onClick={() => onChange(!on)}>
+      <SlidersHorizontal size={14} aria-hidden /> {t('manage.switch')}
+    </Button>
   )
 }
 
@@ -64,9 +62,7 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
           <li key={row.id} className="fw-rb-dept fw-rb-mrow" data-closed={row.closed || undefined}>
             {row.rename ? (
               <>
-                <span className={`fw-rb-mdot ${departmentToneClass(row.dept.tone)}`} aria-hidden>
-                  {row.dept.no}
-                </span>
+                <DeptFlag dept={row.dept} />
                 <Input
                   size="sm"
                   fieldClassName="fw-rb-mname"
@@ -85,12 +81,15 @@ export function ManageDepartments({ model, actions }: { model: ManageViewModel; 
                 />
               </>
             ) : (
-              <DeptChip dept={row.dept} />
+              <>
+                <DeptFlag dept={row.dept} />
+                <span className="fw-rb-name">{row.dept.shortName}</span>
+              </>
             )}
-            {row.floorReady && <Tag tone="neutral">{t('manage.onFloor')}</Tag>}
             {row.closed && <Tag tone="warning">{t('manage.closed')}</Tag>}
-            {row.fresh && <Tag tone="info">{t('builder.new')}</Tag>}
+            {row.fresh && <Tag tone="neutral">{t('builder.new')}</Tag>}
             <span className="fw-rb-grow" />
+            {row.floorReady && <span className="fw-rb-times">{t('manage.onFloor')}</span>}
             {row.lock && (
               <ToolbarButton
                 icon={row.closed ? <LockOpen size={16} /> : <Lock size={16} />}

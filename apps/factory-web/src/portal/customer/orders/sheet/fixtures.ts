@@ -18,7 +18,7 @@ const COLUMNS: SheetLabModel['columns'] = [
 
 const waits = (list: NonNullable<OrderRow['waits']>) => waitChipsOf(list)
 
-const empty: SheetLabModel = { drafts: { drafts: [], sendHeld: null, deleteHeld: null, busy: false }, sent: null, withdrawn: { count: 0, shown: false }, columns: [], rows: [] }
+const empty: SheetLabModel = { drafts: { drafts: [], deleteHeld: null }, sent: null, withdrawn: { count: 0, shown: false }, columns: [], rows: [] }
 
 const drafts: SheetLabModel = {
   ...empty,
@@ -27,9 +27,7 @@ const drafts: SheetLabModel = {
       { id: 'd-1', title: 'Race suits 2027', href: '/p/BRAND-ALPHA/orders/new?draft=d-1' },
       { id: 'd-2', title: null, href: '/p/BRAND-ALPHA/orders/new?draft=d-2' },
     ],
-    sendHeld: null,
     deleteHeld: null,
-    busy: false,
   },
   rows: [{ id: 'r-1', title: 'Gloves for the juniors', life: 'SENT', waits: [], lines: [], picture: true }],
 }
@@ -40,7 +38,7 @@ export const designScreen = defineDesignScreen<SheetLabModel>({
   view: SheetLab,
   cases: [
     { id: 'empty', label: 'Nothing yet', model: empty, note: 'No drafts bar, no chip.' },
-    { id: 'drafts', label: 'Two drafts: open, bin (asks first), Delete the drafts, Send…', model: drafts },
+    { id: 'drafts', label: 'Two drafts: open one, or its bin (asks first) — Send and Delete the drafts are the sheet\u2019s bulk bar', model: drafts },
     { id: 'sent', label: 'After Send: the green line with Take it back', model: { ...drafts, drafts: { ...drafts.drafts, drafts: [] }, sent: { titles: ['Race suits 2027'], takeBack: true, busy: false, refused: null } } },
     {
       id: 'late',

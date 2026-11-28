@@ -7,11 +7,14 @@ import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
 import { useDepartmentWords } from '../../../../lib/department/words'
-import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import { lifeChipOf } from '../../../../lib/order-cells/model'
+import { useCellWords } from '../../../../lib/order-cells/words'
+import '../../../../lib/order-cells/order-cells.css'
+import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { TaskRowState } from '../../../shell/view/TasksView'
-import type { DepartmentStep, HomeTile, PictureRef, TileId, WaitingRow, WorkCard } from '../model'
+import { taskWordsOf, type DepartmentStep, type HomeTile, type PictureRef, type TileId, type WaitingRow, type WorkCard } from '../model'
 import { useHomeWords } from '../words'
 import { ApproveDialog, type ApproveActions, type ApproveDialogModel } from './ApproveDialog'
 import '../../../../lib/department/department.css'
@@ -155,7 +158,7 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
         </h2>
         {model.newOrderHref ? (
           <span className="fw-pch-end">
-            <Button variant="primary" asChild>
+            <Button variant="primary" size="lg" asChild>
               <Link href={model.newOrderHref}>
                 <Plus size={16} aria-hidden />
                 {t('work.newOrder')}
@@ -184,7 +187,7 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
                       <span className="fw-pch-ocard-sub">{card.subject ?? t('work.noSubject')}</span>
                     </span>
                     <span className="fw-pch-ocard-chips">
-                      <StateChip life={card.life} note={card.note} />
+                      <CardChip card={card} />
                       {card.late ? (
                         <Pill tone="danger" icon={<Clock size={11} aria-hidden />}>
                           {t('work.late')}
@@ -200,6 +203,26 @@ function Work({ model, pictures, slow, onRetry }: { model: NonNullable<CustomerH
         </ul>
       )}
     </Card>
+  )
+}
+
+/**
+ * owb-po-lm1c — a card's status chip as the prototype draws it (ui.js `lifeChip`): the life word alone, at the DS's md size (the
+ * shared life model: tone, mark, outlined before the work); in production the department the work is at now ("3 Patch & print",
+ * lib/department's chip in its tone) from the order's department bar — without one, the life word "In production".
+ */
+function CardChip({ card }: { card: WorkCard }) {
+  const words = useCellWords()
+  const say = useDepartmentWords()
+  const list = useMemo(() => fixedDepartments(say), [say])
+  const now = card.life === 'IN_PRODUCTION' ? (card.departments?.find((step) => step.state === 'NOW') ?? null) : null
+  if (now) return <DeptChip dept={departmentByNo(list, now.no) ?? unknownDepartment(now.no, say('unknown', { no: now.no }))} />
+  const chip = lifeChipOf({ life: card.life, note: null })
+  const Icon = chip.mark
+  return (
+    <Pill tone={chip.tone} size="md" icon={<Icon size={13} aria-hidden />} className={chip.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'} data-life={chip.life}>
+      {words.life(chip.word.key, chip.word.params)}
+    </Pill>
   )
 }
 
@@ -289,7 +312,8 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
   }
   const task = row.task
   const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
-  const sub = [task.title.includes(task.record) ? null : task.record, due].filter(Boolean).join(' · ')
+  const named = taskWordsOf(task)
+  const sub = [named.record, due].filter(Boolean).join(' · ')
   const approval = row.approval && !task.done ? row.approval : null
   return (
     <li className={task.done ? 'fw-pch-wrow is-done' : 'fw-pch-wrow'}>
@@ -315,7 +339,7 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
           </span>
         )}
         <span className="fw-pch-wrow-text">
-          <span className="fw-pch-wrow-title">{task.title}</span>
+          <span className="fw-pch-wrow-title">{named.title}</span>
           {sub ? <span className="fw-pch-wrow-sub">{sub}</span> : null}
         </span>
       </Link>
