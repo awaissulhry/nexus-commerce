@@ -8,6 +8,7 @@ import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFac
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperations, type OperationRow, type Reader } from '../scans/store'
+import { basketWordsFor, designChangedOf } from './store'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -21,6 +22,9 @@ import { readOperations, type OperationRow, type Reader } from '../scans/store'
  * step's (steps.ts departmentOfStep), its progress the route's steps done of all (steps.ts stepStates), its state the
  * terminal's open stretch at its step (WORKING running, PAUSED paused, else WAITING). Only ACTIVE baskets of released work
  * (RELEASED, IN_PROGRESS, ON_HOLD), at most BASKETS_MAX (oldest first; `more` says the list was cut).
+ *
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6): each fact also says what the basket is (`label`, `pieces`: store basketWordsFor)
+ * and whether its design changed lately (`newDesign`: store designChangedOf).
  */
 
 export const BASKETS_MAX = 600
@@ -62,6 +66,11 @@ export interface BasketFact {
   readonly late: { readonly id: string; readonly days: number; readonly reason: LateReason; readonly state: LateState } | null
   readonly problem: { readonly callId: string; readonly typeCode: string; readonly minutes: number; readonly escalated: boolean } | null
   readonly team: { readonly id: string; readonly name: string; readonly pictureKind: string; readonly pictureIcon: string | null; readonly pictureColour: string | null } | null
+  /** owb-fl-lm8: what the basket is (the product's name and the part it carries) and its pieces when not one garment. */
+  readonly label: string | null
+  readonly pieces: number | null
+  /** owb-fl-lm8: a "The design changed: …" note for the floor of its work order stands. */
+  readonly newDesign: boolean
 }
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
@@ -95,6 +104,7 @@ const BUNDLE = {
   id: true,
   code: true,
   quantity: true,
+  part: true,
   siteId: true,
   workOrderId: true,
   createdAt: true,
@@ -168,6 +178,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
         select: { salesOrderId: true, bundleIds: true, team: { select: { id: true, name: true, pictureKind: true, pictureIcon: true, pictureColour: true } } },
       })
   const codes = await customerCodesOf(db, workOrderIds)
+  const words = await basketWordsFor(db, bundles)
+  const changed = await designChangedOf(db, workOrderIds, now)
 
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
@@ -208,6 +220,9 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
       team: team ? { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour } : null,
+      label: words.get(bundle.id)?.label ?? null,
+      pieces: words.get(bundle.id)?.pieces ?? null,
+      newDesign: changed.has(bundle.workOrderId),
     }
   })
   return { facts, departments, more }

@@ -5,18 +5,20 @@ import { floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
 import { nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
+import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { smallAddresses } from '../../product/images/small-pictures'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOf, systemView } from '../scans/access'
-import { deviceStationOf, SCAN_COLUMNS, type Reader } from '../scans/store'
+import { deviceStationOf, SCAN_COLUMNS, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { HomeView } from './contract'
 import { routeAndPlace } from './read'
-import { departmentLooks, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf } from './store'
+import { basketWordsFor, departmentLooks, designChangedOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf } from './store'
 
 /**
  * GET /production/baskets/home (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; design "the basket on a phone",
@@ -33,6 +35,13 @@ import { departmentLooks, hereOfDevice, operationsOf, orderFactsOf, readCalls, r
  * The open baskets of the site's released and in-progress work orders, read in the floor's own scope (row-level security: its
  * site only); a basket of a restricted order (need to know) shows only to the team leader and to the people given it. The
  * customer's CODE and the picture come through the tenant's system view after these checks, as the basket read's. No name.
+ *
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6, row 1): each row also says what the basket is (`label`, `pieces`: the product's
+ * name, its pieces when not one garment), who holds it now (`worker`: a name only where the site names workers — scanSubject
+ * WORKER, as the Board's floor door — and `mine` for the reader's own) and whether its design changed lately (`flags.newDesign`:
+ * a "The design changed: …" note for the floor of its work order, not older than a tablet shows a note; seen or not stays on
+ * the device). Rows and For-you lines carry the basket's picture (its order's, stamped for this site): ONE small address per
+ * distinct order picture, for at most HOME_LIMITS.pictures orders.
  */
 
 const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS'] as const
@@ -58,7 +67,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const department = departments.find((entry) => entry.id === here.departmentId) ?? null
     const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
     const workOrderIds = workOrders.map((row) => row.id)
-    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true } })
+    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true } })
     const bundleIds = bundles.map((row) => row.id)
     const operations = await operationsOf(db, workOrderIds)
     const stepDepartment = await stepDepartmentsOf(db, workOrderIds, [...operations.values()].flat(), departments)
@@ -94,49 +103,52 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // What the floor role may not read: the order (restricted? its picture) and the customer's code, through the system view.
   const system = systemView(caller)
   const orderOf = new Map<string, Awaited<ReturnType<typeof orderFactsOf>>>()
-  for (const entry of listed) {
-    if (orderOf.has(entry.bundle.workOrderId) || orderOf.size >= HOME_LIMITS.pictures) continue
-    orderOf.set(entry.bundle.workOrderId, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: entry.bundle.workOrderId, workOrderSizeId: entry.bundle.workOrderSizeId, siteId: context.siteId })))
+  const factsOf = async (bundle: { readonly workOrderId: string; readonly workOrderSizeId: string }) => {
+    if (orderOf.has(bundle.workOrderId) || orderOf.size >= HOME_LIMITS.pictures) return
+    orderOf.set(bundle.workOrderId, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))
   }
-  const shown = listed.filter((entry) => lead || !orderOf.get(entry.bundle.workOrderId)?.floorRestricted || read.given.has(entry.bundle.id))
+  for (const entry of listed) await factsOf(entry.bundle)
+  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && (orderOf.get(bundle.workOrderId)?.floorRestricted ?? false) && !read.given.has(bundle.id)
+  const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
 
-  // The work state of each shown basket at its step, in the viewer's words.
-  const states = await caller.withClient(async (db: Reader) => {
+  // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).
+  const timing = await caller.withClient(async (db: Reader) => {
     const rows = await readBundlesRows(db, shown.map((entry) => entry.bundle.id))
     const members = await readMembers(db, rows.map((row) => row.id))
     const subject = subjectOf({ context, stationId: read.stationId, scanSubject: read.scanSubject })
     return new Map(
       shown.map((entry) => {
-        const view = stateView(rows.filter((row) => row.bundleId === entry.bundle.id && row.workOrderOperationId === entry.operationId), subject, members)
-        return [entry.bundle.id, view.state === 'RUNNING' ? ('WORKING' as const) : view.state === 'PAUSED' ? ('PAUSED' as const) : ('WAITING' as const)]
+        const at = rows.filter((row) => row.bundleId === entry.bundle.id && row.workOrderOperationId === entry.operationId)
+        const view = stateView(at, subject, members)
+        const state = view.state === 'RUNNING' ? ('WORKING' as const) : view.state === 'PAUSED' ? ('PAUSED' as const) : ('WAITING' as const)
+        return [entry.bundle.id, { state, workerId: state === 'WAITING' ? null : (openStretchOf(stretchesOf(at))?.workerId ?? null) }]
       }),
     )
   })
+  // owb-fl-lm8: what each shown basket is (the product's name, its pieces) and the names of who holds them (only where the site names
+  // workers), read as the floor; whether a design changed lately, through the system view (the floor role reads no thread).
+  const words = await caller.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => entry.bundle)))
+  const named = read.scanSubject === 'WORKER' ? await system.withClient((db: Reader) => workerNames(db, [...timing.values()].map((one) => one.workerId))) : new Map<string, string>()
+  const changed = await system.withClient((db: Reader) => designChangedOf(db, shown.map((entry) => entry.bundle.workOrderId), now))
 
   const look = (operationId: string): DepartmentLook | null => read.stepDepartment.get(operationId) ?? null
   const problemOn = new Set(read.openCalls.filter((call) => floorGroupOf(call.typeCode) === 'PROBLEM').map((call) => call.bundleId))
   const lateOn = (bundle: { readonly id: string; readonly workOrderId: string }) => read.late.some((warning) => warning.workOrderId === bundle.workOrderId && (warning.bundleId === null || warning.bundleId === bundle.id))
-  const row = (entry: (typeof shown)[number]): Row => ({
-    bundleId: entry.bundle.id,
-    code: entry.bundle.code,
-    // A picture costs a presign each: the home leaves it to the basket page (null here; the page reads it).
-    picture: null,
-    customerCode: orderOf.get(entry.bundle.workOrderId)?.customerCode ?? '',
-    step: { operationId: entry.operationId, department: look(entry.operationId) },
-    state: states.get(entry.bundle.id) ?? 'WAITING',
-    flags: { first: read.first.has(entry.bundle.id), late: lateOn(entry.bundle), problem: problemOn.has(entry.bundle.id) },
-  })
-  // "Do this first" first, then as the work orders come (due first).
-  const ordered = (list: 'here' | 'comingNext') => shown.filter((entry) => entry.list === list).sort((a, b) => Number(read.first.has(b.bundle.id)) - Number(read.first.has(a.bundle.id))).slice(0, HOME_LIMITS.rows).map(row)
+  const workerOf = (bundleId: string): Row['worker'] => {
+    const workerId = timing.get(bundleId)?.workerId ?? null
+    const name = workerId ? (named.get(workerId) ?? null) : null
+    return workerId && name ? { name, mine: workerId === context.actorId } : null
+  }
 
   // ---- For you ----
-  const codeOf = new Map(read.bundles.map((bundle) => [bundle.id, bundle.code]))
-  const items: Item[] = []
+  const bundleOf = new Map(read.bundles.map((bundle) => [bundle.id, bundle]))
+  const codeOf = (bundleId: string) => bundleOf.get(bundleId)?.code ?? null
+  const items: Omit<Item, 'picture'>[] = []
   const mine = (call: (typeof read.siteCalls)[number]) => call.workerId === context.actorId || call.deviceId === context.deviceId
   for (const call of read.siteCalls) {
     if (!call.bundleId) continue
     const group = floorGroupOf(call.typeCode)
-    const code = codeOf.get(call.bundleId) ?? null
+    const code = codeOf(call.bundleId)
     if (call.status === 'SOLVED' && call.solvedAt && mine(call)) {
       if (group === 'ASK' && (call.resolutionNote ?? '').trim() !== '') items.push({ kind: 'ANSWER', bundleId: call.bundleId, code, words: call.resolutionNote!.trim(), at: toUtcIso(call.solvedAt) })
       else if (group === 'PROBLEM') items.push({ kind: 'SOLVED', bundleId: call.bundleId, code, words: call.typeCode, at: toUtcIso(call.solvedAt) })
@@ -152,6 +164,41 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     }
   }
   items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  const forYou = items.slice(0, HOME_LIMITS.forYou)
 
-  return { department: read.department, forYou: items.slice(0, HOME_LIMITS.forYou), here: ordered('here'), comingNext: ordered('comingNext') }
+  // owb-fl-lm8 (look row 1): the pictures — the order of each For-you basket too (within the limit), one small address per file.
+  for (const item of forYou) {
+    const bundle = item.bundleId ? bundleOf.get(item.bundleId) : undefined
+    if (bundle) await factsOf(bundle)
+  }
+  const fileIds = [...new Set([...orderOf.values()].flatMap((facts) => (facts.picture ? [facts.picture.fileId] : [])))]
+  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
+  const addresses = await smallAddresses(system, files)
+  const pictureOf = (bundle: { readonly id: string; readonly workOrderId: string } | undefined): Row['picture'] => {
+    const fileId = bundle && !hiddenFrom(bundle) ? orderOf.get(bundle.workOrderId)?.picture?.fileId : undefined
+    const address = fileId ? addresses.get(fileId) : undefined
+    return fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null
+  }
+
+  const row = (entry: (typeof shown)[number]): Row => ({
+    bundleId: entry.bundle.id,
+    code: entry.bundle.code,
+    picture: pictureOf(entry.bundle),
+    customerCode: orderOf.get(entry.bundle.workOrderId)?.customerCode ?? '',
+    step: { operationId: entry.operationId, department: look(entry.operationId) },
+    state: timing.get(entry.bundle.id)?.state ?? 'WAITING',
+    flags: { first: read.first.has(entry.bundle.id), late: lateOn(entry.bundle), problem: problemOn.has(entry.bundle.id), newDesign: changed.has(entry.bundle.workOrderId) },
+    label: words.get(entry.bundle.id)?.label ?? null,
+    pieces: words.get(entry.bundle.id)?.pieces ?? null,
+    worker: workerOf(entry.bundle.id),
+  })
+  // "Do this first" first, then as the work orders come (due first).
+  const ordered = (list: 'here' | 'comingNext') => shown.filter((entry) => entry.list === list).sort((a, b) => Number(read.first.has(b.bundle.id)) - Number(read.first.has(a.bundle.id))).slice(0, HOME_LIMITS.rows).map(row)
+
+  return {
+    department: read.department,
+    forYou: forYou.map((item) => ({ ...item, picture: pictureOf(item.bundleId ? bundleOf.get(item.bundleId) : undefined) })),
+    here: ordered('here'),
+    comingNext: ordered('comingNext'),
+  }
 }

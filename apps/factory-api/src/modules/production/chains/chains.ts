@@ -9,8 +9,10 @@ import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissi
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { orderPictures } from '../baskets/board'
 import { departmentsOf } from '../baskets/board-store'
 import { refuse } from '../calls/access'
+import { customerCodesOf } from '../dispatch/world'
 import { wipFor } from '../scans/progress'
 import { floorOf, systemView } from '../scans/access'
 import { reportScan } from '../scans/scans'
@@ -36,7 +38,15 @@ import { workOrderWhere } from '../work-orders/scope'
  * Who: the office with workorders.view (the base's page row), only the work orders it reaches (the brand wall); the floor with
  * production.scan at its own site. A lot is a model (the style's code and the colourway's) and a size: no customer, no money,
  * no person.
+ *
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md row 31; P/lines.js chainHead, P/floor.js linesCard): the line read also carries its
+ * work orders' customers by CODE (never a name: dispatch/world customerCodesOf, the floor's label) and its orders' pictures — the
+ * head card's models (at most CHAIN_PICTURES) and each lot's — as the reader may see them (board orderPictures: the floor only a
+ * picture shared with its site's floor; the office the order's chosen picture).
  */
+
+/** The most pictures the chain's head card carries. */
+export const CHAIN_PICTURES = 4
 
 const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 type ChainContext = OfficeContext | FloorContext
@@ -83,7 +93,13 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const departments = await departmentsOf(db, [line.companyId])
     const styles = new Map((workOrders.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.styleId))] } }, select: { id: true, code: true } })).map((style) => [style.id, style.code]))
     const steps: { operationId: string; workOrderId: string; name: string; department: (typeof departments)[number] | null; waiting: number; done: number }[] = []
-    const lots: { workOrderSizeId: string; workOrderId: string; model: string; size: string; perStep: { operationId: string; done: number; waiting: number }[] }[] = []
+    const lots: { workOrderSizeId: string; workOrderId: string; model: string; size: string; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
+    // owb-fl-lm8: each cell's order (its line's), for the lot's picture.
+    const orderOfCell = new Map(
+      workOrders.length === 0
+        ? []
+        : (await db.workOrderSize.findMany({ where: { workOrderId: { in: workOrders.map((workOrder) => workOrder.id) } }, select: { id: true, salesOrderLine: { select: { orderId: true } } } })).map((cell) => [cell.id, cell.salesOrderLine?.orderId ?? null]),
+    )
     for (const workOrder of workOrders) {
       const operations = await readOperations(db, workOrder.id)
       if (query.operationId && !operations.some((operation) => operation.id === query.operationId)) continue
@@ -106,14 +122,23 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
             const flow = operation.cells.find((entry) => entry.workOrderSizeId === cell.id)
             return { operationId: operation.operationId, done: flow?.good ?? 0, waiting: flow?.waiting ?? 0 }
           }),
+          salesOrderId: orderOfCell.get(cell.id) ?? null,
         })
       }
     }
     const slowest = slowestStep(steps)
+    // owb-fl-lm8: the customers' codes of the work orders shown, and the orders' pictures as this reader may see them.
+    const shownOrders = [...new Set(lots.map((lot) => lot.workOrderId))]
+    const codes = await customerCodesOf(db, shownOrders)
+    const customerCodes = [...new Set(shownOrders.flatMap((workOrderId) => (codes.get(workOrderId) ? [codes.get(workOrderId)!] : [])))]
+    const orders = [...new Set(lots.flatMap((lot) => (lot.salesOrderId ? [lot.salesOrderId] : [])))]
+    const pictures = await orderPictures(caller, db, orders.map((salesOrderId) => ({ salesOrderId, siteId: line.siteId })), context.audience)
     return {
       line: { id: line.id, code: line.code, name: line.name },
+      customerCodes,
+      pictures: [...new Map(orders.flatMap((salesOrderId) => (pictures.get(salesOrderId) ? [pictures.get(salesOrderId)!] : [])).map((picture) => [picture.fileId, picture])).values()].slice(0, CHAIN_PICTURES),
       steps: steps.map((step) => ({ ...step, department: step.department ? { id: step.department.id, number: step.department.number, name: step.department.name, shortName: step.department.shortName, tone: step.department.tone, icon: step.department.icon, nameI18n: step.department.nameI18n } : null, slowest: step.operationId === slowest })),
-      lots,
+      lots: lots.map(({ salesOrderId, ...lot }) => ({ ...lot, picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null })),
     }
   })
 }

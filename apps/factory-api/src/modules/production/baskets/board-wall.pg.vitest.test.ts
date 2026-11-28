@@ -38,6 +38,7 @@ const A = {
   companyA: idOf('company:A'),
   siteA1: idOf('site:A1'),
   lineL1: idOf('site:A1:line:L1'),
+  teamA: idOf('people:team:A1:L1-A'),
   p1: idOf('party:P1'),
   p2: idOf('party:P2'),
   operator: idOf('worker:A1:operator'),
@@ -186,6 +187,72 @@ describe('"+12" on a chain (settle 10)', () => {
     if (ordinary[0]) {
       const viaScan = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "EarningsEntry" WHERE "operationScanId" = $1', [ordinary[0].id]))[0]!.n
       expect(viaChain).toBe(viaScan)
+    }
+  })
+})
+
+describe('owb-fl-lm8 — the look\'s fields on the board, the team home and the chain (G6, rows 17, 31)', () => {
+  /** WO-0001's facts as SQL reads them: the style's name and bundle 1's part, its order (office number, customer code and name). */
+  const facts = async () =>
+    (
+      await admin<{ label: string | null; orderId: string; number: string; partyId: string; companyId: string; code: string; legalName: string }>(
+        `SELECT NULLIF(concat_ws(' · ', NULLIF(trim(st.name), ''), NULLIF(trim(b.part), '')), '') AS label, o.id::text AS "orderId", o.number, o."partyId"::text AS "partyId",
+                o."companyId"::text AS "companyId", p.code, p."legalName"
+           FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" JOIN "Style" st ON st.id = w."styleId"
+           JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId"
+           JOIN "Party" p ON p.id = o."partyId"
+          WHERE b.id = $1`,
+        [A.bundle1],
+      )
+    )[0]!
+
+  it('every board card says what the basket is, its pieces and a changed design; the office and the floor alike', async () => {
+    const want = await facts()
+    for (const session of ['everyCustomer', 'lead']) {
+      const board = await ok(session, 'GET', `/production/baskets/board${session === 'lead' ? '?scope=floor' : ''}`)
+      const ours = cardsOf(board).find((card) => card.bundleId === A.bundle1)
+      expect(ours, `${session} sees bundle 1`).toBeDefined()
+      expect(ours).toMatchObject({ label: want.label, flags: { newDesign: false } })
+      expect(ours!.pieces === null || Number.isInteger(ours!.pieces)).toBe(true)
+      expect(ours!.worker === null || (typeof ours!.worker.name === 'string' && typeof ours!.worker.mine === 'boolean')).toBe(true)
+    }
+  })
+
+  it('the team home: each order\'s head (its office number, its promised day), each row\'s label, each For-you line\'s picture; no customer name, no price key', async () => {
+    const want = await facts()
+    await admin(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "givenBy") VALUES ($1, $2, $3, $4, $5, $6, $7, true, 'USER')`, [newId(), A.tenant, want.companyId, want.partyId, A.siteA1, want.orderId, A.teamA])
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(`UPDATE "SalesOrder" SET "promiseDate" = '2026-12-01' WHERE id = $1`, [want.orderId])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    const team = await ok('lead', 'GET', '/production/baskets/team')
+    const order = (team.orders as Json[]).find((entry) => entry.salesOrderId === want.orderId)
+    expect(order, 'the team holds WO-0001\'s order').toBeDefined()
+    expect(order).toMatchObject({ customerCode: want.code, number: want.number, due: '2026-12-01' })
+    expect(order!.subject === null || typeof order!.subject === 'string').toBe(true)
+    for (const row of order!.baskets as Json[]) {
+      expect(Object.keys(row)).toEqual(expect.arrayContaining(['label', 'pieces', 'worker']))
+      expect(typeof row.flags.newDesign).toBe('boolean')
+    }
+    expect((order!.baskets as Json[]).find((row) => row.bundleId === A.bundle1)?.label).toBe(want.label)
+    for (const item of team.forYou as Json[]) expect('picture' in item).toBe(true)
+    expect(JSON.stringify(team)).not.toContain(want.legalName)
+    expect(pathsOf(team).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
+  })
+
+  it('the chain: the line\'s customers by CODE (never a name), its pictures, each lot\'s picture — the floor and the office', async () => {
+    const want = await facts()
+    for (const session of ['lead', 'everyCustomer']) {
+      const chain = await ok(session, 'GET', `/production/chains/${A.lineL1}`)
+      expect(chain.customerCodes).toContain(want.code)
+      expect(Array.isArray(chain.pictures)).toBe(true)
+      for (const lot of chain.lots as Json[]) expect('picture' in lot).toBe(true)
+      expect(JSON.stringify(chain)).not.toContain(want.legalName)
     }
   })
 })

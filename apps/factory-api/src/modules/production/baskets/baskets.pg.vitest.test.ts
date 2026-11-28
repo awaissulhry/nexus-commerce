@@ -98,7 +98,8 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 
 /** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. */
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'customerCode', 'due', 'words', 'team', 'rush'].sort()
+// owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6).
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -169,13 +170,14 @@ describe('GET /production/baskets/:bundleId — the walls', () => {
     expect(body).not.toMatch(PRICE_KEY)
   })
 
-  it('no worker name anywhere; at a STATION site the history names a department, never "You"', async () => {
+  it('a worker name only in basket.worker (owb-fl-lm8); at a STATION site none, and the history names a department, never "You"', async () => {
     const before = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
-    expect(JSON.stringify(before)).not.toContain('Seed Worker')
+    expect(JSON.stringify({ ...before, basket: { ...before.basket, worker: null } })).not.toContain('Seed Worker')
     await replica('UPDATE "ProductionSettings" SET "scanSubject" = \'STATION\' WHERE id = $1', [A.siteA1])
     try {
       const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
       expect(JSON.stringify(read)).not.toContain('Seed Worker')
+      expect(read.basket.worker).toBeNull()
       for (const line of read.history) expect(line.who.face).not.toBe('YOU')
     } finally {
       await replica('UPDATE "ProductionSettings" SET "scanSubject" = \'WORKER\' WHERE id = $1', [A.siteA1])
@@ -247,7 +249,9 @@ describe('POST /floor/session/department and the home', () => {
     const home = await ok('worker', 'GET', '/production/baskets/home')
     expect(home.department).toMatchObject({ number: 4 })
     for (const row of [...home.here, ...home.comingNext]) {
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'picture', 'state', 'step'])
+      // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`.
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'label', 'picture', 'pieces', 'state', 'step', 'worker'])
+      expect(Object.keys(row.flags).sort()).toEqual(['first', 'late', 'newDesign', 'problem'])
       expect(JSON.stringify(row)).not.toMatch(/Seed Customer One|Seed Racing/)
     }
     // The office has no home.
@@ -328,5 +332,87 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
     const passed = await report()
     expect(refusalCode(passed.statusCode === 409 ? passed.json() : {}), passed.body).not.toBe('refusal/CHECKLIST_OPEN')
     expect(passed.statusCode, passed.body).toBe(201)
+  })
+})
+
+describe('owb-fl-lm8 — what a basket is, its order number, who holds it, a changed design (look G6, rows 1, 29)', () => {
+  /** What the read should say: the style's name (and the part the bundle carries), and the order's office number. */
+  const expected = async (bundleId: string) =>
+    (
+      await admin<{ label: string | null; number: string | null; workOrderId: string }>(
+        `SELECT NULLIF(concat_ws(' · ', NULLIF(trim(s.name), ''), NULLIF(trim(b.part), '')), '') AS label, o.number, b."workOrderId"::text AS "workOrderId"
+           FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" JOIN "Style" s ON s.id = w."styleId"
+           JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" LEFT JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" LEFT JOIN "SalesOrder" o ON o.id = l."orderId"
+          WHERE b.id = $1`,
+        [bundleId],
+      )
+    )[0]!
+  let startId: string | null = null
+
+  it('the basket read: words.label is the product\'s name (and its part), salesOrderNumber the order\'s office number — the floor and the office alike', async () => {
+    const want = await expected(A.bundle1)
+    const floor = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(floor.basket.words.label).toBe(want.label)
+    expect(floor.basket.salesOrderNumber).toBe(want.number)
+    expect(want.number, "WO-0001's cell names its order line (seed/production.ts)").toEqual(expect.any(String))
+    const office = await ok('manager', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(office.basket).toMatchObject({ salesOrderNumber: want.number, workOrderNumber: expect.any(String) })
+    expect(office.basket.salesOrderNumber).not.toBe(office.basket.workOrderNumber)
+  })
+
+  it('who holds it: the worker of the open stretch at its step (the site names workers) — `mine` for that worker only; none on a restricted basket for one not given it', async () => {
+    const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+    const operationId = lead.place.operationId as string
+    expect(operationId).toEqual(expect.any(String))
+    // A START by the operator at the step it is at (a fact the terminal's own command writes; here by hand, triggers off).
+    startId = newId()
+    await replica(
+      `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'START', $7, $8, $9, now())`,
+      [startId, A.tenant, A.siteA1, A.wo1, operationId, A.bundle1, A.operator, A.phone, `lm8-start-${run}`],
+    )
+    const [operator] = await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE id = $1', [A.operator])
+    const mine = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(mine.basket.worker).toEqual({ name: operator!.name, mine: true })
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)).basket.worker).toEqual({ name: operator!.name, mine: false })
+    // The home (the phone in the step's department): the row names who holds it, as the basket read.
+    const department = (lead.route.steps as Json[]).find((step) => step.operationId === operationId)?.department
+    if (department) {
+      const first = await ok('worker', 'POST', '/floor/session/department', { departmentId: department.id })
+      if (first.choose.length > 0) await ok('worker', 'POST', '/floor/session/department', { departmentId: department.id, stationId: first.choose[0].id })
+      const home = await ok('worker', 'GET', '/production/baskets/home')
+      const row = (home.here as Json[]).find((entry) => entry.bundleId === A.bundle1)
+      expect(row, 'bundle 1 is In this department').toBeDefined()
+      expect(row).toMatchObject({ label: (await expected(A.bundle1)).label, worker: { name: operator!.name, mine: true } })
+      expect(row!.pieces === null || Number.isInteger(row!.pieces)).toBe(true)
+      for (const item of home.forYou as Json[]) expect('picture' in item).toBe(true)
+    }
+    // A restricted order: a worker not given the basket reads nobody.
+    const [order] = await admin<{ id: string }>(`SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1`, [A.bundle1])
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order!.id])
+    try {
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket.worker).toBeNull()
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order!.id])
+    }
+  })
+
+  it('a changed design: the home row says `newDesign` once a "The design changed: …" note for the floor stands on its work order', async () => {
+    const before = await ok('worker', 'GET', '/production/baskets/home')
+    const row = (before.here as Json[]).find((entry) => entry.bundleId === A.bundle1)
+    expect(row?.flags.newDesign).toBe(false)
+    const workOrderId = (await expected(A.bundle1)).workOrderId
+    let [thread] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Thread" WHERE "tenantId" = $1 AND "recordType" = 'WorkOrder' AND "recordId" = $2`, [A.tenant, workOrderId])
+    if (!thread) {
+      thread = { id: newId() }
+      await admin(`INSERT INTO "Thread" (id, "tenantId", "companyId", "siteId", "recordType", "recordId", "replyToken") VALUES ($1, $2, $3, $4, 'WorkOrder', $5, $6)`, [thread.id, A.tenant, A.companyA, A.siteA1, workOrderId, randomBytes(24).toString('hex')])
+    }
+    await admin(
+      `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", at, "forFloor") VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'SYSTEM', NULL, $4, now(), true)`,
+      [newId(), A.tenant, thread.id, 'The design changed: the chest logo is 2 cm bigger (made up).'],
+    )
+    const after = await ok('worker', 'GET', '/production/baskets/home')
+    expect((after.here as Json[]).find((entry) => entry.bundleId === A.bundle1)?.flags.newDesign).toBe(true)
+    // The START made by hand above goes again (the suite's other files never see it).
+    if (startId) await replica('DELETE FROM "OperationScan" WHERE id = $1', [startId])
   })
 })

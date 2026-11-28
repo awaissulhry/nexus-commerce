@@ -4,9 +4,12 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { departmentLook } from '../baskets/board-contract'
 
 /**
- * Chains (owb- order workflow, S5 fl4 step 3; `_owb-fl-common.md` § 3 "fl4", settle 10). Garments, never money; no customer
- * (a lot is a model and a size); no person.
+ * Chains (owb- order workflow, S5 fl4 step 3; `_owb-fl-common.md` § 3 "fl4", settle 10). Garments, never money; no person.
+ * owb-fl-lm8 (S5 LM round 2; LF look/S5.md row 31): the line's customers by CODE only (never a name) and its orders' pictures
+ * (the head card's models; each lot's), as the reader may see them (the floor: only a picture shared with its site's floor).
  */
+
+const pictureRef = output({ fileId: id(), src: z.string().nullable() })
 
 const lineView = output({ id: id(), code: z.string(), name: z.string() })
 
@@ -21,6 +24,10 @@ export const chainContract = defineContract({
   response: {
     200: output({
       line: lineView,
+      /** owb-fl-lm8: the customers of the line's work orders, by CODE (distinct, as the work orders come); never a name. */
+      customerCodes: z.array(z.string()),
+      /** owb-fl-lm8: the pictures of the line's orders (distinct, at most CHAIN_PICTURES), as the reader may see them. */
+      pictures: z.array(pictureRef),
       steps: z.array(output({ operationId: id(), workOrderId: id(), name: z.string(), department: departmentLook.nullable(), waiting: z.number().int(), done: z.number().int(), slowest: z.boolean() })),
       lots: z.array(
         output({
@@ -30,6 +37,8 @@ export const chainContract = defineContract({
           model: z.string(),
           size: z.string(),
           perStep: z.array(output({ operationId: id(), done: z.number().int(), waiting: z.number().int() })),
+          /** owb-fl-lm8: the lot's picture (its order's, as the reader may see it); null: none. */
+          picture: pictureRef.nullable(),
         }),
       ),
     }),
