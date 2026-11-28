@@ -173,7 +173,7 @@
     "codes": {
       "noAccess": {
         "title": "Il tuo ruolo non può leggere i codici causale",
-        "body": "Per leggerli serve il permesso di dichiarare i mazzetti fatti, che hanno il responsabile di produzione e gli operatori."
+        "body": "Per leggerli serve il permesso di dichiarare i cesti fatti, che hanno il responsabile di produzione e gli operatori."
       }
     },
     "checks": {

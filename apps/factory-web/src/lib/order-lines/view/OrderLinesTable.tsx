@@ -56,7 +56,7 @@ export interface OrderLinesModel {
 }
 
 /** The keys the office says in its own words. */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria'])
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -292,11 +292,13 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
         ) : id === 'sizes' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)}>
             {label(t('col.sizes'))}
             {row ? (
+              // owb-po-lm2e (prototype `composeWin`: a field in every row): in a draft the Sizes door looks like a field ("Can come later"
+              // as its empty words); it still opens the line's sizes (a run, a size file, the people).
               <button type="button" className="fw-ol-cellbtn" aria-haspopup="dialog" aria-label={`${t('col.sizes')} · ${t('line', { seq })}`} onClick={() => actions?.onSizes?.(row.id)}>
-                {sizesWords(row, words) ?? <Later words={words} />}
+                {sizesWords(row, words) ?? (draft ? <span className="fw-ol-quiet">{t('later')}</span> : <Later words={words} />)}
               </button>
             ) : (
               <span className="fw-ol-quiet">—</span>
@@ -463,6 +465,13 @@ function PiecesCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: num
     if (draft) actions?.onPieces?.(row.id, typed.count)
     else actions?.onAsk?.(row.id, 'pieces', text.trim())
   })
+  // owb-po-lm2e: in a draft, pieces counted from the sizes or the people show in a read-only field (the prototype's field in every row).
+  if (!row.pieces.typed && draft)
+    return (
+      <span className="fw-ol-fieldbox" title={t('pieces.counted')}>
+        {row.pieces.count === null ? '—' : words.count(row.pieces.count)}
+      </span>
+    )
   if (!row.pieces.typed || (!draft && !asks)) return <span>{row.pieces.count === null ? '—' : words.count(row.pieces.count)}</span>
   return (
     <Input

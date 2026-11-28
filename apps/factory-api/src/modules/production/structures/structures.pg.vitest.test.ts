@@ -50,6 +50,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office(['orders.view', 'production.structures.rules']),
   teams: office(['orders.view', 'workorders.view', 'production.teams.assign']),
   designer: office(['orders.view.own', 'files.read']),
+  // owb-ss-lm4e: reads the order's structure (orders.view) and files (a line's garment picture).
+  filesReader: office(['orders.view', 'files.read']),
   // Sales of another brand: the rules right over one other customer only, no screen company (the brand wall, B-PR-10).
   otherBrand: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: ['orders.view', 'production.structures.rules'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] },
   // owb-ss-lm4c: sales on company A's screen limited to another customer (P2): reads the rules' history without P1's rules.
@@ -359,6 +361,16 @@ describe('the page’s counts and an order’s head (owb-ss-lm4b, LOOK MATCH; pr
     for (const line of inWork.lines) expect(line).toMatchObject({ from: 'NORMAL', structure: null, kept: false, keptAs: null })
     expect(read.order.party.name.length).toBeGreaterThan(0)
     for (const line of read.lines) expect(line).toMatchObject({ category: 'JACKET', from: 'RULE', structure: { id: counted.id } })
+    // owb-ss-lm4e (prototype oplanModal): the head names the order's subject (its request's, else the customer's reference: null or words),
+    // and each line its garment picture — none without files.read (the app's one reading of a line's product picture, as Route of each line).
+    expect(read.order).toHaveProperty('subject')
+    expect(read.order.subject === null || typeof read.order.subject === 'string').toBe(true)
+    for (const line of read.lines) expect(line.picture).toBeNull()
+    const withFiles = await ok('filesReader', 'GET', `/production/orders/${ruled}/structure`)
+    for (const line of withFiles.lines) expect(line.picture === null || (typeof line.picture.url === 'string' && typeof line.picture.expiresAt === 'string')).toBe(true)
+    // The command answers carry the pictures too (added after the command: its stored answer never holds an address).
+    expect((await ok('sales', 'PUT', `/production/orders/${ruled}/structure`, { structureId: null, why: 'A made-up picture case.' })).lines.every((line: Json) => line.picture === null)).toBe(true)
+    expect((await ok('sales', 'DELETE', `/production/orders/${ruled}/structure`)).lines.every((line: Json) => 'picture' in line)).toBe(true)
     expect(JSON.stringify(read)).not.toMatch(/unitPrice|400\.000000/)
   })
 })

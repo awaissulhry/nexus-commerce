@@ -1,6 +1,7 @@
-import type { BomLine, BomView, CostSheetView } from '../api'
+import { dimensionOf, UOMS } from '@nexus/factory-domain/product/units/units'
+import type { BomLine, BomLineInput, BomView, CostSheetView, MaterialView } from '../api'
 import type { BomDepthView, BomStructureView } from './depth/api'
-import { costCellOf, defaultCostCell, type Grains } from '../model'
+import { costCellOf, decimalInput, defaultCostCell, type Grains } from '../model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js prodMaterialsTab, bomOf, needQ, lineCost, matCostOf,
@@ -206,4 +207,87 @@ export function ceRecheckOf(draft: Pick<BomView, 'lines'>, facts: readonly LineF
     return sentBy !== null && isCeLine(line, sectionOf(line.id)) ? [{ code: line.item.code, name: line.item.name, sentBy }] : []
   })
   return takenOut.length || customerSends.length ? { takenOut, customerSends } : null
+}
+
+// ---- owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list"): the fields typed in the list ------------------
+
+/**
+ * A field typed in a line of the material list, as the write it makes: a change of the line's fields (`input`), the quantities of
+ * every size (`sizes`, a size-dependent line), why not (`problem`, a key of `products-bom-depth` with its words), or null (nothing
+ * changed). For one piece is the quantity at the base size; Each size up writes every size = base + step × its place from the base
+ * (a size of 0 or less is refused by name); a step of 0 makes the line one quantity again.
+ */
+export type LineWrite = { input: BomLineInput } | { sizes: Array<{ size: string; qty: string }> } | { problem: string; params?: Record<string, string | number> } | null
+
+const LIMITS = { qty: 9999, step: 999, waste: 60 } as const
+
+/** Every size of the range from the base quantity and the step; the first size that would be 0 or less refuses it. */
+export function sizesFrom(sizes: readonly string[], base: string, baseQty: number, step: number): { sizes: Array<{ size: string; qty: string }> } | { refused: string } {
+  const at = sizes.indexOf(base)
+  const rows = sizes.map((size, index) => ({ size, qty: baseQty + step * (index - at) }))
+  const low = rows.find((row) => row.qty <= 0)
+  return low ? { refused: low.size } : { sizes: rows.map((row) => ({ size: row.size, qty: decimal(row.qty) })) }
+}
+
+/** For one piece typed: one quantity, or (size-dependent) the base size's with the line's step kept. */
+export function onePieceWrite(line: Pick<BomLine, 'qty' | 'sizeDependent' | 'bySize'>, sizes: readonly string[], base: string | null, typed: string): LineWrite {
+  const value = decimalInput(typed, 4)
+  if (value === undefined || value === null || Number(value) <= 0 || Number(value) > LIMITS.qty) return { problem: 'mat.list.problem.qty', params: { max: LIMITS.qty } }
+  if (!line.sizeDependent) return Number(line.qty) === Number(value) ? null : { input: { qty: value } }
+  if (!base || !sizes.includes(base)) return { problem: 'mat.list.problem.noBase' }
+  if (qtyAt(line, base) === Number(value)) return null
+  const step = Number(stepOf(line, sizes, base) ?? '0')
+  const plan = sizesFrom(sizes, base, Number(value), step)
+  return 'refused' in plan ? { problem: 'mat.list.problem.belowZero', params: { size: plan.refused } } : { sizes: plan.sizes }
+}
+
+/** Each size up typed: every size from the base quantity; 0 makes a size-dependent line one quantity again. */
+export function stepWrite(line: Pick<BomLine, 'qty' | 'sizeDependent' | 'bySize'>, sizes: readonly string[], base: string | null, typed: string): LineWrite {
+  const value = decimalInput(typed, 4)
+  if (value === undefined || value === null || Number(value) > LIMITS.step) return { problem: 'mat.list.problem.step', params: { max: LIMITS.step } }
+  if (!base || !sizes.includes(base)) return { problem: 'mat.list.problem.noBase' }
+  const baseQty = qtyAt(line, base)
+  if (baseQty === null) return { problem: 'mat.list.problem.qtyFirst' }
+  const step = Number(value)
+  const now = line.sizeDependent ? Number(stepOf(line, sizes, base) ?? 'NaN') : 0
+  if (step === now) return null
+  if (step === 0) return { input: { sizeDependent: false, qty: decimal(baseQty) } }
+  const plan = sizesFrom(sizes, base, baseQty, step)
+  if ('refused' in plan) return { problem: 'mat.list.problem.belowZero', params: { size: plan.refused } }
+  return line.sizeDependent ? { sizes: plan.sizes } : { input: { sizeDependent: true, sizes: plan.sizes } }
+}
+
+/** Waste % typed: from 0 to 60 (the API's limit). */
+export function wasteWrite(line: Pick<BomLine, 'wastagePct'>, typed: string): LineWrite {
+  const value = decimalInput(typed, 4)
+  if (value === undefined || value === null || Number(value) > LIMITS.waste) return { problem: 'mat.list.problem.waste', params: { max: LIMITS.waste } }
+  return Number(line.wastagePct) === Number(value) ? null : { input: { wastagePct: value } }
+}
+
+/** The units a line may be typed in: the material's consumption, base and purchase units and those of the base's kind. */
+export function unitsFor(material: Pick<MaterialView, 'baseUom' | 'consumptionUom' | 'purchaseUom'>): BomLine['uom'][] {
+  const dimension = dimensionOf(material.baseUom)
+  return [...new Set([material.consumptionUom, material.baseUom, material.purchaseUom, ...UOMS.filter((uom) => dimensionOf(uom) === dimension)])] as BomLine['uom'][]
+}
+
+/** The material a name typed in "Add a material" names among the found ones: "CODE · Name", the code or the name (any case). */
+export function typedMaterial<M extends { code: string; name: string }>(text: string, found: readonly M[] | null): M | null {
+  const typed = text.trim().toLowerCase()
+  if (!typed || !found) return null
+  return found.find((row) => `${row.code} · ${row.name}`.toLowerCase() === typed) ?? found.find((row) => row.code.toLowerCase() === typed) ?? found.find((row) => row.name.toLowerCase() === typed) ?? null
+}
+
+/**
+ * The leather chip pressed in Main material, as the write it makes: the main line already takes it (nothing); a line of the list
+ * takes it (it becomes the main material); the main line is a leather (it takes this leather instead); else a new line with it,
+ * marked main (the add window, its quantity typed there).
+ */
+export type LeatherPick = { kind: 'none' } | { kind: 'mark'; lineId: string } | { kind: 'swap'; lineId: string } | { kind: 'add' }
+export function leatherPick(lines: readonly Pick<BomLine, 'id' | 'isMain' | 'item'>[], leatherId: string): LeatherPick {
+  const main = lines.find((line) => line.isMain === true) ?? null
+  if (main?.item.id === leatherId) return { kind: 'none' }
+  const has = lines.find((line) => line.item.id === leatherId)
+  if (has) return { kind: 'mark', lineId: has.id }
+  if (main && main.item.kind === 'LEATHER') return { kind: 'swap', lineId: main.id }
+  return { kind: 'add' }
 }

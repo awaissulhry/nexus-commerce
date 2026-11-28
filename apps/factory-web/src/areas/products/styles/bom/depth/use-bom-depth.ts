@@ -9,8 +9,6 @@ import { readProblem, writeProblem } from '../../problems'
 import type { StyleNotice } from '../../record/record-model'
 import {
   addAlternate,
-  changeStructure,
-  changeSupply,
   findCustomers,
   getDepth,
   getStructure,
@@ -80,7 +78,6 @@ export function useBomDepth({
   const [usedIn, setUsedIn] = useState<Part<UsedInView>>({ status: 'idle' })
   const [dialog, setDialog] = useState<BomDepthDialog | null>(null)
   const [busy, setBusy] = useState(false)
-  const [selected, setSelected] = useState<string[]>([])
   const [marks, setMarks] = useState<Record<string, CellMark>>({})
   const [notice, setNotice] = useState<DepthNotice | null>(null)
   const [customers, setCustomers] = useState<BomDepthModel['customers']>(NO_BOM_DEPTH.customers)
@@ -140,7 +137,6 @@ export function useBomDepth({
       setDepth({ status: 'idle' })
       return
     }
-    setSelected([])
     setMarks({})
     load(revisionId)
     // The key holds the revision in view and every revision's state.
@@ -215,30 +211,9 @@ export function useBomDepth({
       if (next === null) setSubStyle(null)
       setDialog(next)
     },
-    onSelect: setSelected,
     onDismissNotice: () => setNotice(null),
     onStructure: (lineId, body, field) => run(async (target) => keepStructure(await setLineStructure(api, styleId, target, lineId, body)), { key: 'done.saved', tone: 'success' }, markKey(lineId, field)),
-    onChangeStructure: async (lineIds, body) => {
-      const ok = await run(async (target) => keepStructure(await changeStructure(api, styleId, target, lineIds, body)), {
-        key: body.section !== undefined ? 'done.filed' : body.parentLineId === null ? 'done.ungrouped' : 'done.grouped',
-        tone: 'success',
-        params: { count: lineIds.length },
-      })
-      if (ok) {
-        setSelected([])
-        setDialog(null)
-      }
-      return ok
-    },
     onSupply: (lineId, body, field) => run(async (target) => keepDepth(await setSupply(api, styleId, target, lineId, body)), { key: 'done.saved', tone: 'success' }, markKey(lineId, field)),
-    onChangeSupply: async (lineIds, body) => {
-      const ok = await run(async (target) => keepDepth(await changeSupply(api, styleId, target, lineIds, body)), { key: 'done.supply', tone: 'success', params: { count: lineIds.length } })
-      if (ok) {
-        setSelected([])
-        setDialog(null)
-      }
-      return ok
-    },
     onOption: (lineId, optionValueId) =>
       run(
         async (target) => {
@@ -344,8 +319,8 @@ export function useBomDepth({
   }, [offline])
 
   const model = useMemo<BomDepthModel>(
-    () => ({ structure, depth, options, usedIn, dialog, busy, selected, marks, notice, refusal, offline, canManage, customers, styles, subStyle, materials, focus }),
-    [structure, depth, options, usedIn, dialog, busy, selected, marks, notice, refusal, offline, canManage, customers, styles, subStyle, materials, focus],
+    () => ({ structure, depth, options, usedIn, dialog, busy, marks, notice, refusal, offline, canManage, customers, styles, subStyle, materials, focus }),
+    [structure, depth, options, usedIn, dialog, busy, marks, notice, refusal, offline, canManage, customers, styles, subStyle, materials, focus],
   )
   return { model, actions, reload }
 }

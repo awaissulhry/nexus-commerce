@@ -18,9 +18,9 @@
     "DONE": "Fatto",
     "sentence": {
       "NOT_STARTED": "In reparto: non iniziato, nessuna lettura ancora.",
-      "RUNNING": "In reparto: in corso — {done} di {of} capi fatti, {bundles} mazzetti in lavorazione dalle {since}.",
-      "UNDER_WAY": "In reparto: avviato — {done} di {of} capi fatti; nessun mazzetto in lavorazione in questo momento.",
-      "PAUSED": "In reparto: in pausa dalle {since} — {done} di {of} capi fatti, {paused} mazzetti in pausa.",
+      "RUNNING": "In reparto: in corso — {done} di {of} capi fatti, {bundles} cesti in lavorazione dalle {since}.",
+      "UNDER_WAY": "In reparto: avviato — {done} di {of} capi fatti; nessun cesto in lavorazione in questo momento.",
+      "PAUSED": "In reparto: in pausa dalle {since} — {done} di {of} capi fatti, {paused} cesti in pausa.",
       "DONE": "In reparto: fatto — {done} di {of} capi passati."
     }
   },
@@ -383,9 +383,9 @@
     "notStarted": "Non iniziato",
     "notStartedWords": "In reparto: nessuna lettura ancora.",
     "running": "In corso · 2/7",
-    "runningWords": "In reparto: mazzetti in lavorazione o avviati, con i capi fatti su quelli dell'ordine.",
+    "runningWords": "In reparto: cesti in lavorazione o avviati, con i capi fatti su quelli dell'ordine.",
     "paused": "In pausa · 2/7",
-    "pausedWords": "In reparto: i suoi mazzetti sono in pausa.",
+    "pausedWords": "In reparto: i suoi cesti sono in pausa.",
     "done": "Fatto",
     "doneWords": "In reparto: nulla rimasto a questa operazione.",
     "pinned": "Fissata",

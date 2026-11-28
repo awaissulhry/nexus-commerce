@@ -1,32 +1,4 @@
-/* Protector placement (B-W2b-233, SCR-287): layout only; every control is the DS's. */
-.fw-ptc-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-width: 0;
-  max-width: 100%;
-}
-.fw-ptc-cell > select {
-  min-width: 0;
-}
-.fw-ptc-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fw-ptc-refused {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--nds-radius-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-danger-text);
-}
-.fw-ptc-findings {
-  margin: 0;
-  padding-left: var(--nds-space-16);
-}
+/* Protectors (B-W2b-233, SCR-287): layout only; every control is the DS's. */
 .fw-ptc-sizes {
   display: flex;
   flex-wrap: wrap;
@@ -37,3 +9,21 @@
   flex-direction: column;
   gap: var(--nds-space-8);
 }
+
+/* owb-pd-lm16 (look match A5, prototype prod.js prodSizesTab "Protectors" .qo-prot): one box per pocket — its name and protector, the
+   level chips at the right — three in a row on a wide tab, one under the other on a phone. */
+.fw-ptc-zones { display: grid; gap: var(--nds-space-8); grid-template-columns: minmax(0, 1fr); }
+@container pt (min-width: 900px) { .fw-ptc-zones { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container pt (min-width: 600px) and (max-width: 899px) { .fw-ptc-zones { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fw-ptc-zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); min-width: 0; }
+.fw-ptc-zone-name { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; font-size: var(--nds-font-size-sm); }
+.fw-ptc-zone-name small { font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); overflow-wrap: anywhere; }
+.fw-ptc-open { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; text-align: left; cursor: pointer; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
+.fw-ptc-open:hover { text-decoration: underline; }
+.fw-ptc-open:focus-visible { outline: none; box-shadow: var(--nds-focus-ring); border-radius: var(--nds-radius-sm); }
+.fw-ptc-zone .fw-pd-chips { flex-wrap: nowrap; }
+.fw-ptc-refused-words { color: var(--nds-danger-text); }
+.fw-ptc-findings { margin: 0 0 var(--nds-space-8); padding: 0; list-style: none; display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
+.fw-ptc-findings li { display: flex; gap: var(--nds-space-8); align-items: flex-start; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-warning-soft); }
+.fw-ptc-findings li > svg { flex: none; margin-top: var(--nds-space-2); color: var(--nds-warning-text); }
+.fw-ptc-keys { margin: var(--nds-space-8) 0 0; padding: 0; list-style: none; }

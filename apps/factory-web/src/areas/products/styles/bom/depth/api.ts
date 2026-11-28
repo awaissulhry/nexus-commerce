@@ -72,10 +72,6 @@ export interface StructureBody {
 export const setLineStructure = (api: ApiClient, styleId: string, revision: RevisionRef, lineId: string, body: StructureBody): Promise<BomStructureView> =>
   api.request('PUT', `${linePath(styleId, revision.id, lineId)}/structure`, { body: { version: revision.version, ...body }, schema: structureAnswer, ...key() }).then((answer) => answer.structure)
 
-/** POST …/bom/structure/change (product.bom.manage): the selection filed under one section and/or grouped under one line. */
-export const changeStructure = (api: ApiClient, styleId: string, revision: RevisionRef, lineIds: readonly string[], body: Omit<StructureBody, 'subAssembly'>): Promise<BomStructureView> =>
-  api.post(`${revisionPath(styleId, revision.id)}/bom/structure/change`, { body: { version: revision.version, lineIds, ...body }, schema: structureAnswer, ...key() }).then((answer) => answer.structure)
-
 // ---- lines in depth (B-W2b-228) ---------------------------------------------------------------------------------------------
 
 export interface SupplyBody {
@@ -86,10 +82,6 @@ export interface SupplyBody {
 /** PUT …/bom/lines/:lineId/supply (product.bom.manage): who sends the line's material, whether it goes to the workshop. */
 export const setSupply = (api: ApiClient, styleId: string, revision: RevisionRef, lineId: string, body: SupplyBody): Promise<BomDepthView> =>
   api.request('PUT', `${linePath(styleId, revision.id, lineId)}/supply`, { body: { version: revision.version, ...body }, schema: depthAnswer, ...key() }).then((answer) => answer.depth)
-
-/** POST …/bom/supply/change (product.bom.manage): the selection's customer and/or workshop mark at once. */
-export const changeSupply = (api: ApiClient, styleId: string, revision: RevisionRef, lineIds: readonly string[], body: SupplyBody): Promise<BomDepthView> =>
-  api.post(`${revisionPath(styleId, revision.id)}/bom/supply/change`, { body: { version: revision.version, lineIds, ...body }, schema: depthAnswer, ...key() }).then((answer) => answer.depth)
 
 export interface AlternateBody {
   itemId?: string

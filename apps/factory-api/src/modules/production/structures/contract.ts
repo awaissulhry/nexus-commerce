@@ -166,8 +166,8 @@ export const closeRuleContract = defineContract({ params: ruleParams, body: clos
 
 export const orderStructureOut = output({
   orderId: id(),
-  /** The order's head (owb-ss-lm4b): its number, status and customer. */
-  order: output({ number: z.string(), status: z.string(), party: output({ id: id(), name: z.string() }) }),
+  /** The order's head (owb-ss-lm4b): its number, status and customer; its subject (owb-ss-lm4e: its request's, else the customer's reference). */
+  order: output({ number: z.string(), subject: z.string().nullable(), status: z.string(), party: output({ id: id(), name: z.string() }) }),
   /** Its FIRST print happened: the work started, it keeps its structure. */
   printed: z.boolean(),
   /** The work started (a FIRST print, or the order is past Confirmed): nothing changes its structure (owb-ss-lm4d). */
@@ -192,6 +192,8 @@ export const orderStructureOut = output({
        * name. Its route is the product's in v1 (the part says so, as the prototype): the kept operations stay on the work orders.
        * null on a line not kept.
        */
+      /** Its garment picture (owb-ss-lm4e): the style's main picture as its small preview, presigned (null: none, or no files.read). */
+      picture: output({ url: z.string(), expiresAt: z.string() }).nullable(),
       keptAs: output({
         name: z.string().nullable(),
         when: changeWhenOut.nullable(),
