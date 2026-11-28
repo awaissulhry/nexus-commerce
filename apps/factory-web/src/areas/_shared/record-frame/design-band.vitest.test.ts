@@ -63,3 +63,13 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     expect(overview).toContain('aside={<BandLive />')
   })
 })
+
+describe('owb-of-lm20: a section title is never cut either', () => {
+  it('the marked head wraps its buttons to a second line; the title wraps, no ellipsis', () => {
+    const css = readFileSync(new URL('../../../lib/record-sections/record-sections.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }')
+    expect(css).toContain('.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }')
+    expect(css).not.toMatch(/\.fw-pt-head-t\.is-marked \.fw-pt-h2 \{[^}]*ellipsis/)
+    expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }')
+  })
+})
