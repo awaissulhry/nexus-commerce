@@ -19,14 +19,14 @@ export const LIA = face('team-lia', 'Team Lia', { kind: 'LETTERS', icon: null, c
 
 export const BOARD: TeamsBoard = {
   columns: [
-    { team: null, load: { inWork: null, maxBaskets: null }, marks: [], orders: [{ orderId: 'order-107', number: 'SO-2026-0107', customerCode: 'C-ALPHA', baskets: 8, inCharge: false, due: '2026-12-09', late: false }] },
+    { team: null, load: { inWork: null, maxBaskets: null }, marks: [], orders: [{ orderId: 'order-107', number: 'SO-2026-0107', customerCode: 'C-ALPHA', baskets: 8, inCharge: false, due: '2026-12-09', late: false, started: false, share: null }] },
     {
       team: NOOR,
       load: { inWork: 9, maxBaskets: 12 },
       marks: ['MISSING_TODAY:2'],
       orders: [
-        { orderId: 'order-104', number: 'SO-2026-0104', customerCode: 'C-ALPHA', baskets: 6, inCharge: true, due: '2026-12-05', late: false },
-        { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: true, due: '2026-12-01', late: true },
+        { orderId: 'order-104', number: 'SO-2026-0104', customerCode: 'C-ALPHA', baskets: 6, inCharge: true, due: '2026-12-05', late: false, started: true, share: null },
+        { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: true, due: '2026-12-01', late: true, started: true, share: null },
       ],
     },
     {
@@ -34,11 +34,11 @@ export const BOARD: TeamsBoard = {
       load: { inWork: 14, maxBaskets: 12 },
       marks: ['OVER_LIMIT', 'LATE:1', 'SOMETHING_NEW'],
       orders: [
-        { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: false, due: '2026-12-01', late: true },
-        { orderId: 'order-103', number: 'SO-2026-0103', customerCode: 'C-GAMMA', baskets: 4, inCharge: true, due: null, late: false },
+        { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: false, due: '2026-12-01', late: true, started: true, share: null },
+        { orderId: 'order-103', number: 'SO-2026-0103', customerCode: 'C-GAMMA', baskets: 4, inCharge: true, due: null, late: false, started: true, share: null },
       ],
     },
-    { team: LIA, load: { inWork: null, maxBaskets: null }, marks: ['NO_NEW_ORDERS'], orders: [{ orderId: 'order-105', number: 'SO-2026-0105', customerCode: 'C-BETA', baskets: null, inCharge: true, due: '2026-12-12', late: true }] },
+    { team: LIA, load: { inWork: null, maxBaskets: null }, marks: ['NO_NEW_ORDERS'], orders: [{ orderId: 'order-105', number: 'SO-2026-0105', customerCode: 'C-BETA', baskets: null, inCharge: true, due: '2026-12-12', late: true, started: true, share: null }] },
   ],
   teams: [
     { ...NOOR, takesNewOrders: true },
@@ -117,7 +117,6 @@ const page = (over: Partial<TeamsBoardViewModel> = {}): TeamsBoardViewModel => (
   problem: null,
   board: boardModelOf(BOARD, PEOPLE),
   sites: [],
-  filter: 'all',
   notice: null,
   newTeamHref: `${PREFIX}/people/structure?new=team`,
   ...over,

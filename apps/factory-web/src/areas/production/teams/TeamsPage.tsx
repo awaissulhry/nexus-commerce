@@ -9,6 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { createLoan, listTeams, type Team } from '../../people/_shared/api'
 import { TIME_ZONE, todayIn, zonedInstant } from '../../people/_shared/model'
+import { pictureReader } from '../../../lib/record-picture/api'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import {
   BOARD_NS,
@@ -55,12 +56,12 @@ function TeamsContainer() {
   const pathname = usePathname()
   const prefix = pathname.replace(/\/production\/teams\/?$/, '')
   const rights = useMemo(() => teamsRightsOf(session.permissions), [session.permissions])
+  const readPictures = useMemo(() => pictureReader(api), [api])
   const siteId = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
   const mustChoose = siteId === null && scope.sites.length > 1
 
   const [board, setBoard] = useState<{ value: TeamsBoard | null; problem: string | null }>({ value: null, problem: null })
   const [teams, setTeams] = useState<readonly Team[] | null>(null)
-  const [filter, setFilter] = useState('all')
   const [notice, setNotice] = useState<Words | null>(null)
   const readId = useRef(0)
 
@@ -124,9 +125,9 @@ function TeamsContainer() {
     problem: board.problem,
     board: board.value ? boardModelOf(board.value, people) : null,
     sites: scope.sites.map((site) => ({ id: site.id, name: site.name })),
-    filter,
     notice,
     newTeamHref: `${prefix}/people/structure?new=team`,
+    readPictures,
   }
 
   const homeName = lend.draft?.homeTeamId ? (board.value?.teams.find((team) => team.id === lend.draft!.homeTeamId)?.name ?? null) : null
@@ -138,8 +139,7 @@ function TeamsContainer() {
         actions={{
           onRetry: load,
           onSite: (id) => scope.setSite(id),
-          onFilter: setFilter,
-          onGive: (card) => give.open(card.orderId, card.number),
+          onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
           onLend: (member, teamId) => setLend({ draft: lendDraftOf(member, teamId), busy: false, problem: null }),
           onDismissNotice: () => setNotice(null),
         }}

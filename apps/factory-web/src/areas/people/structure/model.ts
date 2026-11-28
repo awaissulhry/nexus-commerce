@@ -518,11 +518,13 @@ export interface StructureTerms {
   readonly tab: string | null
   /** `?new=team` (the Teams page's "New team…"): the window "A new unit" opens as a team. */
   readonly newTeam: boolean
+  /** owb-ss-lm3c: `?unit=<id>&edit=1` (the Teams page's pencil, prototype unitEditOpen): the unit's "Edit the profile" opens once. */
+  readonly edit: boolean
 }
 
 export function termsOf(params: { get(name: string): string | null } | null | undefined): StructureTerms {
   const view = params?.get('view')
-  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team' }
+  return { view: view === 'chart' || view === 'list' ? view : null, unit: params?.get('unit') || null, person: params?.get('person') || null, tab: params?.get('tab') || null, newTeam: params?.get('new') === 'team', edit: Boolean(params?.get('unit')) && params?.get('edit') === '1' }
 }
 
 /** The address of the page, a unit's or a person's profile (one at a time) and its tab. */

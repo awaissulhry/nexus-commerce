@@ -14,8 +14,9 @@ import {
   candidatesOf,
   canSplitOf,
   evenShares,
-  filterColumns,
   giveDraftOf,
+  openDraftOf,
+  suggestionOf,
   giveHeldOf,
   lastDayOf,
   lendBodyOf,
@@ -102,12 +103,6 @@ describe('7.1 the Teams page — the board model', () => {
     expect(peopleByTeamOf(null)).toBeNull()
   })
 
-  it('the phone\'s filter: all, No team yet, one team; a team that is gone shows every column', () => {
-    expect(filterColumns(board.columns, 'all')).toHaveLength(4)
-    expect(filterColumns(board.columns, 'none').map((column) => column.key)).toEqual(['none'])
-    expect(filterColumns(board.columns, KIAN.id).map((column) => column.key)).toEqual([KIAN.id])
-    expect(filterColumns(board.columns, 'team-gone')).toHaveLength(4)
-  })
 
   it('rights from the session: give = production.teams.assign, lend = people.loans.manage, new team = people.structure.manage', () => {
     expect(teamsRightsOf(['workorders.view', 'orders.view'])).toEqual({ give: false, lend: false, newTeam: false, people: false })
@@ -123,7 +118,8 @@ describe('7.1 the Teams page — what a reader sees', () => {
     const text = textOf(page)
     expect(text).toContain('No team yet')
     expect(text).toContain('Team Noor')
-    expect(text).toContain('9 of 12 baskets')
+    // owb-ss-lm3c (look match): the facts in the prototype's words, the number in bold — "9 of 12 baskets in work".
+    expect(text).toMatch(/9\s+of 12 baskets in work/)
     expect(text).toContain('2 missing today')
     expect(text).toContain('Over its limit')
     expect(text).toContain('1 late')
@@ -132,11 +128,22 @@ describe('7.1 the Teams page — what a reader sees', () => {
     expect(page).toContain('aria-label="Small teams show no numbers."')
     expect(text).not.toContain('SOMETHING_NEW')
     expect(text).toContain('Give to a team…')
-    expect(text).toContain('Change…')
+    expect(text).toContain('Change the team…')
     expect(text).toContain('New team…')
     expect(page).toContain('/w/demo/sales/orders/order-104?tab=production')
     expect(page).toContain('aria-label="Lend Omar Ortis…"')
     expect(page).not.toContain('aria-label="Lend Noor Nadir…"') // the leader is not lent from the board
+  })
+
+  it('owb-ss-lm3c look match: the answer line, the facts, not started, "2 teams · in charge", the readers\' note; no phone filter', () => {
+    const text = textOf(html('manager'))
+    expect(text).toMatch(/3 teams\s*· 4 orders with a team\s*·\s*1 order with no team yet\s*\./)
+    expect(text).toMatch(/2\s+orders/)
+    expect(text).toContain('C-ALPHA · not started')
+    expect(text).toContain('2 teams · in charge')
+    expect(text).not.toContain('All teams')
+    expect(textOf(html('sales'))).toContain('The production manager gives orders to teams.')
+    expect(html('manager')).toContain('/w/demo/people/structure?unit=')
   })
 
   it('sales reads: no Give, no New team, no lend, "You read this page"', () => {
@@ -277,6 +284,17 @@ describe('7.2 "Give to a team…" — the window model', () => {
     expect(candidatesOf(draft, null, '')).toEqual([])
   })
 
+  it('owb-ss-lm3c: an order with no team opens with the suggestion on it (worked for the customer, else the least work); never after a team is on it', () => {
+    expect(suggestionOf(giveDraftOf(NO_TEAM), BOARD)).toBe(NOOR.id)
+    expect(openDraftOf(giveDraftOf(NO_TEAM), BOARD).rows.map((row) => row.teamId)).toEqual([NOOR.id])
+    expect(openDraftOf(giveDraftOf(NO_TEAM), BOARD).inCharge).toBe(NOOR.id)
+    // No team worked for the customer: the team that takes new orders with the least baskets in work.
+    const stranger = { ...BOARD, columns: BOARD.columns.map((column) => ({ ...column, orders: column.orders.map((order) => ({ ...order, customerCode: order.orderId === 'order-107' ? 'C-NEW' : order.customerCode })) })) }
+    expect(suggestionOf(giveDraftOf(NO_TEAM), stranger)).not.toBe(LIA.id)
+    expect(suggestionOf(giveDraftOf(NO_TEAM), null)).toBeNull()
+    expect(suggestionOf(giveDraftOf(TOGETHER), BOARD)).toBeNull()
+  })
+
   it('a team that takes no new order is never suggested, but it stays in the list with its mark', () => {
     // order-105 is C-BETA's; only Team Lia (takes no new order) and Noor/Kian (order-100, C-BETA) worked for C-BETA.
     const draft = giveDraftOf({ ...NO_TEAM, orderId: 'order-105' })
@@ -382,7 +400,7 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     const together = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'manager-together')!.model })))
     expect(together).toContain('Team Noor')
     expect(together).toContain('In charge')
-    expect(together).toContain('Change…')
+    expect(together).toContain('Change the team…')
     const asked = textOf(render(createElement(OrderTeamPartView, { model: partScreen.cases.find((item) => item.id === 'sales-asked')!.model })))
     expect(asked).toContain('Asked: the production manager answers.')
     expect(asked).not.toContain('Ask for another team')

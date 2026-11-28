@@ -8,17 +8,13 @@
     "noTeam_other": "{count} ordini ancora senza squadra",
     "newTeam": "Nuova squadra…",
     "readOnly": "Puoi solo leggere questa pagina",
-    "readNote": "Il responsabile di produzione assegna gli ordini alle squadre. Vedi la squadra di ogni ordine; su un ordine puoi chiedere un'altra squadra.",
-    "info": "Una colonna per squadra, e una per gli ordini che non hanno ancora una squadra. Una scheda apre l'ordine. I numeri sono di una squadra, mai di una sola persona: le squadre piccole non mostrano numeri. Il cliente non vede nessuna squadra.",
-    "infoLabel": "Su questa pagina"
+    "title": "Squadre",
+    "subtitle": "Ogni ordine ha la sua squadra. Un ordine grande: più squadre si dividono i suoi cesti, o lavorano insieme.",
+    "readNoteTitle": "Il responsabile di produzione assegna gli ordini alle squadre.",
+    "readNoteMore": "Vedi la squadra di ogni ordine. Su un ordine puoi chiedere un'altra squadra."
   },
   "site": {
     "choose": "Le squadre lavorano in un solo stabilimento. Scegli lo stabilimento:"
-  },
-  "filter": {
-    "label": "Mostra",
-    "all": "Tutte le squadre",
-    "none": "Ancora senza squadra"
   },
   "column": {
     "none": "Ancora senza squadra",
@@ -29,7 +25,9 @@
     "people_other": "{count} persone",
     "empty": "Nessun ordine ora.",
     "noneEmpty": "Ogni ordine ha una squadra.",
-    "orders": "Ordini di {team}"
+    "orders": "Ordini di {team}",
+    "open": "Apri il profilo di {team}",
+    "edit": "Modifica il profilo di {team}"
   },
   "load": {
     "small": "—",
@@ -49,11 +47,17 @@
   "card": {
     "baskets_one": "{count} cesto",
     "baskets_other": "{count} cesti",
-    "due": "Consegna {date}",
     "late": "In ritardo",
     "inCharge": "Responsabile",
     "give": "Assegna a una squadra…",
-    "change": "Cambia…"
+    "change": "Cambia la squadra…",
+    "notStarted": "non iniziato",
+    "teams_one": "{count} squadra",
+    "teams_other": "{count} squadre",
+    "teamsInCharge_one": "{count} squadra · responsabile",
+    "teamsInCharge_other": "{count} squadre · responsabile",
+    "splitShare_one": "diviso · {count} cesto",
+    "splitShare_other": "diviso · {count} cesti"
   },
   "people": {
     "label": "Persone di {team}",
@@ -113,5 +117,14 @@
     "notFound": "Non c'è più.",
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto. Controlla e riprova.",
     "invalid": "È stato rifiutato così com'è: controlla cosa hai scelto."
+  },
+  "fact": {
+    "orders_one": "ordine",
+    "orders_other": "ordini",
+    "inWork_one": "cesto in lavoro",
+    "inWork_other": "cesti in lavoro",
+    "ofMax": "di {max}",
+    "people_one": "persona",
+    "people_other": "persone"
   }
 }

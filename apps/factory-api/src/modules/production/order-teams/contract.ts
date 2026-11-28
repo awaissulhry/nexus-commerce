@@ -71,7 +71,8 @@ export const teamsBoardContract = defineContract({
           load: output({ inWork: z.number().int().nullable(), maxBaskets: z.number().int().nullable() }),
           /** Mark codes: OVER_LIMIT, NO_NEW_ORDERS, MISSING_TODAY:<n>, LATE:<n> (rules.ts teamMarks); the words are the web's. */
           marks: z.array(z.string()),
-          orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean() })),
+          /** owb-ss-lm3c: `started` = past Confirmed (in production); `share` = the column team's baskets when the teams split them (null: together, no team, or a small team). */
+          orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean(), started: z.boolean(), share: z.number().int().nullable() })),
         }),
       ),
       teams: z.array(teamFaceOut.extend({ takesNewOrders: z.boolean() })),
