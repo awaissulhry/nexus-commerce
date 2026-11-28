@@ -625,7 +625,8 @@
       "type": "Type to start an order…"
     },
     "line": {
-      "of": "Piece {seq} of {count}"
+      "of": "Piece {seq} of {count}",
+      "picture": "The picture of piece {seq}"
     },
     "noNumber": "Draft",
     "lines": {

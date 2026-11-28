@@ -58,6 +58,19 @@ export interface OrdersSheetLine {
   pieces: number
   own: SheetOwnValue[]
   asks: SheetAsk[]
+  /**
+   * owb-of-lm24 (S1's ask, additive): the line's small picture, drawn after the C in the row's first cell (prototype sheet.js
+   * sheetIdentity, 30 px). `url` is an address the browser opens as it is (the door passes it through `browserAddress` first).
+   * Absent or null: the row as before (the C and "Piece n of m"); a file that does not answer draws nothing either.
+   */
+  picture?: { url: string } | null
+}
+
+/** owb-of-lm24 (S1's ask, additive): one department of the order's route and where its work stands (prototype ui.js deptBar). */
+export interface SheetDepartmentStep {
+  /** The department's number (lib/department: its name and tone). */
+  no: number
+  state: 'done' | 'now' | 'later'
 }
 
 /** A P row: the order (a SalesOrder, or a Draft / Sent request). */
@@ -85,6 +98,12 @@ export interface OrdersSheetOrder {
     editLines: 'DRAFT' | 'ASK' | 'AMEND' | null
   }
   lines: OrdersSheetLine[]
+  /**
+   * owb-of-lm24 (S1's ask, additive): the departments of the order's route in order, each done, here now or to come — drawn as the small
+   * dot strip after the order's number in its P row and on its phone card (prototype ui.js deptBar, sheet.js sheetIdentity). Absent: as
+   * before (the office's department chip while in production); an empty list: no strip.
+   */
+  departments?: SheetDepartmentStep[]
 }
 
 /** One typed cell, handed to the door (`lineKey` null = the P row's own cell). */

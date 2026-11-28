@@ -1,6 +1,6 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Camera, ChevronDown, ChevronRight, Hourglass, Lock, Plus, Sigma, Trash2, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -12,6 +12,7 @@ import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { useSheetPictures } from '../pictures'
+import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
 import { askOf, departmentNoOf, detailsOf, heldWhyOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, sideActOf, targetOf, type SheetAct, type SheetRow } from '../rows'
@@ -70,6 +71,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         <span className="fw-osh-badge is-line" aria-hidden>
           C
         </span>
+        {line?.picture ? <LinePicture url={line.picture.url} alt={t('part.line.picture', { seq: row.index + 1 })} /> : null}
         <span className="fw-osh-muted">{t('part.line.of', { seq: row.index + 1, count: order.lines.length })}</span>
         {line?.product && <span className="fw-osh-code">{line.product.code}</span>}
       </span>
@@ -92,7 +94,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {number}
       </button>
       <span className="fw-osh-grow" />
-      {dept && <DeptChip dept={dept} />}
+      {/* owb-of-lm24: the door's departments as the small dot strip (prototype sheetIdentity); none passed: the office's chip as before */}
+      {order.departments !== undefined ? <DeptDots steps={order.departments} department={ctx.department} /> : dept && <DeptChip dept={dept} />}
       {order.may.editLines === 'DRAFT' && (
         <Button size="sm" variant="quiet" aria-label={t('part.addLine', { number })} title={t('part.addLine', { number })} onClick={() => ctx.onOpen(targetOf('addLine', order.key))}>
           <Plus size={14} aria-hidden />
@@ -113,8 +116,23 @@ export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: 
   return (
     <span className="fw-osh-pic">
       <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} onOpen={onOpen} />
-      <Camera className="fw-osh-cam" size={12} aria-hidden />
+      <Camera className="fw-osh-cam" size={size === 'phone' ? 14 : 12} aria-hidden />
       <span className="nds-vh">{t('part.picture.choose', { number })}</span>
+    </span>
+  )
+}
+
+/**
+ * owb-of-lm24 (S1's ask; prototype sheet.js sheetIdentity, the C row's 30 px picture) — a line's small picture after its C. The address
+ * is the door's (already one the browser opens); a file that does not answer draws nothing (the row as before), never a broken image.
+ */
+function LinePicture({ url, alt }: { url: string; alt: string }) {
+  const [broken, setBroken] = useState(false)
+  useEffect(() => setBroken(false), [url])
+  if (broken) return null
+  return (
+    <span className="fw-osh-linepic">
+      <img src={url} alt={alt} loading="lazy" onError={() => setBroken(true)} />
     </span>
   )
 }

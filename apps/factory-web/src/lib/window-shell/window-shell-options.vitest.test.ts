@@ -62,6 +62,19 @@ describe('owb-of-lm6: on a phone the foot stacks — every window', () => {
   })
 })
 
+describe('owb-of-lm24: a full window fills the whole phone screen', () => {
+  it('under the sheet width the DS backdrop keeps no 20 px gap around a full window (only around it: no other window changes)', () => {
+    const css = uncommented(source('./window-shell.css'))
+    const phone = css.slice(css.indexOf(`@media (max-width: ${WINDOW_SHEET_BELOW - 1}px)`))
+    expect(phone).toContain('.nds-backdrop:has(> .nds-modal.fw-wsh-full) { padding: 0; }')
+    expect(phone).toMatch(/\.nds-modal\.full\.fw-wsh-full \{ width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; \}/)
+    // Outside the phone width the backdrop keeps the DS's padding (the window keeps 60 px from each edge).
+    expect(css.slice(0, css.indexOf(`@media (max-width: ${WINDOW_SHEET_BELOW - 1}px)`))).not.toContain('.nds-backdrop')
+    // The class the rule reaches is the one the frame puts on the DS Modal's dialog (a direct child of the backdrop).
+    expect(source('./view/WindowShell.tsx')).toContain("className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'}")
+  })
+})
+
 describe('owb-of-lm6: the frame\'s new word', () => {
   it('Minimise in every language, read straight from the catalogue', () => {
     for (const locale of LOCALES) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.['minimise'], locale).toBeTruthy()
