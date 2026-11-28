@@ -28,7 +28,7 @@ import {
   type PortalPriceCheck,
 } from './price-check'
 import { usePortalPriceCheck } from './use-price-check'
-import { PriceCheckCard, type PriceCheckModel } from './view/PriceCheck'
+import { PriceCheckSection, type PriceCheckModel } from './view/PriceCheck' // owb-po-lm4: the card in the design's section look
 
 /**
  * F-CP-143 (customer page plan C3, D2, D3; Owner O4; 11 §3.4; review B2, C3; picture 21): the portal order's price check, by role —
@@ -69,7 +69,7 @@ const mayAskOf = (key: string) => partnerTemplateOf(key)!.permissions.includes('
 const mayWriteOf = (key: string) => seesPricesOf(key) && mayAskOf(key)
 
 const cardModel = (over: Partial<PriceCheckModel> = {}): PriceCheckModel => ({ state: 'ready', check: alphaCheck(), access: 'write', held: null, dialog: null, notice: null, ...over })
-const draw = (locale: 'it' | 'en', model: PriceCheckModel) => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal', 'ds-words', NS]) }, createElement(PriceCheckCard, { model })))
+const draw = (locale: 'it' | 'en', model: PriceCheckModel) => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal', 'ds-words', NS]) }, createElement(PriceCheckSection, { model })))
 
 describe('F-CP-143 — the portal order’s price check by role', () => {
   it('the codes are the domain’s; the answer parses (every key the price grain on the API side)', () => {

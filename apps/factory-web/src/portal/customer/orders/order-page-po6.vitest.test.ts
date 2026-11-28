@@ -94,7 +94,7 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     expect(textOf(draw('po6-money'))).toContain('I paid: tell the factory…')
     const told = textOf(draw('po6-money-told'))
     expect(told).not.toContain('I paid: tell the factory…')
-    expect(told).toContain('You told the factory on')
+    expect(told).toContain('You told the factory ·') // owb-po-lm4: the design's flag on the step ("You told the factory · <day>")
   })
 
   it('the money read parses the Shape (the rest step\'s id is REST) and never a margin or a cost', () => {
