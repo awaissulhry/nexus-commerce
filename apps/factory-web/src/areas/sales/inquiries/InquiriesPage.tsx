@@ -1,9 +1,13 @@
 'use client'
 
+import { usePathname, useSearchParams } from 'next/navigation'
 import { PAGE_PATH } from './model'
 import { InquiriesView } from './view/InquiriesView'
 // F-SA-277: the container's body moved to use-inquiries-list.ts (the ONE Incoming list, for every host).
 import { useInquiriesList } from './use-inquiries-list'
+import { useOfficeSession } from '../../../lib/session/context'
+import { SentOrders } from './sent-orders/SentOrders'
+import { showsTodayList } from './sent-orders/model'
 
 /**
  * `/w/<company>/sales/incoming` (SCR-105; B-TH-216: Sales › Incoming, renamed from Inquiries): the requests in the shared list frame with the API's own filters in the address
@@ -19,6 +23,16 @@ import { useInquiriesList } from './use-inquiries-list'
  * tiles and reading pane — as before.
  */
 export function InquiriesPage() {
+  // owb-of-lm1 (LOOK MATCH, officeIncoming): a reader of every order lands on the Sent orders' card; "All requests ›" (`?all=1`) or
+  // any of today's terms (a deep link, a mail, a new request) opens today's list, as before (so does a reader without orders.view).
+  const session = useOfficeSession()
+  const search = useSearchParams()
+  const pathname = usePathname() ?? ''
+  if (session.permissions.includes('orders.view') && !showsTodayList(search)) return <SentOrders allHref={`${pathname}?all=1`} />
+  return <IncomingList />
+}
+
+function IncomingList() {
   const { model, actions, slots } = useInquiriesList({ basePath: PAGE_PATH })
   return <InquiriesView model={model} actions={actions} slots={slots} />
 }

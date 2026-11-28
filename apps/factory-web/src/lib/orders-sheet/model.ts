@@ -6,6 +6,7 @@
  * Rows: one P row per order (the order itself) and, under it, one C row per line. Words of a state only through the base's
  * `orderLifeOf` + `StateChip` (L9). No price field anywhere (the design: prices are Finance's).
  */
+import type { ReactNode } from 'react'
 import type { Tone } from '@nexus/ui/primitives'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 
@@ -96,7 +97,8 @@ export interface OrdersSheetProps {
   kind: SheetKind
   orders: readonly OrdersSheetOrder[]
   columns: readonly SheetColumnId[]
-  filters: { items: ReadonlyArray<{ id: string; words: string; count?: number }>; active: string; onPick(id: string): void }
+  /** owb-of-lm1 (additive): `tone` tints the tab's count chip (one of the DS group tones: slate, blue, emerald, orange, …). */
+  filters: { items: ReadonlyArray<{ id: string; words: string; count?: number; tone?: SheetTabTone }>; active: string; onPick(id: string): void }
   tiles?: ReadonlyArray<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }>
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
@@ -105,4 +107,23 @@ export interface OrdersSheetProps {
   live?: { lastChange: string | null; flashKeys: readonly string[] }
   loading: boolean
   error: string | null
+  // ---- owb-of-lm1 (LOOK MATCH, lead S2 for S1's portal; additive, every one optional): the door's own controls in the sheet's card ----
+  /** In the toolbar row, after "n orders · n piece lines" (the portal: Find an order…, + New row, Customise, Export; the office: the search). */
+  toolbar?: ReactNode
+  /** In the toolbar row, after the autosave words (the office: New row, Export). */
+  toolbarEnd?: ReactNode
+  /** At the right end of the filter tabs (the prototype's "Sheet · List" switch). */
+  filtersEnd?: ReactNode
+  /** Columns of the door's own after Details: each P row's cell is its value, a door to the order (`open:<orderKey>`). */
+  extraColumns?: ReadonlyArray<SheetExtraColumn>
+}
+
+/** owb-of-lm1: a tab count chip's tone (the DS group tones, lib/department's tone classes). */
+export type SheetTabTone = 'slate' | 'purple' | 'emerald' | 'pink' | 'orange' | 'blue' | 'yellow' | 'red' | 'violet' | 'cyan'
+
+/** owb-of-lm1: one column of the door's own (S1: the portal's office-ticked custom columns). */
+export interface SheetExtraColumn {
+  id: string
+  words: string
+  valueOf(orderKey: string): string | null
 }

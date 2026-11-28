@@ -2,7 +2,7 @@
   "routes": {
     "title": "Percorsi",
     "which": "Quale percorso",
-    "product": "Percorso del prodotto",
+    "product": "Il percorso del prodotto",
     "answerSteps_one": "Il percorso del prodotto ha {count} passaggio.",
     "answerSteps_other": "Il percorso del prodotto ha {count} passaggi.",
     "answerOthers_one": "{count} altro percorso per un modello o un cliente.",
@@ -19,7 +19,28 @@
     "rulesTitle_one": "{count} cosa da sistemare in questo percorso",
     "rulesTitle_other": "{count} cose da sistemare in questo percorso",
     "outside": "I percorsi si leggono dal server della fabbrica.",
-    "failed": "Non è stato possibile leggere il percorso"
+    "failed": "Non è stato possibile leggere il percorso",
+    "info": "I reparti da cui passa questo prodotto. Un modello o un cliente dello stesso prodotto può avere un percorso proprio. Il responsabile di produzione costruisce i percorsi, su una bozza, nel costruttore di percorsi.",
+    "lineSteps_one": "{count} passaggio nel percorso del prodotto.",
+    "lineSteps_other": "{count} passaggi nel percorso del prodotto.",
+    "lineOthers_one": "{count} altro percorso per un modello o un cliente.",
+    "lineOthers_other": "{count} altri percorsi per un modello o un cliente.",
+    "lineEmpty": "Il percorso del prodotto non ha ancora passaggi.",
+    "lock": "La revisione {revision} è rilasciata: è congelata. Avvia la revisione successiva per cambiarla.",
+    "answerProduct": "Il percorso del prodotto.",
+    "answerProductFor": "Ogni ordine lo usa, se non è scelto un altro percorso.",
+    "answerModel": "un modello: le vendite lo scelgono sulla riga d’ordine.",
+    "answerModelOnly": "un modello solo per {customer}: le vendite lo scelgono sulle righe d’ordine di quel cliente.",
+    "answerCustomer": "solo per {customer}: si usa da solo sugli ordini di quel cliente.",
+    "skips": "Non passa da {departments}.",
+    "all": "Passa da tutti e sei i reparti del piano.",
+    "allMore_one": "Passa da tutti e sei i reparti del piano, e ha {count} passaggio in più.",
+    "allMore_other": "Passa da tutti e sei i reparti del piano, e ha {count} passaggi in più.",
+    "newDept": "reparto nuovo",
+    "fresh_one": "{departments} è un reparto nuovo.",
+    "fresh_other": "{departments} sono reparti nuovi.",
+    "freshFloor": "Il piano segue questo percorso: ogni reparto ha la sua schermata, il suo colore e il suo numero.",
+    "and": " e "
   },
   "col": {
     "step": "Passaggio",
@@ -56,15 +77,20 @@
     "answer": "Vince il livello più preciso. Un prodotto non si fa mai in due modi per sbaglio.",
     "product": {
       "label": "1 · Il prodotto",
-      "value": "Il suo percorso normale. Lo costruisce il responsabile di produzione, su una bozza."
+      "value": "Il suo percorso normale. Lo costruisce il responsabile di produzione"
     },
     "model": {
       "label": "2 · Un modello o un cliente",
-      "value": "Un percorso proprio per lo stesso prodotto. Lo costruisce il responsabile di produzione; le vendite scelgono il modello sulla riga d'ordine; il percorso di un cliente si usa da solo."
+      "value": "Un percorso proprio per lo stesso prodotto. Lo costruisce il responsabile di produzione. Le vendite scelgono il modello sulla riga d’ordine; il percorso di un cliente si usa da solo"
     },
     "line": {
-      "label": "3 · Una riga d'ordine",
-      "value": "Un'eccezione, con un motivo. La fa solo il responsabile di produzione, finché non sono stampate le schede dei cesti."
+      "label": "3 · Una riga d’ordine",
+      "value": "Un’eccezione. La costruisce solo il responsabile di produzione, con un motivo"
+    },
+    "info": "Livelli: vince il più preciso. Un prodotto non si fa mai in due modi per sbaglio.",
+    "when": {
+      "label": "Quando",
+      "value": "I percorsi cambiano su una bozza. Su un ordine: fino alla stampa (“Stampa e avvia il lavoro”)"
     }
   },
   "more": {
@@ -126,7 +152,7 @@
     "minutesOf": "Minuti per il passaggio {no}, {name}",
     "min": "min",
     "removeOf": "Togli il passaggio {no}, {name}",
-    "dropEnd": "Lascia qui un reparto: va in fondo.",
+    "dropEnd": "Lascia qui un reparto: va in fondo",
     "empty": "Il percorso è vuoto. Trascina qui un reparto, o premi il suo +.",
     "errorsTitle_one": "{count} cosa blocca Salva",
     "errorsTitle_other": "{count} cose bloccano Salva",

@@ -14,6 +14,7 @@ const either = { audiences: ['office'], permission: SIGNED_IN, scope: 'record' }
 
 export const manifest = defineManifest({
   'GET /production/order-structures': either,
+  'GET /production/order-structures/people': manage,
   'POST /production/order-structures': manage,
   'PATCH /production/order-structures/:structureId': manage,
   'POST /production/order-structures/:structureId/close': manage,

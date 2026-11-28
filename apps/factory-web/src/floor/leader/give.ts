@@ -1,5 +1,8 @@
+import type { DepartmentTone } from '../../lib/department/model'
 import type { BasketTeam, TeamPerson } from '../basket/api'
-import type { GiveBasket, GivePerson } from './view/GiveWindowView'
+import { deptOfBasket, holdersOf, rowLookOf } from './model'
+import type { GivePerson } from './view/GiveWindowView'
+import type { RowLook } from './view/parts'
 
 /**
  * owb-fl6 step 3 — Give to… without a screen: the people of the team with what each holds (only where the site names workers: server B's
@@ -17,13 +20,20 @@ export function givePeopleOf(team: BasketTeam, bundleId: string, words: (n: numb
   return team.people.flatMap((person, index) => (person.name === null ? [] : [{ key: person.key, label: personLabel(person, index, words), holds: person.holds?.code ?? null, current: person.holds?.bundleId === bundleId }]))
 }
 
+/** The tone of the basket a person holds (its department's; slate: none known), for the chip that names it (P/fsteps.js ftoModal). */
+export function holdsToneOf(team: BasketTeam, personKey: string, locale: string): DepartmentTone {
+  const holds = team.people.find((person) => person.key === personKey)?.holds
+  return (holds ? deptOfBasket(team, holds.bundleId, locale)?.tone : null) ?? 'slate'
+}
+
 /** The site names no workers: Give to… and Who has what are not used here (the words say so). */
 export const namesNoWorkers = (team: Pick<BasketTeam, 'people'>): boolean => team.people.length > 0 && team.people.every((person) => person.name === null)
 
-/** The team's baskets (every order) a person does not hold now, in the leader home's order. */
-export function giveBasketsOf(team: BasketTeam, personKey: string): GiveBasket[] {
+/** The team's baskets (every order) a person does not hold now, in the leader home's order, as basket cards (who holds each, where named). */
+export function giveBasketsOf(team: BasketTeam, personKey: string, locale = 'en'): RowLook[] {
   const holds = team.people.find((person) => person.key === personKey)?.holds?.bundleId ?? null
-  return team.orders.flatMap((order) => order.baskets).filter((row) => row.bundleId !== holds).map((row) => ({ bundleId: row.bundleId, code: row.code }))
+  const holders = holdersOf(team)
+  return team.orders.flatMap((order) => order.baskets).filter((row) => row.bundleId !== holds).map((row) => rowLookOf(row, locale, holders.get(row.bundleId) ?? null))
 }
 
 /** Who held a basket before a give (the Undo gives it back to them); null: nobody. */
