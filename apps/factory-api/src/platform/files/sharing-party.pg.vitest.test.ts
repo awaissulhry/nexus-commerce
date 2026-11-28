@@ -26,6 +26,10 @@ import { RECORD_PARTY_WORDS } from './files'
  * /files/:id/visibility, a new version (POST /files/:id/versions) and a large upload (POST /files/uploads). Two brands of one
  * tenant: P1 (the seeds' customer, its order SEED-SO-0001) and the second brand of factory-db's testing/second-brand.ts (its order
  * SEED-SO-B001). Every name and address is made up. Run with `node scripts/factory/run-pg-tests.mjs sharing-party`.
+ *
+ * owb- (F1, S2's ask 13:40; design order-workflow § 5zi F): a file of an order that GAINS the customer (PARTNER) writes ONE quiet line
+ * `quiet.fileShared { fileId }` in that order's own chat (platform/threads/quiet-lines.ts) — never for an office-only, link-only or
+ * floor change, never twice for a file the customer already opens, never on another brand's thread.
  */
 
 let h: Harness
@@ -36,6 +40,7 @@ const T = seedUuid(NS, 'tenant')
 const companyA = seedUuid(NS, 'company:A')
 const P1 = seedUuid(NS, 'party:P1')
 const SO1 = seedUuid(NS, 'sales:SO1')
+const siteA1 = seedUuid(NS, 'site:A1')
 type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 let counter = 0
@@ -127,5 +132,48 @@ describe('B-TH-003 a file is shared only with its record’s party (T25)', () =>
     const large = await call('POST', '/files/uploads', { ...announce('Brand A video.pdf', { recordType: 'SalesOrder', recordId: SO1, visibility: ['PARTNER'], partyId: second.partyId }), sizeBytes: 12 * 1_048_576 })
     expect(large.status, JSON.stringify(large.body)).toBe(400)
     expect(large.body.error.issues).toContainEqual({ path: 'body/partyId', message: RECORD_PARTY_WORDS.otherParty })
+  })
+})
+
+describe('owb- F1: a file of an order the customer can open now writes ONE quiet line (S2 ask 13:40)', () => {
+  /** The quiet lines of a record's threads (any thread of that record), oldest first. */
+  const quietLines = (recordId: string) =>
+    admin(
+      `SELECT m."eventKey", m."eventArgs", m.audience::text AS audience, m."authorKind"::text AS "authorKind", m."bodyText", m."partyId"
+         FROM "Message" m JOIN "Thread" t ON t.id = m."threadId"
+        WHERE t."tenantId" = $1 AND t."recordId" = $2 AND m."eventKey" LIKE 'quiet.%' ORDER BY m.at, m.id`,
+      [T, recordId],
+    )
+  const share = async (file: Json, body: Json): Promise<Json> => {
+    const answer = await call('PUT', `/files/${file.id}/visibility`, { ...body, version: file.version })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    return answer.body.file
+  }
+
+  it('PUT /files/:id/visibility: gaining the customer writes quiet.fileShared on the order’s own thread; office-only, link, floor and sharing again write none', async () => {
+    let file = await uploaded('Brand A trim card.pdf', { recordType: 'SalesOrder', recordId: SO1 })
+    const before = (await quietLines(SO1)).length
+    const othersBefore = (await quietLines(second.salesOrderId)).length
+    // A link share and a floor share are not the customer's portal: no quiet line.
+    file = await share(file, { visibility: ['OFFICE', 'LINK'] })
+    file = await share(file, { visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA1 })
+    expect((await quietLines(SO1)).length).toBe(before)
+    // The customer gains it: ONE line — ids only, by the factory, shared with the order's own customer.
+    file = await share(file, { visibility: ['OFFICE', 'PARTNER'] })
+    const added = (await quietLines(SO1)).slice(before)
+    expect(added).toEqual([{ eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id, by: 'FACTORY', actorId: actor }, audience: 'PARTNER', authorKind: 'SYSTEM', bodyText: 'A file was shared.', partyId: P1 }])
+    expect(JSON.stringify(added)).not.toContain('trim card')
+    // Already the customer's (a link added beside it), then taken back to the office: nothing more.
+    file = await share(file, { visibility: ['OFFICE', 'PARTNER', 'LINK'] })
+    file = await share(file, { visibility: ['OFFICE'] })
+    expect((await quietLines(SO1)).length).toBe(before + 1)
+    // Brand wall: the second brand's order chat holds nothing of it.
+    expect((await quietLines(second.salesOrderId)).length).toBe(othersBefore)
+  })
+
+  it('a file of a record that is no order (the company) never writes a quiet line', async () => {
+    const memo = await uploaded('Company floor plan.pdf', { recordType: 'Company', recordId: companyA })
+    await share(memo, { visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA1 })
+    expect(await quietLines(companyA)).toEqual([])
   })
 })
