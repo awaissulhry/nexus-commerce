@@ -116,6 +116,7 @@ export function PrintSheet({ api, orderId, printId, onClose }: { api: ApiClient;
     state: problem ? 'failed' : answer ? 'ready' : 'reading',
     problem,
     title: answer ? sheetTitleOf(answer) : null,
+    customerCode: answer?.order.customerCode ?? '',
     pages: pages.map((page) => ({ ...page, src: srcOf(page.key), pageMm: pageMmOf(page.key), failed: (pictures.get(page.key) ?? null) !== null && !srcOf(page.key), qrSrc: codes.get(page.qr) ?? null })),
     cardSheets: cardSheets.map((sheet) => sheet.map((card) => ({ ...card, pictureSrc: card.pictureFileId ? srcOf(`picture:${card.pictureFileId}`) : null, qrSrc: codes.get(card.code) ?? null }))),
     drawing,

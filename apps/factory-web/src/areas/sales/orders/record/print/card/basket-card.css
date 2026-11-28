@@ -93,3 +93,28 @@
   .fw-bcard-no { font-size: 24px; }
   .fw-bcard-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* owb-ss-lm2d — the same card at its paper size on the print sheet (a cell of 2 × 4 on an A4 sheet, 105 × 74.25 mm with 4 mm inside):
+   millimetres and points, no frame of its own (the cell's cut line is the sheet's), the colours inherited from the paper (black on
+   white on paper, the theme's on screen) — the department tones stay on the tiles' foot lines and icons. */
+.fw-bcard--paper {
+  grid-template-columns: 24mm minmax(0, 1fr) 18mm;
+  gap: 2mm 3mm;
+  align-content: start;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+}
+.fw-bcard--paper .fw-bcard-code { width: 24mm; height: 24mm; }
+.fw-bcard--paper .fw-bcard-no { font-size: 20pt; }
+.fw-bcard--paper .fw-bcard-l { font-size: 8pt; color: inherit; }
+.fw-bcard--paper .fw-bcard-c { margin-top: 0.5mm; font-size: 8.5pt; }
+.fw-bcard--paper .fw-bcard-pic { width: 18mm; height: 22mm; border-radius: 1.5mm; background: transparent; }
+.fw-bcard--paper .fw-bcard-route { gap: 1mm; margin: 0; }
+.fw-bcard--paper .fw-bcard-step { gap: 0.5mm; padding: 1mm 0.5mm; border-bottom-width: 1mm; border-radius: 1mm; background: transparent; color: inherit; font-size: 6.5pt; }
+.fw-bcard--paper .fw-bcard-icon { width: 3.5mm; height: 3.5mm; }
+.fw-bcard--paper .fw-bcard-ur { font-size: 7.5pt; }
