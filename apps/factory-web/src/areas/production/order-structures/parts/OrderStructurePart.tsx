@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { usePathname } from 'next/navigation'
 import type { ApiClient } from '../../../../lib/api/client'
+import { pictureReader } from '../../../../lib/record-picture/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
@@ -73,6 +74,8 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   useEffect(() => load(), [load])
 
   const open = useMemo(() => rulesOf(rules).open, [rules])
+  // owb-ss-lm4e: the order's picture in the window's head — the base's batch read (orders.view walls it; else its placeholder).
+  const readPictures = useMemo(() => pictureReader(api), [api])
   const part = useMemo(() => (read.value ? orderPartOf(read.value) : null), [read.value])
 
   const openWindow = () => {
@@ -111,7 +114,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow
-        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, rules: open, may: part?.button === 'CHANGE', makeRule: writeRules, held, busy: win.busy, problem: win.problem }}
+        model={{ open: win.draft !== null, read: read.value, draft: win.draft, structures, rules: open, may: part?.button === 'CHANGE', makeRule: writeRules, held, busy: win.busy, problem: win.problem, readPictures }}
         actions={{
           onClose: () => setWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onPick: (structureId) => setWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, structureId }, problem: null } : current)),

@@ -10,6 +10,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { ApiPicture } from '../../../../lib/people-picture/schema'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { OrderStructure, RuleRow, StructureRow } from '../api'
 import {
   CATEGORIES,
@@ -404,6 +406,8 @@ export interface OrderWindowModel {
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
+  /** The order's picture (owb-ss-lm4e: the base's batch read, lib/record-picture); none: its placeholder. */
+  readonly readPictures?: ReadPictures | null
 }
 
 export interface OrderWindowActions {
@@ -458,9 +462,12 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       {read.order ? (
         <div className="fw-os-ohead">
-          <b>{read.order.number}</b>
-          <span className="fw-os-sub">
-            {read.order.party.name} · {to(`status.${read.order.status}`)}
+          <RecordPicture source="order" recordId={read.orderId} number={read.order.number} size="lineLarge" read={model.readPictures ?? null} />
+          <span className="fw-os-ohead-t">
+            <b>{read.order.subject ? `${read.order.number} · ${read.order.subject}` : read.order.number}</b>
+            <span className="fw-os-sub">
+              {read.order.party.name} · {to(`status.${read.order.status}`)}
+            </span>
           </span>
         </div>
       ) : null}
@@ -472,6 +479,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           return (
             <div key={group.category ?? 'none'} className="fw-os-group">
               <span className="fw-os-group-h">
+                <RecordPicture source="order" recordId={`${read.orderId}:${first.salesOrderLineId}`} number={first.label} size="log" held={first.picture ?? null} read={null} />
                 <b>{group.category ? categoryWordOf(t, group.category) : t('order.noCategory')}</b>
                 <span className="fw-os-sub">{group.lines.length === 1 ? first.label : t('order.lines', { count: group.lines.length })}</span>
               </span>
