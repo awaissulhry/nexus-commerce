@@ -54,7 +54,7 @@ export function MoneyTab({ model, record, actions }: { model: OrderRecordViewMod
   const read = state === 'ready' ? (model.money?.read ?? null) : null
   if (!read) {
     return (
-      <div className="fw-pord-tab is-lm">
+      <div className="fw-pt fw-pord-tab">
         {state === 'error' || state === 'hidden' ? (
           <Banner tone="warning" title={page('money.failed')} action={state === 'error' ? <Button size="sm" onClick={() => actions?.onRetryMoney?.()}>{page('money.retry')}</Button> : undefined} />
         ) : (
@@ -78,7 +78,7 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
   }
   const check = model.priceCheck ?? null
   return (
-    <div className="fw-pord-tab is-lm">
+    <div className="fw-pt fw-pord-tab">
       <AnswerLine icon={<Banknote aria-hidden />} tone={moneyToneOf(read, stand)}>
         <MoneyHead read={read} stand={stand} money={money} day={day} />
       </AnswerLine>
@@ -86,11 +86,11 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
       <Payments model={model} read={read} stand={stand} money={money} day={day} stepLabel={stepLabel} actions={actions} />
       {check ? (
         <Flow>
-          <Invoices read={read} money={money} day={day} wide={false} />
+          <Invoices read={read} money={money} day={day} />
           <PriceCheckSection model={check} actions={actions?.priceCheck} />
         </Flow>
       ) : (
-        <Invoices read={read} money={money} day={day} wide />
+        <Invoices read={read} money={money} day={day} />
       )}
       {check?.dialog && check.check ? <PriceCheckDialog model={check.dialog} check={check.check} actions={actions?.priceCheck?.dialog} /> : null}
       {model.noticeWindow ? <NoticeWindow window={model.noticeWindow} money={money} stepLabel={stepLabel} actions={actions} /> : null}
@@ -274,11 +274,11 @@ function Payments({ model, read, stand, money, day, stepLabel, actions }: { mode
 }
 
 /** Invoices & credit notes: the customer's own documents (Document · Date · State · Payment · Amount); none: one line. */
-function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: number) => string; day: (iso: string | null) => string; wide: boolean }) {
+function Invoices({ read, money, day }: { read: MoneyRead; money: (minor: number) => string; day: (iso: string | null) => string }) {
   const page = usePageWords()
   const count = read.invoices.length
   return (
-    <Section id="invoices" title={page('money.invoices')} icon={<FileText aria-hidden />} tone={count > 0 ? 'blue' : 'slate'} count={count || null} answer={count > 0 ? undefined : page('money.noInvoices')} info={page('money.invoicesInfo')} wide={wide}>
+    <Section id="invoices" title={page('money.invoices')} icon={<FileText aria-hidden />} tone={count > 0 ? 'blue' : 'slate'} count={count || null} answer={count > 0 ? undefined : page('money.noInvoices')} info={page('money.invoicesInfo')}>
       {count > 0 ? (
         <SummaryTable
           label={page('money.invoices')}

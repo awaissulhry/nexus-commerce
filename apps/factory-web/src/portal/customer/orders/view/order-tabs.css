@@ -14,7 +14,7 @@
 
 /* ── Shipments: the bar that adds up to what was ordered, its parts as filters, the table ── */
 .fw-pord-wbar { display: flex; gap: 2px; height: 12px; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-surface-sunken); }
-.fw-pord-wbar > i { display: block; min-width: 6px; flex-basis: 0; background: var(--fw-pord-fg); }
+.fw-pord-wbar > i { display: block; min-width: 6px; flex-basis: 0; background: var(--fw-sec-fg); }
 .fw-pord-wbar > i.is-q2, .fw-pord-wdot.is-q2 { opacity: 0.58; }
 .fw-pord-wbar > i.is-q3, .fw-pord-wdot.is-q3 { opacity: 0.36; }
 .fw-pord-fks { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); align-items: center; }
@@ -23,9 +23,9 @@
 .fw-pord-fk[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); color: var(--nds-text); }
 .fw-pord-fk:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 .fw-pord-fk-n { font-variant-numeric: tabular-nums; color: var(--nds-text-2); }
-.fw-pord-wdot { display: inline-block; width: 9px; height: 9px; border-radius: var(--nds-radius-xs); background: var(--fw-pord-fg); }
+.fw-pord-wdot { display: inline-block; width: 9px; height: 9px; border-radius: var(--nds-radius-xs); background: var(--fw-sec-fg); }
 .fw-pord-where-table { min-width: 0; }
-@container fw-pord-lm (max-width: 719px) {
+@container pt (max-width: 719px) {
   .fw-pord-fk { min-height: 44px; padding: 0 var(--nds-space-14); }
 }
 

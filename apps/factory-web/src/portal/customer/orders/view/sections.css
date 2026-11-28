@@ -1,67 +1,17 @@
 /*
- * owb-po-lm4 (LOOK MATCH; prototype v2.css .sec2 .s2h .s2i .s2n .s2a .ansline .secgrid.qflow .reqrow .payrow .wgroup .fg-h) — the design's
- * section marks on the order page's Money, Shipments and Files tabs: a stand-in for S2's owb-of-lm2 kit marks (it goes when that lands).
- * DS tokens only; a tone is one of the ten DS group tones (light and dark). Each part follows its OWN room (container queries).
+ * owb-po-lm4 (LOOK MATCH; prototype v2.css .reqrow .payrow .wgroup .fg-h) — the rows of the order page's Money, Shipments and Files
+ * sections (a payment step, a shipment, an ask, a notice) and their groups. The section marks, the answer card and the flow are the kit's
+ * (lib/record-sections/record-sections.css). DS tokens only (light and dark).
  */
 
-.fw-pord-tone-slate { --fw-pord-bg: var(--nds-grid-tone-slate-bg); --fw-pord-fg: var(--nds-grid-tone-slate-fg); --fw-pord-rule: var(--nds-grid-tone-slate-rule); }
-.fw-pord-tone-blue { --fw-pord-bg: var(--nds-grid-tone-blue-bg); --fw-pord-fg: var(--nds-grid-tone-blue-fg); --fw-pord-rule: var(--nds-grid-tone-blue-rule); }
-.fw-pord-tone-emerald { --fw-pord-bg: var(--nds-grid-tone-emerald-bg); --fw-pord-fg: var(--nds-grid-tone-emerald-fg); --fw-pord-rule: var(--nds-grid-tone-emerald-rule); }
-.fw-pord-tone-yellow { --fw-pord-bg: var(--nds-grid-tone-yellow-bg); --fw-pord-fg: var(--nds-grid-tone-yellow-fg); --fw-pord-rule: var(--nds-grid-tone-yellow-rule); }
-.fw-pord-tone-orange { --fw-pord-bg: var(--nds-grid-tone-orange-bg); --fw-pord-fg: var(--nds-grid-tone-orange-fg); --fw-pord-rule: var(--nds-grid-tone-orange-rule); }
-.fw-pord-tone-red { --fw-pord-bg: var(--nds-grid-tone-red-bg); --fw-pord-fg: var(--nds-grid-tone-red-fg); --fw-pord-rule: var(--nds-grid-tone-red-rule); }
-.fw-pord-tone-violet { --fw-pord-bg: var(--nds-grid-tone-violet-bg); --fw-pord-fg: var(--nds-grid-tone-violet-fg); --fw-pord-rule: var(--nds-grid-tone-violet-rule); }
-.fw-pord-tone-pink { --fw-pord-bg: var(--nds-grid-tone-pink-bg); --fw-pord-fg: var(--nds-grid-tone-pink-fg); --fw-pord-rule: var(--nds-grid-tone-pink-rule); }
-.fw-pord-tone-cyan { --fw-pord-bg: var(--nds-grid-tone-cyan-bg); --fw-pord-fg: var(--nds-grid-tone-cyan-fg); --fw-pord-rule: var(--nds-grid-tone-cyan-rule); }
-.fw-pord-tone-purple { --fw-pord-bg: var(--nds-grid-tone-purple-bg); --fw-pord-fg: var(--nds-grid-tone-purple-fg); --fw-pord-rule: var(--nds-grid-tone-purple-rule); }
-
-/* ── the tab: its parts flow down, 14 px apart; the tab is the room its parts follow ── */
-.fw-pord-tab.is-lm { container: fw-pord-lm / inline-size; gap: var(--nds-space-14); }
-
-/* ── a section ── */
-.fw-pord-sec { container: fw-pord-sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }
-.fw-pord-sec-body { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
-.fw-pord-sec-head { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
-.fw-pord-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-pord-bg); color: var(--fw-pord-fg); }
-.fw-pord-sec-tile > svg { width: 15px; height: 15px; }
-.fw-pord-sec-h2 { margin: 0; min-width: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fw-pord-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
-.fw-pord-sec-acts { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); margin-left: auto; }
-.fw-pord-sec-acts:empty { display: none; }
-.fw-pord-sec-tip { max-width: 360px; font-size: var(--nds-font-size-sm); line-height: 1.5; color: var(--nds-text-2); }
-.fw-pord-sec-answer { margin: 0; color: var(--nds-text); line-height: 1.45; overflow-wrap: anywhere; }
-.fw-pord-sec-answer b, .fw-pord-sec-answer strong { font-weight: var(--nds-font-weight-bold); }
-@container fw-pord-sec (max-width: 560px) {
-  .fw-pord-sec-head { flex-wrap: wrap; row-gap: var(--nds-space-6); }
-  .fw-pord-sec-h2 { white-space: normal; }
-  .fw-pord-sec-acts { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
-}
-
-/* ── the tab's ONE answer line ── */
-.fw-pord-ans { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); border-radius: var(--nds-radius-xl); background: color-mix(in srgb, var(--fw-pord-bg) 60%, var(--nds-surface)); border: 1px solid var(--fw-pord-rule); min-width: 0; }
-.fw-pord-ans-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--nds-radius-lg); background: var(--nds-surface); color: var(--fw-pord-fg); }
-.fw-pord-ans-i > svg { width: 17px; height: 17px; }
-.fw-pord-ans-p { margin: 0; flex: 1 1 220px; min-width: min(220px, 100%); font-size: var(--nds-font-size-md); color: var(--nds-text); overflow-wrap: anywhere; }
-.fw-pord-ans-p b, .fw-pord-ans-p strong { font-weight: var(--nds-font-weight-bold); }
-.fw-pord-ans-d { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); min-width: 0; max-width: 100%; }
-
-/* ── two columns, each from the top; a wide section spans both ── */
-.fw-pord-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-14); align-items: start; min-width: 0; }
-.fw-pord-flow > .fw-pord-sec.is-wide { grid-column: 1 / -1; }
-@container fw-pord-lm (max-width: 859px) {
-  .fw-pord-flow { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* ── a row (a payment step, a shipment, an ask, a notice) and a group of rows ── */
 .fw-pord-rows { display: grid; gap: var(--nds-space-6); min-width: 0; }
 .fw-pord-rows + .fw-pord-rows { margin-top: var(--nds-space-6); }
 .fw-pord-rows-h { display: flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); letter-spacing: 0.05em; text-transform: uppercase; color: var(--nds-text-2); }
-.fw-pord-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); min-width: 0; color: var(--nds-text); }
+.fw-pord-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); min-width: 0; color: var(--nds-text); scroll-margin-top: var(--nds-space-4); }
 .fw-pord-row.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .fw-pord-row-i { display: inline-flex; flex: none; color: var(--nds-text-2); }
 .fw-pord-row-i > svg { width: 15px; height: 15px; }
 .fw-pord-row-t { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
 .fw-pord-row-t small { display: block; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
 .fw-pord-row-t .is-muted { color: var(--nds-text-2); white-space: nowrap; }
-.fw-pord-row-t .is-mono { font-family: var(--nds-font-mono); }
 .fw-pord-row-e { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin-left: auto; }
