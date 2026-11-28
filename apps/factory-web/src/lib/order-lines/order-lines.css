@@ -50,3 +50,4 @@
 .fw-ol-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-ol-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .fw-ol-pic { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-ol-pic img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--nds-radius-sm); }

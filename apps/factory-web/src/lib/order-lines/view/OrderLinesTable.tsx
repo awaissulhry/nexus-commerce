@@ -5,7 +5,7 @@ import { Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
-import { modelChoiceOf, modelGroupsOf, modeHeldOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
+import { FIXED_COLUMNS, modelChoiceOf, modelGroupsOf, modeHeldOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesLayout, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
 import { cleanOwnValue, ownValueText } from '../own-columns/rules'
 import { useCell, useHeldModel } from '../redraw'
 import type { OwnColumn, OwnValue, RemovedLine } from '../schema'
@@ -50,6 +50,9 @@ export interface OrderLinesModel {
   readonly room?: Room
   /** The office reads its own word for a few keys (`office.<key>`: "Price", "Sent by the customer…"); absent: the portal's. */
   readonly door?: 'portal' | 'office'
+  /** owb-po-lm2: the fixed columns' order — 'draft' (the New order window, the default) or 'record' (the order page: Line · Sizes · Pieces ·
+   * Material, then Factory price · Line total · Your price when `prices.factory`). */
+  readonly layout?: LinesLayout
 }
 
 /** The keys the office says in its own words. */
@@ -122,7 +125,13 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
   const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
   const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const draft = model.mode === 'draft'
-  const heads = [t('col.model'), t('col.material'), t('col.sizes'), t('col.pieces'), ...model.columns.map((column) => column.name), ...(model.prices ? [t('col.price')] : [])]
+  const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
+  const factory = model.prices?.factory === true
+  const heads = [
+    ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces' })),
+    ...model.columns.map((column) => ({ words: column.name, num: false })),
+    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true }, { words: t('col.lineTotal'), num: true }] : []), { words: t('col.price'), num: true }] : []),
+  ]
   const pieces = piecesOfRows(model.rows)
   const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
   return (
@@ -151,8 +160,8 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
                 <span className="fw-ol-sr">{t('col.line')}</span>
               </span>
               {heads.map((head, index) => (
-                <span key={index} role="columnheader" className={index === 3 || (model.prices && index === heads.length - 1) ? 'fw-ol-num' : undefined}>
-                  {head}
+                <span key={index} role="columnheader" className={head.num ? 'fw-ol-num' : undefined}>
+                  {head.words}
                 </span>
               ))}
               <span role="columnheader" className="fw-ol-acts" />
@@ -232,43 +241,62 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
           {/* owb-po-lm2: the line's picture place (the prototype's 40 px picture): its model's kind until the style's picture is read. */}
           <span className="fw-ol-pic" aria-hidden>
-            {row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
+            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
           </span>
         </span>
       )}
-      <div role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
-        {label(t('col.model'))}
-        <ModelCell ctx={ctx} row={row} seq={seq} />
-        {refusal ? (
-          <p className="fw-ol-refused" role="alert">
-            {refusal}
-          </p>
-        ) : null}
-      </div>
-      <div role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
-        {label(t('col.material'))}
-        {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
-      </div>
-      <div role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
-        {label(t('col.sizes'))}
-        {row ? (
-          <button type="button" className="fw-ol-cellbtn" aria-haspopup="dialog" aria-label={`${t('col.sizes')} · ${t('line', { seq })}`} onClick={() => actions?.onSizes?.(row.id)}>
-            {sizesWords(row, words) ?? <Later words={words} />}
-          </button>
+      {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
+        id === 'model' ? (
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+            {label(t(model.layout === 'record' ? 'col.line' : 'col.model'))}
+            <ModelCell ctx={ctx} row={row} seq={seq} />
+            {refusal ? (
+              <p className="fw-ol-refused" role="alert">
+                {refusal}
+              </p>
+            ) : null}
+          </div>
+        ) : id === 'material' ? (
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+            {label(t('col.material'))}
+            {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
+          </div>
+        ) : id === 'sizes' ? (
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+            {label(t('col.sizes'))}
+            {row ? (
+              <button type="button" className="fw-ol-cellbtn" aria-haspopup="dialog" aria-label={`${t('col.sizes')} · ${t('line', { seq })}`} onClick={() => actions?.onSizes?.(row.id)}>
+                {sizesWords(row, words) ?? <Later words={words} />}
+              </button>
+            ) : (
+              <span className="fw-ol-quiet">—</span>
+            )}
+          </div>
         ) : (
-          <span className="fw-ol-quiet">—</span>
-        )}
-      </div>
-      <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
-        {label(t('col.pieces'))}
-        {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
-      </div>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
+            {label(t('col.pieces'))}
+            {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
+          </div>
+        ),
+      )}
       {model.columns.map((column) => (
         <div key={column.id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
           {label(column.name)}
           {row ? <OwnCell column={column} row={row} seq={seq} held={ownHeld} words={words} actions={actions} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ))}
+      {model.prices?.factory ? (
+        <>
+          <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
+            {label(t('col.factory'))}
+            {row ? <FactoryPriceCell prices={model.prices} row={row} words={words} /> : <span className="fw-ol-quiet">—</span>}
+          </div>
+          <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
+            {label(t('col.lineTotal'))}
+            {row ? <span>{lineTotalOf(model.prices, row, words) ?? '—'}</span> : <span className="fw-ol-quiet">—</span>}
+          </div>
+        </>
+      ) : null}
       {model.prices ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
@@ -505,4 +533,27 @@ function PriceCell({ prices, row, seq, held, words, actions }: { prices: LinePri
       <span className={`fw-ol-hint${hint.kind === 'AGREED' ? ' is-ok' : ''}`}>{hintWords}</span>
     </span>
   )
+}
+
+/** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". */
+function FactoryPriceCell({ prices, row, words }: { prices: LinePrices; row: LineRow; words: LinesWords }) {
+  const { t } = words
+  const list = prices.byLine[row.id]?.list ?? null
+  const money = words.money(list, prices.currency)
+  return money ? (
+    <span className="fw-ol-price">
+      <span>{money}</span>
+      <span className="fw-ol-hint is-ok">{t('price.agreedTag')}</span>
+    </span>
+  ) : (
+    <span className="fw-ol-hint">{t('price.factory')}</span>
+  )
+}
+
+/** Line total: the list price × the line's pieces (null: no list price or no pieces yet). */
+export function lineTotalOf(prices: LinePrices, row: Pick<LineRow, 'id' | 'pieces'>, words: Pick<LinesWords, 'money'>): string | null {
+  const list = prices.byLine[row.id]?.list ?? null
+  const each = list === null ? Number.NaN : Number(list)
+  if (!Number.isFinite(each) || !row.pieces.count) return null
+  return words.money((each * row.pieces.count).toFixed(2), prices.currency)
 }

@@ -105,6 +105,20 @@ describe('the room and the money wall', () => {
     expect(keysOf(model({ prices: null })).filter((key) => MONEY.test(key))).toEqual(['prices'])
   })
 
+  it('owb-po-lm2 (the order page): Factory price + Line total only when the host asks (price grain); the record layout\u2019s order; a line\u2019s picture', () => {
+    const plain = textOf(table())
+    expect(plain).not.toContain('Factory price')
+    const record = table({ layout: 'record', prices: { ...model().prices!, factory: true }, rows: [{ ...ROWS[0]!, picture: { url: 'https://store.example/l-1.webp' } }] })
+    const text = textOf(record)
+    expect(text).toContain('Factory price')
+    expect(text).toContain('Line total')
+    expect(text).toContain('€45.00 agreed')
+    expect(text).toContain('€135.00') // 45 × 3 pieces
+    expect(text.indexOf('Sizes')).toBeLessThan(text.indexOf('Material'))
+    expect(record).toContain('src="https://store.example/l-1.webp"')
+    expect(textOf(table({ prices: null, layout: 'record' }))).not.toMatch(/Factory price|Line total|€/)
+  })
+
   it('with money: "agreed € 45" from today’s list price · "choose the material" · "the factory answers"', () => {
     const html = textOf(table())
     expect(html).toContain('Your price')

@@ -26,7 +26,9 @@
     "sizes": "Taglie",
     "pieces": "Pezzi",
     "price": "Il vostro prezzo",
-    "line": "Riga"
+    "line": "Riga",
+    "factory": "Prezzo della fabbrica",
+    "lineTotal": "Totale riga"
   },
   "later": "Può arrivare dopo",
   "copy": "Copiate la riga {seq}",
@@ -125,7 +127,8 @@
     "agreed": "concordato {amount}",
     "material": "scegliete il materiale",
     "factory": "risponde la fabbrica",
-    "frozen": "Inviato: il vostro prezzo resta così."
+    "frozen": "Inviato: il vostro prezzo resta così.",
+    "agreedTag": "concordato"
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",

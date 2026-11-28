@@ -26,7 +26,9 @@
     "sizes": "Sizes",
     "pieces": "Pieces",
     "price": "Your price",
-    "line": "Line"
+    "line": "Line",
+    "factory": "Factory price",
+    "lineTotal": "Line total"
   },
   "later": "Can come later",
   "copy": "Copy line {seq}",
@@ -125,7 +127,8 @@
     "agreed": "agreed {amount}",
     "material": "choose the material",
     "factory": "the factory answers",
-    "frozen": "Sent: your price is kept as it is."
+    "frozen": "Sent: your price is kept as it is.",
+    "agreedTag": "agreed"
   },
   "chips": {
     "more_one": "{count} more: {rest}",
