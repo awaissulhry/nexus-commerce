@@ -312,14 +312,11 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
         expect(lot.quantity).toBe(cells.find((cell) => cell.id === lot.workOrderSizeId)!.quantity)
         expect(lot.bundleSize).toBe(usual(lot.workOrderSizeId))
       }
-      if (lines[0]!.n === 1) {
-        expect(chain.order).toMatchObject({ salesOrderId: want.orderId, number: want.number, customerCode: want.code })
-        expect(chain.order.subject === null || typeof chain.order.subject === 'string').toBe(true)
-        expect(['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'SENT', 'WITHDRAWN']).toContain(chain.order.life)
-        if (want.status === 'IN_PRODUCTION') expect(chain.order.life).toBe('IN_PRODUCTION')
-      } else {
-        expect(chain.order).toBeNull()
-      }
+      expect(lines[0]!.n, 'every cell of WO-0001 is a line of SEED-SO-0002 (seed/production.ts)').toBe(1)
+      expect(chain.order).toMatchObject({ salesOrderId: want.orderId, number: want.number, customerCode: want.code })
+      expect(chain.order.subject === null || typeof chain.order.subject === 'string').toBe(true)
+      expect(['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'SENT', 'WITHDRAWN']).toContain(chain.order.life)
+      if (want.status === 'IN_PRODUCTION') expect(chain.order.life).toBe('IN_PRODUCTION')
       expect(JSON.stringify(chain)).not.toContain(want.legalName)
       expect(pathsOf(chain).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
     }
@@ -330,7 +327,8 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
     // A second live work order of another order on L1 is many facts to seed; instead one lot's cell leaves its order line for a while.
     const [cell] = await admin<{ id: string; line: string }>('SELECT id::text AS id, "salesOrderLineId"::text AS line FROM "WorkOrderSize" WHERE "workOrderId" = $1 AND "salesOrderLineId" IS NOT NULL LIMIT 1', [A.wo1])
     const count = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "WorkOrderSize" WHERE "workOrderId" = $1', [A.wo1]))[0]!.n
-    if (!cell || count < 2) return
+    expect(Boolean(cell) && count >= 2, 'WO-0001 has several cells of SEED-SO-0002 (seed/production.ts)').toBe(true)
+    if (!cell) return
     await admin('BEGIN')
     try {
       await admin("SET LOCAL session_replication_role = 'replica'")
@@ -348,7 +346,7 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
       await admin('UPDATE "WorkOrderSize" SET "salesOrderLineId" = $2 WHERE id = $1', [cell.id, cell.line])
       await admin('COMMIT')
     }
-    const lines = await admin<{ n: number }>(`SELECT count(DISTINCT coalesce(l."orderId"::text, 'none'))::int AS n FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id LEFT JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE w."lineId" = $1 AND w.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')`, [A.lineL1])
-    if (lines[0]!.n === 1) expect((await ok('everyCustomer', 'GET', `/production/chains/${A.lineL1}`)).order?.salesOrderId).toBe(want.orderId)
+    // Back on its line: the chain names its order again.
+    expect((await ok('everyCustomer', 'GET', `/production/chains/${A.lineL1}`)).order?.salesOrderId).toBe(want.orderId)
   })
 })

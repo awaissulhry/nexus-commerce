@@ -482,7 +482,8 @@ describe('the facts\' leather chip (look row 4)', () => {
   const facts = (html: string) => html.slice(html.indexOf('fw-bk-facts'), html.indexOf('</ul>', html.indexOf('fw-bk-facts')))
   const withLeather = (leather: string | null) => {
     const read = basketRead()
-    return { ...read, basket: { ...read.basket, words: { ...read.basket.words, leather } } }
+    const basket = read.basket!
+    return { ...read, basket: { ...basket, words: { ...basket.words, leather } } }
   }
 
   it('names the material when the read names it; no open chip then', () => {
