@@ -177,8 +177,7 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
         }}
       />
       {placing ? (
-        <PlaceScanCodeWindow
-          open
+        <PlaceScanCodeWindow open
           onClose={() => {
             setPlacing(null)
             loadPlaces()
