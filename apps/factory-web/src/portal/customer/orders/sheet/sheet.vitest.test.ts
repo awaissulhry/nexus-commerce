@@ -266,3 +266,18 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
   })
 })
 // ── end owb-po-lm2d
+
+// ── owb-po-lm2e (look S1 row 2, final round: a phone) ─────────────────────────────────────────────────────────────────────────────
+describe('owb-po-lm2e — the Orders sheet on a phone: 64 px card pictures, tabs only', () => {
+  it('the cards draw the order picture at 64 px; a phone hides Sheet | List in the Sheet (the List keeps its switch to come back)', () => {
+    const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pos-top .fw-osh-card .fw-rpic-phone { --fw-rpic-size: 64px; }')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.fw-pos-top \.fw-pos-view \{ display: none; \}/)
+    const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
+    expect(parts).toContain('<span className="fw-pos-acts fw-pos-view" role="group" aria-label={t(\'ordersSheet.view.aria\')}>')
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    // The Sheet (inside .fw-pos-top) carries the switch in its tabs row; the List draws its own outside it.
+    expect(page.indexOf('<div className="fw-pos-top">')).toBeLessThan(page.indexOf('filtersEnd={<ViewSwitch view={view} onPick={pickView} />}'))
+  })
+})
+// ── end owb-po-lm2e

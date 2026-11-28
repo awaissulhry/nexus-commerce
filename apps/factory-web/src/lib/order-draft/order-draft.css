@@ -557,3 +557,28 @@
 @media (max-width: 719px) {
   .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--nds-space-48) + var(--nds-space-8) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
 }
+
+/* ---- owb-po-lm2e (look S1 row 3, final round; prototype `composeWin`) ---- */
+/* The head: "✓ Draft saved 08:00" and "Drafts n" on one line under the name. */
+.fw-odw-headline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-odw-headline .fw-odw-draftsbtn { min-height: 0; padding-block: var(--nds-space-2); }
+/* The Picture: a dashed box, the picture's grey tile (92 px) with the image mark, "Picture" under it. The DS button's own box gives way. */
+.fw-odw-top .fw-odw-pic.nds-btn {
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  width: auto;
+  height: auto;
+  padding: var(--nds-space-6);
+  border: 1px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: none;
+  color: var(--nds-text-muted);
+  font-weight: var(--nds-font-weight-medium);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-odw-pictile { display: inline-flex; align-items: center; justify-content: center; width: 92px; height: 92px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-odw-picword { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+/* The foot: "ⓘ Only a subject is needed." at the left, the bin at the right just before "Save and close" (the window's own foot). */
+.nds-modal-f:has(> .fw-wsh-more .fw-odw-only) > .grow { display: none; }
+.fw-wsh-more:has(.fw-odw-only) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.fw-odw-bin { margin-left: auto; display: inline-flex; }
