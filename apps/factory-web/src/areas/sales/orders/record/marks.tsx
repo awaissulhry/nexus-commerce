@@ -40,3 +40,6 @@ export function sectionMarkOf(flow: unknown, id: MarkedSection, count?: number |
   const { icon: Icon, tone } = SECTION_MARKS[id]
   return { icon: <Icon aria-hidden />, tone, ...(count === undefined ? {} : { count }) }
 }
+
+/** owb-of-lm8: a DS tone (a Banner's) in the design's tints (prototype answerLine: yellow for a wait, red for a stop …). */
+export const ANSWER_TONE: Readonly<Record<string, SectionTone>> = Object.freeze({ warning: 'yellow', danger: 'red', info: 'blue', success: 'emerald', neutral: 'slate' })

@@ -48,7 +48,7 @@ export function MockupViewer({ orderId, number, read }: { readonly orderId: stri
 }
 
 /** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it, then the order's three facts. */
-export function NextBox({ life, act, facts, tone = 'slate' }: { readonly life: OrderLife; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** The band's act words when this reader may do it (one door, the band's). */ readonly act?: string | null; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[] }) {
+export function NextBox({ life, act, facts, tone = 'slate', printsNot = false }: { readonly life: OrderLife; /** owb-of-lm8: the reader does not print (the designer): "Sales prints the pages and starts the work." */ readonly printsNot?: boolean; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** The band's act words when this reader may do it (one door, the band's). */ readonly act?: string | null; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[] }) {
   const f = useFlowWords()
   return (
     <div className="fw-flow-next" role="note">
@@ -58,7 +58,7 @@ export function NextBox({ life, act, facts, tone = 'slate' }: { readonly life: O
         </span>
         <span className="fw-flow-next-said">
           <span className="fw-flow-next-h">{f('next.title')}</span>
-          <span className="fw-flow-next-w">{f(`next.${life}`)}</span>
+          <span className="fw-flow-next-w">{life === 'CONFIRMED' && printsNot ? f('lm.next.salesPrints') : f(`next.${life}`)}</span>
           {act ? <span className="fw-flow-next-act">{f('next.yours', { act })}</span> : null}
         </span>
       </span>
@@ -168,13 +168,13 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone }: { readonly tone?: SectionTone; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false }: { readonly tone?: SectionTone; readonly printsNot?: boolean; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
     <div className="fw-flow-hero">
       <MockupViewer orderId={orderId} number={number} read={read} />
       <div className="fw-flow-hero-side">
         <LifeSteps life={life} stage={stage ?? null} />
-        <NextBox life={life} act={act} facts={facts} tone={tone} />
+        <NextBox life={life} act={act} facts={facts} tone={tone} printsNot={printsNot} />
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
         {life !== 'IN_PRODUCTION' ? lines : null}
       </div>
