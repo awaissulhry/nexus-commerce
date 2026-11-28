@@ -54,6 +54,11 @@ export const keepBody = input({
   reason: z.string().trim().min(1).max(KEEP_REASON_MAX),
   /** The cost now as the person read it (`costNow`): a cost that moved since is refused (TOTAL_MOVED). */
   expectedTotal: money.cost(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'Expected the cost now as read, for example 185.60.')),
+  /**
+   * owb-pd-f4: the garments per carton the cost now was read with when typed under More (it wins); left out: the style's newest kept
+   * number. The new version keeps the number used.
+   */
+  piecesPerCarton: z.number().int().min(1).max(10000).optional(),
 })
 export type KeepBody = z.output<typeof keepBody>
 
