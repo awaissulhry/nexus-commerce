@@ -202,7 +202,8 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
     const { renderView } = await import('../../../../../lib/record-thread/parts/testing')
     const { designScreen } = await import('../fixtures')
     const view = designScreen.view as import('react').ComponentType<{ model: unknown }>
-    const section = (html: string) => html.slice(html.indexOf('id="shipments"'))
+    // owb-ss-lm1c: Create shipment… stands in the tab's answer line (the prototype's), just above the sections.
+    const section = (html: string) => html.slice(html.indexOf('class="fw-os-ans'))
     const sales = designScreen.cases.find((entry) => entry.id === 'shipments')!.model
     const owner = designScreen.cases.find((entry) => entry.id === 'f-op-129-ship-tracking')!.model
     for (const locale of LOCALES) {
