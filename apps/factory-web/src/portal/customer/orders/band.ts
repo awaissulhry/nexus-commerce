@@ -162,11 +162,11 @@ export function orderBandOf(input: {
     chat: { type: 'SalesOrder', id: order.id, label: name },
     // ---- end B-TH-275
     ...(chips ? { chips } : {}),
-    // pp-w1 (w1.2; O1-B9): + ⌘J (show or hide the conversation) and ⌘↵ (send the message), in the shell's ONE keys window.
+    // pp-w1 (w1.2; O1-B9): + ⌘↵ (send the message, in the Chat panel), in the shell's ONE keys window. owb-f1d: no ⌘J — it showed or
+    // hid the docked conversation, and the order page docks none (the band's Chat opens the panel).
     keys: [
       { keys: ['j', 'k'], words: t('keys.orders') },
       { keys: ['←', '→'], words: t('keys.tabs') },
-      { keys: ['⌘', 'J'], words: t('keys.thread') },
       { keys: ['⌘', '↵'], words: t('keys.send') },
       { keys: ['Esc'], words: t('keys.close') },
     ],

@@ -19,16 +19,22 @@ const department = z.object({
 })
 export type BoardDepartment = z.infer<typeof department>
 
+/** The order's picture as the floor may see it (a file with no address yet, `src` null, is drawn as no picture). */
+const picture = z.preprocess(
+  (value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value),
+  z.object({ fileId: z.string(), src: z.string(), expiresAt: z.string().nullable().optional() }).nullable(),
+)
+
 const card = z.object({
   bundleId: z.string(),
   code: z.string(),
-  picture: z.object({ src: z.string() }).nullable().optional(),
+  picture: picture.optional().default(null),
   customerCode: z.string().nullable().optional(),
   customer: z.object({ code: z.string().nullable().optional() }).passthrough().nullable().optional(),
   step: z.object({ operationId: z.string().nullable().optional(), department: department.nullable().optional() }).nullable().optional(),
   state: z.string().nullable().optional(),
   flags: z.object({ first: z.boolean().optional(), late: z.boolean().optional(), problem: z.object({ callId: z.string() }).passthrough().nullable().optional() }).nullable().optional(),
-  team: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+  team: z.object({ id: z.string(), name: z.string(), pictureKind: z.string().nullable().optional(), pictureIcon: z.string().nullable().optional(), pictureColour: z.string().nullable().optional() }).nullable().optional(),
   worker: z.object({ name: z.string().nullable() }).nullable().optional(),
 })
 export type FloorBoardCard = z.infer<typeof card>

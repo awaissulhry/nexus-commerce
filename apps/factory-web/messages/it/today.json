@@ -6,11 +6,24 @@
     "tileDoor": "Apri il foglio degli ordini: {tile}",
     "factoryNow": "La fabbrica adesso",
     "factoryFailed": "Dove si trova il lavoro non si può leggere ora.",
-    "factoryNone": "Nessun ordine è in produzione adesso.",
+    "factoryNone": "Nessun cesto è in reparto ora.",
     "factoryPartial": "Contati sui primi 100 ordini in produzione.",
     "lastChanges": "Ultime modifiche",
     "changesFailed": "Le ultime modifiche non si possono leggere ora.",
-    "changesNone": "Ancora nessun ordine.",
-    "openSheet": "Apri il foglio degli ordini"
+    "tiles": "Gli ordini, per ciò che attende",
+    "factorySub": "Ogni cesto, per reparto.",
+    "factoryPieces": "I pezzi degli ordini in produzione, per reparto.",
+    "openBoard": "Apri la bacheca dei cesti",
+    "needs": "Serve a te",
+    "needsNone": "Nulla attende.",
+    "need": {
+      "confirm": "Conferma l’ordine",
+      "print": "Stampa e avvia il lavoro",
+      "problem_one": "Un problema in reparto",
+      "problem_other": "{count} problemi in reparto",
+      "ship": "Scegli come spedire",
+      "labelHere": "L’etichetta è arrivata: inoltra",
+      "labelWaits": "Attende l’etichetta del cliente"
+    }
   }
 }

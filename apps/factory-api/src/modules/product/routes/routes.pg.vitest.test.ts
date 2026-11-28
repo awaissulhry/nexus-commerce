@@ -129,6 +129,27 @@ describe('model and customer routes (owb-pd2 2.3)', () => {
   })
 })
 
+describe('a route an order line picked (owb-pd-f1b, DONE-S4 § 6)', () => {
+  it('is not taken out: 409 ROUTE_IN_USE in words, and the route stays', async () => {
+    const [route] = (await ok('manager', 'GET', routesUrl())).routes as Json[]
+    const [line] = await admin<{ orderId: string; companyId: string; partyId: string }>(
+      `SELECT o.id AS "orderId", o."companyId", o."partyId" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1`,
+      [brands.salesOrderLineId],
+    )
+    // An order line that picked it, written past the line route guard (test data: a draft's route is never on an order).
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "SalesOrderLineRoute" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "styleRouteId", "pickedAt", version, "createdAt", "updatedAt")
+        VALUES ('${newId()}', '${tenant}', '${line!.companyId}', '${line!.partyId}', '${line!.orderId}', '${brands.salesOrderLineId}', '${route!.id}', now(), 1, now(), now());
+    END $$`)
+    const refused = await call('manager', 'DELETE', `${routesUrl()}/${route!.id}?version=${route!.version}`)
+    expect(refused.statusCode).toBe(409)
+    expect(codesOf(refused.json())).toEqual(['ROUTE_IN_USE'])
+    expect(refused.json().error.message).toBe('An order line uses this route.')
+    expect((await ok('manager', 'GET', routesUrl())).routes.map((entry: Json) => entry.id)).toContain(route!.id)
+  })
+})
+
 describe('ready-made routes (owb-pd2 2.3)', () => {
   it('lists the seed’s four, saves one, refuses a second open one of the same name, closes (kept) and opens again', async () => {
     const seeded = (await ok('manager', 'GET', '/product/route-templates')).templates.map((entry: Json) => entry.name)
@@ -161,7 +182,8 @@ describe("a frozen revision's routes go into its next draft (owb-pd2 2.3)", () =
         VALUES ('${newId()}', '${tenant}', '${released.id}', '${routeId}', 10, '${department(2)}', '${cutting}', 3.5, now(), now()),
                ('${newId()}', '${tenant}', '${released.id}', '${routeId}', 20, '${department(6)}', '${operation}', NULL, now(), now());
     END $$`)
-    const { bom } = await ok('manager', 'POST', `/product/styles/${brands.styleId}/revisions/${released.id}/copy`, { changeNote: 'Next season.' })
+    // The copy answers 201 (a new revision is made).
+    const { bom } = await ok('manager', 'POST', `/product/styles/${brands.styleId}/revisions/${released.id}/copy`, { changeNote: 'Next season.' }, 201)
     const copied = (await ok('manager', 'GET', `/product/styles/${brands.styleId}/revisions/${bom.revision.id}/routes`)).routes
     expect(copied).toHaveLength(1)
     expect(copied[0]).toMatchObject({ name: 'Brand Two model', kind: 'MODEL', party: null })
