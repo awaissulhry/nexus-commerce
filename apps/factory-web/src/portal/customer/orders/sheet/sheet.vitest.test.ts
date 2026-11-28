@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
-import { lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder } from './adapter'
+import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder } from './adapter'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
@@ -190,6 +190,9 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(page).toContain('{sheetMode ? sheet : list}')
     expect(PORTAL_SHEET_COLUMNS).toEqual(['what', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act'])
     expect(PORTAL_SHEET_FILTERS).toEqual(['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'])
+    // owb-po-lm2: the Home's tiles (`?chip=OPEN|SHIPPED|ALL|DELIVERED`) land on their tab of the Sheet; another word leaves All.
+    expect(['OPEN', 'SHIPPED', 'ALL', 'DELIVERED', 'REQUESTS', null].map((chip) => isPortalSheetFilter(chip))).toEqual([true, true, true, true, false, false])
+    expect(page).toContain("useState<PortalSheetFilter>(() => (isPortalSheetFilter(chipParam) ? chipParam : 'ALL'))")
   })
 
   it('every row kind becomes the part\u2019s order: ORDER an order, a Sent or Draft request a request; only a draft is typed in place', () => {

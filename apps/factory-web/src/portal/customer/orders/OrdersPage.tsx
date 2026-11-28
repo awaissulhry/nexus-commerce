@@ -109,7 +109,12 @@ function ListContainer() {
   // owb-po7b: Sheet (the default) or List (`?view=list` keeps it); the sheet's filter tab reads today's chips (All · In work · Shipped ·
   // Delivered). The list keeps its groups band as before.
   const [view, setView] = useState<'sheet' | 'list'>(() => (search?.get('view') === 'list' ? 'list' : 'sheet'))
-  const [sheetFilter, setSheetFilter] = useState<PortalSheetFilter>('ALL')
+  // owb-po-lm2: the Home's tiles land on their tab — the Sheet's filter is seeded from `?chip=` (OPEN · SHIPPED · ALL · DELIVERED), as the List reads it.
+  const chipParam = search?.get('chip') ?? null
+  const [sheetFilter, setSheetFilter] = useState<PortalSheetFilter>(() => (isPortalSheetFilter(chipParam) ? chipParam : 'ALL'))
+  useEffect(() => {
+    if (isPortalSheetFilter(chipParam)) setSheetFilter(chipParam)
+  }, [chipParam])
   const sheetMode = view === 'sheet'
   const chipNow = sheetMode ? sheetFilter : sheetChipOf(group)
   const ordersNow = sheetMode || orders
