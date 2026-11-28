@@ -172,5 +172,14 @@
     "door": "People by customer ›",
     "info": "The office people given to this customer: they are put on its orders, and the customer reads their names.",
     "none": "Nobody of the factory is given to this customer yet."
+  },
+  "lm": {
+    "confirm": {
+      "title": "Confirm the order",
+      "act": "Confirm the order",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "promiseTitle": "You promise this day. The customer sees it."
+    }
   }
 }

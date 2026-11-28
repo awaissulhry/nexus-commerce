@@ -172,5 +172,14 @@
     "door": "Persone per cliente ›",
     "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi.",
     "none": "Ancora nessuno della fabbrica è affidato a questo cliente."
+  },
+  "lm": {
+    "confirm": {
+      "title": "Conferma l’ordine",
+      "act": "Conferma l’ordine",
+      "pieces_one": "{count} capo",
+      "pieces_other": "{count} capi",
+      "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
+    }
   }
 }
