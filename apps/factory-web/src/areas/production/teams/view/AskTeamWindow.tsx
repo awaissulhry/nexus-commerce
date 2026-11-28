@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
+import { Hand } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -26,7 +27,7 @@ export function AskTeamWindow({ model, onWhy, onAsk, onClose }: { model: AskWind
   const t = useT(ORDER_TEAMS_NS)
   const held = askHeldOf(model.why)
   return (
-    <WindowShell open={model.open} onClose={onClose} title={t('ask.title')} act={{ words: t('ask.act'), onAct: onAsk, held: held ? t(held.key, held.params) : null, busy: model.busy }}>
+    <WindowShell open={model.open} onClose={onClose} icon={Hand} tone="yellow" title={t('ask.title')} act={{ words: t('ask.act'), onAct: onAsk, held: held ? t(held.key, held.params) : null, busy: model.busy }}>
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       <p className="fw-tm-note">{t('ask.body')}</p>
       <label className="fw-tm-field">

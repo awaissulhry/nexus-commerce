@@ -116,6 +116,16 @@ const employeeSchema = z.object({
 })
 export type EmployeeFacts = z.infer<typeof employeeSchema>
 
+/**
+ * owb-ss-lm3e (prototype personBody "Can work in"): today's skills read of one person (people.skills.view). Only the NAMES of the skills
+ * the person holds now are kept — never a level, an assessment or any figure about the person.
+ */
+const skillsSchema = z.object({ levels: z.array(z.object({ skill: z.object({ name: z.string() }), removedAt: z.string().nullable().optional() })) })
+export const getEmployeeSkillNames = (api: ApiClient, employeeId: string, signal?: AbortSignal) =>
+  api
+    .get(`/people/employees/${seg(employeeId)}/skills`, { schema: skillsSchema, signal })
+    .then((answer) => [...new Set(answer.levels.filter((level) => !level.removedAt).map((level) => level.skill.name))].sort((a, b) => a.localeCompare(b)))
+
 export const getEmployeeFacts = (api: ApiClient, employeeId: string, signal?: AbortSignal) =>
   api.get(`/people/employees/${seg(employeeId)}`, { schema: z.object({ employee: employeeSchema }), signal }).then((answer) => answer.employee)
 
