@@ -236,24 +236,52 @@
   gap: var(--nds-space-16);
   min-width: 0;
 }
-.fw-ct-rate {
+/* owb-pd-lm6 (prototype `crgrid`, `crate`, `qo-cr3`): one € field per department in a grid, then three fields in one row. */
+.fw-ct-crfield {
   display: grid;
-  grid-template-columns: minmax(10rem, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
-  align-items: center;
   gap: var(--nds-space-8);
-  min-height: 2.75rem;
   min-width: 0;
-  padding-block: var(--nds-space-4);
-  border-bottom: 1px solid var(--nds-border-subtle);
 }
-@container fwroom (max-width: 719px) {
-  .fw-ct-rate {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
+.fw-ct-crlabel {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-medium);
+}
+.fw-ct-crgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--nds-space-8) var(--nds-space-12);
+  min-width: 0;
+}
+.fw-ct-crate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ct-crin {
+  display: grid;
+  gap: var(--nds-space-2);
+  flex: 0 1 7.5rem;
+  min-width: 0;
+}
+.fw-ct-crin input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.fw-ct-crerr {
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-ct-keeper {
+  padding-top: var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
 }
 .fw-ct-three {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
 }
@@ -348,4 +376,103 @@
 .fw-ct-keep input {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+/* ---- owb-pd-lm6: the other costs of one piece (prototype `csub cx`, `chgadd cxadd`) ---- */
+.fw-ct-cx td {
+  padding-block: var(--nds-space-4);
+}
+.fw-ct-cx-amount .nds-field {
+  max-width: 8.5rem;
+  margin-inline-start: auto;
+}
+.fw-ct-cx-amount input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.fw-ct-cx-out {
+  text-align: end;
+}
+.fw-ct-link {
+  color: var(--nds-text-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fw-ct-add-room {
+  display: grid;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-ct-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ct-add > span {
+  min-width: 0;
+}
+.fw-ct-add-name {
+  flex: 3 1 16rem;
+}
+.fw-ct-add-kind {
+  flex: 1 1 9rem;
+}
+.fw-ct-add-amount {
+  flex: 0 1 8rem;
+}
+.fw-ct-add-amount input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.fw-ct-add-problem {
+  margin: 0;
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-sm);
+}
+@container fw-ct (max-width: 560px) {
+  .fw-ct-table .fw-ct-cx {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .fw-ct-table .fw-ct-cx-name {
+    grid-column: 1 / -1;
+  }
+  .fw-ct-cx-amount .nds-field {
+    max-width: none;
+  }
+}
+
+/* ---- owb-pd-lm6: Standard cost, kept (prototype `cstk`, the row in use `cbase`) ---- */
+.fw-ct-kept {
+  min-width: 46rem;
+}
+.fw-ct-inuse td {
+  background: var(--nds-primary-soft);
+}
+.fw-ct-why {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  overflow-wrap: anywhere;
+}
+@container fw-ct (max-width: 560px) {
+  .fw-ct-kept {
+    min-width: 0;
+  }
+  .fw-ct-table .fw-ct-inuse {
+    background: var(--nds-primary-soft);
+  }
+  .fw-ct-inuse td {
+    background: none;
+  }
+}
+
+/* ---- owb-pd-lm6: What if — the cost moves up or down (prototype `cup`, `cdown`) ---- */
+.fw-ct-up {
+  color: var(--nds-danger-text);
+  font-variant-numeric: tabular-nums;
+}
+.fw-ct-down {
+  color: var(--nds-success-text);
+  font-variant-numeric: tabular-nums;
 }

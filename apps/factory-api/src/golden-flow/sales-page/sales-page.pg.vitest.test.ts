@@ -1419,7 +1419,8 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
 
   it('O5 tracking typed on it from the order page: the office line; the portal and the tracking page show the number and its link; corrected; cleared', async () => {
     const put = async (body: Json): Promise<Json> => ok(wanda, 'PUT', `/shipping/shipments/${P.elsewhere.id}/own-transport/tracking`, { version: await shipmentVersion(P.elsewhere.id), ...body })
-    const portalRow = async (): Promise<Json> => ((await ok(buyerA, 'GET', `/portal/sales-orders/${P.so2}/shipments`)).shipments as Json[]).find((row) => row.number === P.elsewhere.number)!
+    // owb-po2c (the brand wall): the portal's shipment rows no longer carry the office's SH- number — found by the shipment's id.
+    const portalRow = async (): Promise<Json> => ((await ok(buyerA, 'GET', `/portal/sales-orders/${P.so2}/shipments`)).shipments as Json[]).find((row) => row.id === P.elsewhere.id)!
     // A person limited to Beta types nothing on it (as unknown).
     await asBeta('PUT', `/shipping/shipments/${P.elsewhere.id}/own-transport/tracking`, { version: await shipmentVersion(P.elsewhere.id), trackingNumber: TRACKING[0] }, 404)
 

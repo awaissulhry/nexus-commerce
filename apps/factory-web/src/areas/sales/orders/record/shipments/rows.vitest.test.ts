@@ -178,9 +178,10 @@ describe('the section\'s answer', () => {
 
 // ---- every word the tab's models and views name exists in both languages, with its plural forms ----
 describe('F-OS-101: the tab\'s own words (order-shipments) exist in it and en', () => {
-  const FILES = ['./where.ts', './rows.ts', './after-sales.ts', './doors.ts', './head.ts', './view/ShipmentsHead.tsx', './view/WhereSection.tsx', './view/ShipmentsSection.tsx', './view/ShipmentRow.tsx', './view/ParcelsFold.tsx', './view/AfterSalesSection.tsx']
+  // owb-ss-lm1d: the prototype's tab — ShipmentRow + ParcelsFold went (one line per shipment: ShipmentLine; the pure parts: look.ts).
+  const FILES = ['./where.ts', './rows.ts', './after-sales.ts', './doors.ts', './head.ts', './look.ts', './view/ShipmentsHead.tsx', './view/WhereSection.tsx', './view/ShipmentsSection.tsx', './view/ShipmentLine.tsx', './view/AfterSalesSection.tsx']
   const source = FILES.map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n')
-  const keys = [...new Set([...source.matchAll(/'((?:head|where|ships|after)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!))]
+  const keys = [...new Set([...source.matchAll(/'((?:head|where|ships|after|line|note)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!))]
   // Keys made from a code: every code the tab draws.
   const made = [
     ...['shipped', 'packed', 'draft', 'planned', 'back', 'ready', 'making', 'closed'].map((bucket) => `where.bucket.${bucket}`),
@@ -188,6 +189,8 @@ describe('F-OS-101: the tab\'s own words (order-shipments) exist in it and en', 
     ...['DELIVERED', 'SHIPPED', 'RETURNED', 'PACKED', 'DRAFT', 'CANCELLED'].map((status) => `ships.answer.status.${status}`),
     ...['pack', 'ddt', 'labels', 'hand'].map((step) => `ships.next.${step}`),
     ...['pending', 'cancelled', 'feesOnly'].map((state) => `where.state.${state}`),
+    // owb-ss-lm1d: the bar's parts (making says "Waits for the print" before the print)
+    ...['ordered', 'delivered', 'shipped', 'atWarehouse', 'packed', 'draft', 'planned', 'back', 'ready', 'making', 'waits', 'closed'].map((part) => `where.part.${part}`),
     'after.kind.return',
     'after.kind.complaint',
   ]
@@ -236,7 +239,6 @@ describe('W3: what each parcel holds of this order, and the DDT choice on a pack
       for (const field of ['legalName', 'address', 'vatNumber', 'fiscalCode', 'rea', 'shareCapital', 'currency']) expect(CATALOGUE[locale]['order-shipments']?.[`ships.next.ddtMissing.${field}`], `${locale} ${field}`).toBeTruthy()
       expect(CATALOGUE[locale]['order-shipments']?.['ships.next.ddtChoice'], locale).toBeUndefined()
     }
-    expect(readFileSync(new URL('./view/ShipmentRow.tsx', import.meta.url), 'utf8')).toContain("t('ships.next.ddtBlocked'")
   })
 
   it('os-fx7 (W-07): the DDT refusals that block it are the company\'s own details; the form\'s are not', () => {
@@ -320,8 +322,6 @@ describe('os-fx7: the walk\'s gaps, in the rows model', () => {
     expect(showAtOf(row({ packedAt: '2026-11-18T10:00:00.000Z', shippedAt: '2026-11-19T08:00:00.000Z' }), null)).toBe('2026-11-19T08:00:00.000Z')
     expect(showAtOf(row({ status: 'RETURNED', shippedAt: '2026-11-15T08:00:00.000Z' }), delivery({ returned: { at: '2026-11-19T10:00:00.000Z', received: false } }))).toBe('2026-11-19T10:00:00.000Z')
     expect(rowOf(row({ shippedAt: '2026-11-19T08:00:00.000Z' }), ORDER, null).showAt).toBe('2026-11-19T08:00:00.000Z')
-    const view = readFileSync(new URL('./view/ShipmentRow.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("view.showAt && frame?.showInThread ? [{ id: 'show', label: f('discuss.showInThread')")
   })
 
   it('W-05: "The order stays Partly shipped: n garments are not delivered yet" — counted from the rows; unread contents: nothing', () => {

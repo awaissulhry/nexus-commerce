@@ -26,8 +26,8 @@ import { OrderLegs } from '../shipments/legs/OrderLegs'
  * room the tab has, never the screen, so the thread dock opening or closing re-lays it at once). Under the tab's one answer
  * (ShipmentsHead), three sections that stack:
  *
- *   Where every garment is (#left)        every garment in one bucket, the buckets add up (WhereSection.tsx)
- *   Shipments (#shipments; #deliveries)   one row per shipment, the old Deliveries card's columns in each row (ShipmentsSection.tsx)
+ *   Where every garment is (#left)        one bar that adds up, chips that filter, the piece table (WhereSection.tsx; owb-ss-lm1d)
+ *   Shipments (#shipments; #deliveries)   one line per shipment that opens its Warehouse page (ShipmentsSection.tsx; owb-ss-lm1d)
  *   Complaints & returns (#after-sales)   one list, by what the reader may see (AfterSalesSection.tsx)
  *
  * The tab is a window on Warehouse › Shipments, not a home: every step opens Warehouse's own window in place or "Next ›" into it.
@@ -53,7 +53,7 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
           return (
             <div className="fw-pt fw-os">
               <ShipmentsHead order={order} model={model} actions={actions} where={where} legs={legs} />
-              <WhereSection order={order} model={model} actions={actions} where={where} plan={legs.rights.plan} />
+              <WhereSection order={order} model={model} where={where} atWarehouse={legs.atWarehouse} received={received} />
               <ShipmentsSection order={order} model={model} actions={actions} where={where} legs={legs} />
               {model.shipmentDoor /* F-OP-119 → F-OS-201: the one shipment window opened from its row (its container) */}
               {model.newShipment /* F-OP-121: Warehouse's New shipment, opened in place (its container) */}

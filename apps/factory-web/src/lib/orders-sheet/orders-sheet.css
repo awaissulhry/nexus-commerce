@@ -68,8 +68,7 @@
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
-.fw-osh-phonecard > .fw-osh-cards,
-.fw-osh-phonecard > .fw-osh-cards-bar {
+.fw-osh-phonecard > .fw-osh-cards {
   margin: 0 var(--nds-space-12);
 }
 
@@ -316,11 +315,6 @@
 }
 
 /* ---- the phone: one card per order, every button 48 px to touch ---- */
-.fw-osh-cards-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-6);
-}
 .fw-osh-cards {
   display: flex;
   flex-direction: column;
@@ -334,29 +328,26 @@
   text-align: center;
 }
 .fw-osh-card {
+  /* owb-of-lm13 (prototype ocard): the picture beside the door; the door holds the words and the state */
   display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
+  align-items: flex-start;
+  gap: var(--nds-space-12);
   min-width: 0;
   padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-lg);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
 }
 .fw-osh-card.is-gone {
   opacity: 0.7;
-}
-.fw-osh-card-head {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-  min-width: 0;
 }
 .fw-osh-card-door {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   justify-content: center;
+  gap: var(--nds-space-4);
   min-width: 0;
   min-height: 48px;
   border: 0;
@@ -373,15 +364,4 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
-.fw-osh-card .fw-osh-chips {
-  flex-wrap: wrap;
-  height: auto;
-}
-.fw-osh-card-acts {
-  display: flex;
-  justify-content: flex-end;
-}
-.fw-osh-card-acts button,
-.fw-osh-card .fw-osh-chips button {
-  min-height: 48px;
-}
+
