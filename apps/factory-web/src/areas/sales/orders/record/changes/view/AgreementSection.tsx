@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
 import { FileCheck2 } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -77,7 +78,7 @@ export function AgreementSection({ order, model, actions }: { order: Order; mode
     </>
   )
   return (
-    <Section id="confirmation" title={title} answer={answer} info={info}>
+    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={answer} info={info}>
       <div className="fw-oc-ag">
         {/* owb-of7 step 2 (design § 5l: "Customer's agreement … Send the design for a yes"): the same door as Overview's. */}
         {model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} /> : null}

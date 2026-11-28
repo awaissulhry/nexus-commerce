@@ -1489,13 +1489,15 @@ describe('F-CO-K1: the Overview is drawn by the shared overview kit — the same
     // Progress by line has two frames (while read: busy, a bare title; read: the head row, its right side null when there is no line).
     const progress = read('../view/overview/ProgressCard.tsx')
     expect(progress).toContain("<OverviewCard busy title={t('overview.progress')}>")
-    expect(progress).toMatch(/<OverviewCard title=\{t\('overview\.progress'\)\} aside=\{rows\.length > 0 \? <span className="fw-so-hint">[^\n]+<\/span> : null\}>/)
+    // owb-of-lm2 (LOOK MATCH, pin moved): on the real page the card also takes its mark (a spread after the right side).
+    expect(progress).toMatch(/<OverviewCard title=\{t\('overview\.progress'\)\} aside=\{rows\.length > 0 \? <span className="fw-so-hint">[^\n]+<\/span> : null\}[^\n]*>/)
     // The lead card and its headline; Linked records and Order facts hand no right side (a bare title).
     const where = read('../view/overview/WhereCard.tsx')
     expect(where).toContain("<OverviewCard lead title={t('overview.where')} aside={<FreshnessLine ")
     expect(where).toContain('<Headline sentence={loading ? null : sentence} quiet={quiet} />')
-    expect(read('../view/overview/LinkedCard.tsx')).toContain("<OverviewCard title={t('overview.linked.title')}>")
-    expect(read('../view/overview/FactsCard.tsx')).toContain("<OverviewCard title={t('overview.facts.title')}>")
+    // owb-of-lm2 (LOOK MATCH, pin moved): a bare title still, plus the card's mark on the real page (the flow's reads).
+    expect(read('../view/overview/LinkedCard.tsx')).toContain("<OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const")
+    expect(read('../view/overview/FactsCard.tsx')).toContain("<OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const }")
   })
 
   it('the source: PartState is the order\'s adapter over the kit\'s CardState — it translates the problem\'s key, the kit says the rest', () => {

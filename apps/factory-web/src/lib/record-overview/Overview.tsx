@@ -8,6 +8,7 @@ import { catalogueFor, createTranslator } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
 import { OVERVIEW_NS, STRIPS_SHOWN, type StripTone } from './model'
+import { SectionCount, SectionMark, type SectionTone } from '../record-sections/Kit' // owb-of-lm2: the design's section marks (one look)
 import './record-overview.css'
 
 /**
@@ -91,6 +92,11 @@ export function Overview({ children }: { children?: ReactNode }): ReactNode {
   )
 }
 
+/** owb-of-lm2 (prototype rec.js secFlow): the cards after the lead ones, flowing in two columns (each from the top) from 860 px. */
+export function OverviewFlow({ children }: { children?: ReactNode }): ReactNode {
+  return <div className="fw-so-ov-flow">{children}</div>
+}
+
 /** Two cards in one row while the Overview is 720 px or wider, one under the other below; one card alone takes the whole row. */
 export function OverviewPair({ children }: { children?: ReactNode }): ReactNode {
   return <div className="fw-so-ov-pair">{children}</div>
@@ -103,8 +109,26 @@ export function OverviewPair({ children }: { children?: ReactNode }): ReactNode 
  * `Headline`). `busy`: the card's part is still read. `className`: a host's hook for its tests only — no rule of the kit reads it,
  * and a host never styles a kit class through it.
  */
-export function OverviewCard({ title, aside, lead = false, busy = false, className, children }: { title: ReactNode; aside?: ReactNode; lead?: boolean; busy?: boolean; className?: string; children?: ReactNode }): ReactNode {
+export function OverviewCard({ title, aside, lead = false, busy = false, className, icon, tone, count, answer, children }: { title: ReactNode; aside?: ReactNode; lead?: boolean; busy?: boolean; className?: string; /* owb-of-lm2 */ icon?: ReactNode; tone?: SectionTone; count?: number | null; answer?: ReactNode; children?: ReactNode }): ReactNode {
   const classes = [lead ? 'fw-so-where' : '', className ?? ''].filter(Boolean).join(' ')
+  // owb-of-lm2 (LOOK MATCH; prototype rec.js sec()): a card given its mark draws the design's head — the tinted icon tile, the title, the
+  // count chip and the head's right side on ONE row, then the card's ONE answer line. Without a mark: today's head, node for node.
+  if (icon) {
+    return (
+      <Card padded className={[classes, 'fw-ro-marked'].filter(Boolean).join(' ')} aria-busy={busy ? 'true' : undefined}>
+        <div className="fw-ro-head is-marked">
+          <span className="fw-ro-head-t">
+            <SectionMark icon={icon} tone={tone} />
+            <h2 className="fw-ro-h2">{title}</h2>
+            <SectionCount count={count} />
+          </span>
+          {aside ?? null}
+        </div>
+        {answer ? <p className="fw-pt-answer is-lead">{answer}</p> : null}
+        {children}
+      </Card>
+    )
+  }
   return (
     <Card padded className={classes || undefined} aria-busy={busy ? 'true' : undefined}>
       {aside === undefined ? (
