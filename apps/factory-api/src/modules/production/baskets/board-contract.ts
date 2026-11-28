@@ -75,6 +75,17 @@ export const boardContract = defineContract({
   },
 })
 
+/** owb-fl-lm9: the office menu's number on Baskets board (GET /production/baskets/board/count, ./board.ts basketsOnBoard). */
+export const boardCountContract = defineContract({
+  response: {
+    200: output({
+      /** The baskets in the board's columns now (Ready to ship left out), in the reader's reach. */
+      count: z.number().int(),
+      asOf: instant(),
+    }),
+  },
+})
+
 const forYouItem = output({
   kind: z.enum(['CHANGED_DESIGN', 'ANSWER', 'SOLVED', 'HANDOVER', 'PROBLEM', 'ASK']),
   bundleId: id().nullable(),
