@@ -149,7 +149,10 @@ describe('owb-po5.3 — Asks & changes → All changes (the ONE log over the por
 
   it('the card is "Asks & changes" (the design\'s one name) with "All changes", in both languages', () => {
     expect(CATALOGUE.en['portal-orders']!['overview.requests']).toBe('Asks & changes')
-    for (const locale of ['en', 'it'] as const) for (const key of ['asks.all', 'changes.title', 'linked.title', 'designer.title', 'designer.ask']) expect(CATALOGUE[locale][ORDER_PAGE_NS]![key], `${locale} ${key}`).toBeTruthy()
+    // owb-po-lm3 (LOOK MATCH, on purpose): the Overview's own words are the design's (look.*); no Linked records card without a link,
+    // and "Ask the factory designer" is the design's "Need help with the graphics?" line.
+    for (const locale of ['en', 'it'] as const) for (const key of ['asks.all', 'changes.title']) expect(CATALOGUE[locale][ORDER_PAGE_NS]![key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of ['en', 'it'] as const) for (const key of ['look.asks.title', 'look.asks.all', 'look.help.title', 'look.help.ask']) expect(CATALOGUE[locale]['portal-orders']![key], `${locale} ${key}`).toBeTruthy()
     expect(textOf(drawRequest('draft'))).toContain('All changes')
   })
 })

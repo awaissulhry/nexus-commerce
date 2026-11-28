@@ -1,0 +1,409 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
+import { DetailPopover } from '@nexus/ui/components'
+import { Button, Pill } from '@nexus/ui/primitives'
+import { CardState } from '../../../../../lib/record-overview/Overview'
+import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
+import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
+import type { ChangeRequest } from '../../api'
+import type { OverviewRow, ProgressModel, RequestRowModel, RequestsModel, WhereModel, WhereStrip } from '../../overview/model'
+import { useOrderWords } from '../../words'
+import type { OrderRecordActions } from '../OrderRecordView'
+import { Row, RowGroup, Section } from '../sections'
+import './look.css'
+
+/**
+ * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal')`: reqs · dates · pay · photos · facts · linked, `waitingGroups()`,
+ * `stepsLine()`) — the Overview's flowing sections on the section kit: Asks & changes (WAITING ON YOU rows framed with "your turn"
+ * and ONE plain button · WAITING ON THE FACTORY · Answered) with All changes, Next dates ("Promised for …", Wanted for / Promised,
+ * the gates as chips), What you pay (ONE sentence + Money), Order facts, Progress by line (production), and "Need help with the
+ * graphics?". Built from the page's reads; a section with nothing to say is one quiet line or not drawn.
+ */
+
+/** Facts as small caps labels over their values, in as many columns as fit (the design's `kv`). */
+export function KeyValues({ rows }: { rows: readonly (readonly [string, ReactNode] | null | false)[] }): ReactNode {
+  return (
+    <dl className="fw-pkv">
+      {rows
+        .filter((row): row is readonly [string, ReactNode] => !!row)
+        .map(([label, value]) => (
+          <div key={label} className="fw-pkv-row">
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  )
+}
+
+/** A row of WAITING ON YOU / WAITING ON THE FACTORY that is not a request: what holds the order, what waits on the customer. */
+export interface WaitRow {
+  readonly id: string
+  readonly mark: 'waiting' | 'deposit' | 'hold' | 'problem' | 'approval' | 'reconfirm'
+  readonly text: string
+  readonly lines?: readonly string[]
+  readonly door: WhereStrip['door']
+}
+
+const MARK: Readonly<Record<WaitRow['mark'], ReactNode>> = {
+  waiting: <Hourglass size={16} aria-hidden />,
+  deposit: <Banknote size={16} aria-hidden />,
+  hold: <PauseCircle size={16} aria-hidden />,
+  problem: <MessageSquareWarning size={16} aria-hidden />,
+  approval: <ImageIcon size={16} aria-hidden />,
+  reconfirm: <FileSignature size={16} aria-hidden />,
+}
+
+function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRecordActions }): ReactNode {
+  const { t } = useOrderWords()
+  if (!door) return null
+  if (door.kind === 'reconfirm')
+    return (
+      <Button size="sm" variant="secondary" heldReason={door.held} onClick={() => actions?.onReconfirm?.()}>
+        {t('reconfirm.review')}
+      </Button>
+    )
+  if (door.kind === 'waiting')
+    return (
+      <Button asChild size="sm" variant="secondary">
+        <a href={door.href}>{t('production.waitingLink')}</a>
+      </Button>
+    )
+  if (door.kind === 'pay')
+    return (
+      <Button size="sm" variant="secondary" heldReason={door.held} onClick={() => actions?.onPay?.(door.depositId)}>
+        {t('band.pay')}
+      </Button>
+    )
+  if (door.kind === 'ask')
+    return (
+      <Button size="sm" variant="secondary" onClick={() => actions?.onAsk?.()}>
+        {t('production.ask')}
+      </Button>
+    )
+  return null
+}
+
+/** One request row: what it asks, its state chip, your note and our answer; ONE Withdraw while it waits on the factory. */
+function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; request: ChangeRequest | null; mine: boolean; actions?: OrderRecordActions }): ReactNode {
+  const { t } = useOrderWords()
+  const door =
+    row.withdraw && request ? (
+      <Button size="sm" variant="secondary" heldReason={row.withdraw.held} onClick={() => actions?.onWithdraw?.(request)}>
+        {t('requests.withdraw')}
+      </Button>
+    ) : row.door ? (
+      <Button asChild size="sm" variant="secondary">
+        <a href={row.door.href}>{row.door.words}</a>
+      </Button>
+    ) : null
+  return (
+    <Row
+      icon={<ArrowLeftRight size={16} aria-hidden />}
+      mine={mine}
+      end={
+        mine || door ? (
+          <>
+            {mine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+            {door}
+          </>
+        ) : undefined
+      }
+    >
+      <span id={`change-request:${row.id}`}>
+        {row.what} <Pill tone={row.chip.tone}>{row.chip.words}</Pill>
+      </span>
+      {row.yourNote ? <small>{row.yourNote}</small> : null}
+      {row.answer ? <small>{row.answer}</small> : null}
+    </Row>
+  )
+}
+
+export function AsksLook({ requests, items, you, factory, actions }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; actions?: OrderRecordActions }): ReactNode {
+  const { t } = useOrderWords()
+  if (requests && requests.state !== 'ready') return <CardState part={t('look.asks.title')} problem={requests.failed} onRetry={actions?.onRetryRequests} />
+  const group = (id: 'you' | 'us' | 'answered') => requests?.groups.find((entry) => entry.id === id)?.rows ?? []
+  const youRequests = group('you')
+  const usRequests = group('us')
+  const answered = group('answered')
+  const mine = you.length + youRequests.length
+  const all = mine + factory.length + usRequests.length
+  const request = (id: string) => items.find((item) => item.id === id) ?? null
+  const wait = (row: WaitRow, isMine: boolean) => (
+    <Row
+      key={row.id}
+      icon={MARK[row.mark]}
+      mine={isMine}
+      end={
+        <>
+          {isMine ? <Pill tone="info">{t('look.asks.yourTurn')}</Pill> : null}
+          <WaitDoor door={row.door} actions={actions} />
+        </>
+      }
+    >
+      {row.text}
+      {row.lines?.map((line, index) => (
+        <small key={index}>{line}</small>
+      ))}
+    </Row>
+  )
+  return (
+    <Section
+      id="asks"
+      wide={false}
+      title={t('look.asks.title')}
+      icon={<ArrowLeftRight size={16} aria-hidden />}
+      tone={mine ? 'yellow' : all ? 'blue' : 'slate'}
+      count={all}
+      info={t('look.asks.info')}
+      buttons={
+        actions?.onChanges
+          ? [
+              <Button key="all" size="sm" variant="secondary" onClick={actions.onChanges}>
+                <Clock size={14} aria-hidden /> {t('look.asks.all')}
+              </Button>,
+            ]
+          : []
+      }
+      answer={all ? (mine ? <strong>{t('look.asks.yourTurnCount', { count: mine })}</strong> : undefined) : t('look.asks.nothing')}
+    >
+      {all || answered.length ? (
+        <>
+          {mine ? (
+            <RowGroup title={t('look.asks.onYou')} count={mine}>
+              {you.map((row) => wait(row, true))}
+              {youRequests.map((row) => (
+                <RequestRow key={row.id} row={row} request={request(row.id)} mine actions={actions} />
+              ))}
+            </RowGroup>
+          ) : null}
+          {factory.length + usRequests.length ? (
+            <RowGroup title={t('look.asks.onFactory')} count={factory.length + usRequests.length}>
+              {factory.map((row) => wait(row, false))}
+              {usRequests.map((row) => (
+                <RequestRow key={row.id} row={row} request={request(row.id)} mine={false} actions={actions} />
+              ))}
+            </RowGroup>
+          ) : null}
+          {answered.length ? (
+            <RowGroup title={t('look.asks.answered')} count={answered.length}>
+              {answered.map((row) => (
+                <RequestRow key={row.id} row={row} request={request(row.id)} mine={false} actions={actions} />
+              ))}
+            </RowGroup>
+          ) : null}
+        </>
+      ) : null}
+    </Section>
+  )
+}
+
+export interface DatesLookModel {
+  readonly late: boolean
+  readonly promised: string | null
+  readonly wanted: string | null
+  /** "Date moved 2 times" with its history (never who moved it), the promise's ONE place for it (L6); null: never moved. */
+  readonly moved: WhereModel['moves']
+  /** Our published plan's days ("Cutting starts … · Sewing starts … · Production ends …"), its hint; null: none (share level Gates+). */
+  readonly plan: OverviewRow | null
+  /** The gates and the approvals as chips — each its words, our state word, its day (share level Gates+); empty: none. */
+  readonly gates: readonly OverviewRow[]
+  /** ONE quiet line when the plan says nothing ("No gates or dates planned for this order yet."). */
+  readonly none: string | null
+}
+
+export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section
+      id="dates"
+      wide={false}
+      title={t('look.dates.title')}
+      icon={<Calendar size={16} aria-hidden />}
+      tone={model.late ? 'red' : 'emerald'}
+      info={t('look.dates.info')}
+      answer={model.late ? <strong>{t('look.dates.late')}</strong> : model.promised ? <>{t('look.dates.promisedFor')} <strong>{model.promised}</strong>.</> : t('look.dates.noPromise')}
+    >
+      <KeyValues
+        rows={[
+          [t('look.dates.wanted'), model.wanted ?? <span className="fw-plk-sub">{t('look.dates.notGiven')}</span>],
+          [
+            t('look.dates.promised'),
+            model.promised ? (
+              <>
+                {model.promised}
+                {model.moved ? (
+                  <>
+                    {' '}
+                    <DetailPopover
+                      trigger={
+                        <span className="fw-pord-moved-mark">
+                          <History size={14} aria-hidden /> {model.moved.words}
+                        </span>
+                      }
+                      triggerLabel={model.moved.open}
+                      triggerClassName="fw-pord-moved-trigger"
+                      label={model.moved.title}
+                      hoverDelay={0}
+                    >
+                      <div className="fw-pord-history">
+                        <strong>{model.moved.title}</strong>
+                        <ol className="fw-pord-history-list">
+                          {model.moved.history.map((move, index) => (
+                            <li key={index}>
+                              <span>{move.words}</span>
+                              {move.reason ? <span className="fw-pord-sub">{move.reason}</span> : null}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </DetailPopover>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <span className="fw-plk-sub">{t('look.dates.setOnConfirm')}</span>
+            ),
+          ],
+        ]}
+      />
+      {model.plan ? (
+        <p className="fw-plk-plan">
+          <strong>{model.plan.label}</strong> {model.plan.value}
+          {model.plan.hint ? <span className="fw-plk-sub"> · {model.plan.hint}</span> : null}
+        </p>
+      ) : null}
+      {model.gates.length > 0 ? (
+        <ol className="fw-plk-gates" aria-label={t('look.dates.gates')}>
+          {model.gates.map((gate) => {
+            const done = gate.chip?.tone === 'success'
+            return (
+              <li key={gate.id} className={done ? 'is-done' : gate.chip?.tone === 'warning' ? 'is-wait' : undefined}>
+                <span className="fw-plk-gd">{done ? <Check size={10} aria-hidden /> : null}</span>
+                <span>
+                  {gate.label}
+                  {gate.chip ? ` · ${gate.chip.words}` : ''}
+                  {gate.value && gate.value !== '—' ? <span className="fw-plk-sub"> · {gate.value}</span> : null}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
+      {model.none ? <p className="fw-plk-sub">{model.none}</p> : null}
+    </Section>
+  )
+}
+
+export function PayLook({ sentence, moneyHref }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section
+      id="pay"
+      wide={false}
+      title={t('look.pay.title')}
+      icon={<Landmark size={16} aria-hidden />}
+      tone="emerald"
+      info={t('look.pay.info')}
+      buttons={
+        moneyHref
+          ? [
+              <Button key="money" asChild size="sm" variant="secondary">
+                <a href={moneyHref}>
+                  <Banknote size={14} aria-hidden /> {t('look.pay.money')}
+                </a>
+              </Button>,
+            ]
+          : []
+      }
+      answer={
+        sentence ? (
+          <>
+            {t('look.pay.total')} <strong>{sentence.total}</strong> · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')} <strong>{sentence.still}</strong>.
+          </>
+        ) : (
+          t('look.pay.noPrices')
+        )
+      }
+    />
+  )
+}
+
+export function FactsLook({ rows }: { rows: readonly (readonly [string, string])[] }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section id="facts" wide={false} title={t('look.facts.title')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('look.facts.info')}>
+      <KeyValues rows={rows} />
+    </Section>
+  )
+}
+
+/** In production at the share level Progress or more: PROGRESS BY LINE as its own wide section (the shared pieces grid). */
+export function ProgressLook({ model, lines, pieces, linesHref, fresh, onRetry }: { model: ProgressModel; lines: number; pieces: number; linesHref: string; fresh: WhereModel['fresh']; onRetry?: () => void }): ReactNode {
+  const { t } = useOrderWords()
+  if (model.state !== 'ready') return <CardState part={t('look.progress.title')} problem={model.failed} onRetry={onRetry} />
+  return (
+    <Section
+      id="progress"
+      title={t('look.progress.title')}
+      icon={<KanbanSquare size={16} aria-hidden />}
+      tone="orange"
+      count={lines}
+      info={t('look.progress.info')}
+      answer={t('look.progress.answer', { lines: t('look.lines.lines', { count: lines }), pieces: t('look.lines.pieces', { count: pieces }) })}
+      buttons={[
+        // Read again on a timer, said as such (pp-w2: never "Live"); offline: the time of the last good read.
+        ...(fresh ? [<FreshnessLine key="fresh" mode={fresh.offline ? 'offline' : 'polling'} asOf={fresh.asOf} everySeconds={fresh.everySeconds ?? undefined} />] : []),
+        <Button key="all" asChild size="sm" variant="secondary">
+          <a href={linesHref}>
+            <List size={14} aria-hidden /> {t('look.progress.all')}
+          </a>
+        </Button>,
+      ]}
+    >
+      <PiecesGrid colourways={model.colourways} />
+      {model.asOf ? <span className="fw-plk-sub">{model.asOf}</span> : null}
+    </Section>
+  )
+}
+
+/** Linked records: the order this one remakes (the design's "Remake of Your order 9" row); not drawn without a link. */
+export function LinkedLook({ remake }: { remake: { readonly href: string; readonly name: string } }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section id="linked" wide={false} title={t('look.linked.title')} icon={<Link2 size={16} aria-hidden />} tone="violet" count={1} info={t('look.linked.info')}>
+      <a className="fw-pord-row fw-plk-link" href={remake.href}>
+        <span className="fw-pord-row-i" aria-hidden="true">
+          <Undo2 size={16} />
+        </span>
+        <span className="fw-pord-row-t">
+          {t('look.linked.remake')} <strong>{remake.name}</strong>
+        </span>
+        <span className="fw-pord-row-e">
+          <ChevronRight size={16} aria-hidden />
+        </span>
+      </a>
+    </Section>
+  )
+}
+
+/** "Need help with the graphics?" — before the work starts: the factory's designer makes the rendering with you, in the chat. */
+export function GraphicsLook({ onAsk, held }: { onAsk: () => void; held: string | null }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <div className="fw-plk-help">
+      <span className="fw-pord-sec-tile fw-pord-tone-pink" aria-hidden="true">
+        <ImageIcon size={16} aria-hidden />
+      </span>
+      <span className="fw-plk-help-t">
+        <strong>{t('look.help.title')}</strong>
+        <span className="fw-plk-sub">{t('look.help.line')}</span>
+      </span>
+      <Button size="sm" variant="secondary" heldReason={held} onClick={onAsk}>
+        <ImageIcon size={14} aria-hidden /> {t('look.help.ask')}
+      </Button>
+    </div>
+  )
+}

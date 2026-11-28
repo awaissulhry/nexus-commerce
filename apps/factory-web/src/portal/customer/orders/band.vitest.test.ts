@@ -83,35 +83,31 @@ describe('w1.2 — the band’s chips: health (Late / At risk, never On track), 
     expect(bandHealthOf(null)).toBeNull()
   })
 
-  it('urgency only while the customer marked the order urgent; made from by the customer’s own number', () => {
-    const words = orderWords('en')
-    expect(bandChipsOf(words, { production: LATE_URGENT })).toMatchObject({ health: { computed: 'LATE' }, urgent: 'Urgent', madeFrom: null })
-    expect(bandChipsOf(words, { production: { health: health('ON_TRACK'), urgency: urgency('REGULAR') } })).toBeNull()
-    expect(bandChipsOf(words, { madeFrom: { kind: 'request', href: `${PREFIX}/orders/requests/r7`, label: '#7' } })).toEqual({ health: null, urgent: null, madeFrom: { href: `${PREFIX}/orders/requests/r7`, label: 'Made from your request #7' } })
-    expect(bandChipsOf(orderWords('it'), { madeFrom: { kind: 'quote', href: `${PREFIX}/open/Quote/q3?view=conversation`, label: null } })?.madeFrom?.label).toBe('Nato dal vostro preventivo')
+  // owb-po-lm3 (LOOK MATCH, design `orderBand('portal')`: the status chip + Late, on purpose): no At risk, no Urgent, no Made from —
+  // the prototype draws none of them (lead decision: the prototype decides).
+  it('ONE extra chip: Late — never At risk, Urgent or Made from', () => {
+    expect(bandChipsOf({ production: LATE_URGENT })).toEqual({ health: { computed: 'LATE', raised: null } })
+    expect(bandChipsOf({ production: { health: health('AT_RISK', { code: 'CAPACITY', words: say('Production capacity') }), urgency: urgency('URGENT') } })).toBeNull()
+    expect(bandChipsOf({ production: { health: health('ON_TRACK'), urgency: urgency('REGULAR') } })).toBeNull()
   })
 
   // pp-fx4 (walk W-20): the gallery's Delivered order showed "Late · Material delivery late" and "Urgent" in its band.
-  it('W-20: a delivered or cancelled order shows no health and no urgency chip ("Made from" stays: a fact, not a state)', () => {
-    const words = orderWords('en')
-    const made = { kind: 'request' as const, href: `${PREFIX}/orders/requests/r7`, label: '#7' }
-    for (const status of ['DELIVERED', 'CANCELLED'] as const) {
-      expect(bandChipsOf(words, { production: LATE_URGENT }, status), status).toBeNull()
-      expect(bandChipsOf(words, { production: LATE_URGENT, madeFrom: made }, status), status).toMatchObject({ health: null, urgent: null, madeFrom: { label: 'Made from your request #7' } })
-    }
-    for (const status of ['IN_PRODUCTION', 'SHIPPED', 'PARTLY_SHIPPED'] as const) expect(bandChipsOf(words, { production: LATE_URGENT }, status), status).toMatchObject({ health: { computed: 'LATE' }, urgent: 'Urgent' })
-    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).toContain('const chips = bandChipsOf(input.words, facts, order.status)')
+  it('W-20: a delivered or cancelled order shows no Late chip', () => {
+    for (const status of ['DELIVERED', 'CANCELLED'] as const) expect(bandChipsOf({ production: LATE_URGENT }, status), status).toBeNull()
+    for (const status of ['IN_PRODUCTION', 'SHIPPED', 'PARTLY_SHIPPED'] as const) expect(bandChipsOf({ production: LATE_URGENT }, status), status).toMatchObject({ health: { computed: 'LATE' } })
+    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).toContain('const chips = bandChipsOf(facts, order.status)')
   })
 
-  it('the shell draws them after the status pill (the shared HealthPill’s customer face); a page without chips draws as before', () => {
-    const made = { kind: 'request' as const, href: `${PREFIX}/orders/requests/r7`, label: '#7' }
-    const html = drawBand(bandOf({ production: LATE_URGENT, madeFrom: made }), 'en')
+  // owb-po-lm3 (LOOK MATCH, on purpose): the design's band draws the status chip and Late only — no Urgent, no Made from.
+  it('the shell draws Late after the status pill (the shared HealthPill’s customer face); a page without chips draws as before', () => {
+    const html = drawBand(bandOf({ production: LATE_URGENT }), 'en')
     const text = textOf(html)
-    for (const words of ['Late', 'Urgent', 'Made from your request #7']) expect(text, words).toContain(words)
-    expect(html).toContain(`href="${made.href}"`)
+    expect(text).toContain('Late')
+    for (const words of ['Urgent', 'Made from your']) expect(text, words).not.toContain(words)
     expect(text.indexOf('Late')).toBeGreaterThan(text.indexOf(orderRecord().order.words.en))
     const it = textOf(drawBand(bandOf({ production: LATE_URGENT }, 'IN_PRODUCTION', 'it'), 'it'))
-    for (const words of ['In ritardo', 'Urgente']) expect(it, words).toContain(words)
+    expect(it).toContain('In ritardo')
+    expect(it).not.toContain('Urgente')
     const none = drawBand(bandOf(), 'en')
     expect(textOf(none)).not.toContain('Late')
     expect(plain(bandOf())).not.toContain('"chips"')
@@ -187,13 +183,16 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     for (const locale of ['en', 'it'] as const) for (const old of ['tabs.status', 'tabs.documents']) expect(CATALOGUE[locale]['portal-orders']![old], `${locale} ${old}`).toBeUndefined()
   })
 
-  it('counts on Lines, Shipments and Files — 0 too, no pill while unknown; "to confirm" on Overview while a revised version waits', () => {
+  // owb-po-lm3 (LOOK MATCH, design `recTabs()`, on purpose): a zero is no count; a revised version puts a small yellow dot after Overview
+  // (its words on the pointer and for a screen reader), never a "to confirm" pill.
+  it('counts on Lines, Shipments and Files — never 0, no pill while unknown; a dot on Overview while a revised version waits', () => {
     const record = orderRecord()
     const tabs = tabsOf({ files: 0, toConfirm: true })
-    expect(tabs.map((tab) => tab.count ?? null)).toEqual([null, record.lines.length, record.shipments.shown, 0])
-    expect(tabs[0]!.badge).toBe('to confirm')
-    expect(tabsOf({ files: null })[3]!.count ?? null).toBeNull()
-    expect(tabsOf()[0]!.badge).toBeUndefined()
+    expect(tabs.map((tab) => tab.count ?? null)).toEqual([null, record.lines.length, record.shipments.shown || null, null])
+    expect(tabs[0]!.badge).toBeUndefined()
+    expect(render(tabs[0]!.label as never)).toContain('aria-label="The factory changed your order: please accept it"')
+    expect(tabsOf({ files: 4 })[3]!.count).toBe(4)
+    expect(tabsOf()[0]!.label).toBe('Overview')
   })
 
   it('the page draws them in its body (after the band, inside main), the band draws none; each tab draws its part', () => {
