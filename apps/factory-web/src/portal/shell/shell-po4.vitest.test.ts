@@ -8,8 +8,8 @@ import { designScreen } from './fixtures'
 
 /**
  * owb-po4.2 (order workflow plan § 5 "Customer portal": the office's sidebar + sub-sidebar; § 5 F) — the portal frame draws the
- * office's DS rail (AppRail, 66 px, labels on hover or focus) and, for an area of two or more pages, the office's sub-sidebar
- * (WorkspaceSubheader + areaSubNavGroups). Written, not run (Owner rule: checks at the end).
+ * office's DS rail (AppRail, 66 px, labels on hover or focus) and, for an area of two or more pages, its pages (areaSubNavGroups) —
+ * owb-po-lm6b: from ONE button beside the band's title (Owner rule 2026-11-28 22:14), no longer the WorkspaceSubheader's toggle. Written, not run (Owner rule: checks at the end).
  */
 
 const draw = (id: string, locale: 'it' | 'en' = 'en') => {
@@ -44,31 +44,33 @@ describe('owb-po4.2 — the portal frame on the office’s rail and sub-sidebar'
     expect(html).toContain('your PO number works')
   })
 
-  it('on a page of Orders (Returns & claims): the rail lights Orders, the band carries Orders’ sub-sidebar toggle; no Pages menu any more', () => {
+  // owb-po-lm6b (Owner rule 2026-11-28 22:14): the sub-sidebar's toggle and drawer gave way to ONE button beside the band's title.
+  it('on a page of Orders (Returns & claims): the rail lights Orders, Orders’ pages open from ONE button beside the band’s title (no toggle, no drawer)', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('po4-sub-sidebar', locale)
       expect(railRow(html, '/p/BRAND-ALPHA/orders'), locale).toContain('aria-current="page"')
       expect(railRow(html, '/p/BRAND-ALPHA'), locale).not.toContain('aria-current')
-      expect(html, locale).toContain('nds-workspace-subheader')
-      expect(html, locale).not.toContain('fw-ppages')
+      expect(html, locale).not.toContain('nds-workspace-subheader')
+      expect(html, locale).toContain('fw-pband-pages')
     }
-    expect(draw('po4-sub-sidebar', 'en')).toContain('aria-label="Expand pages of orders"')
-    expect(draw('po4-sub-sidebar', 'it')).toContain('aria-label="Apri pagine di ordini"')
+    expect(draw('po4-sub-sidebar', 'en')).toContain('aria-label="Pages of Orders"')
+    expect(draw('po4-sub-sidebar', 'it')).toContain('aria-label="Pagine di Ordini"')
   })
 
-  it('a card’s page (Waiting for you) keeps Home lit; Home is one page: no sub-sidebar', () => {
+  it('a card’s page (Waiting for you) keeps Home lit; Home is one page: no pages button', () => {
     const html = draw('po4-card-page')
     expect(railRow(html, '/p/BRAND-ALPHA')).toContain('aria-current="page"')
-    expect(html).not.toContain('nds-workspace-subheader')
+    expect(html).not.toContain('fw-pband-pages')
   })
 
-  it('keyboard order: top bar → rail → band (its toggle first) → the page → the foot', () => {
+  it('keyboard order: top bar → rail → band (the title, then its pages button) → the page → the foot', () => {
     const html = draw('po4-sub-sidebar')
     const at = (needle: string) => html.indexOf(needle)
     expect(at('class="fw-ptop"')).toBeGreaterThan(-1)
     expect(at('class="fw-ptop"')).toBeLessThan(at('h10-rail'))
-    expect(at('h10-rail')).toBeLessThan(at('nds-workspace-subheader'))
-    expect(at('nds-workspace-subheader')).toBeLessThan(at('id="main-content"'))
+    expect(at('h10-rail')).toBeLessThan(at('</h1>'))
+    expect(at('</h1>')).toBeLessThan(at('fw-pband-pages'))
+    expect(at('fw-pband-pages')).toBeLessThan(at('id="main-content"'))
     expect(at('id="main-content"')).toBeLessThan(at('class="fw-pfoot"'))
   })
 

@@ -144,9 +144,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   })
   const primary =
     shown?.primary === 'send'
-      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, icon: <Send size={16} aria-hidden />, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
+      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Send size={16} aria-hidden />, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
       : shown?.primary === 'takeBack'
-        ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
+        ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
         : null
   usePortalBand(
     shown

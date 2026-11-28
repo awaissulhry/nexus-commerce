@@ -456,3 +456,28 @@
   align-content: start;
   min-width: 0;
 }
+
+/* owb-po-lm6b (look S1 row 4; design `linesTab` head "Race suit [Kangaroo] 1 piece"): a Lines card's head is ONE line — the kit's
+   head has no slot for the material tag and the pieces, so its answer line joins the head's line; the table stays under them. */
+.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body {
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--nds-space-8);
+}
+
+.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-head {
+  flex: 0 1 auto;
+}
+
+.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-answer {
+  display: inline-flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}

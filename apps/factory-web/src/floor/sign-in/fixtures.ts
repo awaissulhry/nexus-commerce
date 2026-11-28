@@ -31,7 +31,7 @@ const NOTE = {
   shiftLabel: 'Mattina',
   topics: [
     { topic: 'MACHINES', tone: 'warning', labelIt: 'Macchine', labelEn: 'Machines' },
-    { topic: 'HALF_DONE_BUNDLES', tone: 'warning', labelIt: 'Mazzi a metà', labelEn: 'Half-done bundles' },
+    { topic: 'HALF_DONE_BUNDLES', tone: 'warning', labelIt: 'Cesti a metà', labelEn: 'Half-done bundles' },
   ],
   text: 'La macchina di SEW-03 perde filo; due fasci a metà in postazione 4.',
 }

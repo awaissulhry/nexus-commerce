@@ -1,17 +1,17 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
+import { forwardRef, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type UIEvent } from 'react'
 import Link from 'next/link'
-import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
+import { Bell, Camera, ChevronDown, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { DetailHeader, DETAIL_HEADER_FOLD, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
+import { DetailHeader, DETAIL_HEADER_FOLD } from '@nexus/ui/patterns'
 import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, Pill, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, Pill, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
@@ -39,14 +39,15 @@ import '../portal-shell.css'
  *  - ONE notice under it, the most serious first (an office preview, the connection, the end of access, a read-only record);
  *  - owb-po4.2 (order workflow plan § 5 "the office's sidebar + sub-sidebar"): the rail is the office's DS `AppRail` (66 px,
  *    labels on hover or focus) with the badges of the one task list (a row's count adds up its moved pages', `badgeOf`); an area
- *    with two or more pages draws the office's sub-sidebar — the DS `WorkspaceSubheader` with `areaSubNavGroups` (its toggle
- *    beside the band; its pages open from the left, under the top bar and beside the rail);
+ *    with two or more pages opens them from ONE button beside the band's title (owb-po-lm6b, Owner rule 2026-11-28 22:14: no
+ *    column, no drawer — nexus-commerce's DetailHeader `titleMenu`);
  *  - the band: ‹ back, the title, their reference first and ours second (RefPair), the lifecycle pill, at most two buttons
  *    (primary last) and ⋯ ending with "Ask a question"; record pages: link tabs below;
  *  - the page (`children`, `<main id="main-content">`), and the foot: the company's legal block (c.c. art. 2250), the privacy
  *    notice and the portal terms (new tabs), and for a supplier "Free for suppliers — no fees, no document limits";
- *  - on a phone (< 720 px): no rail; the DS BottomBar (Home · Orders · New order · Account, its More sheet) and the band's
- *    primary action in the PortalActionBar above it.
+ *  - on a phone (< 720 px): no rail; the DS BottomBar (Home · Orders · New order · Account) and the band's primary action in the
+ *    PortalActionBar above it — or, an action marked `phone: 'band'`, in the band under the title (owb-po-lm6b, the design's phone
+ *    band: the order's and Orders' primaries); the band's buttons keep their words.
  * Fails closed: `nav` holds only what this person may open.
  */
 
@@ -89,17 +90,6 @@ export interface PortalShellViewModel {
   chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null } | null
   /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
   phonePlaces?: readonly PhonePlace[]
-}
-
-const DOCKED_QUERY = '(min-width: 1280px)'
-const subscribeDocked = (onChange: () => void): (() => void) => {
-  const query = window.matchMedia(DOCKED_QUERY)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-/** owb-po-lm6: the window is wide enough for the sub-sidebar's open column (false on the server and in tests). */
-function useDockedNav(): boolean {
-  return useSyncExternalStore(subscribeDocked, () => window.matchMedia(DOCKED_QUERY).matches, () => false)
 }
 
 /** The company's first letter for the logo tile (the design's square "S"). */
@@ -152,9 +142,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const place = portalPlace(nav, model.path)
   const area = place?.area ?? null
   const pages = area?.sections?.flatMap((section) => section.items) ?? []
-  // owb-po-lm6: the area's sub-sidebar as an open column from 1280 px (the office's rule), the drawer below.
-  const docked = useDockedNav()
-  const pinned = docked && !!area && pages.length >= 2
   const toHref = (address: string) => (address === '/' ? model.prefix : `${model.prefix}${address}`)
   const follow = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (event.defaultPrevented || !onNavigate || !isPlainClick(event)) return
@@ -164,6 +151,38 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // ── owb-po4.2: the rail and the sub-sidebar ──
   // The badge of a row, a slot or a sub-sidebar row: one task-list area or several joined (owb-po4.4).
   const countOf = (key: string): number | undefined => badgeOf(model.badges, key)?.count
+  // owb-po-lm6b (Owner rule 2026-11-28 22:14, LM.md: "a button just next to the heading, like it's on nexus-commerce"): an area of two
+  // or more pages opens them from ONE button beside the band's title — no column, no drawer, no toggle. TEMPORARY: the DS
+  // WorkspaceSubheader's own title-menu form (Menu · ChevronDown on `nds-tbtn`), until S2's shared part for both doors (owb-of-lm23,
+  // shared-asks 2026-11-28 22:26) is on main and takes its place.
+  const pageGroups = area && pages.length >= 2 ? areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf }).filter((group) => group.items.length > 0) : []
+  const pageRows = pageGroups.flatMap((group) => group.items)
+  const pagesMenu =
+    area && pageRows.length >= 2 ? (
+      <Menu
+        className="fw-pband-pages"
+        label={<ChevronDown size={14} aria-hidden />}
+        items={pageGroups.flatMap((group): MenuItemDef[] => [
+          ...(pageGroups.length > 1 && !group.hideLabel ? [{ id: `group-${group.id}`, label: group.label, heading: true }] : []),
+          ...group.items.map((item) => ({
+            id: item.id,
+            label: item.badge ? (
+              <>
+                {item.label} <Tag>{item.badge}</Tag>
+              </>
+            ) : (
+              item.label
+            ),
+            href: item.href,
+            ...(item.icon ? { icon: item.icon } : {}),
+            ...(item.target ? { target: item.target } : {}),
+          })),
+        ])}
+        selectedId={pageRows.find((item) => item.active)?.id}
+        onNavigate={(event, item) => (item.href && !item.target ? follow(event, item.href) : undefined)}
+        triggerProps={{ className: 'nds-tbtn', 'aria-label': t('band.pagesOf', { area: area.label }) }}
+      />
+    ) : undefined
   // The rail lights the area the frame places the page in (the band and the bottom bar read the same place): a moved page lights its
   // new area (My production → Orders), a card's page its own (Waiting for you → Home), a page of no area nothing.
   const railPath = place ? toHref(place.area.href) : ''
@@ -189,20 +208,15 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       }),
     [],
   )
-  // The sub-sidebar opens under the top bar and beside the rail (the subheader measures them, as the office's does).
-  const topBar = useRef<HTMLElement>(null)
-  const body = useRef<HTMLDivElement>(null)
-  const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
-  useEffect(() => {
-    setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
-  }, [])
   const band = model.band ?? {}
   // pp-fx7 (re-walk R2-01): a band's tab row keeps the tab you are on whole in view, as the order's body tabs (the one shared part).
   const bandRef = useRef<HTMLDivElement>(null)
   useActiveTabInView(bandRef, band.tabs ? `${band.tabs.active}:${band.tabs.items.length}` : null)
   const title = band.title ?? place?.item?.label ?? area?.label ?? t('band.portal')
   const actions = (band.actions ?? []).slice(0, 2)
-  const primary = actions.find((action) => action.variant === 'primary') ?? null
+  // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
+  // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
+  const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
   const homeName = brand?.name || model.companyName
   const bell = model.bell
   const bellLabel = bell ? (bell.unread > 0 ? t(bell.complete ? 'bell.unread' : 'bell.unreadMore', { count: bell.unread }) : t('bell.none')) : t('bell.label')
@@ -227,6 +241,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const threadWords = band.thread ? messagesButtonWords(band.thread.count) : null
   // owb-po6.4: a page without a dock (the order page): the band's Chat opens the panel at its record, with that chat's new messages.
   const bandChatWords = !band.thread && band.chat && model.chat ? messagesButtonWords(model.chat.here ?? 0) : null
+  // owb-po-lm6b (look S1 row 1: the design's Home band has no ⋯): on the Home the ⋯ is drawn only when it holds a row of the page —
+  // its "Ask a question" about the account alone is what the top bar's Chat already opens.
+  const showMore = !(place?.area.id === 'home' && !place.card) || (band.more?.length ?? 0) > 0 || Boolean(band.ask)
   const moreItems: MenuItemDef[] = [...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-ask', separator: true } as MenuItemDef] : []), { id: 'ask', label: t('band.ask'), icon: <MessageCircleQuestion size={15} aria-hidden />, onSelect: onAsk }]
 
   const liveStatus =
@@ -264,6 +281,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       }
       badge={bandPicture}
       title={title}
+      titleMenu={pagesMenu}
       meta={
         band.refs || band.status || band.chips ? (
           <span className="fw-pband-meta">
@@ -277,8 +295,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       status={liveStatus}
       actions={
         // owb-po-lm5 (design `orderBand('portal')`): the right side in the design's order — Chat · People · the ONE primary (its icon
-        // before its words); the ⋯ keeps the page's other acts at the end. owb-po-lm6: the primary at the design's size (DS lg, as the
-        // Home's New order).
+        // before its words); the ⋯ keeps the page's other acts at the end. owb-po-lm6b: a button's size is the band's (`size`, sm unless
+        // the design draws it big). Nothing to draw: no right side.
+        bandChatWords || (band.thread && threadWords) || band.people || actions.length > 0 || showMore ? (
         <span className="fw-pband-actions">
           {bandChatWords ? (
             <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
@@ -295,25 +314,26 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
             </Button>
           ) : null}
-          <span className="fw-pband-buttons">
+          <span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>
             {actions.map((action) =>
               action.href ? (
-                <Button key={action.id} asChild size={action.variant === 'primary' ? 'lg' : 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} asChild size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
                   <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
                     {action.icon}
                     {action.label}
                   </Link>
                 </Button>
               ) : (
-                <Button key={action.id} size={action.variant === 'primary' ? 'lg' : 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
                   {action.icon}
                   {action.label}
                 </Button>
               ),
             )}
           </span>
-          <Menu className="fw-pmore" align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('band.more') }} items={moreItems} />
+          {showMore ? <Menu className="fw-pmore" align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('band.more') }} items={moreItems} /> : null}
         </span>
+        ) : undefined
       }
     />
   )
@@ -327,7 +347,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <a href="#main-content" className="fw-skip">
         {t('a11y.skip')}
       </a>
-      <header ref={topBar} className="fw-ptop" role="banner">
+      <header className="fw-ptop" role="banner">
         {/* owb-po-lm5 (design `portalShell()`): a square logo tile with the company's first letter, the company's name, a thin line,
             the customer's name (the company's own logo, when it has one, stands for tile and name). */}
         <Link href={model.prefix} className="fw-ptop-brand" aria-label={t('top.home', { name: homeName })} onClick={(event) => follow(event, model.prefix)}>
@@ -415,7 +435,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
-      <div ref={body} className="fw-pbody">
+      <div className="fw-pbody">
         <AppRail
           navItems={nav.areas.map((entry) => {
             const count = entry.badge ? countOf(entry.badge) : undefined
@@ -426,118 +446,42 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           labels={railWords}
         />
         <div className="fw-ppage" onScroll={onScroll}>
-          {/* owb-po-lm6 (design `subHTML('portal')`: the area's pages stand OPEN beside the page, a small label and rows with counts): from
-              1280 px the DS sub-sidebar is a column of its own (`pinned`, its Collapse folds it), as the office's; narrower, the drawer. */}
-          {pinned && area ? (
-            <div className="fw-ppinrow">
-              <WorkspaceSubheader
-                pinned
-                chrome={chrome}
-                navigationLabel={t('band.pagesOf', { area: area.label })}
-                title={area.label}
-                groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
-                onNavigate={(event, item) => follow(event, item.href)}
-                labels={ds.workspaceSubheader}
-              />
-              <div className="fw-ppincol">
-              <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
-                {area && pages.length >= 2 && !pinned ? (
-                  <WorkspaceSubheader
-                    chrome={chrome}
-                    navigationLabel={t('band.pagesOf', { area: area.label })}
-                    title={area.label}
-                    groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
-                    onNavigate={(event, item) => follow(event, item.href)}
-                    labels={ds.workspaceSubheader}
-                    header={bandHeader}
-                    tabs={bandTabs}
-                  />
-                ) : (
-                  <>
-                    {bandHeader}
-                    {bandTabs}
-                  </>
-                )}
-              </div>
-              <main id="main-content" tabIndex={-1} className="fw-pmain">
-                {children}
-              </main>
-              {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
-                  end; on a phone it wraps. */}
-              <footer className="fw-pfoot">
-                <p className="fw-pfoot-line">
-                  <span className="fw-pfoot-name">{model.legal.name}</span>
-                  {model.legal.lines.map((line) => (
-                    <span key={line} className="fw-pfoot-part">
-                      {line}
-                    </span>
-                  ))}
-                  <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
-                    <a href={model.privacyHref} target="_blank" rel="noopener">
-                      {t('foot.privacy')}
-                    </a>
-                    <a href={model.termsHref} target="_blank" rel="noopener">
-                      {t('foot.terms')}
-                    </a>
-                  </span>
-                </p>
-                {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
-              </footer>
-              </div>
-            </div>
-          ) : (
-            <>
-            <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
-              {area && pages.length >= 2 && !pinned ? (
-                <WorkspaceSubheader
-                  chrome={chrome}
-                  navigationLabel={t('band.pagesOf', { area: area.label })}
-                  title={area.label}
-                  groups={areaSubNavGroups(area, { path: model.path, href: toHref, count: countOf })}
-                  onNavigate={(event, item) => follow(event, item.href)}
-                  labels={ds.workspaceSubheader}
-                  header={bandHeader}
-                  tabs={bandTabs}
-                />
-              ) : (
-                <>
-                  {bandHeader}
-                  {bandTabs}
-                </>
-              )}
-            </div>
-            <main id="main-content" tabIndex={-1} className="fw-pmain">
-              {children}
-            </main>
-            {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
-                end; on a phone it wraps. */}
-            <footer className="fw-pfoot">
-              <p className="fw-pfoot-line">
-                <span className="fw-pfoot-name">{model.legal.name}</span>
-                {model.legal.lines.map((line) => (
-                  <span key={line} className="fw-pfoot-part">
-                    {line}
-                  </span>
-                ))}
-                <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
-                  <a href={model.privacyHref} target="_blank" rel="noopener">
-                    {t('foot.privacy')}
-                  </a>
-                  <a href={model.termsHref} target="_blank" rel="noopener">
-                    {t('foot.terms')}
-                  </a>
+          {/* owb-po-lm6b (Owner rule 2026-11-28 22:14): no sub-sidebar column and no drawer — the area's pages open from the button beside
+              the band's title (`pagesMenu`). */}
+          <div ref={bandRef} className={['fw-pband', DETAIL_HEADER_FOLD.host, folded ? DETAIL_HEADER_FOLD.folded : ''].filter(Boolean).join(' ')}>
+            {bandHeader}
+            {bandTabs}
+          </div>
+          <main id="main-content" tabIndex={-1} className="fw-pmain">
+            {children}
+          </main>
+          {/* The legal foot (kept on purpose: law). owb-po-lm5 (S1-webC's ask): the company block on ONE line with "·", the two links at its
+              end; on a phone it wraps. */}
+          <footer className="fw-pfoot">
+            <p className="fw-pfoot-line">
+              <span className="fw-pfoot-name">{model.legal.name}</span>
+              {model.legal.lines.map((line) => (
+                <span key={line} className="fw-pfoot-part">
+                  {line}
                 </span>
-              </p>
-              {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
-            </footer>
-            </>
-          )}
+              ))}
+              <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>
+                <a href={model.privacyHref} target="_blank" rel="noopener">
+                  {t('foot.privacy')}
+                </a>
+                <a href={model.termsHref} target="_blank" rel="noopener">
+                  {t('foot.terms')}
+                </a>
+              </span>
+            </p>
+            {model.freeForSuppliers ? <p className="fw-pfoot-free">{t('foot.free')}</p> : null}
+          </footer>
         </div>
       </div>
 
-      {primary ? (
+      {barred ? (
         <PortalActionBar
-          action={{ label: primary.label, ...(primary.href ? { href: primary.href } : {}), ...(primary.onClick ? { onClick: primary.onClick } : {}), heldReason: primary.heldReason ?? null }}
+          action={{ label: barred.label, ...(barred.href ? { href: barred.href } : {}), ...(barred.onClick ? { onClick: barred.onClick } : {}), heldReason: barred.heldReason ?? null }}
           labels={ds.portalActionBar}
         />
       ) : null}

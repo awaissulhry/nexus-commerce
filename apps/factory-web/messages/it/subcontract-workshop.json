@@ -211,7 +211,7 @@
     "none": "Nessun avanzamento ancora.",
     "reports": "Avanzamenti finora",
     "report": "{finished} finiti sulla riga {line} ({what})",
-    "bundle": "mazzetto {code}",
+    "bundle": "cesto {code}",
     "whole": "la riga nel complesso",
     "by": "da {name}",
     "byOffice": "inserito da noi per {name}",

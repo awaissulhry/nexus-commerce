@@ -403,8 +403,8 @@
           "what": "Ogni ora: si segnalano le scansioni che sembrano sbagliate."
         },
         "stuckBundles": {
-          "name": "Mazzi fermi",
-          "what": "Ogni 15 minuti: i mazzi fermi vengono segnalati alle persone interessate."
+          "name": "Cesti fermi",
+          "what": "Ogni 15 minuti: i cesti fermi vengono segnalati alle persone interessate."
         }
       },
       "purchasing": {

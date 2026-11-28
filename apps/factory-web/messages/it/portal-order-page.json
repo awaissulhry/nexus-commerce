@@ -87,7 +87,6 @@
     "takeBack": "Questo ordine non si può più ritirare: chiedete alla fabbrica."
   },
   "lines": {
-    "notes": "Note sull'ordine: la fabbrica le vede.",
     "asked_one": "{count} modifica non ancora chiesta",
     "asked_other": "{count} modifiche non ancora chieste",
     "undo": "Annullate",
