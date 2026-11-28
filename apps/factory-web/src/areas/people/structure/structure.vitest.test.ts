@@ -28,6 +28,7 @@ import {
   mergeLeadersOf,
   mergeMovesOf,
   moveAskOf,
+  moveChoicesOf,
   moveTargetsOf,
   newUnitDraftOf,
   openOrdersOf,
@@ -424,6 +425,43 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
   it('the structure windows are design cases (W1–W8 and Take out), each a window', () => {
     expect(windowsScreen.cases.map((item) => item.id)).toEqual(['edit', 'new', 'move', 'move-ask', 'merge', 'merge-confirm', 'close', 'ready', 'add', 'person', 'take-out'])
     expect(windowsScreen.cases.find((item) => item.id === 'move-ask')!.model).toMatchObject({ kind: 'move', model: { ask: { kind: 'unit' } } })
+  })
+})
+
+describe('owb-ss-lm3h look match: People table columns, Move every unit, New orders buttons, Ready-made, Close, Merge, the person windows', () => {
+  it('Move… lists every unit; the ones it may not go to carry the reason (itself and under it, a team, where it is already)', () => {
+    const choices = moveChoicesOf(tree, { kind: 'unit', id: 't-kian' })
+    expect(choices.map((choice) => choice.node.unit.id)).toEqual(tree.order.map((node) => node.unit.id))
+    expect(choices.find((choice) => choice.node.unit.id === 'u-quality')!.refusal).toBeNull()
+    expect(choices.find((choice) => choice.node.unit.id === 't-noor')!.refusal).toEqual({ key: 'move.refused.team' })
+    expect(choices.find((choice) => choice.node.unit.id === 'u-floor')!.refusal).toEqual({ key: 'move.refused.same' })
+    expect(choices.find((choice) => choice.node.unit.id === 't-kian')!.refusal).toEqual({ key: 'move.refused.self' })
+  })
+
+  it('the People tab: Can work in (skill names) and Loan (to which team, until) per person; "—" when not known', () => {
+    const page = (canWorkIn: ReadonlyMap<string, readonly string[]> | null, loans: ReadonlyMap<string, { to: string; until: string }> | null) =>
+      textOf(render(createElement(UnitProfileView, { model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'people', state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: [], problem: null }, manage: false, people: false, addPerson: false, notice: null, canWorkIn, loans } })))
+    const known = page(new Map([['e-lia', ['Cutting', 'Stitching']]]), new Map([['e-lia', { to: 'Team Noor', until: '2026-12-01' }]]))
+    expect(known).toContain('Can work in')
+    expect(known).toContain('Loan')
+    expect(known).toContain('Stitching')
+    expect(known).toContain('on loan to Team Noor until')
+    expect(page(null, null)).toContain('—')
+  })
+
+  it('the windows follow the prototype: New orders two buttons, Ready-made icon tiles + "in use", Close lists what to do as rows with Merge… as its act, Merge lists every unit', () => {
+    const windows = source('./view/StructureWindows.tsx')
+    expect(windows).not.toContain('<Toggle')
+    expect(windows).toContain("t('unit.takesNoNew')")
+    expect(windows).toContain('READY_ICONS[kind]')
+    expect(windows).toContain("t('ready.inUse')")
+    expect(windows).toContain('className="fw-fs-blocker"')
+    expect(windows).toContain("{ words: t('profile.merge'), onAct: onMerge")
+    expect(windows).toContain("model.tree ? model.tree.order : model.candidates")
+    expect(windows).toContain("t('add.ownRole')")
+    expect(windows).toContain("t('person.newRole')")
+    expect(source('./StructurePage.tsx')).toContain('previewReadyMade(api, kind).then((answer) => ({ kind, same: answer.rows.length === 0 }))')
+    expect(windowsScreen.cases.find((item) => item.id === 'ready')!.model).toMatchObject({ kind: 'ready', model: { inUse: 'SUPERVISORS' } })
   })
 })
 

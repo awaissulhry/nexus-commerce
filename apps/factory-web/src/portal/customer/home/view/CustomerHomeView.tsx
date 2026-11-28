@@ -2,7 +2,7 @@
 
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertCircle, Check, CheckCheck, ClipboardCheck, Clock, Factory, Hourglass, Plus, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, Clock, Factory, Hourglass, Plus, ShoppingBag, Truck, type LucideIcon } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
@@ -313,7 +313,9 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
   const task = row.task
   const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
   const named = taskWordsOf(task)
-  const sub = [named.record, due].filter(Boolean).join(' · ')
+  // owb-po-lm1d: a task of an order says the order first, as the prototype's rows ("Your order 14 · …").
+  const order = named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null
+  const sub = [order, named.record, due].filter(Boolean).join(' · ')
   const approval = row.approval && !task.done ? row.approval : null
   return (
     <li className={task.done ? 'fw-pch-wrow is-done' : 'fw-pch-wrow'}>
@@ -331,12 +333,12 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
             : undefined
         }
       >
+        {/* owb-po-lm1d: a picture at the row's left as the prototype's rows (`orderPic(w.o, 48)`): the order's when the task names one,
+            else the shared part's empty picture (the garment mark; `picture={null}` reads nothing) — never an icon tile. */}
         {row.picture ? (
-          <Picture picture={row.picture} number={task.record} size="phone" pictures={pictures} />
+          <Picture picture={row.picture} number={named.order?.no != null ? t('waiting.order', { n: named.order.no }) : named.title} size="phone" pictures={pictures} />
         ) : (
-          <span className="fw-pch-wicon" aria-hidden>
-            <ClipboardCheck size={22} />
-          </span>
+          <RecordPicture source="customerRequest" recordId={task.id} number={named.title} picture={null} size="phone" read={null} />
         )}
         <span className="fw-pch-wrow-text">
           <span className="fw-pch-wrow-title">{named.title}</span>
