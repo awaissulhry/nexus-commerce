@@ -245,6 +245,10 @@ export const orderLineSchema = z.object({
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  // owb-po-lm3 (server lms1): the line's picture (its design), a short-lived address; absent from an older answer, null: none.
+  picture: z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
+  // owb-po-lm3 (asked of the S1 lead): the line's mockup file — its name and its pages (the viewer's caption); absent: the line's words.
+  mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -292,6 +296,11 @@ export const orderRecordSchema = z.object({
     stillToPay: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
+    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
+    // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
+    design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional().catch(undefined),
+    remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable() }).nullable().optional().catch(undefined),
+    delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),

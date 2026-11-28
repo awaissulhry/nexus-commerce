@@ -37,7 +37,7 @@
     "downloadAll": "Download (Excel)",
     "downloading": "Preparing the file…",
     "downloadAllHint": "The orders of the group shown, with your columns, in one Excel file.",
-    "urgent": "Urgent"
+    "back": "Orders"
   },
   "keys": {
     "search": "Search your orders",
@@ -125,7 +125,10 @@
     "money": "Money",
     "shipments": "Shipments",
     "files": "Files",
-    "toConfirm": "to confirm"
+    "toConfirmTip": "The factory changed your order: please accept it",
+    "lateTip": "Late",
+    "payOpenTip": "A payment is open",
+    "designTip": "The design waits for your approval"
   },
   "messages": {
     "label": "Messages: {name}"
@@ -570,11 +573,7 @@
   },
   "status": {
     "confirmed": "Your order is confirmed.",
-    "waitsApproval": "We received your order: it waits for our approval.",
-    "madeFromRequest": "Made from your request {label}",
-    "madeFromRequestNone": "Made from your request",
-    "madeFromQuote": "Made from your quote {label}",
-    "madeFromQuoteNone": "Made from your quote"
+    "waitsApproval": "We received your order: it waits for our approval."
   },
   "production": {
     "waitingTitle": "We are waiting for you on this order",
@@ -976,5 +975,176 @@
   "picture": {
     "saved": "The picture of the order changed.",
     "failed": "The picture did not change. Try again in a moment."
+  },
+  "look": {
+    "life": {
+      "sent": "Sent",
+      "confirmed": "Confirmed",
+      "production": "In production",
+      "shipped": "Shipped",
+      "delivered": "Delivered"
+    },
+    "step": {
+      "done": "Done",
+      "now": "Now",
+      "toCome": "To come",
+      "ready": "Ready to ship",
+      "partly": "{shipped} of {total} shipped"
+    },
+    "place": {
+      "sent": "Sent",
+      "confirmed": "Confirmed",
+      "production": "In production",
+      "ready": "Ready to ship",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "gone": "Cancelled",
+      "notStarted": "Not started",
+      "prepares": "The factory prepares it",
+      "partly": "{shipped} of {total} shipped"
+    },
+    "where": {
+      "title": "Where your order is",
+      "confirmed": "The factory prepares the work.",
+      "steps": "The steps of your order",
+      "info": "The departments of your order, one colour each. You see where each piece is.",
+      "infoStatus": "The status of your order, step by step."
+    },
+    "next": {
+      "title": "Next step",
+      "sent": "The factory reads it and confirms it.",
+      "confirmed": "The factory prints the pages and starts the work.",
+      "production": "Your pieces go through the departments, one after the other.",
+      "productionStatus": "The factory makes your pieces.",
+      "ready": "The factory ships it.",
+      "shipped": "The carrier brings it.",
+      "delivered": "Nothing more: it is delivered.",
+      "gone": "Nothing more: it is cancelled."
+    },
+    "facts": {
+      "title": "Order facts",
+      "info": "The fixed facts of the order.",
+      "pieces": "Pieces",
+      "promised": "Promised",
+      "open": "Open points",
+      "yourOrder": "Your order",
+      "yourRef": "Your reference",
+      "material": "Material",
+      "delivery": "Delivery",
+      "notDecided": "Not decided yet",
+      "notChosen": "Not chosen yet",
+      "way": {
+        "ALONE": "Alone, in its own box",
+        "TOGETHER": "Together with other orders",
+        "WAREHOUSE": "By the factory's warehouse"
+      }
+    },
+    "lines": {
+      "madeToMeasure": "Made to measure",
+      "inWords": "In your own words",
+      "lineName": "Line {seq} · {product}",
+      "noMaterial": "Material not decided",
+      "materialOpen": "Material: not decided",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "lines_one": "{count} line",
+      "lines_other": "{count} lines",
+      "charges_one": "{count} charge",
+      "charges_other": "{count} charges",
+      "promised": "promised",
+      "total": "total",
+      "addColumn": "Add a column…",
+      "columnsN": "Columns · {count}…",
+      "afterConfirm": "After Confirm a change is an ask"
+    },
+    "mock": {
+      "of": "{at} of {count}",
+      "none": "No picture yet",
+      "noneHint": "A picture of the design: an image or a PDF. It can come later.",
+      "attach": "Attach a picture",
+      "strip": "The pictures of the lines",
+      "pages_one": "{count} page",
+      "pages_other": "{count} pages"
+    },
+    "progress": {
+      "title": "Progress by line",
+      "all": "All lines",
+      "picture": "Picture",
+      "piece": "Piece",
+      "whereItIs": "Where it is",
+      "info": "One row for each line: where its pieces are.",
+      "answer": "{lines}, {pieces}."
+    },
+    "asks": {
+      "title": "Asks & changes",
+      "info": "What waits for an answer, and the link to every change.",
+      "all": "All changes",
+      "yourTurn": "your turn",
+      "yourTurnCount_one": "{count} thing is your turn.",
+      "yourTurnCount_other": "{count} things are your turn.",
+      "nothing": "Nothing waits.",
+      "onYou": "Waiting on you",
+      "onFactory": "Waiting on the factory",
+      "answered": "Answered",
+      "approval": "{what} waits for your answer",
+      "design": "The design waits for your approval"
+    },
+    "dates": {
+      "title": "Next dates",
+      "info": "The dates that count for this order.",
+      "late": "It is late.",
+      "promisedFor": "Promised for",
+      "noPromise": "No promised date yet.",
+      "wanted": "Wanted for",
+      "promised": "Promised",
+      "notGiven": "Not given",
+      "setOnConfirm": "Set when the order is confirmed",
+      "gates": "The steps of the work"
+    },
+    "pay": {
+      "title": "What you pay",
+      "info": "What the order costs and what is paid. Only people who see prices read the amounts.",
+      "money": "Money",
+      "total": "Factory total",
+      "paid": "paid {paid}",
+      "still": "still to pay",
+      "noPrices": "Prices are not part of your access."
+    },
+    "quality": {
+      "info": "Photos and checks that the factory shares with you for this order."
+    },
+    "help": {
+      "title": "Need help with the graphics?",
+      "line": "Our designer makes the rendering with you, in the chat.",
+      "ask": "Ask the factory designer"
+    },
+    "notice": {
+      "changed": "The factory changed your order.",
+      "design": "The designer waits for your approval of the design.",
+      "designLine": "The work goes on. Your approval makes it sure.",
+      "lookDesign": "Look at the design"
+    },
+    "charges": {
+      "title": "Charges",
+      "info": "Extra costs, like a rush fee or a special logo. Only people who see prices read the amounts.",
+      "none": "No extra charge."
+    },
+    "totals": {
+      "title": "Totals",
+      "info": "The sum of the lines and the charges.",
+      "noPrices": "Prices are not part of your access.",
+      "pieces": "Pieces",
+      "lines": "Lines",
+      "charges": "Charges",
+      "vat": "VAT",
+      "total": "Total"
+    },
+    "linked": {
+      "title": "Linked records",
+      "info": "The records that belong to this order.",
+      "remake": "Remake of",
+      "anOrder": "an earlier order"
+    },
+    "retry": "Try again"
   }
 }
