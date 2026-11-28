@@ -217,6 +217,7 @@ describe('8.4 the order\'s part and the customer\'s part — per right and after
     expect(customer).toContain('Any customer')
     expect(customer).toContain('New rule for this customer…')
     expect(customerPart([])).toContain('No rule names this customer. Its orders go the normal way, or follow the rule for every customer.')
+    expect(customerPart([open[0]!, open[3]!])).toContain('1 rule for this customer, and 1 rule for every customer.') // the customer's read holds the rules for every customer too
   })
 })
 

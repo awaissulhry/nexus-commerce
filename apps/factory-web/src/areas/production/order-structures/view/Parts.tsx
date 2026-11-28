@@ -165,7 +165,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
 export interface CustomerStructurePartViewModel {
   readonly state: 'reading' | 'failed' | 'ready'
   readonly problem: string | null
-  /** The rules that name this customer. */
+  /** The customer's read: the rules that name this customer and the open rules for every customer. */
   readonly rules: readonly RuleRow[]
   /** The whole list, open rules in their order (each rule's number; the rules for every customer); [] when not read. */
   readonly all: readonly RuleRow[]
@@ -178,12 +178,14 @@ export interface CustomerStructurePartViewModel {
 export function CustomerStructurePartView({ model, actions }: { model: CustomerStructurePartViewModel; actions?: { onNewRule: () => void; onEditRule: (rule: RuleRow) => void; onRetry: () => void } }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   const ruleNo = (rule: RuleRow) => model.all.findIndex((each) => each.id === rule.id) + 1
-  const wide = model.all.filter((rule) => rule.party === null && rule.active && !rule.structure.closed)
-  const rows = [...model.rules, ...wide.filter((rule) => !model.rules.some((mine) => mine.id === rule.id))].sort((a, b) => (ruleNo(a) || 999) - (ruleNo(b) || 999))
+  // The customer's read holds its own rules and the open rules for every customer; the whole list may hold more of the latter.
+  const named = model.rules.filter((rule) => rule.party !== null)
+  const wide = [...model.rules, ...model.all].filter((rule, index, list) => rule.party === null && rule.active && !rule.structure.closed && list.findIndex((each) => each.id === rule.id) === index)
+  const rows = [...named, ...wide].sort((a, b) => (ruleNo(a) || 999) - (ruleNo(b) || 999))
   const byId = new Map((model.structures ?? []).map((row) => [row.id, row]))
   const answer =
-    model.state !== 'ready' ? undefined : model.rules.length ? (
-      <WithBold text={(marker) => t(wide.length ? 'customer.rulesAndWide' : 'customer.rulesLine', { what: marker, count: wide.length })} bold={t('customer.rules', { count: model.rules.length })} />
+    model.state !== 'ready' ? undefined : named.length ? (
+      <WithBold text={(marker) => t(wide.length ? 'customer.rulesAndWide' : 'customer.rulesLine', { what: marker, count: wide.length })} bold={t('customer.rules', { count: named.length })} />
     ) : (
       <WithBold text={(marker) => t(wide.length ? 'customer.noneWide' : 'customer.noneLine', { what: marker, count: wide.length })} bold={t('customer.none')} />
     )
