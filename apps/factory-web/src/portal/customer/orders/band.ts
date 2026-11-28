@@ -1,5 +1,5 @@
 import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
-import { ArrowLeftRight } from 'lucide-react' // owb-po-lm5: the primary's icon
+import { ArrowLeftRight, Plus } from 'lucide-react' // owb-po-lm5: the primary's icon · owb-po-lm2d: New order's plus
 import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
@@ -26,7 +26,8 @@ export function listBandOf(input: { words: OrderWords; asOf: string | null; newO
     // says Live · last change).
     title: t('list.bandTitle'),
     // B-W2b-194: the band's primary "New order" (a buyer's).
-    actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', href: input.newOrder }] : [],
+    // owb-po-lm2d (prototype `portalApp`): "+ New order" — its plus icon (the button's size is the shell's).
+    actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', href: input.newOrder, icon: createElement(Plus, { size: 16, 'aria-hidden': true }) }] : [],
     more: [
       // B-TH-246 (SHEET-G10, Owner decision 13): the group's rows with the portal columns, written by the server in the customer's scope.
       ...(input.onDownloadAll ? [{ id: 'download-all', label: input.downloading ? t('band.downloading') : t('band.downloadAll'), description: t('band.downloadAllHint'), disabled: !!input.downloading, onSelect: () => input.onDownloadAll?.() }] : []),

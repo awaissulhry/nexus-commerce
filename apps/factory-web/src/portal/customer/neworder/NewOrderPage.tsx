@@ -1311,6 +1311,7 @@ function NewOrderContainer() {
     title: title ?? dw.t('window.newOrder'),
     to: frame.me.company.name, // owb-po-lm2: the prototype's "To: Seed Factory A · Sales" chip
     saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? savedByWords(request, dw.t, { time: words.time, day: words.day, today, door: 'portal' }) : dw.t('save.notYet'),
+    savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
     drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftRowWords(row, t, words.day) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,
     header,
@@ -1429,10 +1430,11 @@ function NewOrderContainer() {
             const id = recordRef.current?.request.id
             if (id) void write(`logo:${file.id}:${on}`, (version, key) => port.markFile(id, file.id, { version, part: on ? 'LOGO' : 'REFERENCE' }, key))
           },
-          onStillOpen: ({ rowId }) => {
-            const element = document.getElementById(rowId ? `line-${rowId}` : 'od-date')
+          onStillOpen: ({ id, rowId }) => {
+            // owb-po-lm2d: "A subject — one word is enough" takes you to the Subject itself.
+            const element = document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')
             element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-            element?.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true })
+            ;(element instanceof HTMLInputElement ? element : element?.querySelector<HTMLElement>('input, select, button'))?.focus({ preventScroll: true })
           },
           onBanner: (run) => (run === 'reload' ? void read() : run === 'undo' ? void undo() : setNotice(null)),
           onOpenOrder: () => {
