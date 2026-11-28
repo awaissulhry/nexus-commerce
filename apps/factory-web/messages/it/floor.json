@@ -783,7 +783,12 @@
       "countFinishBin": "Contenitore di un inventario chiuso",
       "pickIssue": "Prelevato dalla lista di prelievo",
       "substituteIssue": "Sostituto approvato prelevato",
-      "cartonScan": "Capo letto nel collo"
+      "cartonScan": "Capo letto nel collo",
+      "basketMove": "Cesti spostati a mano",
+      "basketMoveUndo": "Annulla uno spostamento di cesti",
+      "basketFlag": "Fai prima questo sui cesti",
+      "basketLate": "Sarà in ritardo: detto all'ufficio",
+      "suggestion": "Di' all'ufficio"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {
