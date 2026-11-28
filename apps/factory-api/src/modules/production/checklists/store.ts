@@ -14,13 +14,18 @@ import type { Reader } from '../scans/store'
  * point, the words in `language` when asked; until an instruction of the operation is published, the `[ ] CODE words` lines
  * typed in the routing step (B-W2b-47; B-W2b-74: an unplanned operation has no routing step, so no typed lines). A step's
  * code is what a tick names (OperationChecklistResult.stepCode). The tick and hold rules are factory-domain checklists/rules'.
+ *
+ * `photo` (owb-fl-f1a): the ONE place a step is marked "proved by a photo". A typed `[p] CODE words` line is one. A published
+ * step is never one yet: WorkInstructionStep has no `photoRequired` column (a later schema wave, with the instruction editor's
+ * toggle); its value goes in the `photo: false` below. So photo steps work today only on an operation with no published
+ * instruction (typically the quality step, typed in its routing).
  */
 export async function stepsOfOperation(db: Reader, operationId: string, language?: string | null): Promise<MarkedStep[]> {
   const place = await operationPlaceOf(db, operationId)
   if (!place) return []
   const published = await publishedStepsOf(db, place, language)
-  if (published) return published
-  return place.routingSeq === null ? [] : checklistOfLines(place.typedLines)
+  if (published) return published.map((step) => ({ ...step, photo: false }))
+  return place.routingSeq === null ? [] : checklistOfLines(place.typedLines).map((step) => ({ ...step, photo: step.photo === true }))
 }
 
 export const TICK = {
@@ -36,6 +41,8 @@ export const TICK = {
   clientEventId: true,
   deviceTime: true,
   serverTime: true,
+  /** The step's photo (owb-fl0), null for a plain tick: a photo step is met only by a tick with one (checklists/rules stepMet). */
+  fileId: true,
 } as const satisfies Prisma.OperationChecklistResultSelect
 export type TickRow = Prisma.OperationChecklistResultGetPayload<{ select: typeof TICK }>
 

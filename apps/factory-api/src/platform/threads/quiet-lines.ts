@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { ApiError } from '../../core/errors'
-import { QUIET_LINE_BODY, quietArgsFit, type QuietArgs, type QuietLineKey, type QuietSide } from '@nexus/factory-domain/threads/quiet-lines'
+import { QUIET_ACTOR_ARG, QUIET_LINE_BODY, quietArgsFit, type QuietArgs, type QuietLineKey, type QuietSide } from '@nexus/factory-domain/threads/quiet-lines'
 import { command, type CommandTools } from '../../core/command'
 import { systemCallerOf } from '../files/files'
 import { ensureThread } from './threads'
@@ -29,6 +29,7 @@ export interface QuietLine {
   readonly eventArgs: QuietArgs
   /** Which side caused it; absent: read from `actorId`'s audience (a portal person: the customer; anyone else: the factory). */
   readonly by?: QuietSide | undefined
+  /** owb-po-f1b: the person who caused it, kept in `eventArgs.actorId` for the office feed's `who` (never the portal's). */
   readonly actorId?: string | null | undefined
 }
 
@@ -61,7 +62,7 @@ export async function writeQuietLine(tools: Pick<CommandTools, 'tx' | 'now' | 'a
       at: now,
       createdAt: now,
       eventKey: line.eventKey,
-      eventArgs: { ...line.eventArgs, by } as Prisma.InputJsonObject,
+      eventArgs: { ...line.eventArgs, by, ...(line.actorId ? { [QUIET_ACTOR_ARG]: line.actorId } : {}) } as Prisma.InputJsonObject, // owb-po-f1b
     },
     select: { id: true },
   })
@@ -70,8 +71,11 @@ export async function writeQuietLine(tools: Pick<CommandTools, 'tx' | 'now' | 'a
 }
 
 /** For a PORTAL command: the same quiet line right after it, as the tenant's system (the partner role writes no SYSTEM message). */
-export async function writeQuietLineAfter(request: FastifyRequest, tenantId: string, line: QuietLine): Promise<void> {
+export async function writeQuietLineAfter(request: FastifyRequest, tenantId: string, given: QuietLine): Promise<void> {
   const system = systemCallerOf(request)(tenantId)
+  // owb-po-f1b: the person of the portal or office request that caused it (a link or the system is nobody).
+  const context = request.factoryContext
+  const line: QuietLine = { ...given, actorId: given.actorId ?? (context && (context.audience === 'partner' || context.audience === 'office') ? context.actorId : null) }
   // A draft stays silent: no command at all (a command always writes its audit row).
   if (line.record.type === 'PortalOrderRequest') {
     const request = await system.withClient((client) => client.portalOrderRequest.findUnique({ where: { id: line.record.id }, select: { status: true } }))

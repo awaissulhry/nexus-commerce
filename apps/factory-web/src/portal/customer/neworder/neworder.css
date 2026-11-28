@@ -5,7 +5,6 @@
  */
 
 .fw-pno,
-.fw-pno-main,
 .fw-pno-section,
 .fw-pno-dialog,
 .fw-pno-stack {
@@ -14,8 +13,7 @@
   min-width: 0;
 }
 
-.fw-pno,
-.fw-pno-main {
+.fw-pno {
   gap: var(--nds-space-16);
 }
 
@@ -26,31 +24,6 @@
 
 .fw-pno-dialog {
   gap: var(--nds-space-16);
-}
-
-.fw-pno-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-16);
-  min-width: 0;
-  align-items: start;
-}
-
-@media (min-width: 1100px) {
-  .fw-pno-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  }
-  .fw-pno-side {
-    position: sticky;
-    top: var(--nds-space-16);
-  }
-}
-
-.fw-pno-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-16);
-  min-width: 0;
 }
 
 .fw-pno-h2 {
@@ -132,38 +105,6 @@
 }
 
 /* Summary. */
-.fw-pno-totals {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--nds-space-6) var(--nds-space-16);
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.fw-pno-totals dt {
-  color: var(--nds-text-2);
-}
-
-.fw-pno-totals dd {
-  margin: 0;
-  text-align: right;
-  font-weight: var(--nds-font-weight-semibold);
-}
-
-.fw-pno-sendrow {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-}
-
-.fw-pno-held {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  color: var(--nds-warning-text);
-  font-size: var(--nds-font-size-sm);
-}
 
 /* The picker and the sheet. */
 .fw-pno-pickergrid {
@@ -241,9 +182,6 @@
 /* follow-up 22 (cp-fx12): a way in is the DS Card that is a button — its title over its hint, as the radio card drew them. */
 
 /* The note to us: two or three lines, it grows when typed into. */
-.fw-pno-notefield textarea {
-  min-height: 4.5rem;
-}
 
 /* ── B-TH-220: New order as an e-mail (the compose is lib/request-compose; these are the page's own parts) ── */
 .fw-pno-actions {
@@ -366,24 +304,6 @@
 
 /* ---- F-CP-154 (12 §2 part 6; review E4): "Your price" (od-w1.1: the lines and the roster moved to src/lib/order-draft). */
 
-.fw-pno-ownprice {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--nds-space-4);
-  width: 100%;
-  min-width: 0;
-}
-
-.fw-pno-ownprice input {
-  text-align: right;
-}
-
-.fw-pno-ownprice-problem {
-  color: var(--nds-danger-text);
-  font-size: var(--nds-font-size-sm);
-  text-align: right;
-}
 /* ---- end F-CP-154 */
 
 /* od-w1.2 (THE SIMPLE ORDER START R1): "Add from: catalogue · a past order · a sheet" beside "Add a product". */

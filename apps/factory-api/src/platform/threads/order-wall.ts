@@ -3,7 +3,7 @@ import type { CommandTx } from '../../core/command'
 import type { RequestContext, OfficeContext } from '../../core/context'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { mayOn } from '../../modules/sales/orders/access'
-import { maySeeOrder, ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../../modules/sales/orders/on-the-order'
+import { maySeeOrder, ORDER_RECORD, ownOrdersOf, REQUEST_RECORD, seesOwnOrdersOnly } from '../../modules/sales/orders/on-the-order'
 import type { WallScope } from './records'
 import type { RecordRef } from './threads'
 
@@ -14,6 +14,9 @@ import type { RecordRef } from './threads'
  * (modules/sales/orders/on-the-order.ts `maySeeOrder`: a RecordFollower row on the order or its request, the customer's Factory
  * designer slot) — imported, never copied. Beside threads.read (mayOnThread), never instead of it. Any other record, a portal, a link
  * or the floor: as before. Out of reach = not found (the caller says it), absent from a list.
+ * owb-po-f1b (po2.4 narrowed to the ask, lead 88: "a user who has orders.view.own (no orders.view) only the orders he is on"): the wall
+ * applies to OWN-ORDERS-ONLY readers alone (S2's `seesOwnOrdersOnly`). A reader with threads.read and neither right (a quality
+ * inspector, a floor supervisor, an admin …) reads order threads as before the build.
  */
 
 export const ORDER_THREAD_TYPES: ReadonlySet<string> = new Set([ORDER_RECORD, REQUEST_RECORD])
@@ -21,6 +24,7 @@ export const ORDER_THREAD_TYPES: ReadonlySet<string> = new Set([ORDER_RECORD, RE
 /** Whether the office reader may read this order's thread beside threads.read (true for every other record and reader). */
 export async function orderWallHolds(client: FactoryClient | CommandTx, context: RequestContext, record: RecordRef, scope: WallScope): Promise<boolean> {
   if (context.audience !== 'office' || !ORDER_THREAD_TYPES.has(record.type)) return true
+  if (!seesOwnOrdersOnly((context as OfficeContext).grants)) return true // owb-po-f1b: own-orders-only readers alone
   if (!scope.companyId || !scope.partyId) return false
   return maySeeOrder(client, context as OfficeContext, {
     scope: { companyId: scope.companyId, partyId: scope.partyId },
@@ -37,11 +41,12 @@ export async function orderWallFilter(client: FactoryClient | CommandTx, context
   if (context.audience !== 'office') return () => true
   const office = context as OfficeContext
   const own = await ownOrdersOf(client, office)
-  const mine = new Set([...(own?.salesOrderIds ?? []), ...(own?.requestIds ?? [])])
+  if (own === null) return () => true // owb-po-f1b: not an own-orders-only reader — every order thread as before the build
+  const mine = new Set([...own.salesOrderIds, ...own.requestIds])
   return (record, scope) => {
     if (!ORDER_THREAD_TYPES.has(record.type)) return true
     if (!scope.companyId || !scope.partyId) return false
     const at = { companyId: scope.companyId, partyId: scope.partyId }
-    return mayOn(office, ORDERS_VIEW, at) || (own !== null && mayOn(office, ORDERS_VIEW_OWN, at) && mine.has(record.id))
+    return mayOn(office, ORDERS_VIEW, at) || (mayOn(office, ORDERS_VIEW_OWN, at) && mine.has(record.id))
   }
 }

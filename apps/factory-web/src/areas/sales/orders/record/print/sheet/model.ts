@@ -65,6 +65,8 @@ export const printMarkOf = (printNo: number, printedAt: string): { readonly prin
 
 export interface SheetPageModel {
   readonly key: string
+  /** owb-ss-f1d (fix list 1): the line's measurement page (drawn whole as a design page is, named so on the paper). */
+  readonly measurements: boolean
   readonly fileId: string
   readonly page: number
   /** A PDF page is drawn with pdf.js; an image file as it is. */
@@ -84,7 +86,8 @@ export const isPdf = (contentType: string): boolean => contentType.toLowerCase()
 /** The design pages, in the answer's order. */
 export function sheetPagesOf(answer: Pick<PrintSheetAnswer, 'pages' | 'printedAt'>): SheetPageModel[] {
   return answer.pages.map((page) => ({
-    key: `${page.salesOrderLineId}:${page.fileId}:${page.page}`,
+    key: `${page.salesOrderLineId}:${page.kind ?? 'DESIGN'}:${page.fileId}:${page.page}`,
+    measurements: page.kind === 'MEASUREMENTS',
     fileId: page.fileId,
     page: page.page,
     pdf: isPdf(page.contentType),
@@ -106,6 +109,8 @@ export interface SheetCardModel {
   readonly label: string
   readonly styleCode: string
   readonly pictureFileId: string | null
+  /** owb-ss-f1d (fix list 2): a PDF picture is drawn from its first page with pdf.js; any other as it is. */
+  readonly picturePdf: boolean
   /** The customer's CODE (never its name). */
   readonly customerCode: string
   readonly dueDate: string | null
@@ -132,6 +137,7 @@ export function sheetCardOf(card: SheetCard, printedAt: string): SheetCardModel 
     label: card.label,
     styleCode: card.styleCode,
     pictureFileId: card.pictureFileId,
+    picturePdf: card.pictureFileId !== null && isPdf(card.pictureContentType ?? ''),
     customerCode: card.customerCode,
     dueDate: card.dueDate,
     steps: card.steps.map(stepDepartmentOf),

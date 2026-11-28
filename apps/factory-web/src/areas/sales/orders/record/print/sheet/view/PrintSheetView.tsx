@@ -95,11 +95,13 @@ function DesignPage({ page }: { page: PrintSheetViewModel['pages'][number] }): R
   const locale = useLocale()
   // owb-ss4b: the design page whole and centred on the paper (its own shape), the code at its place in the page's own millimetres.
   const pageMm = page.pageMm
+  // owb-ss-f1d (fix list 1): the line's measurement page is drawn the same way and named so.
+  const name = page.measurements ? t('sheet.measurementsOf', { label: page.label }) : t('sheet.pageOf', { label: page.label, page: page.page })
   return (
-    <section className="fw-psheet-paper fw-psheet-page" aria-label={t('sheet.pageOf', { label: page.label, page: page.page })}>
+    <section className="fw-psheet-paper fw-psheet-page" aria-label={name}>
       {page.src && pageMm ? (
         <div className="fw-psheet-frame" style={pct(frameOf(pageMm))}>
-          <img className="fw-psheet-mockup" src={page.src} alt={t('sheet.pageOf', { label: page.label, page: page.page })} />
+          <img className="fw-psheet-mockup" src={page.src} alt={name} />
           {page.qrSrc ? <img className="fw-psheet-qr" style={pct(codeBoxOf(codePlaceOf(page.placement, pageMm), pageMm))} src={page.qrSrc} alt={t('sheet.qrOf', { code: page.workOrderNumber })} /> : null}
         </div>
       ) : null}
@@ -108,6 +110,7 @@ function DesignPage({ page }: { page: PrintSheetViewModel['pages'][number] }): R
       <span className="fw-psheet-foot">
         <span>
           {page.styleCode} · {page.workOrderNumber}
+          {page.measurements ? ` · ${t('sheet.measurementPage')}` : ''}
         </span>
         {page.mark ? <b>{t('sheet.mark', { n: page.mark.printNo, day: formatDate(page.mark.at, { locale }) })}</b> : null}
       </span>
