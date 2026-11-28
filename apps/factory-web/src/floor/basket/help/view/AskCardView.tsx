@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, CheckCheck, Hourglass, MessageSquareText, UserCheck } from 'lucide-react'
+import { Check, CheckCheck, Hourglass, MessageSquareText, Play, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -16,6 +16,8 @@ import '../help2.css'
  * owb-fl8 step 2 — the ask on the basket (design § 5zf D; P/floor.js floorBasket's ask card): who answers (Designer · Team leader,
  * fixed by the code), what was asked, Asked → Works on it → Answered; and **An answer for you** with the answer's words (the call's
  * answer, read back) and Listen. The team leader answers an ask that is theirs with On my way / Solved. No chat (pick C).
+ * owb-fl-lm2a (look match, P/floor.js `fask`): ONE tinted row in the colour of who answers — their mark, their name in bold over what
+ * was asked, and the state chip (Asked, Works on it) at the end.
  */
 
 export interface AskCardModel {
@@ -41,27 +43,19 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
   return (
     <>
       {ask && stateKey && stateKey !== 'ask.state.answered' ? (
-        <section className="fw-h2-card" data-tone="info" aria-label={t('ask.cardLabel')}>
-          <div className="fw-h2-card-head">
-            <span className="fw-h2-card-icon" data-tone="info" aria-hidden>
-              {askIcon(ask.typeCode)}
+        <section className="fw-h2-ask" data-to={to ?? undefined} aria-label={t('ask.cardLabel')}>
+          <div className="fw-h2-ask-row">
+            <span className="fw-h2-ask-icon" aria-hidden>
+              {to ? askToIcon(to) : askIcon(ask.typeCode)}
             </span>
             <div className="fw-h2-card-text">
-              <p className="fw-h2-card-title">{isAskCode(ask.typeCode) ? t(`ask.code.${ask.typeCode}`) : t('ask.cardLabel')}</p>
-              <div className="fw-h2-chips">
-                {to ? (
-                  <span className="fw-h2-chip" data-tone="primary">
-                    {askToIcon(to)}
-                    {t(`ask.to.${to}`)}
-                  </span>
-                ) : null}
-                <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : 'info'}>
-                  {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : <UserCheck aria-hidden />}
-                  {t(stateKey)}
-                </span>
-                <span className="fw-h2-minutes">{t('card.minutes', { count: ask.minutes })}</span>
-              </div>
+              {to ? <p className="fw-h2-card-title">{t(`ask.to.${to}`)}</p> : null}
+              <p className="fw-h2-card-words">{isAskCode(ask.typeCode) ? t(`ask.code.${ask.typeCode}`) : t('ask.cardLabel')}</p>
             </div>
+            <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : 'info'}>
+              {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : <Play aria-hidden />}
+              {t(stateKey)}
+            </span>
           </div>
           {buttons.length > 0 ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>

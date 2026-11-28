@@ -1,0 +1,41 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { TILE_LOOK } from './tile-look'
+import { FILTER_TONE, TILES, filtersOf } from './map'
+
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders + sheet.js) — Sales › Orders as the prototype draws it: the six counter
+ * tiles first (icon tiles in their tones; a press filters), then ONE card: the filters as tabs with the view switch at their right, the
+ * toolbar (count · search · Autosave · New row · Export), the grid. No page title above the tiles (the shell's head names the page).
+ */
+const page = readFileSync(new URL('./OfficeSheetPage.tsx', import.meta.url), 'utf8')
+const part = readFileSync(new URL('../../../../../lib/orders-sheet/view/OrdersSheet.tsx', import.meta.url), 'utf8')
+
+describe('owb-of-lm1 — the Orders sheet is the prototype’s', () => {
+  it('tiles first, in the prototype’s icons and tones', () => {
+    expect(TILES.map((tile) => TILE_LOOK[tile.id].tone)).toEqual(['blue', 'violet', 'orange', 'red', 'red', 'emerald'])
+    expect(page.indexOf('<OfficeTiles')).toBeGreaterThan(-1)
+    expect(page.indexOf('<OfficeTiles')).toBeLessThan(page.indexOf('<OrdersSheet'))
+    expect(page).not.toContain('fw-osp-title')
+  })
+  it('each tab’s count chip carries the prototype’s tone (Incoming blue · Confirmed emerald · In production orange · Ready emerald)', () => {
+    const tabs = filtersOf({ incoming: 1, waitingForPrint: 1, inProduction: 4, problems: 0, late: 1, readyToShip: 2 }, (key) => key)
+    expect(tabs.filter((tab) => tab.count !== undefined).map((tab) => [tab.id, tab.tone])).toEqual([['incoming', 'blue'], ['confirmed', 'emerald'], ['production', 'orange'], ['ready', 'emerald']])
+    expect(FILTER_TONE.all).toBeUndefined()
+  })
+  it('the view switch at the tabs’ right; search after the count; New row and Export after the autosave', () => {
+    expect(page).toContain('filtersEnd={')
+    expect(page).toContain('toolbar={')
+    expect(page).toContain('toolbarEnd={')
+    expect(page).toContain("t('office.newRow')")
+    expect(page).toContain("t('office.bulk.export')")
+    expect(part).toContain('<Tabs')
+    expect(part).not.toContain('FilterChip')
+    expect(part).toContain('{bulkBar ?? props.toolbar}')
+    expect(part).toContain('props.filtersEnd')
+    expect(part).toContain('props.extraColumns')
+    const front = readFileSync(new URL('../../../../../lib/orders-sheet/index.ts', import.meta.url), 'utf8')
+    expect(front).toContain("export { OrdersSheet } from './view/OrdersSheet'")
+    expect(front).toContain('SheetExtraColumn')
+  })
+})

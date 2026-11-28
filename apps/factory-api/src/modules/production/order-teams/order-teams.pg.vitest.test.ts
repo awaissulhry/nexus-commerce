@@ -83,7 +83,7 @@ async function anotherOrder(): Promise<string> {
   await db.admin.query('BEGIN')
   try {
     await db.admin.query("SET LOCAL session_replication_role = 'replica'")
-    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(0, 8)}`, customerSeq: null }), production.salesOrderId])
+    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(-12)}`, customerSeq: null }), production.salesOrderId])
     // Its lines too (made at A1, the same pieces), each under a new id.
     await db.admin.query(
       `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'orderId', $1::uuid))).* FROM "SalesOrderLine" l WHERE l."orderId" = $2::uuid`,
@@ -136,7 +136,7 @@ describe('an order’s teams (GET, PUT)', () => {
     // A stale version is a 409 in words.
     expect((await put(orderId, 1, [])).statusCode).toBe(409)
     // One audit row a PUT on the order, with the rows, the mode and why.
-    const audit = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.setOrderTeams' ORDER BY "createdAt"`, [orderId])
+    const audit = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.setOrderTeams' ORDER BY at, id`, [orderId])
     expect(audit).toHaveLength(3)
     expect(audit[2]!.after).toMatchObject({ mode: 'TOGETHER', why: null })
   })
@@ -176,6 +176,20 @@ describe('an order’s teams (GET, PUT)', () => {
     const fixed = await no('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: printed.version, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] }, 409)
     expect(pathsOf(fixed)).toContain('refusal/SHARES_FIXED')
     expect(split.version).toBe(printed.version)
+    // A team that works together with the split (no share) may still be added after the print, and taken off again; the shares stay.
+    const third = await newTeam(`T-${run}-Q`)
+    const shares = [{ teamId: people.teamIds.a, inCharge: true, basketShare: planned - 1 }, { teamId: second, inCharge: false, basketShare: 1 }]
+    const added = await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: printed.version, rows: [...shares, { teamId: third, inCharge: false, basketShare: null }] })
+    expect(added.mode).toBe('SPLIT')
+    expect(added.rows.map((row: Json) => [row.team.id, row.basketShare])).toEqual(expect.arrayContaining([[people.teamIds.a, planned - 1], [second, 1], [third, null]]))
+    expect(added.rows).toHaveLength(3)
+    // The rows with a share were kept (never ended and written again).
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "basketShare" IS NOT NULL`, [orderId])).toEqual([{ n: 2 }])
+    const off = await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: added.version, rows: shares })
+    expect(off.rows.map((row: Json) => row.team.id)).not.toContain(third)
+    // A share added after the print is still refused.
+    const shareAdded = await no('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: off.version, rows: [...shares, { teamId: third, inCharge: false, basketShare: 1 }] }, 409)
+    expect(pathsOf(shareAdded)).toContain('refusal/SHARES_FIXED')
   })
 
   it('a team smaller than the smallest group shows no figure; the leader and the picture still show', async () => {
@@ -221,5 +235,21 @@ describe('the teams board of a site', () => {
     const again = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
     expect(again.columns.some((column: Json) => column.team?.id === quiet)).toBe(false)
     expect(again.teams.some((team: Json) => team.id === people.teamIds.a)).toBe(true)
+  })
+
+  it('a team carries the customers it worked for, by code, also from an order it no longer has (fix list item 3)', async () => {
+    const orderId = await anotherOrder()
+    const team = await newTeam(`T-${run}-W`)
+    const before = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
+    expect(before.teams.find((entry: Json) => entry.id === team).workedFor).toEqual([])
+    const given = await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: 1, rows: [{ teamId: team, inCharge: true, basketShare: null }] })
+    // Taken off again: the order left the team's column, the customer stays in what it worked for.
+    await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: given.version, rows: [] })
+    const board = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
+    const code = (await admin(`SELECT code FROM "Party" WHERE id = $1`, [T.party]))[0]!.code
+    expect(board.columns.find((column: Json) => column.team?.id === team).orders).toEqual([])
+    expect(board.teams.find((entry: Json) => entry.id === team).workedFor).toEqual([{ customerCode: code, last: expect.any(String) }])
+    const name = (await admin(`SELECT "legalName" AS name FROM "Party" WHERE id = $1`, [T.party]))[0]!.name
+    expect(JSON.stringify(board.teams)).not.toContain(name)
   })
 })

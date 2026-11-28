@@ -12,6 +12,7 @@ import {
   orderRulesContract,
   orderStructureContract,
   putOrderStructureContract,
+  structurePeopleContract,
   tryRulesContract,
   updateRuleContract,
   updateStructureContract,
@@ -19,11 +20,12 @@ import {
 import { manifest } from './manifest'
 import { endOrderStructure, orderStructure, putOrderStructure } from './order'
 import { closeRule, createRule, customerRules, listRules, orderRules, tryRules, updateRule } from './rules'
-import { closeStructure, createStructure, listStructures, updateStructure } from './structures'
+import { closeStructure, createStructure, listStructures, structurePeople, updateStructure } from './structures'
 
 /** Order structures (./structures.ts), their rules (./rules.ts) and one order's structure (./order.ts). Each write is one command with an Idempotency-Key. */
 export default defineRoutes('production.structures', manifest, async (app) => {
   app.get('/production/order-structures', { schema: listStructuresContract }, async (request) => listStructures(request))
+  app.get('/production/order-structures/people', { schema: structurePeopleContract }, async (request) => structurePeople(request))
   app.post('/production/order-structures', { schema: createStructureContract }, async (request, reply) => {
     const { result, replayed } = await createStructure(request, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(result)

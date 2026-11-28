@@ -236,8 +236,10 @@ describe('the library per account by role (SAL-086)', { timeout: SLOW_TEST_TIMEO
     expect(byKind(list, 'CERTIFICATE')).toMatchObject({ group: 'CONFORMITY', for: { type: 'Company', label: null } })
     const doc = byKind(list, 'DECLARATION_OF_CONFORMITY')
     // fix-portal-numbers-1 (B-TH-303): its order by the customer's own number ("Your order N"), never the office's SEED-SO-….
-    expect(doc).toMatchObject({ group: 'CONFORMITY', version: 1, language: 'it', current: true, replacedBy: null, new: true, for: { type: 'Shipment', label: 'SEED-SH-0001', order: { yourNumber: { seq: expect.any(Number) } } } })
+    // owb-po-f1b (the brand wall): the shipment by its live DDT (144, the cancelled 143 never), never the office's SEED-SH-0001.
+    expect(doc).toMatchObject({ group: 'CONFORMITY', version: 1, language: 'it', current: true, replacedBy: null, new: true, for: { type: 'Shipment', label: expect.stringMatching(/^DDT 144\//), order: { yourNumber: { seq: expect.any(Number) } } } })
     expect(doc.for.order.number).toBeUndefined()
+    for (const item of (list.items as Json[]).filter((entry) => entry.for?.type === 'Shipment')) expect(item.for.label ?? '', item.kind).not.toMatch(/SH-\d/)
     expect(doc.title.en).toMatch(/^EU declaration of conformity · .*SEED-JKT-02 · rev 1$/)
     expect(doc.fingerprint).toBe(doc.sha256.slice(0, 12))
     expect(byKind(list, 'INSPECTION_REPORT')).toMatchObject({ version: 1, language: 'en' })
@@ -572,7 +574,9 @@ describe("fix-portal-numbers-1: the customer's Home reads name its own numbers, 
       searchShipment: (await ok(reader, '/portal/search?q=SEED-SH-0001')).groups,
     }
     expect(JSON.stringify(reads.searchOrder)).toContain(`#${order.customerSeq}`)
-    expect(JSON.stringify(reads.searchShipment)).toContain('SEED-SH-0001')
+    // owb-po-f1e (the brand wall): the delivery found by the office's SEED-SH-0001 is shown by its live DDT (144), never by it.
+    expect(JSON.stringify(reads.searchShipment)).toMatch(/"ourRef":"144\//)
+    expect(JSON.stringify(reads.searchShipment)).not.toMatch(/SH-\d/)
     for (const [name, read] of Object.entries(reads)) expect(officeNumbers.filter((number) => words(read).includes(number)), name).toEqual([])
   })
 })

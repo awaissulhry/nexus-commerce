@@ -1,111 +1,75 @@
 import { z } from 'zod'
 import { APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
+import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orders/status'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { previewLink } from '../../../record-panels/files/api'
 import { readFromStore } from '../../../record-panels/store'
-import { documentSchema } from '../documents/preview/api'
 
 /**
- * What the customer's Home reads besides the frame's one task list (B-W2b-187; design portal.customer.home, SAL-063): the
- * counts at a glance (GET /portal/home, B-W2b-167's sources: orders B-W2b-175, invoices B-W2b-185, documents B-W2b-178,
- * returns B-W2b-192, approvals B-W2b-184), the next five open orders by promise (B-W2b-175), the documents new since the
- * last visit (B-W2b-178), our last three messages (B-W2b-168), the open invoices' amount for the Finance tile (B-W2b-185),
- * and the approval a row of What waits for you asks (B-W2b-184). Each answer is checked; the web reads only what it uses.
- * Money comes only with the person's price grain (the API drops it otherwise: those fields are optional here).
+ * What the customer's Home reads besides the frame's one task list (owb-po-lm1, the look of the prototype's `portalHome()`): the
+ * customer's own orders sheet (GET /portal/sales-orders/sheet, chip ALL, the party's drafts with `drafts=true`) — the four tiles,
+ * the cards of the orders in work and what of them waits for the customer come from its rows — and the approval a row of Waiting
+ * for you asks (B-W2b-184). The sheet is parsed with Home's OWN schema: only what Home draws (no price, no amount, no currency key
+ * is read: the money wall); every field the sheet added for the order workflow is optional (an older answer says less).
  */
 
 const words = z.object({ it: z.string(), en: z.string() })
-const live = z.object({ events: z.array(z.string()) })
 
-// ── the counts ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-export const homeSchema = z.object({
-  asOf: z.string(),
-  kind: z.string().nullable(),
-  counts: z.array(z.object({ key: z.string(), area: z.string(), words, value: z.number().nullable() })),
-  live,
+// ── the customer's own orders (owb-po-lm1) ─────────────────────────────────────────────────────────────────────────────
+/** The base's note beside the life word (StateChip `{ life, note }`). */
+const lifeNoteSchema = z
+  .union([z.object({ kind: z.literal('PARTLY_SHIPPED'), shipped: z.number(), total: z.number() }), z.object({ kind: z.enum(LIFE_NOTE_KINDS).exclude(['PARTLY_SHIPPED']) })])
+  .nullable()
+  .optional()
+  .catch(undefined)
+
+/** A line as Home reads it: what it is and whether its leather and its sizes are told (never its price). */
+const homeLineSchema = z.object({
+  id: z.string(),
+  seq: z.number(),
+  model: z.object({ kind: z.string(), words: z.string().nullable() }),
+  material: z.string().nullable(),
+  sizes: z.string().nullable(),
 })
-export type HomeRead = z.infer<typeof homeSchema>
-export const fetchHome = (api: ApiClient, signal?: AbortSignal): Promise<HomeRead> => api.get('/portal/home', { schema: homeSchema, signal })
+export type HomeLine = z.infer<typeof homeLineSchema>
 
-// ── the next deliveries ────────────────────────────────────────────────────────────────────────────────────────────────
-export const orderRowSchema = z.object({
-  kind: z.enum(['ORDER', 'REQUEST']).catch('ORDER'),
+export const homeOrderSchema = z.object({
+  /** ORDER (confirmed), REQUEST (sent, not confirmed yet), DRAFT (the party's draft, not sent). */
+  kind: z.enum(['ORDER', 'REQUEST', 'DRAFT']),
   id: z.string(),
   customerRef: z.string().nullable(),
-  number: z.string().nullable(),
-  // B-TH-303: the customer's own number ("Your order 12"), drawn instead of the office's series.
+  subject: z.string().nullable().optional(),
+  /** The customer's own number ("Your order 12") once confirmed; never an office series. */
   yourNumber: z.object({ seq: z.number(), words }).nullable().optional(),
-  status: z.enum(CUSTOMER_ORDER_STATUSES),
-  promiseDate: z.string().nullable(),
-  originalPromiseDate: z.string().nullable(),
-  promiseMoved: z.boolean(),
-  requestedDate: z.string().nullable(),
-  pieces: z.object({ ordered: z.number(), shipped: z.number(), open: z.number() }),
-  // pg-w2 (D6): a parcel is named by its order, never the office's shipment series (`number` null from the server step; `parcel` its place).
-  nextShipment: z.object({ id: z.string(), number: z.string().nullable(), parcel: z.number().optional(), status: z.string(), words }).nullable(),
-  progressPercent: z.number().nullable(),
+  /** The customer's status (a DRAFT row has none). */
+  status: z.enum(CUSTOMER_ORDER_STATUSES).nullable().catch(null),
+  page: z.object({ kind: z.enum(['order', 'request']), id: z.string() }).optional().catch(undefined),
+  life: z.enum(ORDER_LIFE).optional().catch(undefined),
+  lifeNote: lifeNoteSchema,
+  lines: z.array(homeLineSchema).optional().catch(undefined),
+  /** "Waits · news": a kind Home does not draw is kept and left alone. */
+  waits: z.array(z.object({ kind: z.string(), count: z.number().nullable() })).optional().catch(undefined),
 })
-export type OrderRow = z.infer<typeof orderRowSchema>
+export type HomeOrder = z.infer<typeof homeOrderSchema>
 
-export const ordersSchema = z.object({
+export const homeOrdersSchema = z.object({
   asOf: z.string(),
+  /** Each chip's count, counted by the server over the party's own rows (drafts never in them). */
   chips: z.array(z.object({ chip: z.string(), count: z.number() })),
+  /** Rows in the chip ALL (no draft). */
   count: z.number(),
-  items: z.array(orderRowSchema),
-  live,
+  items: z.array(homeOrderSchema),
+  live: z.object({ events: z.array(z.string()) }),
 })
-export type OrdersRead = z.infer<typeof ordersSchema>
+export type HomeOrdersRead = z.infer<typeof homeOrdersSchema>
 
-/** The next five open orders by promise date, with the production % where the customer shares it (C1). */
-export const fetchNextOrders = (api: ApiClient, signal?: AbortSignal): Promise<OrdersRead> =>
-  api.get('/portal/sales-orders', { query: { chip: 'OPEN', limit: 5, progress: 'true' }, schema: ordersSchema, signal })
+/** The most rows Home reads in one go (the API's page limit): past it the tiles take the server's chip counts. */
+export const HOME_ORDERS_LIMIT = 200
 
-const promiseHistorySchema = z.object({
-  // B-OL-004: `reason` null — the office gave no reason (none is shown).
-  promiseHistory: z.array(z.object({ on: z.string(), from: z.string().nullable(), to: z.string(), reason: z.object({ code: z.string(), words }).nullable() })),
-})
-export type PromiseHistory = z.infer<typeof promiseHistorySchema>['promiseHistory']
-
-/** Why an order's promise moved (its history, newest first, in curated reasons only). */
-export const fetchPromiseHistory = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PromiseHistory> =>
-  api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}`, { schema: promiseHistorySchema, signal }).then((read) => read.promiseHistory)
-
-// ── the new documents ──────────────────────────────────────────────────────────────────────────────────────────────────
-// One document and how it opens are the documents' own (lifted by B-W2b-195: documents/preview/api.ts).
-export type { CustomerDocument } from '../documents/preview/api'
-
-export const documentsSchema = z.object({ asOf: z.string(), count: z.number(), newCount: z.number(), lastVisitAt: z.string().nullable(), items: z.array(documentSchema), live })
-export type DocumentsRead = z.infer<typeof documentsSchema>
-
-/** The documents issued since the last visit and not opened yet (SAL-086), newest first. */
-export const fetchNewDocuments = (api: ApiClient, signal?: AbortSignal): Promise<DocumentsRead> =>
-  api.get('/portal/customer-documents', { query: { new: 'true', limit: 5 }, schema: documentsSchema, signal })
-
-// ── the Messages card (B-TH-238: every conversation the person may read, by its last message, with its new messages) ──────
-export const conversationSchema = z.object({
-  record: z.object({ type: z.string(), id: z.string(), theirRef: z.string().nullable(), ourRef: z.string().nullable(), subtitle: z.string().nullable(), status: z.string().nullable() }),
-  thread: z.object({ id: z.string(), status: z.string() }),
-  last: z.object({ id: z.string(), side: z.string(), channel: z.string(), authorName: z.string().nullable(), excerpt: z.string(), attachmentCount: z.number(), at: z.string() }),
-  /** B-TH-027 / B-TH-238: the messages new to this person (the party's shared messages only); 0 when the answer had none. */
-  newCount: z.number().default(0),
-})
-export type Conversation = z.infer<typeof conversationSchema>
-/** B-TH-238: the conversations by their last message from EITHER side (yours or ours), the most the card reads. */
-export const MESSAGES_READ = 12
-export const fetchRecentMessages = (api: ApiClient, signal?: AbortSignal): Promise<{ conversations: Conversation[] }> =>
-  api.get('/portal/threads', { query: { from: 'any', limit: MESSAGES_READ }, schema: z.object({ conversations: z.array(conversationSchema) }), signal })
-
-// ── the open invoices' amount (Finance) ────────────────────────────────────────────────────────────────────────────────
-export const openItemsSchema = z.object({
-  byCurrency: z.array(z.object({ currency: z.string(), open: z.number().optional(), overdue: z.number().optional() })),
-  counts: z.object({ invoices: z.number(), overdue: z.number(), deposits: z.number() }),
-})
-export type OpenItemsRead = z.infer<typeof openItemsSchema>
-export const fetchOpenItems = (api: ApiClient, signal?: AbortSignal): Promise<OpenItemsRead> => api.get('/portal/payments/open-items', { schema: openItemsSchema, signal })
-
-/** The statement of account as a PDF in a new tab (made on the fly, stored nowhere; B-W2b-185). */
-export const statementHref = (language: 'it' | 'en'): string => `/api/portal/payments/statement/pdf?language=${language}`
+/** Every order of the customer (chip ALL), the party's drafts too for who keeps drafts. */
+export const fetchHomeOrders = (api: ApiClient, query: { drafts: boolean }, signal?: AbortSignal): Promise<HomeOrdersRead> =>
+  api.get('/portal/sales-orders/sheet', { query: { chip: 'ALL', limit: HOME_ORDERS_LIMIT, offset: 0, drafts: query.drafts ? 'true' : undefined }, schema: homeOrdersSchema, signal })
 
 // ── an approval we ask (B-W2b-184's portal page: the link page's shape without `link`) ─────────────────────────────────
 const fileSchema = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })

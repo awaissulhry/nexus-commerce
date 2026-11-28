@@ -151,12 +151,13 @@ describe('owb-po7.3 + po7.4: picture, Waits · news, Details, phone', () => {
     expect(textOf(html)).toContain('2 nuovi')
   })
 
-  it('Details: the own columns the row uses, every line’s values; the list draws OwnChips, a life chip and the picture button on the phone card too', () => {
+  it('Details: the own columns the row uses, every line’s values; the list draws a life chip and the picture button on the phone card too', () => {
     const details = detailsOf(row('ORDER'), [{ id: 'c-remake', name: 'Remake', kind: 'YES_NO', choices: [], closed: false, version: 1 }, { id: 'c-other', name: 'Other', kind: 'TEXT', choices: [], closed: false, version: 1 }])
     expect(details.columns.map((column) => column.id)).toEqual(['c-remake'])
     expect(details.lines).toEqual([{ 'c-remake': true }])
     const list = readFileSync(new URL('../view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(list).toContain('<OwnChips columns={details.columns} lines={details.lines} />')
+    // owb-po-f1c: Waits · news and Details are the Sheet's columns (S2's part, the default view); the List keeps its own columns and room.
+    expect(list).not.toMatch(/column\('(waits|details)'/)
     expect(list).toMatch(/StateChip life=\{lifeOf\(row\.order\)!\}/)
     expect(list).toMatch(/const cardPicture = \(row: ListRow, view: ListRowView\)/)
   })
