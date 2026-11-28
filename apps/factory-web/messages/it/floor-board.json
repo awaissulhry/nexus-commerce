@@ -5,8 +5,6 @@
   "retry": "Riprova",
   "offline": "Nessuna rete: questo è ciò che il telefono ha letto l'ultima volta.",
   "empty": "Nessun cesto qui ora.",
-  "emptyTeam": "Tocca Tutto il reparto per vedere ogni cesto.",
-  "emptyFloor": "Tocca un altro reparto per vedere i suoi cesti.",
   "scope": {
     "label": "Di chi sono i cesti",
     "team": "La mia squadra",
@@ -34,6 +32,7 @@
     "steps": "Passi della catena",
     "slowest_one": "Passo più lento · {count} pezzo aspetta",
     "slowest_other": "Passo più lento · {count} pezzi aspettano",
+    "mine": "Il mio",
     "offline": "Serve la rete",
     "sending": "Invio…",
     "waiting_one": "{count} aspetta dal passo prima",
@@ -57,7 +56,6 @@
   "leader": {
     "baskets": "Cesti",
     "empty": "Nessun cesto qui ora",
-    "emptyNext": "Un cesto arriva qui quando l'ufficio dà un ordine alla tua squadra.",
     "noTeam": "Non guidi ancora una squadra.",
     "noTeamNext": "Le squadre le crea l’ufficio: chiedi al responsabile di produzione.",
     "nobodyNext": "L'ufficio mette le persone nella tua squadra.",
