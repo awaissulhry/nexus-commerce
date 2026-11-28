@@ -393,7 +393,11 @@ function MadeSection({ model }: { model: StyleRecordViewModel }) {
   ) : (
     t('overview.made.none')
   )
-  return <Section id="pd-made" title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>} />
+  return (
+    <Section id="pd-made" title={t('overview.made.title')} answer={answer} buttons={button ? [button] : []} info={<p>{t('overview.made.info')}</p>}>
+      {null}
+    </Section>
+  )
 }
 
 /** Where it is used (owb-pd-lm2, A4): one row per open order — its picture, number · customer, its state and pieces, a chevron — as the prototype. */
