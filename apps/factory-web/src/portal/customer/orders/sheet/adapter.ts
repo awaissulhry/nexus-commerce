@@ -108,7 +108,7 @@ export const PORTAL_SHEET_FILTERS = ['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'] as c
 export type PortalSheetFilter = (typeof PORTAL_SHEET_FILTERS)[number]
 export const isPortalSheetFilter = (value: string | null | undefined): value is PortalSheetFilter => (PORTAL_SHEET_FILTERS as readonly string[]).includes(value ?? '')
 
-const WAIT_ICON: Readonly<Record<SheetWaitKind, string>> = { NEW_MESSAGES: 'message-circle', DESIGN_APPROVAL: 'image', SEND_LABEL: 'truck', ASKED: 'hourglass', OPEN_DETAILS: 'alert-triangle', LATE: 'clock' }
+const WAIT_ICON: Readonly<Record<SheetWaitKind, string>> = { NEW_MESSAGES: 'message-circle', DESIGN_APPROVAL: 'image', SEND_LABEL: 'truck', ASKED: 'hourglass', OPEN_DETAILS: 'hourglass' /* owb-po-lm2: the prototype's "n open" */, LATE: 'clock' }
 
 /** A door target of a chip, as the page reads it back (`parseTarget` of lib/orders-sheet/rows). */
 export const waitTargetOf = (door: WaitChip['door'], key: string): string => `${door === 'chat' ? 'chat' : door === 'design' ? 'design' : 'open'}:${key}`
