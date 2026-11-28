@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { BandDoorsRow } from '../../band/view/BandDoors' // owb-of-lm20
 import { FileText } from 'lucide-react' // owb-of-lm2
 import { Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -69,7 +70,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
   const fixed = <span className="fw-so-hint fw-so-fact-fixed" title={t('facts.fixedTitle')}>{t('facts.fixed')}</span>
   const search = useSearchParams()?.toString() ?? '' // F-OM-204: the terms row's door keeps the dock's scope
   return (
-    <OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const } : {}) /* owb-of-lm2 (prototype rec.js "Order facts") */}>
+    <OverviewCard title={t('overview.facts.title')} {...(model.flow ? { icon: <FileText aria-hidden />, tone: 'slate' as const, aside: <BandDoorsRow /> } : {}) /* owb-of-lm2 (prototype rec.js "Order facts") · owb-of-lm20: the band's Print and More ▾ live here */}>
       <FactCols>
         <Fact
           label={t('overview.facts.customerRef')}

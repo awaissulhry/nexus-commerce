@@ -213,3 +213,20 @@
   flex-direction: column;
   gap: var(--nds-space-16);
 }
+
+/* ── owb-of-lm20 (LOOK MATCH; prototype base.css .band .bandrow .band h1 .ref .chips .acts, v2.css :893/:950/:952) — the design band:
+   ONE row that wraps (the title is never cut: the acts go to a second line when the room is short); the acts at its end, the main button
+   last. Tokens only, light and dark. ── */
+.fw-rcf-dband { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--nds-space-12); row-gap: var(--nds-space-6); min-height: 60px; padding: var(--nds-space-8) var(--nds-space-16); min-width: 0; box-sizing: border-box; }
+.fw-rcf-dback { display: inline-flex; align-items: center; gap: var(--nds-space-2); color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.fw-rcf-dback a { color: inherit; text-decoration: none; }
+.fw-rcf-dback a:hover, .fw-rcf-dback a:focus-visible { text-decoration: underline; }
+.fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); min-width: min(26ch, 100%); overflow-wrap: anywhere; }
+.fw-rcf-dref { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
+.fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+@media (max-width: 719px) {
+  .fw-rcf-dref { display: none; }
+  .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .fw-rcf-dband.is-thread .fw-rcf-primary, .fw-rcf-dband.is-thread .fw-rcf-people { display: none; }
+}

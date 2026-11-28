@@ -213,7 +213,9 @@
     },
     "band": {
       "people_one": "{count} persona",
-      "people_other": "{count} persone"
+      "people_other": "{count} persone",
+      "more": "Altro",
+      "keys": "Tastiera"
     },
     "lines": {
       "add": "Aggiungi una riga",

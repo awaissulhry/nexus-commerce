@@ -213,7 +213,9 @@
     },
     "band": {
       "people_one": "{count} person",
-      "people_other": "{count} people"
+      "people_other": "{count} people",
+      "more": "More",
+      "keys": "Keyboard"
     },
     "lines": {
       "add": "Add a line",

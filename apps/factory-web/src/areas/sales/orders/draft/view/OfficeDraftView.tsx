@@ -1,6 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
+import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
 import { CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
 import { Banner, Card, SummaryTable, Tabs } from '@nexus/ui/components'
@@ -126,6 +128,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const backWords = useBackWords()
   const f = useFlowWords()
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
+  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
   if (model.load === 'loading') return <Skeleton height={96} />
   if (model.load === 'missing' || model.load === 'error' || (model.load === 'ready' && !record && !model.start)) {
     return (
@@ -261,7 +264,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const linesHref = `${pageHref}&tab=lines`
   const tab = params?.get('tab') === 'lines' ? 'lines' : 'overview'
   const body = model.picture ? (
-    <>
+    <BandDoorsContext.Provider value={{ print: shellSlot.actions, live: shellSlot.status }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
@@ -293,7 +296,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           <Windows model={model} actions={actions} record={record} />
         </>
       )}
-    </>
+    </BandDoorsContext.Provider>
   ) : (
     page
   )
@@ -308,7 +311,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         back,
         // owb-of5: "number · subject" once the order has its number (Sent); a draft keeps its title.
         title: number ? `${number} · ${title ?? ''}` : t('head.title', { title: title ?? '' }),
-        meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined,
+        // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
+        ...(model.picture ? { design: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
         ...(model.picture
