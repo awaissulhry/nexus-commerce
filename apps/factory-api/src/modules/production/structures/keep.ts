@@ -9,8 +9,8 @@ import { madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from '.
  * FIRST print's command (modules/production/print-start/start.ts), after its work orders are made and released: one
  * OrderLineStructureKept per made line of the order (append-only, unique per line) — what the line takes now (structureOf: by hand,
  * else the first rule that fits, else the normal way), the rule that gave it, where it came from, and a snapshot of what it was:
- * its steps (the line's work order's operations, in order), the structure's team names and its office people's names. A rule or a
- * structure that changes later changes nothing on the order. A line that kept already (a replay) is left as it is.
+ * the structure's name and the rule's when (owb-ss-lm4c), its steps (the line's work order's operations, in order), the structure's
+ * team names and its office people's names. A rule or a structure that changes later changes nothing on the order. A line that kept already (a replay) is left as it is.
  */
 export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string }, keptById: string | null, now: Date): Promise<number> {
   const lines = await madeLinesOf(tx, [order.id])
@@ -34,7 +34,11 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
   for (const { line, at } of taken) {
     const structure = at.structureId === null ? undefined : structures.get(at.structureId)
     const workOrderId = workOrderOf.get(line.id)
+    const rule = at.ruleId === null ? undefined : rules.find((each) => each.id === at.ruleId)
     const snapshot = {
+      // owb-ss-lm4c (prototype planKeep): the structure's name and the rule's when as they were — a later rename or change never shows.
+      name: structure?.name ?? null,
+      when: rule ? { partyId: rule.partyId, category: rule.category } : null,
       steps: operations.filter((operation) => operation.workOrderId === workOrderId).map((operation) => ({ seq: operation.seq, code: operation.code, name: operation.name })),
       teams: (structure?.teamIds ?? []).map((teamId) => ({ id: teamId, name: teamNames.get(teamId) ?? '' })),
       people: (structure?.peopleUserIds ?? []).map((userId) => ({ id: userId, name: userNames.get(userId) ?? '' })),

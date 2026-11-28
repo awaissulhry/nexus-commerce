@@ -2,33 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
-import { createLoan, listTeams, type Team } from '../../people/_shared/api'
-import { TIME_ZONE, todayIn, zonedInstant } from '../../people/_shared/model'
+import { listTeams, type Team } from '../../people/_shared/api'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import {
   BOARD_NS,
   boardModelOf,
-  lendBodyOf,
-  lendDraftOf,
-  lendHeldOf,
-  lendMaxDayOf,
-  lendProblemOf,
-  lendTeamsOf,
   ORDER_TEAMS_NS,
   peopleByTeamOf,
   problemKeyOf,
   teamsRightsOf,
-  type LendDraft,
-  type LendUntil,
   type Words,
 } from './model'
 import { useGiveWindow } from './use-give'
+import { useLendWindow } from './use-lend'
 import { GiveTeamsWindow } from './view/GiveTeamsWindow'
 import { LendWindow } from './view/LendWindow'
 import { TeamsBoardView } from './view/TeamsBoardView'
@@ -93,37 +84,17 @@ function TeamsContainer() {
     },
   })
 
-  // ---- Lend a person (today's loans API) ----
-  const today = todayIn(TIME_ZONE)
-  const [lend, setLend] = useState<{ draft: LendDraft | null; busy: boolean; problem: string | null; held: Words | null }>({ draft: null, busy: false, problem: null, held: null })
+  // ---- Lend a person (today's loans API; owb-ss-lm3e: one hook with the person profile's "Lend…") ----
   const people = useMemo(() => peopleByTeamOf(teams), [teams])
-  const lineOf = (teamId: string | null) => (teamId ? (people?.get(teamId)?.lineId ?? null) : null)
-  const inWorkOf = new Map((board.value?.columns ?? []).flatMap((column) => (column.team ? [[column.team.id, column.load.inWork] as const] : [])))
-  const lendTeams = lend.draft ? lendTeamsOf(lend.draft, board.value).map((team) => ({ ...team, inWork: inWorkOf.get(team.id) ?? null })) : []
-  const setDraft = (patch: Partial<LendDraft>) => setLend((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null, held: null } : current))
-  // owb-ss-lm3c (prototype lendSet): ONE press lends to that team until that choice; what waits is said in the window.
-  const doLend = (teamId: string, until: LendUntil) => {
-    if (!lend.draft || lend.busy) return
-    const draft: LendDraft = { ...lend.draft, toTeamId: teamId, until, picked: until === 'DAY' ? lend.draft.picked || today : lend.draft.picked }
-    const lineId = lineOf(teamId)
-    const held = lendHeldOf(draft, lineId, today)
-    if (held || !lineId) {
-      setLend((current) => ({ ...current, draft, held: held ?? null, problem: null }))
-      return
-    }
-    const startsAt = new Date(Math.ceil(Date.now() / 900_000) * 900_000).toISOString()
-    const body = lendBodyOf(draft, lineId, today, startsAt, (day) => zonedInstant(day, '23:59', TIME_ZONE))
-    if (!body) return
-    setLend((current) => ({ ...current, draft, busy: true, problem: null, held: null }))
-    createLoan(api, body)
-      .then((loan) => {
-        const team = board.value?.teams.find((each) => each.id === draft.toTeamId)
-        setLend({ draft: null, busy: false, problem: null, held: null })
-        setNotice({ key: 'lend.done', params: { name: draft.name, team: team?.name ?? '', date: formatDate(loan.endsAt, { locale, timeZone: TIME_ZONE }) } })
-        load()
-      })
-      .catch((error: unknown) => setLend((current) => ({ ...current, busy: false, problem: lendProblemOf(error) })))
-  }
+  const lend = useLendWindow(api, {
+    board: board.value,
+    teams,
+    locale,
+    onDone: (words) => {
+      setNotice(words)
+      load()
+    },
+  })
 
   const model = {
     prefix,
@@ -137,7 +108,6 @@ function TeamsContainer() {
     readPictures,
   }
 
-  const homeName = lend.draft?.homeTeamId ? (board.value?.teams.find((team) => team.id === lend.draft!.homeTeamId)?.name ?? null) : null
 
   return (
     <>
@@ -147,20 +117,12 @@ function TeamsContainer() {
           onRetry: load,
           onSite: (id) => scope.setSite(id),
           onGive: (card) => give.open(card.orderId, `${card.number} · ${card.customerCode}`),
-          onLend: (member, teamId) => setLend({ draft: lendDraftOf(member, teamId), busy: false, problem: null, held: null }),
+          onLend: (member, teamId) => lend.open(member, teamId),
           onDismissNotice: () => setNotice(null),
         }}
       />
       <GiveTeamsWindow model={give.model} actions={give.actions} />
-      <LendWindow
-        model={{ open: lend.draft !== null, draft: lend.draft, homeName, teams: lendTeams, today, maxDay: lendMaxDayOf(today), held: lend.held, busy: lend.busy, problem: lend.problem }}
-        actions={{
-          onClose: () => setLend((current) => (current.busy ? current : { draft: null, busy: false, problem: null, held: null })),
-          onPick: (day) => setDraft({ picked: day }),
-          onReason: (reason) => setDraft({ reason }),
-          onPress: doLend,
-        }}
-      />
+      <LendWindow model={lend.model} actions={lend.actions} />
     </>
   )
 }

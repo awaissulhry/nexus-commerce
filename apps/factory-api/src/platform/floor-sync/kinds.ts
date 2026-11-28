@@ -653,6 +653,9 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.baskets.flag':
       case 'production.baskets.late':
       case 'floor.suggestion':
+      // owb-fl-lm4 (S5 LM round): the team leader's Team card.
+      case 'production.team.missing':
+      case 'production.team.ask':
         return await applyBasketSignal(caller, event, context.key)
       // owb-fl2 (S5 floor): Move by hand (FORWARD, Take it here, BACK) and its Undo.
       case 'production.baskets.move':

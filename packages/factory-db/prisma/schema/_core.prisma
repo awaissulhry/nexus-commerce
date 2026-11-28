@@ -594,6 +594,8 @@ model Site {
   // the suggestions told at it.
   basketFlags           BasketFlag[]           @relation("BasketFlagSite")
   floorSuggestions      FloorSuggestion[]      @relation("FloorSuggestionSite")
+  // owb-fl-lm4 baskets.prisma (S5 LM round): its teams' "People missing today" per day.
+  teamDayMissing        TeamDayMissing[]       @relation("TeamDayMissingSite")
 
   @@unique([tenantId, code])
   @@unique([tenantId, companyId, id])

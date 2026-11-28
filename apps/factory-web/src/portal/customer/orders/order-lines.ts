@@ -42,14 +42,19 @@ export function orderLineRowsOf(record: Pick<OrderRecord, 'lines'> & { readonly 
       pieces: { count: line.quantity, typed: true },
       own: Object.fromEntries(Object.entries(own).map(([columnId, value]) => [columnId, value.value])),
       ownVersions: Object.fromEntries(Object.entries(own).map(([columnId, value]) => [columnId, value.version])),
+      // owb-po-lm2b: the line's small picture (the record's walled read, #2142); none: the table's kind mark.
+      picture: line.picture?.small ? { url: line.picture.small.url } : null,
     }
   })
 }
 
-/** The Your price column for a price holder (our unit price as "agreed"; the customer's own is the Money tab's price check); else null. */
+/**
+ * The money columns for a price holder (owb-po-lm2b, `rec.js linesTab`): Factory price ("€ 560 agreed" — our unit price), Line total and
+ * Your price; null for anyone without the price grain (the customer's Designer: no money column, no price key).
+ */
 export function orderLinePricesOf(record: Pick<OrderRecord, 'lines' | 'seesPrices' | 'order'>): LinePrices | null {
   if (!record.seesPrices) return null
-  return { currency: record.order.currency, edit: false, byLine: Object.fromEntries(shownLinesOf(record.lines).map((line) => [line.id, { list: line.unitPrice ?? null, own: null }])) }
+  return { currency: record.order.currency, edit: false, factory: true, byLine: Object.fromEntries(shownLinesOf(record.lines).map((line) => [line.id, { list: line.unitPrice ?? null, own: null }])) }
 }
 
 /** The asks typed and not sent yet: line id → the pieces asked; `order` keeps the typing order (Undo takes the last one back). */

@@ -321,6 +321,11 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
       return { code: text(p.kind, 20), ...(Array.isArray(p.bundleIds) ? { quantity: p.bundleIds.length } : {}) }
     case 'production.baskets.moveUndo':
       return { target: text(p.groupId, 40) }
+    // owb-fl-lm4: the team's number missing today, the ask's kind; never who.
+    case 'production.team.missing':
+      return { ...(whole(p.missing) !== undefined ? { quantity: whole(p.missing) } : {}) }
+    case 'production.team.ask':
+      return { code: text(p.kind, 20) }
   }
 }
 

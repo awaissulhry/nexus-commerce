@@ -143,7 +143,7 @@ describe('PW-O02 (part 1) — the band of a Viewer and a Designer: no chip witho
         ['viewer without production', caseOf('customer-viewer', { production: false })(locale)],
       ] as const) {
         expect(band.chips?.health ?? null, `${name} ${locale}`).toBeNull()
-        expect(band.chips?.urgent ?? null, `${name} ${locale}`).toBeNull()
+        // owb-po-lm5: the band has no Urgent chip at all any more (owb-po-lm3: Late only) — the words below still say none shows.
         const text = textOf(drawBand(band, locale))
         for (const chip of locale === 'en' ? ['Late', 'Urgent'] : ['In ritardo', 'Urgente']) expect(text, `${name} ${locale}: ${chip}`).not.toContain(chip)
       }

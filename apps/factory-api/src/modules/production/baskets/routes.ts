@@ -18,6 +18,8 @@ import { basketsBoard } from './board'
 import { boardContract, fromTheFloorContract, lateAnswerContract, teamContract } from './board-contract'
 import { answerLate, fromTheFloor } from './from-the-floor'
 import { teamHome } from './team'
+import { askOffice, setMissing, teamAsks } from './team-day'
+import { askContract, missingContract, teamAsksContract } from './team-day-contract'
 // ---- end server B imports ----
 
 /**
@@ -76,5 +78,19 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   app.get('/production/baskets/from-the-floor', { schema: fromTheFloorContract }, async (request) => fromTheFloor(request, request.query))
 
   app.post('/production/baskets/late/:id/answer', { schema: lateAnswerContract }, async (request) => answerLate(request, request.params.id, request.body, idempotencyKeyFrom(request)))
+
+  // owb-fl-lm4: the leader's Team card writes (the number: 200 always, the last tap stands; the ask: 201 new, 200 a resend) and the
+  // office's open asks.
+  app.post('/production/baskets/team/missing', { schema: missingContract }, async (request) => {
+    const { id: _id, ...answer } = await setMissing(request, request.body, idempotencyKeyFrom(request))
+    return answer
+  })
+
+  app.post('/production/baskets/team/ask', { schema: askContract }, async (request, reply) => {
+    const answer = await askOffice(request, request.body, idempotencyKeyFrom(request))
+    return reply.code(answer.replayed ? 200 : 201).send(answer)
+  })
+
+  app.get('/production/baskets/team-asks', { schema: teamAsksContract }, async (request) => teamAsks(request, request.query))
   // ---- end server B ----
 })

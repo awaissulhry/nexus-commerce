@@ -4,13 +4,6 @@
  * containers), never the screen; DS tokens only (no raw colour), so light and dark follow the theme.
  */
 .fw-pd-bandpic { display: block; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-border-subtle); object-fit: cover; background: var(--nds-surface-sunken); }
-.fw-pd-answer { margin: 0; display: flex; align-items: flex-start; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
-.fw-pd-answer { align-items: center; }
-.fw-pd-answer-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text-2); }
-.fw-pd-answer b { color: var(--nds-text-strong); }
-.fw-pd-answer[data-state='ACTIVE'] { border-color: var(--nds-success-soft); background: var(--nds-success-soft); }
-.fw-pd-answer[data-state='DRAFT'] { border-color: var(--nds-info-soft); background: var(--nds-info-soft); }
-.fw-pd-answer[data-things='yes'] { border-color: var(--nds-warning-soft); background: var(--nds-warning-soft); }
 .fw-pd-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); min-width: 0; }
 @container sec (max-width: 420px) {
   .fw-pd-pics { grid-template-columns: minmax(0, 1fr); }
@@ -37,7 +30,6 @@ a.fw-pd-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offse
 .fw-pd-rowsub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 
 /* ---- owb-pd-lm3 (look match A5, prototype prodSizesTab) ---- */
-.fw-pd-answer[data-tone='info'] { border-color: var(--nds-info-soft); background: var(--nds-info-soft); }
 .fw-pd-lock { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .fw-pd-szrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-14) var(--nds-space-30); min-width: 0; }
 .fw-pd-howgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-10) var(--nds-space-30); }

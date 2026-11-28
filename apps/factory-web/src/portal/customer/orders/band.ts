@@ -1,4 +1,5 @@
 import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
+import { ArrowLeftRight } from 'lucide-react' // owb-po-lm5: the primary's icon
 import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
@@ -19,10 +20,11 @@ import type { OrderWords } from './words'
 // B-W2b-194: `newOrder` = the New order page's address for a person who may order (else null: no button).
 // pg-w2 (Z8): ONE export — "Download (Excel)" of the group shown, written by the server; Export this view (CSV) and Print left.
 export function listBandOf(input: { words: OrderWords; asOf: string | null; newOrder?: string | null; /* B-TH-246 */ onDownloadAll?: (() => void) | null; downloading?: boolean }): PortalBand {
-  const { t, time } = input.words
+  const { t } = input.words
   return {
-    title: t('list.title'),
-    status: input.asOf ? { label: t('band.updated', { time: time(input.asOf) }), tone: 'neutral' } : null,
+    // owb-po-lm2 (look match, prototype `portalApp`): the band says "Orders" and its ONE "New order" — no "Updated" pill (the sheet's foot
+    // says Live · last change).
+    title: t('list.bandTitle'),
     // B-W2b-194: the band's primary "New order" (a buyer's).
     actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', href: input.newOrder }] : [],
     more: [
@@ -145,7 +147,8 @@ export function orderBandOf(input: {
   // line). owb-po5.1 (settle 2: Confirmed…Ready "Ask for a change…"): only while pieces are still at the factory — none once it all
   // left (shipped, delivered) or when cancelled. The ⋯ keeps the real acts; the promise's history is the tracker's own popover.
   const open = order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'SHIPPED'
-  const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
+  // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…".
+  const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
   const more: MenuItemDef[] = [
     ...(facts.reconfirm ? [{ id: 'reconfirm', label: t('band.reconfirm', { version: facts.reconfirm.revision }), disabled: facts.reconfirm.held !== null, description: facts.reconfirm.held ?? undefined, onSelect: () => input.onReconfirm?.() }] : []),
     ...(open ? [{ id: 'cancel', label: t('band.cancel'), disabled: facts.cancelHeld !== null, description: facts.cancelHeld ?? undefined, onSelect: () => input.onCancel?.() }] : []),

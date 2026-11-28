@@ -416,3 +416,37 @@ export function portalNavPermissions(defs: readonly PortalAreaDef[] = PORTAL_ARE
 export function portalNavLabelKeys(defs: readonly PortalAreaDef[] = PORTAL_AREAS): string[] {
   return [...new Set(defs.flatMap((def) => [def.label, ...(def.pages ?? []).map((page) => page.label)]))]
 }
+
+/** A place that leaves the phone's bar: its words, its address and its icon (a row of the person menu on a phone). */
+export interface PhonePlace {
+  readonly id: string
+  readonly label: string
+  readonly href: string
+  readonly icon: LucideIcon | undefined
+}
+
+/**
+ * owb-po-lm5 (LOOK MATCH, design `bottomBar('portal', [Home, Orders, New order, Account])`): the phone's bar holds its tabs and NO More.
+ * Every place that was under More (an area not marked `tab` — Products, People, Documents — and a page marked `more`) leaves the bar and
+ * becomes a row of the person menu on a phone (`moved`), so nothing is lost. Pure; the nav is the person's (already filtered).
+ */
+export function phoneBarOf(nav: AreaNav): { readonly bar: AreaNav; readonly moved: readonly PhonePlace[] } {
+  const moved: PhonePlace[] = []
+  const areas = nav.areas.flatMap((area): AreaNavArea[] => {
+    if (area.phone !== 'tab') {
+      moved.push({ id: area.id, label: area.label, href: area.href, icon: area.icon })
+      return []
+    }
+    if (!area.sections) return [area]
+    const sections = area.sections.map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        if (item.phone !== 'more') return true
+        moved.push({ id: item.id, label: item.label, href: item.href, icon: item.icon })
+        return false
+      }),
+    }))
+    return [{ ...area, sections }]
+  })
+  return { bar: { ...nav, areas }, moved }
+}

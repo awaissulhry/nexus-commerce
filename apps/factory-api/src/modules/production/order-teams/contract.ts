@@ -9,6 +9,9 @@ import { PICTURE_KINDS } from '@nexus/factory-domain/people/teams/picture'
  * smallest group (people settings `minimumGroupSize`): never a figure about one person. The customer is named by its CODE.
  */
 
+/** owb-ss-lm3f: where an order stands in one department of its route (progress.ts). */
+export const DEPT_STATES = ['DONE', 'NOW', 'NEXT'] as const
+
 export const pictureOut = output({ kind: z.enum(PICTURE_KINDS), icon: z.string().nullable(), colour: z.string().nullable(), letters: z.string() })
 
 export const teamFaceOut = output({
@@ -72,7 +75,13 @@ export const teamsBoardContract = defineContract({
           /** Mark codes: OVER_LIMIT, NO_NEW_ORDERS, MISSING_TODAY:<n>, LATE:<n> (rules.ts teamMarks); the words are the web's. */
           marks: z.array(z.string()),
           /** owb-ss-lm3c: `started` = past Confirmed (in production); `share` = the column team's baskets when the teams split them (null: together, no team, or a small team). */
-          orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean(), started: z.boolean(), share: z.number().int().nullable() })),
+          orders: z.array(output({ orderId: id(), number: z.string(), customerCode: z.string(), baskets: z.number().int().nullable(), inCharge: z.boolean(), due: businessDate().nullable(), late: z.boolean(), started: z.boolean(), share: z.number().int().nullable(),
+            /** owb-ss-lm3f: the customer — its name only for an office reader with orders.view over it (else null); the order's subject likewise. */
+            customer: output({ code: z.string(), name: z.string().nullable() }),
+            subject: z.string().nullable(),
+            /** owb-ss-lm3f: the order's route by department, the least-far basket deciding (progress.ts); [] when not known. */
+            departments: z.array(output({ no: z.number().int(), tone: z.string(), name: z.string(), state: z.enum(DEPT_STATES) })),
+          })),
         }),
       ),
       /** workedFor: the customers (codes) the team was ever given an order of, each with its last time, the most recent first. */

@@ -177,7 +177,8 @@ describe('the help-call types and who answers them (MES-144; production.settings
     const answer = await ok('manager', 'GET', `/production/calls/types?siteId=${A.siteA1}`)
     expect(answer.canManage).toBe(true)
     // owb-b1 (order workflow seed): after the three W2b types, the floor's problems (sortOrder 40-70) and asks (110-150).
-    expect(answer.types.map((type: Json) => type.code)).toEqual(['MATERIAL', 'MAINTENANCE', 'TEAM_LEADER', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER', 'ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
+    // owb-fl-lm4: the team leader's asks between them (80-100); the office's routing lists them, a station never shows them.
+    expect(answer.types.map((type: Json) => type.code)).toEqual(['MATERIAL', 'MAINTENANCE', 'TEAM_LEADER', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER', 'TEAM_PEOPLE', 'TEAM_OTHER_TEAM', 'TEAM_LESS_WORK', 'ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
     const [material, maintenance, teamLeader] = answer.types
     expect(material).toMatchObject({ kind: 'MATERIAL', labelEn: 'Material', labelIt: 'Materiale', icon: 'package', codeListed: true, responder: { kind: 'TEAM', team: { code: 'L1-A' }, members: 3 }, escalateAfterMinutes: 10, waitingCode: { code: 'WAIT_HELP' }, usedCount: 1, openCount: 0 })
     expect(maintenance).toMatchObject({ openCount: 1, responder: { kind: 'TEAM' } })
@@ -217,7 +218,8 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
   it('shows the tablet’s station, the site’s active types as tiles and no open call', async () => {
     const state = await ok('operator', 'GET', '/production/calls/station')
     expect(state).toMatchObject({ subject: 'WORKER', station: { id: A.sew1, code: 'SEW-01', line: { id: A.lineL1 } }, open: [] })
-    // owb-b1: the seeded problems and asks are active tiles too (QUALITY, switched off above, is not).
+    // owb-b1: the seeded problems and asks are active tiles too (QUALITY, switched off above, is not). owb-fl-lm4: the team
+    // leader's asks (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) never are.
     expect(state.tiles.map((tile: Json) => tile.type.code)).toEqual(['MATERIAL', 'MAINTENANCE', 'TEAM_LEADER', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER', 'ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER'])
     expect(state.tiles.every((tile: Json) => tile.open === null)).toBe(true)
   })
