@@ -9,7 +9,8 @@ import { accountConversationHref } from '../../shell/record/model'
 import { PREFIX, STYLES } from '../neworder/design-data'
 import { opensCatalogueDoor, stylesText } from '../neworder/request-model'
 import { designScreen } from './fixtures'
-import { askStyleHeld, askStyleHref, NS } from './model'
+import { askStyleHeld, askStyleHref, cardFaceOf, cardStyleIds, edgeOf, NS, picturesOf } from './model'
+import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 
 /**
  * B-TH-276 (threads plan TH-6; P-CUS-CAT.lists; tree P-CUS-CAT): the Catalogue's two doors to a question — "Ask about this style"
@@ -93,5 +94,33 @@ describe('B-TH-276 — "Ask us" / "Ask a question" opens the account conversatio
       expect(html).toContain('main-content')
       expect(html).not.toMatch(/\b(?:detail|held|catalogue)\.[a-zA-Z_]+\b/)
     }
+  })
+})
+
+// owb-pd-lm18 (look match A8, prototype prod.js prodCatalogue): the card's picture, its coloured edge, "Order it again…" — and the wall:
+// customer B's cards never hold customer A's picture or count, whatever the pictures read answered.
+describe('the product cards of the customer\'s Products', () => {
+  const card = (over: Partial<(typeof STYLES)[number]> = {}) => ({ ...STYLES[0]!, ...over })
+  it('a card draws its own picture, its first colour as the edge (a six-digit hex only) and "Order it again…" once ordered', () => {
+    const style = card({ picture: { fileId: 'file-b1', small: true }, colours: [{ id: 'c1', code: 'RED', name: 'Red', hex: '#B91C1C' }], orders: 2 })
+    expect(cardFaceOf(style, { 'file-b1': 'data:image/png;base64,Qg==' })).toEqual({ picture: 'data:image/png;base64,Qg==', edge: '#B91C1C', again: true })
+    expect(cardFaceOf(card({ orders: 0, picture: null }), {}).again).toBe(false)
+    expect(edgeOf({ colours: [{ id: 'c', code: 'X', name: 'X', hex: 'red;background:url(x)' }] })).toBeNull()
+    expect(edgeOf({ colours: [] })).toBeNull()
+  })
+  it(`${BRAND_BETA.tradeName}'s cards keep only the pictures its own styles name: ${BRAND_ALPHA.tradeName}'s never lands`, () => {
+    const styles = [card({ id: 'style-beta', picture: { fileId: 'file-beta', small: true }, orders: 1 }), card({ id: 'style-beta-2', picture: null, orders: 0 })]
+    expect(cardStyleIds(styles)).toEqual(['style-beta'])
+    const at = '2026-11-28T23:00:00Z'
+    const answer = [
+      { styleId: 'style-beta', fileId: 'file-beta', url: 'data:image/png;base64,Qg==', smallUrl: 'data:image/png;base64,Yg==', expiresAt: at },
+      { styleId: 'style-alpha', fileId: 'file-alpha', url: 'data:image/png;base64,QQ==', smallUrl: null, expiresAt: at },
+      { styleId: 'style-beta', fileId: 'file-alpha-2', url: 'data:image/png;base64,QTI=', smallUrl: null, expiresAt: at },
+    ]
+    const pictures = picturesOf(styles, answer, true)
+    expect(pictures).toEqual({ 'file-beta': 'data:image/png;base64,Yg==' })
+    expect(JSON.stringify(styles.map((style) => cardFaceOf(style, pictures)))).not.toMatch(/QQ==|QTI=/)
+    // the count is each row's own (this customer's orders), never another customer's
+    expect(styles.map((style) => cardFaceOf(style, pictures).again)).toEqual([true, false])
   })
 })

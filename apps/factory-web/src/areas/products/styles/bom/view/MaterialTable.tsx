@@ -115,7 +115,7 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                   </td>
                   <td data-label={t('mat.list.col.qty')}>
                     <span className="fw-pd-mt-q">
-                      {editable ? <Cell key={`q:${onePiece}`} value={onePiece === null ? '' : editText(String(onePiece), locale)} label={t('mat.list.input.qty', { name })} onCommit={(text) => write(row.id, onePieceWrite(line, sizes, base, text))} /> : <span>{onePiece === null ? '—' : decimalText(String(onePiece), locale)}</span>}
+                      {editable ? <Cell key={`q:${onePiece}`} value={onePiece === null ? '' : editText(String(onePiece), locale)} label={t('mat.list.input.qty', { name })} onCommit={(text) => write(row.id, onePieceWrite(line, sizes, base, text))} /> : <span className="fw-pd-mt-val">{onePiece === null ? '—' : decimalText(String(onePiece), locale)}</span>}
                       <span className="fw-pd-mt-unit">{unit}</span>
                     </span>
                   </td>

@@ -224,6 +224,7 @@ ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
 .fw-pd-mt-ce { display: inline-flex; align-items: center; gap: var(--nds-space-2); margin-left: var(--nds-space-6); padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; background: var(--nds-grid-tone-purple-bg); color: var(--nds-grid-tone-purple-fg); border: 1px solid var(--nds-grid-tone-purple-rule); }
 .fw-pd-mt-q { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
 .fw-pd-mt-q > :first-child { flex: 1 1 auto; min-width: 0; }
+.fw-pd-mt-q > .fw-pd-mt-val { flex: 1 1 auto; text-align: right; } /* a frozen line: the value right, the unit beside it (owb-pd-lm18) */
 .fw-pd-mt-unit { flex: none; color: var(--nds-text-muted); white-space: nowrap; }
 .fw-pd-mt-in, .fw-pd-mt-fill { width: 100%; min-width: 0; }
 .fw-pd-mt-in, .fw-pd-mt-in input { text-align: right; font-variant-numeric: tabular-nums; }
@@ -250,4 +251,5 @@ ul.fw-pd-mat-rows { list-style: none; padding-left: 0; }
   .fw-pd-mt td.fw-pd-mt-x { position: absolute; top: var(--nds-space-6); right: var(--nds-space-6); }
   .fw-pd-mt td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--nds-space-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
   .fw-pd-mt-in, .fw-pd-mt-in input { text-align: left; }
+  .fw-pd-mt-q > .fw-pd-mt-val { flex: 0 1 auto; text-align: left; }
 }
