@@ -329,3 +329,27 @@ describe('F-CP-107 — the picture part has its own class family (fw-rpic); it s
   })
 })
 // ---- end F-CP-107
+
+// ── owb-po-lm2d: the "+N" mark (look S1 PICTURES (a), prototype `.pic .more`) and a caller's own count (web B's ask, lm6) ──────────────
+describe('owb-po-lm2d — the "+N" mark sits inside the picture, and a caller\'s count wins', () => {
+  it('a dark round badge inside the bottom-right corner (no pill hanging under it); the log mark a smaller one', () => {
+    const css = readFileSync(join(HERE, 'record-picture.css'), 'utf8')
+    const more = css.slice(css.indexOf('.fw-rpic-more {'), css.indexOf('}', css.indexOf('.fw-rpic-more {')))
+    expect(more).toMatch(/right: 2px;[\s\S]*bottom: 2px;/)
+    expect(more).toMatch(/min-width: 18px;[\s\S]*height: 18px;/)
+    expect(more).toMatch(/background: var\(--nds-chrome-bg\);[\s\S]*color: var\(--nds-chrome-fg-strong\);/)
+    expect(more).not.toMatch(/right: -|bottom: -/)
+    expect(css).toMatch(/\.fw-rpic-log \.fw-rpic-more \{[^}]*min-width: 14px;/)
+  })
+  it('the batch read names two styles, the caller counts three pictures: "+2" (the caller); without a count of its own: "+1" (the read)', async () => {
+    const read = vi.fn<ReadPictures>(async (_source, ids) => ids.map((id) => answer(id, 'f9', { styleCount: 2 })))
+    void want('customerOrder', 'po-9', read)
+    await vi.advanceTimersByTimeAsync(BATCH_WAIT_MS)
+    expect(recordOf('customerOrder', 'po-9')).toMatchObject({ styleCount: 2 })
+    const own = render(createElement(RecordPicture, { source: 'customerOrder', recordId: 'po-9', number: 'Your order 9', size: 'cell', styleCount: 3, read }))
+    expect(own).toContain('class="fw-rpic-more">+2</span>')
+    const theirs = render(createElement(RecordPicture, { source: 'customerOrder', recordId: 'po-9', number: 'Your order 9', size: 'cell', read }))
+    expect(theirs).toContain('class="fw-rpic-more">+1</span>')
+  })
+})
+// ── end owb-po-lm2d

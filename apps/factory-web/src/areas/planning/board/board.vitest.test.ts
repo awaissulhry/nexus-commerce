@@ -448,7 +448,8 @@ describe('F-SA-283 — the planning board: the work order’s style picture in t
     const files = readdirSync(floor, { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && !name.includes('.vitest.test.'))
     expect(files.length).toBeGreaterThan(0)
     const naming = files.filter((name) => readFileSync(join(floor, name), 'utf8').includes('record-picture'))
-    expect(naming.sort()).toEqual([join('basket', 'model.ts'), join('basket', 'parts.tsx')])
+    // owb-fl-f2: the Steps window's picture row (owb-fl-lm2b, P/fsteps.js fsHead) mounts the same site-stamped basket picture.
+    expect(naming.sort()).toEqual([join('basket', 'model.ts'), join('basket', 'parts.tsx'), join('basket', 'steps', 'view', 'StepsWindowView.tsx')])
     for (const name of naming) {
       const source = readFileSync(join(floor, name), 'utf8')
       expect(source, name).not.toContain('record-picture/api')

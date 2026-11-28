@@ -123,17 +123,22 @@ function OrderStructuresContainer() {
 
   // ---- one structure ----
   const [structureWin, setStructureWin] = useState<{ draft: StructureDraft | null; row: StructureRow | null; busy: boolean; problem: string | null }>({ draft: null, row: null, busy: false, problem: null })
-  const [teams, setTeams] = useState<readonly { id: string; name: string; picture: StructureRow['teams'][number]['picture'] }[] | null>(null)
-  const [people, setPeople] = useState<readonly { id: string; name: string; role?: string | undefined }[] | null>(null)
+  // undefined: being read (the window says nothing yet); null: could not be read (owb-ss-lm4d: it said "could not be read" while reading).
+  const [teams, setTeams] = useState<readonly { id: string; name: string; picture: StructureRow['teams'][number]['picture'] }[] | null | undefined>(undefined)
+  const [people, setPeople] = useState<readonly { id: string; name: string; role?: string | undefined }[] | null | undefined>(undefined)
   const readChoices = () => {
-    if (!teams)
+    if (!teams) {
+      setTeams(undefined)
       getTeamsBoard(api, scope.siteId)
         .then((board) => setTeams(board.teams.map((team) => ({ id: team.id, name: team.name, picture: team.picture }))))
         .catch(() => setTeams(null))
-    if (!people)
+    }
+    if (!people) {
+      setPeople(undefined)
       officePeople(api)
         .then(setPeople)
         .catch(() => setPeople(null))
+    }
   }
   const openStructure = (row: StructureRow | null, copy = false) => {
     setStructureWin({ draft: row ? structureDraftOf(row, copy) : newStructureDraftOf(), row: row && !copy ? row : null, busy: false, problem: null })

@@ -54,7 +54,8 @@ export function useRecordPicture(input: RecordPictureInput): RecordPictureState 
   const unread = own === undefined && known === undefined && !read && demo === undefined && !held
   const [answered, setAnswered] = useState<{ picture: RowPicture | null; styleCount: number } | undefined>(known === undefined ? (unread ? { picture: null, styleCount: 0 } : undefined) : known === null ? { picture: null, styleCount: 0 } : { picture: rowPictureOf(known), styleCount: known.styleCount })
   const picture = own !== undefined ? own : answered?.picture
-  const styleCount = own !== undefined ? (input.styleCount ?? 1) : (answered?.styleCount ?? input.styleCount ?? 1)
+  // owb-po-lm2d (web B's ask, lm6): a caller's own count wins over the batch read's (the portal band counts the order's pictures, a line each).
+  const styleCount = input.styleCount ?? (own !== undefined ? 1 : (answered?.styleCount ?? 1))
   const fileId = picture?.fileId ?? null
   const first = (): string | null | undefined => {
     if (demo !== undefined) return demo

@@ -239,12 +239,14 @@
     "toNormal": "→ The normal way",
     "keptSince": "Kept since the work started.",
     "always": "Always for this customer?",
-    "makeRule": "Make a rule for {name}…"
+    "makeRule": "Make a rule for {name}…",
+    "startedBefore": "This order started before the rules."
   },
   "from": {
     "rule": "By a rule",
     "order": "By hand, for this order",
-    "normal": "No rule fits"
+    "normal": "No rule fits",
+    "before": "Started before the rules"
   },
   "customer": {
     "title": "How its orders are handled",
@@ -306,7 +308,8 @@
     "order": "chosen by hand for this order",
     "orderWhy": "chosen by hand for this order: {why}",
     "normal": "no rule fits this order",
-    "ruleWhenOnly": "by a rule ({when})"
+    "ruleWhenOnly": "by a rule ({when})",
+    "before": "this order started before the rules"
   },
   "changes": {
     "title": "Changes",

@@ -1,6 +1,6 @@
 'use client'
 
-import { Hourglass, Info } from 'lucide-react'
+import { ChevronRight, Hourglass, Info } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Tag } from '@nexus/ui/primitives'
 import type { StillOpenEntry } from '../model'
@@ -11,9 +11,51 @@ import { useDraftWords } from '../words'
  * ("Team gloves · row 3 — Sizing · Colour · Pieces"), and the delivery date. An item is a button that moves the focus to its row. The
  * count is neutral (never danger); the foot says Send may go at any time (portal) / what the Confirm window asks (office). "Products:
  * none yet" while the table is empty. The data is the server's `stillOpen` (no price item, ever).
+ *
+ * owb-po-lm2d (look S1 row 3 item 2; prototype `cmpOpenHTML`): the New order window's look — "Still open [n]", "Nothing here stops you(,
+ * but a subject). You can send now and fill the rest later.", then rows with a dot and › that take you to the field ("A subject — one
+ * word is enough" first while the order has neither a subject nor a message; "The date you want it"). The list is ONE column in the
+ * side card, so nothing runs off it.
  */
-export function StillOpen({ entries, openCount, noProducts, onGo }: { entries: readonly StillOpenEntry[]; openCount: number; noProducts: boolean; onGo?: (entry: StillOpenEntry) => void }) {
+export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page', subjectNeeded = false }: { entries: readonly StillOpenEntry[]; openCount: number; noProducts: boolean; onGo?: (entry: StillOpenEntry) => void; look?: 'page' | 'window'; subjectNeeded?: boolean }) {
   const { t } = useDraftWords()
+  if (look === 'window') {
+    const rows: readonly StillOpenEntry[] = [...(subjectNeeded ? [{ id: 'subject', label: t('still.subject'), what: null, rowId: null }] : []), ...entries.map((entry) => (entry.id === 'date' ? { ...entry, label: t('still.date') } : entry))]
+    const count = openCount + (subjectNeeded ? 1 : 0)
+    return (
+      <Card padded>
+        <section className="fw-od-section fw-od-stillwin" aria-labelledby="od-still-title">
+          <div className="fw-od-parthead">
+            <h2 id="od-still-title" className="fw-od-h2">
+              {t('still.title')}
+            </h2>
+            {count > 0 ? <Tag tone="neutral">{count}</Tag> : null}
+          </div>
+          {rows.length > 0 ? (
+            <>
+              <p className="fw-od-quiet">{t(subjectNeeded ? 'still.introSubject' : 'still.intro')}</p>
+              <ul className="fw-od-still">
+                {rows.map((entry) => (
+                  <li key={entry.id}>
+                    <button type="button" className="fw-od-stillitem" onClick={() => onGo?.(entry)}>
+                      <span className={entry.id === 'subject' ? 'fw-od-stilldot is-need' : 'fw-od-stilldot'} aria-hidden />
+                      <span className="fw-od-stillname">
+                        <span>{entry.label}</span>
+                        {entry.what ? <span className="fw-od-quiet">{entry.what}</span> : null}
+                      </span>
+                      <ChevronRight size={14} aria-hidden className="fw-od-stillgo" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="fw-od-quiet">{t('still.none')}</p>
+          )}
+        </section>
+      </Card>
+    )
+  }
   return (
     <Card padded>
       <section className="fw-od-section" aria-labelledby="od-still-title">
