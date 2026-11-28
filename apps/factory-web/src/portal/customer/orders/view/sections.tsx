@@ -90,9 +90,9 @@ export function Flow({ children }: { children: ReactNode }): ReactNode {
 }
 
 /** A row of a section (a payment step, a shipment, an ask): its icon, its words, its chip and its button at the end. */
-export function Row({ icon, mine = false, children, end }: { icon: ReactNode; mine?: boolean; children: ReactNode; end?: ReactNode }): ReactNode {
+export function Row({ id, icon, mine = false, children, end }: { id?: string; icon: ReactNode; mine?: boolean; children: ReactNode; end?: ReactNode }): ReactNode {
   return (
-    <div className={`fw-pord-row${mine ? ' is-mine' : ''}`}>
+    <div id={id} className={`fw-pord-row${mine ? ' is-mine' : ''}`}>
       <span className="fw-pord-row-i" aria-hidden="true">
         {icon}
       </span>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Camera, CircleCheck, Eye, FileText, List, Send, Sheet, Trash2, Undo2 } from 'lucide-react'
+import { Camera, CircleCheck, Eye, FileText, List, Sheet, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -18,30 +18,27 @@ export const SHEET_NS = 'portal-ordering'
 
 export interface DraftsBarModel {
   readonly drafts: readonly { readonly id: string; readonly title: string | null; readonly href: string }[]
-  /** Why Send… waits (words: a colleague who may not order, offline, a preview), or null. */
-  readonly sendHeld: string | null
   /** Why a delete waits (words), or null. */
   readonly deleteHeld: string | null
-  readonly busy: boolean
 }
 
+/** owb-po-lm2 (prototype `draftsBar`): open a draft, or delete one (it asks first); Send and "Delete the drafts" are the sheet's bulk bar. */
 export interface DraftsBarActions {
-  readonly onSend?: () => void
   readonly onDelete?: (ids: readonly string[]) => void
 }
 
 export function DraftsBar({ model, actions }: { model: DraftsBarModel; actions?: DraftsBarActions }) {
   const t = useT(SHEET_NS)
-  const [asking, setAsking] = useState<'all' | string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   if (model.drafts.length === 0) return null
   const name = (title: string | null) => title ?? t('ordersSheet.noSubject')
-  const askingOne = asking && asking !== 'all' ? model.drafts.find((draft) => draft.id === asking) : undefined
-  if (asking) {
+  const askingOne = asking ? model.drafts.find((draft) => draft.id === asking) : undefined
+  if (askingOne) {
     return (
       <Banner
         tone="warning"
         icon={<Trash2 size={16} aria-hidden />}
-        title={askingOne ? t('ordersSheet.deleteOne', { title: name(askingOne.title) }) : t('ordersSheet.deleteAll', { count: model.drafts.length })}
+        title={t('ordersSheet.deleteOne', { title: name(askingOne.title) })}
         action={
           <span className="fw-pos-acts">
             <Button size="sm" onClick={() => setAsking(null)}>
@@ -52,7 +49,7 @@ export function DraftsBar({ model, actions }: { model: DraftsBarModel; actions?:
               variant="danger"
               heldReason={model.deleteHeld}
               onClick={() => {
-                const ids = askingOne ? [askingOne.id] : model.drafts.map((draft) => draft.id)
+                const ids = [askingOne.id]
                 setAsking(null)
                 actions?.onDelete?.(ids)
               }}
@@ -81,12 +78,6 @@ export function DraftsBar({ model, actions }: { model: DraftsBarModel; actions?:
       {model.drafts.length > 4 ? <span className="fw-pos-quiet">{t('ordersSheet.more', { count: model.drafts.length - 4 })}</span> : null}
       <span className="fw-pos-grow" />
       <span className="fw-pos-quiet">{t('ordersSheet.notSent')}</span>
-      <Button size="sm" variant="quiet" heldReason={model.deleteHeld} onClick={() => setAsking('all')}>
-        <Trash2 size={14} aria-hidden /> {t('ordersSheet.deleteDrafts')}
-      </Button>
-      <Button size="sm" variant="primary" heldReason={model.sendHeld ?? (model.busy ? t('ordersSheet.busy') : null)} onClick={() => actions?.onSend?.()}>
-        <Send size={14} aria-hidden /> {t('ordersSheet.send')}
-      </Button>
     </div>
   )
 }

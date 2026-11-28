@@ -1,0 +1,53 @@
+/*
+ * owb-po-lm4 (LOOK MATCH; prototype v2.css / q-order.css .figs .fig .adds .wbar .wleg .fk .wdot .linkrow .note .mono) — the parts of the
+ * order page's Money, Shipments and Files tabs that are not the section kit: the tile figures' tones, "How it adds up", the bar of
+ * "Where every garment is" with its filters, a parcel's line, the warehouse note, the link row to Money. DS tokens only (light and dark).
+ */
+
+/* ── Money: the tiles' figures (the DS metric strip draws the tiles) and "How it adds up" ── */
+.fw-pord-fig { font-variant-numeric: tabular-nums; }
+.fw-pord-fig.is-good { color: var(--nds-success-text); }
+.fw-pord-fig.is-owed { color: var(--nds-danger-text); }
+.fw-pord-adds { padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
+.fw-pord-mono { font-family: var(--nds-font-mono); white-space: nowrap; }
+.fw-pord-muted { color: var(--nds-text-2); }
+
+/* ── Shipments: the bar that adds up to what was ordered, its parts as filters, the table ── */
+.fw-pord-wbar { display: flex; gap: 2px; height: 12px; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-surface-sunken); }
+.fw-pord-wbar > i { display: block; min-width: 6px; flex-basis: 0; background: var(--fw-pord-fg); }
+.fw-pord-wbar > i.is-q2, .fw-pord-wdot.is-q2 { opacity: 0.58; }
+.fw-pord-wbar > i.is-q3, .fw-pord-wdot.is-q3 { opacity: 0.36; }
+.fw-pord-fks { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); align-items: center; }
+.fw-pord-fk { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-height: 28px; padding: 0 var(--nds-space-10); border-radius: var(--nds-radius-pill); border: 1px solid var(--nds-border); background: var(--nds-surface); color: var(--nds-text-2); font: inherit; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; cursor: pointer; }
+.fw-pord-fk:hover { border-color: var(--nds-border-strong); }
+.fw-pord-fk[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); color: var(--nds-text); }
+.fw-pord-fk:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-pord-fk-n { font-variant-numeric: tabular-nums; color: var(--nds-text-2); }
+.fw-pord-wdot { display: inline-block; width: 9px; height: 9px; border-radius: var(--nds-radius-xs); background: var(--fw-pord-fg); }
+.fw-pord-where-table { min-width: 0; }
+@container fw-pord-lm (max-width: 719px) {
+  .fw-pord-fk { min-height: 44px; padding: 0 var(--nds-space-14); }
+}
+
+/* ── Shipments: a parcel's line under its shipment (its tracking number, Copy, Track ›) ── */
+.fw-pord-row-t small.fw-pord-parcel-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-8); margin-top: var(--nds-space-2); }
+
+/* ── Shipments: the note under the rows (the factory's warehouse waits for your label · we have it) ── */
+.fw-pord-note { display: flex; align-items: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border-radius: var(--nds-radius-lg); border: 1px solid var(--nds-border); min-width: 0; }
+.fw-pord-note > svg { flex: none; margin-top: 2px; }
+.fw-pord-note.is-warn { border-color: var(--nds-warning-border); background: var(--nds-warning-soft); }
+.fw-pord-note.is-warn > svg { color: var(--nds-warning-text); }
+.fw-pord-note.is-info { border-color: var(--nds-border); background: var(--nds-info-soft); }
+.fw-pord-note.is-info > svg { color: var(--nds-info-text); }
+.fw-pord-note-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); min-width: 0; overflow-wrap: anywhere; }
+
+/* ── "Invoices and payments are on Money": a link row ── */
+.fw-pord-linkrow { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); color: var(--nds-text); text-decoration: none; min-width: 0; }
+.fw-pord-linkrow > svg { flex: none; color: var(--nds-text-2); }
+.fw-pord-linkrow-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fw-pord-linkrow-t b { font-weight: var(--nds-font-weight-bold); }
+.fw-pord-linkrow:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-pord-linkrow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+
+/* ── Money: the "I paid" window's proof of payment (its name, Remove · Choose a file…) ── */
+.fw-pord-filepick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; overflow-wrap: anywhere; }

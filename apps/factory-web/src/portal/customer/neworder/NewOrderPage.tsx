@@ -1309,6 +1309,7 @@ function NewOrderContainer() {
     open: true,
     phase: windowPhase,
     title: title ?? dw.t('window.newOrder'),
+    to: frame.me.company.name, // owb-po-lm2: the prototype's "To: Seed Factory A · Sales" chip
     saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? savedByWords(request, dw.t, { time: words.time, day: words.day, today, door: 'portal' }) : dw.t('save.notYet'),
     drafts: otherDrafts.length > 0 ? otherDrafts.map((row) => ({ id: row.id, title: row.draft?.title ?? row.subject ?? draftTitleOf({ lines: [], createdAt: row.createdAt }, dw.t, locale, words.day), line: draftRowWords(row, t, words.day) })) : null,
     picture: request ? { chosen: (request.picture?.fileId ?? null) !== null, held: heldWords } : null,

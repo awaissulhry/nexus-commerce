@@ -69,7 +69,7 @@
   "col": {
     "section": "Sezione",
     "alternates": "Alternative",
-    "supply": "Chi lo fornisce",
+    "supply": "Chi lo porta",
     "option": "Opzione",
     "more": "Altro"
   },
@@ -437,9 +437,13 @@
       "waitCustomer": "Lo manda il cliente",
       "col": {
         "step": "Per taglia in più",
-        "wait": "Attesa",
-        "cost": "Un pezzo"
-      }
+        "wait": "Attesa, giorni",
+        "cost": "Costo, un pezzo",
+        "qty": "Per un pezzo",
+        "waste": "Scarto %"
+      },
+      "more": "Altro per la distinta",
+      "add": "Aggiungi un materiale"
     },
     "need": {
       "title": "Cosa serve a un ordine",

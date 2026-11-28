@@ -75,7 +75,8 @@
     "requestsFailed": "Non è stato possibile leggere le vostre richieste: si vedono solo gli ordini.",
     "yourPo": "Vs. ordine {ref}",
     "emptyBodyView": "I vostri ordini appaiono qui appena li facciamo.",
-    "clearSearch": "Togli la ricerca"
+    "clearSearch": "Togli la ricerca",
+    "bandTitle": "Ordini"
   },
   "col": {
     "shipped": "Spediti",
@@ -337,44 +338,10 @@
   },
   "shipments": {
     "failed": "Non è stato possibile leggere le spedizioni",
-    "none": "Ancora nulla di spedito.",
-    "firstExpected": "Prima spedizione prevista: {date}.",
-    "noneYet": "Ve lo diciamo qui appena parte un collo.",
-    "title": "Spedizione {number}",
-    "ddt": "Documento di trasporto (DDT)",
-    "ddtOf": "{number} del {date}",
-    "carrier": "Corriere",
-    "by": {
-      "SENDER": "Nostro mezzo",
-      "RECIPIENT": "Ritiro a vostro carico",
-      "CARRIER": "Un corriere"
-    },
-    "parcels": "Colli",
-    "delivered": "Consegnata",
-    "eta": "Consegna prevista",
-    "shipped": "Spedita",
-    "steps": "Avanzamento della spedizione {number}",
-    "parcelsOf": "Colli della spedizione {number}",
-    "parcel": "Collo {seq}",
     "copy": "Copia",
     "copied": "Copiato",
     "copyOf": "Copia il numero di tracciamento {number}",
-    "noTracking": "Nessun numero di tracciamento",
-    "lastEvent": "Ultimo: {what} · {when}",
     "track": "Segui sul sito del corriere",
-    "contents_one": "Cosa contiene (1 pezzo)",
-    "contents_other": "Cosa contiene ({count} pezzi)",
-    "contentsOf": "Cosa contiene la spedizione {number}",
-    "events_one": "Eventi di tracciamento (1)",
-    "events_other": "Eventi di tracciamento ({count})",
-    "papers": "Documenti",
-    "noPapers": "Nessun documento ancora condiviso per questa spedizione.",
-    "col": {
-      "line": "Riga",
-      "style": "Modello",
-      "colour": "Variante colore",
-      "pieces": "Pezzi"
-    },
     "copyLink": "Copia il link di tracciamento",
     "linkCopied": "Link copiato",
     "copyLinkOf": "Copia il link di tracciamento della spedizione {number}",
@@ -383,7 +350,6 @@
     "copyLinkPreview": "Un'anteprima non crea link.",
     "copyLinkTooMany": "I link di questa spedizione sono già stati copiati: inoltrate uno di quelli.",
     "typed": {
-      "label": "Numero di tracciamento",
       "noLive": "Nessun tracciamento in tempo reale",
       "track": "Segui ›",
       "trackOf": "Segui la spedizione {number} sul sito del corriere"
@@ -393,39 +359,17 @@
     "labelSent": "La vostra etichetta di spedizione è presso la fabbrica.",
     "labelFailed": "L'etichetta non è stata inviata. Riprovate tra un momento."
   },
-  "toShip": {
-    "title": "Ancora da spedire",
-    "none": "Tutto è stato spedito.",
-    "open": "Pezzi aperti",
-    "expected": "Previsto"
-  },
   "docs": {
-    "label": "Documenti di questo ordine",
     "failed": "Non è stato possibile leggere i documenti",
-    "none": "Nessun documento per ora.",
-    "noneBody": "Conferme, documenti di trasporto e certificati compaiono qui appena li condividiamo.",
-    "noAccess": "I documenti non fanno parte del vostro accesso",
-    "noAccessBody": "Chiedete al vostro amministratore se vi servono.",
-    "version": "Versione {version}",
-    "versionPrint": "v{version} · {fingerprint}…",
-    "replacedBy": "Sostituito dalla v{version}",
     "new": "Nuovo",
     "preview": "Anteprima",
     "download": "Scarica",
-    "downloadOf": "Scarica {format}: {title}",
-    "format": {
-      "PDF": "PDF",
-      "XML": "XML",
-      "FILE": "File"
-    },
     "previewFailed": "Non è stato possibile aprire il documento",
     "downloadFailed": "Non è stato possibile scaricare il documento. Riprovate tra poco.",
     "withdrawn": "Questa versione è stata sostituita: aprite la più recente in Documenti.",
     "noConfirmation": "Per questo ordine non è ancora condivisa una conferma d’ordine.",
     "confirmation": "Conferma d’ordine",
-    "filesTitle": "File di questo ordine",
-    "filesNotFound": "Non trovato.",
-    "versionsTitle": "Versioni dei documenti"
+    "filesNotFound": "Non trovato."
   },
   "dialog": {
     "close": "Chiudi",
@@ -971,10 +915,6 @@
   },
   "money": {
     "sent": "Abbiamo avvisato la fabbrica. Registra il pagamento quando arriva."
-  },
-  "picture": {
-    "saved": "L'immagine dell'ordine è cambiata.",
-    "failed": "L'immagine non è cambiata. Riprovate tra un momento."
   },
   "look": {
     "life": {

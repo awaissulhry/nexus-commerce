@@ -79,6 +79,9 @@ export const putOrderTeams = (api: ApiClient, orderId: string, body: { version: 
 export const askAnotherTeam = (api: ApiClient, orderId: string, why: string) =>
   api.post(`/production/orders/${seg(orderId)}/team-asks`, { body: { why }, schema: z.object({ taskId: z.string() }), idempotencyKey: newIdempotencyKey() })
 
+/** owb-ss-lm3f: one department of an order's route on the board: its number, look and where the order stands in it. */
+export const boardDeptSchema = z.object({ no: z.number().int(), tone: z.string(), name: z.string(), state: z.enum(['DONE', 'NOW', 'NEXT']) })
+export type BoardDept = z.infer<typeof boardDeptSchema>
 const boardOrderSchema = z.object({
   orderId: z.string(),
   number: z.string(),
@@ -90,6 +93,14 @@ const boardOrderSchema = z.object({
   /** owb-ss-lm3c: past Confirmed (an older answer reads as started); the column team's baskets when the teams split them. */
   started: z.boolean().catch(true),
   share: count.nullable().catch(null),
+  /**
+   * owb-ss-lm3f (S3 lead: the Teams page is an office page): the customer's name and the order's subject come only to a reader with
+   * orders.view (else null: the card says the CODE); the order's departments DONE / NOW / NEXT, the least-far basket deciding ([]:
+   * not known). An older answer reads as none.
+   */
+  customer: z.object({ code: z.string(), name: z.string().nullable() }).optional(),
+  subject: z.string().nullable().optional(),
+  departments: z.array(boardDeptSchema).optional(),
 })
 export type BoardOrder = z.infer<typeof boardOrderSchema>
 

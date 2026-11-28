@@ -183,7 +183,7 @@
       "notSold": "This style is sold in {markets}: {market} asks nothing, and it is never counted as a gap.",
       "everyMarket": "This style names no market, so every market is checked.",
       "change": "Change where it is sold (the style's Overview)",
-      "changeHeld": "Where it is sold is changed on the style's Overview (Products › Styles)."
+      "changeHeld": "Where it is sold is changed on the style's Overview (Products › Products)."
     }
   },
   "labCost": {

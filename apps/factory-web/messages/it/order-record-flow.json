@@ -232,6 +232,27 @@
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi",
       "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
+    },
+    "draft": {
+      "where": "Dove si trova ora",
+      "asks": "Richieste e modifiche",
+      "onUs": "In attesa da noi",
+      "waitsConfirm": "L’ordine aspetta la tua conferma",
+      "yourTurn": "tocca a te",
+      "stillOpen": "Ancora aperto",
+      "openLines": "Apri Righe",
+      "dates": "Prossime date",
+      "wanted": "Richiesto per",
+      "notGiven": "Non indicato",
+      "promisedLater": "Si decide alla conferma dell’ordine",
+      "linked": "Record collegati",
+      "customer": "Cliente",
+      "facts": "Dati dell’ordine",
+      "order": "Ordine",
+      "theirPo": "Il loro ordine",
+      "overview": "Panoramica",
+      "lines": "Righe",
+      "tabs": "Le schede dell’ordine"
     }
   }
 }
