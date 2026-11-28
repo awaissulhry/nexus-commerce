@@ -54,7 +54,9 @@ describe('item 1 — a partly shipped order says what its chip says', () => {
 
 describe('items 2, 3 — the band’s primary at the design’s size; the open tab’s thick bar', () => {
   it('the primary is DS lg; the order’s tabs are the DS lg strip (a bar under the open tab, the hairline under the strip)', () => {
-    expect(read('../../shell/view/PortalShellView.tsx')).toContain("size={action.variant === 'primary' ? 'lg' : 'sm'}")
+    // owb-po-lm6b (S1-webA's ask): the size is the band action's own (`size`), lg on the order's primary.
+    expect(read('../../shell/view/PortalShellView.tsx')).toContain("size={action.size ?? 'sm'}")
+    expect(read('./band.ts')).toContain("variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight,")
     for (const file of ['./view/OrderRecordView.tsx', './view/RequestOrderView.tsx']) expect(read(file), file).toContain('size="lg" overflow="scroll" linkAs={TabLink}')
     expect(draw('overview')).toContain('nds-tabs lg')
   })
