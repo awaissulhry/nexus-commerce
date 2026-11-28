@@ -9,12 +9,15 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
  */
 
 const STEP_KINDS = ['DEPOSIT', 'MILESTONE', 'REST'] as const
+/** The rest's id in the plan (the server's REST_STEP_ID): no deposit request and no milestone stand behind it. */
+export const REST_STEP = 'REST'
 const STEP_STATES = ['PAID', 'PART_PAID', 'DUE', 'LATE', 'LATER'] as const
 const ADDS_UP = ['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'] as const
 
 export const moneySchema = z.object({
   currency: z.string(),
-  totals: z.object({ order: z.number(), invoiced: z.number(), paid: z.number(), stillToPay: z.number() }),
+  // owb-po-lm4: `payments` — how many payments the factory recorded (the Paid tile's line "2 payments"); absent from an older answer.
+  totals: z.object({ order: z.number(), invoiced: z.number(), paid: z.number(), stillToPay: z.number(), payments: z.number().optional().catch(undefined) }),
   addsUp: z.array(z.object({ key: z.enum(ADDS_UP), amount: z.number() })).catch([]),
   plan: z.array(
     z.object({
@@ -98,14 +101,105 @@ export function noticeProblem(draft: NoticeDraft, step: Pick<PlanStep, 'amount' 
   return null
 }
 
-/** The body the window sends (no empty optional field; owb-f1d: the proof's file id when one was uploaded). */
+/** The body the window sends (no empty optional field; owb-f1d: the proof's file id when one was uploaded). owb-po-lm4: the rest has no
+ *  step of its own on the server (`REST`): it is sent as none. */
 export function noticeBodyOf(draft: NoticeDraft, stepId: string | null, fileId: string | null = null): NoticeBody {
   return {
     ...(fileId ? { fileId } : {}),
-    stepId,
+    stepId: stepId === REST_STEP ? null : stepId,
     amount: minorOf(draft.amount) ?? 0,
     paidOn: draft.paidOn,
     ...(draft.method.trim() ? { method: draft.method.trim() } : {}),
     ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
   }
+}
+
+// ── owb-po-lm4 (LOOK MATCH; prototype rec.js moneyHead / moneyTab / payPlan): the tab's sentences, from the money read alone ─────────
+/** Where the order's money stands: no price yet · cancelled · settled · open (something is still to pay). */
+export type MoneyStand = 'noPrice' | 'cancelled' | 'settled' | 'open'
+/** The design's tones of the money parts (DS group tones). */
+export type MoneyTone = 'slate' | 'blue' | 'emerald' | 'yellow'
+
+/** The steps that are asked now and still open (late, due, part paid): their sum is "due now"; they tint the tab yellow. */
+export const dueNowOf = (plan: readonly PlanStep[]): PlanStep[] => plan.filter((step) => step.state === 'LATE' || step.state === 'DUE' || step.state === 'PART_PAID')
+
+/** The plan's steps still to pay (every step not paid). */
+export const stepsLeftOf = (plan: readonly PlanStep[]): number => plan.filter((step) => step.state !== 'PAID').length
+
+export function moneyStandOf(read: Pick<MoneyRead, 'totals' | 'plan'>, status: string): MoneyStand {
+  if (status === 'CANCELLED') return 'cancelled'
+  if (read.totals.order <= 0) return 'noPrice'
+  if (read.totals.stillToPay <= 0 || (read.plan.length > 0 && read.plan.every((step) => step.state === 'PAID'))) return 'settled'
+  return 'open'
+}
+
+/** The tab's tone: grey without a price or cancelled, green settled, yellow while a step is due, else blue. */
+export function moneyToneOf(read: Pick<MoneyRead, 'plan'>, stand: MoneyStand): MoneyTone {
+  if (stand === 'noPrice' || stand === 'cancelled') return 'slate'
+  if (stand === 'settled') return 'emerald'
+  return dueNowOf(read.plan).length > 0 ? 'yellow' : 'blue'
+}
+
+/** A step's name: the deposit, the rest on the invoice (or "on the invoice" when it is the only step), payment n. */
+export function stepNameOf(plan: readonly PlanStep[], step: PlanStep): { readonly key: 'DEPOSIT' | 'REST' | 'ONLY' | 'MILESTONE'; readonly n: number } {
+  const n = plan.filter((entry) => entry.kind === step.kind).indexOf(step) + 1
+  if (step.kind === 'REST') return { key: plan.length === 1 ? 'ONLY' : 'REST', n }
+  return { key: step.kind, n }
+}
+
+/** A step's share of the order in % (the read's, else its amount over the order total), or null without a total. */
+export const stepPercentOf = (step: Pick<PlanStep, 'percent' | 'amount'>, orderTotal: number): number | null => step.percent ?? (orderTotal > 0 ? Math.round((step.amount * 100) / orderTotal) : null)
+
+/** One step in the tab's sentence ("deposit € 324 open, due now"): a key of `money.part.*` and its facts. */
+export interface HeadPart {
+  readonly key: 'PAID' | 'PART_PAID' | 'DUE' | 'LATE' | 'LATER_DAY' | 'LATER_INVOICE' | 'LATER'
+  readonly step: PlanStep
+  readonly open: number
+  readonly date: string | null
+}
+
+export function headPartsOf(plan: readonly PlanStep[]): HeadPart[] {
+  return plan.map((step) => {
+    const open = stepOpen(step)
+    switch (step.state) {
+      case 'PAID':
+        return { key: 'PAID' as const, step, open, date: null }
+      case 'PART_PAID':
+        return { key: 'PART_PAID' as const, step, open, date: null }
+      case 'DUE':
+        return { key: 'DUE' as const, step, open, date: null }
+      case 'LATE':
+        return { key: 'LATE' as const, step, open, date: step.due }
+      default:
+        return { key: step.due ? ('LATER_DAY' as const) : step.kind === 'REST' ? ('LATER_INVOICE' as const) : ('LATER' as const), step, open, date: step.due }
+    }
+  })
+}
+
+/** The plan in one line: a deposit share and the rest on the invoice · all with the order · all on the invoice · n steps · none. */
+export function planLineOf(plan: readonly PlanStep[], orderTotal: number): { readonly key: 'split' | 'all' | 'invoice' | 'steps' | 'none'; readonly percent?: number; readonly count?: number } {
+  if (plan.length === 0) return { key: 'none' }
+  if (plan.some((step) => step.kind === 'MILESTONE')) return { key: 'steps', count: plan.length }
+  const deposits = plan.filter((step) => step.kind === 'DEPOSIT')
+  const rest = plan.some((step) => step.kind === 'REST')
+  if (deposits.length === 0) return { key: 'invoice' }
+  if (!rest) return { key: 'all' }
+  const percent = deposits.reduce((sum, step) => sum + (stepPercentOf(step, orderTotal) ?? 0), 0)
+  return { key: 'split', percent }
+}
+
+/** When a step is due, in words (a key of `money.dueWords.*`): received · with the order: now · now · was due · due on a day · on the invoice. */
+export function stepDueOf(step: PlanStep): { readonly key: 'PAID' | 'DEPOSIT_DUE' | 'DUE' | 'LATE' | 'LATER_DAY' | 'LATER_INVOICE' | 'LATER'; readonly date: string | null } {
+  if (step.state === 'PAID') return { key: 'PAID', date: null }
+  if (step.state === 'LATE') return { key: 'LATE', date: step.due }
+  if (step.state === 'DUE' || (step.state === 'PART_PAID' && (step.due === null || step.kind === 'DEPOSIT'))) return { key: step.kind === 'DEPOSIT' ? 'DEPOSIT_DUE' : 'DUE', date: null }
+  if (step.due) return { key: 'LATER_DAY', date: step.due }
+  return { key: step.kind === 'REST' ? 'LATER_INVOICE' : 'LATER', date: null }
+}
+
+/** An invoice's payment: paid · part paid · open (a credit note: none). */
+export function invoicePayOf(invoice: Pick<MoneyRead['invoices'][number], 'kind' | 'amount' | 'open'>): 'PAID' | 'PART' | 'OPEN' | null {
+  if (invoice.kind === 'CREDIT_NOTE') return null
+  if (invoice.open <= 0) return 'PAID'
+  return invoice.open < invoice.amount ? 'PART' : 'OPEN'
 }

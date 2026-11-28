@@ -69,7 +69,7 @@
   "col": {
     "section": "Section",
     "alternates": "Alternates",
-    "supply": "Who sends it",
+    "supply": "Who brings it",
     "option": "Option",
     "more": "More"
   },
@@ -437,9 +437,13 @@
       "waitCustomer": "The customer sends it",
       "col": {
         "step": "Each size up",
-        "wait": "Wait",
-        "cost": "One piece"
-      }
+        "wait": "Wait, days",
+        "cost": "Cost, one piece",
+        "qty": "For one piece",
+        "waste": "Waste %"
+      },
+      "more": "More for the material list",
+      "add": "Add a material"
     },
     "need": {
       "title": "What an order needs",

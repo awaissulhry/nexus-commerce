@@ -250,12 +250,6 @@ export function bomFindings(check: Pick<BomStructureView['check'], 'blockers' | 
   return { blockers: check.blockers.filter(ours), warnings: check.warnings.filter(ours) }
 }
 
-/** The tab's problem mark: what stops the release on this tab (null until the check is read). */
-export function bomMarkCount(structure: Pick<BomStructureView, 'check' | 'revision'> | null): number | null {
-  if (!structure || structure.revision.status !== 'DRAFT' || !structure.check.checked) return null
-  return bomFindings(structure.check).blockers.length
-}
-
 export const isW1Code = (code: string): boolean => W1_CODES.includes(code)
 
 /** A structure finding's words: its key in this catalogue and the names it needs. */

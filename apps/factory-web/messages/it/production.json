@@ -342,7 +342,7 @@
     "certificate": "{cell}: nessun certificato valido la copre oggi",
     "bom": "{cell}: la distinta non la copre",
     "size": "{cell}: la taglia non è più nel modello",
-    "scope": "{cell}: non ancora rilasciata — rilascia di più la revisione (Prodotti › Modelli › Versioni e modifiche), oppure toglila dall'ordine di lavoro",
+    "scope": "{cell}: non ancora rilasciata — rilascia di più la revisione (Prodotti › Prodotti › Versioni e modifiche), oppure toglila dall'ordine di lavoro",
     "measures": "{cell}: le misure del pilota attendono il controllo della fabbrica (Vendite › Su misura: le conferma il responsabile di produzione)",
     "mtm": "{cell}: il su misura è fermo per il suo modello di misure (Prodotti › Taglie e misure › Modelli di misure)",
     "deposit": "{order} attende l'acconto",

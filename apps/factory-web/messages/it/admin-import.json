@@ -12,7 +12,7 @@
       "last": "Ultima importazione: {when} · {state}",
       "never": "Mai importato",
       "start": "Importa",
-      "later": "Alcuni fogli si caricano anche dalla loro pagina: i modelli da Nexus Commerce (Prodotti › Modelli), il listino di un fornitore (i suoi Articoli e prezzi), gli ordini di vendita (Vendite › Ordini) e i prezzi di un listino (la sua scheda)."
+      "later": "Alcuni fogli si caricano anche dalla loro pagina: i modelli da Nexus Commerce (Prodotti › Prodotti), il listino di un fornitore (i suoi Articoli e prezzi), gli ordini di vendita (Vendite › Ordini) e i prezzi di un listino (la sua scheda)."
     },
     "template": {
       "xlsx": "Modello (Excel)",
