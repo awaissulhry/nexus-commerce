@@ -434,6 +434,14 @@ describe('S2.2 answer, accept, ask again, chase', { timeout: SLOW_TEST_TIMEOUT_M
     // The second round arrives again.
     await ok('p2', 'POST', url(ask.ask.id, 'answer'), { version: 3, fileIds: [await fileOf('SalesOrder', SO2)] }, 200)
     expect((await askRow(ask.ask.id)).status).toBe('ARRIVED')
+    // owb-of-f1a (F1, the design: "why, one line, optional"): asked again without a why — the round keeps the automatic words (the
+    // database keeps a reason on every round), the audit row carries no reason, and the order's asks read shows no why.
+    expect(await ok('owner', 'POST', url(ask.ask.id, 'ask-again'), { version: 4 })).toMatchObject({ ask: { version: 5, status: 'OPEN' } })
+    expect(await askRow(ask.ask.id)).toMatchObject({ status: 'OPEN', rounds: 2, lastReason: 'Asked again.' })
+    expect((await audits(ask.ask.id)).filter((row) => row.action === 'files.fileAsk.askAgain').map((row) => row.reason)).toEqual(['Made-up: the wrong size, we need 50.', null])
+    const read = JSON.stringify(await ok('owner', 'GET', `/sales/orders/${SO2}/files`))
+    expect(read).toContain(ask.ask.id)
+    expect(read).not.toContain('Asked again.')
   })
 
   it('a priced ask: Sales can neither accept nor answer it (403); its chase note never carries its words', async () => {

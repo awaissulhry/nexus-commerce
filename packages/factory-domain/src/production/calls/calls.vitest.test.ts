@@ -185,10 +185,12 @@ describe('permissions, templates and events', () => {
     expect(of('read_only')).not.toContain('production.calls.answer')
   })
 
-  it('declares four events with no person, no typed word and no time in their payloads, live to the office and the floor', () => {
+  it('declares five events with no person, no typed word and no time in their payloads, live to the office and the floor', () => {
     // B-W2b-50 adds a line's hourly targets to the andon module (their own test: production/boards).
+    // owb-fl3 (S5 floor, R53) adds help_call.escalated: the escalation job marked a call nobody came to (ids, codes and the type's
+    // minutes it waited; the same payload rules below hold for it).
     const callEvents = events.filter((event) => event.type.startsWith('help_call'))
-    expect(callEvents.map((event) => event.type)).toEqual(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call_type.changed'])
+    expect(callEvents.map((event) => event.type)).toEqual(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.escalated', 'help_call_type.changed'])
     for (const event of callEvents) {
       expect(EVENT_CATALOGUE.find(event.type, 1)).toBeDefined()
       expect(event.live).toMatchObject({ permission: 'production.calls.view', floor: 'floor.work' })

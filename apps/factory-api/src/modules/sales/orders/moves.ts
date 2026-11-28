@@ -35,6 +35,7 @@ import { creditHoldOf } from '../credit/check'
 // B-OO-009 (order overview N10): the promise reason as a field (the curated code, then the office's note).
 import { promiseReasonText, type PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
+import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the quiet line of a promise date
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -135,6 +136,8 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
   await command(caller, { name: 'orders.changePromise', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const done = await changePromiseInCommand(tools, order, change)
     const followUpsClosed = await closeRefusedFollowUpsInCommand(tools, context, order, done.lineIds, reason)
+    // owb-of-f1a (S1 po2.3, design § 5zi F): one quiet line on the order's thread — the date only, never the reason's words.
+    await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { promiseDate: done.promiseDate } })
     return { ...done, followUpsClosed }
   })
   return { order: await recordAfter(caller, order.id) }

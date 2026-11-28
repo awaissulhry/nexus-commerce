@@ -182,8 +182,8 @@
   },
   "again": {
     "title": "Ask {who} again",
-    "why": "Why?",
-    "whyHint": "Office only · 3–500 characters; the uploader reads it.",
+    "why": "Why · optional",
+    "whyHint": "Office only · leave it empty, or 3–500 characters; the uploader reads it.",
     "what": "The same addressee is asked again; the files that came stay on the record.",
     "go": "Ask again"
   },

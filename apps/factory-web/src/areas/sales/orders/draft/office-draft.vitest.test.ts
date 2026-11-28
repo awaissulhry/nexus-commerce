@@ -143,9 +143,11 @@ describe('od-fx8 — the walk of the office draft (W-02, W-05, W-06, W-08, W-10,
     expect(src('./OfficeDraftPage.tsx')).toContain('if (draftId || !companyId || !manages) return')
   })
 
-  it('W-10: a reader opens Pieces, Options and Files to READ them (the saved rows’ cells are not held)', () => {
+  // owb-po3 (S1, the ONE lines table `lib/order-lines/` replaced the draft's own table): a saved row's cell door is its Sizes window
+  // (`fw-ol-cellbtn`, one per line); Pieces is the row's own number field. A reader still opens every cell door to READ it.
+  it('W-10: a reader opens each saved line’s Sizes to READ them (the saved rows’ cell doors are not held)', () => {
     const html = draw('read-only')
-    const cells = html.match(/<button type="button" class="fw-od-cellbtn"[^>]*>/g) ?? []
+    const cells = html.match(/<button type="button" class="fw-ol-cellbtn"[^>]*>/g) ?? []
     expect(cells.length).toBeGreaterThan(0)
     for (const cell of cells) expect(cell).not.toContain('aria-disabled')
   })
