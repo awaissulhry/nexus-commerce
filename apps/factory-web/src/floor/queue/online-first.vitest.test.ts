@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../lib/api/client'
 import { ApiError, networkError } from '../../lib/api/errors'
+import { moveBaskets, setFirst, tellLate, undoMove } from '../basket/api'
 import { tapOrKeep } from '../tasks/clock/api'
 import { offStandardEndOrKeep, offStandardStartOrKeep, timingOrKeep, type TimingRoute } from '../tasks/scans/api'
 import { onlineFirst } from './online-first'
@@ -160,6 +161,53 @@ describe('an answer lost: the try and the queued retry are one action (B-W2b-77)
     queue.setOnline(true)
     await queue.sync()
     expect(fake.sends.map((event) => event.clientEventId)).toEqual(['same-id'])
+  })
+})
+
+// owb-fl-f1c (DONE-S5 item 4): the server's offline kinds exist (fl2, fl3), so the basket's acts from a phone go as the dock's Done.
+describe('a basket moved by hand, its Undo, Do this first and Will be late: online first, kept on the phone under the try\'s id', () => {
+  const BASKET = '0192f1a2-7b3c-7d4e-8f50-0000000000b1'
+  const GROUP = '0192f1a2-7b3c-7d4e-8f50-0000000000c1'
+  const MOVE = { bundleIds: [BASKET], toOperationId: '0192f1a2-7b3c-7d4e-8f50-0000000000e2', kind: 'TAKEN_HERE' as const }
+  type Send = (api: ApiClient, queue: FloorQueue, online: boolean) => Promise<{ readonly kept: { readonly clientEventId: string; readonly kind: string; readonly payload: unknown; readonly state: string } | null; readonly answer: unknown }>
+  const acts: [string, Send, Readonly<Record<string, unknown>>][] = [
+    ['production.baskets.move', (api, queue, online) => moveBaskets(api, queue, online, MOVE), MOVE],
+    ['production.baskets.moveUndo', (api, queue, online) => undoMove(api, queue, online, GROUP), { groupId: GROUP }],
+    ['production.baskets.flag', (api, queue, online) => setFirst(api, queue, online, [BASKET], true), { bundleIds: [BASKET], kind: 'FIRST', on: true }],
+    ['production.baskets.late', (api, queue, online) => tellLate(api, queue, online, [BASKET], 2, 'MACHINE'), { bundleIds: [BASKET], days: 2, reason: 'MACHINE' }],
+  ]
+
+  it.each(acts)('%s: an answer that died is kept as the same act (the payload names no id); offline no try is made', async (kind, send, payload) => {
+    const fake = office('answerLost')
+    const queue = await tabletOn(fake.api)
+    const sent = await send(fake.api, queue, true)
+    await queue.sync()
+    expect(fake.posts[0]!.key).toBe(fake.posts[0]!.id)
+    expect(sent.kept?.clientEventId).toBe(fake.posts[0]!.id)
+    expect(sent.kept?.kind).toBe(kind)
+    expect(sent.kept?.payload).toEqual(payload)
+    expect(fake.records).toHaveLength(1)
+    expect(queue.getSnapshot().items.map((item) => item.state)).toEqual(['recorded'])
+
+    const off = office('answerLost')
+    const phone = await tabletOn(off.api)
+    phone.setOnline(false)
+    expect((await send(off.api, phone, false)).kept?.state).toBe('waiting')
+    expect(off.posts).toEqual([])
+  })
+
+  it('an answer stands: the move names its group, the Undo how many came back; a refusal is shown, never kept', async () => {
+    const moved = office({ answers: { groupId: GROUP, moved: 1, stay: 0, stayWords: [] } })
+    const queue = await tabletOn(moved.api)
+    expect(await moveBaskets(moved.api, queue, true, MOVE)).toEqual({ kept: null, answer: { ok: true, value: { groupId: GROUP, moved: 1, stay: 0, stayWords: [] } } })
+    expect(moved.posts.map((post) => post.path)).toEqual(['/production/baskets/move'])
+    const undone = office({ answers: { undone: 1, stay: 0 } })
+    expect(await undoMove(undone.api, await tabletOn(undone.api), true, GROUP)).toEqual({ kept: null, answer: { ok: true, value: { undone: 1, stay: 0 } } })
+    expect(undone.posts.map((post) => post.path)).toEqual([`/production/baskets/moves/${GROUP}/undo`])
+    const refused = office({ answers: new ApiError('forbidden', 403, 'forbidden', 'Only the team leader.', null, [{ path: 'refusal/NOT_LEADER', message: 'Only the team leader.' }]) })
+    const third = await tabletOn(refused.api)
+    expect((await setFirst(refused.api, third, true, [BASKET], true)).kept).toBeNull()
+    expect(third.getSnapshot().items).toEqual([])
   })
 })
 

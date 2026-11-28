@@ -43,12 +43,23 @@ function sources(dir: string): string[] {
 }
 
 const PREFIXES = ['brand', 'frame', 'mode', /* B-W2b-67 */ 'deviceMode', 'crew', 'start', 'enrol', 'signIn', 'notice', 'home', 'tile', 'scan', 'label', 'labelPlural', 'status', 'sync']
-const literalKeys = () => {
+// owb-fl-f1c: a floor file that speaks only its own catalogues (`useT('floor-help2')`, never `useT('floor')`) names keys of THOSE
+// catalogues, as the tasks do: its literal keys are held there, in it and en. A file that names `floor`, or no catalogue (its `t`
+// comes from its parent), is held in the floor catalogue as before.
+const catalogueOf = (source: string): string[] => {
+  const named = [...new Set([...source.matchAll(/\buseT\(\s*'([a-z0-9-]+)'\s*\)/g)].map((match) => match[1]!))]
+  return named.length === 0 || named.includes('floor') ? ['floor'] : named
+}
+const literalKeys = (): { readonly key: string; readonly catalogues: readonly string[] }[] => {
   const pattern = new RegExp(`\\bt\\(\\s*'((?:${PREFIXES.join('|')})(?:\\.[A-Za-z0-9_]+)*)'`, 'g')
-  const keys = new Set<string>()
-  for (const file of [...sources(DIR), ...sources(APP)]) for (const match of readFileSync(file, 'utf8').matchAll(pattern)) keys.add(match[1]!)
-  for (const file of sources(DIR)) for (const match of readFileSync(file, 'utf8').matchAll(/(?:store\.)?frame\('([a-zA-Z.]+)'/g)) keys.add(match[1]!)
-  return [...keys].sort()
+  const keys = new Map<string, { readonly key: string; readonly catalogues: readonly string[] }>()
+  const add = (key: string, catalogues: readonly string[]) => keys.set(`${catalogues.join(',')}|${key}`, { key, catalogues })
+  for (const file of [...sources(DIR), ...sources(APP)]) {
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(pattern)) add(match[1]!, catalogueOf(source))
+  }
+  for (const file of sources(DIR)) for (const match of readFileSync(file, 'utf8').matchAll(/(?:store\.)?frame\('([a-zA-Z.]+)'/g)) add(match[1]!, ['floor'])
+  return [...keys.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
 const built = [
@@ -84,17 +95,21 @@ const built = [
   ...['left', 'lowOnline', 'lowOffline'].map((words) => `sync.numbers.${words}`),
 ]
 
-const has = (key: string) =>
-  LOCALES.every((locale) => {
-    const dictionary = CATALOGUE[locale].floor ?? {}
-    return key in dictionary || (`${key}_one` in dictionary && `${key}_other` in dictionary)
-  })
+const has = (key: string, catalogues: readonly string[] = ['floor']) =>
+  LOCALES.every((locale) =>
+    catalogues.some((catalogue) => {
+      const dictionary = CATALOGUE[locale][catalogue] ?? {}
+      return key in dictionary || (`${key}_one` in dictionary && `${key}_other` in dictionary)
+    }),
+  )
 
 describe('every floor string exists in it and en', () => {
-  it('names only keys of the floor catalogue', () => {
-    const keys = [...literalKeys(), ...built]
-    expect(keys.length).toBeGreaterThan(200)
-    expect(keys.filter((key) => !has(key))).toEqual([])
+  it('names only keys of the floor catalogue (or of the catalogue its file speaks)', () => {
+    const literal = literalKeys()
+    expect(literal.length + built.length).toBeGreaterThan(200)
+    expect([...literal.filter(({ key, catalogues }) => !has(key, catalogues)).map(({ key, catalogues }) => `${catalogues.join(',')}:${key}`), ...built.filter((key) => !has(key))]).toEqual([])
+    // The basket tiles speak floor-help2 (owb-fl8): held there, never silently skipped.
+    expect(literal.filter(({ catalogues }) => catalogues.includes('floor-help2')).map(({ key }) => key)).toEqual(expect.arrayContaining(['tile.ask', 'tile.notes', 'tile.photo', 'tile.problem']))
   })
 })
 

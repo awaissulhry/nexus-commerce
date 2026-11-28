@@ -143,15 +143,19 @@ afterAll(async () => {
 
 describe('grants and the seed', () => {
   // B-CP-005 (customer page schema wave): + PortalOrderRequestPerson, the people of a by-person draft line (the seventh model).
-  it('classifies the seven models: office and partner only, no floor, no personal data map; a link inserts a profile, the office updates one', () => {
+  // owb-b1 (schema wave "order workflow 1/1", PL-schema § 5A row 4): + PaymentNotice, the customer's "I paid" (the eighth model).
+  it('classifies the eight models: office and partner only, no floor, no personal data map; a link inserts a profile, the office updates one', () => {
     const ownership = loadOwnership()
     const models = classifiedModels(loadSchema(), ownership).filter(({ model }) => model.file === 'portal-sales.prisma')
-    expect(models.map(({ model }) => model.name).sort()).toEqual(['OrderChangeRequest', 'OrderChangeRequestLine', 'PaymentIntent', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalOrderRequestPerson', 'PortalOrderRequestSize'])
+    expect(models.map(({ model }) => model.name).sort()).toEqual(['OrderChangeRequest', 'OrderChangeRequestLine', 'PaymentIntent', 'PaymentNotice', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalOrderRequestPerson', 'PortalOrderRequestSize'])
     for (const { model, ownership: entry } of models) expect(Object.keys(entry.access).sort(), model.name).toEqual(['factory_partner_runtime', 'factory_runtime'])
     const names = new Set(models.map(({ model }) => model.name))
     expect(personalDataOf(loadSchema(), ownership).filter((entry) => names.has(entry.model))).toEqual([])
     const byName = (name: string) => models.find(({ model }) => model.name === name)!.ownership.access
     expect(byName('PaymentIntent').factory_partner_runtime).toMatchObject({ privileges: ['select'], hiddenColumns: ['providerAccountId', 'createdById'] })
+    // "I paid": the customer inserts and reads its own, never who answered; the office reads and answers, never inserts or deletes.
+    expect(byName('PaymentNotice').factory_partner_runtime).toMatchObject({ privileges: ['select', 'insert'], hiddenColumns: ['answeredById'] })
+    expect(byName('PaymentNotice').factory_runtime!.privileges).toEqual(['select', 'update'])
     // OD s.1 (Owner's yes 1a): the office starts, fills and discards a customer's draft too (was select, update).
     expect(byName('PortalOrderRequest').factory_runtime!.privileges).toEqual(['select', 'insert', 'update', 'delete'])
     expect(byName('PortalOrderRequest').factory_partner_runtime).toMatchObject({ hiddenColumns: ['decidedById', 'styleIds'] })
