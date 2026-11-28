@@ -1,0 +1,95 @@
+/*
+ * owb-ss-lm2a — ONE basket card as it prints (card/BasketCardPrint.tsx; prototype v2.css `.cardprint`). DS tokens only: on screen the
+ * paper follows the theme (light and dark); the print sheet puts it black on white for paper. The scan code left, the words, the
+ * picture right; the route as one row of equal tiles under them. A narrow room (the window's `fwroom`, or the page) drops the picture,
+ * makes the code smaller and puts the tiles three a row.
+ */
+.fw-bcard {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 92px;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-14);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  box-shadow: var(--nds-shadow-card);
+  min-width: 0;
+}
+.fw-bcard-code {
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fw-bcard-code > img,
+.fw-bcard-code > svg { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.fw-bcard-id { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
+.fw-bcard-no {
+  font-family: var(--nds-font-mono);
+  font-size: 30px;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+.fw-bcard-l { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-bcard-c {
+  margin-top: var(--nds-space-2);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-bcard-pic {
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--nds-surface-sunken);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+}
+.fw-bcard-pic > img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.fw-bcard-route {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(var(--fw-bcard-n, 6), minmax(0, 1fr));
+  gap: var(--nds-space-6);
+  margin: var(--nds-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.fw-bcard-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: var(--nds-space-6) var(--nds-space-2);
+  border: 1px solid var(--nds-border-subtle);
+  border-bottom: 4px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  text-align: center;
+  min-width: 0;
+}
+.fw-bcard-icon { width: 16px; height: 16px; color: var(--fw-dept-fg); flex: none; }
+.fw-bcard-dot { width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--fw-dept-rule); }
+.fw-bcard-name { overflow-wrap: anywhere; }
+.fw-bcard-ur { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); unicode-bidi: isolate; }
+
+@container fwroom (max-width: 480px) {
+  .fw-bcard { grid-template-columns: 84px minmax(0, 1fr); }
+  .fw-bcard-code { width: 84px; height: 84px; }
+  .fw-bcard-pic { display: none; }
+  .fw-bcard-no { font-size: 24px; }
+  .fw-bcard-route { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
