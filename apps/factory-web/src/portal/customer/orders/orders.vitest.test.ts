@@ -312,7 +312,7 @@ describe('words', () => {
         ...['cancel.problem.lines', 'cancel.problem.reason', 'cancel.problem.note', 'cancel.problem.long', 'reconfirm.problem.choose', 'reconfirm.problem.why', 'reconfirm.problem.long', 'reconfirm.problem.name', 'reconfirm.problem.changed'],
         ...['reconfirm.held.answered', 'reconfirm.held.closed', 'deposit.card.unavailable', 'deposit.card.notPayable', 'notice.changeSent', 'notice.cancelSent', 'notice.withdrawn'],
         ...['changed', 'forbidden', 'missing', 'invalid', 'rateLimited', 'unavailable', 'internal'].map((problem) => `problem.${problem}`),
-        ...['docs.withdrawn', 'docs.downloadFailed', 'docs.noConfirmation'],
+        ...['docs.withdrawn', 'docs.downloadFailed'],
       ]
       expect(keys.filter((key) => !has(locale, key)), locale).toEqual([])
     }

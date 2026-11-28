@@ -124,7 +124,7 @@ describe('PW-O02 (part 1) — the band of a Viewer and a Designer: no chip witho
     const seesProduction = over.production ?? template.permissions.includes('portal.production.view')
     const seesPrices = template.grains.includes('price')
     const record = seesPrices ? orderRecord({ status: 'IN_PRODUCTION' }) : withoutPrices(orderRecord({ status: 'IN_PRODUCTION' }))
-    return (locale: Locale) => orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts: { ...FACTS, production: bandProductionOf(LATE_URGENT, seesProduction), pay: seesPrices ? { held: null } : null } })
+    return (locale: Locale) => orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts: { ...FACTS, production: bandProductionOf(LATE_URGENT, seesProduction) } })
   }
 
   it('the templates as the plan reads them: Viewer sees production, Designer does not; neither sees a price', () => {
@@ -267,7 +267,7 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
 
   // pp-fx5 (walk W-18): the keys window said "⌘ then J", "⌘ then ↵", "← then →", "j then k" — "then" reads as a sequence.
   it('W-18: ⌘J and ⌘↵ are ONE press (two keycaps side by side), ←/→ and j/k either one ("or"), only g h one after the other', () => {
-    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null } })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } } })
     expect(band.keys?.map((entry) => [entry.keys.join(' '), keyJoinOf(entry.keys)])).toEqual([
       ['j k', 'or'],
       ['← →', 'or'],

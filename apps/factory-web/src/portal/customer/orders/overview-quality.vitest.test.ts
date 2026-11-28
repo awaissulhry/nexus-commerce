@@ -9,7 +9,7 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { productionQualitySchema, type FinalInspection, type ProductionOrder, type ProductionQuality } from '../production/api'
 import { anyTakenBack, checkPiecesText, FINAL_STATE_TONE, finalLinesText, photoStepHeld, qualityLinesOf, qualityNothing, qualityShared, reportNamesOf, waitingHrefOf } from '../production/model'
 import type { OrderRecord } from './api'
-import { at, dayAt, documentsRead, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { at, dayAt, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from status-quality onto the Overview
 
@@ -153,7 +153,6 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,
