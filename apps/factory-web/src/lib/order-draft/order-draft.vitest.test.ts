@@ -218,14 +218,10 @@ describe('od-fx10 — re-walk 1 of the shared part (W-12, W-17, W-19, W-22, W-27
     expect(writer).not.toContain('Drag &amp; drop')
   })
 
-  it('looks (W-12, W-30, W-32, W-17): boxes sized for their longest words, two lines below 900 px, cards below 640 px, price cards a whole row', () => {
+  it('looks (W-17): the host cards fill their row, the price card the widest of its line', () => {
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
-    expect(css).toContain('minmax(180px, 1.3fr) minmax(140px, 1.1fr)')
-    expect(css).toContain('@container (max-width: 899px)')
-    expect(css).toContain("'. colour options files .'")
-    expect(css).toContain('@container (max-width: 639px)')
-    expect(css).toContain("'sizing sizing sizing sizing'")
-    expect(css).toContain('box-sizing: border-box;')
+    // owb-po-f1c: the old products table's boxes and its two-line / card forms went with it (the ONE lines table, lib/order-lines,
+    // follows its own room: one card per line in a narrow room — pinned there).
     // od-fx11 W-33: a wrapping flex row (every line fills its width), the price card the widest of its line.
     expect(css).toMatch(/\.fw-od-hostrow \{\n  display: flex;\n  flex-wrap: wrap;/)
     expect(css).toContain('.fw-od-hostrow > * {\n  flex: 1 1 260px;')

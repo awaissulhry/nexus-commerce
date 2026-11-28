@@ -1025,9 +1025,6 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
 
 // ---- follow-up 22 (cp-fx12; design 12 §2 Doors): the start's four ways are actions — the design system's Card that is a button,
 // never a radio (an arrow key moved AND picked there: ArrowDown from "Describe it" started a "Pick styles" draft by mistake) -------
-describe('follow-up 22 / od-w1.2 — the start acts only on a press: no radios; the products table is a grid read cell by cell', () => {
-
-})
 
 describe('od-fx10 (re-walk 1): one name for one product in the price card and the table; "Add from" kept together', () => {
   it('W-19: the three ways of "Add from" sit in one group that never wraps', () => {
