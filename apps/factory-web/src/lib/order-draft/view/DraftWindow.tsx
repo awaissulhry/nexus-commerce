@@ -1,12 +1,12 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, FileText, Image as ImageIcon, Info, Mail, Paperclip, Send, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, CircleCheck, FileText, Image as ImageIcon, Info, Mail, Maximize2, Paperclip, Send, Trash2, X } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
 import { useHeldModel } from '../../order-lines/redraw'
-import { OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
+import { OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, type StillOpenEntry } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
@@ -39,6 +39,8 @@ export interface DraftWindowModel {
   readonly to?: string | null
   /** "Draft saved 10:42", "Saved 10:42 by Marta", "Not saved yet". */
   readonly saved: string
+  /** owb-po-lm2d (prototype head "✓ Draft saved 08:00"): the draft is saved (its words get the tick); absent or false: saving, failed or nothing yet. */
+  readonly savedDone?: boolean
   /** "Drafts n": the customer's other drafts (null: none to show). */
   readonly drafts: readonly { readonly id: string; readonly title: string; readonly line: string }[] | null
   /** The picture of the order: chosen (a file) or the design of the first line; null: no draft yet (nothing to choose on). */
@@ -116,6 +118,12 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   const model = useHeldModel(given, given.open)
   const sent = model.phase === 'sent'
   const editing = model.phase === 'draft'
+  // owb-po-lm2d (prototype `composeWin`, mode 'min'): "Make it small" folds the window into a bar at the bottom right (title + saved line);
+  // its title or ⤢ opens it again, × saves and closes. Every field saved as it was left, so nothing waits while it is small.
+  const [small, setSmall] = useState(false)
+  useEffect(() => {
+    if (!given.open || given.phase !== 'draft') setSmall(false)
+  }, [given.open, given.phase])
   const openHref = sent ? model.sent?.openHref : model.end?.openHref
   const act = editing
     ? { words: t('window.send'), icon: <Send size={14} aria-hidden />, onAct: leaveFieldThen(() => actions.onSend?.()), held: model.sendHeld, busy: model.busy }
@@ -139,10 +147,45 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   ) : null
   // owb-po-lm2 (prototype head, S2's WindowShell #2132): the icon tile beside the window's name — a mail while it is written, a tick once
   // it is sent; the window near the whole screen; the way out says "Save and close" (every field saves as it is left).
+  const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? model.saved : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose') } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
-      <DraftWindowBody model={model} actions={actions} slots={slots} />
-    </WindowShell>
+    <>
+      <WindowShell open={model.open && !small} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? savedLine : undefined} icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : {})} act={act} more={more} size="full" closeHeld={model.busy ? t('window.busy') : null}>
+        {/* owb-po-lm2d: the window's own mark (a phone: the window fills the screen, order-draft.css) — no box of its own. */}
+        <div className="fw-odw-frame">
+          <DraftWindowBody model={model} actions={actions} slots={slots} />
+        </div>
+      </WindowShell>
+      {model.open && small ? (
+        <div className="fw-odw-bar" role="dialog" aria-label={t('window.smallLabel')}>
+          <button type="button" className="fw-odw-bartitle" aria-label={t('window.openSmall')} onClick={() => setSmall(false)}>
+            <span className="fw-odw-bartile" aria-hidden>
+              <Mail size={16} />
+            </span>
+            <span className="fw-odw-bartext">
+              <strong>{model.title}</strong>
+              {savedLine}
+            </span>
+          </button>
+          <Button size="sm" variant="quiet" aria-label={t('window.openSmall')} title={t('window.openSmall')} onClick={() => setSmall(false)}>
+            <Maximize2 size={14} aria-hidden />
+          </Button>
+          <Button size="sm" variant="quiet" aria-label={t('window.closeSmall')} title={t('window.closeSmall')} heldReason={model.busy ? t('window.busy') : null} onClick={actions.onClose}>
+            <X size={14} aria-hidden />
+          </Button>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+/** owb-po-lm2d (prototype `cmp-saved`): "✓ Draft saved 08:00" — the tick only once the draft is saved. */
+function SavedLine({ words, done }: { words: string; done: boolean }) {
+  return (
+    <span className="fw-odw-saved">
+      {done ? <Check size={12} aria-hidden /> : null}
+      {words}
+    </span>
   )
 }
 
@@ -270,13 +313,17 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
           </Card>
           <Card padded>
           <section className="fw-odw-sec" id="od-products" tabIndex={-1} aria-labelledby="odw-lines">
-            <div className="fw-od-parthead">
+            {/* owb-po-lm2d (prototype `composeWin`): "Lines [n] Only if you want…" and the own columns' door ("Columns · 3…" / "Add a column…") at the head's right. */}
+            <div className="fw-od-parthead fw-odw-lineshead">
               <h3 id="odw-lines" className="fw-od-h2">
                 {t('window.lines')}
               </h3>
-              {model.side.lines > 0 ? <Tag tone="neutral">{model.side.lines}</Tag> : <span className="fw-od-quiet">{t('window.linesHint')}</span>}
+              {model.side.lines > 0 ? <Tag tone="neutral">{model.side.lines}</Tag> : null}
+              <span className="fw-od-quiet">{t('window.linesHint')}</span>
+              <span className="fw-odw-grow" />
+              <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />
             </div>
-            <OrderLinesTable model={model.lines} actions={actions.lines} foot={slots?.addFrom} />
+            <OrderLinesTable model={model.lines} actions={actions.lines} foot={slots?.addFrom} columnsDoor="host" />
             {slots?.panels}
           </section>
           </Card>
@@ -304,7 +351,7 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
               </span>
             </section>
           </Card>
-          <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} />
+          <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} look="window" subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} />
           <Card padded>
             <section className="fw-od-section" aria-labelledby="odw-next">
               <h3 id="odw-next" className="fw-od-h2">

@@ -514,3 +514,46 @@
 .fw-odw-side .fw-od-stillitem { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .fw-odw-side .fw-od-stillname { min-width: 0; overflow-wrap: anywhere; }
 .fw-odw-side .fw-od-still li { min-width: 0; }
+
+/* ---- owb-po-lm2d (look S1 row 3; prototype `composeWin`, `cmpOpenHTML`, q-portal.css `.cmp.min`) ---- */
+/* The window's own mark, no box of its own. On a phone the full window fills the screen: the backdrop keeps no gap around it. */
+.fw-odw-frame { display: contents; }
+@media (max-width: 719px) {
+  .nds-backdrop:has(.fw-odw-frame) { padding: 0; }
+}
+/* The head's "✓ Draft saved 08:00". */
+.fw-odw-saved { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+/* The Lines head: "Lines [n] Only if you want…" and the own columns' door at its right. */
+.fw-odw-grow { flex: 1 1 auto; }
+/* Still open in the side card: ONE column (the page's 300 px tracks ran off the card), a dot, the words, ›. */
+.fw-odw-side .fw-od-still { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-2); }
+.fw-od-stillwin .fw-od-stillitem { flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
+.fw-od-stillwin .fw-od-stillname { flex: 1 1 auto; }
+.fw-od-stilldot { flex: none; width: 8px; height: 8px; border-radius: var(--nds-radius-round); background: var(--nds-border-strong); }
+.fw-od-stilldot.is-need { background: var(--nds-warning); }
+.fw-od-stillgo { flex: none; color: var(--nds-text-muted); }
+/* Made small: a bar at the bottom right (on a phone above the bottom bar, the width of the screen less its gutters). */
+.fw-odw-bar {
+  position: fixed;
+  right: var(--nds-space-24);
+  bottom: var(--nds-space-24);
+  z-index: var(--nds-z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: min(380px, calc(100vw - 2 * var(--nds-space-16)));
+  padding: var(--nds-space-8) var(--nds-space-10);
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  box-shadow: var(--nds-shadow-modal);
+}
+.fw-odw-bartitle { all: unset; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--nds-space-8); cursor: pointer; border-radius: var(--nds-radius-sm); }
+.fw-odw-bartitle:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-odw-bartile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); }
+.fw-odw-bartext { min-width: 0; display: flex; flex-direction: column; }
+.fw-odw-bartext strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-strong); }
+.fw-odw-bartext .fw-odw-saved { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+@media (max-width: 719px) {
+  .fw-odw-bar { right: var(--nds-space-16); bottom: calc(var(--nds-space-48) + var(--nds-space-8) + var(--nds-space-16) + env(safe-area-inset-bottom)); }
+}

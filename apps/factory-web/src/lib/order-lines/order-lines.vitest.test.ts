@@ -9,7 +9,7 @@ import { cellEscape, cellFocus, cellLeave, cellOnModel, cellStart, cellType, hel
 import { OwnColumnsBody, type OwnColumnsWindowModel } from './own-columns/OwnColumnsWindow'
 import { ownChipsOf } from './own-columns/OwnChips'
 import { choicesOf, cleanOwnValue, newColumnProblem, OWN_COLUMNS_MAX, switchOff, toggledColumns } from './own-columns/rules'
-import { linesRoomOf, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
+import { COLUMN_MIN_REM, gridStyleOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
 import { ORDER_LINES_NS } from './words'
 
 /**
@@ -228,3 +228,27 @@ describe('columns of your own', () => {
       for (const item of designScreen.cases) expect(textOf(render(createElement(OrderLinesTable, { model: item.model }), locale))).not.toMatch(/\b(col|own|model|mode|price|sizes|material|pieces|removed|columns)\.[a-zA-Z]/)
   })
 })
+
+// ── owb-po-lm2d (look S1 row 3 items 1 and 6): the columns' door a host may draw in its own head; the Material select whole ─────────
+describe('owb-po-lm2d — the own columns\u2019 door for a host\u2019s head, and each column\u2019s least width', () => {
+  it('columnsDoor="host": the table keeps no door in its foot; OrderLinesColumnsDoor draws it ("Columns · n…" / "Add a column…")', () => {
+    const own = model().columns.length
+    expect(textOf(table())).toContain(own > 0 ? `Columns · ${own}…` : 'Add a column…')
+    const hosted = render(createElement(OrderLinesTable, { model: model(), actions: ACTS, columnsDoor: 'host' }))
+    expect(textOf(hosted)).not.toMatch(/Columns · \d+…|Add a column…/)
+    expect(textOf(render(createElement(OrderLinesColumnsDoor, { model: model({ columns: [] }), actions: ACTS })))).toBe('Add a column…')
+    expect(textOf(render(createElement(OrderLinesColumnsDoor, { model: model(), actions: ACTS })))).toBe(own > 0 ? `Columns · ${own}…` : 'Add a column…')
+    // No door on a record without one, nor once shipped.
+    expect(render(createElement(OrderLinesColumnsDoor, { model: model({ columnsDoor: false }), actions: ACTS }))).toBe('')
+    expect(render(createElement(OrderLinesColumnsDoor, { model: model({ mode: 'shipped' }), actions: ACTS }))).toBe('')
+  })
+
+  it('the Material column is wide enough for "Not decided yet" (10.5 rem); the model 11 rem with 2 shares; the rest 7.5 rem', () => {
+    expect(COLUMN_MIN_REM).toEqual({ model: 11, material: 10.5, other: 7.5 })
+    const style = gridStyleOf([{ min: 11 }, { min: 10.5 }, { min: 7.5 }, { min: 7.5 }]) as Record<string, string>
+    expect(style['--fw-ol-template']).toBe('2.75rem minmax(11rem, 2fr) minmax(10.5rem, 1fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) 5rem')
+    expect(style['--fw-ol-least']).toBe('44.25rem')
+    expect(table()).toContain('--fw-ol-template:2.75rem minmax(11rem, 2fr) minmax(10.5rem, 1fr)')
+  })
+})
+// ── end owb-po-lm2d

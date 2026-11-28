@@ -295,9 +295,10 @@ describe('owb-po3: the New order window', () => {
     expect(windowKeyOf({ key: 'Enter', metaKey: true, ctrlKey: false, altKey: false }, { acts: true, held: null })).toBe('act')
     expect(windowKeyOf({ key: 'Enter', metaKey: false, ctrlKey: true, altKey: false }, { acts: true, held: 'Ask Bianca Brand' })).toBeNull()
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toMatch(/<WindowShell open=\{model\.open\} onClose=\{actions\.onClose\}/)
+    // owb-po-lm2d: made small, the shell closes and the bar stands for it (moved on purpose: the prototype's minimise).
+    expect(win).toMatch(/<WindowShell open=\{model\.open && !small\} onClose=\{actions\.onClose\}/)
     // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
-    expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\') } : {})}')
+    expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\'), onMinimise: () => setSmall(true) } : {})}')
     expect(win).toContain('size="full"')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
     expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
@@ -319,6 +320,89 @@ describe('owb-po3: the New order window', () => {
       expect(textOf(html)).toContain(locale === 'en' ? 'Model' : 'Modello')
       expect(html).not.toMatch(/€|EUR|Your price|Il vostro prezzo/)
     }
+  })
+})
+
+// ---- owb-po-lm2d (look S1 row 3): the window as the prototype — the columns' door in the Lines head, Still open in one column with
+// the prototype's words, "✓ Draft saved", a full screen on a phone, Make it small → a bar --------------------------------------------
+describe('owb-po-lm2d: the New order window', () => {
+  const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+  const record = kindsRecord({ request: { subject: 'Race team kit for 2027' } })
+  const model = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => ({
+    open: true,
+    phase: 'draft',
+    title: 'Race team kit for 2027',
+    saved: 'Draft saved 10:42',
+    savedDone: true,
+    drafts: null,
+    picture: { chosen: false, held: null },
+    header: headerDraftOf(record.request),
+    headerErrors: {},
+    shipTo: [],
+    today: TODAY,
+    lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
+    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027', dropKey: 'mail.drop', accept: '.pdf' },
+    side: { lines: 3, pieces: '42', sum: null, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizing · Colour · Pieces', rowId: 'x' }, { id: 'date', label: 'Requested delivery date', what: null, rowId: null }], openCount: 2 },
+    sendHeld: null,
+    busy: false,
+    deleteHeld: null,
+    deleteAsk: false,
+    writeHeld: null,
+    banner: null,
+    sent: null,
+    end: null,
+    ...over,
+  })
+  const html = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => render(createElement(DraftWindowBody, { model: model(over), actions: { onClose: () => undefined } }), locale)
+
+  it('the own columns\u2019 door sits in the Lines head ("Add a column…" / "Columns · 3…"), not in the table\u2019s foot; "Only if you want…" stays beside the count', () => {
+    const drawn = html()
+    const head = drawn.slice(drawn.indexOf('fw-odw-lineshead'), drawn.indexOf('fw-ol-', drawn.indexOf('fw-odw-lineshead')))
+    expect(textOf(head)).toContain('Lines')
+    expect(textOf(head)).toContain('Only if you want. The factory can fill them from your message.')
+    expect(textOf(head)).toContain('Add a column…')
+    expect(textOf(drawn.slice(drawn.indexOf('fw-ol-foot')))).not.toContain('Add a column…')
+    const three = { ...model().lines, columns: [1, 2, 3].map((n) => ({ id: `c-${n}`, name: `Column ${n}`, kind: 'TEXT' as const, choices: [], closed: false, version: 1 })) }
+    expect(textOf(html({ lines: three }))).toMatch(/Columns · 3/)
+  })
+
+  it('Still open: "Still open [n]", the prototype\u2019s words, one row each with a dot and › — no "Not decided yet" chip to run off the card', () => {
+    const drawn = html()
+    const text = textOf(drawn)
+    expect(text).toContain('Nothing here stops you. You can send now and fill the rest later.')
+    expect(text).toContain('The date you want it')
+    expect(text).toContain('Team gloves · row 3')
+    expect(text).not.toContain('Not decided yet')
+    expect(text).not.toContain('Information only')
+    expect(drawn.match(/fw-od-stilldot/g)).toHaveLength(2)
+    // Neither a subject nor a message: "A subject — one word is enough" comes first, with the warm dot, and the count grows by one.
+    const empty = html({ header: { ...headerDraftOf(record.request), subject: '', note: '' } })
+    expect(textOf(empty)).toContain('Nothing here stops you, but a subject. You can send now and fill the rest later.')
+    expect(textOf(empty).indexOf('A subject — one word is enough')).toBeLessThan(textOf(empty).indexOf('Team gloves · row 3'))
+    expect(empty).toContain('fw-od-stilldot is-need')
+    expect(textOf(html({}, 'it'))).toContain('Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.')
+    // In the side card the list is ONE column (the page's 300 px tracks ran off it).
+    expect(source('./order-draft.css')).toContain('.fw-odw-side .fw-od-still { grid-template-columns: minmax(0, 1fr);')
+    // The host takes "A subject…" to the Subject field itself.
+    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')")
+  })
+
+  it('the head says "✓ Draft saved hh:mm" once saved; Make it small folds the window into a bar (title + saved line, open again, close)', () => {
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
+    expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
+    expect(win).toContain('subtitle={editing ? savedLine : undefined}')
+    expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
+    expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
+    expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)
+    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null")
+    for (const locale of ['en', 'it'] as const) for (const key of ['window.smallLabel', 'window.openSmall', 'window.closeSmall', 'still.subject', 'still.date', 'still.intro', 'still.introSubject']) expect(td(locale)(key), `${locale} ${key}`).not.toBe(key)
+  })
+
+  it('on a phone the window fills the screen (no gap of the backdrop around it)', () => {
+    const css = source('./order-draft.css')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.nds-backdrop:has\(\.fw-odw-frame\) \{ padding: 0; \}/)
+    expect(source('./view/DraftWindow.tsx')).toContain('<div className="fw-odw-frame">')
   })
 })
 

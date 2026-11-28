@@ -58,6 +58,16 @@ export interface OrderLinesModel {
 /** The keys the office says in its own words. */
 const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria'])
 
+/** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
+export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
+
+/** The grid's columns: the line mark, each head at its least width (the model 2 shares, the rest 1), the row's buttons. */
+export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number }>): CSSProperties {
+  const tracks = heads.map((head, index) => `minmax(${head.min}rem, ${index === 0 ? 2 : 1}fr)`).join(' ')
+  const least = 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
+  return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${least}rem` } as CSSProperties
+}
+
 export type AskField = 'model' | 'material' | 'pieces'
 
 export interface OrderLinesActions {
@@ -113,10 +123,29 @@ function moveInGrid(event: KeyboardEvent<HTMLDivElement>) {
   control.focus()
 }
 
-export function OrderLinesTable({ model: given, actions, foot }: { model: OrderLinesModel; actions?: OrderLinesActions; foot?: ReactNode }) {
+/** The door's words (the office's own keys where it says them otherwise). */
+function useDoorWords(door: OrderLinesModel['door']): LinesWords {
   const own = useLinesWords()
+  return door === 'office' ? { ...own, t: (key, params) => own.t(OFFICE_KEYS.has(key) ? `office.${key}` : key, params) } : own
+}
+
+/**
+ * owb-po-lm2d (prototype `composeWin`: "Columns · 3…" at the right of the Lines head): the own columns' door, for a host that draws it
+ * in its own head (it then passes `columnsDoor="host"` to the table). Nothing when the record has no door or is shipped.
+ */
+export function OrderLinesColumnsDoor({ model, actions }: { model: OrderLinesModel; actions?: OrderLinesActions }) {
+  const { t } = useDoorWords(model.door)
+  if (!model.columnsDoor || model.mode === 'shipped') return null
+  return (
+    <Button size="sm" heldReason={model.writeHeld} onClick={() => actions?.onColumns?.()}>
+      <Columns3 size={14} aria-hidden /> {model.columns.length > 0 ? t('columns.some', { n: model.columns.length }) : t('columns.none')}
+    </Button>
+  )
+}
+
+export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'foot' }: { model: OrderLinesModel; actions?: OrderLinesActions; foot?: ReactNode; columnsDoor?: 'foot' | 'host' }) {
   const model = useHeldModel(given)
-  const words: LinesWords = model.door === 'office' ? { ...own, t: (key, params) => own.t(OFFICE_KEYS.has(key) ? `office.${key}` : key, params) } : own
+  const words = useDoorWords(model.door)
   const { t } = words
   const measured = useRoomWidth(linesRoomOf, 'wide')
   const room = model.room ?? measured.value
@@ -127,10 +156,11 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
   const draft = model.mode === 'draft'
   const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
   const factory = model.prices?.factory === true
+  // owb-po-lm2d (look S1 row 3 item 6): each column's least width — the Material select says "Not decided yet" whole.
   const heads = [
-    ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces' })),
-    ...model.columns.map((column) => ({ words: column.name, num: false })),
-    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true }, { words: t('col.lineTotal'), num: true }] : []), { words: t('col.price'), num: true }] : []),
+    ...fixed.map((id) => ({ words: t(id === 'model' && model.layout === 'record' ? 'col.line' : `col.${id}`), num: id === 'pieces', min: COLUMN_MIN_REM[id] ?? COLUMN_MIN_REM.other })),
+    ...model.columns.map((column) => ({ words: column.name, num: false, min: COLUMN_MIN_REM.other })),
+    ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), { words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }] : []),
   ]
   const pieces = piecesOfRows(model.rows)
   const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
@@ -154,7 +184,7 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
         </ul>
       ) : (
         <div className="fw-ol-scroll">
-          <div className="fw-ol-grid" role="grid" aria-label={t('title')} aria-rowcount={model.rows.length + (model.pending ? 1 : 0) + 1} style={{ '--fw-ol-rest': String(heads.length - 1) } as CSSProperties} onKeyDown={moveInGrid}>
+          <div className="fw-ol-grid" role="grid" aria-label={t('title')} aria-rowcount={model.rows.length + (model.pending ? 1 : 0) + 1} style={gridStyleOf(heads)} onKeyDown={moveInGrid}>
             <div className="fw-ol-row fw-ol-head" role="row">
               <span role="columnheader" className="fw-ol-n">
                 <span className="fw-ol-sr">{t('col.line')}</span>
@@ -185,7 +215,7 @@ export function OrderLinesTable({ model: given, actions, foot }: { model: OrderL
             <Plus size={14} aria-hidden /> {t('add')}
           </Button>
         ) : null}
-        {model.columnsDoor && model.mode !== 'shipped' ? (
+        {columnsDoor === 'foot' && model.columnsDoor && model.mode !== 'shipped' ? (
           <Button size="sm" variant="quiet" heldReason={model.writeHeld} onClick={() => actions?.onColumns?.()}>
             <Columns3 size={14} aria-hidden /> {model.columns.length > 0 ? t('columns.some', { n: model.columns.length }) : t('columns.none')}
           </Button>
