@@ -225,6 +225,13 @@
     },
     "next": {
       "salesPrints": "Le vendite stampano le pagine e avviano il lavoro."
+    },
+    "confirm": {
+      "title": "Conferma l’ordine",
+      "act": "Conferma l’ordine",
+      "pieces_one": "{count} capo",
+      "pieces_other": "{count} capi",
+      "promiseTitle": "Prometti questo giorno. Il cliente lo vede."
     }
   }
 }

@@ -1,20 +1,24 @@
 'use client'
 
-import { Check, CircleAlert, Hourglass, Minus, Plus, Route, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { departmentOfAnswer } from '../../../lib/department/model'
-import { DeptChip } from '../../../lib/department/view/DeptChip'
+import { departmentOfAnswer, departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { FloorState } from '../../frame/view/FloorState'
+import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import '../../leader/leader.css'
 import '../../board/board.css'
 
 /**
- * owb-fl9 step 3 — a chain on the floor (design § 4.8; P/lines.js chainSteps): a chip per step (number, department, done), ONE step on
- * the screen, its lots as big rows: size, model, done, waiting; **+12** (one report of the cell's next bundle) and, for two minutes,
- * **−12** (the worker's own Undo of that report). The slowest step says "Slowest" and how many wait (never colour alone).
+ * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8; P/lines.js chainHead + chainSteps; P/css/v2.css .herocard, .dchip, .lotrow) —
+ * a chain on the floor: the chain's head card (its name · pieces, "One chain · n models · n size lots", a bar a step in the step's
+ * colour), the steps as round chips that wrap (number, name, done of all; the open one in its tint), the open step's head (its name,
+ * done of all, the slowest says "Slowest" and how many wait), then ONE step's lots as big rows: the size in a dark box, the model, done
+ * of pieces, what waits, a bar, **+12** (one report of the cell's next bundle) and **−12** (the worker's own Undo of that report: two
+ * minutes; otherwise held, with its reason). Never colour alone.
  */
 
 export interface ChainModel {
@@ -35,7 +39,7 @@ export type ChainAction = { readonly type: 'step'; readonly operationId: string 
 export function ChainView({ model, onAction }: { model: ChainModel; onAction: (action: ChainAction) => void }) {
   const t = useT('floor-board')
   const locale = useLocale()
-  if (!model.lineId) return <FloorState tone="info" icon={<Route />} title={t('chain.noLine')} />
+  if (!model.lineId) return <FloorEmpty icon={<Route />} title={t('chain.noLineTitle')} next={t('chain.noLine')} />
   if (model.state === 'loading') return <FloorState tone="info" icon={<Route />} title={t('loading')} busy />
   if (model.state === 'failed' || !model.chain)
     return (
@@ -47,24 +51,48 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
     )
   const chain = model.chain
   const step = chain.steps.find((entry) => entry.operationId === model.step) ?? chain.steps[0]
-  if (!step) return <FloorState tone="info" icon={<Route />} title={t('chain.noSteps')} />
+  if (!step) return <FloorEmpty icon={<Route />} title={t('chain.noSteps')} next={t('chain.noStepsNext')} />
+  const pieces = chainPieces(chain)
+  const models = new Set(chain.lots.map((lot) => lot.model)).size
+  const toneOf = (entry: FloorChain['steps'][number]): DepartmentTone => departmentToneOf(entry.department?.tone)
+  const nameOf = (entry: FloorChain['steps'][number]): string => (entry.department ? departmentOfAnswer({ ...entry.department, shortName: entry.department.shortName ?? null, nameI18n: entry.department.nameI18n ?? null }, locale).shortName : entry.name)
+  const stepTone = toneOf(step)
   return (
-    <div className="fw-floor-stack fw-fb">
-      <div className="fw-fb-chips" role="group" aria-label={t('chain.steps')}>
+    <div className="fw-floor-stack fw-fb fw-fc">
+      <section className="fw-fc-hero" aria-labelledby="fw-fc-name">
+        <span className="fw-fc-hero-icon" aria-hidden="true">
+          <Route />
+        </span>
+        <span className="fw-fc-hero-text">
+          <h2 id="fw-fc-name" className="fw-fc-hero-name">
+            {pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: pieces }) : chain.line.name}
+          </h2>
+          <span className="fw-fc-hero-facts">{[t('chain.one'), t('chain.models', { count: models }), t('chain.lots', { count: chain.lots.length })].join(' · ')}</span>
+          <span className="fw-fc-hero-bar" aria-hidden="true">
+            {chain.steps.map((entry) => (
+              <i key={entry.operationId} className={departmentToneClass(toneOf(entry))}>
+                <b style={{ inlineSize: `${pieces > 0 ? Math.min(100, Math.round((entry.done / pieces) * 100)) : 0}%` }} />
+              </i>
+            ))}
+          </span>
+        </span>
+      </section>
+      <div className="fw-fc-steps" role="group" aria-label={t('chain.steps')}>
         {chain.steps.map((entry, index) => (
-          <FloorButton key={entry.operationId} variant="secondary" className="fw-fb-chip" aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
-            <span className="fw-fb-no">{index + 1}</span>
-            {entry.department ? <DeptChip dept={departmentOfAnswer({ ...entry.department, shortName: entry.department.shortName ?? null, nameI18n: entry.department.nameI18n ?? null }, locale)} /> : <span>{entry.name}</span>}
-            <span className="fw-fb-count">{entry.done}</span>
+          <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
+            <span className="fw-ld-disc">{index + 1}</span>
+            <span className="fw-fb-dchip-name">{nameOf(entry)}</span>
+            <span className="fw-fb-dchip-count">{`${entry.done}/${pieces}`}</span>
           </FloorButton>
         ))}
       </div>
-      <div className="fw-fb-stephead">
-        <h2 className="fw-floor-section-title">{step.name}</h2>
+      <div className={`fw-ld-sec ${departmentToneClass(stepTone)}`}>
+        <h2 className="fw-ld-sec-title">{nameOf(step)}</h2>
+        <span className="fw-ld-sec-count">{`${step.done} / ${pieces}`}</span>
         {step.slowest ? (
-          <span className="fw-fb-slow">
-            <Hourglass aria-hidden className="fw-fb-icon" /> {t('chain.slowest', { count: step.waiting })}
-          </span>
+          <ToneChip tone="red" icon={<Hourglass />}>
+            {t('chain.slowest', { count: step.waiting })}
+          </ToneChip>
         ) : null}
       </div>
       {!model.online ? (
@@ -77,33 +105,55 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           {model.problem}
         </TaskLine>
       ) : null}
-      <ul className="fw-fb-lots">
+      <ul className="fw-fc-lots">
         {chain.lots.map((lot) => {
           const cell = lotAt(lot, step.operationId)
           const plus = plusOf(lot)
           const canUndo = undoOpen(model.last, lot.workOrderSizeId, step.operationId, model.now)
           const held = !model.online ? t('chain.offline') : model.busy ? t('chain.sending') : null
+          const back = canUndo && model.last ? model.last.quantity : plus
           return (
-            <li key={lot.workOrderSizeId} className="fw-fb-lot" data-full={cell.full || undefined}>
-              <div className="fw-fb-lottext">
-                <span className="fw-fb-size">{lot.size}</span>
-                <span className="fw-fb-model">{lot.model}</span>
-                <span className="fw-fb-done">
-                  <b>{cell.done}</b>
-                  {lot.quantity !== undefined ? ` / ${lot.quantity}` : ''}
-                  {cell.full ? <Check aria-hidden className="fw-fb-icon fw-fb-ok" /> : null}
+            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined}>
+              <div className="fw-fc-lottext">
+                <span className="fw-fc-lothead">
+                  <span className="fw-fc-size">{lot.size}</span>
+                  <span className="fw-fc-model">{lot.model}</span>
                 </span>
-                {cell.waiting > 0 ? <span className="fw-floor-muted">{t('chain.waiting', { count: cell.waiting })}</span> : null}
+                <span className="fw-fc-count">
+                  <b>{cell.done}</b>
+                  {lot.quantity !== undefined ? <span className="fw-fc-of"> / {lot.quantity}</span> : null}
+                  {cell.waiting > 0 ? (
+                    <ToneChip tone="slate" icon={<Hourglass />} className="is-small">
+                      <span className="nds-vh">{t('chain.waiting', { count: cell.waiting })}</span>
+                      <span aria-hidden="true">{cell.waiting}</span>
+                    </ToneChip>
+                  ) : null}
+                  {cell.full ? (
+                    <ToneChip tone="emerald" icon={<Check />} className="is-small">
+                      <span className="nds-vh">{t('chain.full')}</span>
+                    </ToneChip>
+                  ) : null}
+                </span>
+                {lot.quantity !== undefined && lot.quantity > 0 ? (
+                  <span className="fw-fc-bar" aria-hidden="true">
+                    <i style={{ inlineSize: `${Math.min(100, Math.round((cell.done / lot.quantity) * 100))}%` }} />
+                  </span>
+                ) : null}
               </div>
-              <div className="fw-fb-lotacts">
-                <FloorButton size="lg" variant="primary" icon={<Plus />} heldReason={cell.full ? t('chain.full') : held} onClick={() => onAction({ type: 'plus', workOrderSizeId: lot.workOrderSizeId })}>
+              <div className="fw-fc-acts">
+                <FloorButton size="lg" className="fw-fc-plus" icon={<Plus />} heldReason={cell.full ? t('chain.full') : held} onClick={() => onAction({ type: 'plus', workOrderSizeId: lot.workOrderSizeId })}>
                   {plus !== null ? `+${plus}` : t('chain.plusBundle')}
                 </FloorButton>
-                {canUndo && model.last ? (
-                  <FloorButton size="lg" variant="secondary" icon={<Minus />} aria-label={t('chain.undoLabel', { count: model.last.quantity, code: model.last.bundleCode })} onClick={() => onAction({ type: 'minus' })}>
-                    −{model.last.quantity}
-                  </FloorButton>
-                ) : null}
+                <FloorButton
+                  size="lg"
+                  className="fw-fc-minus"
+                  icon={<RotateCcw />}
+                  aria-label={canUndo && model.last ? t('chain.undoLabel', { count: model.last.quantity, code: model.last.bundleCode }) : undefined}
+                  heldReason={canUndo ? null : t('chain.undoOnly')}
+                  onClick={() => onAction({ type: 'minus' })}
+                >
+                  {back !== null ? `−${back}` : t('chain.minusBundle')}
+                </FloorButton>
               </div>
             </li>
           )

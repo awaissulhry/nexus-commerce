@@ -5,7 +5,6 @@ import { FloorButton } from '@nexus/ui/floor'
 import { useT } from '../../../../lib/i18n/provider'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
-import { problemIcon } from '../icons'
 import { CARD_TONE, cardStateOf, cardWordsKey, isProblemCode, leaderButtons, mediaHeld, spotPlace, spotShown, workerCanSolve, type CardState } from '../model'
 import '../help2.css'
 
@@ -14,6 +13,8 @@ import '../help2.css'
  * state **Told → The team leader comes → Solved** with the minutes, "It is at the office now" after its time, "The office prints it
  * again" for a lost or damaged page; the place on the picture (only where the server keeps it), a photo, a voice note (online);
  * **On my way** and **Solved** for the team leader, **Solved** for the worker. The view fetches nothing (ProblemCard.tsx sends).
+ * owb-fl-lm2b (look match, P/fplus.js probCard `.fprob2`): ONE red card — the warning mark, what was told in bold, the state chip with
+ * the minutes, the place on the picture; Show the place · Photo · Voice as tiles; On my way (blue) and Solved (green) outlined.
  */
 
 export type CardAction = { readonly type: 'spot' } | { readonly type: 'photo' } | { readonly type: 'voice' } | { readonly type: 'answer'; readonly step: 'ON_THE_WAY' | 'SOLVED' }
@@ -47,11 +48,9 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
   const place = spot && typeof flag.spot === 'number' ? spotPlace(flag.spot) : null
 
   return (
-    <section className="fw-h2-card" data-tone={tone} aria-label={t('card.label')}>
-      <div className="fw-h2-card-head">
-        <span className="fw-h2-card-icon" data-tone={state === 'SOLVED' ? 'success' : state === 'COMES' ? 'info' : undefined} aria-hidden>
-          {state === 'SOLVED' ? <Check /> : problemIcon(flag.typeCode)}
-        </span>
+    <section className="fw-h2-prob" data-state={state} aria-label={t('card.label')}>
+      <div className="fw-h2-prob-head">
+        {state === 'SOLVED' ? <Check className="fw-h2-prob-icon" aria-hidden /> : <TriangleAlert className="fw-h2-prob-icon" aria-hidden />}
         <div className="fw-h2-card-text">
           <p className="fw-h2-card-title">{isProblemCode(flag.typeCode) ? t(`problem.code.${flag.typeCode}`) : t('card.label')}</p>
           <div className="fw-h2-chips">
@@ -70,30 +69,30 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
         ) : null}
       </div>
       {open ? (
-        <div className="fw-h2-actions" role="group" aria-label={t('card.add')}>
+        <div className="fw-h2-prob-add" data-count={spot ? 3 : 2} role="group" aria-label={t('card.add')}>
           {spot ? (
-            <FloorButton variant="secondary" icon={<MapPin />} heldReason={offline} onClick={() => onAction({ type: 'spot' })}>
+            <FloorButton variant="secondary" className="fw-h2-wtile" icon={<MapPin />} heldReason={offline} onClick={() => onAction({ type: 'spot' })}>
               {t('card.spot')}
             </FloorButton>
           ) : null}
-          <FloorButton variant="secondary" icon={<Camera />} heldReason={offline} onClick={() => onAction({ type: 'photo' })}>
+          <FloorButton variant="secondary" className="fw-h2-wtile" icon={<Camera />} heldReason={offline} onClick={() => onAction({ type: 'photo' })}>
             {t('card.photo')}
           </FloorButton>
-          <FloorButton variant="secondary" icon={<Mic />} heldReason={offline} onClick={() => onAction({ type: 'voice' })}>
-            {t('card.voice')}
+          <FloorButton variant="secondary" className="fw-h2-wtile" icon={<Mic />} heldReason={offline} onClick={() => onAction({ type: 'voice' })}>
+            {t('window.voice')}
           </FloorButton>
         </div>
       ) : null}
       {offline && open ? <p className="fw-floor-muted">{offline}</p> : null}
       {open && (answers.length > 0 || workerSolve) ? (
-        <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
+        <div className="fw-h2-prob-answer" role="group" aria-label={t('card.answer')}>
           {answers.includes('ON_THE_WAY') ? (
-            <FloorButton variant="primary" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'ON_THE_WAY' })}>
+            <FloorButton variant="secondary" className="fw-h2-inl" data-tone="info" icon={<UserCheck />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'ON_THE_WAY' })}>
               {t('card.onMyWay')}
             </FloorButton>
           ) : null}
           {answers.includes('SOLVED') || workerSolve ? (
-            <FloorButton variant="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'SOLVED' })}>
+            <FloorButton variant="secondary" className="fw-h2-inl" data-tone="success" icon={<Check />} heldReason={model.pending ? t('card.pending') : null} onClick={() => onAction({ type: 'answer', step: 'SOLVED' })}>
               {t('card.solved')}
             </FloorButton>
           ) : null}

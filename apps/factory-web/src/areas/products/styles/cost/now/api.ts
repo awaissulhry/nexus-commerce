@@ -48,3 +48,54 @@ export type KeepAnswer = z.infer<typeof keepAnswer>
 export function keepCost(api: ApiClient, styleId: string, revisionId: string, body: { reason: string; expectedTotal: string }): Promise<KeepAnswer> {
   return api.post(`/costing/styles/${enc(styleId)}/revisions/${enc(revisionId)}/keep`, { body, schema: keepAnswer, idempotencyKey: newIdempotencyKey() })
 }
+
+// ---- owb-pd-lm6: the other costs of one piece (the server: owb-pd-lm7s) ----------------------------------------------------
+
+/** The kinds of an other cost (the prototype's Freight · Duty · Packaging · Commission · Outside work · Other). */
+export const OTHER_COST_KINDS = ['FREIGHT', 'DUTY', 'PACKAGING', 'COMMISSION', 'SUBCONTRACT', 'OTHER'] as const
+export type OtherCostKind = (typeof OTHER_COST_KINDS)[number]
+
+export const otherCostRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** A kind this web does not know yet is drawn as Other. */
+  category: z.string(),
+  /** For one piece, in the company's currency (the cost grain: without it the server refuses the read). */
+  amount: z.string(),
+  version: z.number().int(),
+})
+export type OtherCostRow = z.infer<typeof otherCostRow>
+
+/** Every answer of the four calls is the style's whole list for the company, oldest first. */
+export const otherCostsAnswer = z.object({ otherCosts: z.array(otherCostRow) })
+
+const otherUrl = (styleId: string) => `/costing/styles/${enc(styleId)}/other-costs`
+
+/** `GET /costing/styles/:styleId/other-costs[?companyId]` (costing.view + the cost grain). `companyId`: only for a tenant-wide style. */
+export function readOtherCosts(api: ApiClient, styleId: string, companyId: string | null, signal?: AbortSignal): Promise<OtherCostRow[]> {
+  return api.get(otherUrl(styleId), { query: { companyId: companyId ?? undefined }, schema: otherCostsAnswer, signal }).then((answer) => answer.otherCosts)
+}
+
+export interface NewOtherCost {
+  readonly name: string
+  readonly category: OtherCostKind
+  /** A decimal above 0, at most 99999 (two decimals as typed). */
+  readonly amount: string
+}
+
+/** `POST …/other-costs { companyId?, name, category, amount }` (costing.sheets.manage + the cost grain) → the list. */
+export function addOtherCost(api: ApiClient, styleId: string, companyId: string | null, body: NewOtherCost): Promise<OtherCostRow[]> {
+  return api.post(otherUrl(styleId), { body: { ...(companyId ? { companyId } : {}), ...body }, schema: otherCostsAnswer, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.otherCosts)
+}
+
+/** `PATCH …/other-costs/:costId { version, name?, category?, amount? }` → the list. */
+export function changeOtherCost(api: ApiClient, styleId: string, cost: Pick<OtherCostRow, 'id' | 'version'>, patch: Partial<NewOtherCost>): Promise<OtherCostRow[]> {
+  return api
+    .request('PATCH', `${otherUrl(styleId)}/${enc(cost.id)}`, { body: { version: cost.version, ...patch }, schema: otherCostsAnswer, idempotencyKey: newIdempotencyKey() })
+    .then((answer) => answer.otherCosts)
+}
+
+/** `DELETE …/other-costs/:costId?version=` → the list. */
+export function removeOtherCost(api: ApiClient, styleId: string, cost: Pick<OtherCostRow, 'id' | 'version'>): Promise<OtherCostRow[]> {
+  return api.request('DELETE', `${otherUrl(styleId)}/${enc(cost.id)}`, { query: { version: cost.version }, schema: otherCostsAnswer, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.otherCosts)
+}
