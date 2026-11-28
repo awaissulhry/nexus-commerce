@@ -260,7 +260,7 @@ export interface OrderPartModel {
   readonly count: number
   readonly lines: OrderStructure['lines']
   readonly printed: boolean
-  /** CHANGE: "Another structure for this order…" (with the right, before the first print); READ: "How the rules read it" (else). */
+  /** CHANGE: "Another structure for this order…" (with the right, before the first print); READ: "How the rules read it" (else); none without lines. */
   readonly button: OrderPartButton
   /** "Back to the rules" (an order chosen by hand, before the print, with the right). */
   readonly back: boolean
@@ -280,7 +280,7 @@ export function orderPartOf(read: OrderStructure): OrderPartModel {
   const kinds = new Set(read.lines.map((line) => `${line.structure?.id ?? ''}|${line.from}`))
   const one = read.lines.length > 0 && kinds.size === 1
   const may = read.may.change && !read.printed
-  return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : read.lines.length ? 'READ' : null, back: may && read.byHand !== null }
+  return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: read.lines.length === 0 ? null : may ? 'CHANGE' : 'READ', back: may && read.byHand !== null }
 }
 
 /**
