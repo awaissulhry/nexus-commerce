@@ -1,5 +1,5 @@
 import type { Translate } from '../../../../../lib/i18n/messages'
-import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId } from '../../../../../lib/orders-sheet/model'
+import type { GridTone, OrdersSheetOrder, SheetChip, SheetColumnId, SheetTabTone } from '../../../../../lib/orders-sheet/model'
 import type { SheetFilter, SheetLineRead, SheetRowRead, SheetTiles } from './api'
 
 /**
@@ -101,12 +101,15 @@ export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone
 const FILTER_COUNT: Partial<Record<SheetFilter, TileId>> = { incoming: 'incoming', confirmed: 'waitingForPrint', production: 'inProduction', ready: 'readyToShip' }
 
 /** All · Drafts · Incoming · Confirmed · In production · Ready to ship · Shipped · Delivered, and the chip "Withdrawn" (hidden by default). */
-export function filtersOf(tiles: SheetTiles | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number }> {
+export function filtersOf(tiles: SheetTiles | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
   return (['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const).map((id) => {
     const tile = FILTER_COUNT[id]
-    return tile && tiles ? { id, words: t(`office.filter.${id}`), count: tiles[tile] } : { id, words: t(`office.filter.${id}`) }
+    return tile && tiles ? { id, words: t(`office.filter.${id}`), count: tiles[tile], tone: FILTER_TONE[id] } : { id, words: t(`office.filter.${id}`) }
   })
 }
+
+/** owb-of-lm1 (LOOK MATCH, prototype office.js O_FILTERS): each tab's count chip tone. */
+export const FILTER_TONE: Readonly<Partial<Record<SheetFilter, SheetTabTone>>> = Object.freeze({ drafts: 'slate', incoming: 'blue', confirmed: 'emerald', production: 'orange', ready: 'emerald', shipped: 'slate', delivered: 'emerald' })
 
 export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter) => void): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }> {
   if (!tiles) return []

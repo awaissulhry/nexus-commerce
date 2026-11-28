@@ -777,7 +777,6 @@
       "lines": "Lines",
       "pieces": "Pieces"
     },
-    "title": "Orders",
     "search": "Find an order…",
     "updates_one": "{count} update · Show",
     "updates_other": "{count} updates · Show",
@@ -895,6 +894,10 @@
       "none": "No selected order can be given: pick confirmed orders.",
       "who": "Who works on the graphics",
       "me": "you"
+    },
+    "newRow": "New row",
+    "view": {
+      "sheet": "Sheet"
     }
   },
   "incoming": {
