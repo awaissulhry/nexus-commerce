@@ -3,7 +3,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { styleDetail } from '../../neworder/design-data'
 import { fetchOrdersWith, type PortalOrderRow, type PortalProductSizes } from './api'
-import { measuresOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf } from './product-model'
+import { measuresOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf, sheetPicturesOf } from './product-model'
 
 /**
  * owb-pd4 step 4.5 (gap G9; design § 5q "Customer": "its own designs + the range priced for it. A price only for a person who sees
@@ -115,5 +115,35 @@ describe('step 5.0 — the portal Sizes model comes from the product\'s own Size
     expect(keysOf(page).filter((key) => /cost|margin|route|revision|amount|total/i.test(key))).toEqual([])
     expect(page.measures?.base).toBe('M')
     expect(portalProductOf(styleDetail(), null, PREFIX, 'en', null).measures).toBeNull()
+  })
+})
+
+// owb-pd-lm18 (look match A9, prototype prodBody portal "Design"): the sheet page's pictures — and the wall: customer B's page model holds
+// only what B's own read sent (another customer's product answers 404 before any picture), never A's picture or count.
+describe('the sheet page of the customer\'s product', () => {
+  const pic = (fileId: string, side: 'FRONT' | 'BACK' | null, body: string) => ({ fileId, side, url: `data:image/png;base64,${body}`, smallUrl: null, expiresAt: '2026-11-28T23:00:00Z' })
+  const detailOfB = () => {
+    const base = styleDetail()
+    return { ...base, style: { ...base.style, ownLabel: true, orders: 1, pictures: [pic('file-beta-back', 'BACK', 'Qk=='), pic('file-beta-front', 'FRONT', 'Qg==')] } }
+  }
+  it('front first, then back, from the product\'s own read', () => {
+    expect(sheetPicturesOf(detailOfB(), null)).toEqual([
+      { src: 'data:image/png;base64,Qg==', side: 'FRONT' },
+      { src: 'data:image/png;base64,Qk==', side: 'BACK' },
+    ])
+  })
+  it(`${BRAND_BETA.tradeName}'s page model never holds ${BRAND_ALPHA.tradeName}'s picture or count`, () => {
+    const alphaOrders: PortalOrderRow[] = []
+    const page = portalProductOf(detailOfB(), alphaOrders, '/p/beta', 'en', null)
+    const text = JSON.stringify(page)
+    expect(text).not.toContain('file-alpha')
+    expect(text).not.toContain('QQ==')
+    expect(page.sheet.pictures.map((picture) => picture.src)).toEqual(['data:image/png;base64,Qg==', 'data:image/png;base64,Qk=='])
+    expect(page.orders).toEqual([])
+  })
+  it('no design picture in the read: the main picture of the Sizes read stands as the front; none at all → none', () => {
+    const base = styleDetail()
+    expect(sheetPicturesOf(base, 'data:image/png;base64,TQ==')).toEqual([{ src: 'data:image/png;base64,TQ==', side: 'FRONT' }])
+    expect(sheetPicturesOf(base, null)).toEqual([])
   })
 })

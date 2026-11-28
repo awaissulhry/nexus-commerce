@@ -13,7 +13,6 @@
     "failed": "Non siamo riusciti a leggere questo prodotto."
   },
   "overview": {
-    "sheet": "Scheda prodotto",
     "answer": {
       "own": "Il vostro design.",
       "range": "Dalla gamma della fabbrica, con un prezzo per voi.",
@@ -56,7 +55,6 @@
       "info": "La vostra domanda va alla fabbrica come richiesta con questo prodotto. La fabbrica risponde con una nuova revisione.",
       "how": "Per esempio: un collo più largo, un altro colore, una manica più lunga."
     },
-    "picture": "L'immagine principale di {name}",
     "sizes": {
       "title": "Taglie",
       "range": "Taglie {range}.",
@@ -121,6 +119,26 @@
     "none": "Ancora niente qui.",
     "sizes": "taglie {range}",
     "from": "da {price}",
-    "orderIt": "Ordinalo…"
+    "orderIt": "Ordinalo…",
+    "orderAgain": "Ordinalo di nuovo…"
+  },
+  "design": {
+    "title": "Disegno",
+    "info": "La pagina A4 del disegno: davanti e dietro. Scarica la scheda per stamparla o tenerla come PDF.",
+    "download": "Scarica la scheda"
+  },
+  "sheet": {
+    "label": "Scheda prodotto di {name}",
+    "subtitle": "Scheda prodotto",
+    "type": "Tipo",
+    "family": "Famiglia",
+    "sizes": "Taglie",
+    "protection": "Protezione",
+    "front": "Davanti",
+    "back": "Dietro",
+    "mtm": "Su misura",
+    "noSizes": "Non ancora scelte",
+    "noPicture": "Ancora nessuna immagine del disegno.",
+    "note": "Questa scheda non mostra mai un prezzo."
   }
 }

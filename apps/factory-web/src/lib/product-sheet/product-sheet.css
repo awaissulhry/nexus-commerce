@@ -1,6 +1,7 @@
 /*
  * owb-pd4 step 4.2 + owb-pd-lm2 (look match A4 + A7, prodSheetSvg) — the Product sheet: one landscape A4 page, in the print view and
- * inside the Overview's Design section (there on a paper, `.fw-pd-paper`). Name, "CODE · product sheet", a rule, front and back, the
+ * inside the Design section of the office's Overview and of the customer's product page (owb-pd-lm18: shared, src/lib/product-sheet;
+ * there on a paper, `.fw-pd-paper`). Name, "CODE · product sheet", a rule, front and back, the
  * facts in a column with small-capital labels, the foot. DS tokens only (no raw colour); on paper the browser prints the light theme.
  */
 .fw-pd-sheet { display: flex; flex-direction: column; gap: var(--nds-space-16); max-width: 1100px; min-width: 0; }
