@@ -1,11 +1,17 @@
 {
-  "intro": "Il tuo lavoro: render, grafica e il dialogo su di essi. I nuovi ordini arrivano prima alle vendite. Non vedi prezzi.",
-  "tiles": "Vai a una parte della pagina",
+  "intro": {
+    "lead": "Il tuo lavoro: render, grafica e il dialogo su di essi.",
+    "body": "Aiuti clienti, operai e capisquadra. I nuovi ordini arrivano prima alle vendite. Non vedi prezzi.",
+    "noProduction": "Non vedi e non gestisci la produzione. Il titolare può permetterlo.",
+    "production": "Il titolare ti fa vedere e gestire la produzione."
+  },
   "tile": {
+    "floor": "Il reparto ti chiede",
     "asked": "Chiesto aiuto grafico",
+    "change": "È chiesta una modifica",
     "approvals": "Attende l’approvazione",
     "codes": "Posiziona il codice",
-    "floor": "Il reparto ti chiede"
+    "print": "Pronti per la stampa"
   },
   "retry": "Riprova",
   "failed": "Non è stato possibile leggere la scrivania design. Riprova.",
@@ -14,7 +20,7 @@
   "since": "dal {date}",
   "sent": "inviato il {date}",
   "asked": {
-    "title": "Richieste",
+    "title": "Chiesto aiuto grafico",
     "count_one": "{count} ordine ti chiede aiuto",
     "count_other": "{count} ordini ti chiedono aiuto",
     "info": "Ordini e ordini inviati in cui ti si chiede aiuto per la grafica, ti è stata affidata la grafica o ci sei sopra.",
@@ -33,7 +39,8 @@
     "count_one": "{count} grafica attende il cliente",
     "count_other": "{count} grafiche attendono il cliente",
     "info": "Al cliente è chiesto di approvare la grafica. Intanto il lavoro va avanti.",
-    "none": "Nessuna grafica attende l’approvazione."
+    "none": "Nessuna grafica attende l’approvazione.",
+    "sub": "Al cliente è chiesto di approvare la grafica."
   },
   "kind": {
     "PROOF": "Bozza del design",
@@ -47,28 +54,38 @@
     "OTHER": "Chiusa"
   },
   "codes": {
-    "title": "Codici di scansione",
+    "title": "Posiziona il codice",
     "info": "Ordini confermati prima della stampa: dove sta il codice su ogni pagina del design. Una pagina senza posizione riceve quella solita (in alto a destra, 20 mm).",
     "notYet": "Le posizioni dei codici arrivano con la parte di stampa. Ancora nulla da posizionare qui.",
     "none": "Nessun ordine confermato attende la stampa.",
     "placed": "{placed} di {pages} posizionati",
-    "place": "Posiziona il codice…"
+    "place": "Posiziona il codice…",
+    "sub": "Ordini confermati, prima della stampa.",
+    "print": "Stampa e avvia il lavoro…"
   },
   "floor": {
-    "title": "Dal reparto",
+    "title": "Il reparto ti chiede",
     "count_one": "{count} richiesta dal reparto",
     "count_other": "{count} richieste dal reparto",
     "info": "Un operaio ti ha chiesto con un tocco. Prendila, falla, avvisa l’operaio.",
     "none": "Nessun operaio ti aspetta.",
     "state": {
       "ASKED": "Chiesta",
-      "TAKEN": "L’hai presa"
+      "TAKEN": "Ci sta lavorando"
     },
     "take": "La prendo io",
     "done": "Fatto — avvisa l’operaio…",
     "window": "Fatto — avvisa l’operaio",
     "send": "Fatto — avvisa l’operaio",
     "words": "Una risposta per l’operaio",
-    "wordsHint": "Una riga, se vuoi. L’operaio la legge sul cesto."
+    "wordsHint": "Una riga, se vuoi. L’operaio la legge sul cesto.",
+    "sub": "Un operaio ha chiesto con un tocco. Prendila, falla, avvisa l’operaio."
+  },
+  "tileTip": "Vai a questa parte della pagina",
+  "design": {
+    "help": "Il designer aiuta",
+    "change": "Il cliente chiede una modifica",
+    "waiting": "Attende l’approvazione del cliente",
+    "send": "Invia la grafica per l’approvazione"
   }
 }

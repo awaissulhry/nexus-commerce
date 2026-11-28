@@ -1489,7 +1489,8 @@ describe('F-CO-K1: the Overview is drawn by the shared overview kit — the same
     // Progress by line has two frames (while read: busy, a bare title; read: the head row, its right side null when there is no line).
     const progress = read('../view/overview/ProgressCard.tsx')
     expect(progress).toContain("<OverviewCard busy title={t('overview.progress')}>")
-    expect(progress).toMatch(/<OverviewCard title=\{t\('overview\.progress'\)\} aside=\{rows\.length > 0 \? <span className="fw-so-hint">[^\n]+<\/span> : null\}>/)
+    // owb-of-lm2 (LOOK MATCH, pin moved): on the real page the card also takes its mark (a spread after the right side).
+    expect(progress).toMatch(/<OverviewCard title=\{t\('overview\.progress'\)\} aside=\{rows\.length > 0 \? <span className="fw-so-hint">[^\n]+<\/span> : null\}[^\n]*>/)
     // The lead card and its headline; Linked records and Order facts hand no right side (a bare title).
     const where = read('../view/overview/WhereCard.tsx')
     expect(where).toContain("<OverviewCard lead title={t('overview.where')} aside={<FreshnessLine ")

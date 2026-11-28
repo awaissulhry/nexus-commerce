@@ -25,5 +25,16 @@
   "chain": {
     "offline": "نیٹ ورک چاہیے",
     "sending": "بھیجا جا رہا ہے…"
+  },
+  "leader": {
+    "baskets": "ٹوکریاں",
+    "empty": "ابھی یہاں کوئی ٹوکری نہیں",
+    "missingToday": "آج غیر حاضر لوگ",
+    "doneToday": "آج مکمل",
+    "asks": "سوالات",
+    "chains": "لائنیں"
+  },
+  "give": {
+    "title": "کس کو دیں · {code}"
   }
 }
