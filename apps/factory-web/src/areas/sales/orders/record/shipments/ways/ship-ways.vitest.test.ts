@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder } from '../../../../../warehouse/shipments/api'
-import { defaultSiteOf, joinableIds, linesOf, makeHeld, MAX_ORDERS, piecesOf, shipBodyOf, togetherRowsOf, waysOf, type WaysChoice } from './model'
+import { defaultSiteOf, joinableIds, linesOf, makeHeld, MAX_ORDERS, piecesOf, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type WaysChoice } from './model'
 
 /**
  * owb-ss3 step 3.1 (design plan § 7 "Shipping: three ways"; settles L3, L4, L5) — the window "Ship the whole order…", pure: which ways
@@ -20,15 +20,15 @@ const PLAN = { plan: true, send: false }
 const choice = (over: Partial<WaysChoice> = {}): WaysChoice => ({ way: null, ticked: [], siteId: null, ...over })
 
 describe('the three ways: which show, and why one waits (never hidden)', () => {
-  it('alone always; together with the customer\'s other ready orders ("n ready orders of this customer"); our warehouse first', () => {
+  it('alone always; together names the customer\'s other ready orders that may go ("With SO-… (ready now)."); our warehouse first', () => {
     const rows = togetherRowsOf([THIS, MATE, HELD, EMPTY], 'so-1')
     const ways = waysOf({ rows, warehouses: WAREHOUSES })
     expect(ways.map((way) => way.id)).toEqual(['ALONE', 'TOGETHER', 'OUR_WAREHOUSE'])
     expect(ways.map((way) => way.held)).toEqual([null, null, null])
-    expect(ways[1]!.sub).toEqual({ key: 'ways.together.sub', params: { count: 1 } })
+    expect(ways[1]!.sub).toEqual({ key: 'ways.together.with', params: { orders: 'SO-2026-0102' } })
   })
 
-  it('no other ready order: Together says "No other order is ready" and waits; no warehouse of our own: Our warehouse waits', () => {
+  it('no other ready order: Together says "No other order of this customer is ready now." and waits; no warehouse of our own: Our warehouse waits', () => {
     const ways = waysOf({ rows: togetherRowsOf([THIS], 'so-1'), warehouses: [] })
     expect(ways[1]).toEqual({ id: 'TOGETHER', sub: { key: 'ways.together.none' }, held: { key: 'ways.together.none' } })
     expect(ways[2]!.held).toEqual({ key: 'ways.warehouse.none' })
@@ -65,7 +65,10 @@ describe('the body sent per way (a DRAFT through today\'s create; L4: never more
   it('our warehouse first: the destination names the warehouse site', () => {
     expect(shipBodyOf({ order: THIS, others: [], choice: choice({ way: 'OUR_WAREHOUSE', siteId: 'wh-1' }) })).toEqual({ salesOrderId: 'so-1', destination: { kind: 'OUR_WAREHOUSE', siteId: 'wh-1' }, lines: [{ workOrderSizeId: 'c1', quantity: 4 }, { workOrderSizeId: 'c2', quantity: 2 }] })
     expect(defaultSiteOf(WAREHOUSES)).toBe('wh-1')
-    expect(defaultSiteOf([...WAREHOUSES, { siteId: 'wh-2', name: 'Rotterdam warehouse', city: null }])).toBeNull()
+    // owb-ss-lm1b: with several, the first (the prototype's "To our warehouse first" takes its first); none read or none: none.
+    expect(defaultSiteOf([...WAREHOUSES, { siteId: 'wh-2', name: 'Rotterdam warehouse', city: null }])).toBe('wh-1')
+    expect(defaultSiteOf([])).toBeNull()
+    expect(defaultSiteOf(null)).toBeNull()
   })
 
   it('at most 20 orders in one shipment', () => {
@@ -90,6 +93,18 @@ describe('"Make the shipment" waits with words', () => {
     expect(held({ busy: true })).toEqual({ key: 'ways.held.busy' })
     expect(held()).toBeNull()
     expect(held({ choice: choice({ way: 'TOGETHER', ticked: ['so-2'] }) })).toBeNull()
+  })
+
+  it('owb-ss-lm1b: each tile acts on a press — why ONE way waits (every joinable order goes with Together)', () => {
+    const rows = togetherRowsOf([THIS, MATE, HELD], 'so-1')
+    const input = { rights: PLAN, order: THIS, ways: waysOf({ rows, warehouses: WAREHOUSES }), rows, siteId: 'wh-1', busy: false }
+    expect(wayHeld(input, 'ALONE')).toBeNull()
+    expect(wayHeld(input, 'TOGETHER')).toBeNull()
+    expect(wayHeld(input, 'OUR_WAREHOUSE')).toBeNull()
+    expect(wayHeld({ ...input, siteId: null }, 'OUR_WAREHOUSE')).toEqual({ key: 'ways.held.warehouse' })
+    expect(wayHeld({ ...input, busy: true }, 'ALONE')).toEqual({ key: 'ways.held.busy' })
+    expect(wayHeld({ ...input, rights: { plan: false } }, 'ALONE')).toEqual({ key: 'ways.held.noRight' })
+    expect(titleOf({ cells: [...THIS.cells, { ...THIS.cells[0]!, styleName: 'Gloves' }] })).toBe('Jacket +1')
   })
 
   it('a way that waits holds the act with its own words', () => {

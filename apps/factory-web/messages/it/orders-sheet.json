@@ -898,6 +898,12 @@
     "newRow": "Nuova riga",
     "view": {
       "sheet": "Foglio"
+    },
+    "customise": {
+      "open": "Personalizza",
+      "title": "Personalizza",
+      "hint": "Qui scegli le colonne che vuoi vedere.",
+      "act": "Prossimo passo"
     }
   },
   "incoming": {
