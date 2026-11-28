@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useFloor, useFloorRouter } from '../FloorApp'
+import { queuedView } from '../tasks/shared/queued'
+import type { TickState } from '../tasks/shared/view/TaskParts'
 import { TASK_ROUTES } from '../tasks/routes'
 import { fetchTeam, type BasketTeam } from '../basket/api'
 import { phoneJobsOf, useDepartmentPick, useSeen } from '../basket/home/home-kit'
@@ -14,6 +17,8 @@ import { GiveWindow } from './GiveWindow'
 import { givePeopleOf, namesNoWorkers } from './give'
 import { asksOf, deptOfBasket, groupLate, groupsOf, holdersOf, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf, type TeamFilter } from './model'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
+import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
+import { TeamAskWindowView } from './view/TeamAskWindowView'
 
 /**
  * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; a tablet's Baskets tile too): it reads
@@ -22,7 +27,14 @@ import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPer
  * stays in the top bar (help calls need its station). owb-fl-lm3a (look match, P/fsteps.js leaderHome): no scan box and no pin on a row
  * here (the phone's Scan is in the bottom bar; Do this first is on the basket's page), no old tablet links; the Team part opens the
  * chain and the handover note (the line view's note).
+ * owb-fl-lm4 (P/teams.js leaderTeamCard, teamShort, teamAsk): the team card's writes — − / + on People missing today (the number it
+ * shows, sent online first and kept on the phone with no network; one tap at a time) and Ask the office for help (the window of three
+ * asks; one tap sends it and closes it). The ticks follow a tap kept on this phone; the team is read again once the office has it.
  */
+
+/** What this phone holds of the team card's last tap. */
+type TeamTap = { readonly missing: number | null; readonly askKept: boolean; readonly busy: boolean; readonly ticks: TickState | null; readonly clientEventId: string | null; readonly said: string | null }
+const NO_TAP: TeamTap = { missing: null, askKept: false, busy: false, ticks: null, clientEventId: null, said: null }
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly team: BasketTeam; readonly at: number }
 
@@ -30,7 +42,8 @@ export function LeaderHome() {
   const store = useFloor()
   const router = useFloorRouter()
   const tb = useT(BASKET_NS)
-  const { me, api, online, sessionEnded } = store
+  const { me, api, online, sessionEnded, queue, queueSnapshot } = store
+  const feedback = useConfirmFeedback()
   const phone = me?.device.mode === 'PHONE'
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: !phone })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
@@ -38,6 +51,8 @@ export function LeaderHome() {
   const [filter, setFilter] = useState<TeamFilter | null>(null)
   const [steps, setSteps] = useState<StepsTarget | null>(null)
   const [giveTo, setGiveTo] = useState<string | null>(null)
+  const [tap, setTap] = useState<TeamTap>(NO_TAP)
+  const [ask, setAsk] = useState<{ readonly open: boolean; readonly said: string | null }>({ open: false, said: null })
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
@@ -54,6 +69,35 @@ export function LeaderHome() {
     if (!person) return
     void read()
   }, [read, person, online, undone])
+
+  // owb-fl-lm4: a tap kept on this phone — its ticks follow the queue; once the office has it the team is read again (and the
+  // number it showed is the read's); refused, it says why and the card shows the read again.
+  useEffect(() => {
+    if (!tap.clientEventId) return
+    const view = queuedView(queueSnapshot, tap.clientEventId)
+    if (!view || view.ticks === tap.ticks) return
+    if (view.ticks === 'recorded') {
+      setTap((current) => ({ ...current, ticks: 'recorded', clientEventId: null }))
+      void read().then(() => setTap((current) => (current.clientEventId === null ? { ...current, missing: null, askKept: false } : current)))
+      return
+    }
+    if (view.ticks === 'refused') {
+      // Asked already (another phone): the office has it — read again, the card says so.
+      if (view.refusal?.code === 'ASK_OPEN') {
+        setTap(NO_TAP)
+        return void read()
+      }
+      return setTap({ ...NO_TAP, ticks: 'refused', said: view.refusal?.message ?? tb('dock.failed') })
+    }
+    setTap((current) => ({ ...current, ticks: view.ticks }))
+  }, [queueSnapshot, tap.clientEventId, tap.ticks, read, tb])
+
+  // Two ticks stand a short while, then the card is quiet again.
+  useEffect(() => {
+    if (tap.ticks !== 'recorded') return
+    const timer = window.setTimeout(() => setTap((current) => (current.ticks === 'recorded' ? { ...current, ticks: null } : current)), 4_000)
+    return () => window.clearTimeout(timer)
+  }, [tap.ticks])
 
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
@@ -72,6 +116,76 @@ export function LeaderHome() {
       })
     : []
   const jobs = phoneJobsOf(me)
+  const teamCard = team?.team ? teamCardOf(team, tap) : null
+
+  /** A refusal or a failure of a team card tap, in words. */
+  const wordsOf = (problem: { readonly kind: string; readonly message?: string | null }): string =>
+    problem.kind === 'refused' && problem.message ? problem.message : problem.kind === 'offline' ? tb('dock.needsNetwork') : tb('dock.failed')
+
+  // owb-fl-lm4: − / + — the number shown, one tap at a time (the last tap stands).
+  const stepMissing = async (step: -1 | 1) => {
+    if (!teamCard || tap.busy) return
+    const next = nextMissing(teamCard.missing, step)
+    if (next === null) return
+    setTap((current) => ({ ...current, missing: next, busy: true, said: null, ticks: null, clientEventId: null }))
+    const sent = await setTeamMissing(api, queue, online, next).catch(() => null)
+    if (!sent) {
+      feedback('error')
+      return setTap((current) => ({ ...current, missing: null, busy: false, said: tb('dock.failed') }))
+    }
+    if (sent.kept) {
+      const { clientEventId } = sent.kept
+      feedback('success')
+      return setTap((current) => ({ ...current, busy: false, ticks: 'saved', clientEventId }))
+    }
+    const answer = sent.answer
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      const said = wordsOf(answer.problem)
+      return setTap((current) => ({ ...current, missing: null, busy: false, said }))
+    }
+    feedback('success')
+    setTap((current) => ({ ...current, busy: false, ticks: 'recorded' }))
+    await read()
+    setTap((current) => (current.busy ? current : { ...current, missing: null }))
+  }
+
+  // owb-fl-lm4: one of the three asks — one tap sends it and closes the window.
+  const sendAsk = async (kind: TeamAskKind) => {
+    if (tap.busy) return
+    setTap((current) => ({ ...current, busy: true, said: null, ticks: null, clientEventId: null }))
+    setAsk({ open: true, said: null })
+    const sent = await askTeamOffice(api, queue, online, kind).catch(() => null)
+    if (!sent) {
+      feedback('error')
+      setTap((current) => ({ ...current, busy: false }))
+      return setAsk({ open: true, said: tb('dock.failed') })
+    }
+    if (sent.kept) {
+      const { clientEventId } = sent.kept
+      feedback('success')
+      setAsk({ open: false, said: null })
+      return setTap((current) => ({ ...current, busy: false, askKept: true, ticks: 'saved', clientEventId }))
+    }
+    const answer = sent.answer
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      setTap((current) => ({ ...current, busy: false }))
+      // Asked already (another tap, another phone): the office has it — the card says so.
+      if (isAskOpen(answer.problem)) {
+        feedback('success')
+        setAsk({ open: false, said: null })
+        return void read()
+      }
+      feedback('error')
+      return setAsk({ open: true, said: wordsOf(answer.problem) })
+    }
+    feedback('success')
+    setAsk({ open: false, said: null })
+    setTap((current) => ({ ...current, busy: false, ticks: 'recorded' }))
+    void read()
+  }
 
   const onAction = (action: LeaderHomeAction) => {
     switch (action.type) {
@@ -97,6 +211,10 @@ export function LeaderHome() {
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
+      case 'missing':
+        return void stepMissing(action.step)
+      case 'askOpen':
+        return setAsk({ open: true, said: null })
       default:
         return pick.act(action)
     }
@@ -124,12 +242,19 @@ export function LeaderHome() {
           chain: me.line?.name ?? null,
           canHandover: jobs.includes('lineview'),
           locale,
+          teamCard,
         }}
         onFrame={onFrame}
         onAction={onAction}
       />
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {giveTo ? <GiveWindow open onClose={() => setGiveTo(null)} from={{ kind: 'person', key: giveTo }} team={team} onChanged={() => void read()} /> : null}
+      {teamCard ? (
+        <TeamAskWindowView
+          model={{ open: ask.open, busy: tap.busy, said: ask.said }}
+          onAction={(action) => (action.type === 'close' ? (tap.busy ? undefined : setAsk({ open: false, said: null })) : void sendAsk(action.kind))}
+        />
+      ) : null}
     </>
   )
 }

@@ -110,6 +110,9 @@ export const WHAT_KEY = {
   'production.baskets.flag': 'basketFlag',
   'production.baskets.late': 'basketLate',
   'floor.suggestion': 'suggestion',
+  // owb-fl-lm4 (S5 LM round): the team leader's Team card — People missing today, Ask the office for help.
+  'production.team.missing': 'teamMissing',
+  'production.team.ask': 'teamAsk',
 } as const
 
 export type WhatKey = (typeof WHAT_KEY)[keyof typeof WHAT_KEY]

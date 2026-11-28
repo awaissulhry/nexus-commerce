@@ -789,7 +789,9 @@
       "basketMoveUndo": "Annulla uno spostamento di cesti",
       "basketFlag": "Fai prima questo sui cesti",
       "basketLate": "Sarà in ritardo: detto all'ufficio",
-      "suggestion": "Di' all'ufficio"
+      "suggestion": "Di' all'ufficio",
+      "teamMissing": "Assenti oggi",
+      "teamAsk": "Chiedi aiuto all'ufficio"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {
