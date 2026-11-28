@@ -24,7 +24,7 @@ import { orderNameOf } from '../model'
 // ---- end B-TH-275
 // ---- pp-w1 (w1.3, D6 a): the order's tabs in the body under the band, as the office's (the factory's TabLink: no prefetch)
 import { TabLink } from '../../../../lib/tab-link/TabLink'
-import { orderTabsOf } from '../band'
+import { bandHealthOf, orderTabsOf } from '../band'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices' // w1.4: the office's notice slot, shared
 // ---- end pp-w1
 import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
@@ -104,11 +104,8 @@ export interface OrderRecordViewModel {
   /** B-W2b-170: why "Copy tracking link" waits (a preview, offline), or null; `link:<shipment id>` in `copied` once copied. */
   linkHeld?: string | null
   dialog: OrderDialog | null
-  /** B-W2b-194: "Reorder this line" (New order's reorder of this order; a person who may order), else null. */
-  reorderHref?: string | null
   // ---- B-TH-275
   /** "Made from your request #7" (its page) or "your quote #3" (its conversation page), from the summary read; null: none. */
-  madeFrom?: { kind: 'request' | 'quote'; href: string; label: string | null } | null
   /** The design review: the frame's layout whatever the window (docked at 1440, the narrow "Messages (2 new)"). */
   frame?: { mode: PortalFrameMode; viewOpen?: boolean; newCount?: number; /* F-SA-264 */ width?: PortalDockWidth; hidden?: boolean }
   // ---- end B-TH-275
@@ -161,9 +158,12 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onRetryShipments?: () => void
   onRetryDocuments?: () => void
   onReconfirm?: () => void
+  /** owb-po-lm3: "Attach a picture" under the Overview's design (the picture window; who may change it only). */
+  onPicture?: () => void
+  /** owb-po-lm3: "Add a column…" — the order's own columns window (who may change them only). */
+  onColumns?: () => void
   onPay?: (depositId: string) => void
   onWithdraw?: (request: ChangeRequest) => void
-  onChangeLine?: (lineId: string) => void
   onLine?: (lineId: string) => void
   onCopy?: (text: string) => void
   /** B-W2b-170: a link to the shipment's branded tracking page, copied to the clipboard. */
@@ -275,7 +275,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
     >
       <div className="fw-pord">
         {/* pp-w1 (w1.3; D2 a, D6 a): Overview · Lines · Shipments · Files in the body, `sm`, scrolling with its › arrow on a phone. */}
-        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices })} active={model.tab} />
+        <OrderTabs label={t('tabs.label')} tabs={orderTabsOf({ words, record, prefix: model.prefix, toConfirm: record.order.reconfirmNeeded && model.revision.state === 'ready' && !!model.revision.page?.content.revisedOrder, files: model.files?.read?.total ?? null, money: record.seesPrices, late: bandHealthOf(model.production?.state === 'ready' ? (model.production.read?.health ?? null) : null)?.computed === 'LATE' && record.order.status !== 'DELIVERED' && record.order.status !== 'CANCELLED' })} active={model.tab} />
         {/* pp-w1 (w1.4): the order's notices in the office's ONE notice slot (lib/record-frame RecordNotices): the most serious shows,
             the rest wait behind "N more notices" — a failure first, then the lost connection, then what was just sent. */}
         <RecordNotices>

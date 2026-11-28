@@ -52,14 +52,6 @@
     "sent": "Sent on",
     "none": "—"
   },
-  "linked": {
-    "title": "Linked records"
-  },
-  "designer": {
-    "title": "Ask the factory designer",
-    "line": "Write in this order's chat: type @ to ask the factory designer.",
-    "ask": "Open the chat"
-  },
   "quiet": {
     "money": "Money starts when the factory confirms the order.",
     "shipments": "Nothing has left the factory yet."
@@ -410,5 +402,8 @@
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…"
+  },
+  "look": {
+    "columnsFailed": "The columns could not be saved. Try again in a moment."
   }
 }

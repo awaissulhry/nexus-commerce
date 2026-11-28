@@ -507,6 +507,18 @@ export const PERSON_TABS = ['overview', 'history'] as const
 export type UnitTab = (typeof UNIT_TABS)[number]
 export type PersonTab = (typeof PERSON_TABS)[number]
 
+/**
+ * owb-ss-lm3d (S3 lead): the History tab only for a reader of the histories (people.view — GET /people/units/:id/history and
+ * /people/employees/:id/history). Sales opens the structure with people.structure.view alone: no History tab, never a 403.
+ */
+export const HISTORY_RIGHT = 'people.view'
+export function unitTabsOf(history: boolean): readonly UnitTab[] {
+  return history ? UNIT_TABS : UNIT_TABS.filter((tab) => tab !== 'history')
+}
+export function personTabsOf(history: boolean): readonly PersonTab[] {
+  return history ? PERSON_TABS : PERSON_TABS.filter((tab) => tab !== 'history')
+}
+
 export function tabOf<T extends string>(param: string | null | undefined, tabs: readonly T[]): T {
   return (tabs as readonly string[]).includes(param ?? '') ? (param as T) : tabs[0]!
 }

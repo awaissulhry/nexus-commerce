@@ -89,6 +89,7 @@ export function PriceCheckSection({ model, actions }: { model: PriceCheckModel; 
       count={card?.key === 'priceCheck.differ' ? (card.count ?? null) : null}
       answer={card ? <b>{t(card.key, card.count !== undefined ? { count: card.count } : undefined)}</b> : undefined}
       buttons={button ? [button] : []}
+      wide={false}
     >
       {model.state === 'loading' ? (
         <div role="status" aria-busy="true" aria-label={t('priceCheck.title')}>

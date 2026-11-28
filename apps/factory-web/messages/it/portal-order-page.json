@@ -52,14 +52,6 @@
     "sent": "Inviato il",
     "none": "—"
   },
-  "linked": {
-    "title": "Collegamenti"
-  },
-  "designer": {
-    "title": "Chiedete al designer della fabbrica",
-    "line": "Scrivete nella chat di questo ordine: digitate @ per chiedere al designer della fabbrica.",
-    "ask": "Aprite la chat"
-  },
   "quiet": {
     "money": "Gli importi partono quando la fabbrica conferma l'ordine.",
     "shipments": "Non è ancora partito nulla dalla fabbrica."
@@ -410,5 +402,8 @@
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
     "zipping": "Stiamo creando il file zip…"
+  },
+  "look": {
+    "columnsFailed": "Le colonne non sono state salvate. Riprovate tra un momento."
   }
 }

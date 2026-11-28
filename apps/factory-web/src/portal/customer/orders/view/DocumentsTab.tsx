@@ -75,7 +75,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   ].filter((door) => door !== null)
   const order = model.record ? [orderNameOf(model.record.order, locale, t), model.record.order.subject ?? ''].filter(Boolean).join(' · ') : ''
   return (
-    <div className="fw-pt fw-pord-tab">
+    <div className="fw-pord-tab is-lm">
       {read ? (
         <AnswerLine icon={<FileText aria-hidden />} tone={answer.tone}>
           {sentence}

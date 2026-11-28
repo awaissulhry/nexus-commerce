@@ -49,7 +49,7 @@ function ShipmentsBody({ model, record, read, actions }: { model: OrderRecordVie
   const count = answer.key === 'delivered' ? where.delivered : where.ready
   const sentence = page(`ship.answer.${answer.key}`, { count, ordered: where.ordered, left: where.left, ready: where.ready, parts: left, date: record.order.promiseDate ? words.day(record.order.promiseDate) : '' })
   return (
-    <div className="fw-pt fw-pord-tab">
+    <div className="fw-pord-tab is-lm">
       <AnswerLine icon={<Truck aria-hidden />} tone={answer.tone}>
         {rich(sentence)}
       </AnswerLine>
@@ -103,7 +103,7 @@ function WhereEvery({ where }: { where: Where }) {
         <>
           <div className="fw-pord-wbar" role="img" aria-label={barLabel}>
             {where.parts.map((part) => (
-              <i key={part.place} className={`fw-sec-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} style={{ flexGrow: part.pieces }} />
+              <i key={part.place} className={`fw-pord-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} style={{ flexGrow: part.pieces }} />
             ))}
           </div>
           <div className="fw-pord-fks" role="group" aria-label={page('ship.where.title')}>
@@ -113,7 +113,7 @@ function WhereEvery({ where }: { where: Where }) {
             </button>
             {where.parts.map((part) => (
               <button key={part.place} type="button" className="fw-pord-fk" aria-pressed={shown === part.place} onClick={() => setOnly(part.place)}>
-                <i className={`fw-pord-wdot fw-sec-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} aria-hidden="true" />
+                <i className={`fw-pord-wdot fw-pord-tone-${WHERE_TONE[part.place]} ${WHERE_SHADE[part.place]}`} aria-hidden="true" />
                 {page(`ship.where.place.${part.place}`)}
                 <span className="fw-pord-fk-n">{part.pieces}</span>
               </button>
