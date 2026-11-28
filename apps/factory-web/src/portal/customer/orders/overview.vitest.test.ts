@@ -10,7 +10,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import type { ChangeRequest, OrderRecord } from './api'
-import { approvalPage, at, dayAt, documentsRead, orderRecord, orderWords, PREFIX, productionReadOf, progressRead, requestsOf, shipmentsRead, withoutPrices } from './design-data'
+import { approvalPage, at, dayAt, orderRecord, orderWords, PREFIX, productionReadOf, progressRead, requestsOf, shipmentsRead, withoutPrices } from './design-data'
 import { datesOf, factsOf, overviewOf, payOf, progressOf, requestsOf as requestsModelOf, whereOf, type OverviewInput } from './overview/model'
 import { designScreen } from './record/fixtures'
 import type { CustomerCaseModel } from './view/CustomerCase'
@@ -46,7 +46,6 @@ function modelOf(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}):
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,
