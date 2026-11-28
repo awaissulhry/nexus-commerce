@@ -259,7 +259,8 @@
     "missing": "People missing: {count}",
     "doneToday": "Done today: {count}",
     "whoHas": "Who has what",
-    "handover": "Handover note"
+    "handover": "Handover note",
+    "seen": "Seen"
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",

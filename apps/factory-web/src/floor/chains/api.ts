@@ -29,6 +29,29 @@ export type ChainReported = z.infer<typeof reported>
 export const readFloorChain = (api: ApiClient, lineId: string, operationId?: string | null): Promise<TaskOutcome<FloorChain>> =>
   floorRead(api, `/production/chains/${encodeURIComponent(lineId)}`, { query: { operationId: operationId ?? undefined }, schema: floorChainSchema })
 
+/** `GET /production/chains`: the site's lines with live work (the floor: its own site). */
+export const floorChainsSchema = z.object({ lines: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() }).passthrough()) })
+
+/**
+ * owb-fl-lm7 (P/floor.js linesCard, P/lines.js chainSteps `mine`) — a PHONE has no line of its own (the floor's modes give a phone none):
+ * its chain is the site's first chain (by line code, the server's order) with a step in the phone's department. null: no department
+ * picked, or no chain has a step there. A line that cannot be read now is passed over; a signed-out answer ends the search.
+ */
+export async function readPhoneChain(api: ApiClient, departmentId: string | null): Promise<TaskOutcome<{ readonly lineId: string; readonly chain: FloorChain } | null>> {
+  if (!departmentId) return { ok: true, value: null }
+  const list = await floorRead(api, '/production/chains', { schema: floorChainsSchema })
+  if (!list.ok) return list
+  for (const line of list.value.lines) {
+    const answer = await readFloorChain(api, line.id)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return answer
+      continue
+    }
+    if (answer.value.steps.some((step) => step.department?.id === departmentId)) return { ok: true, value: { lineId: line.id, chain: answer.value } }
+  }
+  return { ok: true, value: null }
+}
+
 export interface ReportBody {
   readonly lineId: string
   readonly operationId: string

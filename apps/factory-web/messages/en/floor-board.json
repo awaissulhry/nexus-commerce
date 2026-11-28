@@ -5,8 +5,6 @@
   "retry": "Try again",
   "offline": "No network: this is what the phone read last.",
   "empty": "No basket here now.",
-  "emptyTeam": "Tap Whole floor to see every basket.",
-  "emptyFloor": "Tap another department to see its baskets.",
   "scope": {
     "label": "Whose baskets",
     "team": "My team",
@@ -34,6 +32,7 @@
     "steps": "Steps of the chain",
     "slowest_one": "Slowest step · {count} piece waits",
     "slowest_other": "Slowest step · {count} pieces wait",
+    "mine": "Mine",
     "offline": "Needs the network",
     "sending": "Sending…",
     "waiting_one": "{count} waits from the step before",
@@ -57,7 +56,6 @@
   "leader": {
     "baskets": "Baskets",
     "empty": "No basket here now",
-    "emptyNext": "A basket comes here when the office gives an order to your team.",
     "noTeam": "You lead no team yet.",
     "noTeamNext": "The office sets the teams: ask the production manager.",
     "nobodyNext": "The office puts the people in your team.",

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zxingCamera } from '../../camera'
-import { readFloorChain } from '../../chains/api'
-import { lineOf } from '../../chains/model'
+import { readFloorChain, readPhoneChain, type FloorChain } from '../../chains/api'
+import { homeChainOf, lineOf } from '../../chains/model'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
@@ -11,7 +11,7 @@ import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
 import { useUndoChanges } from '../undo/use-undo'
 import { useBasketScan, useDepartmentPick, useSeen } from './home-kit'
-import { BasketHomeView, type BasketHomeAction, type BasketHomeViewModel } from './view/BasketHomeView'
+import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
 /**
  * owb-fl5 step 1 — the basket home's container: a PHONE's Home (`/floor`, lead settle 9) and a tablet's Baskets tile
@@ -23,6 +23,9 @@ import { BasketHomeView, type BasketHomeAction, type BasketHomeViewModel } from 
  *   a tap        a For you line or a card opens the basket (one tap); the Chains part opens Chains
  *   the pick     a tablet: `POST /floor/session/department` from its top bar; a phone: the head's pill on every page (owb-fl-lm1)
  * owb-fl-lm1: its read tells the phone's head the session's department; a pick in the head reads the lists again.
+ * owb-fl-lm7 (P/floor.js linesCard): the Chains part names this device's step (the chain's step in the phone's department) and that
+ * step's done / all pieces; with no step of its own, how many steps are done of how many. A PHONE has no line of its own: its chain is
+ * the site's first chain with a step in the phone's department (none: no Chains part).
  */
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
@@ -36,7 +39,7 @@ export function BasketHome() {
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: !phone })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [flash] = useState<DoneFlash | null>(() => peekFlash())
-  const [chain, setChain] = useState<BasketHomeViewModel['chain']>(null)
+  const [chain, setChain] = useState<FloorChain | null>(null)
   const person = me?.worker.id ?? null
   const head = usePhoneHead(person)
   const { seen, mark } = useSeen(person)
@@ -65,20 +68,25 @@ export function BasketHome() {
     void read()
   }, [read, person, online, undone, head.picks])
 
-  // The device's chain, for the Chains part (P/floor.js linesCard): its name, and the pieces through its last step of all.
+  // The device's chain, for the Chains part (P/floor.js linesCard): read here, drawn for the phone's department (below). owb-fl-lm7: a
+  // phone with no line has the site's chain with a step in its department (looked for again after a department pick).
+  const phoneDepartment = phone && !lineId ? (head.look?.id ?? null) : null
   useEffect(() => {
-    if (!lineId || !online) return
+    if (!online) return
     let live = true
-    void readFloorChain(api, lineId).then((answer) => {
-      if (!live || !answer.ok) return
-      const last = answer.value.steps[answer.value.steps.length - 1]
-      const total = answer.value.lots.reduce<number | null>((sum, lot) => (sum === null || lot.quantity === undefined ? null : sum + lot.quantity), 0)
-      setChain({ name: answer.value.line.name, done: last ? last.done : null, total: answer.value.lots.length > 0 ? total : null })
-    })
+    if (lineId) {
+      void readFloorChain(api, lineId).then((answer) => {
+        if (live && answer.ok) setChain(answer.value)
+      })
+    } else if (phone) {
+      void readPhoneChain(api, phoneDepartment).then((answer) => {
+        if (live && answer.ok) setChain(answer.value?.chain ?? null)
+      })
+    }
     return () => {
       live = false
     }
-  }, [api, lineId, online])
+  }, [api, lineId, online, phone, phoneDepartment])
 
   const current = phone ? headDepartmentOf(head, locale) : load.state === 'ready' ? deptOf(load.home.department, locale) : null
   // The pick tells the head (frame/phone-head.ts); its `picks` reads the lists again (above).
@@ -115,7 +123,7 @@ export function BasketHome() {
         locale,
         readAt: load.state === 'ready' ? load.at : 0,
         flash,
-        chain: lineId ? chain : null,
+        chain: chain && (lineId || phone) ? homeChainOf(chain, current?.id ?? null) : null,
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans,
       }}
