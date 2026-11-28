@@ -3,7 +3,7 @@
 import { useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { CircleSlash, FileText, Hourglass, Package, Undo2 } from 'lucide-react'
+import { CircleSlash, FileText, Hourglass, MapPin, Package, Undo2 } from 'lucide-react'
 import { FilterChip } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
@@ -40,7 +40,7 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
   const answer = where.state !== 'goods' || where.mode === 'today' ? whereAnswer(where, order).map(say).join(' · ') : null
   if (where.state !== 'goods') {
     return (
-      <Section id={kitId('left')} title={title} answer={answer} info={info} more={more}>
+      <Section id={kitId('left')} title={title} answer={answer} info={info} more={more} icon={<MapPin />} tone="blue" count={where.state === 'goods' ? where.ordered : null} /* owb-ss-lm1e: ship.js sec(pin, blue, n) */>
         {null}
       </Section>
     )
@@ -52,7 +52,7 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
   const making = makingWordOf(order)
   const partWord = (part: Part): string => t(part === 'making' ? `where.part.${making}` : `where.part.${part}`)
   return (
-    <Section id={kitId('left')} title={title} answer={answer} info={info} more={more}>
+    <Section id={kitId('left')} title={title} answer={answer} info={info} more={more} icon={<MapPin />} tone="blue" count={where.state === 'goods' ? where.ordered : null} /* owb-ss-lm1e: ship.js sec(pin, blue, n) */>
       <div className="fw-os-where">
         <div className="fw-os-wbar" role="img" aria-label={parts.map((part) => `${part.n} ${partWord(part.part)}`).join(', ')}>
           {parts.map((part) => (
