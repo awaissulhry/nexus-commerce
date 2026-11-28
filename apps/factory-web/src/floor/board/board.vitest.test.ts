@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import en from '../../../messages/en/floor-board.json'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { lineOf, lotAt, plusOf, reportBody, stepOf, undoOpen, undoPayload, UNDO_KIND, UNDO_MS, type LastReport } from '../chains/model'
+import { chainPieces, lineOf, lotAt, plusOf, reportBody, stepOf, undoOpen, undoPayload, UNDO_KIND, UNDO_MS, type LastReport } from '../chains/model'
 import type { FloorBoard, FloorBoardCard } from './api'
 import { basketPath, boardTabShown, chipsOf, columnsOf, customerCodeOf, firstChip, listOf, lookOf, READY_CHIP } from './model'
 import { FloorBoardView, type FloorBoardModel } from './view/BoardView'
+import { ChainView, type ChainModel } from '../chains/view/ChainView'
 
 const dept = (number: number, name: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone: 'blue', icon: 'ruler' })
 const card = (code: string, extra: Partial<FloorBoardCard> = {}): FloorBoardCard => ({ bundleId: `bundle-${code}`, code, picture: null, customerCode: 'SEED', customer: { code: 'SEED' }, step: null, state: 'WAITING', flags: { first: false, late: false, problem: null }, team: null, worker: null, ...extra })
@@ -117,5 +118,39 @@ describe('owb-fl9 — a chain on the floor: +12 and −12', () => {
     expect(plusOf({ bundleSize: undefined })).toBeNull()
     expect(lineOf({ line: { id: 'line-1' } }, null)).toBe('line-1')
     expect(lineOf(null, { line: null })).toBeNull()
+    // owb-fl-lm3b: every step says "done / all pieces of the chain".
+    expect(chainPieces({ lots: [lot, { ...lot, workOrderSizeId: 'size-l', quantity: 24 }] })).toBe(72)
+    expect(chainPieces({ lots: [{ ...lot, quantity: undefined }] })).toBe(0)
+  })
+})
+
+describe('owb-fl-lm3b — a chain on the floor looks like the prototype', () => {
+  const chain = {
+    line: { id: 'line-1', name: 'Team wear Example' },
+    steps: [
+      { operationId: 'op-cut', name: 'Cutting', department: dept(2, 'Cutting'), waiting: 0, done: 48, slowest: false },
+      { operationId: 'op-sew', name: 'Stitching', department: dept(4, 'Stitching'), waiting: 24, done: 24, slowest: true },
+    ],
+    lots: [{ workOrderSizeId: 'size-m', model: 'Hoodie Example', size: 'M', quantity: 48, bundleSize: 12, perStep: [{ operationId: 'op-cut', done: 48, waiting: 0 }, { operationId: 'op-sew', done: 24, waiting: 24 }] }],
+  }
+  const draw = (extra: Partial<ChainModel> = {}) =>
+    renderToString(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board']) }, createElement(ChainView, { model: { lineId: 'line-1', chain, step: 'op-sew', state: 'ready', online: true, last: null, now: 0, busy: null, problem: null, ...extra }, onAction: () => undefined })),
+    )
+
+  it('the head card (name · pieces), a chip a step (done / all), the open step\'s head with Slowest, the lot rows with +12 and a held −12', () => {
+    const html = draw()
+    expect(html).toContain('Team wear Example · 48 pieces')
+    expect(html.match(/fw-fb-dchip /g)?.length).toBe(2)
+    expect(html).toContain('24/48')
+    expect(html).toContain('Slowest step · 24 pieces wait')
+    expect(html).toContain('+12')
+    expect(html).toMatch(/fw-fc-minus[^"]*"[^>]*aria-disabled="true"/)
+  })
+
+  it('a phone of no chain: the empty card says it and the next step', () => {
+    const html = draw({ lineId: null })
+    expect(html).toContain(en.chain.noLineTitle)
+    expect(html).toContain(en.chain.noLine)
   })
 })

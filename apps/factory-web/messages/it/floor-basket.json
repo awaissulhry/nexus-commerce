@@ -213,8 +213,8 @@
   "late": {
     "title": "Sarà in ritardo · {code}",
     "howLate": "Quanti giorni di ritardo?",
-    "days_one": "{count} giorno",
-    "days_other": "{count} giorni",
+    "days_one": "giorno",
+    "days_other": "giorni",
     "why": "Perché?",
     "reason": {
       "MATERIAL": "Manca materiale",

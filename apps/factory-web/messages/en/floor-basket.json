@@ -213,8 +213,8 @@
   "late": {
     "title": "Will be late · {code}",
     "howLate": "How many days late?",
-    "days_one": "{count} day",
-    "days_other": "{count} days",
+    "days_one": "day",
+    "days_other": "days",
     "why": "Why?",
     "reason": {
       "MATERIAL": "Material missing",

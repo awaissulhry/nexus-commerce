@@ -21,8 +21,8 @@
     }
   },
   "ask": {
-    "title": "Chiedi · {code}",
-    "lead": "Un tocco chiede. La risposta torna su questo cesto.",
+    "title": "Chiedi aiuto · {code}",
+    "whom": "A chi chiedi?",
     "question": "Di cosa hai bisogno?",
     "none": "Questo stabilimento non ha ancora richieste dal telefono. Chiedi al tuo caposquadra.",
     "code": {
@@ -61,6 +61,7 @@
     "already": "Già segnalato per {code}: il caposquadra arriva.",
     "saved": "{what}: salvato su questo telefono. Arriva al caposquadra quando torna la rete.",
     "again": "Indietro",
+    "voice": "Voce",
     "close": "Chiudi"
   },
   "department": {
@@ -81,7 +82,6 @@
     "add": "Aggiungi al problema",
     "spot": "Mostra il punto",
     "photo": "Foto",
-    "voice": "Messaggio vocale",
     "photoTitle": "Una foto del problema · {code}",
     "voiceTitle": "Un messaggio vocale sul problema · {code}",
     "answer": "Rispondi al problema",

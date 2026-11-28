@@ -211,8 +211,8 @@
   "late": {
     "title": "دیر ہوگی · {code}",
     "howLate": "کتنے دن دیر؟",
-    "days_one": "{count} دن",
-    "days_other": "{count} دن",
+    "days_one": "دن",
+    "days_other": "دن",
     "why": "کیوں؟",
     "reason": {
       "MATERIAL": "مٹیریل نہیں ہے",
