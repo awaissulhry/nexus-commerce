@@ -196,6 +196,7 @@ async function useOnRequest(writer: DraftWriter, requestId: string, body: UseBod
   const door = writerDoor(writer)
   await onDraft(writer, 'ownColumns.use', row, body.version, { requestId, ...body }, idempotencyKey, async (tools) => {
     await useColumnsInCommand(tools, door, { requestId: row.id, companyId: row.companyId }, body)
+    return null // F1: a command answers plain JSON, never undefined
   })
   return requestView(writer, await ownDraft(writer, requestId))
 }

@@ -14,6 +14,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
 import { seed as seedShipping, type ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
@@ -32,7 +33,8 @@ import { localKeyProvider } from '../../../platform/secrets/local'
  * the work order and bundle guards, OrderPrint's append-only and check triggers are real), the factory-db shipping seed (its
  * released WO-0001 shows the style is ready to make), three made-up copies of SEED-SO-0002 for the same customer (made-up facts,
  * as consolidate.pg's copies): SO-PRINT-ON (site A1, which the seed turns baskets at print ON), SO-PRINT-OFF (its lines at a
- * second plant with the switch off) and SO-PRINT-DEPOSIT (a deposit asked and not paid). Every name and number is made up.
+ * second plant with the switch off) and SO-PRINT-DEPOSIT (a deposit asked and not paid); the andon seed's floor call types (PAPER, the
+ * call "Print again" solves). Every name and number is made up.
  * WRITTEN, NOT RUN (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs print-start`.
  */
 
@@ -116,6 +118,8 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   await seedCore({ db: database, namespace: ns })
   seedA = await seedShipping({ db: database, namespace: ns })
+  // The floor's call types (owb-b1: PAPER "Page lost or damaged" on every seeded site), for Print again's solved PAPER call.
+  await seedAndon({ db: database, namespace: ns })
   const so2 = seedA.quality.production.salesOrderId
   for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT']) await admin(copyOrderSql(so2, number))
   ids.on = await orderId('SO-PRINT-ON')
@@ -125,7 +129,7 @@ beforeAll(async () => {
   await force(`UPDATE "ProductionSettings" SET "basketsAtPrint" = true WHERE id = $1`, [A.siteA1])
   // A second plant of company A with the switch off (a copy of site A1's row: its work centres and settings), for SO-PRINT-OFF.
   await force(`INSERT INTO "Site" SELECT * FROM jsonb_populate_record(NULL::"Site", (SELECT to_jsonb(s) || jsonb_build_object('id', $1::uuid, 'code', 'SEED-A2', 'name', 'Seed plant A2') FROM "Site" s WHERE id = $2))`, [PLANT2, A.siteA1])
-  await force(`INSERT INTO "WorkCentre" SELECT * FROM jsonb_populate_record(NULL::"WorkCentre", (SELECT to_jsonb(w) || jsonb_build_object('id', ${v4('w.id', 'a2')}, 'siteId', $1::uuid) FROM "WorkCentre" w WHERE w.id = x.id)) FROM "WorkCentre" x WHERE x."siteId" = $2`, [PLANT2, A.siteA1])
+  await force(`INSERT INTO "WorkCentre" SELECT (jsonb_populate_record(NULL::"WorkCentre", to_jsonb(x) || jsonb_build_object('id', ${v4('x.id', 'a2')}, 'siteId', $1::uuid))).* FROM "WorkCentre" x WHERE x."siteId" = $2`, [PLANT2, A.siteA1])
   await force(`INSERT INTO "ProductionSettings" SELECT * FROM jsonb_populate_record(NULL::"ProductionSettings", (SELECT to_jsonb(p) || jsonb_build_object('id', $1::uuid, 'siteId', $1::uuid, 'basketsAtPrint', false) FROM "ProductionSettings" p WHERE id = $2)) ON CONFLICT DO NOTHING`, [PLANT2, A.siteA1])
   await force(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [ids.off, PLANT2])
   // SO-PRINT-DEPOSIT asks a deposit that is not paid (the release's DEPOSIT check refuses).
@@ -231,11 +235,14 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     // Two "Page lost or damaged" calls of the floor (made-up facts: copies of a seeded call row, on two baskets).
     const paper = (await admin<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = 'PAPER'`, [A.siteA1]))[0]
     expect(paper, 'the base seeds a PAPER call type at the demo site').toBeDefined()
-    const station = (await admin<{ id: string; lineId: string | null }>(`SELECT id, "lineId" FROM "Station" WHERE "siteId" = $1 ORDER BY code LIMIT 1`, [A.siteA1]))[0]!
+    // Two stations: the database keeps one open call per station and type (HelpCall_one_open_per_station_type).
+    const stations = await admin<{ id: string; lineId: string | null }>(`SELECT id, "lineId" FROM "Station" WHERE "siteId" = $1 ORDER BY code LIMIT 2`, [A.siteA1])
+    expect(stations).toHaveLength(2)
     const workOrderOf = async (bundleId: string) => (await admin<{ workOrderId: string }>(`SELECT "workOrderId" FROM "Bundle" WHERE id = $1`, [bundleId]))[0]!.workOrderId
     const calls: string[] = []
-    for (const basket of [first!, second!]) {
+    for (const [index, basket] of [first!, second!].entries()) {
       const callId = newId()
+      const station = stations[index]!
       await force(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "workOrderId", "bundleId", status, "sentAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SENT', now())`, [callId, A.tenant, A.siteA1, paper!.id, station.id, station.lineId, await workOrderOf(basket.id), basket.id])
       calls.push(callId)
     }

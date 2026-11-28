@@ -255,7 +255,8 @@
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"
       },
       "calls": {
-        "raised": "Chiamata di aiuto dalla postazione {record}: {title}"
+        "raised": "Chiamata di aiuto dalla postazione {record}: {title}",
+        "escalated": "Chiamata di aiuto alla postazione {record} ancora aperta: {title}"
       },
       "planning": {
         "schedulePublished": "Nuovo programma {record} per la linea {title}: controlla la lista di lavoro",

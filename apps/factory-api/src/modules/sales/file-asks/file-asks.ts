@@ -22,7 +22,7 @@ import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import { readOrder, type OrderRow, type Reader } from '../orders/store'
-import type { AnswerAskBody, ChangeAskBody, MakeAskBody, ReasonBody, ReassignAskBody, VersionBody } from './contract'
+import type { AnswerAskBody, AskAgainBody, ChangeAskBody, MakeAskBody, ReasonBody, ReassignAskBody, VersionBody } from './contract'
 import { badField, refused, resolveWho, type AskOrder, type WorkOrderState } from './people'
 import { followAskTasks, moveAskTasks, writeAskTask } from './tasks'
 
@@ -474,9 +474,23 @@ export async function acceptAsk(caller: CommandCaller, orderId: string, askId: s
   return result
 }
 
-/** POST /sales/orders/:orderId/file-asks/:askId/ask-again — with why; the files sent stay on the record. */
-export async function askAgain(caller: CommandCaller, orderId: string, askId: string, body: ReasonBody, idempotencyKey?: string): Promise<AskAnswer> {
-  const reason = reasonOf(body.reason)
+/**
+ * owb-of-f1a (F1, DONE-S2 (a)): the words stored when an ask is asked again without a why. The database keeps a reason on every round
+ * (order_files_guards: `lastReason` exactly once asked again, 3 to 500 characters), so the server writes these automatic words, as
+ * B-OL-004's automatic reasons do; the reads give no why for them (`askedAgainWhy`).
+ */
+export const ASKED_AGAIN_NO_WHY = 'Asked again.'
+
+/** The why a reader is shown of an ask's newest round: the words typed, or null (never asked again, or asked again without a why). */
+export const askedAgainWhy = (lastReason: string | null): string | null => (lastReason === null || lastReason === ASKED_AGAIN_NO_WHY ? null : lastReason)
+
+/**
+ * POST /sales/orders/:orderId/file-asks/:askId/ask-again — with a why if the person wants one (owb-of-f1a: optional; typed, 3 to 500
+ * characters); the files sent stay on the record. Without a why the round keeps the automatic words (ASKED_AGAIN_NO_WHY).
+ */
+export async function askAgain(caller: CommandCaller, orderId: string, askId: string, body: AskAgainBody, idempotencyKey?: string): Promise<AskAnswer> {
+  const typed = body.reason === undefined || body.reason.trim() === '' ? null : reasonOf(body.reason)
+  const reason = typed ?? ASKED_AGAIN_NO_WHY
   const { context, ask } = await askForCommand(caller, orderId, askId)
   if (ask.status !== 'ARRIVED') throw refused('NOT_ARRIVED')
   const { result } = await command(caller, { name: 'files.fileAsk.askAgain', idempotencyKey, input: { orderId, askId, ...body } }, async (tools) => {
@@ -490,7 +504,7 @@ export async function askAgain(caller: CommandCaller, orderId: string, askId: st
       data: { status: 'OPEN', fileIds: [], answeredAt: null, answeredById: null, rounds: row.rounds + 1, lastReason: reason, version: row.version + 1, updatedAt: now },
       select: ASK_COLUMNS,
     })
-    tools.audit({ action: 'files.fileAsk.askAgain', recordType: 'FileAsk', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: auditViewOf(row), after: auditViewOf(after), reason })
+    tools.audit({ action: 'files.fileAsk.askAgain', recordType: 'FileAsk', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: auditViewOf(row), after: auditViewOf(after), ...(typed ? { reason: typed } : {}) })
     tools.emit({ type: 'file_ask.decided', ...eventPlaceOf(row), payload: { ...eventIdsOf(row, 'OPEN'), decision: 'ASKED_AGAIN' } })
     return answerOf(row.id, after.version, 'OPEN')
   })

@@ -1,19 +1,20 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
-import { EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can, EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { EXTRA_RIGHT_ROLE, extraRightsOf, PEOPLE_BY_CUSTOMER_RIGHT, roleWordsOf, type ExtraRight } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { serverClock } from '../../../core/time'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import { liveAssignmentsOf } from '../../../platform/auth/roles/assignments'
 import { assignRole, endAssignment } from '../../../platform/auth/roles/roles'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { officeContextOf } from '../../sales/orders/access'
 import type { GivenRowView } from './contract'
+import { factoryPeopleOf } from './given'
 
 /**
  * owb-of2 step 3 (order workflow, plan.md § 5f "People by customer", "Extra rights", § 5h "Give to every customer" / "Take out for every
@@ -31,7 +32,14 @@ import type { GivenRowView } from './contract'
  *                                                           same checks, step-up and audit — never a new path)
  * The right of all four: the one that assigns roles today (`roles.assign`: the Owner and the Administrator). Each pool write is ONE
  * command with one audit row per row given or ended. The writes answer the open rows of what changed (the customer's, or the
- * person's) or the person's extra rights. No price field.
+ * person's) or the person's extra rights. A live role is read on the role assignment's own clock (the office auth's, `now`), as
+ * GET /auth/users/:id/roles reads it. No price field.
+ *
+ *   GET  /people/by-customer/:partyId                       owb-of-f1a (DONE-S2 (b), the Factory people card for sales): the office
+ *                                                           people given to ONE customer, `{ people: [{ userId, name }] }` (open rows,
+ *                                                           oldest first, active people only) — for whoever sees the customer
+ *                                                           (parties.view over that party; no write right); another company's, an
+ *                                                           unknown or an unseen party: "Customer not found." (404)
  */
 
 type Reader = FactoryClient
@@ -60,11 +68,10 @@ async function givenRows(client: Reader, where: { partyId?: string; userId?: str
   return rows.map((row) => ({ partyId: row.partyId, userId: row.userId, since: toUtcIso(row.createdAt), byName: row.createdById ? (names.get(row.createdById) ?? '') : '' }))
 }
 
-/** GET /people/by-customer (see the file's head). */
-export async function peopleByCustomer(caller: CommandCaller) {
+/** GET /people/by-customer (see the file's head). `now`: the role assignment's clock (the office auth's). */
+export async function peopleByCustomer(caller: CommandCaller, now: Date) {
   const context = officeContextOf(caller)
   assertEveryCustomer(context)
-  const now = serverClock.now()
   return caller.withClient(async (client) => {
     const users = await client.user.findMany({ where: { audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }] })
     const roles = await liveAssignmentsOf(client, users.map((user) => user.id), now)
@@ -78,6 +85,17 @@ export async function peopleByCustomer(caller: CommandCaller) {
       given: await givenRows(client, {}),
       may: { write: holds(actorOf(context), PEOPLE_BY_CUSTOMER_RIGHT) },
     }
+  })
+}
+
+/** GET /people/by-customer/:partyId (see the file's head). */
+export async function factoryPeopleOfCustomer(caller: CommandCaller, partyId: string): Promise<{ people: { userId: string; name: string }[] }> {
+  const context = officeContextOf(caller)
+  if (!isUuid(partyId)) throw new NotFoundError(CUSTOMER_NOT_FOUND)
+  return caller.withClient(async (client) => {
+    const party = await client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })
+    if (!party || !can(actorOf(context), PARTIES_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError(CUSTOMER_NOT_FOUND)
+    return { people: await factoryPeopleOf(client, party.id) }
   })
 }
 
@@ -162,7 +180,8 @@ export async function everyCustomer(caller: CommandCaller, body: { readonly user
 /** PUT /people/by-customer/extra/:userId (see the file's head). */
 export async function setExtraRight(app: FastifyInstance, request: FastifyRequest, userId: string, body: { readonly right: ExtraRight; readonly on: boolean }) {
   const auth = officeAuthOf(app)
-  const now = serverClock.now()
+  // The role assignment's own clock (assignRole / endAssignment run on it): the assignment just given is live on it.
+  const now = auth.clock.now()
   const found = await request.withClient(async (client) => {
     const person = await client.user.findFirst({ where: { id: userId, audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true } })
     if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON_WORDS.en, [{ path: 'params/userId', message: NOT_AN_OFFICE_PERSON_WORDS.en }])
@@ -173,6 +192,6 @@ export async function setExtraRight(app: FastifyInstance, request: FastifyReques
   })
   if (body.on && found.live.length === 0) await assignRole(auth, request, userId, { roleId: found.roleId, allCompanies: true, companyIds: [], siteIds: [], partyIds: [] })
   if (!body.on) for (const assignment of found.live) await endAssignment(auth, request, assignment.id, { version: assignment.version })
-  const held = await request.withClient(async (client) => (await liveAssignmentsOf(client, [userId], serverClock.now())).get(userId) ?? [])
+  const held = await request.withClient(async (client) => (await liveAssignmentsOf(client, [userId], auth.clock.now())).get(userId) ?? [])
   return { person: { userId, extra: extraRightsOf(held) } }
 }

@@ -230,6 +230,8 @@ async function race(scope: FactoryScope, table: string, first: Record<string, un
 
 describe('the floor', () => {
   const models = classifiedModels(loadSchema(), loadOwnership()).filter(({ model }) => model.file === FILE)
+  /** Production tables the floor role holds no grant on (the office's own records of the order workflow). */
+  const OFFICE_ONLY: ReadonlySet<string> = new Set(['OrderPrint', 'ScanCodePlacement'])
 
   it('never reads or writes a cost, price or wages column: no production table holds one, nor a productivity figure', () => {
     expect(models.map(({ model }) => model.name).sort()).toEqual([
@@ -241,7 +243,11 @@ describe('the floor', () => {
       'GarmentLabelPrint',
       'OperationScan',
       'OperationScanDefect',
+      // owb-b1 (#2037): one print of an order's work papers (Print and start the work, Print again) — office only, no floor grant.
+      'OrderPrint',
       'ProductionSettings',
+      // owb-ssw (#2045): where the scan code sits on a design page — office only, no floor grant (the floor reads the printed page).
+      'ScanCodePlacement',
       'ScanCorrectionRequest',
       'ScrapReason',
       'WorkOrder',
@@ -258,6 +264,12 @@ describe('the floor', () => {
       // Nor a column that looks like money or scores a worker (Statuto dei Lavoratori art. 4, Q16: no per-person figures).
       expect(model.columns.filter((column) => /cost|margin|price|amount|total|wage|earning|rate|efficien|productiv|score|bonus/i.test(column)), model.name).toEqual([])
       const access = ownership.access[FLOOR_ROLE]
+      // owb-b1 / owb-ssw: the office's print record and scan code places give the floor no grant at all (stricter, not looser).
+      if (OFFICE_ONLY.has(model.name)) {
+        expect(access, model.name).toBeUndefined()
+        expect(ownership.access[PARTNER_ROLE], model.name).toBeUndefined()
+        continue
+      }
       // The reason list is the tenant's (no site key): every floor device reads it (the operation screen's tiles).
       expect(access?.scopedBy, model.name).toEqual(model.name === 'ScrapReason' ? undefined : ['site'])
       // No money is walled off; only the floor rules' legal basis is hidden from the floor (B-W1-37: the floor reads who
@@ -677,7 +689,9 @@ describe('the seeds', () => {
       return out
     }
     const before = await counts()
-    expect(before).toEqual([2, 2, 7, 8, 21, 1, 2, 2, 1, 5, 1, 2, 2])
+    // StyleRevision 3 (was 2): owb-pd2w (#2076) seeds the demo product SEED-KS-01 with its revision 1 in seed/product.ts, which
+    // the production seed reaches through inventory → supply → sales → product (S4's routes wave, on purpose).
+    expect(before).toEqual([2, 2, 7, 8, 21, 1, 2, 2, 1, 5, 1, 3, 2])
     await seedProduction({ db: factory, namespace: 'production-b' })
     expect(await counts()).toEqual(before)
     expect(await admin(`SELECT number, status::text, "batchNumber" FROM "WorkOrder" WHERE "tenantId" = $1 ORDER BY number`, [b.tenantId])).toEqual([

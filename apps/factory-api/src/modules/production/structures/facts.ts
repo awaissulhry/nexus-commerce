@@ -31,6 +31,16 @@ export function readsAt(context: OfficeContext, scope: { readonly companyId: str
   return can(actor, PRODUCTION_STRUCTURES_MANAGE, record) || can(actor, PRODUCTION_STRUCTURES_RULES, record)
 }
 
+/**
+ * The caller reaches this customer with one of these rights, in any company (owb-ss-f1c, the B-PR-10 sweep): checked BEFORE the
+ * company is worked out, so another brand's customer is "not found" in the words of an unknown id — never the 400 "Open this
+ * from the page of one company" that only a known customer could earn.
+ */
+export function reachesCustomer(context: OfficeContext, partyId: string, permissions: readonly Permission[] = [PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES]): boolean {
+  const actor = actorOf(context)
+  return permissions.some((permission) => can(actor, permission, { partyId }))
+}
+
 /** The caller changes the rules (and one order by hand) over this company and customer. */
 export const writesRulesAt = (context: OfficeContext, scope: { readonly companyId: string; readonly partyId?: string | null }): boolean =>
   can(actorOf(context), PRODUCTION_STRUCTURES_RULES, { companyId: scope.companyId, partyId: scope.partyId ?? null })
