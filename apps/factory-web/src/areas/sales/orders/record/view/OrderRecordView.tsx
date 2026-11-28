@@ -439,6 +439,7 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
                 <>
                   {order.number}
                   {subject ? <span className="fw-so-title-sub"> · {subject}</span> : null}
+                  {order.party ? <span className="fw-so-title-cust">{order.party.legalName}</span> : null}
                 </>
               ) : (
                 <>
@@ -477,7 +478,6 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
             // Design · Restricted · n problems · Remake — and Late (the health chip). The PO, the quote, the priority, the season and
             // "made to measure" live in Order facts and Linked records (one place per fact).
             <>
-              {order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
               <BandTags tags={tags} />
               <BandHealth order={order} model={model} />
             </>

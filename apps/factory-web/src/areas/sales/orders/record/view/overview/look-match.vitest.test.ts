@@ -90,7 +90,9 @@ describe('owb-of-lm2: Where it is now (prototype ui.js lifeLine, rec.js nextBox,
     expect(where).toContain("f('lm.where.openProduction')")
     expect(where).toContain("{ label: f('lm.facts.open'), value: open === null ? '—' : String(open) }")
     // the stage set by hand stays only for who may set it (or while one stands)
-    expect(where).toContain("const showStages = Boolean(stepPicks) || Boolean(hand) || handDoor?.kind === 'set'")
+    expect(where).toContain("const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)")
+    // no moves row while every move is held (sales)
+    expect(where).toContain('if (quietWhenHeld && moves.shown.every((move) => move.held)) return null')
   })
 })
 
@@ -105,7 +107,7 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
   })
   it('the band: "number · subject", the customer in plain words, the design\'s tags only; People as letter faces; no zero on a tab', () => {
     const view = read('../OrderRecordView.tsx')
-    expect(view).toContain('{order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}')
+    expect(view).toContain('{order.party ? <span className="fw-so-title-cust">{order.party.legalName}</span> : null}')
     expect(view).toContain('faces={model.flow ? order.people.map((person) => person.name) : undefined')
     expect(view).toContain("return flow && count === 0 ? null : count")
     expect(read('../../band/view/BandParts.tsx')).toContain('<Avatar key={`${index}:${name}`} name={name} size="sm" />')
