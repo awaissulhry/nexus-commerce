@@ -319,7 +319,8 @@ describe('F-OS-101 — the Shipments tab: its answer, then #left · #shipments (
     }
     const tab = readFileSync(new URL('./view/ShipmentsTab.tsx', import.meta.url), 'utf8')
     // The layout only: the sections are their own files; the Money lane's foot door (F-OM-104) kept as it was.
-    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{t('ship.moneyDoor')}"]) expect(tab, part).toContain(part)
+    // owb-ss-lm1c: the Money door is the prototype's link row ("Invoices and payments are on **Money**").
+    for (const part of ['<ShipmentsHead ', '<WhereSection ', '<ShipmentsSection ', '<AfterSalesSection ', "{os('money.door')} <b>{t('tab.money')}</b>"]) expect(tab, part).toContain(part)
     expect(tab).not.toMatch(/SummaryTable|SizeGridView|useState/)
   })
 
@@ -992,36 +993,36 @@ describe('F-OS T.1 — the Shipments tab\'s design cases (the states the seed la
     const html = draw(id, locale)
     return textOf(html.slice(html.indexOf(' id="left"')))
   }
-  it('split: the DDT chip, the tracking problem, "Split from", the packed one\'s next step into Warehouse', () => {
+  // owb-ss-lm1d (the S3 lead's yes: the prototype's tab, nothing lost): one line per shipment with its next step and the door to its page in
+  // Warehouse — the DDT, the parcels and their typing, the proof, "Split from" and "Travels without a DDT" are on that page now.
+  it('split: the answer names the tracking problem; the packed one\'s next step into Warehouse; every line opens its shipment', () => {
     const text = shipmentsOf('os-split')
-    for (const words of ['DDT 144/2026', '1 tracking problem: No news for 3 days', 'Split from SH-2026-0072', 'Next: buy the labels ›']) expect(text, words).toContain(words)
-    // os-fx7 (W-01): no Tracking numbers… on the draft (nor where every parcel is a label, nor where the read refuses it).
+    for (const words of ['has 1 tracking problem', 'Next: buy the labels ›']) expect(text, words).toContain(words)
+    expect(draw('os-split')).toContain('aria-label="Open shipment SH-2026-0071"')
+    // The parcels' numbers are typed on the shipment's page (Carrier), never on this tab.
     expect(text).not.toContain('Tracking numbers…')
   })
 
-  it('os-fx7 (W-01): Tracking numbers… on the air waybill (a carrier booked by hand, shipped, its parcels typed)', () => {
-    expect(shipmentsOf('os-awb')).toContain('Tracking numbers…')
+  it('the air waybill: its typed number stands on its line (typing it is on the shipment\'s page)', () => {
+    const text = shipmentsOf('os-awb')
+    expect(text).toContain('157-12345675')
+    expect(text).not.toContain('Tracking numbers…')
   })
 
-  it('os-fx7 (W-12, W-08): the shared draft says what the other order\'s garments are; the style card shows its grid caption', () => {
-    expect(shipmentsOf('os-shared')).toContain('+ 3 pcs of SO-2026-0151 (DEMO-JKT-01 Nero 3)')
-    expect(draw('os-shared')).toContain('class="fw-os-gcap" aria-hidden="true"')
+  it('the shared draft says which other order it also carries and how much of it is this order\'s', () => {
+    const text = shipmentsOf('os-shared')
+    expect(text).toContain('Also carries SO-2026-0151')
+    expect(text).toMatch(/\(\d+ of this order\)/)
   })
 
-  it('delivered: from the carrier with its proof; set by hand with its reason', () => {
+  it('delivered: the line says when (the proof and its signer are on the shipment\'s page)', () => {
     const text = shipmentsOf('os-delivered')
-    for (const words of ['signed by M. Rossi', 'Set by hand', 'the carrier never scanned it']) expect(text, words).toContain(words)
+    expect(text).toContain('Delivered ')
+    expect(text).not.toContain('signed by M. Rossi')
   })
 
-  it('Seed Karachi Mills: one travelled without a DDT (Set by hand); the packed one says why its DDT cannot be issued — no country read', () => {
-    for (const locale of ['en', 'it'] as const) {
-      const text = shipmentsOf('os-pakistan', locale)
-      expect(text).toContain(locale === 'en' ? 'Travels without a DDT · Set by hand' : 'Viaggia senza DDT · Impostata a mano')
-      // os-fx7 (W-07): worded from the DDT preview's refusals (the company's missing details).
-      expect(text).toContain(locale === 'en' ? 'The DDT cannot be issued: the company has no Italian VAT number (partita IVA), codice fiscale, REA number yet.' : "Il DDT non si può emettere: l'azienda non ha ancora la partita IVA, il codice fiscale, il numero REA.")
-    }
-    // An Italian packed shipment whose DDT can be issued says no such line (the split case's packed one has its DDT; none reads a refusal).
-    expect(shipmentsOf('os-split')).not.toContain('cannot be issued')
+  it('Seed Karachi Mills: the DDT\'s refusal and "Travels without a DDT" are on the shipment\'s page (Documents), not on this tab', () => {
+    for (const locale of ['en', 'it'] as const) expect(shipmentsOf('os-pakistan', locale)).not.toContain(locale === 'en' ? 'cannot be issued' : 'non si può emettere')
   })
 
   it('the after-sales doors on the head; Read-only reads every cell and finds no act; a failed part says so', () => {
