@@ -25,3 +25,19 @@ export const cellFull = (lot: ChainLot, done: number): boolean => lot.quantity !
 
 /** The share of a cell done, 0..100 (for its bar; 0 without the lot's quantity). */
 export const cellShare = (lot: ChainLot, done: number): number => (lot.quantity && lot.quantity > 0 ? Math.min(100, Math.round((done / lot.quantity) * 100)) : 0)
+
+// ---- owb-fl-lm3b (look match: P/lines.js chainHead) ----------------------------------------------------------------------------
+
+/** The head card's facts: all pieces of the chain, its models, its size lots, one bundle's pieces (when the server says them). */
+export function chainFacts(chain: Pick<Chain, 'lots'>): { readonly pieces: number; readonly models: number; readonly lots: number; readonly bundle: number | null } {
+  const sizes = chain.lots.map((lot) => lot.bundleSize).filter((size): size is number => typeof size === 'number' && size > 0)
+  return {
+    pieces: chain.lots.reduce((sum, lot) => sum + (lot.quantity ?? 0), 0),
+    models: new Set(chain.lots.map((lot) => lot.model)).size,
+    lots: chain.lots.length,
+    bundle: sizes.length > 0 && sizes.every((size) => size === sizes[0]) ? sizes[0]! : null,
+  }
+}
+
+/** A step's share done of all the chain's pieces, 0..100 (the head card's bar). */
+export const stepShare = (step: Pick<ChainStep, 'done'>, pieces: number): number => (pieces > 0 ? Math.min(100, Math.round((step.done / pieces) * 100)) : 0)

@@ -215,97 +215,185 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* ── a chain: one step, its lots as big rows ───────────────────────────────────────────────────────────────────────── */
-.fw-fb-chip.nds-floor-btn {
+/* ── a chain (owb-fl-lm3b, P/lines.js chainHead + chainSteps): the head card, the steps as chips that wrap, ONE step's lots ─── */
+.fw-fc-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-top: 3px solid var(--nds-primary);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-fc-hero-icon {
+  display: grid;
   flex: none;
-  scroll-snap-align: center;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-fc-hero-icon > svg {
+  width: 2rem;
+  height: 2rem;
+}
+.fw-fc-hero-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-fc-hero-name {
+  margin: 0;
+  font-size: calc(var(--nds-density-font-body) * 1.25);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.fw-fc-hero-facts {
+  color: var(--nds-text-2);
   font-size: var(--nds-density-font-label);
 }
-.fw-fb-chip[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-  box-shadow: inset 0 0 0 2px var(--nds-primary);
+.fw-fc-hero-bar {
+  display: flex;
+  gap: var(--nds-space-4);
 }
-.fw-fb-count {
-  min-width: 1.6em;
-  padding-inline: var(--nds-space-6);
+.fw-fc-hero-bar > i {
+  flex: 1 1 0;
+  height: 0.5rem;
+  overflow: hidden;
   border-radius: var(--nds-radius-pill);
   background: var(--nds-surface-sunken);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
-.fw-fb-icon {
-  width: 1em;
-  height: 1em;
-  flex: none;
+.fw-fc-hero-bar > i > b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fw-dept-fg);
 }
-.fw-fb-stephead {
+.fw-fc-steps {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-8);
+  min-width: 0;
 }
-.fw-fb-slow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-4) var(--nds-space-10);
-  border-radius: var(--nds-radius-pill);
-  background: var(--nds-danger-soft);
-  color: var(--nds-danger-text);
-  font-size: var(--nds-density-font-label);
-  font-weight: var(--nds-font-weight-semibold);
+.fw-fc-steps > .nds-floor-btn.fw-fb-dchip {
+  max-width: 100%;
 }
-.fw-fb-lots {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-density-gap);
+.fw-fc-steps .fw-fb-dchip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fw-fc-lots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: var(--nds-space-12);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.fw-fb-lot {
+.fw-fc-lot {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-border);
+  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-fc-lot[data-full] {
+  border-color: var(--fw-dept-rule);
+  border-inline-start-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+}
+.fw-fc-lottext {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-fc-lothead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-density-gap);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
-  background: var(--nds-surface);
+  gap: var(--nds-space-10);
+  min-width: 0;
 }
-.fw-fb-lot[data-full] {
-  border-color: var(--nds-success);
+.fw-fc-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 var(--nds-space-8);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-text);
+  color: var(--nds-surface);
+  font-family: var(--nds-font-mono);
+  font-size: calc(var(--nds-density-font-body) * 1.2);
+  font-weight: var(--nds-font-weight-extrabold);
 }
-.fw-fb-lottext {
+.fw-fc-model {
+  min-width: 0;
+  font-size: calc(var(--nds-density-font-body) * 1.1);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-fc-count {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--nds-space-8);
-  min-width: 0;
-}
-.fw-fb-size {
-  padding-inline: var(--nds-space-8);
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-surface-sunken);
-  font-family: var(--nds-font-mono);
-  font-size: calc(var(--nds-density-font-body) * 1.3);
-  font-weight: var(--nds-font-weight-bold);
-}
-.fw-fb-model {
-  font-size: var(--nds-density-font-body);
-  font-weight: var(--nds-font-weight-semibold);
-  overflow-wrap: anywhere;
-}
-.fw-fb-done {
-  font-size: var(--nds-density-font-body);
   font-variant-numeric: tabular-nums;
 }
-.fw-fb-ok {
-  color: var(--nds-success);
+.fw-fc-count > b {
+  font-size: var(--nds-density-font-numeral);
+  font-weight: var(--nds-font-weight-extrabold);
 }
-.fw-fb-lotacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-density-target-gap);
+.fw-fc-of {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-body);
+}
+.fw-fc-count > .fw-ld-chip {
+  align-self: center;
+}
+.fw-fc-bar {
+  display: block;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+}
+.fw-fc-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fw-dept-fg);
+}
+.fw-fc-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-fc-acts > .nds-floor-btn {
+  min-width: 0;
+  border-width: 2px;
+  border-radius: var(--nds-radius-xl);
+}
+.nds-floor-btn.fw-fc-plus {
+  border-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.nds-floor-btn.fw-fc-minus[aria-disabled='true'] {
+  border-style: dashed;
+  background: var(--nds-surface-sunken);
 }

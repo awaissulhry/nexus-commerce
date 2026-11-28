@@ -1,21 +1,31 @@
 'use client'
 
 import Link from 'next/link'
-import { Check, CircleAlert, Hourglass, Image as ImageIcon, Package, Printer, ShoppingBag, UserRound } from 'lucide-react'
+import { Check, CircleAlert, Hourglass, Image as ImageIcon, Package, Printer, ShoppingBag } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { BasketRead, BoardCard, MoveReason } from '../api'
 import { MOVE_REASONS } from '../api'
-import { BASKETS_NAMESPACE, customerWords, departmentOf, moveTargets, orderHref, type MoveTarget } from '../model'
+import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow, orderHref, type MoveTarget } from '../model'
 
 /**
- * owb-fl9 step 1 — the basket window (P/office.js modal 'basket'; centred, a bottom sheet on a phone): the big picture, the customer,
- * where it is · **Design page** · **Open the order** · **Problem solved** (today's call answer) · **Move it to** a step of ITS route or
- * Ready to ship (back asks why: Work again · Moved by mistake · Other) · **Give it to** (names only, where the site names workers) ·
- * **Print its card and pages again…** (S3's window, hidden while its slot is a stub). A person without the right reads the basket.
+ * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
+ * sheet on a phone):
+ *   the head      a tinted icon tile and "Basket B-…"
+ *   the basket    its picture, its words ("label · size · leather"), the work order · customer, where it is (its department's chip)
+ *                 and who has it · **Design page** · **Open the order** · **Problem solved** (today's call answer)
+ *   Move it to    EVERY department of ITS route in order, the one it is at filled in its colour, then Ready to ship (back asks why:
+ *                 Work again · Moved by mistake · Other; Ready to ship waits until the last step is done)
+ *   Give it to    the site's people (names only, where the site names workers); the one who has it marked
+ *   Its card      **Print its card and pages again…** (S3's window) and the card as it is printed: the QR of its code, its number, its
+ *                 words, the customer's code and due day, its picture, the departments of its route (with their Urdu names)
+ * A person without the right reads the basket.
  */
 
 export interface BasketWindowModel {
@@ -32,6 +42,8 @@ export interface BasketWindowModel {
   readonly problem: string | null
   /** What just happened (null: nothing yet). */
   readonly done: string | null
+  /** The QR of the basket's code (an image address), once drawn; null: not yet. */
+  readonly qr?: string | null
 }
 
 export interface BasketWindowActions {
@@ -43,6 +55,18 @@ export interface BasketWindowActions {
   readonly onPrintAgain: () => void
 }
 
+/** A department as the "Move it to" row says it: its number and its short name. */
+function MoveWords({ dept, name }: { readonly dept: Department | null; readonly name: string }) {
+  return dept ? (
+    <>
+      <span className="fw-bb-mno">{dept.no}</span>
+      {dept.shortName}
+    </>
+  ) : (
+    <>{name}</>
+  )
+}
+
 export function BasketWindow({ model, actions }: { model: BasketWindowModel; actions: BasketWindowActions }) {
   const t = useT(BASKETS_NAMESPACE)
   const locale = useLocale()
@@ -50,26 +74,30 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const orderId = card.salesOrderId ?? read?.basket.salesOrderId ?? null
   const steps = read?.route.steps ?? []
   const place = read?.place?.operationId ?? card.step?.operationId ?? null
-  const targets = moveTargets(steps, place)
+  const row = moveRow(steps, place)
   const problem = read?.flags?.problem ?? card.flags?.problem ?? null
   const picture = read?.picture?.src ?? card.picture?.src ?? null
   const hereDept = card.step?.department ? departmentOf(card.step.department, locale) : null
+  const words = basketWordsOf(read?.basket.words)
+  const facts = [read?.basket.workOrderNumber ?? null, customerWords(card, 'office'), read?.basket.words?.leather ?? null].filter((part): part is string => Boolean(part))
+  const due = read?.basket.due ? new Date(read.basket.due) : null
+  const dueWords = due && !Number.isNaN(due.getTime()) ? due.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : null
+  const tiles = steps.filter((step) => step.state !== 'SKIPPED' && step.department).map((step) => ({ key: step.operationId, dept: departmentOf(step.department!, locale), ur: step.department!.nameI18n?.ur ?? null }))
 
   return (
     <WindowShell
       open
       onClose={actions.onClose}
-      title={t('window.title', { code: card.code })}
-      subtitle={customerWords(card, 'office')}
+      title={
+        <span className="fw-bb-wtitle">
+          <span className={`fw-bb-wicon ${departmentToneClass('cyan')}`} aria-hidden>
+            <Package />
+          </span>
+          {t('window.title', { code: card.code })}
+        </span>
+      }
       size="lg"
       closeHeld={model.busy ? t('window.busy') : null}
-      more={
-        model.can.printAgain && orderId ? (
-          <Button size="sm" variant="quiet" onClick={actions.onPrintAgain}>
-            <Printer aria-hidden /> {t('window.printAgain')}
-          </Button>
-        ) : undefined
-      }
     >
       <div className="fw-bb-window">
         <div className="fw-bb-whead">
@@ -77,15 +105,17 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
             {picture ? <img src={picture} alt="" /> : <ImageIcon />}
           </span>
           <div className="fw-bb-wtext">
+            {words ? <p className="fw-bb-wwords">{words}</p> : null}
+            {facts.length > 0 ? <p className="fw-bb-wfacts">{facts.join(' · ')}</p> : null}
             <p className="fw-bb-wwhere">
-              {hereDept ? <DeptChip dept={hereDept} /> : <span className="fw-bb-ready"><Package aria-hidden /> {t('column.ready')}</span>}
-              {card.progress ? <span className="fw-bb-progress">{t('card.progress', { done: card.progress.done, total: card.progress.total })}</span> : null}
+              {hereDept ? <DeptChip dept={hereDept} /> : <span className={`fw-bb-flag ${departmentToneClass('emerald')}`}><Package aria-hidden /> {t('column.ready')}</span>}
+              {card.worker?.name ? (
+                <span className="fw-bb-worker">
+                  <PeoplePicture source={{ name: card.worker.name }} size="sm" nameBeside />
+                  <bdi>{card.worker.name}</bdi>
+                </span>
+              ) : null}
             </p>
-            {card.worker?.name ? (
-              <p className="fw-bb-muted">
-                <UserRound aria-hidden className="fw-bb-icon" /> {t('window.has', { name: card.worker.name })}
-              </p>
-            ) : null}
             <div className="fw-bb-wacts">
               {orderId ? (
                 <Button size="sm" asChild>
@@ -127,22 +157,33 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
               <CircleAlert aria-hidden className="fw-bb-icon" /> {t('window.routeFailed')}
             </p>
           ) : null}
-          {model.state === 'ready' && !model.can.move ? <p className="fw-bb-muted">{t('window.readOnly')}</p> : null}
-          {model.state === 'ready' && model.can.move ? (
+          {model.state === 'ready' ? (
             <>
               <div className="fw-bb-targets" role="group" aria-labelledby="fw-bb-move">
-                {targets.map((target) => {
-                  const dept = target.step?.department ? departmentOf(target.step.department, locale) : null
+                {row.map((entry) => {
+                  const dept = entry.step?.department ? departmentOf(entry.step.department, locale) : null
+                  const label = entry.step ? <MoveWords dept={dept} name={entry.step.name} /> : (
+                    <>
+                      <Check aria-hidden /> {t('column.ready')}
+                    </>
+                  )
+                  if (entry.here || !entry.target || !model.can.move) {
+                    return (
+                      <span key={entry.operationId ?? 'ready'} className={`fw-bb-mstep ${departmentToneClass(entry.step ? (dept?.tone ?? 'slate') : 'emerald')}`} data-here={entry.here || undefined} aria-current={entry.here ? 'step' : undefined}>
+                        {label}
+                      </span>
+                    )
+                  }
+                  const target = entry.target
                   const held = model.busy ? t('window.busy') : target.held ? t('window.packFirst') : target.kind === 'BACK' && !model.can.back ? t('window.backLeader') : null
                   return (
-                    <Button key={target.operationId ?? 'ready'} size="sm" variant={model.backTo?.operationId === target.operationId && model.backTo !== null ? 'tonal' : 'secondary'} heldReason={held} onClick={() => actions.onMove(target)}>
-                      {dept ? <DeptChip dept={dept} /> : target.step ? target.step.name : <span className="fw-bb-ready"><Package aria-hidden /> {t('column.ready')}</span>}
-                      {target.kind === 'BACK' ? <span className="fw-bb-back">{t('window.back')}</span> : null}
+                    <Button key={entry.operationId ?? 'ready'} size="sm" variant={model.backTo !== null && model.backTo.operationId === target.operationId ? 'tonal' : 'secondary'} heldReason={held} onClick={() => actions.onMove(target)}>
+                      {label}
                     </Button>
                   )
                 })}
               </div>
-              <p className="fw-bb-muted">{t('window.moveHint')}</p>
+              <p className="fw-bb-muted">{model.can.move ? t('window.moveHint') : t('window.readOnly')}</p>
               {model.backTo ? (
                 <div className="fw-bb-why" role="group" aria-label={t('window.why')}>
                   <span className="fw-bb-wh">{t('window.why')}</span>
@@ -164,13 +205,60 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
             </h3>
             <div className="fw-bb-targets" role="group" aria-labelledby="fw-bb-give">
               {model.people.map((person) => (
-                <Button key={person.workerId} size="sm" variant="secondary" aria-pressed={card.worker?.name === person.name} heldReason={model.busy ? t('window.busy') : null} onClick={() => actions.onGive(person.workerId)}>
-                  <UserRound aria-hidden /> {person.name}
+                <Button key={person.workerId} size="sm" variant="secondary" className="fw-bb-person" aria-pressed={card.worker?.name === person.name} heldReason={model.busy ? t('window.busy') : null} onClick={() => actions.onGive(person.workerId)}>
+                  <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
+                  {person.name}
                 </Button>
               ))}
             </div>
           </section>
         ) : null}
+
+        <section className="fw-bb-wsec" aria-labelledby="fw-bb-card">
+          <div className="fw-bb-wsec-head">
+            <h3 id="fw-bb-card" className="fw-bb-wh">
+              {t('window.itsCard')}
+            </h3>
+            {model.can.printAgain && orderId ? (
+              <Button size="sm" variant="secondary" onClick={actions.onPrintAgain}>
+                <Printer aria-hidden /> {t('window.printAgain')}
+              </Button>
+            ) : null}
+          </div>
+          <div className="fw-bb-cardprev">
+            <div className="fw-bb-cardprev-top">
+              <span className="fw-bb-cardprev-qr">{model.qr ? <img src={model.qr} alt={t('window.qrOf', { code: card.code })} /> : null}</span>
+              <span className="fw-bb-cardprev-text">
+                <bdi className="fw-bb-cardprev-id">{card.code}</bdi>
+                {words ? <span className="fw-bb-cardprev-words">{words}</span> : null}
+                <span className="fw-bb-cardprev-due">{dueWords ? t('window.cardDue', { code: card.customer?.code ?? card.customerCode ?? '', date: dueWords }) : (card.customer?.code ?? card.customerCode ?? '')}</span>
+              </span>
+              <span className="fw-bb-cardprev-pic" aria-hidden>
+                {picture ? <img src={picture} alt="" /> : <ImageIcon />}
+              </span>
+            </div>
+            {tiles.length > 0 ? (
+              <ul className="fw-bb-cardprev-tiles" aria-label={t('window.cardRoute')}>
+                {tiles.map((tile) => {
+                  const Icon = departmentIconOf(tile.dept.icon)
+                  return (
+                    <li key={tile.key} className={`fw-bb-cardprev-tile ${departmentToneClass(tile.dept.tone)}`}>
+                      {Icon ? <Icon aria-hidden className="fw-bb-cardprev-icon" /> : null}
+                      <span className="fw-bb-cardprev-name">
+                        {tile.dept.no} {tile.dept.shortName}
+                      </span>
+                      {tile.ur ? (
+                        <span className="fw-bb-cardprev-ur" dir="rtl" lang="ur">
+                          {tile.ur}
+                        </span>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
+          </div>
+        </section>
       </div>
     </WindowShell>
   )

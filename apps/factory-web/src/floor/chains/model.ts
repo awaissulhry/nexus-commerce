@@ -50,3 +50,6 @@ export const plusOf = (lot: Pick<FloorChainLot, 'bundleSize'>): number | null =>
 
 /** The device's chain: the line of a line tablet (or a person's line), else none (a phone of no chain says so in words). */
 export const lineOf = (me: { readonly line?: { readonly id: string } | null } | null, device: { readonly line?: { readonly id: string } | null } | null): string | null => me?.line?.id ?? device?.line?.id ?? null
+
+/** owb-fl-lm3b: all pieces of the chain (the head card's "· n pieces", each step's "done / all"); 0 when the server names no quantity. */
+export const chainPieces = (chain: Pick<FloorChain, 'lots'>): number => chain.lots.reduce((sum, lot) => sum + (lot.quantity ?? 0), 0)
