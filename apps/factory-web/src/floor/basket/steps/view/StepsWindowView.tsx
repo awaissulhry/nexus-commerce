@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronLeft, CircleAlert, Ellipsis, Lock, MapPin, Package, RotateCcw, Route, X } from 'lucide-react'
+import { Check, ChevronLeft, CircleAlert, Ellipsis, Lock, MapPin, RotateCcw, Route, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import type { RowPicture } from '../../../../lib/record-picture/model'
@@ -165,7 +165,7 @@ function StepsHeadRow({ head }: { readonly head: StepsHead }) {
   const tb = useT(BASKET_NS)
   return (
     <div className="fw-bk-fs-h">
-      <RecordPicture source="basket" recordId={head.id} number={head.code} picture={head.picture} held={head.held} size="line-large" />
+      <RecordPicture source="basket" recordId={head.id} number={head.code} picture={head.picture} held={head.held} size="lineLarge" />
       <span className="fw-bk-fs-t">
         <span className="fw-bk-fs-l">
           <bdi>{head.label ?? head.code}</bdi>
