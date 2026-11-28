@@ -156,7 +156,7 @@
       "customer-buyer": "Orders, production, documents and approvals",
       "customer-finance": "Invoices, payments and documents",
       "customer-quality": "Quality, certificates and complaints; orders in production, read only",
-      "customer-designer": "Samples, the catalogue and approvals of designs",
+      "customer-designer": "Samples, the catalogue and approvals of designs; reads its orders, without prices",
       "customer-production": "Orders in production, approvals and urgent orders",
       "customer-viewer": "Orders, production and documents, read only",
       "customer-admin": "Everything, and invites and removes colleagues",

@@ -2,7 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { openSteps, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
+import { openSteps, photoNeededRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -109,8 +109,12 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const operation = (await readOperations(tx, workOrder.id)).find((entry) => entry.id === input.workOrderOperationId)
   if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
   const steps = await stepsOfOperation(tx, operation!.id)
-  if (!steps.some((step) => step.code === input.stepCode)) refuseScan(stepUnknownRefusal(input.stepCode))
+  const step = steps.find((entry) => entry.code === input.stepCode)
+  if (!step) refuseScan(stepUnknownRefusal(input.stepCode))
   if (standingScans(await readBundleScans(tx, locked.bundle.id)).has(standingKey(locked.bundle.id, operation!.id))) refuseScan(stepsClosedRefusal(locked.bundle.code))
+  // owb-fl-f1a: a step proved by a photo takes no plain tick (DONE nor NOT_APPLICABLE): its photo comes through the basket's QC
+  // photo route (baskets/photo.ts), which writes the tick with it.
+  if (step!.photo) refuseScan(photoNeededRefusal(step!))
   const viewer = await floorViewerOf(tx, context)
   const acknowledged = viewer.scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, workOrder.siteId, context.actorId) : false
   const notNamed = subjectRefusal({ scanSubject: viewer.scanSubject, workerId: context.actorId, acknowledged, stationId: viewer.stationId })

@@ -14,6 +14,7 @@ import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
+import { auditUnchanged } from './moves'
 import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, readEdits, stepDepartmentsOf } from './store'
 
 /**
@@ -195,6 +196,7 @@ export async function changeRoute(caller: CommandCaller, input: RouteInput, idem
       if (wrote) changed++
       if (noQualityLeft(basketRoute(operations, edits))) warnings.add('NO_QUALITY_LEFT')
     }
+    if (changed === 0) auditUnchanged(tools, 'production.baskets.route', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { edits: input.edits, reason: input.reason, groupId, stayWords: stays })
     return { groupId, changed, stay: stays.length, stayWords: stays, warnings: [...warnings] }
   })
   return { ...result, replayed }
@@ -228,6 +230,7 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
       if (salesOrderId) tools.audit({ action: 'production.baskets.routeNormal', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       changed++
     }
+    if (changed === 0) auditUnchanged(tools, 'production.baskets.routeNormal', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { groupId })
     return { groupId, changed }
   })
   return { ...result, replayed }

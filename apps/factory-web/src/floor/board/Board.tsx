@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useLiveChanges } from '../../record-panels/live'
+import { fetchBasketHome } from '../basket/api'
+import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
@@ -12,10 +14,11 @@ import { FloorBoardView, type FloorBoardAction } from './view/BoardView'
 /**
  * owb-fl9 step 2 — the live `/floor/board` (the team leader's tab "Board"): reads the board of My team (or the Whole floor), on opening,
  * when the network is back, and on a live change of the floor; a tap opens the basket's page. A worker's phone has no tab: the page
- * says so in words (never a dead tab).
+ * says so in words (never a dead tab). owb-fl-lm3a: it opens on the department this phone stands in (the basket home's read names it),
+ * a row's step opens the Steps window (as on the leader's home), a PC draws the columns.
  */
 
-let keptBoard: { readonly scope: BoardScope; readonly board: FloorBoard } | null = null
+let keptBoard: { readonly scope: BoardScope; readonly board: FloorBoard; readonly at: number } | null = null
 const LIVE = (type: string) => type.startsWith('production.') || type.startsWith('help_call.')
 
 export function FloorBoardPage() {
@@ -28,15 +31,31 @@ export function FloorBoardPage() {
   const [board, setBoard] = useState<FloorBoard | null>(keptBoard?.board ?? null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>(keptBoard ? 'ready' : 'loading')
   const [chip, setChip] = useState<string | null>(null)
+  const [readAt, setReadAt] = useState(keptBoard?.at ?? 0)
+  const [steps, setSteps] = useState<StepsTarget | null>(null)
+  // The department this phone stands in: the board opens on it (null: the first chip with baskets).
+  const [here, setHere] = useState<string | null | undefined>(undefined)
+
+  useEffect(() => {
+    if (!leader || here !== undefined) return
+    let live = true
+    void fetchBasketHome(api).then((answer) => {
+      if (live) setHere(answer.ok ? (answer.value.department?.id ?? null) : null)
+    })
+    return () => {
+      live = false
+    }
+  }, [api, leader, here])
 
   const read = useCallback(async () => {
     if (!leader) return
     const answer = await readFloorBoard(api, scope)
     if (answer.ok) {
-      keptBoard = { scope, board: answer.value }
+      const at = Date.now()
+      keptBoard = { scope, board: answer.value, at }
       setBoard(answer.value)
+      setReadAt(at)
       setState('ready')
-      setChip((now) => now ?? firstChip(chipsOf(answer.value), null))
       return
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
@@ -46,6 +65,11 @@ export function FloorBoardPage() {
   useEffect(() => {
     if (me) void read()
   }, [me, online, read])
+
+  // The first chip, once the board and the phone's department are known (a tap keeps the chosen one).
+  useEffect(() => {
+    if (board && here !== undefined) setChip((now) => now ?? firstChip(chipsOf(board), here))
+  }, [board, here])
 
   useLiveChanges({ onChange: (change) => (LIVE(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(me) && online && leader)
 
@@ -59,6 +83,8 @@ export function FloorBoardPage() {
         return setChip(action.key)
       case 'open':
         return router.push(basketPath(action.code))
+      case 'step':
+        return setSteps({ kind: 'code', code: action.code })
       case 'retry':
         setState('loading')
         return void read()
@@ -69,8 +95,11 @@ export function FloorBoardPage() {
 
   if (!me) return null
   return (
-    <FloorFrameView frame={frame} onFrame={onFrame}>
-      <FloorBoardView model={{ leader, scope, chip, board, state, online }} onAction={onAction} />
-    </FloorFrameView>
+    <>
+      <FloorFrameView frame={frame} onFrame={onFrame}>
+        <FloorBoardView model={{ leader, scope, chip, board, state, online, readAt }} onAction={onAction} />
+      </FloorFrameView>
+      {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
+    </>
   )
 }
