@@ -1,7 +1,7 @@
 {
   "ready": {
     "title": "Pronti da spedire",
-    "info": "Ogni ordine con capi pronti e non ancora su una spedizione, per cliente. Spunta ordini di un cliente: partono in una spedizione. La casella accanto a un cliente spunta tutti i suoi ordini. Poi imballa e spedisci in Magazzino.",
+    "info": "Ogni ordine con capi pronti e non ancora su una spedizione, per cliente. Clicca una casella per scegliere un ordine · la casella accanto a un cliente sceglie tutti i suoi ordini · i pulsanti compaiono sopra l'elenco.",
     "answer": "Spunta ordini di un cliente. Partono in una spedizione.",
     "picked_one": "{count} ordine spuntato · {pieces} capi",
     "picked_other": "{count} ordini spuntati · {pieces} capi",
@@ -11,13 +11,23 @@
     "pieces_one": "{count} capo pronto",
     "pieces_other": "{count} capi pronti",
     "tickCustomer": "Spunta ogni ordine di {name}",
-    "tickOrder": "Spunta {number}"
+    "tickOrder": "Spunta {number}",
+    "of_one": "{ready} di {count} capo pronto",
+    "of_other": "{ready} di {count} capi pronti",
+    "promised": "promesso il {day}",
+    "bulk": "Azioni per gli ordini spuntati",
+    "selected_one": "{count} scelto",
+    "selected_other": "{count} scelti",
+    "clear": "Togli"
   },
   "act": {
-    "makeShipment": "Crea una spedizione",
-    "oneShipment_one": "Una spedizione per {count} ordine",
-    "oneShipment_other": "Una spedizione per i {count} ordini",
-    "addTo": "Aggiungi a {number}"
+    "makeShipment": "Crea una spedizione…",
+    "oneShipment_one": "Una spedizione per {count} ordine…",
+    "oneShipment_other": "Una spedizione per i {count} ordini…",
+    "addTo": "Aggiungi a {number}",
+    "ship": "Spedisci…",
+    "shipReady": "Spedisci i capi pronti…",
+    "plan": "Pianifica una spedizione…"
   },
   "held": {
     "noRight": "Il tuo ruolo non pianifica spedizioni",
@@ -29,22 +39,31 @@
   },
   "ships": {
     "title": "Spedizioni",
-    "info": "Ogni spedizione, la più recente prima: Aperte (in bozza o imballate), In viaggio, Arrivate, o Tutte. Aprine una per imballarla, spostare capi tra i colli e scrivere i numeri di tracciamento.",
+    "info": "Ogni spedizione, la più recente prima: quelle aperte, quelle spedite e quelle arrivate. Apri una spedizione per imballarla, spostare capi tra i colli e scrivere i numeri di tracciamento.",
     "answer_one": "{count} spedizione",
     "answer_other": "{count} spedizioni",
-    "empty": "Nessuna spedizione qui.",
+    "empty": "Ancora nessuna spedizione.",
     "none": "Nessuna spedizione qui.",
     "chips": "Quali spedizioni",
     "chip": {
       "open": "Aperte",
-      "onTheWay": "In viaggio",
+      "onTheWay": "Spedite",
       "arrived": "Arrivate",
       "all": "Tutte"
     },
     "garments_one": "{count} capo",
     "garments_other": "{count} capi",
     "parcels_one": "{count} collo",
-    "parcels_other": "{count} colli"
+    "parcels_other": "{count} colli",
+    "pieces_one": "{count} capo",
+    "pieces_other": "{count} capi",
+    "to": "A {place}",
+    "noCarrier": "Corriere non scelto",
+    "carries": "Porta {orders}",
+    "left": "Partita il {day}",
+    "pack": "Imballala…",
+    "openPlan": "Apri il piano…",
+    "open": "Apri la spedizione {number}"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova"

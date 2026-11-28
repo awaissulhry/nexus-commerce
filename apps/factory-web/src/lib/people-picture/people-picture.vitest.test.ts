@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
-import { iconOf, lettersOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOf } from './model'
+import { iconOf, lettersOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOf, toneOfName } from './model'
 import { PeoplePicture } from './view/PeoplePicture'
 import { TeamChip } from './view/TeamChip'
 
@@ -45,8 +45,14 @@ describe('owb-b5 w5.4: the people picture — the model', () => {
   it('the face: ICON with a known icon draws it; LETTERS, an unknown icon or no kind draws the letters; a person by default', () => {
     expect(pictureOf({ name: 'Team Noor', who: 'team', kind: 'ICON', icon: 'scissors', colour: 'orange' })).toEqual({ look: 'icon', letters: 'TN', icon: 'scissors', tone: 'orange', who: 'team', name: 'Team Noor' })
     expect(pictureOf({ name: 'Team Noor', who: 'team', kind: 'ICON', icon: 'needle', colour: 'orange' })).toMatchObject({ look: 'letters', icon: null })
-    expect(pictureOf({ name: 'Team Noor', who: 'team', kind: 'LETTERS', icon: 'scissors' })).toMatchObject({ look: 'letters', icon: null, tone: 'slate' })
-    expect(pictureOf({ name: 'Dora Campione' })).toMatchObject({ look: 'letters', letters: 'DC', who: 'person', tone: 'slate' })
+    expect(pictureOf({ name: 'Team Noor', who: 'team', kind: 'LETTERS', icon: 'scissors' })).toMatchObject({ look: 'letters', icon: null, tone: toneOfName('Team Noor') })
+    expect(pictureOf({ name: 'Dora Campione' })).toMatchObject({ look: 'letters', letters: 'DC', who: 'person', tone: toneOfName('Dora Campione') })
+    // owb-ss-lm3b (look match): no colour of its own → the name's tone, the same every time; a stored colour wins; no name → slate.
+    expect(toneOfName('Dora Campione')).toBe(toneOfName('Dora Campione'))
+    expect(PICTURE_TONES).toContain(toneOfName('Dora Campione'))
+    expect(new Set(['Team Noor', 'Team Kian', 'Team Lia', 'Omar Ortis', 'Petra Pane', 'Wes Weaver'].map(toneOfName)).size).toBeGreaterThan(1)
+    expect(toneOfName('')).toBe('slate')
+    expect(pictureOf({ name: 'Dora Campione', colour: 'pink' }).tone).toBe('pink')
     expect(pictureOf({ name: null }).name).toBe('?')
   })
 })

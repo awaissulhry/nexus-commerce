@@ -1,0 +1,144 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { Check, ChevronRight, Mail, PauseCircle } from 'lucide-react'
+import { Button } from '@nexus/ui/primitives'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { useT } from '../../../../lib/i18n/provider'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { pictureReader } from '../../../../lib/record-picture/api'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { OfficeCard, OfficeEmpty, OfficeFlag, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { readSheet, type SheetRowRead } from '../../orders/list/office-sheet/api'
+import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow'
+import { sentFactsOf } from './model'
+
+const NS = 'orders-sheet'
+
+type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonly rows: readonly SheetRowRead[] } | { readonly status: 'failed' }
+
+/**
+ * owb-of-lm1 (LOOK MATCH: prototype office.js officeIncoming, exactly) — Sales › Incoming as the prototype draws it: ONE card
+ * "Incoming · n · Every order that a customer sent, in one list." with a card per Sent order (its picture, "number · subject",
+ * "customer · n pieces · sent as text / n details still open / all details given", Customer on hold) and its ONE door **Confirm the
+ * order…** = THE Confirm window (owb-of5 `ConfirmOrderWindow`; a text order picks its product there). Empty: "Nothing waits for you."
+ * The read is the office sheet's (`GET /sales/orders/sheet?life=incoming`, owb-of1 Shape). Today's list of every request (phone
+ * calls, mail, prospects, change requests, quotes) stays one press away: "All requests ›" at the card's end (`?all=1`).
+ */
+export function SentOrders({ allHref }: { allHref: string }) {
+  return (
+    <WithMessages namespaces={[NS, 'record-picture']}>
+      <Sent allHref={allHref} />
+    </WithMessages>
+  )
+}
+
+function Sent({ allHref }: { allHref: string }) {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const manages = session.permissions.includes('orders.manage')
+  const [read, setRead] = useState<Read>({ status: 'loading' })
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const pictures = useMemo(() => pictureReader(api), [api])
+  const load = useCallback(
+    (signal?: AbortSignal) =>
+      readSheet(api, { life: 'incoming', q: '', partyId: null, cursor: null, limit: 100 }, signal)
+        .then((answer) => !signal?.aborted && setRead({ status: 'ready', rows: answer.rows.filter((row) => row.life === 'SENT') }))
+        .catch(() => !signal?.aborted && setRead({ status: 'failed' })),
+    [api],
+  )
+  useEffect(() => {
+    const control = new AbortController()
+    void load(control.signal)
+    return () => control.abort()
+  }, [load])
+  return (
+    <SentOrdersView
+      read={read}
+      prefix={prefix}
+      allHref={allHref}
+      pictures={pictures}
+      mayConfirm={manages}
+      onConfirm={setConfirm}
+      window={
+        confirm ? (
+          <ConfirmOrderWindow
+            key={confirm}
+            open
+            requestId={confirm}
+            onClose={() => setConfirm(null)}
+            onConfirmed={() => {
+              setConfirm(null)
+              void load()
+            }}
+          />
+        ) : null
+      }
+    />
+  )
+}
+
+/** The face, drawn from its model (no fetch): the card, its rows, the empty line. */
+export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, onConfirm, window = null }: { read: Read; prefix: string; allHref: string; pictures: ReadPictures | null; mayConfirm: boolean; onConfirm?: (requestId: string) => void; window?: ReactNode }) {
+  const t = useT(NS)
+  const rows = read.status === 'ready' ? read.rows : []
+  return (
+    <OfficeCard
+      icon={Mail}
+      tone="blue"
+      title={t('incoming.face.title')}
+      count={read.status === 'ready' ? rows.length : null}
+      sub={t('incoming.face.sub')}
+      end={
+        <Link className="nds-btn sm ghost" href={allHref} title={t('incoming.face.allHint')}>
+          <span>{t('incoming.face.all')}</span>
+          <ChevronRight size={14} aria-hidden />
+        </Link>
+      }
+    >
+      {read.status === 'loading' ? (
+        <p className="fw-oc-sub">{t('incoming.face.reading')}</p>
+      ) : read.status === 'failed' ? (
+        <p className="fw-oc-sub">{t('incoming.face.failed')}</p>
+      ) : rows.length === 0 ? (
+        <OfficeEmpty>{t('incoming.face.none')}</OfficeEmpty>
+      ) : (
+        <RowCards>
+          {rows.map((row) => {
+            const facts = sentFactsOf(row)
+            const number = row.number ?? t('part.noNumber')
+            return (
+              <RowCard
+                key={`${row.kind}:${row.id}`}
+                tone="blue"
+                picture={<RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={number} size="board" read={pictures} />}
+                href={row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`}
+                title={`${number} · ${row.subject ?? t('part.noSubject')}`}
+                sub={`${row.party.name} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
+                chip={
+                  row.customerOnHold ? (
+                    <OfficeFlag tone="yellow" icon={PauseCircle}>
+                      {t('incoming.onHold')}
+                    </OfficeFlag>
+                  ) : null
+                }
+                side={
+                  mayConfirm && row.kind === 'REQUEST' && row.may.confirm ? (
+                    <Button size="sm" variant="secondary" onClick={() => onConfirm?.(row.id)}>
+                      <Check size={14} aria-hidden /> {t('incoming.confirm')}
+                    </Button>
+                  ) : null
+                }
+              />
+            )
+          })}
+        </RowCards>
+      )}
+      {window}
+    </OfficeCard>
+  )
+}

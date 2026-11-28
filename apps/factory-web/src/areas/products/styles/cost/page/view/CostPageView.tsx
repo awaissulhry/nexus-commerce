@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Lock } from 'lucide-react'
+import { ChartColumn, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure } from '@nexus/ui/components'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { BySizeCard } from '../../bysize/view/BySizeCard'
 import { CostStepsCard } from '../../components/view/CostStepsCard'
 import { TargetPriceCard } from '../../goalseek/view/TargetPriceCard'
 import { CostNowCard, type CostNowModel } from '../../now/view/CostNowCard'
-import { KeepWindow, type KeepWindowModel } from '../../now/view/KeepWindow'
+import type { KeepRowModel } from '../../now/view/KeepRow'
 import { PriceCard, type PriceCardModel } from '../../now/view/PriceCard'
 import type { Words } from '../../now/model'
 import { SizeMixCard } from '../../sizemix/view/SizeMixCard'
@@ -37,15 +37,16 @@ export interface CostPageModel {
   readonly now: CostNowModel
   readonly price: PriceCardModel
   readonly whatIf: WhatIfModel | null
-  readonly keep: KeepWindowModel | null
+  /** owb-pd-lm5: the inline Keep row (null: the cost now is not known). */
+  readonly keep: KeepRowModel | null
+  /** owb-pd-lm5: the answer line's tone (prototype answerLine: red under the cost, yellow under the target or higher, green). */
+  readonly tone: 'danger' | 'warning' | 'success'
   readonly sheets: CostSheetsModel
 }
 
 export interface CostPageActions {
-  readonly onKeepOpen: () => void
   readonly onKeepReason: (text: string) => void
   readonly onKeep: () => void
-  readonly onKeepClose: () => void
   readonly onRetryNow: () => void
   readonly onRetryPrice: () => void
   readonly onWhatIf: (input: WhatIfInput) => void
@@ -60,19 +61,21 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
   return (
     <div className="fw-ct-room">
       <div className="fw-ct fw-cs">
-        <Card padded>
-          <div className="fw-ct-body">
-            <p className="fw-ct-top">{model.top.map(say).join(' ')}</p>
-            {model.frozen && (
-              <p className="fw-ct-note">
-                <Lock size={14} aria-hidden /> {t('top.frozen', { revision: model.frozen.revision })}
-              </p>
-            )}
-          </div>
-        </Card>
+        {/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin, then ONE lock line. */}
+        <p className="fw-ct-line" data-tone={model.tone}>
+          <span className="fw-ct-line-tile" aria-hidden>
+            <ChartColumn size={16} />
+          </span>
+          <span>{model.top.map(say).join(' ')}</span>
+        </p>
+        {model.frozen && (
+          <p className="fw-ct-note">
+            <Lock size={14} aria-hidden /> {t('top.frozen', { revision: model.frozen.revision })}
+          </p>
+        )}
         {model.notice && <Banner tone="success" title={say(model.notice)} />}
 
-        <CostNowCard model={model.now} onKeep={actions.onKeepOpen} onRetry={actions.onRetryNow} ratesDoor={ratesDoor} />
+        <CostNowCard model={model.now} keep={model.keep} onKeepReason={actions.onKeepReason} onKeep={actions.onKeep} onRetry={actions.onRetryNow} ratesDoor={ratesDoor} />
         <PriceCard model={model.price} onRetry={actions.onRetryPrice} />
 
         <div className="fw-ct-pair">
@@ -81,6 +84,9 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
         </div>
 
         {sheets.versions && <VersionsCard model={sheets.versions} actions={actions.sheets?.versions} />}
+
+        {/* owb-pd-lm5: the factory's rates, last (prototype "The factory’s rates" card: what they are + the window's door). */}
+        <Card header={t('ratesCard.title')} headingLevel={2} description={t('ratesCard.answer')} headerAction={ratesDoor} />
 
         <Disclosure summary={t('more.summary')}>
           <div className="fw-ct">
@@ -92,7 +98,6 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
         </Disclosure>
       </div>
 
-      {model.keep && <KeepWindow model={model.keep} onReason={actions.onKeepReason} onKeep={actions.onKeep} onClose={actions.onKeepClose} />}
     </div>
   )
 }

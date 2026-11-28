@@ -548,6 +548,7 @@ function Today({ model, actions, top }: { model: TodayViewModel; actions?: Today
 
   return (
     <div className="fw-today">
+      {top /* owb-of4: the orders on Today; owb-of-lm1 (LOOK MATCH): FIRST, as the prototype's Today begins — today's own parts follow */}
       {band}
       {model.notice && (
         <Banner
@@ -556,8 +557,6 @@ function Today({ model, actions, top }: { model: TodayViewModel; actions?: Today
           action={actions?.onDismissNotice ? <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>{t('today.dismiss')}</Button> : undefined}
         />
       )}
-      {top /* owb-of4: the orders on Today */}
-
       {head}
 
       {/* Wide screens: the work (the list, the flow strip) and my lists side by side (design: panels half / two-thirds). */}

@@ -2,23 +2,28 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, Plus } from 'lucide-react'
+import { Boxes, CheckCheck, CheckCircle2, FileText, Maximize2, Package, Plus, Truck, X, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Pill } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
-import { STATUS_TONE } from '../../shipments/model'
-import { SHIPMENT_CHIPS, type CustomerGroup, type Said, type ShipmentChip, type ShipmentLine } from '../model'
+import type { ShipmentRow } from '../../shipments/api'
+import { chipCountWords, rowActOf, SHIPMENT_CHIPS, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentChip, type ShipmentLine } from '../model'
 import '../ready-to-ship.css'
 
 /**
- * owb-ss3 step 3.4 (design plan § 5n; ship.js `officeShip`) — Warehouse › Ready to ship, drawn: section "Ready to ship" — every order
- * with ready garments BY CUSTOMER (a card per customer: the box that ticks all its orders, each order with its box, its number, the
- * customer's reference and its ready pieces; "These orders can go in one shipment"), the head's acts **One shipment for the n orders**
- * (held with why: two customers never travel together) and **Add to SH-…** (the customer's drafts the ticked orders may join); section
- * "Shipments" — the chips Open · On the way · Arrived · All and one row per shipment. Phone: the cards stack; wide: the cards fill the
- * row (no dead space). Draws its model; fetches nothing.
+ * owb-ss3 step 3.4, look-matched in owb-ss-lm1a (ship.js `officeShip`; design plan walks 54, 57, 63) — Shipping › Ready to ship, drawn as
+ * the prototype: section "Ready to ship" — per customer a head row (the box that ticks all its orders · THE CUSTOMER · how many orders ·
+ * "These orders can go in one shipment."), then ONE wide card per order (its box outside; a green edge, the order's picture, "NUMBER ·
+ * what it is", "customer · 2 of 2 pieces ready · promised day", its own **Ship…** / **Ship the ready pieces…** / **Plan a shipment…**);
+ * the bar of acts shows above the list only while orders are ticked ("2 selected", **One shipment for the 2 orders…** (held with why:
+ * two customers never travel together), **Add to SH-…**, Clear); section "Shipments" — chips that each count (Open · Shipped · Arrived ·
+ * All) and one row per shipment (its state icon, "**SH-…** · customer · pieces · parcels", where it goes · carrier · the orders it carries ·
+ * when it left · tracking, the state chip, the next step, open). Draws its model; fetches nothing (the pictures: the page's reader).
  */
 
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
@@ -26,6 +31,8 @@ export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'
 export interface ReadyToShipViewModel {
   readonly prefix: string
   readonly plan: boolean
+  /** owb-ss-lm1a: pack and send too (shipping.manage): the order's act says Ship…, else Plan a shipment…. */
+  readonly send?: boolean
   readonly groups: Part<readonly CustomerGroup[]>
   readonly ticked: ReadonlySet<string>
   readonly picked: { readonly orders: number; readonly customers: number; readonly pieces: number }
@@ -37,13 +44,20 @@ export interface ReadyToShipViewModel {
   readonly problem: { readonly key: string; readonly detail: string | null } | null
   readonly chip: ShipmentChip
   readonly shipments: Part<readonly ShipmentLine[]>
+  /** owb-ss-lm1a: each chip's count (its first page); absent: not read yet. */
+  readonly counts?: Partial<Readonly<Record<ShipmentChip, ChipCount>>>
+  /** owb-ss-lm1a: the page's picture reader (the order's picture); none: the placeholder. */
+  readonly pictures?: ReadPictures | null
 }
 
 export interface ReadyToShipViewActions {
   readonly onTick?: (salesOrderId: string) => void
   readonly onTickCustomer?: (group: CustomerGroup) => void
+  readonly onClear?: () => void
   readonly onOneShipment?: () => void
   readonly onAddTo?: (shipmentId: string) => void
+  /** owb-ss-lm1a: the order's own act opens the window "Ship the whole order…". */
+  readonly onShip?: (salesOrderId: string) => void
   readonly onChip?: (chip: ShipmentChip) => void
   readonly onRetry?: (part: 'orders' | 'shipments') => void
 }
@@ -62,48 +76,53 @@ function ReadySection({ model, actions }: { model: ReadyToShipViewModel; actions
   const s = useT('shipments')
   const groups = model.groups.state === 'ready' ? model.groups.value : []
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
-  const buttons: ReactNode[] = model.plan
-    ? [
-        <Button key="one" size="sm" variant="primary" heldReason={model.one.held ? t(model.one.held.key, model.one.held.params) : null} onClick={() => actions.onOneShipment?.()}>
-          <Boxes size={14} aria-hidden /> {t(model.one.words.key, model.one.words.params)}
-        </Button>,
-        ...model.drafts.map((draft) => (
-          <Button key={draft.shipmentId} size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onAddTo?.(draft.shipmentId)}>
-            <Plus size={14} aria-hidden /> {t('act.addTo', { number: draft.number })}
-          </Button>
-        )),
-      ]
-    : []
-  const answer = model.groups.state !== 'ready' ? null : orders === 0 ? t('ready.empty') : model.plan ? (model.picked.orders > 0 ? t('ready.picked', { count: model.picked.orders, pieces: model.picked.pieces }) : t('ready.answer')) : t('ready.readOnly')
+  const answer = model.groups.state !== 'ready' ? null : orders === 0 ? t('ready.empty') : model.plan ? t('ready.answer') : null
   return (
-    <Section id="ready" title={t('ready.title')} answer={answer} buttons={buttons} info={<p>{t('ready.info')}</p>}>
-      {model.groups.state === 'reading' ? <PartReading rows={3} height={56} /> : null}
+    <Section id="ready" title={t('ready.title')} answer={answer} info={<p>{t('ready.info')}</p>}>
+      {model.groups.state === 'reading' ? <PartReading rows={3} height={64} /> : null}
       {model.groups.state === 'failed' ? <Failed part={t('ready.title')} problem={s(model.groups.problem)} onRetry={() => actions.onRetry?.('orders')} /> : null}
+      {model.plan && model.picked.orders > 0 ? (
+        <div className="fw-rts-bulk" role="toolbar" aria-label={t('ready.bulk')}>
+          <span className="fw-rts-bulkn">
+            <CheckCheck size={15} aria-hidden /> {t('ready.selected', { count: model.picked.orders })}
+          </span>
+          <Button size="sm" variant="primary" heldReason={model.one.held ? t(model.one.held.key, model.one.held.params) : null} onClick={() => actions.onOneShipment?.()}>
+            <Boxes size={14} aria-hidden /> {t(model.one.words.key, model.one.words.params)}
+          </Button>
+          {model.drafts.map((draft) => (
+            <Button key={draft.shipmentId} size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onAddTo?.(draft.shipmentId)}>
+              <Plus size={14} aria-hidden /> {t('act.addTo', { number: draft.number })}
+            </Button>
+          ))}
+          <span className="fw-rts-sp" />
+          <Button size="sm" variant="quiet" onClick={() => actions.onClear?.()}>
+            <X size={14} aria-hidden /> {t('ready.clear')}
+          </Button>
+        </div>
+      ) : null}
       {model.problem ? (
         <Banner tone="danger" title={s(model.problem.key)}>
           {model.problem.detail}
         </Banner>
       ) : null}
       {groups.length > 0 ? (
-        <div className="fw-rts-groups">
+        <div className="fw-rts-stack">
           {groups.map((group) => (
-            <CustomerCard key={group.partyId} group={group} model={model} actions={actions} />
+            <CustomerGroupRows key={group.partyId} group={group} model={model} actions={actions} />
           ))}
         </div>
-      ) : model.groups.state === 'ready' ? (
-        <Quiet>{t('ready.empty')}</Quiet>
       ) : null}
     </Section>
   )
 }
 
-function CustomerCard({ group, model, actions }: { group: CustomerGroup; model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+function CustomerGroupRows({ group, model, actions }: { group: CustomerGroup; model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
   const t = useT('ready-to-ship')
   const all = group.orders.every((row) => model.ticked.has(row.salesOrderId))
   const some = group.orders.some((row) => model.ticked.has(row.salesOrderId))
   return (
-    <section className="fw-rts-card" aria-label={group.name}>
-      <header className="fw-rts-card-h">
+    <section className="fw-rts-group" aria-label={group.name}>
+      <div className="fw-rts-gh">
         {model.plan ? (
           <Checkbox
             checked={all}
@@ -114,64 +133,127 @@ function CustomerCard({ group, model, actions }: { group: CustomerGroup; model: 
             aria-label={t('ready.tickCustomer', { name: group.name })}
           />
         ) : null}
-        <span className="fw-rts-card-t">
-          <b>{group.name}</b> <span className="fw-rts-mu">{group.code}</span>
-        </span>
-        <Pill tone="success">{t('ready.pieces', { count: group.pieces })}</Pill>
-      </header>
-      {group.orders.length > 1 ? <p className="fw-rts-mu">{t('ready.together')}</p> : null}
-      <ul className="fw-rts-orders">
-        {group.orders.map((row) => (
-          <li key={row.salesOrderId} className="fw-rts-order">
-            {model.plan ? <Checkbox checked={model.ticked.has(row.salesOrderId)} onChange={() => actions.onTick?.(row.salesOrderId)} aria-label={t('ready.tickOrder', { number: row.number })} /> : null}
-            <Link className="fw-rts-link" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.salesOrderId)}?tab=shipments`}>
-              {row.number}
-            </Link>
-            {row.customerRef ? <span className="fw-rts-mu">{row.customerRef}</span> : null}
-            <span className="fw-rts-sp" />
-            <span>{t('ready.pieces', { count: row.pieces })}</span>
-          </li>
-        ))}
-      </ul>
+        <span className="fw-rts-gname">{group.name}</span>
+        <span className="fw-rts-n">{group.orders.length}</span>
+        {group.orders.length > 1 ? <span className="fw-rts-gnote">{t('ready.together')}</span> : null}
+      </div>
+      {group.orders.map((row) => (
+        <OrderLine key={row.salesOrderId} row={row} group={group} model={model} actions={actions} />
+      ))}
     </section>
   )
 }
+
+function OrderLine({ row, group, model, actions }: { row: ReadyRow; group: CustomerGroup; model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+  const t = useT('ready-to-ship')
+  const locale = useLocale()
+  const act = rowActOf(row, { plan: model.plan, send: model.send ?? model.plan })
+  const ready = row.ordered !== null && row.ordered > 0 ? t('ready.of', { ready: row.pieces, count: row.ordered }) : t('ready.pieces', { count: row.pieces })
+  const promised = row.promised ? ` · ${t('ready.promised', { day: formatDate(`${row.promised}T12:00:00Z`, { locale }) })}` : ''
+  return (
+    <div className="fw-rts-line">
+      {model.plan ? <Checkbox checked={model.ticked.has(row.salesOrderId)} onChange={() => actions.onTick?.(row.salesOrderId)} aria-label={t('ready.tickOrder', { number: row.number })} /> : null}
+      <div className="fw-rts-bcard is-ready">
+        <RecordPicture source="order" recordId={row.salesOrderId} number={row.number} size="board" read={model.pictures ?? null} />
+        <div className="fw-rts-bmain">
+          <Link className="fw-rts-blink" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.salesOrderId)}?tab=shipments`}>
+            <span className="fw-rts-bt">{row.title ? `${row.number} · ${row.title}` : row.number}</span>
+            <span className="fw-rts-bs">
+              {group.name} · {ready}
+              {promised}
+            </span>
+          </Link>
+          {act ? (
+            <Button size="sm" onClick={() => actions.onShip?.(row.salesOrderId)}>
+              <Truck size={14} aria-hidden /> {t(act.key, act.params)}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The state of a shipment as the prototype's chip: Draft and Packed are line chips; Shipped and Delivered the order's own life chip. */
+function ShipmentChipOf({ status }: { status: ShipmentRow['status'] }): ReactElement {
+  const s = useT('shipments')
+  if (status === 'SHIPPED') return <StateChip life="SHIPPED" />
+  if (status === 'DELIVERED') return <StateChip life="DELIVERED" />
+  const mark = status === 'PACKED' ? Package : status === 'CANCELLED' ? XCircle : FileText
+  return <StateChip chip={{ words: s(`status.${status}`), tone: status === 'PACKED' ? 'info' : 'neutral', mark, line: true }} />
+}
+
+const ROW_ICON: Readonly<Partial<Record<ShipmentRow['status'], ReactNode>>> = Object.freeze({
+  DRAFT: <FileText size={16} aria-hidden />,
+  PACKED: <Package size={16} aria-hidden />,
+  SHIPPED: <Truck size={16} aria-hidden />,
+  DELIVERED: <CheckCircle2 size={16} aria-hidden />,
+})
 
 function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
   const t = useT('ready-to-ship')
   const s = useT('shipments')
   const locale = useLocale()
   const rows = model.shipments.state === 'ready' ? model.shipments.value : []
+  const all = model.counts?.all
   return (
-    <Section id="shipments" title={t('ships.title')} answer={model.shipments.state === 'ready' ? (rows.length > 0 ? t('ships.answer', { count: rows.length }) : t('ships.empty')) : null} info={<p>{t('ships.info')}</p>}>
-      <div className="fw-rts-chips" role="group" aria-label={t('ships.chips')}>
-        {SHIPMENT_CHIPS.map((chip) => (
-          <FilterChip key={chip} pressed={model.chip === chip} count={model.chip === chip && model.shipments.state === 'ready' ? rows.length : undefined} onClick={() => actions.onChip?.(chip)}>
-            {t(`ships.chip.${chip}`)}
-          </FilterChip>
-        ))}
-      </div>
+    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>}>
+      {all && all.n === 0 ? null : (
+        <div className="fw-rts-chips" role="group" aria-label={t('ships.chips')}>
+          {SHIPMENT_CHIPS.map((chip) => (
+            <FilterChip key={chip} pressed={model.chip === chip} count={chipCountWords(model.counts?.[chip]) ?? (model.chip === chip && model.shipments.state === 'ready' ? rows.length : undefined)} onClick={() => actions.onChip?.(chip)}>
+              {t(`ships.chip.${chip}`)}
+            </FilterChip>
+          ))}
+        </div>
+      )}
       {model.shipments.state === 'reading' ? <PartReading rows={3} /> : null}
       {model.shipments.state === 'failed' ? <Failed part={t('ships.title')} problem={s(model.shipments.problem)} onRetry={() => actions.onRetry?.('shipments')} /> : null}
       {rows.length > 0 ? (
-        <ul className="fw-rts-ships">
-          {rows.map((row) => (
-            <li key={row.id} className="fw-rts-ship">
-              <Link className="fw-rts-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`}>
-                {row.number}
-              </Link>
-              <Pill tone={STATUS_TONE[row.status]}>{s(`status.${row.status}`)}</Pill>
-              <span className="fw-rts-t">{row.customer}</span>
-              <span className="fw-rts-mu">{row.orders.join(', ')}</span>
-              <span className="fw-rts-mu">
-                {t('ships.garments', { count: row.garments })} · {t('ships.parcels', { count: row.parcels })}
-              </span>
-              {row.carrier ? <span className="fw-rts-mu">{row.carrier}</span> : null}
-              <span className="fw-rts-mu">{formatDate(row.at, { locale })}</span>
-            </li>
-          ))}
-        </ul>
-      ) : model.shipments.state === 'ready' ? (
+        <div className="fw-rts-ships">
+          {rows.map((row) => {
+            const href = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.id)}`
+            const small = [
+              row.place ? t('ships.to', { place: row.place }) : null,
+              row.carrier ?? t('ships.noCarrier'),
+              row.orders.length > 0 ? t('ships.carries', { orders: row.orders.join(', ') }) : null,
+              row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
+            ].filter((part): part is string => part !== null)
+            return (
+              <div key={row.id} className="fw-rts-ship">
+                <span className="fw-rts-sicon">{ROW_ICON[row.status] ?? <FileText size={16} aria-hidden />}</span>
+                <span className="fw-rts-smain">
+                  <span>
+                    <b>{row.number}</b> · {row.customer} · {t('ships.pieces', { count: row.garments })} · {t('ships.parcels', { count: row.parcels })}
+                  </span>
+                  <small className="fw-rts-ssmall">
+                    {small.join(' · ')}
+                    {row.tracking.length > 0 ? (
+                      <>
+                        {' · '}
+                        <span className="fw-rts-mono">{row.tracking.join(', ')}</span>
+                      </>
+                    ) : null}
+                  </small>
+                </span>
+                <ShipmentChipOf status={row.status} />
+                {row.status === 'DRAFT' && model.plan ? (
+                  <Button size="sm" asChild>
+                    <Link href={href}>
+                      <Package size={14} aria-hidden /> {(model.send ?? model.plan) ? t('ships.pack') : t('ships.openPlan')}
+                    </Link>
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="quiet" asChild>
+                  <Link href={href} aria-label={t('ships.open', { number: row.number })}>
+                    <Maximize2 size={14} aria-hidden />
+                  </Link>
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      ) : model.shipments.state === 'ready' && !(all && all.n === 0) ? (
         <Quiet>{t('ships.none')}</Quiet>
       ) : null}
     </Section>

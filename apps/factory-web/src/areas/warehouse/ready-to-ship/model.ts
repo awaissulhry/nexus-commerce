@@ -1,5 +1,5 @@
 import type { NewShipmentBody, ReadyOrder, ShipmentQuery, ShipmentRow } from '../shipments/api'
-import { linesOf, MAX_ORDERS, piecesOf } from '../../sales/orders/record/shipments/ways/model'
+import { linesOf, MAX_ORDERS, piecesOf, titleOf } from '../../sales/orders/record/shipments/ways/model'
 
 /**
  * owb-ss3 step 3.4 (design plan § 5n "Shipping › Ready to ship"; ship.js `officeShip`) — Warehouse › Ready to ship, pure: every order with
@@ -18,8 +18,25 @@ export interface ReadyRow {
   readonly salesOrderId: string
   readonly number: string
   readonly customerRef: string | null
+  /** owb-ss-lm1a (ship.js: "SEED-SO-0106 · Gloves reorder"): the order in a few words — its first style's name, "+N" with more styles. */
+  readonly title: string
   /** Released garments on no shipment. */
   readonly pieces: number
+  /** owb-ss-lm1a ("2 of 2 pieces ready"): every garment the order asks for; null: an older answer. */
+  readonly ordered: number | null
+  /** owb-ss-lm1a ("promised 02/12/2026"): the earliest promised day of its released garments (YYYY-MM-DD); null: none. */
+  readonly promised: string | null
+}
+
+/**
+ * owb-ss-lm1a (ship.js `officeShip`, each order's own button): **Ship…** when every garment of the order is ready, **Ship the ready
+ * pieces…** when only some are, **Plan a shipment…** for a person who plans but does not pack and send; none without the plan right. Each
+ * opens the window "Ship the whole order…" (it makes a DRAFT: the person packs and sends in Warehouse).
+ */
+export function rowActOf(row: Pick<ReadyRow, 'pieces' | 'ordered'>, rights: { readonly plan: boolean; readonly send: boolean }): Said | null {
+  if (!rights.plan) return null
+  if (!rights.send) return { key: 'act.plan' }
+  return row.ordered !== null && row.pieces < row.ordered ? { key: 'act.shipReady' } : { key: 'act.ship' }
 }
 
 export interface CustomerGroup {
@@ -37,7 +54,7 @@ export function byCustomer(orders: readonly ReadyOrder[]): CustomerGroup[] {
     const pieces = piecesOf(order)
     if (pieces <= 0) continue
     const group = groups.get(order.partyId) ?? { partyId: order.partyId, code: order.party.code, name: order.party.legalName, orders: [] }
-    group.orders.push({ salesOrderId: order.salesOrderId, number: order.number, customerRef: order.customerRef, pieces })
+    group.orders.push({ salesOrderId: order.salesOrderId, number: order.number, customerRef: order.customerRef, title: titleOf(order), pieces, ordered: order.ordered ?? null, promised: order.shipBy?.day ?? null })
     groups.set(order.partyId, group)
   }
   return [...groups.values()]
@@ -81,7 +98,7 @@ export function oneShipmentHeld(input: { readonly plan: boolean; readonly select
   return null
 }
 
-/** The button's words: "Make a shipment" for one order, "One shipment for the n orders" for several. */
+/** The button's words: "Create a shipment…" for one order, "One shipment for the n orders…" for several (ship.js bulk bar). */
 export const oneShipmentWords = (count: number): Said => (count > 1 ? { key: 'act.oneShipment', params: { count } } : { key: 'act.makeShipment' })
 
 /** The ticked orders of ONE customer in ONE DRAFT (today's create: the first order first, `salesOrderIds` when several). */
@@ -136,6 +153,10 @@ export interface ShipmentLine {
   readonly carrier: string | null
   /** The day it left (SHIPPED, DELIVERED) or was made. */
   readonly at: string
+  /** owb-ss-lm1a (ship.js `shRow`): where it goes ("Milan, IT"; null: not known yet), when it left, its tracking numbers. */
+  readonly place: string | null
+  readonly leftAt: string | null
+  readonly tracking: readonly string[]
 }
 
 export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
@@ -149,5 +170,17 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     parcels: row.parcels,
     carrier: row.carrierName ?? row.carrierCode,
     at: row.shippedAt ?? row.createdAt,
+    place: [row.shipTo?.city, row.shipTo?.country].filter((part): part is string => !!part).join(', ') || null,
+    leftAt: row.shippedAt ?? null,
+    tracking: row.trackingNumbers ?? [],
   }))
 }
+
+/** owb-ss-lm1a (ship.js: every chip counts, "Open 0 · Shipped 0 · Arrived 2 · All 2"): a chip's count from its first page ("100+" beyond). */
+export interface ChipCount {
+  readonly n: number
+  readonly more: boolean
+}
+export const CHIP_PAGE = 100
+export const chipCountOf = (page: { readonly shipments: readonly unknown[]; readonly nextCursor: string | null }): ChipCount => ({ n: page.shipments.length, more: page.nextCursor !== null })
+export const chipCountWords = (count: ChipCount | undefined): string | undefined => (count ? `${count.n}${count.more ? '+' : ''}` : undefined)
