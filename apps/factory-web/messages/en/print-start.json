@@ -6,32 +6,46 @@
     "printed": "Printed on {day}",
     "printedWhy": "The work has started. To print a page or a card again, use Print again….",
     "notConfirmed": "Confirm the order first: then it waits for the print.",
-    "pages_one": "{count} design page with its scan code",
-    "pages_other": "{count} design pages with their scan code",
-    "cards_one": "{count} basket card",
-    "cards_other": "{count} basket cards",
-    "cardsAtCutting": "Basket cards print at cutting on this site",
-    "placed": {
-      "some": "{done} of {of} placed — the code goes to the usual place",
-      "all": "All {of} codes placed by a person",
-      "none": "The code goes to the usual place: top right"
+    "designWaits": "The customer did not approve the design yet. You can print now.",
+    "sum": {
+      "pages_one": "{count} page",
+      "pages_other": "{count} pages",
+      "sheets_one": "{count} sheet",
+      "sheets_other": "{count} sheets",
+      "cards_one": "{count} basket card",
+      "cards_other": "{count} basket cards",
+      "withCards": "{pages} on {sheets} and {cards} print.",
+      "atCutting": "{pages} on {sheets} print."
     },
-    "basketsOfLine_one": "{count} basket",
-    "basketsOfLine_other": "{count} baskets",
-    "workOrders_one": "The work order it makes and starts ({count})",
-    "workOrders_other": "The work orders it makes and starts ({count})",
-    "newWorkOrder": "New",
-    "pieces_one": "{count} piece",
-    "pieces_other": "{count} pieces",
-    "willStart": "It starts",
-    "willMake": "It is made and starts",
+    "noPages": "No piece of this order has a design page yet.",
+    "pieceLine_one": "{on} of {count} page · code on {codes}",
+    "pieceLine_other": "{on} of {count} pages · code on {codes}",
+    "page": {
+      "design": "Design page",
+      "measurements": "Measurement page",
+      "code": "code {where} · {mm} mm",
+      "codeBy": "code {where} · {mm} mm · by {name}",
+      "place": "{page}: move the scan code"
+    },
+    "codeRule": "Each piece keeps the scan code on one printed page at least.",
+    "codeRuleWhy": "Each loose sheet carries the code, so no sheet gets lost.",
+    "codeTap": "Tap a page to drag its code or to change its size.",
+    "placedByPerson_one": "{count} design page placed by a person.",
+    "placedByPerson_other": "{count} design pages placed by a person.",
+    "card": {
+      "title": "The basket card",
+      "no": "Basket 1",
+      "due": "due {day}",
+      "route": "The steps of this basket",
+      "codeLater": "Each basket gets its own scan code at the print"
+    },
+    "cardsAtCutting": "Basket cards print at cutting on this site",
     "mustFix_one": "Must be fixed first ({count})",
     "mustFix_other": "Must be fixed first ({count})",
     "warnings_one": "Warning ({count}): you can go on",
     "warnings_other": "Warnings ({count}): you can go on",
     "reason": "Why do you go on without the material?",
-    "reasonHint": "The history keeps these words with the start.",
-    "hint": "The pages and the cards print in this browser. The scan codes are the work order numbers and the basket codes: they never change."
+    "reasonHint": "The history keeps these words with the start."
   },
   "held": {
     "noRight": "Your role does not print and start the work",
@@ -47,7 +61,7 @@
   "again": {
     "title": "Print again",
     "act": "Print again",
-    "actCount": "Print again · pages: {pages} · cards: {cards}",
+    "actCount": "Print again · {pages}, {cards}",
     "readFailed": "The pages could not be read",
     "nothingStarts": "Nothing starts, and no basket moves.",
     "sameCodes": "The scan codes stay the same. An old page that comes back still opens the same basket.",
@@ -58,15 +72,11 @@
       "SMALL_CHANGE": "A small change",
       "ONE_MORE_COPY": "One more copy"
     },
-    "note": "What changed?",
-    "noteHint": "The baskets of this piece show “The design changed” on the floor, with these words.",
+    "note": "What changed? The floor reads these words on the basket.",
+    "noteHint": "The baskets of these pieces show “The design changed”. The worker taps “I saw the new design” before the next start. The new page says “Print 2”, so the old page is easy to find.",
     "notePlaceholder": "For example: the chest logo is 2 cm bigger",
-    "pages_one": "The page ({count})",
-    "pages_other": "The pages ({count})",
     "noPages": "No piece of this order has a mockup page.",
     "page": "Page {n}",
-    "cards_one": "The basket card ({count})",
-    "cards_other": "The basket cards ({count})",
     "allCards": "All",
     "noCards": "None",
     "cardsMissing": "The basket cards could not be read. The pages still print.",
@@ -78,6 +88,29 @@
       "why": "Choose why",
       "note": "Type what changed",
       "noteLong": "At most {max} characters"
+    },
+    "pagesTitle": "The pages",
+    "ticked": "{n} of {of} ticked · tap a page to tick it",
+    "basketsOnFloor_one": "{count} basket on the floor",
+    "basketsOnFloor_other": "{count} baskets on the floor",
+    "tile": {
+      "on": "{page}: it prints again",
+      "off": "{page}: it does not print",
+      "printsAs": "prints as print {n}",
+      "stays_one": "printed once · stays as it is",
+      "stays_other": "printed {count} times · stays as it is"
+    },
+    "print": "Print",
+    "moveCode": "Move the code",
+    "moveCodeHint": "Move the scan code on this page first",
+    "cardsTitle": "The basket cards",
+    "pageLost": "page lost",
+    "before": "Printed again before",
+    "n": {
+      "pages_one": "{count} page",
+      "pages_other": "{count} pages",
+      "cards_one": "{count} card",
+      "cards_other": "{count} cards"
     }
   },
   "sheet": {
@@ -147,6 +180,17 @@
       "noRight": "Your role does not place the scan code",
       "drawing": "The page is still drawing",
       "unchanged": "Move or size the code first: this place is saved"
+    },
+    "region": {
+      "TOP_LEFT": "Top left",
+      "TOP_MIDDLE": "Top middle",
+      "TOP_RIGHT": "Top right",
+      "MIDDLE_LEFT": "Middle left",
+      "MIDDLE": "Middle",
+      "MIDDLE_RIGHT": "Middle right",
+      "BOTTOM_LEFT": "Bottom left",
+      "BOTTOM_MIDDLE": "Bottom middle",
+      "BOTTOM_RIGHT": "Bottom right"
     }
   }
 }

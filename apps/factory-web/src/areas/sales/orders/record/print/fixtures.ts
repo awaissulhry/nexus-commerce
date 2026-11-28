@@ -1,12 +1,15 @@
+import type { Department } from '../../../../../lib/department/model'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import type { PrintPreview } from './api'
-import { startHeldOf } from './model'
-import { PrintStartView, type PrintStartViewModel } from './view/PrintStartView'
+import { startHeldOf, startPiecesOf } from './model'
+import { DEMO_DESIGN_PAGE as DESIGN, DEMO_SIZES_PAGE as SIZES } from './demo-pages'
+import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
 /**
- * owb-ss4 step 4.1 — the window "Print and start the work" in the design index (`/design/SCR-owb-print-start`): ready (1 of 3 placed),
- * a material warning that asks for a reason, refused (the deposit), the switch off at this site, printed already, reading. Made-up data
- * only (example numbers, style codes).
+ * owb-ss4 step 4.1, owb-ss-lm2a (look match) — the window "Print and start the work" in the design index (`/design/SCR-owb-print-start`):
+ * ready (two pieces, a design page placed by a person, a measurement page, the sample card), the design still waits for the customer, a
+ * material warning that asks for a reason, refused (the deposit), the switch off at this site, printed already, reading. The pages are
+ * made-up drawings (the index reads no file). Made-up data only (example numbers, style codes, the customer CODE).
  */
 
 const PREVIEW: PrintPreview = {
@@ -24,25 +27,59 @@ const PREVIEW: PrintPreview = {
   needsMaterialReason: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
-    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: 2, placed: true },
-    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: 1, placed: false },
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'application/pdf' } },
+    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null },
   ],
-  placed: { done: 1, of: 3 },
+  placed: { done: 1, of: 2 },
+  designWaits: false,
+  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
-const model = (preview: PrintPreview, reason = ''): PrintStartViewModel => ({ open: true, state: 'ready', readProblem: null, orderNumber: 'SO-2026-0101', preview, reason, held: startHeldOf({ may: true, preview, reason, busy: false }), busy: false, writeProblem: null })
+const PIECES: StartPieceView[] = startPiecesOf(PREVIEW.pages).map((piece) => ({
+  ...piece,
+  pages: piece.pages.map((page) => ({
+    ...page,
+    drawn: page.kind === 'MEASUREMENTS' ? { src: SIZES, widthMm: 210, heightMm: 297 } : { src: DESIGN, widthMm: 297, heightMm: 210 },
+    drawFailed: false,
+    saved: page.fileId === 'file-1' ? { xMm: 255, yMm: 28, sizeMm: 30, placedBy: { name: 'Dina Designer' } } : null,
+  })),
+}))
+const STEPS: Department[] = [
+  { no: 1, tone: 'blue', icon: 'ruler', name: 'Pattern making', shortName: 'Pattern', nameUr: 'پیٹرن' },
+  { no: 2, tone: 'orange', icon: 'scissors', name: 'Cutting', shortName: 'Cutting', nameUr: 'کٹنگ' },
+  { no: 3, tone: 'pink', icon: 'layers', name: 'Patch and print', shortName: 'Patch & print', nameUr: 'پیچ ورک اور پرنٹنگ' },
+  { no: 4, tone: 'cyan', icon: 'shirt', name: 'Stitching', shortName: 'Stitching', nameUr: 'سلائی' },
+  { no: 5, tone: 'purple', icon: 'shield-check', name: 'Quality', shortName: 'Quality', nameUr: 'کوالٹی چیک' },
+  { no: 6, tone: 'yellow', icon: 'package', name: 'Packing', shortName: 'Packing', nameUr: 'پیکنگ' },
+]
+const model = (preview: PrintPreview, reason = '', over: Partial<PrintStartViewModel> = {}): PrintStartViewModel => ({
+  open: true,
+  state: 'ready',
+  readProblem: null,
+  orderNumber: 'SO-2026-0101',
+  preview,
+  reason,
+  held: startHeldOf({ may: true, preview, reason, busy: false }),
+  busy: false,
+  writeProblem: null,
+  pieces: PIECES,
+  sampleSteps: STEPS,
+  mayPlace: true,
+  ...over,
+})
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock for WO-2026-0042.' }
 const DEPOSIT = { code: 'DEPOSIT', class: 'MONEY' as const, workOrderNumber: null, words: 'The deposit of this order is not paid yet.' }
 
 export const designScreen = defineDesignScreen<PrintStartViewModel>({
   screen: 'SCR-owb-print-start',
-  title: 'Print and start the work — what prints, the problems in words, the ONE act (owb-ss4)',
+  title: 'Print and start the work — the pages of each piece with their code, the sample basket card, the problems in words (owb-ss4, owb-ss-lm2a)',
   view: PrintStartView,
   cases: [
-    { id: 'ready', label: 'Ready, 1 of 3 placed', model: model(PREVIEW), note: 'Never a stop: the other codes go to the usual place.' },
+    { id: 'ready', label: 'Ready: two pieces, one page placed by a person', model: model(PREVIEW), note: 'A tap on a design page opens Place the scan code at that piece.' },
+    { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
     { id: 'warn', label: 'A material warning asks for a reason', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }), note: 'The act waits until 3 characters are typed.' },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [DEPOSIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
     { id: 'printed', label: 'Printed already', model: model({ ...PREVIEW, state: 'PRINTED', printedAt: '2026-11-27T09:00:00.000Z' }) },
-    { id: 'reading', label: 'Reading', model: { ...model(PREVIEW), state: 'reading', preview: null } },
+    { id: 'reading', label: 'Reading', model: { ...model(PREVIEW), state: 'reading', preview: null, pieces: [] } },
   ],
 })

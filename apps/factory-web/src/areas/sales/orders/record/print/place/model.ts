@@ -195,3 +195,20 @@ export function saveHeldOf(input: { readonly may: boolean; readonly drawn: boole
 
 /** The place in words: "12 mm from the left · 8 mm from the top · 20 mm". */
 export const placeWordsOf = (place: Place): Said => ({ key: 'place.at', params: { x: Math.round(place.xMm), y: Math.round(place.yMm), size: Math.round(place.sizeMm) } })
+
+// ---- owb-ss-lm2a (look match; prototype core.js `qrWord`): the place in one word ----------------------------------------------------
+
+export const REGIONS = ['TOP_LEFT', 'TOP_MIDDLE', 'TOP_RIGHT', 'MIDDLE_LEFT', 'MIDDLE', 'MIDDLE_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_MIDDLE', 'BOTTOM_RIGHT'] as const
+export type Region = (typeof REGIONS)[number]
+
+/**
+ * Where the code stands, in one word, by its middle: the top under 40 % of the page's height, the bottom over 60 %; the left under 38 %
+ * of its width, the right over 62 % (the prototype's own lines). The words: `place.region.<REGION>` ("Top right", "Middle").
+ */
+export function regionOf(place: Place, page: PageMm): Region {
+  const cx = page.widthMm > 0 ? ((place.xMm + place.sizeMm / 2) / page.widthMm) * 100 : 50
+  const cy = page.heightMm > 0 ? ((place.yMm + place.sizeMm / 2) / page.heightMm) * 100 : 50
+  const v = cy < 40 ? 'TOP' : cy > 60 ? 'BOTTOM' : 'MIDDLE'
+  const h = cx < 38 ? 'LEFT' : cx > 62 ? 'RIGHT' : 'MIDDLE'
+  return v === 'MIDDLE' && h === 'MIDDLE' ? 'MIDDLE' : (`${v}_${h}` as Region)
+}

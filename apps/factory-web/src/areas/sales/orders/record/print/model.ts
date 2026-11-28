@@ -1,4 +1,5 @@
 import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard, type StartBody } from './api'
+import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Region } from './place/model'
 
 /**
  * owb-ss4 (design plan word table "Print and start the work…", § 1 row 1, § 4.1, § 5f, § 5zj B; core.js `printCards`, reprint.js
@@ -49,16 +50,55 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
 /** The reason field shows only when the material warning asks for it. */
 export const reasonShown = (preview: Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'>): boolean => preview.state === 'READY' && !preview.refused && preview.needsMaterialReason
 
-/** What prints, in one line: the design pages, and the cards (or "at cutting on this site"). */
-export function printsLineOf(preview: Pick<PrintPreview, 'pages' | 'baskets' | 'basketsAtPrint'>): { readonly pages: number; readonly cards: Said } {
-  const pages = preview.pages.reduce((sum, page) => sum + (page.fileId ? Math.max(1, page.pageCount ?? 1) : 0), 0)
-  return { pages, cards: preview.basketsAtPrint ? { key: 'start.cards', params: { count: preview.baskets.count } } : { key: 'start.cardsAtCutting' } }
+// ---- owb-ss-lm2a (look match; prototype office.js modal 'cards'): the pieces, their pages, what prints in one sentence ------------
+
+export type StartPageKind = 'DESIGN' | 'MEASUREMENTS'
+
+/** A page that prints with the first print: the line's design page, then its measurement page (as the print sheet orders them). */
+export interface StartPage {
+  /** `<salesOrderLineId>:<kind>` */
+  readonly key: string
+  readonly salesOrderLineId: string
+  readonly kind: StartPageKind
+  readonly fileId: string
+  readonly contentType: string | null
 }
 
-/** "0 of 3 placed — the code goes to the usual place" while some page has none; every page placed: one plain line. Never a stop. */
-export function placedLineOf(placed: PrintPreview['placed']): Said {
-  if (placed.of === 0) return { key: 'start.placed.none' }
-  return placed.done < placed.of ? { key: 'start.placed.some', params: { done: placed.done, of: placed.of } } : { key: 'start.placed.all', params: { of: placed.of } }
+/** A piece (an order line) with its pages; a line with no page is not shown (its code goes on the basket card only). */
+export interface StartPiece {
+  readonly salesOrderLineId: string
+  readonly label: string
+  readonly pages: readonly StartPage[]
+}
+
+export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
+  return pages.flatMap((piece) => {
+    const list: StartPage[] = []
+    if (piece.fileId) list.push({ key: `${piece.salesOrderLineId}:DESIGN`, salesOrderLineId: piece.salesOrderLineId, kind: 'DESIGN', fileId: piece.fileId, contentType: piece.contentType })
+    if (piece.measurement) list.push({ key: `${piece.salesOrderLineId}:MEASUREMENTS`, salesOrderLineId: piece.salesOrderLineId, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType })
+    return list.length > 0 ? [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list }] : []
+  })
+}
+
+/**
+ * "5 pages on 5 sheets and 13 basket cards print": every page of every piece, each on its own sheet (the print sheet puts one page on
+ * one A4); the cards — null where the site prints them at cutting.
+ */
+export function printSumOf(preview: Pick<PrintPreview, 'pages' | 'baskets' | 'basketsAtPrint'>): { readonly pages: number; readonly sheets: number; readonly cards: number | null } {
+  const pages = startPiecesOf(preview.pages).reduce((sum, piece) => sum + piece.pages.length, 0)
+  return { pages, sheets: pages, cards: preview.basketsAtPrint ? preview.baskets.count : null }
+}
+
+/** An A4 upright: a page not drawn yet is measured as one. */
+export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
+
+/**
+ * A page's code in words — "code top right · 20 mm · by Dina": its saved place (kept on the page), else the usual place (top right,
+ * 20 mm); who placed it (a saved place only).
+ */
+export function codeWordsOf(saved: (Place & { readonly placedBy?: { readonly name: string } }) | null, page: PageMm): { readonly region: Region; readonly mm: number; readonly by: string | null; readonly place: Place } {
+  const place = saved ? clampPlace(saved, page) : usualPlaceOf(page)
+  return { region: regionOf(place, page), mm: Math.round(place.sizeMm), by: saved?.placedBy?.name ?? null, place }
 }
 
 /** Why "Print and start the work" waits (null: it may go): the right, the order's state, the refusal, the reason, a run. */
@@ -97,14 +137,21 @@ export interface AgainPage {
   readonly salesOrderLineId: string
   readonly label: string
   readonly page: number
+  /** owb-ss-lm2b: the design file (the window draws the page small) and its type. */
+  readonly fileId: string
+  readonly contentType: string | null
 }
 
 /** The pages of each piece that can print again (a piece with no mockup file has none). */
-export function againPagesOf(pages: PrintPreview['pages']): AgainPage[] {
+/** A piece's page as Print again reads it (the preview's page, its owb-ss-lm2a fields aside). */
+type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null }
+
+export function againPagesOf(pages: readonly AgainPiece[]): AgainPage[] {
   return pages.flatMap((piece) => {
     if (!piece.fileId) return []
     const count = Math.max(1, piece.pageCount ?? 1)
-    return Array.from({ length: count }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1 }))
+    const fileId = piece.fileId
+    return Array.from({ length: count }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, fileId, contentType: piece.contentType ?? null }))
   })
 }
 
@@ -118,20 +165,34 @@ export interface AgainForm {
   readonly note: string
 }
 
-/** What is ticked when the window opens from the order: every page and every card offered; no reason yet. */
+/**
+ * What is ticked when the window opens from the order: every page and every card offered; no reason yet — owb-ss-lm2b: "Lost" when
+ * the floor said a page of a basket is lost (the window knows why it was opened: walk 118).
+ */
 export function againFormOf(pages: readonly AgainPage[], cards: readonly SheetCard[]): AgainForm {
-  return { pages: new Set(pages.map((page) => page.key)), cards: new Set(cards.map((card) => card.bundleId)), reason: null, note: '' }
+  return { pages: new Set(pages.map((page) => page.key)), cards: new Set(cards.map((card) => card.bundleId)), reason: cards.some((card) => card.pageLost === true) ? 'LOST' : null, note: '' }
+}
+
+/** owb-ss-lm2b: the pieces of Print again — their pages (in the window's order) and how many of their baskets are on the floor. */
+export function againPiecesOf<P extends AgainPage>(pages: readonly P[], cards: readonly SheetCard[]): { readonly salesOrderLineId: string; readonly label: string; readonly pages: readonly P[]; readonly baskets: number }[] {
+  const out: { salesOrderLineId: string; label: string; pages: P[]; baskets: number }[] = []
+  for (const page of pages) {
+    const piece = out.find((entry) => entry.salesOrderLineId === page.salesOrderLineId)
+    if (piece) piece.pages.push(page)
+    else out.push({ salesOrderLineId: page.salesOrderLineId, label: page.label, pages: [page], baskets: cards.filter((card) => card.salesOrderLineId === page.salesOrderLineId).length })
+  }
+  return out
 }
 
 /**
  * owb-ss4b: the pages offered, with the page "Place the scan code" asks for added when the preview did not count it (the server sends no
  * page count: page 1 of each piece is offered; a placed page 2 of the same file joins after its piece's pages).
  */
-export function againPagesWith(pages: readonly AgainPage[], pieces: PrintPreview['pages'], only: { readonly salesOrderLineId: string; readonly page: number } | null): AgainPage[] {
+export function againPagesWith(pages: readonly AgainPage[], pieces: readonly AgainPiece[], only: { readonly salesOrderLineId: string; readonly page: number } | null): AgainPage[] {
   if (!only || pages.some((page) => page.key === pageKey(only.salesOrderLineId, only.page))) return [...pages]
   const piece = pieces.find((entry) => entry.salesOrderLineId === only.salesOrderLineId && entry.fileId)
   if (!piece || only.page < 1) return [...pages]
-  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page }
+  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, fileId: piece.fileId!, contentType: piece.contentType ?? null }
   const last = pages.map((page) => page.salesOrderLineId).lastIndexOf(only.salesOrderLineId)
   return last < 0 ? [...pages, added] : [...pages.slice(0, last + 1), added, ...pages.slice(last + 1)]
 }

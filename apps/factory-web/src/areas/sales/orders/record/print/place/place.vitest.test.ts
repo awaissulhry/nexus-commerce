@@ -140,8 +140,8 @@ describe('the save', () => {
 
 describe('"Print this page again…": only that page ticked', () => {
   const pieces: PrintPreview['pages'] = [
-    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true },
-    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false },
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: null },
+    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null },
   ]
   it('the page asked for joins the pages offered when the preview did not count it; only it is ticked, no card', () => {
     const pages = againPagesWith(againPagesOf(pieces), pieces, { salesOrderLineId: 'line-1', page: 2 })
