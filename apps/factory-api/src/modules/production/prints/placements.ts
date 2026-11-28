@@ -17,7 +17,9 @@ import { designFilesOf, goodsLinesOf } from '../print-start/store'
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
  * wave owb-ssw). Office:
  *
- *   GET /production/orders/:orderId/placements                     the order's places
+ *   GET /production/orders/:orderId/placements                     the order's places, its design pages (owb-ss-f1d, fix list 13: each
+ *                                                                  goods line with a design file — the designer on the order reads no
+ *                                                                  preview) and whether it was printed
  *   PUT /production/orders/:orderId/placements/:salesOrderLineId   one place of a line's design page: a square of at least 20 mm,
  *                                                                  wholly inside the page (the body's page sides); one row per line,
  *                                                                  file and page (a second save moves it, at its version); ONE audit row
@@ -69,7 +71,14 @@ export async function listPlacements(caller: CommandCaller, orderId: string) {
   return caller.withClient(async (client) => {
     const rows = await client.scanCodePlacement.findMany({ where: { salesOrderId: order.id }, select: PLACEMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] })
     const names = await namesOf(client, rows.map((row) => row.placedById))
-    return { placements: rows.map((row) => viewOf(row, names)) }
+    const lines = await goodsLinesOf(client, order.id)
+    const files = await designFilesOf(client, lines)
+    const pages = lines.flatMap((line) => {
+      const file = files.get(line.id)
+      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
+    })
+    const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
+    return { placements: rows.map((row) => viewOf(row, names)), pages, printed }
   })
 }
 

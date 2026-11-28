@@ -31,7 +31,8 @@ import { placedOf } from './placements'
  * Place the scan code (owb- order workflow, S3 ss2b; settle L8; design § 5f; factory-db ScanCodePlacement of wave owb-ssw) on the local
  * stack with the app's real routes: a throwaway PostgreSQL 17 database from the migrations (ScanCodePlacement's guard is real), the
  * factory-db shipping seed, a made-up copy of SEED-SO-0002 (SO-PLACE-1) with a made-up design PDF on its first line, printed and started
- * by Sales; two office designers made up (one followed onto the order, one not). Every name and number is made up. WRITTEN, NOT RUN
+ * by Sales; two office designers made up (one followed onto the order, one not); owb-ss-f1d: a made-up measurement sheet on the line and
+ * one who prints without the measurements right. Every name and number is made up. WRITTEN, NOT RUN
  * (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs placements`.
  */
 
@@ -58,6 +59,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(fromTemplate('sales'))] },
   designerOn: { audience: 'office', tenantId: A.tenant, actorId: DESIGNER_ON, grants: [grant(fromTemplate('designer'))] },
   designerOff: { audience: 'office', tenantId: A.tenant, actorId: DESIGNER_OFF, grants: [grant(fromTemplate('designer'))] },
+  // owb-ss-f1d: one who prints but does not read measurements (no sales.measurements.view): the sheet has no measurement page for him.
+  printer: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['production.print.start'])] },
 }
 
 type Json = Record<string, any>
@@ -161,7 +164,11 @@ describe('b.1 Place the scan code: the rules and who', () => {
     expect(moved).toMatchObject({ xMm: 150, yMm: 20, sizeMm: 30, version: 2 })
     expect(await admin(`SELECT count(*)::int AS n FROM "ScanCodePlacement" WHERE "salesOrderLineId" = $1`, [ids.line])).toEqual([{ n: 1 }])
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'production.placeScanCode' AND "recordType" = 'ScanCodePlacement'`)).toEqual([{ n: 2 }])
-    expect((await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)).placements).toEqual([expect.objectContaining({ xMm: 150, yMm: 20, sizeMm: 30, version: 2 })])
+    const read = await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)
+    expect(read.placements).toEqual([expect.objectContaining({ xMm: 150, yMm: 20, sizeMm: 30, version: 2 })])
+    // owb-ss-f1d (fix list 13): the designer on the order reads the design pages here (he reads no print-start preview); not printed yet.
+    expect(read.pages).toEqual([{ salesOrderLineId: ids.line, label: expect.any(String), fileId: ids.file, contentType: 'application/pdf' }])
+    expect(read.printed).toBe(false)
   })
 })
 
@@ -178,6 +185,31 @@ describe('b.2 the preview, the sheet and the Design desk read the place', () => 
     const version = (await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [ids.order]))[0]!.version
     await ok('sales', 'POST', `/production/orders/${ids.order}/print-and-start`, { version, materialReason: 'Test: leather on its way' })
     const sheet = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
-    expect((sheet.pages as Json[]).find((page) => page.salesOrderLineId === ids.line)).toMatchObject({ fileId: ids.file, page: 1, placement: { xMm: 150, yMm: 20, sizeMm: 30 } })
+    expect((sheet.pages as Json[]).find((page) => page.salesOrderLineId === ids.line)).toMatchObject({ kind: 'DESIGN', fileId: ids.file, page: 1, placement: { xMm: 150, yMm: 20, sizeMm: 30 } })
+    expect((await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)).printed).toBe(true)
+  })
+
+  it('owb-ss-f1d (fix list 1 + 2): the line\'s measurement page follows its design page, for a reader of measurements only; a card picture says its type', async () => {
+    // A made-up measurement sheet (a PDF) on the line, filed as body data (only the row matters).
+    const sheetFile = newId()
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await admin(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, category, "availableAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'sizes.pdf', 'application/pdf', 3000, repeat('e', 64), $5, $6, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], 'MEASUREMENTS', now(), now(), now())`,
+      [sheetFile, A.tenant, A.companyA, ids.line, store, `t/${A.tenant}/c/${A.companyA}/2026/${sheetFile}`],
+    )
+    const sheet = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
+    const ofLine = (sheet.pages as Json[]).filter((page) => page.salesOrderLineId === ids.line)
+    expect(ofLine.map((page) => [page.kind, page.fileId])).toEqual([['DESIGN', ids.file], ['MEASUREMENTS', sheetFile]])
+    expect(ofLine[1]).toMatchObject({ page: 1, contentType: 'application/pdf', qr: ofLine[0]!.qr, placement: null, printNo: 1 })
+    // One who prints without the measurements right: the design page only, never the sheet's id.
+    const plain = await ok('printer', 'GET', `/production/orders/${ids.order}/print-sheet`)
+    expect((plain.pages as Json[]).map((page) => page.kind)).not.toContain('MEASUREMENTS')
+    expect(JSON.stringify(plain)).not.toContain(sheetFile)
+    // The cards: each picture with its content type (the line's design PDF is drawn from its first page).
+    const cards = sheet.cards as Json[]
+    expect(cards.length).toBeGreaterThan(0)
+    expect(cards.every((card) => (card.pictureFileId === null) === (card.pictureContentType === null))).toBe(true)
+    expect(cards.filter((card) => card.pictureFileId === ids.file).every((card) => card.pictureContentType === 'application/pdf')).toBe(true)
   })
 })
