@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { orderRecord, shipmentsRead } from './design-data'
-import { askProblemOf, filesAnswerOf, withGroupWords } from './files-tab'
+import { addProblemOf, filesAnswerOf, withGroupWords } from './files-tab'
 import { headPartsOf, invoicePayOf, moneyStandOf, noticeBodyOf, planLineOf, stepDueOf, stepNameOf, stepPercentOf, type PlanStep } from './money'
 import { ORDER_PAGE_NS } from './page-words'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -130,13 +130,16 @@ describe('owb-po-lm4 — Shipments: where every garment is, the shipments, compl
 
 describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its doors', () => {
   it('the answer counts files, late asks, files to check and what still waits', () => {
-    expect(filesAnswerOf(7, [{ id: 'a', from: 'FACTORY', words: 'x', dueOn: null, lateDays: 0, state: 'OPEN' }])).toMatchObject({ tone: 'yellow', open: 1, late: 0, check: 0 })
-    expect(filesAnswerOf(3, [{ id: 'a', from: 'FACTORY', words: 'x', dueOn: '2026-11-01', lateDays: 2, state: 'OPEN' }]).tone).toBe('red')
-    expect(filesAnswerOf(3, [{ id: 'a', from: 'YOU', words: 'x', dueOn: null, lateDays: 0, state: 'ARRIVED' }])).toMatchObject({ tone: 'blue', check: 1 })
+    const words = { it: 'x', en: 'x' }
+    expect(filesAnswerOf(7, [{ id: 'a', from: 'FACTORY', words, dueOn: null, lateDays: 0, state: 'OPEN' }])).toMatchObject({ tone: 'yellow', open: 1, late: 0, check: 0 })
+    expect(filesAnswerOf(3, [{ id: 'a', from: 'FACTORY', words, dueOn: '2026-11-01', lateDays: 2, state: 'OPEN' }]).tone).toBe('red')
+    expect(filesAnswerOf(3, [{ id: 'a', from: 'YOU', words, dueOn: null, lateDays: 0, state: 'ARRIVED' }])).toMatchObject({ tone: 'blue', check: 1 })
     expect(filesAnswerOf(0, []).tone).toBe('emerald')
-    expect(askProblemOf({ words: ' ', due: '' }, '2026-11-28')).toBe('needWords')
-    expect(askProblemOf({ words: 'Photos', due: '2026-11-27' }, '2026-11-28')).toBe('past')
-    expect(askProblemOf({ words: 'Photos', due: '' }, '2026-11-28')).toBeNull()
+    // Add a file: a file first; on a line, which line (the server refuses LINES without its line).
+    expect(addProblemOf({ fileName: null, group: 'ORDER', lineId: null })).toBe('needFile')
+    expect(addProblemOf({ fileName: 'a.pdf', group: 'LINES', lineId: null })).toBe('needLine')
+    expect(addProblemOf({ fileName: 'a.pdf', group: 'LINES', lineId: 'l1' })).toBeNull()
+    expect(addProblemOf({ fileName: 'a.pdf', group: 'ORDER', lineId: null })).toBeNull()
     const renamed = withGroupWords({ order: { id: 'o', number: 'Your order 1' }, groups: [{ key: 'ORDER', words: { it: 'a', en: 'b' }, files: [], leftOut: 0, measurementsLeftOut: 0 }, { key: 'SHIPMENTS', words: { it: 'c', en: 'd' }, files: [], leftOut: 0, measurementsLeftOut: 0 }], total: 0, truncated: false }, (key) => `own ${key}`)
     expect(renamed.groups.map((group) => group.words.en)).toEqual(['own ORDER', 'd'])
   })
@@ -144,12 +147,14 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
   it('the tab in the design\'s order with its doors; the customer\'s own group words', () => {
     const en = draw('files')
     expect(en).toContain('1 late · 3 files. 2 files still wait.')
-    for (const words of ['Waiting for files', 'Ask the factory for a file…', 'Taglie della riga 2', 'Uploads it: you', '2 days late', 'Uploads it: the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups']) expect(en, words).toContain(words)
+    for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups']) expect(en, words).toContain(words)
+    // The customer → factory ask is not built on the server (S1 owb-po-lms1 item 4): its door is not drawn.
+    expect(en).not.toContain('Ask the factory for a file')
     expect(en.indexOf('Waiting for files')).toBeLessThan(en.indexOf('Download all'))
     expect(en).not.toContain('Order & thread')
     expect(en).not.toMatch(NO_RAW_KEY)
     const it = draw('files', 'it')
-    for (const words of ['File attesi', 'Chiedete un file alla fabbrica…', 'Scarica tutto', 'Aggiungete un file…', 'Il vostro ordine']) expect(it, words).toContain(words)
+    for (const words of ['File attesi', 'Caricate un documento per il vostro ordine 11: taglie della riga 2', 'Scarica tutto', 'Aggiungete un file…', 'Il vostro ordine']) expect(it, words).toContain(words)
     expect(it).not.toMatch(NO_RAW_KEY)
   })
 
@@ -160,15 +165,14 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     expect(empty).toContain('No files yet: ask someone for one, or add it.')
     expect(empty).not.toContain('Download all')
     // The windows open in the DS window's own layer (not in a static page): the cases draw, their words are in both languages.
-    for (const id of ['lm4-files-add', 'lm4-files-ask']) expect(() => draw(id), id).not.toThrow()
+    for (const id of ['lm4-files-add', 'lm4-files-add-line']) expect(() => draw(id), id).not.toThrow()
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale][ORDER_PAGE_NS]!
-      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.askWindow.title', 'filesTab.askWindow.past', 'filesTab.askWindow.needWords']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['filesTab.add.title', 'filesTab.add.note', 'filesTab.add.where', 'filesTab.add.line', 'filesTab.add.needLine', 'filesTab.add.needFile']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
     expect(CATALOGUE.en[ORDER_PAGE_NS]!['filesTab.add.note']).toBe('The factory sees this file.')
     const viewer = draw('lm4-files-no-prices')
     expect(viewer).not.toContain('Add a file…')
-    expect(viewer).not.toContain('Ask the factory for a file…')
     expect(viewer).toContain('Prices are not part of your access.')
     expect(draw('files-not-found')).toContain('Not found.')
   })

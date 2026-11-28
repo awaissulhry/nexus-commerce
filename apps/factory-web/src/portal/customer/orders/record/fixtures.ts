@@ -300,15 +300,15 @@ function FILES(over: { groups?: Parameters<typeof portalFilesRead>[0]['groups'];
     { key: 'SHIPMENTS', words: { it: 'Spedizioni e fatture', en: 'Shipments & invoices' }, files: files.filter((file) => file.group === 'SHIPMENTS') },
   ]
   const asks: readonly PortalFileAsk[] = over.asks ?? [
-    { id: 'ask-1', from: 'FACTORY', words: 'Taglie della riga 2', dueOn: dayAt(-2), lateDays: 2, state: 'OPEN' },
-    { id: 'ask-2', from: 'YOU', words: 'Foto del capo finito', dueOn: null, lateDays: 0, state: 'OPEN' },
+    { id: 'ask-1', from: 'FACTORY', words: { it: 'Caricate un documento per il vostro ordine 11: taglie della riga 2', en: 'Upload a document for your order 11: sizes of line 2' }, dueOn: dayAt(-2), lateDays: 2, state: 'OPEN' },
+    { id: 'ask-2', from: 'FACTORY', words: { it: 'Caricate un documento per il vostro ordine 11', en: 'Upload a document for your order 11' }, dueOn: dayAt(5), lateDays: 0, state: 'OPEN' },
   ]
   const read = portalFilesRead({ order: { id: RECORD.order.id }, groups, total: over.total ?? files.length }, 'Your order 11')
-  return { read, problem: null, selected: [], canShare: false, face: 'customer' as const, notFound: false, portal: { asks, may: { add: true, ask: true, zip: true } } }
+  return { read, problem: null, selected: [], canShare: false, face: 'customer' as const, notFound: false, portal: { asks, may: { add: true, ask: false, zip: true } } }
 }
-const FILES_ACTS = (over: Partial<FilesActsModel> = {}): FilesActsModel => ({ window: null, zipping: false, said: null, held: null, may: { add: true, ask: true, zip: true }, ...over })
+const FILES_ACTS = (over: Partial<FilesActsModel> = {}): FilesActsModel => ({ window: null, zipping: false, said: null, held: null, may: { add: true, zip: true }, ...over })
 /** The doors the page wires (a design case draws a door only when its action is there). */
-const FILES_DOORS = { onOpenPicture: () => undefined, onAddFile: () => undefined, onAskFile: () => undefined, onDownloadAll: () => undefined }
+const FILES_DOORS = { onOpenPicture: () => undefined, onAddFile: () => undefined, onDownloadAll: () => undefined }
 
 export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
   screen: 'SCR-184-record',
@@ -364,11 +364,11 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'lm4-shipments-phone', label: 'Shipments: phone width (the table stacks, the filters grow to 44 px)', model: recordCase({ tab: 'shipments', model: () => ({ frame: { mode: 'stacked' } }) }) },
     { id: 'shipments-error', label: 'Shipments could not be read', model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'error', read: null } }) }) },
     // ── Files (owb-po-lm4: answer line, Waiting for files, Files with its doors; the ONE files body in its customer face) ──
-    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files with “Ask the factory for a file…”; Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
+    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; no “Ask the factory…”: not built); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
     { id: 'files-empty', label: 'Files: no files yet, nothing asked', model: recordCase({ tab: 'files', model: () => ({ files: FILES({ groups: [], total: 0, asks: [] }), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“No files yet, and nothing is asked.”; Waiting “Nothing is asked.”; Files “No files yet: ask someone for one, or add it.” (no Download all).' },
-    { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { kind: 'add', fileName: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
-    { id: 'lm4-files-ask', label: 'Files: Ask the factory for a file (the window, a due day in the past)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { kind: 'ask', words: 'Foto del capo finito', due: dayAt(-1), busy: false, problem: 'past', failed: false } }) }), actions: FILES_DOORS }) },
-    { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, ask: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },
+    { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: null, group: 'ORDER', lineId: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
+    { id: 'lm4-files-add-line', label: 'Files: Add a file on a line (the window: Lines & mockups, no line chosen yet)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: 'Giacca-city-retro.pdf', group: 'LINES', lineId: null, busy: false, problem: 'needLine', failed: false } }) }), actions: FILES_DOORS }) },
+    { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },
     { id: 'files-not-found', label: 'Files: another customer’s order (the neutral “not found”)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, notFound: true } }) }) },
     { id: 'files-error', label: 'Files: the files could not be read (Try again)', model: recordCase({ tab: 'files', model: () => ({ files: { ...FILES(), read: null, problem: 'read' } }) }) },
     { id: 'preview', label: 'A document’s preview opening', model: recordCase({ tab: 'files', model: () => ({ dialog: { kind: 'preview', model: { title: 'DDT-2026-0144', state: 'loading', bytes: null } } }) }) },

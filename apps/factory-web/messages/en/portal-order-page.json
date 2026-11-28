@@ -370,7 +370,6 @@
       "title": "Waiting for files",
       "info": "A file that the factory asks from you, or that you ask from the factory. The work can start without it.",
       "none": "Nothing is asked.",
-      "ask": "Ask the factory for a file…",
       "uploadsYou": "Uploads it: you",
       "uploadsFactory": "Uploads it: the factory",
       "due": "due {date}",
@@ -403,19 +402,11 @@
       "act": "Add the file",
       "needFile": "Choose a file.",
       "failed": "The file was not added. Try again in a moment.",
-      "done": "The file is on the order."
-    },
-    "askWindow": {
-      "title": "Ask the factory for a file",
-      "what": "Which file?",
-      "whatHint": "For example: photos of the finished suit",
-      "due": "Due day (if you want)",
-      "note": "The factory sees this ask on the order. The work can go on without the file.",
-      "act": "Ask",
-      "needWords": "Type which file you ask for.",
-      "past": "The due day is in the past. Pick today or a later day.",
-      "failed": "The ask was not sent. Try again in a moment.",
-      "done": "The factory sees your ask."
+      "done": "The file is on the order.",
+      "where": "Where it belongs",
+      "line": "The line",
+      "needLine": "Choose the line.",
+      "pickLine": "Choose a line…"
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…"

@@ -370,7 +370,6 @@
       "title": "File attesi",
       "info": "Un file che la fabbrica vi chiede, o che voi chiedete alla fabbrica. Il lavoro può partire senza.",
       "none": "Niente è richiesto.",
-      "ask": "Chiedete un file alla fabbrica…",
       "uploadsYou": "Lo carica: voi",
       "uploadsFactory": "Lo carica: la fabbrica",
       "due": "entro il {date}",
@@ -403,19 +402,11 @@
       "act": "Aggiungete il file",
       "needFile": "Scegliete un file.",
       "failed": "Il file non è stato aggiunto. Riprovate tra un momento.",
-      "done": "Il file è sull'ordine."
-    },
-    "askWindow": {
-      "title": "Chiedete un file alla fabbrica",
-      "what": "Quale file?",
-      "whatHint": "Per esempio: le foto della tuta finita",
-      "due": "Entro il (se volete)",
-      "note": "La fabbrica vede questa richiesta sull'ordine. Il lavoro può andare avanti senza il file.",
-      "act": "Chiedete",
-      "needWords": "Scrivete quale file chiedete.",
-      "past": "La data è già passata. Scegliete oggi o un giorno dopo.",
-      "failed": "La richiesta non è stata inviata. Riprovate tra un momento.",
-      "done": "La fabbrica vede la vostra richiesta."
+      "done": "Il file è sull'ordine.",
+      "where": "Dove va",
+      "line": "La riga",
+      "needLine": "Scegliete la riga.",
+      "pickLine": "Scegliete una riga…"
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
     "zipping": "Stiamo creando il file zip…"
