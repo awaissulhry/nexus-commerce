@@ -38,4 +38,10 @@ export const extraRightContract = defineContract({
   response: { 200: output({ person: output({ userId: id(), extra }) }) },
 })
 
+/** owb-of-f1a (DONE-S2 (b)): the office people given to ONE customer, for whoever sees the customer (the Factory people card). */
+export const customerFactoryPeopleContract = defineContract({
+  params: input({ partyId: id() }),
+  response: { 200: output({ people: z.array(output({ userId: id(), name: z.string() })) }) },
+})
+
 export type GivenRowView = z.infer<typeof givenRow>

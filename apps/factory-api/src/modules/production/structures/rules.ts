@@ -1,13 +1,13 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can, EVERY_PARTY_WORDS, holds, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES } from '@nexus/factory-domain/production/structures/permissions'
 import { openRules, ruleNumber, rulePlace, sameOrdersRule, STRUCTURE_REFUSALS, tryOrder, type StructureCategory } from '@nexus/factory-domain/production/structures/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
-import { companyOf, namesFor, neverUsedOf, partyNames, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
+import { companyOf, namesFor, neverUsedOf, partyNames, reachesCustomer, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
 
 /**
  * The rules that pick an order line's structure (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C ruleModal,
@@ -85,10 +85,6 @@ async function writableRule(caller: CommandCaller, context: OfficeContext, ruleI
   return rule
 }
 
-/** The caller holds `permission` over this customer at its company (a customer of the whole tenant: at any company of a grant). */
-const reachesParty = (context: OfficeContext, permission: Permission, party: { readonly id: string; readonly companyId: string | null }): boolean =>
-  can(actorOf(context), permission, { companyId: party.companyId, partyId: party.id })
-
 /** The holder of neither right is refused (the manifest says signed-in). */
 function assertReader(context: OfficeContext): void {
   const actor = actorOf(context)
@@ -114,9 +110,7 @@ export async function customerRules(caller: CommandCaller, partyId: string) {
   assertReader(context)
   return caller.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })
-    // The brand wall: a customer the caller does not reach is "not found", exactly like an unknown id — checked before the company
-    // is chosen, so another brand's id never gets a different answer (B-PR-10).
-    if (!party || (!reachesParty(context, PRODUCTION_STRUCTURES_MANAGE, party) && !reachesParty(context, PRODUCTION_STRUCTURES_RULES, party))) throw new NotFoundError('Customer not found.')
+    if (!party || !reachesCustomer(context, party.id)) throw new NotFoundError('Customer not found.')
     const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES, PRODUCTION_STRUCTURES_MANAGE], party.companyId)
     if ((party.companyId !== null && party.companyId !== companyId) || !readsAt(context, { companyId, partyId })) throw new NotFoundError('Customer not found.')
     const rules = await rulesOfCompany(client, companyId)
@@ -256,8 +250,7 @@ export async function tryRules(caller: CommandCaller, body: { readonly partyId: 
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const party = body.partyId === null ? null : await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true } })
-    // The brand wall (as customerRules): a customer the caller does not reach is "not found", before the company is chosen.
-    if (body.partyId !== null && (!party || !reachesParty(context, PRODUCTION_STRUCTURES_RULES, party))) throw new NotFoundError('Customer not found.')
+    if (body.partyId !== null && (!party || !reachesCustomer(context, party.id, [PRODUCTION_STRUCTURES_RULES]))) throw new NotFoundError('Customer not found.')
     const companyId = await companyOf(client, context, [PRODUCTION_STRUCTURES_RULES], party?.companyId ?? null)
     if (party && ((party.companyId !== null && party.companyId !== companyId) || !writesRulesAt(context, { companyId, partyId: party.id }))) throw new NotFoundError('Customer not found.')
     if (!writesRulesAt(context, { companyId })) throw new ForbiddenError()

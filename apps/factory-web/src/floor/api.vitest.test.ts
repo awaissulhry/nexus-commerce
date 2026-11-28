@@ -47,6 +47,15 @@ describe('the floor app\'s calls', () => {
     expect(await fetchDevice(api(() => json(200, device)).client)).toEqual({ ok: true, value: device })
   })
 
+  // owb-fl-f1b (S5 fl7's ask, pick J): both answers carry the site's floor languages and the app keeps them (FloorApp's siteLocales):
+  // Urdu turns on by itself for a tablet or a person only where the site lists it.
+  it('keeps the site\'s floor languages from GET /floor/device and GET /floor/me', async () => {
+    const site = { ...device.site, floorLocales: ['it', 'en', 'ur'] }
+    const both = api((url) => (url.endsWith('/floor/device') ? json(200, { ...device, site, operatorSignedIn: true }) : json(200, { ...me, site })))
+    expect(await fetchFloorState(both.client)).toMatchObject({ ok: true, value: { device: { site: { floorLocales: ['it', 'en', 'ur'] } }, me: { site: { floorLocales: ['it', 'en', 'ur'] } } } })
+    expect(both.calls.map((call) => call.url)).toEqual(['/api/floor/device', '/api/floor/me'])
+  })
+
   // B-W2b-F56: a browser with no device token at all is told so (200), so nothing is logged before anyone has done anything.
   it('reads "not a floor device yet" from the device\'s own 200 answer', async () => {
     expect(await fetchDevice(api(() => json(200, { device: null, words: 'This browser is not a floor device yet.' })).client)).toEqual({ ok: true, value: null })

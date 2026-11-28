@@ -104,12 +104,8 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                     <li key={`${row.kind}:${row.id}`} className="fw-desk-row">
                       <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? t('asked.newOrder')} size="line" read={model.pictures} />
                       <span className="fw-desk-row-words">
-                        <strong>
-                          {row.number ?? t('asked.newOrder')} · {row.subject ?? t('asked.noSubject')}
-                        </strong>
-                        <span className="fw-so-hint">
-                          {row.party.name} · {t(`why.${row.why}`)} · {t('since', { date: day(row.since) })}
-                        </span>
+                        <strong>{`${row.number ?? t('asked.newOrder')} · ${row.subject ?? t('asked.noSubject')}`}</strong>
+                        <span className="fw-so-hint">{`${row.party.name} · ${t(`why.${row.why}`)} · ${t('since', { date: day(row.since) })}`}</span>
                       </span>
                       <Link className="fw-desk-open" href={deskHrefOf(model.prefix, row)}>
                         {t('open')}
@@ -128,12 +124,8 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                   {read.approvals.map((row) => (
                     <li key={row.approvalId} className="fw-desk-row">
                       <span className="fw-desk-row-words">
-                        <strong>
-                          {row.number} · {row.subject ?? t('asked.noSubject')}
-                        </strong>
-                        <span className="fw-so-hint">
-                          {t(`kind.${row.kind}`)} · {t('sent', { date: day(row.sentAt) })}
-                        </span>
+                        <strong>{`${row.number} · ${row.subject ?? t('asked.noSubject')}`}</strong>
+                        <span className="fw-so-hint">{`${t(`kind.${row.kind}`)} · ${t('sent', { date: day(row.sentAt) })}`}</span>
                       </span>
                       <Tag tone={row.state === 'OPEN' ? 'info' : row.state.startsWith('APPROVED') ? 'success' : 'warning'}>{t(`state.${['OPEN', 'APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED'].includes(row.state) ? row.state : 'OTHER'}`)}</Tag>
                       <Link className="fw-desk-open" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}?tab=changes#confirmation`}>
@@ -157,9 +149,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                     return (
                       <li key={row.orderId} className="fw-desk-row">
                         <span className="fw-desk-row-words">
-                          <strong>
-                            {row.number} · {row.subject ?? t('asked.noSubject')}
-                          </strong>
+                          <strong>{`${row.number} · ${row.subject ?? t('asked.noSubject')}`}</strong>
                         </span>
                         <Tag tone={placed.done ? 'success' : 'warning'}>{t('codes.placed', { placed: placed.placed, pages: placed.pages })}</Tag>
                         {model.mayPlace ? (
@@ -184,8 +174,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                       <span className="fw-desk-row-words">
                         <strong>{row.what}</strong>
                         <span className="fw-so-hint">
-                          {row.orderNumber ? `${row.orderNumber} · ` : ''}
-                          {t('since', { date: day(row.since) })}
+                          {`${row.orderNumber ? `${row.orderNumber} · ` : ''}${t('since', { date: day(row.since) })}`}
                         </span>
                       </span>
                       <Tag tone={row.state === 'ASKED' ? 'danger' : 'info'}>{t(`floor.state.${row.state}`)}</Tag>

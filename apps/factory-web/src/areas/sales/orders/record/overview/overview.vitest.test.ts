@@ -116,7 +116,7 @@ describe('Overview’s facts (F-SA-233)', () => {
       const text = textOf(draw('overview', locale))
       // F-OP-103: the case's open request waits on us (the ONE waiting list's row), so "Nothing waits" is not said.
       // F-OO-204: the group's head says "Waiting on us · 1" / "Tocca a noi · 1" (the Changes tab's own words).
-      for (const words of locale === 'en' ? ['People', 'Next dates', 'Requests & changes', 'Linked records', 'Order facts', 'Waiting on us · 1'] : ['Persone', 'Prossime date', 'Richieste e modifiche', 'Record collegati', "Dati dell'ordine", 'Tocca a noi · 1']) expect(text, words).toContain(words)
+      for (const words of locale === 'en' ? ['People', 'Next dates', 'Asks & changes', 'Linked records', 'Order facts', 'Waiting on us · 1'] : ['Persone', 'Prossime date', 'Richieste e modifiche', 'Record collegati', "Dati dell'ordine", 'Tocca a noi · 1']) expect(text, words).toContain(words)
       expect(text).not.toContain(locale === 'en' ? 'Nothing waits on us or on the customer' : 'Niente aspetta noi o il cliente')
     }
     const container = readFileSync(new URL('../OrderRecord.tsx', import.meta.url), 'utf8')
@@ -430,7 +430,7 @@ describe('F-OP-301: one waiting list for the header, the card, the Changes badge
         for (const nothing of locale === 'en' ? ['Nothing waits on us or on the customer', 'Nothing waits on us', 'Nothing waits on the customer'] : ['Niente aspetta noi o il cliente']) expect(text, `${id} ${locale}`).not.toContain(nothing)
       }
     }
-    expect(textOf(draw('overview-loading'))).toContain('Loading Requests & changes')
+    expect(textOf(draw('overview-loading'))).toContain('Loading Asks & changes')
     // F-OC-101: the Changes tab's Waiting says it reads (its skeleton rows under it), never "Nothing waits" before the read.
     for (const locale of ['en', 'it'] as const) {
       const text = textOf(draw('f-op-301-reading-changes', locale))
@@ -466,8 +466,9 @@ describe('F-OP-301: one waiting list for the header, the card, the Changes badge
     // words once (it was twice: Who acts next and the card).
     expect(so3).not.toContain('Who acts next')
     expect(so3).not.toContain('Waiting on us · 5 d')
-    // F-OO-205: the card's empty words are "No request or change waits" (never "Nothing waits": a hold or a date may).
-    expect(so3.split('No request or change waits').length - 1).toBe(1)
+    // F-OO-205: the card's empty words are "No ask or change waits" (never "Nothing waits": a hold or a date may). owb-of5: EN
+    // "Requests & changes" is "Asks & changes" (design plan.md word table).
+    expect(so3.split('No ask or change waits').length - 1).toBe(1)
     expect(so3).not.toContain('Nothing waits')
     // The badge and the dot read the same call (no second rule in the page).
     const page = readFileSync(new URL('../view/OrderRecordView.tsx', import.meta.url), 'utf8')
@@ -663,7 +664,7 @@ describe('F-OO-201: the Overview draws two full-width cards, then three pairs; a
 
   it('draws [People, Next dates], [Requests & changes, Linked records], [Order facts] as .fw-so-ov-pair after Where and Progress, in order', () => {
     const want = {
-      en: { full: ['Where it is now', 'Progress by line'], pairs: [['People', 'Next dates'], ['Requests & changes', 'Linked records'], ['Order facts']] },
+      en: { full: ['Where it is now', 'Progress by line'], pairs: [['People', 'Next dates'], ['Asks & changes', 'Linked records'], ['Order facts']] },
       it: { full: ['A che punto è', 'Avanzamento per riga'], pairs: [['Persone', 'Prossime date'], ['Richieste e modifiche', 'Record collegati'], ["Dati dell'ordine"]] },
     } as const
     for (const locale of ['en', 'it'] as const) {
@@ -1169,7 +1170,7 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     return html.slice(from, next < 0 ? undefined : next)
   }
   const WORDS = {
-    en: ['Requests & changes', 'Changes (12) ›', 'Waiting on us · 3', 'Moto Demo S.r.l. asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 d', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. reported a problem', 'Waiting on Moto Demo S.r.l. · 5', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Their turn', '2 more on Changes ›', 'Still to do · 4', 'WO-00021: make 54 → 0' /* fx6 (walk 4, 7): the door column says who decides */, '4 d', '1 more on Changes ›', 'Told about changes: 4 people'],
+    en: ['Asks & changes', 'Changes (12) ›', 'Waiting on us · 3', 'Moto Demo S.r.l. asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 d', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. reported a problem', 'Waiting on Moto Demo S.r.l. · 5', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Their turn', '2 more on Changes ›', 'Still to do · 4', 'WO-00021: make 54 → 0' /* fx6 (walk 4, 7): the door column says who decides */, '4 d', '1 more on Changes ›', 'Told about changes: 4 people'],
     it: ['Richieste e modifiche', 'Modifiche (12) ›', 'Tocca a noi · 3', 'Moto Demo S.r.l. chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 g', 'Moto Demo S.r.l. ha accettato la tua controproposta: Modifica · riga 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. ha segnalato un problema', 'Tocca a Moto Demo S.r.l. · 5', 'La nostra controproposta: Modifica · riga 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Tocca a loro', 'Altri 2 in Modifiche ›', 'Ancora da fare · 4', 'WO-00021: produci 54 → 0', '4 g', '1 altro in Modifiche ›', 'Avvisati delle modifiche: 4 persone'],
   } as const
 
@@ -1200,17 +1201,17 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     expect(card).not.toContain('Discuss')
   })
 
-  it('nothing to answer: "No request or change waits", and where the hold and the date are — never "Nothing waits"', () => {
+  it('nothing to answer: "No ask or change waits", and where the hold and the date are — never "Nothing waits"', () => {
     for (const locale of ['en', 'it'] as const) {
       const text = textOf(cardOf(draw('f-oo-205-nothing', locale)))
-      expect(text).toContain(locale === 'en' ? 'No request or change waits' : 'Nessuna richiesta o modifica in attesa')
+      expect(text).toContain(locale === 'en' ? 'No ask or change waits' : 'Nessuna richiesta o modifica in attesa')
       expect(text).toContain(locale === 'en' ? 'What holds the order: see Where it is now · Dates that wait: see Next dates' : "Cosa ferma l'ordine: vedi A che punto è · Date in attesa: vedi Prossime date")
       expect(text).toContain(locale === 'en' ? 'Changes (0) ›' : 'Modifiche (0) ›')
       expect(text).not.toMatch(/Nothing waits|Niente aspetta/)
     }
     // Nothing waits at all (SO-0003): the empty words alone, no pointer.
     const so3 = textOf(cardOf(draw('f-op-301-so3-overview')))
-    expect(so3).toContain('No request or change waits')
+    expect(so3).toContain('No ask or change waits')
     expect(so3).not.toContain('see Where it is now')
   })
 
@@ -1465,9 +1466,9 @@ describe('F-CO-K1: the Overview is drawn by the shared overview kit — the same
       expect(reading, locale).toMatch(/<div class="nds-card pad" aria-busy="true"><h2 class="fw-ro-h2">[^<]+<\/h2><div class="fw-so-stack" role="status"/)
       // Requests & changes: the kit's loading card — its status line is the kit's hint (the spinner, then the words).
       expect(reading, locale).toMatch(/<div class="nds-card pad" aria-busy="true"><p class="fw-ro-hint" role="status"><span class="nds-spinner"[^>]*><\/span> [^<]+…<\/p><\/div>/)
-      expect(textOf(reading), locale).toContain(locale === 'en' ? 'Loading Requests & changes…' : 'Caricamento di Richieste e modifiche…')
+      expect(textOf(reading), locale).toContain(locale === 'en' ? 'Loading Asks & changes…' : 'Caricamento di Richieste e modifiche…')
       const failed = textOf(tabOf(draw('overview-failed', locale)))
-      for (const part of locale === 'en' ? ["Couldn't load Progress by line", "Couldn't load People", "Couldn't load Requests & changes", 'Try again'] : ['Impossibile caricare Avanzamento per riga', 'Impossibile caricare Persone', 'Impossibile caricare Richieste e modifiche', 'Riprova']) expect(failed, `${locale} ${part}`).toContain(part)
+      for (const part of locale === 'en' ? ["Couldn't load Progress by line", "Couldn't load People", "Couldn't load Asks & changes", 'Try again'] : ['Impossibile caricare Avanzamento per riga', 'Impossibile caricare Persone', 'Impossibile caricare Richieste e modifiche', 'Riprova']) expect(failed, `${locale} ${part}`).toContain(part)
       // The problem is said in the order's words (the adapter translates its key): never a key on screen.
       expect(failed, locale).not.toMatch(/\bproblem\.[a-z_.]+|\bstate\.[a-z]+|\bpart\.[a-z]+/)
     }

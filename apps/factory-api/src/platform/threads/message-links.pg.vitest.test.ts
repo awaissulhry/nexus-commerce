@@ -53,12 +53,13 @@ const WRITER = newId()
 const ALPHA_DESK = newId() // B-SA-061: an office person limited to customer A
 const PRICEY = newId() // tw-s S.1: an office reader who sees prices (the price grain)
 const grant = (permissions: string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
+// owb- po2.4 (the designer wall, plan § 5 D R20): an order's thread is read in the office with orders.view beside threads.read.
 const SESSIONS: Record<string, SessionContext> = {
-  writer: { audience: 'office', tenantId: T, actorId: WRITER, grants: [grant(['threads.read', 'threads.post', 'files.read', 'tasks.manage', 'home.view'])] },
+  writer: { audience: 'office', tenantId: T, actorId: WRITER, grants: [grant(['threads.read', 'threads.post', 'files.read', 'tasks.manage', 'home.view', 'orders.view'])] },
   // B-SA-061
-  alphaDesk: { audience: 'office', tenantId: T, actorId: ALPHA_DESK, grants: [grant(['threads.read', 'threads.post', 'files.read'], [partyA])] },
+  alphaDesk: { audience: 'office', tenantId: T, actorId: ALPHA_DESK, grants: [grant(['threads.read', 'threads.post', 'files.read', 'orders.view'], [partyA])] },
   // tw-s S.1
-  pricey: { audience: 'office', tenantId: T, actorId: PRICEY, grants: [grant(['threads.read', 'files.read', 'money.price'])] },
+  pricey: { audience: 'office', tenantId: T, actorId: PRICEY, grants: [grant(['threads.read', 'files.read', 'money.price', 'orders.view'])] },
 }
 
 let h: Harness

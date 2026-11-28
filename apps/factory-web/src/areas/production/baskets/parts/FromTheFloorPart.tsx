@@ -10,6 +10,8 @@ import { changePromise, getOrder } from '../../../sales/orders/api'
 import { answerLate, readFromTheFloor, sharePhoto, type FromTheFloor } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 import { FromTheFloorView } from './from-the-floor/FromTheFloorView'
+// The base's slot rule (as OrderTeamPart / OrderStructurePart): no office session (a server-drawn page, a test) → draw nothing.
+import { useOfficeOrNull } from '../../teams/use-office'
 import { mayAnswerLate, mayShare, promiseReasonFor, proposedPromise } from './from-the-floor/model'
 import { PromiseWindow, type PromiseWindowModel } from './from-the-floor/PromiseWindow'
 
@@ -27,6 +29,7 @@ export interface FromTheFloorPartProps {
 }
 
 export function FromTheFloorPart(props: FromTheFloorPartProps) {
+  if (!useOfficeOrNull()) return null
   return (
     <WithMessages namespaces={BASKETS_NAMESPACES}>
       <Part {...props} />

@@ -148,7 +148,8 @@ describe('Take it back (owb- po1.2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(sent.may.takeBack).toBe(true)
     const back = await ok(browsers.buyer, 'POST', `${url}/take-back`, { version: sent.version })
     expect(back.request).toMatchObject({ status: 'DRAFT', number, sentAt: null })
-    expect(back.request.may).toMatchObject({ send: true, takeBack: false, discard: false })
+    // owb- po2.1 (G1 (e)): "Delete" on a draft taken back withdraws it (number kept), so the draft may be deleted again.
+    expect(back.request.may).toMatchObject({ send: true, takeBack: false, discard: true })
     expect(await one('SELECT status::text AS status, "sentAt", "sentById", number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).toEqual({ status: 'DRAFT', sentAt: null, sentById: null, number })
     // The base's audit action and the event (ids only).
     expect((await admin('SELECT 1 FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [sent.id, 'portalOrdering.takeBack'])).length).toBe(1)

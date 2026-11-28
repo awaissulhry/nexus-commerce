@@ -344,7 +344,8 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
   const session = floorSessionOf(request)
   const { device } = session
   const { site, station, notice, timing, line, crew } = await request.withClient(async (client) => ({
-    site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true } }),
+    // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
+    site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     station: device.stationId ? await client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
     notice: await workerNoticeGate(client, device.siteId, session.workerId),
     timing: await siteTiming(client, device.siteId),

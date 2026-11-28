@@ -21,7 +21,8 @@ import { LeaderHomeView, type LeaderHomeAction } from './view/LeaderHomeView'
  * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; a tablet's Baskets tile too): it reads
  * `GET /production/baskets/team` (server B's fl4; again when the network comes back, after a change, after an Undo) and opens the Steps
  * window of one basket (its step button) or of an order (Change all), Give to… from a person (Who has what), and Do this first (the pin
- * of a row; `POST /production/baskets/flags`, online in fl6). The department pick stays in the top bar (help calls need its station).
+ * of a row; `POST /production/baskets/flags`; owb-fl-f1c: online first, kept on the phone with no network, floor-sync
+ * `production.baskets.flag`). The department pick stays in the top bar (help calls need its station).
  */
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly team: BasketTeam; readonly at: number }
@@ -69,8 +70,18 @@ export function LeaderHome() {
   const first = async (bundleId: string, on: boolean) => {
     if (busy) return
     setBusy(true)
-    const answer = await setFirst(api, [bundleId], on)
+    const sent = await setFirst(api, store.queue, online, [bundleId], on).catch(() => null)
     setBusy(false)
+    if (!sent) {
+      feedback('error')
+      return setSaid(tb('dock.failed'))
+    }
+    if (sent.kept) {
+      feedback('success')
+      const code = team?.orders.flatMap((order) => order.baskets).find((row) => row.bundleId === bundleId)?.code ?? ''
+      return setSaid(tb('homePage.flash.saved', { code }))
+    }
+    const answer = sent.answer
     if (!answer.ok) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       feedback('error')
