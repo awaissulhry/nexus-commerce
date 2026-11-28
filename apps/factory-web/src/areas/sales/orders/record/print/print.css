@@ -171,7 +171,6 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 /* owb-ss4b, owb-ss-lm2c — "Place the scan code" (place/view/PlaceScanCodeView.tsx; prototype v2.css .qrp / .mk-qr / .qrgrid): the page big
    on a sunken ground beside a card (the size, the place, the quick places, the rule, who placed it); a narrow window stacks them. The
    code is a box with a border that follows the pointer (touch-action none) and the keys; its round corner resizes it. */
-.fw-place-kind { align-self: flex-start; max-width: 100%; }
 .fw-place-step { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .fw-place-step-n { font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .fw-place {

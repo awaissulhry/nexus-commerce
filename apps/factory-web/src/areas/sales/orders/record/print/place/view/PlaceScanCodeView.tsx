@@ -3,7 +3,7 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import { ChevronLeft, ChevronRight, Hand, Lock, QrCode } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, InfoTip, Pill, SegmentedControl } from '@nexus/ui/primitives'
+import { Button, InfoTip, Pill } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
@@ -13,23 +13,19 @@ import '../../print.css'
 
 /**
  * owb-ss4b step 4.4, owb-ss-lm2c (look match; design plan § 5f "Place the code"; prototype ui.js `qrModal`) — the window "Place the
- * scan code · Race suit 1", drawn with the ONE window frame as the prototype draws it: Design page · Measurement page (a piece with a
- * measurement page); the page big with the code you drag and whose corner you pull, and under it "Drag the code to any free place. …"
- * (the keys in ONE ⓘ); beside it, in a card, "Size" with "37 mm wide" and its slider, "Place" in one word ("Top right — the usual
+ * scan code · Race suit 1", drawn with the ONE window frame as the prototype draws it (the design page only: the database keeps a
+ * scan code off body data, so a measurement page keeps the usual place): the page big with the code you drag and whose corner you pull,
+ * and under it "Drag the code to any free place. …" (the keys in ONE ⓘ); beside it, in a card, "Size" with "37 mm wide" and its slider, "Place" in one word ("Top right — the usual
  * place"), the six quick places, the rule "Each piece keeps the code on one printed page at least. …" and who placed it. The place saves
  * by itself when a move ends (no Save press). At the foot: ‹ 1 of 3 › and ONE act (Go to the print… / Print this page again…).
  * Never under 20 mm, never off the page: the drag, the corner, the slider and the keys stop there, and a line says why. Draws its model;
  * fetches nothing (it measures the page it draws to turn pixels into millimetres).
  */
 
-export type PlaceKind = 'DESIGN' | 'MEASUREMENTS'
-
 export interface PlacePiece {
   readonly salesOrderLineId: string
   readonly label: string
   readonly fileId: string
-  /** The line's measurement page, for a reader of measurements; null: none. */
-  readonly measurement?: { readonly fileId: string; readonly contentType: string } | null
 }
 
 export interface PlaceScanCodeViewModel {
@@ -39,8 +35,6 @@ export interface PlaceScanCodeViewModel {
   readonly readProblem: string | null
   readonly pieces: readonly PlacePiece[]
   readonly pieceIndex: number
-  /** The page shown: the design page, or the line's measurement page. */
-  readonly kind: PlaceKind
   /** The page drawn and its own size in mm; null while it draws. */
   readonly drawn: ({ readonly src: string } & PageMm) | null
   readonly drawFailed: boolean
@@ -61,7 +55,6 @@ export interface PlaceScanCodeViewModel {
 export interface PlaceScanCodeViewActions {
   readonly onClose: () => void
   readonly onPiece?: (index: number) => void
-  readonly onKind?: (kind: PlaceKind) => void
   /** A move as it happens (the drag, the corner, the slider, a key, a quick place). */
   readonly onPlace?: (place: Place, why: Said | null) => void
   /** A move has ended: save it (a moment later). */
@@ -95,7 +88,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
         {model.state === 'reading' ? <PartReading rows={4} height={48} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}
         {model.state === 'none' ? <p className="fw-print-mu">{t('place.none')}</p> : null}
-        {model.state === 'ready' && piece ? <Ready model={model} piece={piece} actions={actions} /> : null}
+        {model.state === 'ready' && piece ? <Ready model={model} actions={actions} /> : null}
         {model.writeProblem ? (
           <Banner tone="danger" title={s(model.writeProblem.key)}>
             {model.writeProblem.detail}
@@ -106,25 +99,11 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
   )
 }
 
-function Ready({ model, piece, actions }: { model: PlaceScanCodeViewModel; piece: PlacePiece; actions: PlaceScanCodeViewActions }): ReactElement {
+function Ready({ model, actions }: { model: PlaceScanCodeViewModel; actions: PlaceScanCodeViewActions }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   return (
     <>
-      {piece.measurement ? (
-        <div className="fw-place-kind">
-          <SegmentedControl
-          size="sm"
-          ariaLabel={t('place.pages')}
-          value={model.kind}
-          onChange={(value) => actions.onKind?.(value === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'DESIGN')}
-          options={[
-            { value: 'DESIGN', label: t('start.page.design') },
-            { value: 'MEASUREMENTS', label: t('start.page.measurements') },
-          ]}
-          />
-        </div>
-      ) : null}
       <div className="fw-place">
         <div className="fw-place-stage">
           {model.drawn && model.place ? <Stage drawn={model.drawn} place={model.place} actions={actions} /> : model.drawFailed ? <p className="fw-print-mu">{t('place.drawFailed')}</p> : <PartReading rows={1} height={320} />}

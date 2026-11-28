@@ -101,16 +101,7 @@ export const listPlacementsContract = defineContract({
        * owb-ss-f1d (fix list 13): the order's design pages for the same readers (the Factory designer on the order too, who never reads
        * the print-start preview): each goods line with a design file, its words and the file to draw.
        */
-      pages: z.array(
-        output({
-          salesOrderLineId: id(),
-          label: z.string(),
-          fileId: id(),
-          contentType: z.string(),
-          /** owb-ss-lm2c: the line's measurement page (it prints after the design page), only for a reader of measurements. */
-          measurement: output({ fileId: id(), contentType: z.string() }).nullable(),
-        }),
-      ),
+      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
       /** The order was printed (its FIRST print): "Print this page again…" is offered to the people who print. */
       printed: z.boolean(),
     }),

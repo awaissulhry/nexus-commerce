@@ -147,7 +147,6 @@
     "piecePrev": "The piece before",
     "pieceNext": "The next piece",
     "pieceOf": "{n} of {of}",
-    "pages": "The pages of this piece",
     "drawFailed": "This page could not be drawn.",
     "drag": "Drag the code to any free place. Pull its corner to make it bigger or smaller.",
     "rule": "It stays on the page and it is never smaller than {min} mm, so a phone can read it.",

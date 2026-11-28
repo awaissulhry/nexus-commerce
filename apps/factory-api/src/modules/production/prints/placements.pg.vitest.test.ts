@@ -168,7 +168,7 @@ describe('b.1 Place the scan code: the rules and who', () => {
     const read = await ok('designerOn', 'GET', `/production/orders/${ids.order}/placements`)
     expect(read.placements).toEqual([expect.objectContaining({ xMm: 150, yMm: 20, sizeMm: 30, version: 2 })])
     // owb-ss-f1d (fix list 13): the designer on the order reads the design pages here (he reads no print-start preview); not printed yet.
-    expect(read.pages).toEqual([{ salesOrderLineId: ids.line, label: expect.any(String), fileId: ids.file, contentType: 'application/pdf', measurement: null }])
+    expect(read.pages).toEqual([{ salesOrderLineId: ids.line, label: expect.any(String), fileId: ids.file, contentType: 'application/pdf' }])
     expect(read.printed).toBe(false)
   })
 })
@@ -212,20 +212,5 @@ describe('b.2 the preview, the sheet and the Design desk read the place', () => 
     expect(cards.length).toBeGreaterThan(0)
     expect(cards.every((card) => (card.pictureFileId === null) === (card.pictureContentType === null))).toBe(true)
     expect(cards.filter((card) => card.pictureFileId === ids.file).every((card) => card.pictureContentType === 'application/pdf')).toBe(true)
-  })
-
-  it('owb-ss-lm2c: Place the scan code offers the measurement page to a reader of measurements, who places the code on it; the sheet prints it there', async () => {
-    const read = await ok('sales', 'GET', `/production/orders/${ids.order}/placements`)
-    const page = (read.pages as Json[]).find((entry) => entry.salesOrderLineId === ids.line)!
-    expect(page.measurement).toEqual({ fileId: expect.any(String), contentType: 'application/pdf' })
-    const sheetFile = page.measurement.fileId as string
-    // One who prints without the measurements right: no measurement page, and a save on its file is refused as not the line's.
-    expect(((await ok('printer', 'GET', `/production/orders/${ids.order}/placements`)).pages as Json[]).every((entry) => entry.measurement === null)).toBe(true)
-    expect((await call('printer', 'PUT', url(), { fileId: sheetFile, page: 1, xMm: 10, yMm: 250, sizeMm: 25, ...A4 })).json().error.issues[0].path).toBe('body/fileId')
-    // The reader of measurements places it at the bottom left; the sheet's measurement page carries that place.
-    const placed = await ok('sales', 'PUT', url(), { fileId: sheetFile, page: 1, xMm: 10, yMm: 250, sizeMm: 25, ...A4 })
-    expect(placed).toMatchObject({ fileId: sheetFile, page: 1, xMm: 10, yMm: 250, sizeMm: 25 })
-    const sheet = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
-    expect((sheet.pages as Json[]).find((entry) => entry.kind === 'MEASUREMENTS' && entry.salesOrderLineId === ids.line)).toMatchObject({ fileId: sheetFile, placement: { xMm: 10, yMm: 250, sizeMm: 25 } })
   })
 })
