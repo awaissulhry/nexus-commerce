@@ -124,7 +124,7 @@
     "takesNew": "Prende nuovi ordini",
     "takesNoNew": "Ora non prende nuovi ordini",
     "ownFacts": "I tuoi dati",
-    "ownFactsNote": "I tuoi dati si leggono qui. Per cambiarli servono i campi delle squadre (Amministrazione › Campi).",
+    "ownFactsNote": "I tuoi dati si leggono qui. I loro campi si creano in Sistema › Campi e liste (Squadra o unità).",
     "held": {
       "name": "Scrivi prima un nome.",
       "taken": "C'è già un'unità con questo nome. Scrivi un altro nome.",
