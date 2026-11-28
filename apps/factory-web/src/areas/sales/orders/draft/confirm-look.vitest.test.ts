@@ -18,7 +18,7 @@ describe('owb-of-lm10: the Confirm window as the prototype', () => {
     expect(view).toContain('<WindowShell')
     expect(view).toContain('icon={Check}')
     expect(view).toContain('tone="blue"')
-    expect(view).toContain("title={f('lm.confirm.title')}")
+    expect(view).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
     expect(view).toContain("act={{ words: quote ? t('cf.goQuote') : f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}")
     expect(view).toContain("(product ? f('cf.pickProduct', { seq: product.seq }) : null)")
     expect(view).toContain('(promise ? f(promise) : null)')

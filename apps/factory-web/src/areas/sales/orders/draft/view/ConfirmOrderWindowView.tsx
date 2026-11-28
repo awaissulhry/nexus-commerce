@@ -70,7 +70,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
       icon={Check}
       tone="blue"
       onClose={() => actions?.onClose?.()}
-      title={f('lm.confirm.title')}
+      title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}
       closeHeld={confirm.busy ? t('save.saving') : null}
       act={{ words: quote ? t('cf.goQuote') : f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}
     >
