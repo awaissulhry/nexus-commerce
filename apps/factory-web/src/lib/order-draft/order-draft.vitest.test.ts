@@ -300,7 +300,7 @@ describe('owb-po3: the New order window', () => {
     expect(win).toContain('icon={sent ? CircleCheck : Mail} tone="emerald" {...(editing ? { leave: t(\'window.saveClose\') } : {})}')
     expect(win).toContain('size="full"')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
-    expect(win).toMatch(/words: t\('window\.send'\), onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
+    expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toMatch(/void flush\(\)\.finally\(\(\) => router\.push\(`\$\{frame\.prefix\}\/orders`\)\)/)
   })
