@@ -100,6 +100,45 @@ export function answerOf(routing: RouteRouting): Words[] {
   return [{ key: 'routes.answerSteps', params: { count: routing.steps.length } }, ...(others > 0 ? [{ key: 'routes.answerOthers', params: { count: others } }] : [])]
 }
 
+// ---- owb-pd-lm4 (LOOK MATCH, prototype prod.js prodOpsTab): the answer line, the routes card's answer, the new departments ----
+
+/** The six departments of the floor (numbers 1–6): a route that skips one says so (design § 5u). */
+export const FLOOR_NUMBERS = [1, 2, 3, 4, 5, 6] as const
+
+/** The line on top: "N steps in the product’s route. A → B → …" (+ "M other routes …"), always of the PRODUCT's route. */
+export function routeLineOf(productRows: readonly RouteRow[], others: number): { readonly lead: Words; readonly path: string; readonly others: Words | null } {
+  return {
+    lead: productRows.length === 0 ? { key: 'routes.lineEmpty' } : { key: 'routes.lineSteps', params: { count: productRows.length } },
+    path: productRows.map((row) => row.dept?.shortName ?? row.name).filter((name) => name !== '').join(' → '),
+    others: others > 0 ? { key: 'routes.lineOthers', params: { count: others } } : null,
+  }
+}
+
+/** The routes card's answer: who the chosen route is for (bold first), then which floor departments it skips (or all six, and more). */
+export function routeAnswerOf(route: StyleRouteView | null, rows: readonly RouteRow[], fixed: readonly Department[]): { readonly strong: Words | null; readonly name: string | null; readonly rest: readonly Words[] } {
+  const numbers = rows.map((row) => row.dept?.no ?? null)
+  const skipped = fixed.filter((dept) => (FLOOR_NUMBERS as readonly number[]).includes(dept.no) && !numbers.includes(dept.no)).map((dept) => dept.shortName)
+  const more = numbers.filter((no, index) => no === null || !(FLOOR_NUMBERS as readonly number[]).includes(no) || numbers.indexOf(no) !== index).length
+  const passes: Words = skipped.length > 0 ? { key: 'routes.skips', params: { departments: skipped.join(', ') } } : more > 0 ? { key: 'routes.allMore', params: { count: more } } : { key: 'routes.all' }
+  if (!route) return { strong: { key: 'routes.answerProduct' }, name: null, rest: [{ key: 'routes.answerProductFor' }, ...(rows.length > 0 ? [passes] : [])] }
+  const whom: Words =
+    route.kind === 'CUSTOMER' && route.party ? { key: 'routes.answerCustomer', params: { customer: route.party.name } } : route.party ? { key: 'routes.answerModelOnly', params: { customer: route.party.name } } : { key: 'routes.answerModel' }
+  return { strong: null, name: route.name, rest: [whom, ...(rows.length > 0 ? [passes] : [])] }
+}
+
+/** The departments of the chosen route that are not on the floor's six (a new department: "new department" tag and a note). */
+export function freshDepartmentsOf(rows: readonly RouteRow[], looks: readonly DeptLook[]): Department[] {
+  const seen = new Set<number>()
+  return rows.flatMap((row) => {
+    if (!row.dept || seen.has(row.dept.no)) return []
+    const look = looks.find((entry) => entry.dept.no === row.dept!.no)
+    const fresh = look ? !look.floorReady : !(FLOOR_NUMBERS as readonly number[]).includes(row.dept.no)
+    if (!fresh) return []
+    seen.add(row.dept.no)
+    return [row.dept]
+  })
+}
+
 // ---- the steps table ------------------------------------------------------------------------------------------------------------
 
 export interface RouteRow {

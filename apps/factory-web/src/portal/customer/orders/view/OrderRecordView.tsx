@@ -183,6 +183,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNoticeDraft?: (draft: NoticeDraft) => void
   onNoticeSend?: () => void
   onNoticeClose?: () => void
+  /** owb-f1d: the proof of payment chosen (null: removed). */
+  onNoticeFile?: (file: File | null) => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
   /** owb-po6.4: a file of the order becomes its picture (only for who may change it). */

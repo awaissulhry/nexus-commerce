@@ -1,20 +1,24 @@
 'use client'
 
-import { Info, Pencil, Plus, Tag as TagIcon, Users, X } from 'lucide-react'
-import { Banner, Card, KeyValue } from '@nexus/ui/components'
-import { Button, FilterChip, Skeleton } from '@nexus/ui/primitives'
-import { DeptChip } from '../../../../../lib/department/view/DeptChip'
+import { Info, Lock, Pencil, Plus, Route, Tag as TagIcon, Users, X } from 'lucide-react'
+import { Banner, KeyValue } from '@nexus/ui/components'
+import { Button, FilterChip, Skeleton, Tag } from '@nexus/ui/primitives'
+import { departmentIconOf } from '../../../../../lib/department/icons'
+import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleRouteView } from '../route/api'
 import { minutesWords, type RouteChip, type RouteRow, type Words } from '../route/model'
 import '../route/route.css'
 
 /**
- * owb-pd6 step 6.1 (S4; design plan § 5u, § 5v; prototype prod.js prodOpsTab) — the face of the product tab "Route": the chips (the
- * product's route, then one per model or customer route), the steps of the chosen route (number, the department chip, minutes, the
- * minutes of one piece), the rules as notes, the three doors ("Edit this route…", "New route…", "Take out" — held with words when
- * the person may not, or the revision is not a draft), and the card "Who decides the route" (the levels of § 5v in three lines).
- * Draws its model; fetches nothing (route/RouteContainer.tsx reads). Words: `products-route`.
+ * owb-pd6 step 6.1 (S4; design plan § 5u, § 5v; prototype prod.js prodOpsTab) — the face of the product tab "Route". owb-pd-lm4 (LOOK
+ * MATCH): in the prototype's order and words — the blue answer line ("N steps in the product’s route. A → B → …"), the lock line of a
+ * released revision, the section "Routes" (the bold answer: whose route it is and which floor departments it skips; "Which route" with
+ * the chips "The product’s route" / a model / a customer; the steps: a flag with the department's icon and the step's number, the
+ * department's name in bold with "new department", the minutes; "N minutes for one piece."; the three doors in the head; ⓘ), the
+ * section "Who decides the route" (four columns: the product, a model or a customer, one order line, when), and the note of the new
+ * departments. Draws its model; fetches nothing (route/RouteContainer.tsx reads). Words: `products-route`.
  */
 
 export interface RouteViewModel {
@@ -26,8 +30,14 @@ export interface RouteViewModel {
   readonly rows: readonly RouteRow[]
   readonly total: string | null
   readonly notes: { readonly errors: readonly string[]; readonly warnings: readonly string[] }
-  readonly answer: readonly Words[]
-  readonly forWhom: Words
+  /** owb-pd-lm4: the line on top (the product's route). */
+  readonly line: { readonly lead: Words; readonly path: string; readonly others: Words | null }
+  /** owb-pd-lm4: the routes section's answer (bold: whose route; then the rest). */
+  readonly answer: { readonly strong: Words | null; readonly name: string | null; readonly rest: readonly Words[] }
+  /** owb-pd-lm4: the chosen route's departments that are not on the floor's six. */
+  readonly fresh: readonly Department[]
+  /** owb-pd-lm4: a released revision's lock line; null: a draft. */
+  readonly lock: { readonly revision: number } | null
   /** Why the three doors are held; null: they act. */
   readonly held: Words | null
   /** "Start revision n…" is offered on a released revision with no draft yet (the record's own window). */
@@ -46,31 +56,71 @@ export interface RouteViewActions {
   readonly onStartRevision?: () => void
 }
 
+/** The step's flag: the department's icon and the step's number, in the department's colour (never colour alone). */
+function StepFlag({ row }: { row: RouteRow }) {
+  const Icon = row.dept ? departmentIconOf(row.dept.icon) : null
+  return (
+    <span className={`fw-rt-flag ${row.dept ? departmentToneClass(row.dept.tone) : 'fw-dept-tone-slate'}`}>
+      {Icon ? <Icon size={12} aria-hidden /> : <Route size={12} aria-hidden />}
+      {row.no}
+    </span>
+  )
+}
+
 export function RouteView({ model, actions }: { model: RouteViewModel; actions: RouteViewActions }) {
   const t = useT('products-route')
   const locale = useLocale()
   const say = (words: Words) => t(words.key, words.params)
   const held = model.held ? say(model.held) : model.busy ? t('held.busy') : null
-  const doors = (
-    <span className="fw-rt-doors">
-      <Button size="sm" heldReason={held} onClick={actions.onEdit}>
-        <Pencil size={13} aria-hidden /> {t('action.edit')}
-      </Button>
-      <Button size="sm" heldReason={held} onClick={actions.onNew}>
-        <Plus size={13} aria-hidden /> {t('action.new')}
-      </Button>
-      {model.chosen && (
-        <Button size="sm" variant="quiet" heldReason={held} onClick={actions.onTakeOut} aria-label={t('action.takeOutOf', { name: model.chosen.name })}>
-          <X size={13} aria-hidden /> {t('action.takeOut')}
-        </Button>
-      )}
-    </span>
-  )
+  const ready = model.state === 'ready'
+  const doors = ready
+    ? [
+        <Button key="edit" size="sm" heldReason={held} onClick={actions.onEdit}>
+          <Pencil size={13} aria-hidden /> {t('action.edit')}
+        </Button>,
+        <Button key="new" size="sm" heldReason={held} onClick={actions.onNew}>
+          <Plus size={13} aria-hidden /> {t('action.new')}
+        </Button>,
+        ...(model.chosen
+          ? [
+              <Button key="out" size="sm" variant="quiet" heldReason={held} onClick={actions.onTakeOut} aria-label={t('action.takeOutOf', { name: model.chosen.name })}>
+                <X size={13} aria-hidden /> {t('action.takeOut')}
+              </Button>,
+            ]
+          : []),
+      ]
+    : []
+  const answer = ready ? (
+    <>
+      {model.answer.strong ? <b>{say(model.answer.strong)}</b> : model.answer.name ? <b>{model.answer.name}</b> : null}
+      {model.answer.name ? ' · ' : ' '}
+      {model.answer.rest.map(say).join(' ')}
+    </>
+  ) : undefined
+  const freshNames = model.fresh.map((dept) => dept.shortName)
 
   return (
     <div className="fw-rt-room">
       <div className="fw-rt">
-        <Card header={t('routes.title')} headingLevel={2} description={model.state === 'ready' ? model.answer.map(say).join(' ') : undefined} headerAction={model.state === 'ready' ? doors : undefined}>
+        {ready && (
+          <p className="fw-rt-line">
+            <span className="fw-rt-line-tile" aria-hidden>
+              <Route size={16} />
+            </span>
+            <span>
+              <b>{say(model.line.lead)}</b>
+              {model.line.path ? ` ${model.line.path}.` : ''}
+              {model.line.others ? ` ${say(model.line.others)}` : ''}
+            </span>
+          </p>
+        )}
+        {model.lock && (
+          <p className="fw-rt-lock">
+            <Lock size={13} aria-hidden /> {t('routes.lock', { revision: model.lock.revision })}
+          </p>
+        )}
+
+        <Section id="routes" title={t('routes.title')} answer={answer} buttons={doors} info={t('routes.info')}>
           {model.state === 'outside' && <p className="fw-rt-quiet">{t('routes.outside')}</p>}
           {model.state === 'reading' && (
             <div className="fw-rt-skel" aria-busy="true">
@@ -92,24 +142,28 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
               {t(model.problem ?? 'problem.unavailable')}
             </Banner>
           )}
-          {model.state === 'ready' && (
+          {ready && (
             <div className="fw-rt-body">
-              <div className="fw-rt-chips" role="group" aria-label={t('routes.which')}>
-                {model.chips.map((chip) => (
-                  <FilterChip key={chip.id ?? 'product'} size="md" pressed={chip.pressed} onClick={() => actions.onChoose(chip.id)}>
-                    {chip.kind === 'PRODUCT' ? (
-                      t('routes.product')
-                    ) : (
-                      <span className="fw-rt-chip">
-                        {chip.kind === 'CUSTOMER' ? <Users size={13} aria-hidden /> : <TagIcon size={13} aria-hidden />}
-                        <span className="fw-rt-chip-name">{chip.name}</span>
-                        {chip.party ? <span className="fw-rt-chip-party">· {chip.party.code}</span> : null}
-                      </span>
-                    )}
-                  </FilterChip>
-                ))}
+              <div className="fw-rt-which">
+                <span className="fw-rt-label" id="fw-rt-which">
+                  {t('routes.which')}
+                </span>
+                <div className="fw-rt-chips" role="group" aria-labelledby="fw-rt-which">
+                  {model.chips.map((chip) => (
+                    <FilterChip key={chip.id ?? 'product'} size="md" pressed={chip.pressed} onClick={() => actions.onChoose(chip.id)}>
+                      {chip.kind === 'PRODUCT' ? (
+                        t('routes.product')
+                      ) : (
+                        <span className="fw-rt-chip">
+                          {chip.kind === 'CUSTOMER' ? <Users size={13} aria-hidden /> : <TagIcon size={13} aria-hidden />}
+                          <span className="fw-rt-chip-name">{chip.name}</span>
+                          {chip.party ? <span className="fw-rt-chip-party">· {chip.party.name}</span> : null}
+                        </span>
+                      )}
+                    </FilterChip>
+                  ))}
+                </div>
               </div>
-              <p className="fw-rt-for">{say(model.forWhom)}</p>
 
               {model.rows.length === 0 ? (
                 <p className="fw-rt-quiet">{t('routes.empty')}</p>
@@ -130,8 +184,18 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
                     <tbody>
                       {model.rows.map((row) => (
                         <tr key={row.no}>
-                          <td className="fw-rt-no">{row.no}</td>
-                          <td>{row.dept ? <DeptChip dept={row.dept} /> : <span className="fw-rt-old">{row.name || t('routes.noDepartment')}</span>}</td>
+                          <td className="fw-rt-no">
+                            <StepFlag row={row} />
+                          </td>
+                          <td className="fw-rt-dept">
+                            {row.dept ? row.dept.shortName : <span className="fw-rt-old">{row.name || t('routes.noDepartment')}</span>}
+                            {row.dept && model.fresh.some((dept) => dept.no === row.dept!.no) ? (
+                              <>
+                                {' '}
+                                <Tag>{t("routes.newDept")}</Tag>
+                              </>
+                            ) : null}
+                          </td>
                           <td className="fw-rt-num">{minutesWords(row.minutes, locale)}</td>
                         </tr>
                       ))}
@@ -156,31 +220,28 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
                 </p>
               ))}
               {model.actProblem && <Banner tone="danger" title={t(model.actProblem)} />}
-              {model.held && model.held.key === 'held.released' && (
-                <p className="fw-rt-note">
-                  <Info size={14} aria-hidden /> {say(model.held)}
-                  {model.start && actions.onStartRevision && (
-                    <Button size="sm" variant="quiet" onClick={actions.onStartRevision}>
-                      {t('action.startRevision', { revision: model.start.next })}
-                    </Button>
-                  )}
-                </p>
-              )}
             </div>
           )}
-        </Card>
+        </Section>
 
-        <Card header={t('who.title')} headingLevel={2} description={t('who.answer')}>
-          <KeyValue
-            dense
-            labelCase="sentence"
-            items={[
-              { label: t('who.product.label'), value: t('who.product.value') },
-              { label: t('who.model.label'), value: t('who.model.value') },
-              { label: t('who.line.label'), value: t('who.line.value') },
-            ]}
+        <Section id="who" title={t('who.title')} info={t('who.info')}>
+          <div className="fw-rt-who">
+            {(['product', 'model', 'line', 'when'] as const).map((level) => (
+              <KeyValue key={level} dense items={[{ label: t(`who.${level}.label`), value: t(`who.${level}.value`) }]} />
+            ))}
+          </div>
+        </Section>
+
+        {ready && freshNames.length > 0 && (
+          <Banner
+            tone="info"
+            title={
+              <span>
+                <b>{t('routes.fresh', { count: freshNames.length, departments: freshNames.join(t('routes.and')) })}</b> {t('routes.freshFloor')}
+              </span>
+            }
           />
-        </Card>
+        )}
       </div>
     </div>
   )

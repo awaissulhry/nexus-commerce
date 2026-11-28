@@ -9,14 +9,18 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
 import { companyOf, readsAt, structureRows, structuresByIds, structuresWhere, type StructureRecord } from './facts'
+import { replanInCommand } from './replan'
 
 /**
  * Order structures (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C planModal): a named way to handle an order —
  * its steps "as the product says" (v1), its teams (open teams of its company; the first is in charge when it gives them), its
  * office people (active office users). Kept by the production manager (production.structures.manage), read by holders of .manage
- * or .rules; closed and opened again, never deleted. One audit row per change (recordType OrderStructure).
+ * or .rules; closed and opened again, never deleted. One audit row per change (recordType OrderStructure). A change, a close or an
+ * opening again re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
  *
  *   GET   /production/order-structures                 the screen's company's structures (open first), may.manage
+ *   GET   /production/order-structures/people          the office people a structure may name (the window's picker; fix list
+ *                                                      item 9: under production.structures.manage, not /tasks/assignees)
  *   POST  /production/order-structures                 a new one (the screen's company, else its first team's)
  *   PATCH /production/order-structures/:structureId    name, teams, people, note (an open one only)
  *   POST  /production/order-structures/:structureId/close | reopen
@@ -89,6 +93,24 @@ export async function listStructures(caller: CommandCaller) {
   })
 }
 
+/** The most people GET /production/order-structures/people reads (by name). */
+export const STRUCTURE_PEOPLE_MAX = 500
+
+/**
+ * GET /production/order-structures/people: the people a structure may name — exactly what checkStructure accepts, ACTIVE office
+ * users — by name, for the one who keeps the structures (production.structures.manage over the screen's company, else anywhere).
+ * Names only.
+ */
+export async function structurePeople(caller: CommandCaller) {
+  const context = officeContextOf(caller)
+  const actor = actorOf(context)
+  if (context.companyId ? !can(actor, PRODUCTION_STRUCTURES_MANAGE, { companyId: context.companyId }) : !holds(actor, PRODUCTION_STRUCTURES_MANAGE)) throw new ForbiddenError(NOT_KEEPER)
+  return caller.withClient(async (client) => {
+    const users = await client.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: STRUCTURE_PEOPLE_MAX, select: { id: true, displayName: true } })
+    return { people: users.map((user) => ({ id: user.id, name: user.displayName })), complete: users.length < STRUCTURE_PEOPLE_MAX }
+  })
+}
+
 /** POST /production/order-structures. */
 export async function createStructure(caller: CommandCaller, body: { readonly name: string; readonly teamIds: readonly string[]; readonly peopleUserIds: readonly string[]; readonly note?: string | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
@@ -135,6 +157,7 @@ export async function updateStructure(
     await checkStructure(tx, before.companyId, next, before)
     await tx.orderStructure.update({ where: { id: structureId }, data: { name: next.name, teamIds: next.teamIds, peopleUserIds: next.peopleUserIds, note: next.note, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'production.updateOrderStructure', recordType: RECORD, recordId: structureId, companyId: before.companyId, before: audited(before), after: audited(next) })
+    await replanInCommand(tools, { companyId: before.companyId }, context.actorId, 'production.updateOrderStructure')
     return rowOf(tx, structureId)
   })
   return result
@@ -159,6 +182,7 @@ export async function closeStructure(caller: CommandCaller, structureId: string,
     }
     await tx.orderStructure.update({ where: { id: structureId }, data: open ? { closedAt: null, closedById: null, updatedAt: now } : { closedAt: now, closedById: context.actorId, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: RECORD, recordId: structureId, companyId: before.companyId, before: { closed: before.closed }, after: { closed: !open } })
+    await replanInCommand(tools, { companyId: before.companyId }, context.actorId, name)
     return rowOf(tx, structureId)
   })
   return result
