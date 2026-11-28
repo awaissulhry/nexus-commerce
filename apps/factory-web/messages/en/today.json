@@ -6,11 +6,24 @@
     "tileDoor": "Open the orders sheet: {tile}",
     "factoryNow": "The factory now",
     "factoryFailed": "Where the work is could not be read now.",
-    "factoryNone": "No order is in production now.",
+    "factoryNone": "No basket is on the floor now.",
     "factoryPartial": "Counted from the first 100 orders in production.",
     "lastChanges": "Last changes",
     "changesFailed": "The last changes could not be read now.",
-    "changesNone": "No order yet.",
-    "openSheet": "Open the orders sheet"
+    "tiles": "The orders, by what waits",
+    "factorySub": "Every basket, by department.",
+    "factoryPieces": "The pieces of the orders in production, by department.",
+    "openBoard": "Open the baskets board",
+    "needs": "Needs you",
+    "needsNone": "Nothing waits.",
+    "need": {
+      "confirm": "Confirm the order",
+      "print": "Print and start the work",
+      "problem_one": "A problem on the floor",
+      "problem_other": "{count} problems on the floor",
+      "ship": "Choose how to ship",
+      "labelHere": "The label is here: send it on",
+      "labelWaits": "Waits for the customer’s label"
+    }
   }
 }
