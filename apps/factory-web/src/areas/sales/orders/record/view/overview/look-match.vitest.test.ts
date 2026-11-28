@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { Route } from 'lucide-react'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { I18nProvider } from '../../../../../../lib/i18n/provider'
+import { LOCALES } from '../../../../../../lib/i18n/locales'
+import { CATALOGUE } from '../../../../../../lib/i18n/messages'
+import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
+import { AnswerLine, Section, SectionCount } from '../../../../../../lib/record-sections/Kit'
+import { ORDER_FLOW_NS } from '../../flow-words'
+import { LinesWhere, NextBox, lifeStepsOf } from './FlowParts'
+
+/**
+ * owb-of-lm2 (LOOK MATCH; the Owner 2026-11-28: "the exact replicate" of the prototype) — the order page's Overview and the section
+ * marks every tab shares: the tinted icon tile, the count chip (no zero), the ONE answer line, the order's five steps, the next box
+ * with Pieces · Promised · Open points, the lines and where each is, the cards in the design's order, the band's customer words and
+ * faces, and no "0" on a tab.
+ */
+
+const html = (node: ReactElement): string => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, node))
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+describe('owb-of-lm2: the section marks (prototype rec.js sec, answerLine)', () => {
+  it('a marked section draws the tile in its tone, the title, the count and the answer under the head', () => {
+    const out = html(createElement(Section, { id: 'now', title: 'Production now', icon: createElement(Route), tone: 'orange', count: 3, answer: 'Cutting next.', children: null }))
+    expect(out).toContain('fw-sec-tile fw-sec-tone-orange')
+    expect(out).toContain('fw-sec-n')
+    expect(out).toContain('>3<')
+    expect(out).toContain('fw-pt-answer is-lead')
+  })
+  it('a section without its mark keeps today\'s head (no tile, no count)', () => {
+    const out = html(createElement(Section, { id: 'now', title: 'Production now', answer: 'Cutting next.', children: null }))
+    expect(out).not.toContain('fw-sec-tile')
+    expect(out).not.toContain('is-lead')
+  })
+  it('the count chip shows no zero and no empty count', () => {
+    expect(html(createElement(SectionCount, { count: 0 }))).toBe('')
+    expect(html(createElement(SectionCount, { count: null }))).toBe('')
+    expect(html(createElement(SectionCount, { count: 2 }))).toContain('fw-sec-n')
+  })
+  it('the answer line is one tinted card with its tile, its sentence and its doors', () => {
+    const out = html(createElement(AnswerLine, { icon: createElement(Route), tone: 'yellow', doors: createElement('button', null, 'Add a line'), children: '3 pieces · 3 lines.' }))
+    expect(out).toContain('fw-sec-ans fw-sec-tone-yellow')
+    expect(out).toContain('3 pieces · 3 lines.')
+    expect(out).toContain('Add a line')
+  })
+  it('an Overview card takes the same marks (one look); without them it is today\'s card', () => {
+    expect(html(createElement(OverviewCard, { title: 'People', icon: createElement(Route), tone: 'blue', count: 4, answer: null }))).toContain('fw-sec-tile fw-sec-tone-blue')
+    expect(html(createElement(OverviewCard, { title: 'People' }))).not.toContain('fw-sec-tile')
+  })
+})
+
+describe('owb-of-lm2: Where it is now (prototype ui.js lifeLine, rec.js nextBox, whereTable)', () => {
+  it('the five steps: done before the life, now at it, to come after; a draft has none done; a withdrawn order has no steps', () => {
+    expect(lifeStepsOf('SENT').map((step) => [step.id, step.state, step.current])).toEqual([
+      ['SENT', 'todo', true],
+      ['CONFIRMED', 'todo', false],
+      ['IN_PRODUCTION', 'todo', false],
+      ['SHIPPED', 'todo', false],
+      ['DELIVERED', 'todo', false],
+    ])
+    expect(lifeStepsOf('CONFIRMED').filter((step) => step.state === 'done').map((step) => step.id)).toEqual(['SENT'])
+    expect(lifeStepsOf('IN_PRODUCTION').find((step) => step.current)?.id).toBe('IN_PRODUCTION')
+    expect(lifeStepsOf('AT_OUR_WAREHOUSE').find((step) => step.current)?.id).toBe('SHIPPED')
+    expect(lifeStepsOf('DELIVERED').every((step) => step.state === 'done')).toBe(true)
+    expect(lifeStepsOf('DRAFT').some((step) => step.current || step.state === 'done')).toBe(false)
+    expect(lifeStepsOf('WITHDRAWN')).toEqual([])
+  })
+  it('the next box says the step and the three facts: Pieces · Promised · Open points', () => {
+    const out = html(createElement(NextBox, { life: 'CONFIRMED', tone: 'emerald', facts: [{ label: 'Pieces', value: '3' }, { label: 'Promised', value: '18/12/2026' }, { label: 'Open points', value: '5' }] }))
+    expect(out).toContain('Next step')
+    expect(out).toContain('Print and start the work: the pages and the basket cards.')
+    expect(out).toContain('Open points')
+    expect(out).toContain('fw-sec-tone-emerald')
+  })
+  it('the lines and where each is: Not started (sent) · Waits for the print (confirmed); no line, no table', () => {
+    const lines = [{ id: 'l1', name: 'Seed leather jacket · Black', pieces: 8, picture: null }]
+    expect(html(createElement(LinesWhere, { lines, life: 'SENT' }))).toContain('Not started')
+    const confirmed = html(createElement(LinesWhere, { lines, life: 'CONFIRMED' }))
+    expect(confirmed).toContain('Waits for the print')
+    expect(confirmed).toContain('Progress by line')
+    expect(confirmed).toContain('8 pieces')
+    expect(html(createElement(LinesWhere, { lines: [], life: 'CONFIRMED' }))).toBe('')
+  })
+  it('the card is the design\'s with the flow\'s reads: tile in the life\'s tone, "Confirmed: waits for the print." as the answer, Open production in production', () => {
+    const where = read('./WhereCard.tsx')
+    expect(where).toContain("cells.life('note.WAITS_FOR_PRINT')")
+    expect(where).toContain("f('lm.where.openProduction')")
+    expect(where).toContain("{ label: f('lm.facts.open'), value: open === null ? '—' : String(open) }")
+    // the stage set by hand stays only for who may set it (or while one stands)
+    expect(where).toContain("const showStages = Boolean(stepPicks) || Boolean(hand) || handDoor?.kind === 'set'")
+  })
+})
+
+describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', () => {
+  it('Where it is now, Progress by line only in production, then the cards flow: Asks & changes · People · Next dates · Linked · Order facts · Custom fields', () => {
+    const tab = read('../OverviewTab.tsx')
+    const flow = tab.slice(tab.indexOf('<OverviewFlow>'), tab.indexOf('</OverviewFlow>'))
+    const order = ['<RequestsCard', '<PeopleCard', '<DatesCard', '<LinkedCard', '<FactsCard', '{customFields}'].map((part) => flow.indexOf(part))
+    expect(order.every((at) => at >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(tab).toContain("{life === 'IN_PRODUCTION' ? <ProgressCard order={order} model={model} actions={actions} /> : null}")
+  })
+  it('the band: "number · subject", the customer in plain words, the design\'s tags only; People as letter faces; no zero on a tab', () => {
+    const view = read('../OrderRecordView.tsx')
+    expect(view).toContain('{order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}')
+    expect(view).toContain('faces={model.flow ? order.people.map((person) => person.name) : undefined')
+    expect(view).toContain("return flow && count === 0 ? null : count")
+    expect(read('../../band/view/BandParts.tsx')).toContain('<Avatar key={`${index}:${name}`} name={name} size="sm" />')
+  })
+  it('every new word is in English and Italian', () => {
+    const keys = ['lm.steps.list', 'lm.steps.done', 'lm.steps.now', 'lm.steps.todo', 'lm.where.notStarted', 'lm.where.waitsPrint', 'lm.where.lines', 'lm.where.picture', 'lm.where.piece', 'lm.where.where', 'lm.where.pieces_one', 'lm.where.pieces_other', 'lm.where.openProduction', 'lm.where.allLines', 'lm.facts.pieces', 'lm.facts.promised', 'lm.facts.open', 'lm.asks.yours_one', 'lm.asks.yours_other', 'lm.asks.nothing', 'lm.asks.all', 'lm.people.nobody', 'lm.dates.late', 'lm.dates.promised', 'lm.dates.none', 'lm.band.people_one', 'lm.band.people_other', ...ORDER_LIFE.map((life) => `next.${life}`)]
+    for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})

@@ -36,7 +36,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
-import { SendDesignDoor, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
+import { LinesWhere, SendDesignDoor, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
@@ -44,6 +44,19 @@ import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row 
 // ---- F-CO-K1 (the shared overview kit): the card's frame and its headline are the kit's parts. F-CO-K2: the strips' list too (its cap,
 // "Show {n} more", the reading and the failed rows). No stylesheet order decides a look any more (the dead align-items went). ----
 import { Headline, OverviewCard, Strips } from '../../../../../../lib/record-overview/Overview'
+// ---- owb-of-lm2 (LOOK MATCH): the design's head (tile, tone, answer) and its doors ----
+import { Factory, List, Route } from 'lucide-react'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
+import { TabLink } from '../../../../../../lib/tab-link/TabLink'
+import { useCellWords } from '../../../../../../lib/order-cells/words'
+import { recordTabs } from '../../../model'
+import { changesBadgeOf } from '../../overview/model'
+import { useFlowWords } from '../../flow-words'
+
+/** owb-of-lm2 (prototype ui.js lifeTone): the tone of "Where it is now" by the order's life (in production: the department's own). */
+const LIFE_TONE: Record<OrderLife, SectionTone> = { DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'orange', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' }
+// ---- end owb-of-lm2
 // ---- end F-CO-K1
 
 /**
@@ -80,6 +93,8 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
   const hand = handRowOf(order, headline, model.today)
   const handDoor = model.stageHand ? handDoorOf(order, headline, model.stageHand.can, readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold }), model.busy) : null
   const sayHand = useSayHand()
+  const f = useFlowWords() // owb-of-lm2
+  const cells = useCellWords() // owb-of-lm2: the nine words of a life (L9)
   // F-SC-W3 (stage control B): with the right and the door not held, each step but the one the customer reads opens the stage dialog on
   // it (the floor's own step while a hand stage stands: Clear…); the strip's ONE link is then not drawn. Otherwise the link stays.
   const picks = stagePicksOf(headline, handDoor)
@@ -94,14 +109,110 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
   // never say a stale "Waiting on us · 5 d" beside a card that says nothing waits — and it never reads the headline's kept waiting list
   // (end check fix wave: named in words, so the source test that no such read exists reads only code).
   // F-OO-104: its strips name what stops the order (holds, the yes, the deposit) — the ONE list's HOLD rows, never a "waiting on".
+  // ---- owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody "Where it is now"): with the flow's reads the card is the design's — the tile
+  // in the life's tone, ONE answer ("Confirmed: waits for the print.", "In production · Cutting."), Open production in the head, the hero
+  // (the mockup | the five steps, the next box with Pieces · Promised · Open points, the departments or the lines). What stops the order
+  // (the strips), the stage set by hand (only for who may set it, or while one stands) and the order's own moves stay under it.
+  if (model.flow) {
+    const life = lifeOfOrder(order, model.flow.legs)
+    const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
+    const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
+    const place = life.life === 'CONFIRMED' ? cells.life('note.WAITS_FOR_PRINT') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
+    const production = recordTabs(model.can).includes('production')
+    const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
+    const open = waiting.status === 'ready' ? changesBadgeOf(waiting.card) : null
+    const facts = [
+      { label: f('lm.facts.pieces'), value: String(order.progress.ordered) },
+      { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
+      { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
+    ]
+    const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
+    const showStages = Boolean(stepPicks) || Boolean(hand) || handDoor?.kind === 'set'
+    return (
+      <OverviewCard
+        lead
+        icon={<Route aria-hidden />}
+        tone={tone}
+        title={t('overview.where')}
+        answer={<b>{place}.</b>}
+        aside={
+          production && life.life === 'IN_PRODUCTION' ? (
+            <Button size="sm" variant="secondary" asChild>
+              <TabLink href={tabOf('production')}>
+                <Factory size={14} aria-hidden /> {f('lm.where.openProduction')}
+              </TabLink>
+            </Button>
+          ) : null
+        }
+      >
+        <WhereHero orderId={order.id}
+          number={order.number}
+          read={model.flow.picture.read}
+          life={life.life}
+          departments={model.flow.departments}
+          stage={lead?.shortName ?? null}
+          facts={facts}
+          tone={tone}
+          lines={
+            <LinesWhere
+              lines={lines}
+              life={life.life}
+              onAll={
+                <Button size="sm" variant="secondary" asChild>
+                  <TabLink href={tabOf('lines')}>
+                    <List size={14} aria-hidden /> {f('lm.where.allLines')}
+                  </TabLink>
+                </Button>
+              }
+            />
+          }
+        />
+        <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} />
+        <WithMessages namespaces={CREDIT_NS}>
+          <WhereStrips order={order} model={model} actions={actions} waiting={waiting} retry={!stagesShown(words.state)} />
+        </WithMessages>
+        {showStages && stagesShown(words.state) ? (
+          <div className="fw-so-where-stages">
+            <StageStrip
+              face="office"
+              layout="auto"
+              label={t('overview.where')}
+              {...strip}
+              note={hand ? t(hand.stripNote.key) : strip.note}
+              stageHref={`${tabOf('production')}#work-orders`}
+              stageLinkLabel={words.state === 'ALL_DONE' ? t('where.stagesDone') : hand && strip.stage ? t('where.manual.stagesLink', { stage: w.t(`parts.stage.${strip.stage}`) }) : t('doors.stages', { stage: strip.stage ? w.t(`parts.stage.${strip.stage}`) : w.t('parts.stage.unknown') })}
+              picks={stepPicks}
+              onPick={onPick}
+              loading={loading}
+              problem={state?.status === 'failed'}
+              onRetry={() => actions?.onRetryProduction?.()}
+            />
+            {!loading && state?.status !== 'failed' ? (
+              <>
+                {handDoor?.kind === 'set' ? (
+                  <div className="fw-so-where-setby">
+                    <p className="fw-so-hint">{w.t('parts.stage.office.setBy')}</p>
+                    <span className="fw-so-where-hand-door">
+                      <Button size="sm" heldReason={sayHand(handDoor.held)} onClick={() => actions?.onDialog?.({ kind: 'stageByHand', mode: 'set' })}>
+                        {t('where.manual.open')}
+                      </Button>
+                    </span>
+                  </div>
+                ) : null}
+                {hand ? <HandRowView order={order} row={hand} door={handDoor?.kind === 'standing' ? handDoor : null} actions={actions} /> : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        <Moves order={order} model={model} actions={actions} />
+        <CreditDialogs order={order} model={model} actions={actions} />
+      </OverviewCard>
+    )
+  }
+  // ---- end owb-of-lm2 (without the flow's reads — a design case — the card below is today's)
   return (
     <OverviewCard lead title={t('overview.where')} aside={<FreshnessLine mode={model.liveState === 'live' ? 'live' : model.liveState === 'offline' ? 'offline' : 'connecting'} asOf={read?.asOf ?? null} />}>
       <Headline sentence={loading ? null : sentence} quiet={quiet} />
-      {/* owb-of5 step 2 (design § 5i; prototype mockViewer + nextBox + deptStrip): the mockup (the whole A4 page, never cut) beside the next
-          step in plain words and, in production, the departments with their baskets (S5's board read). */}
-      {model.flow ? <WhereHero orderId={order.id} number={order.number} read={model.flow.picture.read} life={lifeOfOrder(order, model.flow.legs).life} departments={model.flow.departments} /> : null}
-      {/* owb-of7 step 2: Send the design for approval (the one door; drawn only for who may). */}
-      {model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} /> : null}
       {/* ---- F-OO-103: the strips slot — one strip per hold or wait, most blocking first, each with its real door (F-OO-104, F-OO-105) ---- */}
       {/* F-OO-106: the credit strip names what its check found in the Finance page's own words (sales-credit finding.*). */}
       <WithMessages namespaces={CREDIT_NS}>

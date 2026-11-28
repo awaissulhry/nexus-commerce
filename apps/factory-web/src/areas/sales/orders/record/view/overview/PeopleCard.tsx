@@ -1,6 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { Users } from 'lucide-react' // owb-of-lm2
+import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owb-of-lm2: letters, never a photo (K)
+import { useFlowWords } from '../../flow-words' // owb-of-lm2
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { formatDate } from '../../../../../../lib/i18n/format' // F-OO-134: a workshop's day
@@ -57,6 +60,7 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   const locale = useLocale() // F-OO-134
   const frame = useRecordFrame() // F-OP-104: "Answers the customer · Change…" is the conversation's owner door
   const customer = order.party?.legalName ?? ''
+  const f = useFlowWords() // owb-of-lm2
   const view = peopleViewOf(model.production)
   if (view.status === 'failed') return <PartState problem={view.problem} label={t('overview.people.title')} onRetry={() => actions?.onRetryProduction?.()} />
   // F-OO-131: Read-only (no acting right on the page) sees the facts and the links, never a door.
@@ -71,7 +75,24 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   return (
     // F-SA-265 / F-SA-266: who is told about this order — the thread's followers (the frame's door); F-OO-131: in the head.
     // F-OO-135: "Followers · 4 ›" — the count the dock reported to the frame; no conversation on the page: no door (the head row stays).
-    <OverviewCard className="fw-so-people" title={t('overview.people.title')} aside={<FollowersDoor />}>
+    <OverviewCard
+      className="fw-so-people"
+      title={t('overview.people.title')}
+      // owb-of-lm2 (LOOK MATCH; prototype rec.js "People"): the tile, the count, the people of the order as faces (letters only, K), and
+      // Add people in the head (the followers door, as before) — or "Nobody is on this order yet."
+      {...(model.flow ? { icon: <Users aria-hidden />, tone: 'blue' as const, count: order.people.length, answer: order.people.length > 0 ? null : f('lm.people.nobody') } : {})}
+      aside={model.flow ? (frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null) : <FollowersDoor />}
+    >
+      {model.flow && order.people.length > 0 ? (
+        <ul className="fw-flow-ppl" aria-label={t('overview.people.title')}>
+          {order.people.map((person) => (
+            <li key={person.id} className="fw-flow-ppl-chip">
+              <Avatar name={person.name} size="sm" />
+              <b>{person.name}</b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {view.status === 'loading' ? (
         <Skeleton height={44} />
       ) : view.status === 'withheld' ? (
@@ -143,7 +164,7 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
       )}
       {/* owb-of5 step 2 (prototype: People's Add people · Give the graphics to the designer): the conversation's followers door, for who
           may change the order (sales and the owner); the designer's door only before the print. Read-only: none. */}
-      {frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null}
+      {!model.flow && frame?.openDoor && !readOnly && model.can.manage ? <PeopleDoors onFollowers={() => frame.openDoor?.('followers')} designer={order.status === 'CONFIRMED' || order.status === 'PENDING_APPROVAL'} /> : null}
     </OverviewCard>
   )
 }

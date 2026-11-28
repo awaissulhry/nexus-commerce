@@ -297,6 +297,10 @@ export function changesDotOf(card: Pick<WaitingCard, 'onUs' | 'still'>): boolean
   if (card.still.some((row) => row.mayAct)) return true
   return card.onUs.some((row) => (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request)))
 }
+/** owb-of-lm2 (prototype rec.js waitingGroups `mine`): how many rows of the card are this reader's turn (the dot's rows, counted). */
+export function changesMineOf(card: Pick<WaitingCard, 'onUs' | 'still'>): number {
+  return card.still.filter((row) => row.mayAct).length + card.onUs.filter((row) => (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))).length
+}
 // ---- end F-OP-103
 
 // ---- F-OP-301 (walk #1, #2, #3; plan N1 "Waiting": the header, the card and the Changes badge use the same list) -----------------

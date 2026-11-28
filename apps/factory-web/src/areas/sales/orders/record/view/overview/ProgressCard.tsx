@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Columns3 } from 'lucide-react' // owb-of-lm2
 import { ChevronDown } from 'lucide-react' // F-OO-126
 import { EmptyState, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -157,7 +158,7 @@ export function ProgressCard({ order, model, actions }: { order: Order; model: O
   return (
     // F-OO-121: the hint went; "Pieces as of 19:36" stands at the head's right (OW-7: said, never hidden). F-CO-K1: the head row stays
     // when no line is there to say it of (`aside` null, not left out).
-    <OverviewCard title={t('overview.progress')} aside={rows.length > 0 ? <span className="fw-so-hint">{t('overview.piecesAsOf', { time: formatTime(read.asOf, { locale }) })}</span> : null}>
+    <OverviewCard title={t('overview.progress')} {...(model.flow ? { icon: <Columns3 aria-hidden />, tone: 'orange' as const, count: order.lines.filter((line) => !line.feeKind).length } : {}) /* owb-of-lm2 (prototype rec.js "Progress by line") */} aside={rows.length > 0 ? <span className="fw-so-hint">{t('overview.piecesAsOf', { time: formatTime(read.asOf, { locale }) })}</span> : null}>
       {rows.length === 0 ? (
         <EmptyState title={w.t('parts.pieces.none')} />
       ) : (
