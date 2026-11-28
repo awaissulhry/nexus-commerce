@@ -522,7 +522,7 @@ function StructureContainer() {
   return (
     <>
       <StructureView
-        model={{ path, state: structure.value ? 'ready' : structure.problem ? 'failed' : 'reading', problem: structure.problem, tree, manage: rights.manage, addPerson, view: terms.view, query, shut, notice }}
+        model={{ path, state: structure.value ? 'ready' : structure.problem ? 'failed' : 'reading', problem: structure.problem, tree, manage: rights.manage, addPerson, view: terms.view, query, shut, notice, structuresHref: session.permissions.includes('workorders.view') ? `${prefix}/production/order-structures` : null }}
         actions={{
           onRetry: loadStructure,
           onView: (view) => router.replace(structureHref(path, { view }), { scroll: false }),

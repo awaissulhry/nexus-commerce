@@ -12,9 +12,13 @@
     "addPerson": "Add a person…",
     "readyMade": "Ready-made…",
     "readOnly": "You read this page",
-    "infoLabel": "About this page",
-    "info": "A unit sits under a unit; a person sits in a unit; nothing else is fixed. A team is a unit that takes orders. Open a card for its profile. No figure about one person's work is kept here.",
-    "infoManage": "A unit sits under a unit; a person sits in a unit; nothing else is fixed. Drag a unit onto another unit, or a person onto a unit: a window asks first and says what moves. On a phone or with the keyboard, press Move…. A team has people under it, not units."
+    "title": "Factory structure",
+    "subtitle": "Who leads whom. Every unit and every person has a profile.",
+    "toStructures": "Which orders are handled how: Order structures",
+    "levels_one": "{count} level",
+    "levels_other": "{count} levels",
+    "dragTitle": "Drag a unit onto another unit: it moves under it. Drag a person onto a unit: the person moves there.",
+    "dragMore": "Nothing is fixed: a worker can sit under the owner, a team under a supervisor. On a phone, open a profile and press Move."
   },
   "notice": {
     "dismiss": "Dismiss",
@@ -44,14 +48,17 @@
     "showAll": "Show all",
     "openAll": "Open all",
     "closeAll": "Close all",
-    "chartLabel": "The factory structure as a chart"
+    "chartLabel": "The factory structure as a chart",
+    "fit": "Fit",
+    "smaller": "Smaller",
+    "bigger": "Bigger"
   },
   "failed": "The factory structure could not be read.",
   "empty": "No unit yet. Start with New unit… or Ready-made….",
   "privacy": "A profile holds who a person is and where the person works. It holds no figure about one person's work.",
   "loose": {
     "title": "In no unit yet",
-    "hint": "Drag a person onto a unit, or open the profile and press Move…."
+    "hint": "Drag a person onto a unit, or open the profile and press Move."
   },
   "tab": {
     "overview": "Overview",
@@ -130,7 +137,9 @@
       "taken": "A unit with this name is there already. Type another name.",
       "max": "Baskets at one time: a whole number from 1 to 999, or empty for no limit.",
       "until": "The stand-in's last day is a date."
-    }
+    },
+    "leadsShort": "leads",
+    "noLeaderLower": "no leader yet"
   },
   "icon": {
     "factory": "A factory",
