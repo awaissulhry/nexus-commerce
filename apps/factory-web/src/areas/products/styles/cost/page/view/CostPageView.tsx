@@ -1,17 +1,19 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Lock } from 'lucide-react'
+import { ChartColumn, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure } from '@nexus/ui/components'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { BySizeCard } from '../../bysize/view/BySizeCard'
 import { CostStepsCard } from '../../components/view/CostStepsCard'
 import { TargetPriceCard } from '../../goalseek/view/TargetPriceCard'
 import { CostNowCard, type CostNowModel } from '../../now/view/CostNowCard'
-import { KeepWindow, type KeepWindowModel } from '../../now/view/KeepWindow'
+import type { KeepRowModel } from '../../now/view/KeepRow'
+import type { OtherCostsActions, OtherCostsModel } from '../../now/view/OtherCosts'
 import { PriceCard, type PriceCardModel } from '../../now/view/PriceCard'
 import type { Words } from '../../now/model'
 import { SizeMixCard } from '../../sizemix/view/SizeMixCard'
+import { KeptCard, type KeptCardModel } from '../../kept/view/KeptCard'
 import { VersionsCard } from '../../versions/view/VersionsCard'
 import type { CostSheetsActions, CostSheetsModel } from '../../versions/view/CostSheetsView'
 import { WhatIfCard, type WhatIfModel } from '../../whatif/view/WhatIfCard'
@@ -37,53 +39,80 @@ export interface CostPageModel {
   readonly now: CostNowModel
   readonly price: PriceCardModel
   readonly whatIf: WhatIfModel | null
-  readonly keep: KeepWindowModel | null
+  /** owb-pd-lm5: the inline Keep row (null: the cost now is not known). */
+  readonly keep: KeepRowModel | null
+  /** owb-pd-lm5: the answer line's tone (prototype answerLine: red under the cost, yellow under the target or higher, green). */
+  readonly tone: 'danger' | 'warning' | 'success'
   readonly sheets: CostSheetsModel
+  /** owb-pd-lm6: "Standard cost, kept" as the prototype's versions table. */
+  readonly kept: KeptCardModel
+  /** owb-pd-lm6: the product's other costs of one piece (null: no cost grain). */
+  readonly other: OtherCostsModel | null
 }
 
 export interface CostPageActions {
-  readonly onKeepOpen: () => void
   readonly onKeepReason: (text: string) => void
   readonly onKeep: () => void
-  readonly onKeepClose: () => void
   readonly onRetryNow: () => void
   readonly onRetryPrice: () => void
   readonly onWhatIf: (input: WhatIfInput) => void
   readonly onWhatIfClear: () => void
   readonly sheets?: CostSheetsActions
+  readonly other?: OtherCostsActions
 }
 
 export function CostPageView({ model, actions, ratesDoor, detail }: { model: CostPageModel; actions: CostPageActions; ratesDoor?: ReactNode; detail?: ReactNode }) {
   const t = useT('products-cost')
   const say = (words: Words) => t(words.key, words.params)
   const { sheets } = model
+  const whatIf = model.whatIf ? <WhatIfCard model={model.whatIf} onInput={actions.onWhatIf} onClear={actions.onWhatIfClear} /> : null
+  // owb-pd-lm5: the factory's rates (prototype "The factory’s rates" card: what they are + the window's door).
+  const rates = <Card header={t('ratesCard.title')} headingLevel={2} description={t('ratesCard.answer')} headerAction={ratesDoor} />
   return (
     <div className="fw-ct-room">
       <div className="fw-ct fw-cs">
-        <Card padded>
-          <div className="fw-ct-body">
-            <p className="fw-ct-top">{model.top.map(say).join(' ')}</p>
-            {model.frozen && (
-              <p className="fw-ct-note">
-                <Lock size={14} aria-hidden /> {t('top.frozen', { revision: model.frozen.revision })}
-              </p>
-            )}
-          </div>
-        </Card>
+        {/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin, then ONE lock line. */}
+        <p className="fw-ct-line" data-tone={model.tone}>
+          <span className="fw-ct-line-tile" aria-hidden>
+            <ChartColumn size={16} />
+          </span>
+          <span>{model.top.map(say).join(' ')}</span>
+        </p>
+        {model.frozen && (
+          <p className="fw-ct-note">
+            <Lock size={14} aria-hidden /> {t('top.frozen', { revision: model.frozen.revision })}
+          </p>
+        )}
         {model.notice && <Banner tone="success" title={say(model.notice)} />}
 
-        <CostNowCard model={model.now} onKeep={actions.onKeepOpen} onRetry={actions.onRetryNow} ratesDoor={ratesDoor} />
+        <CostNowCard model={model.now} keep={model.keep} onKeepReason={actions.onKeepReason} onKeep={actions.onKeep} onRetry={actions.onRetryNow} ratesDoor={ratesDoor} other={model.other && actions.other ? { model: model.other, actions: actions.other } : null} />
         <PriceCard model={model.price} onRetry={actions.onRetryPrice} />
 
-        <div className="fw-ct-pair">
-          {sheets.bySize && <BySizeCard model={sheets.bySize} actions={actions.sheets?.bySize} />}
-          {model.whatIf && <WhatIfCard model={model.whatIf} onInput={actions.onWhatIf} onClear={actions.onWhatIfClear} />}
-        </div>
-
-        {sheets.versions && <VersionsCard model={sheets.versions} actions={actions.sheets?.versions} />}
+        {/* owb-pd-lm6 (prototype prodCostTab's order): By size ⟷ What if, then Standard cost, kept, then the rates; a product with no
+            By size: What if ⟷ the rates, then Standard cost, kept (no card stands beside an empty half). */}
+        {sheets.bySize ? (
+          <>
+            <div className="fw-ct-pair">
+              <BySizeCard model={sheets.bySize} actions={actions.sheets?.bySize} />
+              {whatIf}
+            </div>
+            <KeptCard model={model.kept} />
+            {rates}
+          </>
+        ) : (
+          <>
+            <div className="fw-ct-pair">
+              {whatIf}
+              {rates}
+            </div>
+            <KeptCard model={model.kept} />
+          </>
+        )}
 
         <Disclosure summary={t('more.summary')}>
           <div className="fw-ct">
+            {/* The versions' own work (approve and lock, compare, a new version, a draft's lines): nothing lost. */}
+            {sheets.versions && <VersionsCard model={sheets.versions} actions={actions.sheets?.versions} />}
             {sheets.steps && <CostStepsCard model={sheets.steps} actions={actions.sheets?.steps} />}
             {sheets.goal && <TargetPriceCard key={sheets.goal.sheet?.id ?? 'none'} model={sheets.goal} actions={actions.sheets?.goal} />}
             {sheets.sizeMix && <SizeMixCard model={sheets.sizeMix} actions={actions.sheets?.sizeMix} />}
@@ -92,7 +121,6 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
         </Disclosure>
       </div>
 
-      {model.keep && <KeepWindow model={model.keep} onReason={actions.onKeepReason} onKeep={actions.onKeep} onClose={actions.onKeepClose} />}
     </div>
   )
 }

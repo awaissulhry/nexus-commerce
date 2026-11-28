@@ -255,6 +255,37 @@ a.fw-pch-kpi:focus-visible {
   white-space: nowrap;
 }
 
+.fw-pch-ocard-body:has(> .fw-pch-deptbar) {
+  grid-template-rows: auto 1fr auto;
+}
+
+/* owb-po-lm1b — the department bar (prototype v2.css `.deptbar`): a segment per department in its DS group tone (lib/department's
+   `.fw-dept-tone-*` set `--fw-dept-bg/fg/rule`); done full, now full with a ring, to come quiet. */
+.fw-pch-deptbar {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  min-width: 96px;
+}
+
+.fw-pch-deptbar > i {
+  --fw-pch-dsolid: color-mix(in srgb, var(--fw-dept-fg) 55%, var(--fw-dept-rule));
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--nds-surface-sunken);
+}
+
+.fw-pch-deptbar > i[data-state='DONE'] {
+  background: var(--fw-pch-dsolid);
+}
+
+.fw-pch-deptbar > i[data-state='NOW'] {
+  background: var(--fw-pch-dsolid);
+  box-shadow: 0 0 0 2px var(--fw-dept-bg);
+}
+
 .fw-pch-ocard-chips {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { orderDepartmentsOf } from './departments' // owb-po-lms1 (item 12)
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import type { OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
@@ -80,6 +81,8 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   const items: SheetItem[] = [...drafts.rows, ...list.items]
   const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, businessDate(now))
   // ---- end owb- po1.1
+  // owb-po-lms1 (item 12): each ORDER row's department bar (numbers and states only; ./departments.ts).
+  const departments = await orderDepartmentsOf(reader, items.filter((item) => item.kind === 'ORDER').map((item) => item.id), now)
   return {
     ...list,
     ...band, // pg-s1 S1.2: groups, open, needsYou
@@ -87,7 +90,7 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
     columns: columns.map((column) => ({ ...column, options: column.options && [...column.options] })),
     // Plan §0.5: a row shows the customer's own number only (`yourNumber`), never the office's series (pg-s1 S1.3: the list answers
     // `number: null` for an order and a request alike). owb- po1.1: + a draft's row (number null too) and every row's facts.
-    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)! })),
+    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)!, ...(item.kind === 'ORDER' ? { departments: departments.get(item.id) ?? null } : {}) })),
     ownColumns, // owb- po1.1
   }
 }

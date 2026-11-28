@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { PackagePlus, Reply, ShoppingCart } from 'lucide-react'
 import { Disclosure, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
@@ -75,7 +76,7 @@ function Materials({ order, model, actions }: { order: Order; model: OrderRecord
   const answerWords = answer.kind === 'missing' ? t('productionTab.materials.missing', { count: answer.count }) : answer.kind === 'allHere' ? t('productionTab.materials.allHere') : answer.kind === 'noWork' ? t('productionTab.materials.noWork') : null
 
   return (
-    <Section id="materials" title={t('productionTab.materials.title')} answer={answerWords} buttons={model.receipt && goods && goods.length > 0 ? [record(null, t('productionTab.receipt.open'))] : undefined} more={items.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.materials.title') })} items={items} /> : null} info={<p>{t('productionTab.materials.infoBody')}</p>}>
+    <Section id="materials" {...sectionMarkOf(model.flow, 'materials')} title={t('productionTab.materials.title')} answer={answerWords} buttons={model.receipt && goods && goods.length > 0 ? [record(null, t('productionTab.receipt.open'))] : undefined} more={items.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.materials.title') })} items={items} /> : null} info={<p>{t('productionTab.materials.infoBody')}</p>}>
       {missingGoods.length + missingBought.length > 0 ? (
         // fx5 #3: ONE row per missing thing, as the picture: what · how much · when | who it waits on | at most two doors at the right.
         <ul className="fw-pt-miss" aria-label={t('productionTab.materials.missingTitle')}>

@@ -23,7 +23,6 @@
   "now": {
     "title": "Costo di un pezzo, oggi",
     "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
-    "keep": "Fissa {amount} come costo standard…",
     "failed": "Non è stato possibile calcolare il costo attuale",
     "empty": "Niente da calcolare: la distinta o il percorso sono vuoti.",
     "barLabel": "Le parti del costo: {parts}",
@@ -39,19 +38,24 @@
       "work": "{minutes} minuti del percorso × il costo di un minuto ÷ l'efficienza",
       "overheadPct": "{pct} % sui materiali e sul lavoro: affitto, energia, chi non cuce",
       "overhead": "Una percentuale sui materiali e sul lavoro",
-      "other_one": "{count} riga: lavoro esterno, trasporto, dazio, imballo o provvigione",
-      "other_other": "{count} righe: lavoro esterno, trasporto, dazio, imballo, provvigione",
-      "otherNone": "Ancora nessun altro costo"
+      "other_one": "{count} riga",
+      "other_other": "{count} righe",
+      "otherNone": "ancora nessuna riga"
     },
     "line": {
-      "minutes": "{minutes} min"
+      "minutes": "{minutes} min",
+      "minutesAt": "{minutes} min × {rate}"
     },
     "moreLines_one": "e {count} altra riga (in Altro, riga per riga)",
     "moreLines_other": "e altre {count} righe (in Altro, riga per riga)",
     "total": "Costo attuale",
     "incomplete_one": "manca {count} dato",
     "incomplete_other": "mancano {count} dati",
-    "knownSoFar": "noto finora {amount}"
+    "knownSoFar": "noto finora {amount}",
+    "toMaterials": "Materiali",
+    "toRoute": "Percorso",
+    "moreOnMaterials_one": "e {count} riga in più nella scheda Materiali",
+    "moreOnMaterials_other": "e {count} righe in più nella scheda Materiali"
   },
   "price": {
     "title": "Prezzo contro costo",
@@ -83,16 +87,13 @@
     }
   },
   "keep": {
-    "title": "Fissa il costo standard",
     "counts": "La fabbrica conta con {amount}.",
     "countsRough": "La fabbrica conta con lo standard indicativo del suo tipo.",
-    "body": "Il costo attuale è {amount}. Fissalo come costo standard: da ora il margine di ogni ordine e della lista prodotti lo legge.",
     "reason": "Perché",
-    "reasonHint": "Resta con la versione (lo leggono solo le persone con il diritto sui costi).",
-    "reasonPlaceholder": "Per esempio: la pelle è aumentata",
-    "alone": "Lo fissi tu: l'azienda permette a una persona sola di fissare un costo (registrato con il motivo).",
-    "fourEyes": "Va alla Finanza per l'approvazione: una seconda persona approva un costo standard.",
-    "actAlone": "Fissa {amount}",
+    "reasonPlaceholder": "Perché? Per esempio: la pelle è aumentata",
+    "alone": "Lo fissi tu (registrato con il perché).",
+    "fourEyes": "Va alla Finanza per l’approvazione.",
+    "actAlone": "Fissa {amount} come costo standard",
     "actSend": "Invia {amount} per l'approvazione",
     "held": {
       "busy": "In corso…",
@@ -106,60 +107,56 @@
     "done": {
       "kept": "Fissato: versione {version}, {amount}. Ora gli ordini contano con questo.",
       "sent": "Inviato alla Finanza per l'approvazione. Gli ordini contano con il vecchio costo standard finché non è approvato."
-    }
+    },
+    "same": "Il costo standard è il costo attuale: {amount}.",
+    "sameRead": "Il margine di ogni ordine con questo prodotto lo legge.",
+    "differs": "Il costo attuale è {amount}. Il margine di ogni ordine con questo prodotto legge il costo standard."
   },
   "whatif": {
     "title": "E se",
-    "intro": "Un calcolatore: una variazione in % e un prezzo. Non si salva nulla, non cambia nulla.",
+    "intro": "Una calcolatrice. Scrivi una variazione in % e un prezzo. Non si salva nulla, non cambia nulla.",
     "clear": "Azzera",
     "materials": "Materiali, %",
     "work": "Lavoro, %",
-    "price": "Prezzo di un pezzo",
+    "price": "Prezzo, €",
     "cost": "Costo",
-    "more": "{amount} in più",
-    "less": "{amount} in meno",
+    "more": "+ {amount}",
+    "less": "− {amount}",
     "margin": "Margine a quel prezzo",
-    "noPrice": "Scrivi un prezzo",
     "forTarget": "Prezzo per il {target} %",
     "verdict": {
       "KEEPS": "rispetta l'obiettivo",
-      "UNDER_TARGET": "sotto l'obiettivo del {target} %",
+      "UNDER_TARGET": "sotto l'obiettivo",
       "UNDER_COST": "sotto il costo"
     },
-    "nothingSaved": "Non si salva nulla. Conta con il costo attuale, non con il costo standard. I costi generali si muovono con i materiali e il lavoro.",
-    "nothingSavedPartial": "Non si salva nulla. Conta con il costo noto finora (manca un dato), non con il costo standard.",
+    "nothingSaved": "Non si salva nulla. Il prezzo per il {target} % qui conta con il costo attuale, non con il costo standard.",
+    "nothingSavedPartial": "Non si salva nulla. Il prezzo per il {target} % qui conta con il costo noto finora (manca un dato), non con il costo standard.",
     "bad": {
       "pct": "Una percentuale da {min} a {max}, per esempio +10 o -5.",
       "price": "Un prezzo sopra 0, per esempio 189,50."
-    }
+    },
+    "materialsLabel": "I materiali costano di più o di meno, in percentuale",
+    "workLabel": "Il lavoro costa di più o di meno, in percentuale",
+    "priceLabel": "Il prezzo di un pezzo"
   },
   "rates": {
     "open": "Le tariffe della fabbrica…",
     "title": "Le tariffe della fabbrica",
     "subtitle": "Per ogni prodotto · le vedono solo le persone con il diritto sui costi",
-    "moves": "Una modifica sposta il costo attuale di ogni prodotto. Un costo standard fissato resta com'è, finché non se ne fissa uno nuovo.",
     "readOnly": "Solo chi gestisce le impostazioni dei costi cambia queste tariffe.",
-    "perMinute": "Il costo di un minuto di lavoro, in ogni reparto",
+    "perMinute": "Il costo di un minuto di lavoro, in ogni reparto (€)",
     "noDepartments": "Nessun reparto aperto.",
-    "cpm": "Un minuto",
     "cpmOf": "{name}: il costo di un minuto",
-    "eff": "Efficienza",
-    "effOf": "{name}: l'efficienza prevista",
-    "perMinuteIs": "{amount} al minuto",
+    "eff": "Efficienza prevista, %",
     "effIs": "efficienza {pct} %",
-    "from": {
-      "department": "La sua tariffa",
-      "kind": "Dal suo tipo: {amount} al {eff} %",
-      "none": "Ancora nessuna tariffa: al costo manca"
-    },
-    "overhead": "Costi generali, %",
-    "overheadHint": "Sui materiali e sul lavoro: affitto, energia, l'ufficio. Da 0 a 300.",
+    "overhead": "Spese generali, % sui materiali e sul lavoro",
+    "overheadHint": "Affitto, energia, l'ufficio. Da 0 a 300.",
     "overheadIs": "Costi generali {pct} %",
     "noOverhead": "Ancora nessun costo generale.",
-    "leathers": "Le pelli rispetto al riferimento",
+    "leathers": "Pelli",
     "noLeathers": "Ancora nessuna base pelle.",
     "yield": "resa {pct} %",
-    "leathersWhere": "Gestite in Finanza › Costi: la resa e le scelte di una pelle si cambiano lì.",
+    "leathersWhere": "Il prezzo di una pelle è il suo, nella scheda Materiali. La sua resa si tiene in Finanza › Costi.",
     "oneKeeper": "Una persona sola può fissare un costo",
     "oneKeeperOn": "Attivo: chi fissa un costo standard lo approva anche, con un motivo (registrato).",
     "oneKeeperOff": "Spento: una seconda persona (Finanza) approva ogni costo standard. Quattro occhi.",
@@ -169,17 +166,22 @@
     "bad": {
       "cpm": "Un costo sopra 0, fino a {max} (€ per un minuto), per esempio 0,08.",
       "eff": "Un numero da {min} a {max} (%).",
-      "cpmFirst": "Scrivi prima il costo di un minuto: questo reparto non ha ancora una tariffa.",
       "overhead": "Un numero da 0 a {max} (%).",
       "reason": "Scrivi perché cambia l'interruttore."
     },
     "held": {
       "busy": "In corso…",
       "same": "Ancora non è cambiato nulla."
-    }
+    },
+    "movesN_one": "Una modifica sposta il costo attuale di {count} prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
+    "movesN_other": "Una modifica sposta il costo attuale di {count} prodotti. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
+    "movesAll": "Una modifica sposta il costo attuale di ogni prodotto. Un costo standard tenuto resta com'è, finché non ne tieni uno nuovo.",
+    "effHint": "Su 100 minuti di lavoro, quanti vengono contati. Da 20 a 100.",
+    "effDiffers": "Oggi cambia da reparto a reparto: dal {low} % al {high} %. Un numero qui vale per ogni reparto. Da 20 a 100.",
+    "effDiffersIs": "Efficienza dal {low} % al {high} %, per reparto"
   },
   "more": {
-    "summary": "Altro: gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"
+    "summary": "Altro: le versioni e la loro approvazione, gli altri costi passo per passo, il prezzo obiettivo di una versione, il mix di taglie, il foglio riga per riga"
   },
   "common": {
     "retry": "Riprova"
@@ -199,5 +201,60 @@
     "signedOut": "Sei uscito: accedi di nuovo.",
     "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
     "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla."
+  },
+  "ratesCard": {
+    "title": "Le tariffe della fabbrica",
+    "answer": "Il costo di un minuto di ogni reparto, l’efficienza prevista e i costi generali. Sono della fabbrica: un cambio muove il costo attuale di ogni prodotto. Un costo standard fissato resta."
+  },
+  "other": {
+    "failed": "Non è stato possibile leggere gli altri costi.",
+    "kind": {
+      "FREIGHT": "Trasporto",
+      "DUTY": "Dazio",
+      "PACKAGING": "Imballaggio",
+      "COMMISSION": "Provvigione",
+      "SUBCONTRACT": "Lavoro esterno",
+      "OTHER": "Altro"
+    },
+    "nameOf": "Il nome di questo costo",
+    "kindOf": "{name}: il tipo di costo",
+    "amountOf": "{name}: l'importo per un pezzo",
+    "remove": "Togli {name}",
+    "busy": "Ci sto lavorando…",
+    "newPlaceholder": "Un altro costo di un pezzo, per esempio: provvigione dell'agente",
+    "newName": "Il nome di un altro costo",
+    "newKind": "Il tipo di costo",
+    "newAmount": "L'importo per un pezzo",
+    "add": "Aggiungi un costo",
+    "bad": {
+      "name": "Scrivi prima il nome del costo.",
+      "dupNew": "Un costo con questo nome è già nell'elenco. Scrivi un altro nome.",
+      "amount": "Scrivi un importo sopra 0, fino a 99999, per esempio 12.50.",
+      "nameKept": "Un costo ha bisogno di un nome. Resta il nome di prima.",
+      "dupKept": "Un costo con questo nome è già nell'elenco. Resta il nome di prima.",
+      "amountKept": "{name}: scrivi un importo sopra 0, fino a 99999, per esempio 12.50. Per togliere questo costo, togli la riga. Resta l'importo di prima.",
+      "stale": "Qualcuno ha cambiato gli altri costi nel frattempo. L'elenco viene letto di nuovo: riprova.",
+      "forbidden": "Gli altri costi richiedono il diritto sui costi.",
+      "failed": "Non è stato possibile salvare il costo. Non è cambiato nulla: riprova."
+    }
+  },
+  "kept": {
+    "title": "Costo standard, tenuto",
+    "answer": "Gli ordini contano con la versione {version}: {amount}, tenuta il {day}.",
+    "none": "Nessuna versione è ancora tenuta. Gli ordini contano con lo standard approssimativo del suo tipo.",
+    "failed": "Non è stato possibile leggere le versioni tenute. Sono sotto Altro, con la loro approvazione.",
+    "col": {
+      "version": "Versione",
+      "kept": "Tenuta",
+      "by": "Da",
+      "materials": "Materiali",
+      "workOverhead": "Lavoro + spese generali",
+      "other": "Altro",
+      "total": "Totale",
+      "why": "Perché"
+    },
+    "version": "Versione {version}",
+    "inUse": "in uso",
+    "waiting": "La versione {version} attende l'approvazione (Finanza)."
   }
 }

@@ -52,6 +52,9 @@ export interface GiveWindowActions {
   readonly onSave: () => void
 }
 
+/** More teams to add than this: the list gets a search field. */
+const SEARCH_FROM = 6
+
 export function GiveTeamsWindow({ model, actions }: { model: GiveWindowModel; actions: GiveWindowActions }): ReactElement {
   const t = useT(ORDER_TEAMS_NS)
   const draft = model.draft
@@ -178,7 +181,10 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
 
       <section className="fw-tm-add" aria-label={t('give.add')}>
         <h3 className="fw-tm-h3">{t('give.add')}</h3>
-        <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions.onQuery(event.target.value)} placeholder={t('give.search')} aria-label={t('give.search')} />
+        {/* owb-ss-lm3c (look match): the prototype lists the teams to add with no search; a long list (more than 6) keeps one. */}
+        {model.candidates.length > SEARCH_FROM || model.query.trim() ? (
+          <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={model.query} onChange={(event) => actions.onQuery(event.target.value)} placeholder={t('give.search')} aria-label={t('give.search')} />
+        ) : null}
         {model.boardFailed ? (
           <p className="fw-tm-quiet">{t('give.noBoard')}</p>
         ) : model.candidates.length === 0 ? (

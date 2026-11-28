@@ -1,7 +1,7 @@
 'use client'
 
-import type { ReactElement } from 'react'
-import { Copy, ListPlus, Lock } from 'lucide-react'
+import type { ReactElement, ReactNode } from 'react'
+import { ArrowRight, Check, ChevronRight, Hand, Layers, List, Lock, Plus, Route, Search, SlidersHorizontal } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import type { OrderStructure, RuleRow, StructureRow } from '../api'
 import {
   CATEGORIES,
   FROM_TONE,
+  fromTagOf,
   fromWordsOf,
   ORDER_STRUCTURES_NS,
   ORDER_WHY_MAX,
@@ -26,6 +27,7 @@ import {
   type StructureDraft,
   type Words,
 } from '../model'
+import { categoryWordOf, Lead, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import '../order-structures.css'
 
 /**
@@ -45,6 +47,8 @@ export interface StructureWindowModel {
   readonly draft: StructureDraft | null
   /** The structure as read (null: a new one). */
   readonly row: StructureRow | null
+  /** The open rules in their order ("Where it is used": the rules that point to it, by number). */
+  readonly rules: readonly RuleRow[]
   /** The teams it may name (the board's); null: not read. */
   readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture }[] | null
   /** The office people it may name; null: not read. */
@@ -68,6 +72,19 @@ export interface StructureWindowActions {
   readonly onNewRule: () => void
 }
 
+/** Words with ONE part in bold: the text is said with a marker in `{slot}`, then the marker becomes `bold` (rule.place "It goes to **place 4**, …"). */
+export function WithBold({ text, bold }: { text: (marker: string) => string; bold: ReactNode }): ReactElement {
+  const marker = '\u0000'
+  const [before, after = ''] = text(marker).split(marker)
+  return (
+    <>
+      {before}
+      <b>{bold}</b>
+      {after}
+    </>
+  )
+}
+
 export function StructureWindow({ model, actions }: { model: StructureWindowModel; actions: StructureWindowActions }): ReactElement | null {
   const t = useT(ORDER_STRUCTURES_NS)
   const draft = model.draft
@@ -77,43 +94,55 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
     <>
       {row && model.manage ? (
         <>
-          <Button size="sm" variant="quiet" onClick={actions.onCloseStructure}>
+          <Button size="sm" onClick={actions.onCloseStructure}>
             <Lock size={14} aria-hidden />
             {t('structure.close')}
           </Button>
-          <Button size="sm" variant="quiet" onClick={actions.onCopy}>
-            <Copy size={14} aria-hidden />
+          <Button size="sm" onClick={actions.onCopy}>
+            <Plus size={14} aria-hidden />
             {t('structure.copy')}
           </Button>
         </>
       ) : null}
       {row && model.write ? (
-        <Button size="sm" variant="quiet" onClick={actions.onNewRule}>
-          <ListPlus size={14} aria-hidden />
+        <Button size="sm" onClick={actions.onNewRule}>
+          <List size={14} aria-hidden />
           {t('structure.newRule')}
         </Button>
       ) : null}
     </>
   )
   const teamsById = new Map((model.teams ?? []).map((team) => [team.id, team]))
+  const using = row ? model.rules.filter((rule) => rule.structure.id === row.id) : []
+  const ruleNo = (rule: RuleRow) => model.rules.indexOf(rule) + 1
+  const dis = !model.manage
   return (
     <WindowShell
       open={model.open}
       onClose={actions.onClose}
       title={row ? t('structure.title', { name: row.name }) : t('structure.newTitle')}
-      size="lg"
-      act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy } : null}
+      size="xl"
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={model.manage ? { words: t(row ? 'structure.save' : 'structure.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
       more={row && (model.manage || model.write) ? more : undefined}
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
-      {model.manage ? null : <Banner tone="info">{t('structure.readOnly')}</Banner>}
-      {model.manage ? (
-        <Field label={t('structure.name')}>
-          <Input size="sm" value={draft.name} maxLength={STRUCTURE_NAME_MAX} placeholder={t('structure.nameHint')} onChange={(event) => actions.onName(event.target.value)} />
-        </Field>
-      ) : null}
+      {model.manage ? null : (
+        <Banner tone="info" icon={<Lock size={16} aria-hidden />}>
+          <Lead text={t('structure.readOnly')} lead={t('structure.readOnlyLead')} />
+        </Banner>
+      )}
+      <Field label={t('structure.name')}>
+        <Input size="sm" value={draft.name} maxLength={STRUCTURE_NAME_MAX} placeholder={t('structure.nameHint')} disabled={dis} onChange={(event) => actions.onName(event.target.value)} />
+      </Field>
       <div className="fw-os-part">
         <span className="fw-os-label">{t('structure.steps')}</span>
+        <span className="fw-os-pills">
+          <Tag tone="info" className="fw-os-chip fw-os-chosen">
+            {t('structure.asProduct')}
+          </Tag>
+        </span>
         <span className="fw-os-sub">{t('structure.stepsHint')}</span>
       </div>
       <div className="fw-os-part">
@@ -123,10 +152,10 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
             {(model.teams ?? []).map((team) => {
               const on = draft.teamIds.includes(team.id)
               return (
-                <Button key={team.id} size="sm" active={on} aria-pressed={on} onClick={() => actions.onTeam(team.id)}>
+                <Button key={team.id} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onTeam(team.id)}>
                   <PeoplePicture source={sourceOfPicture(team.name, team.picture, 'team')} size="sm" nameBeside />
                   {team.name}
-                  {on && draft.teamIds[0] === team.id && draft.teamIds.length > 1 ? <Tag tone="info">{t('structure.inCharge')}</Tag> : null}
+                  {on && draft.teamIds[0] === team.id && draft.teamIds.length > 1 ? <small className="fw-os-pick-s">{t('structure.inCharge')}</small> : null}
                 </Button>
               )
             })}
@@ -146,26 +175,56 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
             {(model.people ?? []).map((person) => {
               const on = draft.peopleIds.includes(person.id)
               return (
-                <Button key={person.id} size="sm" active={on} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
+                <Button key={person.id} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} onClick={() => actions.onPerson(person.id)}>
+                  <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                   {person.name}
                 </Button>
               )
             })}
             {model.people === null ? <span className="fw-os-sub">{t('structure.peopleUnread')}</span> : null}
           </div>
+        ) : row?.people.length ? (
+          <span className="fw-os-chips">
+            {row.people.map((person) => (
+              <Tag key={person.userId} tone="info" className="fw-os-chip">
+                <PeoplePicture source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
+                {person.name}
+              </Tag>
+            ))}
+          </span>
         ) : (
-          <span className="fw-os-sub">{row?.people.length ? row.people.map((person) => person.name).join(' · ') : '—'}</span>
+          <span className="fw-os-sub">{t('structure.noPeople')}</span>
         )}
         <span className="fw-os-sub">{t('structure.peopleHint')}</span>
       </div>
-      {model.manage ? (
-        <Field label={t('structure.note')}>
-          <Input size="sm" value={draft.note} maxLength={STRUCTURE_NOTE_MAX} placeholder={t('structure.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
-        </Field>
-      ) : row?.note ? (
-        <p className="fw-os-sub">{row.note}</p>
+      <Field label={t('structure.note')}>
+        <Input size="sm" value={draft.note} maxLength={STRUCTURE_NOTE_MAX} placeholder={t('structure.noteHint')} disabled={dis} onChange={(event) => actions.onNote(event.target.value)} />
+      </Field>
+      {row ? (
+        <div className="fw-os-box">
+          <span className="fw-os-box-h">
+            <Search size={15} aria-hidden />
+            {t('structure.whereUsed')}
+          </span>
+          <p className="fw-os-box-p">
+            {using.length ? t('structure.usedBy', { count: using.length, list: using.map((rule) => t('structure.usedRule', { n: ruleNo(rule), when: whenWordsOf(t, rule) })).join(', ') }) : t('structure.noRule')}
+            {row.openOrders ? (
+              <>
+                {' '}
+                {row.openOrders.count ? (
+                  <WithBold text={(marker) => t('structure.follows', { count: row.openOrders!.count, what: marker, orders: row.openOrders!.orders.slice(0, 4).map((order) => order.number).join(', ') })} bold={t('rules.fits', { count: row.openOrders.count })} />
+                ) : (
+                  t('structure.noOrder')
+                )}
+              </>
+            ) : null}
+          </p>
+          <span className="fw-os-lock fw-os-sub">
+            <Lock size={13} aria-hidden />
+            {t('structure.keptNote')}
+          </span>
+        </div>
       ) : null}
-      {row ? <p className="fw-os-sub">{row.usedByRules ? t('structures.used', { count: row.usedByRules }) : t('structures.unused')} · {t('structure.keptNote')}</p> : null}
     </WindowShell>
   )
 }
@@ -179,9 +238,12 @@ export interface RuleWindowModel {
   readonly ruleNo: number
   readonly structures: readonly StructureRow[]
   readonly customers: readonly { readonly id: string; readonly name: string }[] | null
-  /** Where a new rule goes (1-based) and how many open rules there are. */
+  /** Where a new rule goes (1-based), how many open rules there are, and the rule it goes above (null: the last place). */
   readonly place: number
   readonly total: number
+  readonly under: RuleRow | null
+  /** "Open the structure ›" is offered (the page's door). */
+  readonly openStructure: boolean
   readonly manageStructures: boolean
   readonly held: Words | null
   readonly busy: boolean
@@ -196,6 +258,7 @@ export interface RuleWindowActions {
   readonly onNote: (text: string) => void
   readonly onSave: () => void
   readonly onCloseRule: () => void
+  readonly onOpenStructure: (structureId: string) => void
 }
 
 export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions: RuleWindowActions }): ReactElement | null {
@@ -206,20 +269,30 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
   const chosen = model.structures.find((row) => row.id === draft.structureId) ?? null
   const customers = model.customers ?? []
   const known = draft.partyId === null || customers.some((party) => party.id === draft.partyId)
+  const same = model.held?.key === 'rule.held.same' ? Number(model.held.params?.n ?? 0) : 0
   return (
     <WindowShell
       open={model.open}
       onClose={actions.onClose}
       title={model.rule ? t('rule.title', { n: model.ruleNo }) : t('rule.newTitle')}
-      size="lg"
-      act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}
-      more={model.rule ? <Button size="sm" variant="quiet" onClick={actions.onCloseRule}><Lock size={14} aria-hidden />{t('rule.close')}</Button> : undefined}
+      size="xl"
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
+      more={
+        model.rule ? (
+          <Button size="sm" onClick={actions.onCloseRule}>
+            <Lock size={14} aria-hidden />
+            {t('rule.close')}
+          </Button>
+        ) : undefined
+      }
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
-      <div className="fw-os-form">
-        <label className="fw-os-field">
+      <div className="fw-os-sentence">
+        <div className="fw-os-sentence-r">
           <span>{t('rule.whenCustomer')}</span>
-          <Select size="sm" value={draft.partyId ?? ''} onChange={(event) => actions.onParty(event.target.value || null)}>
+          <Select size="sm" value={draft.partyId ?? ''} aria-label={t('rule.customerLabel')} onChange={(event) => actions.onParty(event.target.value || null)}>
             <option value="">{t('rule.anyCustomer')}</option>
             {known ? null : <option value={draft.partyId ?? ''}>{model.rule?.party?.name ?? t('rule.thisCustomer')}</option>}
             {customers.map((party) => (
@@ -228,44 +301,80 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
               </option>
             ))}
           </Select>
-        </label>
-        <label className="fw-os-field">
           <span>{t('rule.andIsCategory')}</span>
-          <Select size="sm" value={draft.category ?? ''} onChange={(event) => actions.onCategory(event.target.value || null)}>
-            <option value="">{t('rule.anyCategory')}</option>
+          <Select size="sm" value={draft.category ?? ''} aria-label={t('rule.categoryLabel')} onChange={(event) => actions.onCategory(event.target.value || null)}>
+            <option value="">{t('rule.anyCategoryChip')}</option>
             {CATEGORIES.map((category) => (
               <option key={category} value={category}>
-                {t(`category.${category}`)}
+                {categoryWordOf(t, category)}
               </option>
             ))}
           </Select>
-        </label>
-        <label className="fw-os-field">
-          <span>{t('rule.handleAs')}</span>
-          <Select size="sm" value={draft.structureId ?? ''} onChange={(event) => actions.onStructure(event.target.value || null)}>
-            <option value="">{t('rule.pickStructure')}</option>
+        </div>
+        <div className="fw-os-sentence-r">
+          <span className="fw-os-to">
+            <ArrowRight size={16} aria-hidden />
+            {t('rule.handleAs')}
+          </span>
+          <Select size="sm" value={draft.structureId ?? ''} aria-label={t('rule.structureLabel')} onChange={(event) => actions.onStructure(event.target.value || null)}>
+            {chosen ? null : <option value="">{t('rule.pickStructure')}</option>}
             {open.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.name}
               </option>
             ))}
           </Select>
-        </label>
+        </div>
       </div>
-      {chosen ? null : <Banner tone="warning" title={t('rule.chooseStructure')}>{t(model.manageStructures ? 'rule.makeOneFirst' : 'rule.managerMakes')}</Banner>}
-      <div className="fw-os-preview">
-        <span className="fw-os-label">{t('rule.doesNow')}</span>
-        {model.rule ? (
-          <span className="fw-os-sub">
-            {model.rule.fitsNow.count
-              ? t('rule.fitsNow', { count: model.rule.fitsNow.count, orders: model.rule.fitsNow.orders.map((order) => order.number).join(', ') })
-              : t('rule.fitsNone')}
+      {chosen ? (
+        <div className="fw-os-res is-violet">
+          <Layers size={18} aria-hidden />
+          <span>
+            <b>{chosen.name}</b>
+            <small>{summaryWordsOf(t, chosen)}</small>
           </span>
-        ) : (
-          <span className="fw-os-sub">{model.place > model.total ? t('rule.placeLast', { n: model.place }) : t('rule.place', { n: model.place })}</span>
-        )}
-        <span className="fw-os-sub">{t('rule.keptNote')}</span>
-      </div>
+          {model.openStructure ? (
+            <Button size="sm" onClick={() => actions.onOpenStructure(chosen.id)}>
+              {t('rule.openStructure')}
+              <ChevronRight size={14} aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <Banner tone="warning" title={t('rule.chooseStructure')}>
+          {t(model.manageStructures ? 'rule.makeOneFirst' : 'rule.managerMakes')}
+        </Banner>
+      )}
+      {same ? (
+        <Banner tone="warning" title={t('rule.sameTitle', { n: same })}>
+          {t('rule.sameBody')}
+        </Banner>
+      ) : null}
+      {chosen && !same ? (
+        <div className="fw-os-box">
+          <span className="fw-os-box-h">
+            <Search size={15} aria-hidden />
+            {t('rule.doesNow')}
+          </span>
+          <p className="fw-os-box-p">
+            {model.rule ? (
+              model.rule.fitsNow.count ? (
+                <WithBold text={(marker) => t('rule.fitsWhat', { what: marker, orders: model.rule!.fitsNow.orders.slice(0, 4).map((order) => order.number).join(', ') })} bold={t('rules.fits', { count: model.rule.fitsNow.count })} />
+              ) : (
+                t('rule.fitsNone')
+              )
+            ) : model.under ? (
+              <WithBold text={(marker) => t('rule.place', { place: marker, when: whenWordsOf(t, model.under!) })} bold={t('rule.placeN', { n: model.place })} />
+            ) : (
+              <WithBold text={(marker) => t('rule.placeLast', { place: marker })} bold={t('rule.placeN', { n: model.place })} />
+            )}
+          </p>
+          <span className="fw-os-lock fw-os-sub">
+            <Lock size={13} aria-hidden />
+            {t('rule.keptNote')}
+          </span>
+        </div>
+      ) : null}
       <Field label={t('rule.note')}>
         <Input size="sm" value={draft.note} maxLength={RULE_NOTE_MAX} placeholder={t('rule.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
       </Field>
@@ -280,7 +389,10 @@ export interface OrderWindowModel {
   readonly read: OrderStructure | null
   readonly draft: OrderDraft | null
   readonly structures: readonly StructureRow[] | null
-  readonly ruleNo: (ruleId: string) => number
+  /** The open rules in their order (each line's rule number and its "when"). */
+  readonly rules: readonly RuleRow[]
+  /** With the right and before the first print: choose another structure; else the window only reads ("How the rules read this order"). */
+  readonly may: boolean
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
@@ -299,32 +411,76 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
   const draft = model.draft
   if (!read || !draft) return null
   const open = (model.structures ?? []).filter((row) => !row.closed)
+  const byHand = read.byHand
+  const handName = byHand ? (byHand.structureId ? ((model.structures ?? []).find((row) => row.id === byHand.structureId)?.name ?? read.lines.find((line) => line.structure?.id === byHand.structureId)?.structure?.name ?? '') : t('rules.normalWay')) : ''
+  const choice = (id: string | null, name: string, sub: string) => (
+    <RadioCard
+      key={id ?? 'normal'}
+      name="fw-os-order"
+      value={id ?? ''}
+      checked={draft.structureId === id}
+      selected={draft.structureId === id}
+      onChange={() => actions.onPick(id)}
+      title={
+        <span className="fw-os-choice">
+          <span className="fw-os-choice-i">{id ? <Layers size={16} aria-hidden /> : <Route size={16} aria-hidden />}</span>
+          <b>{name}</b>
+        </span>
+      }
+      description={sub}
+    />
+  )
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('order.windowTitle')} size="lg" act={{ words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell
+      open={model.open}
+      onClose={actions.onClose}
+      title={t(model.may ? 'order.windowTitle' : 'order.readTitle')}
+      size="xl"
+      icon={SlidersHorizontal}
+      tone="violet"
+      act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> } : null}
+    >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
-      <span className="fw-os-label">{t('order.howRead')}</span>
-      <ul className="fw-os-lines">
+      <span className="fw-os-label">{t(read.printed ? 'order.startedWith' : 'order.howRead')}</span>
+      <ul className="fw-os-lines is-boxed">
         {read.lines.map((line) => {
-          const from = fromWordsOf(line, line.rule ? model.ruleNo(line.rule.id) : 0)
+          const rule = line.rule ? (model.rules.find((each) => each.id === line.rule!.id) ?? null) : null
+          const from = fromWordsOf(line, rule ? model.rules.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
           return (
             <li key={line.salesOrderLineId}>
-              <span className="fw-os-line-l">{line.label}</span>
-              <span className="fw-os-sub">{line.structure?.name ?? t('rules.normalWay')}</span>
-              <Tag tone={FROM_TONE[line.from]}>{t(from.key, from.params)}</Tag>
+              <span className="fw-os-grow">
+                <b className="fw-os-line-l">{line.label}</b>
+                <small className="fw-os-sub">
+                  {line.structure?.name ?? t('rules.normalWay')} — {t(from.key, from.params)}
+                </small>
+              </span>
+              <Tag tone={FROM_TONE[line.from]}>{t(fromTagOf(line))}</Tag>
             </li>
           )
         })}
       </ul>
-      <fieldset className="fw-os-fieldset">
-        <legend className="fw-os-label">{t('order.byHand')}</legend>
-        {open.map((row) => (
-          <RadioCard key={row.id} name="fw-os-order" value={row.id} checked={draft.structureId === row.id} selected={draft.structureId === row.id} onChange={() => actions.onPick(row.id)} title={row.name} description={row.teams.map((team) => team.name).join(' + ') || t('structures.noTeam')} />
-        ))}
-        <RadioCard name="fw-os-order" value="" checked={draft.structureId === null} selected={draft.structureId === null} onChange={() => actions.onPick(null)} title={t('rules.normalWay')} description={t('rules.normalWayHint')} />
-      </fieldset>
-      <Field label={t('order.why')}>
-        <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
-      </Field>
+      {byHand && !read.printed ? (
+        <Banner tone="warning" icon={<Hand size={16} aria-hidden />}>
+          <b>{t('order.notRules')}</b> {t(byHand.why ? 'order.choseWhy' : 'order.chose', { by: byHand.by, name: handName, why: byHand.why })}
+        </Banner>
+      ) : null}
+      {model.may ? (
+        <>
+          <fieldset className="fw-os-fieldset">
+            <legend className="fw-os-label">{t('order.byHand')}</legend>
+            {open.map((row) => choice(row.id, row.name, summaryWordsOf(t, row)))}
+            {choice(null, t('rules.normalWay'), t('rules.normalWayShort'))}
+          </fieldset>
+          <Field label={t('order.why')}>
+            <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
+          </Field>
+        </>
+      ) : read.printed ? null : (
+        <span className="fw-os-lock fw-os-sub">
+          <Lock size={13} aria-hidden />
+          {t('order.whoChooses')}
+        </span>
+      )}
     </WindowShell>
   )
 }

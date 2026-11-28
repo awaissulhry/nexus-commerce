@@ -18,9 +18,19 @@ export function ChangesTab({ order, model, actions }: { order: Order; model: Ord
   return (
     <div className="fw-pt fw-oc">
       <WaitingSection order={order} model={model} actions={actions} />
-      <FreezeSection order={order} model={model} actions={actions} />
-      {/* owb-of6 step 2 (design § 5l): the Customer's agreement comes BEFORE What changed. */}
-      <AgreementSection order={order} model={model} actions={actions} />
+      {model.flow ? (
+        // owb-of-lm8 (LOOK MATCH; prototype rec.js changesTab): on the real page Can it still change? | Customer's agreement side by side.
+        <div className="fw-pt-pairs fw-pt-cols">
+          <FreezeSection order={order} model={model} actions={actions} />
+          <AgreementSection order={order} model={model} actions={actions} />
+        </div>
+      ) : (
+        <>
+          <FreezeSection order={order} model={model} actions={actions} />
+          {/* owb-of6 step 2 (design § 5l): the Customer's agreement comes BEFORE What changed. */}
+          <AgreementSection order={order} model={model} actions={actions} />
+        </>
+      )}
       <HistorySection order={order} model={model} actions={actions} />
     </div>
   )

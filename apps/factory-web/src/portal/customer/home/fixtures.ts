@@ -145,6 +145,11 @@ const order = (n: number, life: NonNullable<HomeOrder['life']>, over: Partial<Ho
   ...over,
 })
 
+/** owb-po-lm1b: a route by the departments' numbers (the seed's: 1 Pattern … 9 Assembly) and where the work is (-1: not started). */
+const SUIT_ROUTE = [1, 2, 3, 4, 5, 6]
+const SLIDER_ROUTE = [7, 8, 9, 5, 6]
+const route = (numbers: readonly number[], now: number): NonNullable<HomeOrder['departments']> => numbers.map((no, index) => ({ no, state: now < 0 || index > now ? 'TO_COME' : index < now ? 'DONE' : 'NOW' }))
+
 /** The prototype's three in work (14 Confirmed with a line whose leather is open, 13 In production and late, 10 In production) and one delivered. */
 const ORDERS: HomeOrdersRead = {
   asOf: at(0),
@@ -156,10 +161,10 @@ const ORDERS: HomeOrdersRead = {
   ],
   count: 4,
   items: [
-    order(14, 'CONFIRMED', { subject: 'Race suits 2027', lines: [line(1, 'Race suit'), line(2, 'Race suit'), line(3, 'Race suit', { material: null })] }),
-    order(13, 'IN_PRODUCTION', { subject: 'Team suit — rider 19', waits: [{ kind: 'LATE', count: null }] }),
-    order(10, 'IN_PRODUCTION', { subject: 'Knee sliders 2027', lines: [line(1, 'Knee slider')] }),
-    order(8, 'AT_OUR_WAREHOUSE', { subject: 'Rain covers', status: 'SHIPPED', waits: [{ kind: 'SEND_LABEL', count: null }], lines: [line(1, 'Rain cover')] }),
+    order(14, 'CONFIRMED', { subject: 'Race suits 2027', lines: [line(1, 'Race suit'), line(2, 'Race suit'), line(3, 'Race suit', { material: null })], departments: route(SUIT_ROUTE, -1) }),
+    order(13, 'IN_PRODUCTION', { subject: 'Team suit — rider 19', waits: [{ kind: 'LATE', count: null }], departments: route(SUIT_ROUTE, 2) }),
+    order(10, 'IN_PRODUCTION', { subject: 'Knee sliders 2027', lines: [line(1, 'Knee slider')], departments: route(SLIDER_ROUTE, 1) }),
+    order(8, 'AT_OUR_WAREHOUSE', { subject: 'Rain covers', status: 'SHIPPED', waits: [{ kind: 'SEND_LABEL', count: null }], lines: [line(1, 'Rain cover')], departments: route(SUIT_ROUTE, SUIT_ROUTE.length) }),
   ],
   live: { events: ['sales_order.updated'] },
 }
@@ -282,7 +287,7 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
     prefix: PREFIX,
     tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), waiting: waitingState === 'ready' ? count : null, ordersHref: `${PREFIX}/orders` }) } : null,
     work: seesOrders ? { state, items: workCardsOf(read, PREFIX, locale), newOrderHref: mayOrder && !input.preview ? `${PREFIX}/orders/new` : null } : null,
-    waiting: { state: waitingState, items: rows, count },
+    waiting: { state: waitingState, items: rows, count, allHref: can('portal.approvals.view') ? `${PREFIX}/waiting` : null },
     pictures: null,
     slow: false,
     approve: input.approve ?? null,

@@ -1,0 +1,390 @@
+/*
+ * owb-fl-lm1 (look match; P css v2 `.scanbtn`, `.fb`, `.fnews`, `.fl .sec`, `.fempty`, `.fchain`, q-floor `.fdepts`) — the basket home
+ * of a phone and the department window: layout and DS tokens only. A department's colour is its DS group tone (`--fw-dept-bg|fg|rule`,
+ * lib/department); the strong colour carries the page surface as its words (AA in light and dark, no raw colour). Logical properties
+ * (Urdu reads right to left). Nothing to tap under 48 px; 360 / 390 / 430 px: every row may shrink, nothing scrolls sideways.
+ */
+
+.fw-home {
+  gap: var(--nds-space-16);
+}
+.fw-hsec {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-hsec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.25;
+}
+.fw-hsec-count {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-fg, var(--nds-text-2));
+  color: var(--nds-surface);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 28px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Scan a basket: ONE big button in the department's colour ─────────────────────────────────────────────────────────── */
+.nds-floor-btn.fw-scanbtn {
+  width: 100%;
+  min-height: 112px;
+  gap: var(--nds-space-16);
+  border: 0;
+  border-radius: 20px;
+  background: var(--fw-dept-fg, var(--nds-primary));
+  color: var(--nds-surface);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--fw-dept-fg, var(--nds-primary)) 38%, transparent);
+  font-size: 26px;
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.nds-floor-btn.fw-scanbtn .nds-floor-icon {
+  width: 54px;
+  height: 54px;
+}
+.nds-floor-btn.fw-scanbtn .nds-floor-btn-label {
+  overflow-wrap: normal;
+}
+
+/* ── For you: a card per line, in its meaning's colour ────────────────────────────────────────────────────────────────── */
+.fw-fy-list,
+.fw-bkc-list,
+.fw-next {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-fy {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1.5px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--fw-dept-bg);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: 17px;
+  text-align: start;
+}
+button.fw-fy {
+  cursor: pointer;
+}
+.fw-fy-pic,
+.fw-fy-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--fw-dept-fg);
+}
+.fw-fy-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+.fw-fy-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+.fw-fy-title {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fy-words {
+  color: var(--nds-text-2);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.fw-fy-go,
+.fw-bkc-go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.fw-fy-go > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--nds-text-2);
+}
+
+/* ── a basket of this department: the card in its department's colour ───────────────────────────────────────────────── */
+.fw-bkc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-14);
+  width: 100%;
+  min-width: 0;
+  min-height: 104px;
+  padding: var(--nds-space-12);
+  border: 2px solid var(--nds-border);
+  border-inline-start: 8px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-bkc[data-problem='true'] {
+  border-color: var(--nds-danger);
+  border-inline-start-color: var(--fw-dept-fg, var(--nds-danger));
+}
+@media (hover: hover) {
+  .fw-bkc:hover,
+  button.fw-fy:hover {
+    border-color: var(--nds-text-2);
+  }
+}
+.fw-bkc:focus-visible,
+.fw-fy:focus-visible {
+  outline: var(--nds-density-focus-w, 3px) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset, 2px);
+}
+.fw-bkc-pic {
+  display: inline-flex;
+}
+.fw-bkc-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.fw-bkc-id {
+  font: var(--nds-font-weight-extrabold) 22px/1.1 var(--nds-font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fw-bkc-sub {
+  color: var(--nds-text-2);
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-bkc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-top: var(--nds-space-6);
+}
+.fw-bkc-go {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
+  color: var(--fw-dept-fg, var(--nds-text-2));
+}
+.fw-bkc-go > svg {
+  width: 24px;
+  height: 24px;
+}
+/* "No basket here now": a quiet card; one low line when baskets come next */
+.fw-hempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-24) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+}
+.fw-hempty > svg {
+  width: 44px;
+  height: 44px;
+}
+.fw-hempty.is-row {
+  flex-direction: row;
+  justify-content: center;
+  padding: var(--nds-space-14) var(--nds-space-12);
+}
+.fw-hempty.is-row > svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+/* ── Coming next: low rows to read, in one card ───────────────────────────────────────────────────────────────────────── */
+.fw-next {
+  gap: 0;
+  padding: var(--nds-space-4) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+}
+.fw-next-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-8) 0;
+}
+.fw-next-row + .fw-next-row {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-next-text {
+  display: grid;
+  min-width: 0;
+}
+.fw-next-sub {
+  color: var(--nds-text-2);
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Chains: its own small caption and a lower card ───────────────────────────────────────────────────────────────────── */
+.fw-hchain {
+  display: grid;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-hchain-cap {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 14px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-hchain-cap > svg {
+  width: 16px;
+  height: 16px;
+}
+.fw-bkc.fw-bkc-chain {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 76px;
+  padding: var(--nds-space-10) var(--nds-space-12);
+}
+.fw-hchain-name {
+  color: var(--nds-text);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-hchain-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  padding: var(--nds-space-2) var(--nds-space-10);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-hchain-count > svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* ── the department window: tiles in their own colour, three a row ────────────────────────────────────────────────────── */
+.fw-dpick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--nds-space-10);
+}
+.nds-floor-btn.fw-dpick-tile {
+  position: relative;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 76px;
+  padding: var(--nds-space-8);
+  border: 2px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-floor-btn.fw-dpick-tile .nds-floor-btn-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-4);
+  overflow-wrap: normal;
+}
+.fw-dpick-icon {
+  width: 28px;
+  height: 28px;
+}
+.fw-dpick-name {
+  line-height: 1.2;
+  text-align: center;
+}
+.nds-floor-btn.fw-dpick-tile[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--fw-dept-fg);
+}
+.fw-dpick-on {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+}
+.fw-dpick-on > svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+
+/* ── a PC: the cards side by side ─────────────────────────────────────────────────────────────────────────────────────── */
+@container nds-floor-frame (min-width: 760px) {
+  .fw-bkc-list,
+  .fw-fy-list {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+}
+/* ── a phone: a lower Scan button, smaller numbers ────────────────────────────────────────────────────────────────────── */
+@container nds-floor-frame (max-width: 759.98px) {
+  .fw-home {
+    gap: var(--nds-space-12);
+  }
+  .nds-floor-btn.fw-scanbtn {
+    min-height: 96px;
+    font-size: 22px;
+  }
+  .nds-floor-btn.fw-scanbtn .nds-floor-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .fw-bkc {
+    border-inline-start-width: 6px;
+  }
+  .fw-bkc-id {
+    font-size: 19px;
+  }
+}

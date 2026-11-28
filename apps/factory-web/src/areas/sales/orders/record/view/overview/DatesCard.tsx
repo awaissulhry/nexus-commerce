@@ -1,6 +1,8 @@
 'use client'
 
 import { Menu, type MenuItemDef } from '@nexus/ui/components' // F-OO-145: a gate's More ▾
+import { CalendarDays } from 'lucide-react' // owb-of-lm2
+import { useFlowWords } from '../../flow-words' // owb-of-lm2
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -73,6 +75,7 @@ export function DatesCard(props: { order: Order; model: OrderRecordModel; action
 
 function Dates({ order, model, actions, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; waiting?: WaitingState }) {
   const t = useT('orders')
+  const f = useFlowWords() // owb-of-lm2
   const d = useT(DEPTH)
   const locale = useLocale()
   const search = useSearchParams()?.toString() ?? '' // F-OP-210
@@ -134,11 +137,20 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
     <OverviewCard
       className="fw-so-dates"
       title={t('overview.dates.title')}
-      aside={
+      // owb-of-lm2 (LOOK MATCH; prototype rec.js "Next dates"): the tile (red: late · emerald), the answer "It is late." · "Promised for
+      // 18/12/2026." · "No promised date yet."; the head keeps no link (the dates stay changed in their rows).
+      {...(model.flow
+        ? {
+            icon: <CalendarDays aria-hidden />,
+            tone: (order.daysLate ?? 0) > 0 ? ('red' as const) : ('emerald' as const),
+            answer: (order.daysLate ?? 0) > 0 ? <b>{f('lm.dates.late')}</b> : promise ? <>{f('lm.dates.promised')} <b>{day(promise.date)}</b>.</> : f('lm.dates.none'),
+          }
+        : {})}
+      aside={model.flow ? null : 
         <TabLink className="fw-so-link fw-so-hint" href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'production', search)}#dates`}>
           {t('overview.dates.all')}
         </TabLink>
-      }
+      /* owb-of-lm2 */}
     >
       <div className="fw-so-dates-grid">
         {/* F-OP-104: the order's own dates, each changed in place; F-OO-141: the promise first, what the plan says under it. */}

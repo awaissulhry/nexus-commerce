@@ -87,6 +87,9 @@ const boardOrderSchema = z.object({
   inCharge: z.boolean(),
   due: z.string().nullable(),
   late: z.boolean(),
+  /** owb-ss-lm3c: past Confirmed (an older answer reads as started); the column team's baskets when the teams split them. */
+  started: z.boolean().catch(true),
+  share: count.nullable().catch(null),
 })
 export type BoardOrder = z.infer<typeof boardOrderSchema>
 

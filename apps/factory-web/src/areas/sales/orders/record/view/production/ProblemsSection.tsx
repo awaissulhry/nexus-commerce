@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { Lock, Reply, ShieldCheck } from 'lucide-react'
 import { Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
@@ -207,7 +208,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
       </div>
     )
   return (
-    <Section id="holds" title={t('productionTab.problems.title')} answer={answer} info={<p>{t('productionTab.problems.infoBody')}</p>}>
+    <Section id="holds" {...sectionMarkOf(model.flow, 'holds')} title={t('productionTab.problems.title')} answer={answer} info={<p>{t('productionTab.problems.infoBody')}</p>}>
       {body}
       {/* owb-of6 step 1: Restrict on the floor, as on Overview's Order facts (orders.manage; never the designer). */}
       {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}

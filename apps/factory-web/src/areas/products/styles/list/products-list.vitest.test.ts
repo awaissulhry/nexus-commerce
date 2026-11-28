@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
-import { agreedText, familyWords, marginHintKey, productCardOf, productColumns, protectionWords, sizesWords, thingsBefore, typeWords, whoChoiceOf, whoQuery, withWhoChoice } from './list-model'
+import { agreedText, CHIP_VIEWS, codeFromName, familyWords, marginHintKey, productCardOf, productColumns, protectionWords, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 
 /**
@@ -15,7 +15,7 @@ const row = (over: Partial<(typeof ROWS)[number]> = {}) => ({ ...ROWS[0]!, ...ov
 
 describe('the columns follow the money grains', () => {
   it('the picture first; the agreed price only with the price grain; the margin only with the margin grain', () => {
-    expect(productColumns({ price: true, margin: true })).toEqual(['picture', 'product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', 'price', 'margin', 'more'])
+    expect(productColumns({ price: true, margin: true })).toEqual(['picture', 'product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', 'price', 'margin'])
     expect(productColumns({ price: true, margin: false })).not.toContain('margin')
     expect(productColumns({ price: false, margin: true })).not.toContain('price')
     const none = productColumns({ price: false, margin: false })
@@ -43,7 +43,10 @@ describe('the family and the type in words', () => {
     expect(typeWords(row({ typeName: '  ', productType: 'SUIT' }))).toEqual({ key: 'productType.SUIT' })
   })
   it('sizes, protection, the agreed range and where the margin comes from', () => {
-    expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'] }))).toEqual({ text: 'S–XL' })
+    expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: null }))).toEqual({ text: 'S–XL' })
+    // owb-pd-lm1 (A1): one line with the base, as the prototype ("S–XXL, base L"); one size is just its name.
+    expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }))).toEqual({ key: 'list.sizesBase', params: { range: 'S–XL', base: 'L' } })
+    expect(sizesWords(row({ sizes: ['ONE'], baseSize: 'ONE' }))).toEqual({ text: 'ONE' })
     expect(sizesWords(row({ sizes: [], mtmAllowed: true }))).toEqual({ key: 'list.mtm' })
     expect(protectionWords(row({ ppeCategory: 'NOT_PPE' }))).toBeNull()
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: 'AA' }))).toEqual({ key: 'list.protection.ce', params: { class: 'AA' } })
@@ -88,20 +91,42 @@ describe('the phone cards at 375 px', () => {
   })
 })
 
-// ---- owb-pd5 step 5.0 (pd4s s.1): "Our range" / "Made for a customer" send `family=`; one customer sends `brandPartyId` ----
-describe('step 5.0 — the family filter is sent to the list read', () => {
+// ---- owb-pd5 step 5.0 (pd4s s.1) + owb-pd-lm1 (A1): the type chips — "Our range" / "Made for a customer" send `family=`, a type `productType` ----
+describe('the chip rows of the card (prototype prodList)', () => {
   const none = { view: 'open' as const, q: '', type: '', ppe: '', brand: '', family: '' as const }
-  it('"Our range" sends family=OUR_RANGE; "Made for a customer" family=FOR_CUSTOMER; one customer only its brandPartyId', () => {
-    expect(whoQuery(withWhoChoice(none, 'family:OUR_RANGE'))).toEqual({ family: 'OUR_RANGE' })
-    expect(whoQuery(withWhoChoice(none, 'family:FOR_CUSTOMER'))).toEqual({ family: 'FOR_CUSTOMER' })
-    expect(whoQuery(withWhoChoice(none, 'brand:p1'))).toEqual({ brandPartyId: 'p1' })
-    expect(whoQuery(withWhoChoice(none, ''))).toEqual({})
-    expect(whoQuery(withWhoChoice(none, 'family:NOPE'))).toEqual({})
+  it('the status chips are the saved views, in the prototype order', () => {
+    expect([...CHIP_VIEWS]).toEqual(['open', 'drafts', 'waiting', 'active', 'archived'])
   })
-  it('the select shows the choice back; a customer replaces the family (never both sent)', () => {
-    expect(whoChoiceOf(withWhoChoice(none, 'family:OUR_RANGE'))).toBe('family:OUR_RANGE')
-    const both = withWhoChoice(withWhoChoice(none, 'family:FOR_CUSTOMER'), 'brand:p1')
-    expect(both).toMatchObject({ brand: 'p1', family: '' })
-    expect(whoChoiceOf(both)).toBe('brand:p1')
+  it('ONE type choice at a time: a family clears the type, a type clears the family and the customer', () => {
+    expect(whoQuery(withTypeChoice(none, 'family:OUR_RANGE'))).toEqual({ family: 'OUR_RANGE' })
+    expect(whoQuery(withTypeChoice(none, 'family:FOR_CUSTOMER'))).toEqual({ family: 'FOR_CUSTOMER' })
+    expect(withTypeChoice({ ...none, family: 'OUR_RANGE' }, 'type:JACKET')).toMatchObject({ type: 'JACKET', family: '', brand: '' })
+    expect(withTypeChoice({ ...none, type: 'JACKET', brand: 'p1' }, 'all')).toMatchObject({ type: '', family: '', brand: '' })
+    expect(whoQuery(withTypeChoice(none, 'family:NOPE'))).toEqual({})
+  })
+  it('the pressed chip reads back; a customer from the address presses "Made for a customer"', () => {
+    expect(typeChoiceOf(none)).toBe('all')
+    expect(typeChoiceOf({ ...none, type: 'GLOVES' })).toBe('type:GLOVES')
+    expect(typeChoiceOf({ ...none, family: 'OUR_RANGE' })).toBe('family:OUR_RANGE')
+    expect(typeChoiceOf({ ...none, brand: 'p1' })).toBe('family:FOR_CUSTOMER')
+    expect(whoQuery({ ...none, brand: 'p1' })).toEqual({ brandPartyId: 'p1' })
+  })
+  it('the status chip and the revision in words', () => {
+    expect(STATUS_LOOK.ACTIVE).toEqual({ tone: 'success', icon: 'checks' })
+    expect(STATUS_LOOK.DRAFT).toEqual({ tone: 'neutral', icon: 'file' })
+    expect(revisionWords({ releasedRevision: 1, draftRevision: 2 })).toEqual([
+      { key: 'list.rev.released', params: { revision: 1 } },
+      { key: 'list.rev.draft', params: { revision: 2 } },
+    ])
+    expect(revisionWords({ releasedRevision: null, draftRevision: null })).toEqual([])
+  })
+})
+
+describe('A new product: the code from the name (owb-pd-lm1, A2)', () => {
+  it('capital letters and digits, words joined by "-", at most 24, accents dropped', () => {
+    expect(codeFromName('Race suit 2027, blue')).toBe('RACE-SUIT-2027-BLUE')
+    expect(codeFromName('Giacca città')).toBe('GIACCA-CITTA')
+    expect(codeFromName('A very long product name for the winter season')).toBe('A-VERY-LONG-PRODUCT-NAME')
+    expect(codeFromName('  ')).toBe('')
   })
 })

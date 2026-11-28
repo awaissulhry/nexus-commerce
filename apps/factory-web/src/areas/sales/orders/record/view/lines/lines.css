@@ -486,3 +486,9 @@
     display: none;
   }
 }
+
+/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTab secGrid(charges, totals)): the tab is the room its two last cards read — Charges |
+   Totals side by side from 860 px of the tab, one under the other below. */
+.fw-lt { container: fw-lt / inline-size; }
+.fw-lt-foot { grid-template-columns: minmax(0, 1fr); }
+@container fw-lt (min-width: 860px) { .fw-lt-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

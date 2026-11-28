@@ -63,3 +63,50 @@
 /* ── fx5 #5: a paired section's card stretches to the pair's height — no hole under the shorter one ── */
 .fw-pt-pairs > .fw-pt-sec { display: flex; flex-direction: column; }
 .fw-pt-pairs > .fw-pt-sec > .nds-card { flex: 1 1 auto; }
+
+/* ── owb-of-lm2 (LOOK MATCH; prototype v2.css .s2h .s2i .s2n .s2a .ansline .secgrid) — the design's section marks. A tone is one of
+   the ten DS group tones (light and dark, `--nds-grid-tone-<tone>-{bg,fg,rule}`), as lib/department draws a department. ── */
+.fw-sec-tone-slate { --fw-sec-bg: var(--nds-grid-tone-slate-bg); --fw-sec-fg: var(--nds-grid-tone-slate-fg); --fw-sec-rule: var(--nds-grid-tone-slate-rule); }
+.fw-sec-tone-blue { --fw-sec-bg: var(--nds-grid-tone-blue-bg); --fw-sec-fg: var(--nds-grid-tone-blue-fg); --fw-sec-rule: var(--nds-grid-tone-blue-rule); }
+.fw-sec-tone-emerald { --fw-sec-bg: var(--nds-grid-tone-emerald-bg); --fw-sec-fg: var(--nds-grid-tone-emerald-fg); --fw-sec-rule: var(--nds-grid-tone-emerald-rule); }
+.fw-sec-tone-yellow { --fw-sec-bg: var(--nds-grid-tone-yellow-bg); --fw-sec-fg: var(--nds-grid-tone-yellow-fg); --fw-sec-rule: var(--nds-grid-tone-yellow-rule); }
+.fw-sec-tone-orange { --fw-sec-bg: var(--nds-grid-tone-orange-bg); --fw-sec-fg: var(--nds-grid-tone-orange-fg); --fw-sec-rule: var(--nds-grid-tone-orange-rule); }
+.fw-sec-tone-red { --fw-sec-bg: var(--nds-grid-tone-red-bg); --fw-sec-fg: var(--nds-grid-tone-red-fg); --fw-sec-rule: var(--nds-grid-tone-red-rule); }
+.fw-sec-tone-violet { --fw-sec-bg: var(--nds-grid-tone-violet-bg); --fw-sec-fg: var(--nds-grid-tone-violet-fg); --fw-sec-rule: var(--nds-grid-tone-violet-rule); }
+.fw-sec-tone-pink { --fw-sec-bg: var(--nds-grid-tone-pink-bg); --fw-sec-fg: var(--nds-grid-tone-pink-fg); --fw-sec-rule: var(--nds-grid-tone-pink-rule); }
+.fw-sec-tone-cyan { --fw-sec-bg: var(--nds-grid-tone-cyan-bg); --fw-sec-fg: var(--nds-grid-tone-cyan-fg); --fw-sec-rule: var(--nds-grid-tone-cyan-rule); }
+.fw-sec-tone-purple { --fw-sec-bg: var(--nds-grid-tone-purple-bg); --fw-sec-fg: var(--nds-grid-tone-purple-fg); --fw-sec-rule: var(--nds-grid-tone-purple-rule); }
+
+.fw-pt-head.is-marked { align-items: center; flex-wrap: nowrap; }
+.fw-pt-head-t.is-marked { flex-direction: row; align-items: center; gap: var(--nds-space-10); flex: 1 1 auto; }
+.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
+.fw-sec-tile > svg { width: 15px; height: 15px; }
+.fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.fw-pt-answer.is-lead { color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.fw-pt-answer.is-lead b, .fw-pt-answer.is-lead strong { font-weight: var(--nds-font-weight-bold); }
+@container sec (max-width: 520px) {
+  .fw-pt-head.is-marked { flex-wrap: wrap; }
+  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
+  .fw-pt-head-t.is-marked .fw-pt-h2 { white-space: normal; }
+}
+
+/* the tab's ONE answer line */
+.fw-sec-ans { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-16); border-radius: var(--nds-radius-xl); background: color-mix(in srgb, var(--fw-sec-bg) 60%, var(--nds-surface)); border: 1px solid var(--fw-sec-rule); min-width: 0; }
+.fw-sec-ans-i { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--nds-radius-lg); background: var(--nds-surface); color: var(--fw-sec-fg); }
+.fw-sec-ans-i > svg { width: 17px; height: 17px; }
+.fw-sec-ans-p { margin: 0; flex: 1 1 220px; min-width: min(220px, 100%); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-sec-ans-p b, .fw-sec-ans-p strong { font-weight: var(--nds-font-weight-bold); }
+.fw-sec-ans-d { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+
+/* two-up: the design's cards flow in two columns, each from the top (a short card is never stretched); a wide one spans both */
+.fw-sec-flow { columns: 2; column-gap: var(--nds-space-14); min-width: 0; }
+.fw-sec-flow > * { break-inside: avoid; margin: 0 0 var(--nds-space-14); display: block; }
+.fw-sec-flow > *:last-child { margin-bottom: 0; }
+@container pt (max-width: 859px) { .fw-sec-flow { columns: 1; } }
+
+/* owb-of-lm8 (prototype rec.js secFlow on the order's tabs): two columns, each from the top — a short card is never stretched to its
+   neighbour's height; one column under 900 px of the tab (the pairs' own rule). */
+.fw-pt-pairs.fw-pt-cols { align-items: start; }
+.fw-pt-pairs.fw-pt-cols > .fw-pt-sec > .nds-card { flex: 0 0 auto; }
+.fw-pt-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
