@@ -204,26 +204,6 @@
 }
 
 /* ── the basket window ─────────────────────────────────────────────────────────────────────────────────────────────── */
-.fw-bb-wtitle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-12);
-}
-.fw-bb-wicon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: var(--nds-radius-lg);
-  background: var(--fw-dept-bg);
-  color: var(--fw-dept-fg);
-}
-.fw-bb-wicon > svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
 .fw-bb-window {
   display: flex;
   flex-direction: column;

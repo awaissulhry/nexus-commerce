@@ -17,7 +17,7 @@ import { BASKETS_NAMESPACE, basketWordsOf, customerWords, departmentOf, moveRow,
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/office.js modal 'basket'; P/ui.js basketCardPrint) — the basket window, centred (a bottom
  * sheet on a phone):
- *   the head      a tinted icon tile and "Basket B-…"
+ *   the head      the window's tinted icon tile (the shell's, owb-of-lm6) and "Basket B-…"
  *   the basket    its picture, its words ("label · size · leather"), the work order · customer, where it is (its department's chip)
  *                 and who has it · **Design page** · **Open the order** · **Problem solved** (today's call answer)
  *   Move it to    EVERY department of ITS route in order, the one it is at filled in its colour, then Ready to ship (back asks why:
@@ -88,14 +88,9 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
     <WindowShell
       open
       onClose={actions.onClose}
-      title={
-        <span className="fw-bb-wtitle">
-          <span className={`fw-bb-wicon ${departmentToneClass('cyan')}`} aria-hidden>
-            <Package />
-          </span>
-          {t('window.title', { code: card.code })}
-        </span>
-      }
+      title={t('window.title', { code: card.code })}
+      icon={Package}
+      tone="cyan"
       size="lg"
       closeHeld={model.busy ? t('window.busy') : null}
     >
