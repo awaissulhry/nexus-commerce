@@ -202,8 +202,10 @@ describe('the operation library (PRD-109, PRD-111)', () => {
     // owb-b1: 1 Pattern and 2 Cutting are CUTTING, 5 Quality INSPECTION.
     expect(codesOf(await list('?kind=cutting,inspection'))).toEqual(['DEPT-1', 'DEPT-2', 'DEPT-5', 'SEED-CUT-LEA', 'SEED-FIN-QC'])
     expect((await refused('engineer', 'GET', '/product/operations?kind=WELDING', undefined, 400)).code).toBe('validation_failed')
-    expect(codesOf(await list('?usage=UNUSED'))).toEqual(['DEPT-1', 'DEPT-2', 'DEPT-3', 'DEPT-4', 'DEPT-5', 'DEPT-6', 'DEPT-7', 'DEPT-8', 'DEPT-9', 'OP-B-PRESS', 'OP-PRESS-2'])
-    expect(codesOf(await list('?usage=DIFFERS'))).toEqual(['SEED-SEW-ASM'])
+    // owb-pd2w (#2076): the seed's knee slider SEED-KS-01 (a draft) routes through departments 7, 8, 5 and 6 with minutes of its
+    // own, so their default operations (0 minutes) are used and differ.
+    expect(codesOf(await list('?usage=UNUSED'))).toEqual(['DEPT-1', 'DEPT-2', 'DEPT-3', 'DEPT-4', 'DEPT-9', 'OP-B-PRESS', 'OP-PRESS-2'])
+    expect(codesOf(await list('?usage=DIFFERS'))).toEqual(['DEPT-5', 'DEPT-6', 'DEPT-7', 'DEPT-8', 'SEED-SEW-ASM'])
     expect(codesOf(await list(`?companyId=${companyA}`))).toEqual(['DEPT-1', 'DEPT-2', 'DEPT-3', 'DEPT-4', 'DEPT-5', 'DEPT-6', 'DEPT-7', 'DEPT-8', 'DEPT-9', 'OP-PRESS-2', 'SEED-CUT-LEA', 'SEED-FIN-QC', 'SEED-PACK', 'SEED-SEW-ASM'])
     const first = await list('?limit=2')
     expect(codesOf(first)).toEqual(['DEPT-1', 'DEPT-2'])

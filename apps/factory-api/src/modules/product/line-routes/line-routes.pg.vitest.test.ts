@@ -141,7 +141,7 @@ describe('the route of each order line (owb-pd2 2.4)', () => {
     expect(back.lines.find((entry: Json) => entry.lineId === brands.salesOrderLineId)).toMatchObject({ source: 'MODEL', exception: null, version: 3 })
     // The audit rows are the order's, internal.
     const actions = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action LIKE 'order.line.route%'`, [brands.second.salesOrderId])
-    expect(new Set(actions.map((row) => row.action))).toEqual(new Set(['order.line.route_picked', 'order.line.route_exception']))
+    expect(new Set(actions.map((row) => row.action))).toEqual(new Set(['order.line.routePicked', 'order.line.routeException']))
   })
 
   it('refuses every change once the basket cards are printed (409 FROZEN, in words)', async () => {

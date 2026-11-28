@@ -3,9 +3,8 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { LocalisedNames } from '@nexus/factory-domain/product/materials/rules'
 import type { OperationRow, OperationView } from '@nexus/factory-domain/product/routing/contracts'
-import { sameMinutes, type OperationFields } from '@nexus/factory-domain/product/routing/operations'
+import { libraryNamesOf, sameMinutes, type OperationFields } from '@nexus/factory-domain/product/routing/operations'
 import { PRODUCT_OPERATIONS_MANAGE, PRODUCT_ROUTING_VIEW } from '@nexus/factory-domain/product/routing/permissions'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -53,7 +52,7 @@ export function fieldsOf(row: OperationRowData): OperationFields {
   return {
     code: row.code,
     name: row.name,
-    nameI18n: (row.nameI18n as LocalisedNames | null) ?? null,
+    nameI18n: libraryNamesOf(row.nameI18n),
     workCentreKind: row.workCentreKind,
     machineType: row.machineType,
     skill: row.skill,
@@ -159,7 +158,7 @@ export function operationRowView(row: OperationRowData, usage: { usedIn: number;
     companyId: row.companyId,
     code: row.code,
     name: row.name,
-    nameI18n: (row.nameI18n as LocalisedNames | null) ?? null,
+    nameI18n: libraryNamesOf(row.nameI18n),
     workCentreKind: row.workCentreKind,
     machineType: row.machineType,
     skill: row.skill,

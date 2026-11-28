@@ -51,6 +51,11 @@ export const listStructuresContract = defineContract({
   response: { 200: output({ structures: z.array(structureRowOut), may: output({ manage: z.boolean() }) }) },
 })
 
+/** The office people a structure may name (its window's picker): active office users, by name; `complete` false when more are left. */
+export const structurePeopleContract = defineContract({
+  response: { 200: output({ people: z.array(output({ id: id(), name: z.string() })), complete: z.boolean() }) },
+})
+
 export const createStructureContract = defineContract({
   body: input({
     name: z.string().trim().min(1).max(STRUCTURE_LIMITS.name),
