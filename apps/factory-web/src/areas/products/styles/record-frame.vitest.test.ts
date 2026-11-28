@@ -96,7 +96,7 @@ describe('the style on RecordFrame', () => {
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
     expect(textOf(band)).not.toContain('Viewing')
-    expect(textOf(band)).toContain('Thread')
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
     expect(textOf(band)).toContain('Release revision 3')
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain("event.key === '?'")

@@ -269,9 +269,12 @@ export interface OrderPartModel {
 /** The tag of one line's source (prototype FROM_WORD): By a rule · By hand, for this order · No rule fits. */
 export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): string => (line.from === 'RULE' ? 'from.rule' : line.from === 'ORDER' ? 'from.order' : 'from.normal')
 
-/** The words of one line's source inside a sentence (prototype structSec word): by rule n (its when) · chosen by hand for this order: why · no rule fits this order. */
+/**
+ * The words of one line's source inside a sentence (prototype structSec word): by rule n (its when) · by a rule (its when: a kept rule
+ * that is no open rule now) · chosen by hand for this order: why · no rule fits this order.
+ */
 export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number, when: string | null = null): Words {
-  if (line.from === 'RULE') return ruleNo > 0 ? (when ? words('fromIn.ruleWhen', { n: ruleNo, when }) : words('fromIn.ruleN', { n: ruleNo })) : words('fromIn.rule')
+  if (line.from === 'RULE') return ruleNo > 0 ? (when ? words('fromIn.ruleWhen', { n: ruleNo, when }) : words('fromIn.ruleN', { n: ruleNo })) : when ? words('fromIn.ruleWhenOnly', { when }) : words('fromIn.rule')
   if (line.from === 'ORDER') return line.why ? words('fromIn.orderWhy', { why: line.why }) : words('fromIn.order')
   return words('fromIn.normal')
 }

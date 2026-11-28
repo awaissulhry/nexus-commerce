@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Send, Undo2 } from 'lucide-react' // owb-po-lm5: the primary's icon (design `orderBand('portal')`)
 import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { orderLogPath, orderLogReader } from '../../../lib/change-log/api'
@@ -143,9 +144,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   })
   const primary =
     shown?.primary === 'send'
-      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
+      ? { id: 'send', label: t('band.send'), variant: 'primary' as const, icon: <Send size={16} aria-hidden />, heldReason: held ?? (shown.may.send ? null : t('held.mayOrder')), onClick: () => setReview({ busy: false }) }
       : shown?.primary === 'takeBack'
-        ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
+        ? { id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, icon: <Undo2 size={16} aria-hidden />, heldReason: held ?? (takingBack ? t('held.busy') : shown.may.takeBack ? null : t('held.takeBack')), onClick: () => void takeBack() }
         : null
   usePortalBand(
     shown

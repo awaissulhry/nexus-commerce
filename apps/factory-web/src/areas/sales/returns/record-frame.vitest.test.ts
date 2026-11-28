@@ -48,7 +48,7 @@ describe('the return on RecordFrame', () => {
   it('the band: ONE pill (the status), Receive goods as the primary, the Thread button, no key hint on the button', () => {
     const band = bandOf(draw('rma-lines'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Thread')
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
     // The one key hint is the record frame's own ⌘J on its Thread button (TH-1c, the frame's rule on every record page);
     // Receive goods, the primary, carries none — and nothing else in the band does.
     const receive = band.indexOf('Receive goods')

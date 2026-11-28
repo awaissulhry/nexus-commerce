@@ -1,14 +1,14 @@
 {
   "thread": {
-    "button": "Conversazione",
-    "hintDocked": "Mostra o nascondi la conversazione accanto al record (⌘J)",
-    "hintView": "Apri la conversazione (⌘J); Indietro torna alla stessa scheda",
+    "button": "Chat",
+    "hintDocked": "Mostra o nascondi la chat accanto al record (⌘J)",
+    "hintView": "Apri la chat (⌘J); Indietro torna alla stessa scheda",
     "back": "Torna al record",
-    "buttonNew_one": "Conversazione · {count} nuovo",
-    "buttonNew_other": "Conversazione · {count} nuovi",
-    "buttonMany": "Conversazione · 99+ nuovi",
-    "buttonNewLabel_one": "Conversazione, {count} messaggio nuovo",
-    "buttonNewLabel_other": "Conversazione, {count} messaggi nuovi"
+    "buttonNew_one": "Chat · {count} nuovo",
+    "buttonNew_other": "Chat · {count} nuovi",
+    "buttonMany": "Chat · 99+ nuovi",
+    "buttonNewLabel_one": "Chat, {count} messaggio nuovo",
+    "buttonNewLabel_other": "Chat, {count} messaggi nuovi"
   },
   "more": "Altre azioni",
   "details": {
