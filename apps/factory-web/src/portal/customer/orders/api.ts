@@ -80,6 +80,8 @@ const sheetLineSchema = z.object({
   sizes: z.string().nullable(),
   pieces: z.number(),
   ownValues: z.record(z.string(), ownValueSchema).default({}),
+  /** owb-po-lm7 (S2's C-row picture, #2229): the line's small picture, the draft read's shape; absent: the server does not send it yet. */
+  picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
 })
 export type SheetLine = z.infer<typeof sheetLineSchema>
 const sheetFacts = {
@@ -92,6 +94,8 @@ const sheetFacts = {
     .optional()
     .catch(undefined),
   lines: z.array(sheetLineSchema).optional().catch(undefined),
+  /** owb-po-lms1 (item 12) → owb-po-lm7: the order's departments in their route's order, each done, here now or to come (numbers only). */
+  departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).optional().catch(undefined),
   ownColumnIds: z.array(z.string()).optional().catch(undefined),
   /** A kind this page does not know is left out (never a failed read). */
   waits: z
