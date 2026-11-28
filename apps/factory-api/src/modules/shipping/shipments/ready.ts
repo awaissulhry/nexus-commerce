@@ -87,6 +87,10 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
     const orderIds = page.slice(0, limit).map((row) => row.id)
     const nextCursor = page.length > limit ? orderIds[orderIds.length - 1]! : null
     if (orderIds.length === 0) return { orders: [], nextCursor }
+    // owb-ss-lm1a (look match, ship.js officeShip "2 of 2 pieces ready"): every garment each order asks for (its goods lines; a fee is no garment).
+    const orderedOf = new Map(
+      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
+    )
     // One query after another: a scoped client's transaction has one connection.
     const cells = await client.workOrderSize.findMany({
       // B-W2a-12: a repaired garment goes back with its repair's DDT (B-W2a-17), never on a shipment of the order.
@@ -156,6 +160,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
           companyId: order.companyId,
           partyId: order.partyId,
           party: order.party,
+          ordered: orderedOf.get(order.id) ?? 0,
           cells: group.cells.map((cell) => ({
             workOrderSizeId: cell.id,
             workOrderId: cell.workOrder.id,

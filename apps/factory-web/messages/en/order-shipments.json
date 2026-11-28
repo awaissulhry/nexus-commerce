@@ -1,8 +1,8 @@
 {
   "head": {
-    "none": "Nothing has left yet",
+    "none": "Not shipped yet",
     "partly": "Partly shipped · {shipped} of {ordered} garments have left",
-    "inFull": "Shipped in full",
+    "inFull": "Every piece left the factory",
     "delivered": "Delivered on {day}: every garment has shipped and every shipment has arrived",
     "ready_one": "{count} garment is ready now",
     "ready_other": "{count} garments are ready now",
@@ -65,7 +65,7 @@
       "ship": "{number} · {count} ›",
       "shipBare": "{number} ›",
       "receive": "Receive the garments in Warehouse ›",
-      "create": "Create shipment… ↓",
+      "create": "Create shipment… ↑",
       "warehouseShips": "the warehouse ships them",
       "production": "Production ›",
       "lines": "Lines ›",
@@ -140,14 +140,15 @@
       "warehouse": "No shipment yet. The warehouse makes shipments."
     },
     "create": {
-      "hint": "Create shipment… opens when a released garment waits on no shipment.",
       "held": {
         "shipped": "Everything is shipped.",
         "making_one": "Nothing is ready now: {count} garment is still to be made or released.",
         "making_other": "Nothing is ready now: {count} garments are still to be made or released.",
         "back": "Nothing is ready now: the garments that came back are not received yet.",
         "planned": "Nothing is ready now: every released garment is on a shipment already."
-      }
+      },
+      "withCount_one": "Create shipment · {count} piece…",
+      "withCount_other": "Create shipment · {count} pieces…"
     },
     "col": {
       "carries": "What it carries",
@@ -607,5 +608,8 @@
       "failed": "The link was made, but the e-mail to {email} failed: send a new one later.",
       "until": "It works until {day}."
     }
+  },
+  "money": {
+    "door": "Invoices and payments are on"
   }
 }
