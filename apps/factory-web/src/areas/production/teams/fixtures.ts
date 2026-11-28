@@ -40,10 +40,11 @@ export const BOARD: TeamsBoard = {
     },
     { team: LIA, load: { inWork: null, maxBaskets: null }, marks: ['NO_NEW_ORDERS'], orders: [{ orderId: 'order-105', number: 'SO-2026-0105', customerCode: 'C-BETA', baskets: null, inCharge: true, due: '2026-12-12', late: true }] },
   ],
+  // workedFor: the customers each team was ever given an order of, the most recent first (Kian made C-ALPHA once, long ago).
   teams: [
-    { ...NOOR, takesNewOrders: true },
-    { ...KIAN, takesNewOrders: true },
-    { ...LIA, takesNewOrders: false },
+    { ...NOOR, takesNewOrders: true, workedFor: [{ customerCode: 'C-ALPHA', last: '2026-11-20T08:00:00.000Z' }, { customerCode: 'C-BETA', last: '2026-11-14T08:00:00.000Z' }] },
+    { ...KIAN, takesNewOrders: true, workedFor: [{ customerCode: 'C-GAMMA', last: '2026-11-15T08:00:00.000Z' }, { customerCode: 'C-BETA', last: '2026-11-12T08:00:00.000Z' }, { customerCode: 'C-ALPHA', last: '2026-08-01T08:00:00.000Z' }] },
+    { ...LIA, takesNewOrders: false, workedFor: [{ customerCode: 'C-BETA', last: '2026-11-18T08:00:00.000Z' }] },
   ],
 }
 

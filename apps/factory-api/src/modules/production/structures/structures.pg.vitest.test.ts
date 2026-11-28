@@ -174,6 +174,19 @@ describe('order structures (6.2): the production manager keeps them', () => {
   })
 })
 
+describe('the structure window’s office people (fix list item 9)', () => {
+  it('the production manager reads the active office people under production.structures.manage (no tasks right); sales, the designer and the floor do not', async () => {
+    const read = await ok('manager', 'GET', '/production/order-structures/people')
+    expect(read.people).toEqual(expect.arrayContaining([{ id: auth.memberId, name: 'Seed Member' }, { id: auth.ownerId, name: 'Seed Owner' }]))
+    expect(read.people.map((person: Json) => person.id)).not.toContain(auth.invitedId)
+    expect(read.complete).toBe(true)
+    // Every person it names is one a structure takes.
+    const structure = await newStructure('Made-up people way', [], read.people.slice(0, 3).map((person: Json) => person.id))
+    expect(structure.people).toHaveLength(Math.min(3, read.people.length))
+    for (const session of ['sales', 'designer', 'floor']) expect((await call(session, 'GET', '/production/order-structures/people')).statusCode, session).toBe(403)
+  })
+})
+
 describe('structure rules (6.2): sales keeps the list', () => {
   it('two identical open rules: the second is refused in words (before the database’s partial unique)', async () => {
     await closeAllRules()
@@ -354,6 +367,53 @@ describe('at Confirm (6.4 a): the structures give the teams and the people', () 
     expect(await teamRows(orderId)).toEqual([])
     await handler().handle(envelope('sales_order.status_changed', { orderId, number: 'T-SO', from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: T.party }), { caller: systemCaller(), attempt: 1 })
     expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team, givenBy: 'RULE', inCharge: true })])
+  })
+})
+
+describe('not started, the order follows the rules live (fix list item 12)', () => {
+  it('a rule, a structure and the choice by hand re-plan the teams a rule gave; teams given by hand and a printed order are never touched', async () => {
+    await closeAllRules()
+    const first = await newTeam(`T-${run}-L1`)
+    const second = await newTeam(`T-${run}-L2`)
+    const one = await newStructure('Made-up live way', [first])
+    const two = await newStructure('Made-up other live way', [second])
+    const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: one.id })
+    const orderId = await anotherOrder()
+    const byHand = await anotherOrder()
+    const printed = await anotherOrder()
+    for (const id of [orderId, byHand, printed]) await handler().handle(envelope('sales_order.created', { orderId: id, number: 'T-SO', quoteId: null, versionId: null, partyId: T.party, depositRequestIds: [] }), { caller: systemCaller(), attempt: 1 })
+    for (const id of [orderId, byHand, printed]) expect(await teamRows(id)).toEqual([{ team: first, inCharge: true, share: null, givenBy: 'RULE', by: null }])
+    const read = await ok('teams', 'GET', `/production/orders/${byHand}/teams`)
+    await ok('teams', 'PUT', `/production/orders/${byHand}/teams`, { version: read.version, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] })
+    await printFirst(printed)
+    // The rule gives another structure: the order follows; the one given by hand and the printed one keep theirs.
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: rule.version, structureId: two.id })
+    expect(await teamRows(orderId)).toEqual([{ team: second, inCharge: true, share: null, givenBy: 'RULE', by: null }])
+    expect(await admin(`SELECT "endedById"::text AS by FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "teamId" = $2`, [orderId, first])).toEqual([{ by: (SESSIONS.sales as { readonly actorId: string }).actorId }])
+    expect(await teamRows(byHand)).toEqual([expect.objectContaining({ team: people.teamIds.a, givenBy: 'USER' })])
+    expect(await teamRows(printed)).toEqual([expect.objectContaining({ team: first, givenBy: 'RULE' })])
+    // By hand for this order, then back to the rules.
+    await ok('sales', 'PUT', `/production/orders/${orderId}/structure`, { structureId: one.id, why: 'A made-up show piece.' })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, givenBy: 'RULE' })])
+    await ok('sales', 'DELETE', `/production/orders/${orderId}/structure`)
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: second, inCharge: true, givenBy: 'RULE' })])
+    // The structure takes a second team (the first in charge): they work together; the row that stays is kept, its charge moves.
+    await ok('manager', 'PATCH', `/production/order-structures/${two.id}`, { version: two.version, teamIds: [first, second] })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, share: null }), expect.objectContaining({ team: second, inCharge: false, share: null })])
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "teamId" = $2`, [orderId, second])).toEqual([{ n: 2 }])
+    // A change that gives nothing new writes nothing.
+    const audits = async () => (await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.replanOrderTeams'`, [orderId]))[0]!.n
+    const before = await audits()
+    expect(before).toBe(4)
+    const now = await ok('sales', 'GET', '/production/structure-rules')
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: now.rules.find((row: Json) => row.id === rule.id).version, note: 'Made-up note.' })
+    expect(await audits()).toBe(before)
+    // The rule closes: no structure gives a team, the order has none; opened again, its teams come back (its last team came from a rule).
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/close`, {})
+    expect(await teamRows(orderId)).toEqual([])
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/reopen`, {})
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, givenBy: 'RULE' }), expect.objectContaining({ team: second, inCharge: false, givenBy: 'RULE' })])
+    expect(await teamRows(printed)).toEqual([expect.objectContaining({ team: first, givenBy: 'RULE' })])
   })
 })
 

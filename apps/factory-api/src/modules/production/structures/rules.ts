@@ -8,6 +8,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuse } from '../../people/employees/access'
 import { officeContextOf } from '../../sales/orders/access'
 import { companyOf, namesFor, neverUsedOf, partyNames, readsAt, ruleRows, rulesOfCompany, structuresByIds, writesRulesAt, type RuleRecord } from './facts'
+import { replanInCommand } from './replan'
 
 /**
  * The rules that pick an order line's structure (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C ruleModal,
@@ -28,6 +29,7 @@ import { companyOf, namesFor, neverUsedOf, partyNames, readsAt, ruleRows, rulesO
  *   GET   /production/customers/:partyId/structure-rules   the rules naming this customer and the rules for any customer, with what
  *                                                    they do now for this customer's orders
  *
+ * Every change of the list re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
  * A rule naming a customer the caller does not reach is never shown (nor named in words); the whole list's order is changed only
  * by someone who reaches every customer. Refusals are 409s with `refusal/<CODE>` (STRUCTURE_REFUSALS): SAME_ORDERS (also checked
  * by the partial uniques OrderStructureRule_open_same_orders(_any_kind)), STRUCTURE_NOT_OPEN, CUSTOMER_NOT_OURS, RULE_CLOSED,
@@ -151,6 +153,7 @@ export async function createRule(
     await tx.orderStructureRule.create({ data: { id, companyId, sortOrder: index + 1, partyId: body.partyId, category: body.category, structureId: body.structureId, note, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
     tools.audit({ action: 'production.createStructureRule', recordType: RECORD, recordId: id, companyId, after: { sortOrder: index + 1, partyId: body.partyId, category: body.category, structureId: body.structureId, note, placedBy: body.place === undefined ? 'RULE_PLACE' : 'BODY' } })
     await renumber(tools, companyId, [...open.slice(0, index), { id, sortOrder: index + 1 }, ...open.slice(index)], id)
+    await replanInCommand(tools, { companyId }, context.actorId, 'production.createStructureRule')
     return rowOf(tx, context, companyId, id)
   })
 }
@@ -192,6 +195,7 @@ export async function updateRule(
     })
     const fields = ({ partyId, category, structureId, active, note }: typeof next) => ({ partyId, category, structureId, active, note })
     tools.audit({ action: 'production.updateStructureRule', recordType: RECORD, recordId: ruleId, companyId, before: fields(before), after: fields(next) })
+    await replanInCommand(tools, { companyId }, context.actorId, 'production.updateStructureRule')
     return rowOf(tx, context, companyId, ruleId)
   })
   return result
@@ -213,6 +217,7 @@ export async function orderRules(caller: CommandCaller, body: { readonly ids: re
     if (body.ids.length !== open.length || new Set(body.ids).size !== body.ids.length || body.ids.some((id) => !byId.has(id))) refuse('ORDER_NOT_WHOLE', STRUCTURE_REFUSALS.ORDER_NOT_WHOLE, 'ids')
     const moved = await renumber(tools, companyId, body.ids.map((id) => byId.get(id)!))
     if (moved === 0) tools.audit({ action: 'production.orderStructureRules', recordType: 'Company', recordId: companyId, companyId, after: { structureRules: 'order unchanged' } })
+    else await replanInCommand(tools, { companyId }, context.actorId, 'production.orderStructureRules')
     return { rules: await ruleRows(tx, context, companyId, await rulesOfCompany(tx, companyId)) }
   })
   return result
@@ -235,6 +240,7 @@ export async function closeRule(caller: CommandCaller, ruleId: string, open: boo
       await tx.orderStructureRule.update({ where: { id: ruleId }, data: { closedAt: now, closedById: context.actorId, updatedAt: now }, select: { id: true } })
       tools.audit({ action: name, recordType: RECORD, recordId: ruleId, companyId, before: { closed: false, sortOrder: before.sortOrder }, after: { closed: true } })
       await renumber(tools, companyId, openRules(rules).filter((rule) => rule.id !== ruleId))
+      await replanInCommand(tools, { companyId }, context.actorId, name)
       return rowOf(tx, context, companyId, ruleId)
     }
     if (!before.closed) refuse('RULE_ALREADY_OPEN', STRUCTURE_REFUSALS.RULE_ALREADY_OPEN)
@@ -246,6 +252,7 @@ export async function closeRule(caller: CommandCaller, ruleId: string, open: boo
     await tx.orderStructureRule.update({ where: { id: ruleId }, data: { closedAt: null, closedById: null, sortOrder: index + 1, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: RECORD, recordId: ruleId, companyId, before: { closed: true, sortOrder: before.sortOrder }, after: { closed: false, sortOrder: index + 1 } })
     await renumber(tools, companyId, [...others.slice(0, index), { id: ruleId, sortOrder: index + 1 }, ...others.slice(index)], ruleId)
+    await replanInCommand(tools, { companyId }, context.actorId, name)
     return rowOf(tx, context, companyId, ruleId)
   })
   return result
