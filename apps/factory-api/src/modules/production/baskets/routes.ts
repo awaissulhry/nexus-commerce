@@ -14,8 +14,8 @@ import { pickDepartment } from './session'
 import { setFlags } from './flags'
 import { sayLate } from './late'
 import { flagsContract, lateContract } from './signals-contract'
-import { basketsBoard } from './board'
-import { boardContract, fromTheFloorContract, lateAnswerContract, teamContract } from './board-contract'
+import { basketsBoard, basketsOnBoard } from './board'
+import { boardContract, boardCountContract, fromTheFloorContract, lateAnswerContract, teamContract } from './board-contract'
 import { answerLate, fromTheFloor } from './from-the-floor'
 import { teamHome } from './team'
 import { askOffice, setMissing, teamAsks } from './team-day'
@@ -72,6 +72,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   })
 
   app.get('/production/baskets/board', { schema: boardContract }, async (request) => basketsBoard(request, request.query))
+
+  // owb-fl-lm9: the office menu's number on Baskets board.
+  app.get('/production/baskets/board/count', { schema: boardCountContract }, async (request) => basketsOnBoard(request))
 
   app.get('/production/baskets/team', { schema: teamContract }, async (request) => teamHome(request))
 
