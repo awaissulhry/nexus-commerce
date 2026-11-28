@@ -82,6 +82,21 @@ describe('the product route: departments and rules on the GET (owb-pd2 2.2)', ()
     expect(routing.steps.map((step: Json) => step.department?.number)).toEqual([2, 4, 5, 6])
     expect(routing.rules).toEqual({ errors: [], warnings: [] })
   })
+
+  it('opens the seed’s knee slider, even with the Urdu names an older seed copied onto its steps (owb-pd-f1b, :3300)', async () => {
+    const [slider] = await admin<{ styleId: string; revisionId: string }>(
+      `SELECT s.id AS "styleId", r.id AS "revisionId" FROM "Style" s JOIN "StyleRevision" r ON r."styleId" = s.id WHERE s.code = 'SEED-KS-01' AND r.revision = 1`,
+    )
+    // The seed before this fix copied each department's Urdu name onto its default operation and the steps made from it; the
+    // operation contracts carry it and en only, so the GET answered 500 ("Could not load the routing").
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "RoutingOperation" SET "nameI18n" = COALESCE("nameI18n", '{}'::jsonb) || '{"ur": "نمونہ"}'::jsonb WHERE "revisionId" = '${slider!.revisionId}';
+    END $$`)
+    const routing = await routingOf(slider!.styleId, slider!.revisionId)
+    expect(routing.steps.map((step: Json) => step.department?.number)).toEqual([7, 8, 5, 6])
+    expect(routing.steps.flatMap((step: Json) => Object.keys(step.nameI18n ?? {})).filter((language: string) => language === 'ur')).toEqual([])
+  })
 })
 
 describe('the ONE save of a product route (owb-pd2 2.2)', () => {
