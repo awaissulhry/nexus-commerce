@@ -669,7 +669,6 @@
     "empty": "No order here.",
     "cards": {
       "label": "Orders",
-      "select": "Select {number}",
       "pieces_one": "{pieces} piece",
       "pieces_other": "{pieces} pieces",
       "promised": "Promised {day}"
@@ -777,7 +776,6 @@
       "lines": "Lines",
       "pieces": "Pieces"
     },
-    "title": "Orders",
     "search": "Find an order…",
     "updates_one": "{count} update · Show",
     "updates_other": "{count} updates · Show",
@@ -895,6 +893,16 @@
       "none": "No selected order can be given: pick confirmed orders.",
       "who": "Who works on the graphics",
       "me": "you"
+    },
+    "newRow": "New row",
+    "view": {
+      "sheet": "Sheet"
+    },
+    "customise": {
+      "open": "Customise",
+      "title": "Customise",
+      "hint": "Here you pick the columns you want to see.",
+      "act": "Next step"
     }
   },
   "incoming": {
@@ -919,6 +927,19 @@
     "refused_other": "{count} refused",
     "dismiss": "Dismiss",
     "left_one": "{count} left: confirm it later",
-    "left_other": "{count} left: confirm them later"
+    "left_other": "{count} left: confirm them later",
+    "face": {
+      "title": "Incoming",
+      "sub": "Every order that a customer sent, in one list.",
+      "none": "Nothing waits for you.",
+      "failed": "The sent orders could not be read now.",
+      "reading": "Reading…",
+      "textOrder": "sent as text · the product is not picked yet",
+      "allGiven": "all details given",
+      "pieces_one": "{count} piece",
+      "pieces_other": "{count} pieces",
+      "all": "All requests",
+      "allHint": "Every request: phone calls, mail, prospects, change requests and quotes"
+    }
   }
 }

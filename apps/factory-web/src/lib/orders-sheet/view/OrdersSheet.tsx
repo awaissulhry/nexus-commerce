@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Hourglass, Lock, TriangleAlert } from 'lucide-react'
-import { Button, FilterChip } from '@nexus/ui/primitives'
-import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
+import { Banner, EmptyState, MetricStrip, Tabs } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -23,6 +23,7 @@ import {
   type GridApi,
   type GridReadyEvent,
   type IRowNode,
+  type ICellRendererParams,
 } from '@nexus/ui/grid'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
@@ -31,7 +32,8 @@ import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ORDER_LIFE_NS } from '../../order-cells/words'
-import { fixedDepartments, type Department } from '../../department/model'
+import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
+import '../../department/department.css'
 import { sheetIconOf } from '../icons'
 import type { GridTone, OrdersSheetProps, SheetColumnId } from '../model'
 import {
@@ -52,6 +54,7 @@ import {
   mayType,
   saveStateOf,
   sheetRowsOf,
+  targetOf,
   totalsOf,
   type SaveState,
   type SheetGroup,
@@ -221,7 +224,7 @@ function Sheet(props: OrdersSheetProps) {
       },
     })
     const bands: Array<ColGroupDef<SheetRow>> = [
-      { groupId: 'identity', headerName: t(kind === 'portal' ? 'part.group.yours' : 'part.group.orders'), headerClass: groupToneClasses('slate'), children: [identity] },
+      { groupId: 'identity-band' /* owb-of-lm11: not the column's id (AG warned: 'identity' already in use) */, headerName: t(kind === 'portal' ? 'part.group.yours' : 'part.group.orders'), headerClass: groupToneClasses('slate'), children: [identity] },
       ...groupsOf(columns).map(({ group, columns: ids }: { group: SheetGroup; columns: SheetColumnId[] }) => ({
         groupId: `${group}:${ids[0]}`,
         headerName: group === 'act' ? '' : t(`part.group.${group}`),
@@ -229,8 +232,29 @@ function Sheet(props: OrdersSheetProps) {
         children: ids.map(dataColumn),
       })),
     ]
+    // owb-of-lm1: the door's own columns after Details (in Details' band; without Details, a band of their own before the act).
+    const extras = (props.extraColumns ?? []).map(
+      (extra): ColDef<SheetRow> => ({
+        colId: `extra:${extra.id}`,
+        headerName: extra.words,
+        width: 160,
+        minWidth: 64,
+        editable: false,
+        valueGetter: (params) => (params.data?.kind === 'P' && params.data.order ? (extra.valueOf(params.data.order.key) ?? '') : ''),
+        cellRenderer: ExtraCell,
+        cellClass: 'fw-osh-cell',
+      }),
+    )
+    if (extras.length > 0) {
+      const at = bands.findIndex((band) => band.children.some((child) => 'colId' in child && child.colId === 'details'))
+      if (at >= 0) bands[at] = { ...bands[at]!, children: [...bands[at]!.children, ...extras] }
+      else {
+        const act = bands.findIndex((band) => band.groupId?.startsWith('act:'))
+        bands.splice(act >= 0 ? act : bands.length, 0, { groupId: 'extra', headerName: '', headerClass: groupToneClasses('slate'), children: extras })
+      }
+    }
     return withGroupHeaderClass<SheetRow>(bands, (params) => groupToneHeaderClasses(params, groupOf))
-  }, [columns, kind, t, withNew])
+  }, [columns, kind, t, withNew, props.extraColumns])
 
   const rowSelection = useMemo(
     () =>
@@ -278,7 +302,6 @@ function Sheet(props: OrdersSheetProps) {
     apiRef.current?.deselectAll()
     setSelected([])
   }, [])
-  const onCardSelect = useCallback((key: string, on: boolean) => setSelected((current) => (on ? [...new Set([...current, key])] : current.filter((entry) => entry !== key))), [])
 
   const keys = useMemo<ListKey[]>(() => SHEET_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`part.keys.${entry.id}`) })), [t])
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
@@ -303,6 +326,31 @@ function Sheet(props: OrdersSheetProps) {
       </GridSelectionActions>
     ) : null
 
+  // owb-of-lm1 (LOOK MATCH, prototype filterTabs + viewSwitch): the filters are the card's underline tabs, each count in a chip tinted
+  // with its tone (the open tab's chip filled); the door's view switch (`filtersEnd`) stands at their right.
+  const tabRow = (
+    <div className="fw-osh-tabrow">
+      <Tabs
+        ariaLabel={t('part.filters')}
+        active={props.filters.active}
+        onChange={(id) => props.filters.onPick(id)}
+        tabs={props.filters.items.map((item) => ({
+          id: item.id,
+          label:
+            item.count === undefined ? (
+              item.words
+            ) : (
+              <span className="fw-osh-tab">
+                {item.words}
+                <span className={`fw-osh-tabn${item.tone ? ` ${departmentToneClass(item.tone)}` : ''}`}>{formatNumber(item.count, locale)}</span>
+              </span>
+            ),
+        }))}
+      />
+      {props.filtersEnd ? <span className="fw-osh-switch">{props.filtersEnd}</span> : null}
+    </div>
+  )
+
   return (
     <div className="fw-osh" ref={ref}>
       {props.tiles && props.tiles.length > 0 && (
@@ -311,28 +359,32 @@ function Sheet(props: OrdersSheetProps) {
           metrics={props.tiles.map((tile) => ({ label: tile.words, value: formatNumber(tile.count, locale), accent: ACCENT[tile.tone], onClick: tile.onPick }))}
         />
       )}
-      <div className="fw-osh-filters" role="group" aria-label={t('part.filters')}>
-        {props.filters.items.map((item) => (
-          <FilterChip key={item.id} pressed={item.id === props.filters.active} count={item.count === undefined ? undefined : formatNumber(item.count, locale)} onClick={() => props.filters.onPick(item.id)}>
-            {item.words}
-          </FilterChip>
-        ))}
-      </div>
       {props.error && <Banner tone="danger" title={props.error} />}
 
       {phone ? (
-        <>
-          {bulkBar && <div className="fw-osh-cards-bar">{bulkBar}</div>}
-          <SheetCards orders={orders} kind={kind} t={t} locale={locale} selected={selectedSet} onSelect={onCardSelect} onOpen={onOpen} />
-        </>
+        <div className="fw-osh-phonecard">
+          {tabRow}
+          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} />
+        </div>
       ) : (
         <GridSheet
           density="compact"
           gutter={0}
           toolbar={
-            <GridToolbar count={`${t('part.countOrders', { count: orders.length })} · ${t('part.countLines', { count: lineCount })}`} right={<SaveWords save={save} t={t} />}>
-              {bulkBar}
-            </GridToolbar>
+            <>
+              {tabRow}
+              <GridToolbar
+                count={`${t('part.countOrders', { count: orders.length })} · ${t('part.countLines', { count: lineCount })}`}
+                right={
+                  <>
+                    <SaveWords save={save} t={t} />
+                    {props.toolbarEnd}
+                  </>
+                }
+              >
+                {bulkBar ?? props.toolbar}
+              </GridToolbar>
+            </>
           }
           footer={
             <GridFooterStrip>
@@ -381,6 +433,18 @@ function Sheet(props: OrdersSheetProps) {
         </GridSheet>
       )}
     </div>
+  )
+}
+
+/** owb-of-lm1: a cell of the door's own column — its value, a door to the order (P rows only). */
+function ExtraCell(params: ICellRendererParams<SheetRow, unknown, SheetContext>) {
+  const order = params.data?.kind === 'P' ? params.data.order : null
+  const value = typeof params.value === 'string' ? params.value : ''
+  if (!order || !value) return null
+  return (
+    <button type="button" className="fw-osh-door fw-osh-extra" onClick={() => params.context.onOpen(targetOf('open', order.key))}>
+      {value}
+    </button>
   )
 }
 

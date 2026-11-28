@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
 import { Factory, MessageSquarePlus } from 'lucide-react'
 import { ProgressBar, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
@@ -81,7 +82,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   else if (work) body = <EmptyWork model={model} uncovered={uncovered} />
   else body = <ChainOnly order={order} href={workOrderHref} />
   return (
-    <Section id="work-orders" title={t('productionTab.wo.title')} answer={answer} asOf={work ? read!.asOf : null} buttons={[...(makeButton ? [makeButton] : []), ...(printAgain ? [printAgain] : [])]} info={<p>{t('productionTab.wo.infoBody')}</p>}>
+    <Section id="work-orders" {...sectionMarkOf(model.flow, 'work-orders')} title={t('productionTab.wo.title')} answer={answer} asOf={work ? read!.asOf : null} buttons={[...(makeButton ? [makeButton] : []), ...(printAgain ? [printAgain] : [])]} info={<p>{t('productionTab.wo.infoBody')}</p>}>
       {body}
       {/* owb-of6 step 1: S3's Print again window (the SAME codes, a reason), mounted once for the tab. */}
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />

@@ -1,7 +1,6 @@
 {
   "chain": {
     "pick": "Chain",
-    "none": "Pick a chain",
     "loading": "Reading the chain…",
     "retry": "Try again",
     "noLines": "No chain yet.",
@@ -9,7 +8,6 @@
     "noLots": "This chain has no models and sizes yet.",
     "caption": "{name}: every model and size, at every step",
     "lot": "Model · size",
-    "done": "{count} done",
     "waiting_one": "{count} waits",
     "waiting_other": "{count} wait",
     "pieces_one": "{count} piece",
@@ -17,7 +15,20 @@
     "slowWord_one": "Slowest · {count} waits",
     "slowWord_other": "Slowest · {count} wait",
     "slowest_one": "Slowest step: {no} {step} · {count} piece waits",
-    "slowest_other": "Slowest step: {no} {step} · {count} pieces wait"
+    "slowest_other": "Slowest step: {no} {step} · {count} pieces wait",
+    "title": "Chains",
+    "line": "Standard products: each person does one step.",
+    "namePieces_one": "{name} · {count} piece",
+    "namePieces_other": "{name} · {count} pieces",
+    "one": "One chain",
+    "models_one": "{count} model",
+    "models_other": "{count} models",
+    "lots_one": "{count} size lot",
+    "lots_other": "{count} size lots",
+    "bundles": "bundles of {count}",
+    "matrix": "Every model and size, at every step",
+    "legend": "Colour = the step. Red = pieces wait there longest.",
+    "noLotsHint": "Its models and sizes show here when a work order of the chain is started."
   },
   "error": {
     "read": "The chain could not be read now.",

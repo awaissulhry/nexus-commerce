@@ -37,8 +37,6 @@
     "first": "پہلے",
     "problem": "مسئلہ",
     "late": "تاخیر",
-    "lateDays_one": "تاخیر: {count} دن",
-    "lateDays_other": "تاخیر: {count} دن",
     "rush": "جلدی"
   },
   "dept": {
@@ -78,11 +76,13 @@
       "FIRST_PIECE": "پہلے پیس کے چیک کا انتظار"
     },
     "changed": "ڈیزائن بدل گیا ہے",
-    "seen": "اس فون پر دیکھ لیا"
+    "seeDesign": "ڈیزائن دیکھیں",
+    "gotIt": "سمجھ گیا"
   },
   "lock": {
     "RESTRICTED": "یہ ٹوکری صرف نامزد کارکن کھول سکتا ہے۔",
-    "OTHER_TEAM": "یہ ٹوکری دوسری ٹیم کی ہے۔"
+    "OTHER_TEAM": "یہ ٹوکری دوسری ٹیم کی ہے۔",
+    "askLeader": "ٹیم لیڈر سے پوچھیں"
   },
   "stepBar": {
     "step": "مرحلہ {at} / {total}",
@@ -212,8 +212,8 @@
   "late": {
     "title": "دیر ہوگی · {code}",
     "howLate": "کتنے دن دیر؟",
-    "days_one": "{count} دن",
-    "days_other": "{count} دن",
+    "days_one": "دن",
+    "days_other": "دن",
     "why": "کیوں؟",
     "reason": {
       "MATERIAL": "مٹیریل نہیں ہے",

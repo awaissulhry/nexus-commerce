@@ -235,6 +235,20 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
     expect(designer.order).not.toHaveProperty('netAmount')
   })
 
+  it('owb-po-lms1: each line says its small picture (the change rules’ shape): null or { small: address | null }; the designer the same', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    for (const reader of [browsers.buyer, browsers.designer]) {
+      const record = await ok(reader, `/portal/sales-orders/${so2}`)
+      for (const line of record.lines as Json[]) {
+        expect(line).toHaveProperty('picture')
+        if (line.picture !== null) {
+          expect(Object.keys(line.picture)).toEqual(['small'])
+          if (line.picture.small !== null) expect(line.picture.small).toEqual({ url: expect.any(String), expiresAt: expect.any(String) })
+        }
+      }
+    }
+  })
+
   // ── pp-s s.1 PG-O1 (O3-W1; plan §0.5 "counts do not leak"): the customer's order names itself by its PO and the customer's own number,
   // never the office's series (a count across every customer of the factory); another customer's order is as unknown as a wrong id ──
   it('PG-O1: the customer reads its own order with no office series anywhere in the answer; another customer gets 404 and no series', async () => {
@@ -317,6 +331,32 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
     expect(record.promiseHistory.slice(1).map((move: Json) => move.reason?.code ?? null)).toContain('CAPACITY')
   })
   // ── end B-OL-004 ──
+})
+
+// ---- owb-po-lms1 (web B's ask): the design waiting for the customer, the lines' mockups, the order it remakes, the ship way.
+describe('owb-po-lms1: design, mockup, remakeOf, delivery on the order record (the walls)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('an OPEN design approval on the order says WAITING_YOU (never its words); a shipment that left gives a ship way; no reorder: no remakeOf; another customer: 404', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    const [order] = await admin<{ companyId: string; number: string }>('SELECT "companyId", number FROM "SalesOrder" WHERE id = $1', [so2])
+    const QUESTION = 'Made-up office question: is the logo size right?'
+    // A made-up design approval, past the approvals' guards (as other test rows are written).
+    const approvalId = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") VALUES ('${approvalId}', '${T}', '${order!.companyId}', 'SalesOrder', '${so2}', '${P1}', 'ARTWORK', '${QUESTION}', now() + interval '7 days', 'OPEN', 1, now(), now()); COMMIT;`)
+    const record = await ok(browsers.buyer, `/portal/sales-orders/${so2}`)
+    expect(record.order.design).toBe('WAITING_YOU')
+    expect(record.order.remakeOf).toBeNull()
+    expect(['ALONE', 'TOGETHER', 'WAREHOUSE']).toContain(record.order.delivery)
+    for (const line of record.lines as Json[]) {
+      expect(line).toHaveProperty('mockup')
+      if (line.mockup !== null) expect(line.mockup).toEqual({ name: expect.any(String), pages: 1 })
+    }
+    const text = JSON.stringify(record)
+    expect(text).not.toContain(QUESTION)
+    expect(text).not.toContain(order!.number)
+    expect((await browsers.other.get(`/portal/sales-orders/${so2}`)).status).toBe(404)
+    // The made-up row goes again (the cases after read the seeds as they were).
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "ApprovalRequest" WHERE id = '${approvalId}'; COMMIT;`)
+  })
 })
 
 describe('production progress per customer switch (SAL-076, C1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

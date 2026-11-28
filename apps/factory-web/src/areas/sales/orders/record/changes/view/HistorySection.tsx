@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation'
 import { GitCompare, Undo2 } from 'lucide-react'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
@@ -114,7 +115,7 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
         </Button>
       ) : null
     return (
-      <Section id="history" title={title} buttons={restoreButton ? [restoreButton] : []} info={info}>
+      <Section id="history" {...sectionMarkOf(model.flow, 'history')} title={title} buttons={restoreButton ? [restoreButton] : []} info={info}>
         <WhatChangedLog read={model.flow.log} />
         {pointer}
       </Section>
@@ -122,7 +123,7 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
   }
   // ---- end owb-of6
   return (
-    <Section id="history" title={title} answer={answer} info={info}>
+    <Section id="history" {...sectionMarkOf(model.flow, 'history')} title={title} answer={answer} info={info}>
       {failed && <PartFailed part={t('changesTab.history.revisionsPart')} problem={source!.problem!} onRetry={() => (changes ? actions?.depth?.onRetry?.('changes') : actions?.onRetryPart?.('amendments'))} />}
       {reading && rows.length === 0 ? <PartReading rows={3} height={44} /> : null}
       {rows.length > 0 && (

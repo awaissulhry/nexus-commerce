@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, Check, Info, ShieldCheck, Undo2 } from 'lucide-react'
+import { Camera, CircleCheck, Info, ShieldCheck, Undo2 } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
@@ -14,6 +14,8 @@ import '../basket.css'
  * points to tick and the photos to take (today's checklist steps of the operation; a photo step is proved by its photo), "n / m",
  * "Keep faces out of the picture.", and "Not good: send back to <previous>" (a BACK move, reason Work again). "Passed" in the dock
  * waits for all of them. A step done is a ticked word, no longer a button; a tick goes on the phone first (offline too), a photo needs the network.
+ * owb-fl-lm2a (look match, P/fplus.js qcCard): ONE card, the points and the photo steps (owb-fl-f1a's `[p]` steps) as tiles in two
+ * columns (icon over the words, a done one green), the count chip green when complete, and "Not good: send back to Stitching" outlined red.
  */
 export interface QcCardModel {
   readonly steps: readonly QualityStep[]
@@ -29,9 +31,9 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
   const tb = useT(BASKET_NS)
   const held = model.busy ? tb('homePage.loading') : null
   return (
-    <section className="fw-bk-qc" aria-labelledby="fw-bk-qc-title">
+    <section className="fw-bk-card fw-bk-qc" aria-labelledby="fw-bk-qc-title">
       <div className="fw-bk-qc-head">
-        <span id="fw-bk-qc-title" className="fw-bk-flags">
+        <span id="fw-bk-qc-title" className="fw-bk-qc-title">
           <ShieldCheck aria-hidden="true" />
           {tb('qc.title')}
         </span>
@@ -40,26 +42,29 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
         </span>
       </div>
       <div className="fw-bk-qc-grid">
-        {model.steps.map((step) =>
-          step.done ? (
-            <span key={step.code} className="fw-bk-flag fw-bk-qc-done" data-tone="success">
-              <Check aria-hidden="true" />
-              {step.photo ? tb('qc.photo', { words: step.words }) : step.words}
+        {model.steps.map((step) => {
+          const words = step.photo ? tb('qc.photo', { words: step.words }) : step.words
+          // A step done is ticked in green and no longer a button (a tick is never taken back on the phone).
+          return step.done ? (
+            <span key={step.code} className="fw-bk-qc-tile" data-done="true">
+              <CircleCheck aria-hidden="true" />
+              <span>{words}</span>
               <span className="nds-vh">{tb('qc.ticked')}</span>
             </span>
           ) : (
-            <FloorButton key={step.code} size="md" variant="secondary" icon={step.photo ? <Camera /> : <ShieldCheck />} heldReason={held} onClick={() => onAction({ type: step.photo ? 'photo' : 'tick', code: step.code })}>
-              {step.photo ? tb('qc.photo', { words: step.words }) : step.words}
+            <FloorButton key={step.code} size="md" variant="secondary" className="fw-bk-qc-tile" icon={step.photo ? <Camera /> : <ShieldCheck />} heldReason={held} onClick={() => onAction({ type: step.photo ? 'photo' : 'tick', code: step.code })}>
+              {words}
             </FloorButton>
-          ),
-        )}
+          )
+        })}
       </div>
-      <p className="fw-bk-muted">
-        <Info aria-hidden="true" /> {tb('qc.noFace')}
+      <p className="fw-bk-qc-note">
+        <Info aria-hidden="true" />
+        <span>{tb('qc.noFace')}</span>
       </p>
       {model.back ? (
-        <FloorButton size="md" variant="danger" block icon={<Undo2 className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>
-          {tb('dock.sendBack', { dept: model.back.dept ? `${model.back.dept.no} ${model.back.dept.shortName}` : model.back.name })}
+        <FloorButton size="md" variant="secondary" block className="fw-bk-red" icon={<Undo2 className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>
+          {tb('dock.sendBack', { dept: model.back.dept ? model.back.dept.shortName : model.back.name })}
         </FloorButton>
       ) : null}
     </section>

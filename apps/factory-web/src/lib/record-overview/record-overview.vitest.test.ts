@@ -76,7 +76,8 @@ describe('the kit knows no page: it imports no order, no party and no purchasing
     }
     // The parts' file itself: the DS, the i18n plumbing, its own model and stylesheet — nothing else.
     // F-CO-K2: + the failed strip's mark (the DS's icon set).
-    expect(importsOf(source('Overview.tsx')).sort()).toEqual(['../i18n/messages', '../i18n/provider', '../../record-panels/i18n', './model', './record-overview.css', '@nexus/ui/components', '@nexus/ui/primitives', 'lucide-react', 'react'].sort())
+    // owb-of-lm2 (LOOK MATCH, pin moved): + the section kit's marks (lib/record-sections: the tile and the count — one look on every page).
+    expect(importsOf(source('Overview.tsx')).sort()).toEqual(['../i18n/messages', '../i18n/provider', '../../record-panels/i18n', '../record-sections/Kit', './model', './record-overview.css', '@nexus/ui/components', '@nexus/ui/primitives', 'lucide-react', 'react'].sort())
     expect(importsOf(source('model.ts'))).toEqual([])
   })
 
@@ -164,8 +165,9 @@ describe('the frame parts draw the markup the order\'s Overview drew by hand', (
     expect(render(createElement(OverviewCard, { title: 'T', className: 'fw-xx-hook' }))).toBe('<div class="nds-card pad fw-xx-hook"><h2 class="fw-ro-h2">T</h2></div>')
     expect(render(createElement(OverviewCard, { title: 'T', lead: true, className: 'fw-xx-hook' }))).toBe('<div class="nds-card pad fw-so-where fw-xx-hook"><h2 class="fw-ro-h2">T</h2></div>')
     expect(render(createElement(OverviewCard, { title: 'T', busy: true }))).toBe('<div class="nds-card pad" aria-busy="true"><h2 class="fw-ro-h2">T</h2></div>')
-    // The card's props, as written: a title, a right side, lead, busy, a test hook, children — no tone, no size, no variant.
-    expect(source('Overview.tsx')).toContain('export function OverviewCard({ title, aside, lead = false, busy = false, className, children }: { title: ReactNode; aside?: ReactNode; lead?: boolean; busy?: boolean; className?: string; children?: ReactNode }): ReactNode {')
+    // The card's props, as written: a title, a right side, lead, busy, a test hook, children — no size, no variant. owb-of-lm2 (LOOK MATCH,
+    // pin moved: the prototype's every card has its mark): + the mark's data (icon, tone, count) and its ONE answer line.
+    expect(source('Overview.tsx')).toContain('export function OverviewCard({ title, aside, lead = false, busy = false, className, icon, tone, count, answer, children }: { title: ReactNode; aside?: ReactNode; lead?: boolean; busy?: boolean; className?: string; /* owb-of-lm2 */ icon?: ReactNode; tone?: SectionTone; count?: number | null; answer?: ReactNode; children?: ReactNode }): ReactNode {')
   })
 
   it('Headline: the sentence and its quiet line; null = it is still read (a placeholder, no quiet line)', () => {

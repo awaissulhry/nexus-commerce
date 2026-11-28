@@ -3,3 +3,10 @@
   padding-top: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle);
 }
+
+/* owb-of-lm10 (LOOK MATCH; prototype office.js confirm window): the order card on top — a picture tile, "number · subject", the pieces;
+   the day the customer wants in a quiet read-only box beside the promised day. Tokens only. */
+.fw-od-cfcard { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
+.fw-od-cfcard-pic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); }
+.fw-od-cfcard-said { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-od-cfwanted { display: flex; align-items: center; min-height: var(--nds-control-h-md, 36px); padding: 0 var(--nds-space-12); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-weight: var(--nds-font-weight-semibold); }

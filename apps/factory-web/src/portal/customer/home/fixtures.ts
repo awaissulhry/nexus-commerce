@@ -1,41 +1,27 @@
 import { KIND_RULES, taskWords, type PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { formatDate, formatTime } from '../../../lib/i18n/format'
+import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { badgesOf, noticesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { TasksViewModel } from '../../shell/view/TasksView'
-import type { ApprovalRead, Conversation, DocumentsRead, HomeRead, OpenItemsRead, OrdersRead } from './api'
+import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
 import { homeBandOf } from './band'
-import { previewRowOf, versionLines } from '../documents/preview/model'
-import type { DocumentPreviewModel } from '../documents/preview/view/DocumentPreview'
-import { documentRows, nextOrderRows, NS, orderCounts, tilesFor, tilesOf, type BuiltPages } from './model'
-import { firstWaiting, waitingLinkOf } from './model' // F-PR-15; owb-po4.1
-// B-TH-238: the Messages card, and Brand Beta's Home (brand B reads its own requests and conversations only).
-import { messagesCardOf } from './model'
-import { BRAND_BETA } from '../../../lib/testing/two-brands'
-import type { RequestRow } from '../requests/api'
-import { betaShellOf, PREFIX as BETA_PREFIX, REQUESTS as BETA_REQUESTS } from '../requests/design-data'
-// B-TH-253: brand B's projects (made up; the office's numbers in the data are never drawn).
-import type { PortalProject } from '../projects/api'
-import { BETA_PROJECTS } from '../projects/design-data'
+import { NS, orderCountsOf, orderWaitsOf, taskWaitsOf, tilesOf, waitingCountOf, workCardsOf } from './model'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import type { CustomerHomeViewModel } from './view/CustomerHomeView'
 import { HomeCase, type HomeCaseBuilder } from './view/HomeCase'
-import { dayWriter, moneyWriter } from './words'
 
 /**
- * SCR-183 — the customer's Home (design portal.customer.home; B-W2b-187), every state with MADE-UP data only (no real
- * customer, person or number): an invented brand (Brand Alpha S.r.l., its buyer Anna Esempio, its finance colleague Carla
- * Prova) and an invented maker (Pelletteria Esempio). A buyer's Home today (no list page built yet: counts without links)
- * and as it will be (every tile a link), Finance with the open amount and the statement, a designer, Find anything with
- * results, recent searches, nothing found and a failed search, loading, still loading, every section failed, nothing new,
- * the first visit (a buyer, another role), the Approve pop-up (a sample with its photos, a revised order with and without
- * prices, a photo open, the checks, held, sending, the end, loading, failed, gone) and the Document pop-up (a PDF with its
- * versions, a picture, a failed open), an office preview and offline.
+ * SCR-183 — the customer's Home (owb-po-lm1: the look of the prototype's `portalHome()`; design portal.customer.home), every state
+ * with MADE-UP data only (no real customer, person or number): an invented brand (Brand Alpha S.r.l., its buyer Anna Esempio) and an
+ * invented maker (Pelletteria Esempio). The four tiles, three orders in work and two rows that wait; nothing at all; the task list in
+ * Waiting for you; a draft and a sent order (no number before Confirm); a role without New order, one without orders; loading, a
+ * failed read; the Approve pop-up (a sample with its photos, a revised order with and without prices, a photo open, the checks,
+ * held, sending, the end, loading, failed, gone); an office preview and offline.
  */
 
 const HOUR = 3_600_000
@@ -52,14 +38,12 @@ const LEGAL = {
   en: { name: 'Pelletteria Esempio S.r.l.', lines: ['Registered office: Via dei Conciatori Finti 1, 50100 Firenze (FI)', 'VAT IT00000000000 · Tax code 00000000000'] },
 } as const
 
-/** A buyer: orders, documents, messages, search, approvals, ordering — no payments. */
-const BUYER = (permission: string) => permission.startsWith('portal.') && !permission.startsWith('portal.payments') ? true : permission === 'threads.read'
-const FINANCE = (permission: string) => permission.startsWith('portal.') || permission === 'threads.read'
-// owb-b7: the Designer reads its orders (no price, no Send).
+/** A buyer: orders, drafts, approvals, ordering — no payments. */
+const BUYER = (permission: string) => (permission.startsWith('portal.') && !permission.startsWith('portal.payments') ? true : permission === 'threads.read')
+// owb-b7: the Designer reads its orders (no price, no Send, no draft of its own here).
 const DESIGNER = (permission: string) => ['portal.home.view', 'portal.search', 'portal.approve', 'portal.approvals.view', 'portal.comment', 'portal.salesOrders.view'].includes(permission) || permission === 'threads.read'
-
-const TODAY_BUILT: BuiltPages = { orders: false, documents: false, returns: false }
-const ALL_BUILT: BuiltPages = { orders: true, documents: true, returns: true }
+/** A colleague who answers approvals and sees no order (no tiles, no orders card). */
+const APPROVER = (permission: string) => ['portal.home.view', 'portal.approve', 'portal.approvals.view'].includes(permission)
 
 function shell(locale: Locale, over: Partial<PortalShellViewModel> = {}, can = BUYER): PortalShellViewModel {
   return {
@@ -85,7 +69,7 @@ function shell(locale: Locale, over: Partial<PortalShellViewModel> = {}, can = B
   }
 }
 
-// ── What waits for you ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the frame's task list (Waiting for you) ─────────────────────────────────────────────────────────────────────────────────────────────────
 interface FixtureTask {
   id: string
   kind: PartnerTaskKind
@@ -108,7 +92,6 @@ const TASKS: readonly FixtureTask[] = [
   { id: id(3), kind: 'UPLOAD_DOCUMENT', record: '#40', recordType: 'SalesOrder', recordId: id(40), due: 'overdue', dueIn: -30, askedBy: 'Marta Verdi', inline: true },
   { id: id(4), kind: 'ANSWER_MESSAGE', record: '#38', recordType: 'SalesOrder', recordId: id(38), due: 'later', dueIn: 24 * 6, askedBy: null, inline: false },
 ]
-const PAY: FixtureTask = { id: id(5), kind: 'PAY_INVOICE', record: 'FT-2026-0101', recordType: 'Invoice', recordId: id(60), due: 'overdue', dueIn: -72, askedBy: null, inline: false }
 
 function tasksOf(locale: Locale, list: readonly FixtureTask[] = TASKS, state: TasksViewModel['state'] = 'ready', held: string | null = null): TasksViewModel {
   const groups = new Map<string, TasksViewModel['groups'][number]['rows'][number][]>()
@@ -132,209 +115,74 @@ function tasksOf(locale: Locale, list: readonly FixtureTask[] = TASKS, state: Ta
   return { state, now: NOW, groups: [...groups.entries()].map(([kind, rows]) => ({ kind, rows })) }
 }
 
-// ── the reads ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-const HOME: HomeRead = {
-  asOf: at(0),
-  kind: 'CUSTOMER',
-  counts: [
-    { key: 'orders.open', area: 'orders', words: { it: 'Ordini aperti', en: 'Open orders' }, value: 7 },
-    { key: 'orders.in_production', area: 'orders', words: { it: 'In produzione', en: 'In production' }, value: 3 },
-    { key: 'orders.shipping_this_week', area: 'orders', words: { it: 'In spedizione questa settimana', en: 'Shipping this week' }, value: 120 },
-    { key: 'orders.in_transit', area: 'orders', words: { it: 'In viaggio', en: 'On the way' }, value: 1 },
-    { key: 'invoices.to_pay', area: 'documents', words: { it: 'Fatture da pagare', en: 'Invoices to pay' }, value: 2 },
-    { key: 'invoices.overdue', area: 'documents', words: { it: 'Fatture scadute', en: 'Overdue invoices' }, value: 1 },
-    { key: 'returns.open', area: 'returns', words: { it: 'Resi e reclami aperti', en: 'Open returns and claims' }, value: 1 },
-    { key: 'returns.complaints_open', area: 'returns', words: { it: 'Reclami aperti', en: 'Open complaints' }, value: null },
-    { key: 'documents.new', area: 'documents', words: { it: 'Nuovi documenti', en: 'New documents' }, value: 3 },
-    // F-PR-15: B-PR-20's Home source `production` (the same rules as My production's chips).
-    { key: 'production.waiting_on_you', area: 'production', words: { it: 'Aspetta voi', en: 'Waiting on you' }, value: 2 },
-    { key: 'production.at_risk', area: 'production', words: { it: 'A rischio', en: 'At risk' }, value: 1 },
-    { key: 'production.on_hold', area: 'production', words: { it: 'In sospeso', en: 'On hold' }, value: 0 },
-  ],
-  live: { events: ['partner_task.opened', 'partner_notification.created'] },
+/** The upload request just marked done here, Undo still offered. */
+function doneTasks(locale: Locale): TasksViewModel {
+  const model = tasksOf(locale)
+  return { ...model, groups: model.groups.map((group) => ({ ...group, rows: group.rows.map((row) => (row.kind === 'UPLOAD_DOCUMENT' ? { ...row, done: { canUndo: true } } : row)) })) }
 }
 
-const OPEN_ITEMS: OpenItemsRead = { byCurrency: [{ currency: 'EUR', open: 1_245_000, overdue: 320_000 }], counts: { invoices: 2, overdue: 1, deposits: 0 } }
-
-const W = (it: string, en: string) => ({ it, en })
-const row = (n: number, status: OrdersRead['items'][number]['status'], over: Partial<OrdersRead['items'][number]> = {}): OrdersRead['items'][number] => ({
+// ── the customer's own orders (GET /portal/sales-orders/sheet, as Home reads it) ────────────────────────────────────────
+const line = (n: number, what: string | null, over: Partial<NonNullable<HomeOrder['lines']>[number]> = {}): NonNullable<HomeOrder['lines']>[number] => ({
+  id: id(900 + n),
+  seq: n,
+  model: { kind: 'NEW', words: what },
+  material: 'Pelle nera 1,2 mm',
+  sizes: '48 × 2 · 50 × 3',
+  ...over,
+})
+const order = (n: number, life: NonNullable<HomeOrder['life']>, over: Partial<HomeOrder> = {}): HomeOrder => ({
   kind: 'ORDER',
   id: id(200 + n),
   customerRef: `PO-BA-${880 + n}`,
-  number: null, // fix-portal-numbers-1 (B-TH-303): GET /portal/sales-orders answers an order's own number only (`yourNumber`)
-  // B-TH-303: the customer's own count (a catalogue order still waiting for us has none).
-  yourNumber: customerNumberOf('ORDER', 30 + n),
-  status,
-  promiseDate: dayAt(3 + n * 4),
-  originalPromiseDate: dayAt(3 + n * 4),
-  promiseMoved: false,
-  requestedDate: dayAt(n * 4),
-  pieces: { ordered: 60 + n * 10, shipped: 0, open: 60 + n * 10 },
-  nextShipment: null,
-  progressPercent: null,
+  subject: null,
+  yourNumber: customerNumberOf('ORDER', n),
+  status: life === 'IN_PRODUCTION' ? 'IN_PRODUCTION' : life === 'DELIVERED' ? 'DELIVERED' : life === 'SHIPPED' ? 'SHIPPED' : 'CONFIRMED',
+  page: { kind: 'order', id: id(200 + n) },
+  life,
+  lifeNote: null,
+  lines: [line(1, 'Race suit')],
+  waits: [],
   ...over,
 })
-const ORDERS: OrdersRead = {
+
+/** owb-po-lm1b: a route by the departments' numbers (the seed's: 1 Pattern … 9 Assembly) and where the work is (-1: not started). */
+const SUIT_ROUTE = [1, 2, 3, 4, 5, 6]
+const SLIDER_ROUTE = [7, 8, 9, 5, 6]
+const route = (numbers: readonly number[], now: number): NonNullable<HomeOrder['departments']> => numbers.map((no, index) => ({ no, state: now < 0 || index > now ? 'TO_COME' : index < now ? 'DONE' : 'NOW' }))
+
+/** The prototype's three in work (14 Confirmed with a line whose leather is open, 13 In production and late, 10 In production) and one delivered. */
+const ORDERS: HomeOrdersRead = {
   asOf: at(0),
   chips: [
-    { chip: 'OPEN', count: 7 },
-    { chip: 'ALL', count: 23 },
+    { chip: 'CONFIRMED', count: 1 },
+    { chip: 'IN_PRODUCTION', count: 2 },
+    { chip: 'DELIVERED', count: 1 },
+    { chip: 'ALL', count: 4 },
   ],
-  count: 7,
+  count: 4,
   items: [
-    row(1, 'PARTLY_SHIPPED', { pieces: { ordered: 70, shipped: 40, open: 30 }, nextShipment: { id: id(301), number: null, parcel: 1 /* pg-w2 (D6): named by its order */, status: 'IN_TRANSIT', words: W('In viaggio', 'On the way') } }),
-    row(2, 'READY', { progressPercent: 100 }),
-    row(3, 'IN_PRODUCTION', { promiseMoved: true, originalPromiseDate: dayAt(8), promiseDate: dayAt(15), progressPercent: 45 }),
-    row(4, 'CONFIRMED', { progressPercent: 0 }),
-    row(5, 'REQUESTED', { kind: 'REQUEST', number: 'RQ-2026-0007', yourNumber: null, promiseDate: null, originalPromiseDate: null }),
+    order(14, 'CONFIRMED', { subject: 'Race suits 2027', lines: [line(1, 'Race suit'), line(2, 'Race suit'), line(3, 'Race suit', { material: null })], departments: route(SUIT_ROUTE, -1) }),
+    order(13, 'IN_PRODUCTION', { subject: 'Team suit — rider 19', waits: [{ kind: 'LATE', count: null }], departments: route(SUIT_ROUTE, 2) }),
+    order(10, 'IN_PRODUCTION', { subject: 'Knee sliders 2027', lines: [line(1, 'Knee slider')], departments: route(SLIDER_ROUTE, 1) }),
+    order(8, 'AT_OUR_WAREHOUSE', { subject: 'Rain covers', status: 'SHIPPED', waits: [{ kind: 'SEND_LABEL', count: null }], lines: [line(1, 'Rain cover')], departments: route(SUIT_ROUTE, SUIT_ROUTE.length) }),
   ],
-  live: { events: ['partner_notification.created'] },
+  live: { events: ['sales_order.updated'] },
 }
-const NO_ORDERS: OrdersRead = { ...ORDERS, chips: [{ chip: 'OPEN', count: 0 }, { chip: 'ALL', count: 0 }], count: 0, items: [] }
+// The prototype counts one delivered order: the warehouse one above is Shipped (on its way to the customer, via our warehouse).
+const ORDERS_WITH_DELIVERED: HomeOrdersRead = { ...ORDERS, count: 5, items: [...ORDERS.items, order(6, 'DELIVERED', { subject: 'Gloves 2026', lines: [line(1, 'Gloves', { material: null })] })] }
 
-const doc = (n: number, kind: string, title: [string, string], over: Partial<DocumentsRead['items'][number]> = {}): DocumentsRead['items'][number] => ({
-  id: id(400 + n),
-  kind,
-  kindWords: W(title[0], title[1]),
-  group: 'CONFORMITY',
-  title: W(title[0], title[1]),
-  // fix-portal-numbers-1 (B-TH-303): the order by its PO and the customer's own number, as GET /portal/customer-documents answers it.
-  for: { type: 'Shipment', id: id(301), label: 'SH-2026-0012', order: { id: id(201), customerRef: 'PO-BA-881', yourNumber: customerNumberOf('ORDER', 41) } },
-  date: at(-6 - n * 5),
-  version: 1,
-  fingerprint: '3f9a1c2b0d4e',
-  language: 'it',
-  current: true,
-  replacedBy: null,
-  new: true,
-  files: [{ fileId: id(400 + n), format: 'PDF', name: `documento-esempio-${n}.pdf`, contentType: 'application/pdf', sizeBytes: 182_000 + n * 1000 }],
-  ...over,
-})
-const DOCUMENTS: DocumentsRead = {
-  asOf: at(0),
-  count: 3,
-  newCount: 3,
-  lastVisitAt: at(-96),
+/** Before Confirm: a draft (not sent) and a sent order — "Your order", no number (lead settle 3). */
+const BEFORE_CONFIRM: HomeOrdersRead = {
+  ...ORDERS_WITH_DELIVERED,
+  count: 6,
   items: [
-    doc(1, 'DECLARATION_OF_CONFORMITY', ['Dichiarazione di conformità · JKT-ESEMPIO-01 · v3', 'Declaration of conformity · JKT-ESEMPIO-01 · v3'], { version: 3 }),
-    doc(2, 'DDT', ['DDT 2026/0144', 'Delivery note 2026/0144'], { group: 'DELIVERY' }),
-    doc(3, 'INVOICE', ['Fattura FT-2026-0101', 'Invoice FT-2026-0101'], { group: 'FINANCE', for: { type: 'Invoice', id: id(60), label: 'FT-2026-0101', order: null }, files: [{ fileId: id(403), format: 'XML', name: 'IT00000000000_00101.xml', contentType: 'application/xml', sizeBytes: 9_400 }] }),
+    { kind: 'DRAFT', id: id(301), customerRef: null, subject: 'Winter jackets', yourNumber: null, status: null, page: { kind: 'request', id: id(301) }, life: 'DRAFT', lifeNote: null, lines: [line(1, 'Jacket', { material: null, sizes: null })], waits: [{ kind: 'OPEN_DETAILS', count: 2 }] },
+    { kind: 'REQUEST', id: id(302), customerRef: 'PO-BA-901', subject: 'Club vests', yourNumber: null, status: 'REQUESTED', page: { kind: 'request', id: id(302) }, life: 'SENT', lifeNote: null, lines: [line(1, 'Vest', { sizes: null })], waits: [] },
+    ...ORDERS_WITH_DELIVERED.items,
   ],
-  live: { events: ['partner_notification.created'] },
 }
 
-function conversations(locale: Locale): Conversation[] {
-  // B-TH-238: the API's partner views name a record by the customer's own number ("#43"), never the office's series.
-  const line = (n: number, type: string, theirs: string | null, ours: string, author: string, it: string, en: string, hours: number, newCount = 0, side = 'COMPANY'): Conversation => ({
-    record: { type, id: id(500 + n), theirRef: theirs, ourRef: ours, subtitle: null, status: null },
-    thread: { id: id(600 + n), status: 'OPEN' },
-    last: { id: id(700 + n), side, channel: 'PORTAL', authorName: author, excerpt: locale === 'it' ? it : en, attachmentCount: 0, at: at(hours) },
-    newCount,
-  })
-  return [
-    line(1, 'SalesOrder', 'PO-BA-883', '#43', 'Marta Verdi', 'La pelle nera arriva lunedì: la consegna slitta di una settimana.', 'The black leather arrives on Monday: the delivery moves by one week.', -3, 1),
-    line(2, 'Quote', null, '#42', 'Marta Verdi', 'Vi abbiamo mandato la nuova offerta con le taglie richieste.', 'We sent you the new quote with the sizes you asked for.', -27),
-    line(3, 'SalesOrder', 'PO-BA-881', '#41', 'Anna Esempio', 'Potete anticipare il secondo collo?', 'Could you send the second parcel earlier?', -50, 0, 'PARTNER'),
-  ]
-}
-
-// ---- B-TH-238: the Messages card (what needs the customer first, then new messages, the account's conversation) -----------------
-const ALPHA_PARTY = id(990)
-const COMPANY = 'Pelletteria Esempio'
-// B-TH-253: a project opens its own page (RECORD_PAGES.Project).
-const recordPage = (type: string, recordId: string) => (type === 'SalesOrder' ? `/orders/${recordId}` : type === 'Inquiry' ? `/orders/requests/${recordId}` : type === 'Project' ? `/projects/${recordId}` : null)
-function messagesOf(locale: Locale, over: { conversations?: Conversation[]; state?: 'loading' | 'error' | 'ready' } = {}): NonNullable<CustomerHomeViewModel['messages']> {
-  const state = over.state ?? 'ready'
-  return {
-    state,
-    company: COMPANY,
-    card: state === 'ready' ? messagesCardOf({ prefix: PREFIX, partyId: ALPHA_PARTY, locale, waiting: [], needsYouCount: 0, conversations: over.conversations ?? conversations(locale), unread: {}, recordPage }) : null,
-    needsYouHref: `${PREFIX}/orders?chip=NEEDS_YOU`,
-  }
-}
-
-/**
- * Brand Beta's (brand B, the reader of every wall scan) Messages: request 7 waits for its answer (NEED_INFO, 2 new), an order
- * with a new message, a quote, and the account's conversation; only Beta's own numbers ("#12"), its PO, its address prefix.
- */
-const BETA_PARTY = 'b2b2b2b2-0000-4000-8000-000000000299'
-function betaConversations(locale: Locale): Conversation[] {
-  const line = (key: string, type: string, recordId: string, theirs: string | null, ours: string | null, side: string, it: string, en: string, hours: number, newCount: number): Conversation => ({
-    record: { type, id: recordId, theirRef: theirs, ourRef: ours, subtitle: null, status: null },
-    thread: { id: `b2b2b2b2-0000-4000-8000-0000000006${key}`, status: 'OPEN' },
-    last: { id: `b2b2b2b2-0000-4000-8000-0000000007${key}`, side, channel: 'PORTAL', authorName: null, excerpt: locale === 'it' ? it : en, attachmentCount: 0, at: at(hours) },
-    newCount,
-  })
-  return [
-    line('01', 'Inquiry', BETA_REQUESTS[0]!.id, BRAND_BETA.customerRef, '#7', 'COMPANY', 'Quali taglie vi servono per la giacca?', 'Which sizes do you need for the jacket?', -2, 2),
-    line('02', 'SalesOrder', BRAND_BETA.ids.order, 'BETA-PO-0071', '#12', 'COMPANY', 'Il tessuto è arrivato: si parte lunedì.', 'The fabric arrived: we start on Monday.', -5, 1),
-    line('03', 'Quote', 'b2b2b2b2-0000-4000-8000-000000000503', null, '#3', 'PARTNER', 'Va bene, aspettiamo il preventivo nuovo.', 'Fine, we wait for the new quote.', -30, 0),
-    line('04', 'Party', BETA_PARTY, null, BRAND_BETA.code, 'COMPANY', 'Il listino nuovo arriva a gennaio.', 'The new price list comes in January.', -70, 0),
-  ]
-}
-export function betaMessagesOf(locale: Locale, over: { conversations?: Conversation[]; waiting?: readonly RequestRow[]; unread?: Record<string, number>; projects?: readonly PortalProject[] } = {}): NonNullable<CustomerHomeViewModel['messages']> {
-  const waiting = over.waiting ?? BETA_REQUESTS.filter((row) => row.state.open)
-  return {
-    state: 'ready',
-    company: COMPANY,
-    card: messagesCardOf({ prefix: BETA_PREFIX, partyId: BETA_PARTY, locale, waiting, needsYouCount: waiting.filter((row) => row.state.needsYou).length, conversations: over.conversations ?? betaConversations(locale), unread: over.unread ?? {}, recordPage, ...(over.projects ? { projects: over.projects } : {}) }),
-    needsYouHref: `${BETA_PREFIX}/orders?chip=NEEDS_YOU`,
-  }
-}
-// ---- B-TH-253: brand B's project conversation (its last message ours, 1 new; the API's ourRef is the office's number, never drawn).
-export function betaProjectConversation(locale: Locale): Conversation {
-  const project = BETA_PROJECTS[0]!
-  return {
-    record: { type: 'Project', id: project.id, theirRef: null, ourRef: project.number, subtitle: project.name, status: project.status },
-    thread: { id: 'b2b2b2b2-0000-4000-8000-000000000611', status: 'OPEN' },
-    last: { id: 'b2b2b2b2-0000-4000-8000-000000000711', side: 'COMPANY', channel: 'PORTAL', authorName: null, excerpt: locale === 'it' ? 'Il giro di prova 2 è partito oggi.' : 'Fit round 2 left today.', attachmentCount: 0, at: at(-3) },
-    newCount: 1,
-  }
-}
-// ---- end B-TH-253
-function betaHomeCase(build: (locale: Locale) => Partial<CustomerHomeViewModel> = () => ({})): HomeCaseBuilder {
-  return (locale) => {
-    const t = words(locale)
-    const home: CustomerHomeViewModel = {
-      prefix: BETA_PREFIX,
-      search: null,
-      start: { newOrderHref: `${BETA_PREFIX}/orders/new`, buyer: true, admins: [BRAND_BETA.portalPerson.name], draft: null },
-      welcome: null,
-      tiles: null,
-      orders: null,
-      documents: null,
-      messages: betaMessagesOf(locale),
-      slow: false,
-      approve: null,
-      document: null,
-      ...build(locale),
-    }
-    return { shell: betaShellOf(locale, homeBandOf({ t, asOf: formatTime(HOME.asOf, { locale }), statement: null, emailSettings: true, ordersKey: true }), '/'), home, tasks: tasksOf(locale, []), verbs: { APPROVE: t('verb.APPROVE'), RECONFIRM_ORDER: t('verb.RECONFIRM_ORDER') } }
-  }
-}
-// ---- end B-TH-238
-
-const SEARCH_GROUPS = (locale: Locale) => {
-  const portal = words(locale, 'portal')
-  return [
-    {
-      group: 'orders',
-      label: portal('search.group.orders'),
-      count: 2,
-      results: [
-        // fix-portal-numbers-1 (B-TH-303): "ours" is the customer's own number (the partner view's "#43"), never the office's SO-….
-        { key: 'SalesOrder:a', href: `${PREFIX}/open/SalesOrder/${id(203)}`, theirs: 'PO-BA-883', ours: '#43', subtitle: locale === 'it' ? 'In produzione' : 'In production', when: formatDate(at(-240), { locale }) },
-        { key: 'SalesOrder:b', href: `${PREFIX}/open/SalesOrder/${id(208)}`, theirs: 'PO-BA-838', ours: '#12', subtitle: locale === 'it' ? 'Consegnato' : 'Delivered', when: formatDate(at(-2000), { locale }) },
-      ],
-    },
-    {
-      group: 'documents',
-      label: portal('search.group.documents'),
-      count: 1,
-      results: [{ key: 'StoredFile:c', href: `${PREFIX}/open/StoredFile/${id(401)}`, theirs: null, ours: 'DDT 2026/0144', subtitle: 'SH-2026-0012', when: formatDate(at(-11), { locale }) }],
-    },
-  ]
-}
+const NO_ORDERS: HomeOrdersRead = { asOf: at(0), chips: [{ chip: 'ALL', count: 0 }], count: 0, items: [], live: { events: [] } }
 
 // ── the Approve pop-up ─────────────────────────────────────────────────────────────────────────────────────────────────
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420"><rect width="640" height="420" fill="#2b2b2b"/><path d="M200 90h240l60 80-40 30v170H180V200l-40-30z" fill="#7a1f3d"/><text x="320" y="400" fill="#ddd" font-family="sans-serif" font-size="20" text-anchor="middle">JKT-ESEMPIO-01</text></svg>')}`
@@ -411,76 +259,38 @@ function approveDialog(locale: Locale, over: Partial<ApproveDialogModel> = {}): 
   return { requestId: SAMPLE_ID, state: 'ready', page: samplePage(locale), position: { index: 2, count: 2 }, decision: null, comment: '', answer: 'idle', problem: null, field: null, held: null, file: null, now: NOW, ...over }
 }
 
-// ── the Document pop-up ────────────────────────────────────────────────────────────────────────────────────────────────
-/** A one-page made-up PDF (pdf.js reads it without a cross-reference table). */
-function samplePdf(text: string): Uint8Array {
-  const stream = `BT /F1 22 Tf 72 760 Td (${text}) Tj ET`
-  const body = [
-    '%PDF-1.4',
-    '1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj',
-    '2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj',
-    '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>> endobj',
-    `4 0 obj <</Length ${stream.length}>> stream`,
-    stream,
-    'endstream endobj',
-    '5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj',
-    'trailer <</Root 1 0 R>>',
-    '%%EOF',
-  ].join('\n')
-  return new TextEncoder().encode(body)
-}
-const PDF = samplePdf('Dichiarazione di conformita - esempio')
-
-function documentDialog(locale: Locale, over: Partial<DocumentPreviewModel> = {}): DocumentPreviewModel {
-  return {
-    row: previewRowOf(DOCUMENTS.items[0]!, locale),
-    state: 'ready',
-    src: PDF,
-    pdf: true,
-    versions: versionLines([
-      { id: id(401), version: 3, date: at(-11), current: true },
-      { id: id(411), version: 2, date: at(-24 * 40), current: false },
-      { id: id(412), version: 1, date: at(-24 * 120), current: false },
-    ]),
-    withdrawn: null,
-    position: { index: 1, count: 2 },
-    downloading: false,
-    problem: null,
-    held: null,
-    ...over,
-  }
-}
-
 // ── the cases ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 interface CaseInput {
   can?: (permission: string) => boolean
-  built?: BuiltPages
-  shell?: Partial<PortalShellViewModel>
-  home?: Partial<CustomerHomeViewModel>
+  /** The orders read (null: not read yet); `ordersState` its state. */
+  orders?: HomeOrdersRead | null
+  ordersState?: 'loading' | 'error' | 'ready'
   tasks?: TasksViewModel
-  statement?: boolean
-  /** F-PR-15: Waiting for you is built: What waits for you shows its first five and "All N waiting". */
-  waitingPage?: boolean
+  shell?: Partial<PortalShellViewModel>
+  /** An office preview: no New order. */
+  preview?: boolean
+  approve?: ApproveDialogModel | null
 }
 
-function homeModel(locale: Locale, can: (permission: string) => boolean, built: BuiltPages, over: Partial<CustomerHomeViewModel> = {}): CustomerHomeViewModel {
-  const day = dayWriter(locale)
-  const counts = orderCounts(ORDERS)
-  const defs = tilesFor(built, can)
+/** The view model as the live page builds it (CustomerHome), from made-up reads. */
+function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
+  const can = input.can ?? BUYER
+  const seesOrders = can('portal.salesOrders.view')
+  const read = input.orders === undefined ? ORDERS_WITH_DELIVERED : input.orders
+  const state = input.ordersState ?? 'ready'
+  const tasks = input.tasks ?? tasksOf(locale, [])
+  const rows = [...(seesOrders ? orderWaitsOf(read, PREFIX, locale) : []), ...(tasks.state === 'loading' ? [] : taskWaitsOf(tasks.groups, can('portal.approvals.view')))]
+  const waitingState = tasks.state === 'loading' || (seesOrders && state === 'loading') ? 'loading' : tasks.state === 'error' || (seesOrders && state === 'error') ? 'error' : 'ready'
+  const count = waitingCountOf(rows)
+  const mayOrder = can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')
   return {
     prefix: PREFIX,
-    search: can('portal.search') ? { query: '', state: 'idle', groups: [], found: 0, capped: false, recent: [] } : null,
-    // B-TH-223: New order (the e-mail-like compose) and Ask a question, or who can give the right to order.
-    start: { newOrderHref: can('portal.orderRequests.manage') ? `${PREFIX}/orders/new` : null, buyer: can('portal.orderRequests.manage'), admins: ['Paolo Esempio'], draft: null },
-    welcome: null,
-    tiles: defs.some((def) => can(def.permission)) ? { state: 'ready', items: tilesOf(defs, HOME, can, { openItems: OPEN_ITEMS, format: moneyWriter(locale) }) } : null,
-    orders: can('portal.salesOrders.view') ? { state: 'ready', items: nextOrderRows(ORDERS, locale, PREFIX, day), open: counts.open, seeAllHref: built.orders ? `${PREFIX}/orders` : null, newOrderHref: null, why: {} } : null,
-    documents: can('portal.customerDocuments.view') ? { state: 'ready', items: documentRows(can('portal.payments.view') ? DOCUMENTS : { ...DOCUMENTS, items: DOCUMENTS.items.slice(0, 2) }, locale), seeAllHref: built.documents ? `${PREFIX}/documents` : null, busy: null, problem: null, held: null } : null,
-    messages: can('threads.read') ? messagesOf(locale) : null, // B-TH-238
+    tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), waiting: waitingState === 'ready' ? count : null, ordersHref: `${PREFIX}/orders` }) } : null,
+    work: seesOrders ? { state, items: workCardsOf(read, PREFIX, locale), newOrderHref: mayOrder && !input.preview ? `${PREFIX}/orders/new` : null } : null,
+    waiting: { state: waitingState, items: rows, count, allHref: can('portal.approvals.view') ? `${PREFIX}/waiting` : null },
+    pictures: null,
     slow: false,
-    approve: null,
-    document: null,
-    ...over,
+    approve: input.approve ?? null,
   }
 }
 
@@ -489,27 +299,12 @@ function homeCase(build: (locale: Locale) => CaseInput = () => ({})): HomeCaseBu
     const t = words(locale)
     const input = build(locale)
     const can = input.can ?? BUYER
-    const built = input.built ?? TODAY_BUILT
-    // F-PR-15: the first five and the way to all of them, as the live page cuts them.
-    const tasks = input.tasks ?? tasksOf(locale)
-    const five = input.waitingPage ? firstWaiting(tasks.groups) : null
     return {
-      shell: shell(locale, { band: homeBandOf({ t, asOf: formatTime(HOME.asOf, { locale }), statement: input.statement ? '/api/portal/payments/statement/pdf?language=it' : null, emailSettings: !(input.shell?.preview ?? false), ordersKey: built.orders }), ...input.shell }, can),
-      home: homeModel(locale, can, built, input.home),
-      tasks: five ? { ...tasks, groups: five.groups } : tasks,
-      more: waitingLinkOf(PREFIX, five, (count) => t('waiting.all', { count })),
-      verbs: { APPROVE: t('verb.APPROVE'), RECONFIRM_ORDER: t('verb.RECONFIRM_ORDER') },
+      shell: shell(locale, { band: homeBandOf({ t, name: 'Anna', hour: 9, ordersKey: can('portal.salesOrders.view') }), preview: input.preview ?? false, ...input.shell }, can),
+      home: homeModel(locale, input),
     }
   }
 }
-
-const loadingSections = (slow: boolean): Partial<CustomerHomeViewModel> => ({
-  tiles: { state: 'loading', items: tilesOf(tilesFor(TODAY_BUILT, BUYER), null, BUYER) },
-  orders: { state: 'loading', items: [], open: null, seeAllHref: null, newOrderHref: null, why: {} },
-  documents: { state: 'loading', items: [], seeAllHref: null, busy: null, problem: null, held: null },
-  messages: { state: 'loading', company: COMPANY, card: null, needsYouHref: null }, // B-TH-238
-  slow,
-})
 
 export const designScreen = defineDesignScreen<HomeCaseBuilder>({
   screen: 'SCR-183',
@@ -517,128 +312,49 @@ export const designScreen = defineDesignScreen<HomeCaseBuilder>({
   view: HomeCase,
   cases: [
     {
-      id: 'buyer',
-      label: 'A buyer’s Home today',
+      id: 'lm-home',
+      label: 'Tiles, three orders in work, two rows that wait',
       model: homeCase(),
-      note: 'Find anything first; What waits for you with Review / Approve opening the pop-up (the record a link for ⌘-click); five numbers (the lists are not built yet: counts without a link; no Invoices tile for a buyer); the next five deliveries with the compact steps, the promise, a moved date (its popover reads why) and the % where the account shares it; new documents with Preview and Download; our last three messages with Reply.',
+      note: 'owb-po-lm1, the prototype’s portalHome(): “Good morning, Anna”; In work 3 · Shipped 1 · Waiting for you 2 · Delivered 1 (each opens Orders on its chip); Your orders in work with New order — Your order 14 Confirmed, 13 In production and Late, 10 In production; Waiting for you — “Race suit 3: tell us the leather” and “Send the shipping label”.',
     },
-    { id: 'th-223-start', label: 'Start: New order like an e-mail, or a question', model: homeCase(), note: 'B-TH-223: New order is the page’s main button (the e-mail-like compose); Ask a question beside it. The band keeps one primary: none.' },
-    { id: 'th-223-draft', label: 'Start with a draft kept on this device', model: homeCase((locale) => ({ home: { start: { newOrderHref: `${PREFIX}/orders/new`, buyer: true, admins: [], draft: { subject: 'Rain jackets like last spring, 40 pieces', at: formatTime(at(-2), { locale }) } } } })), note: '“Draft: … · kept on this device · 10:42 · Continue” (this device’s copy: the server could not be read, or never had it — B-TH-287).' },
-    // ---- B-TH-287: the New order draft saved on the server (the newer of it and this device's copy).
-    { id: 'th9-287-draft-saved', label: 'Start with a draft saved on the server', model: homeCase((locale) => ({ home: { start: { newOrderHref: `${PREFIX}/orders/new`, buyer: true, admins: [], draft: { subject: 'Rain jackets like last spring, 40 pieces', at: formatTime(at(-2), { locale }), where: 'server' } } } })), note: '“Draft: … · saved 10:42 · Continue”: on the server, so it waits on any computer the buyer signs in on.' },
-    // ---- end B-TH-287
-    { id: 'th-223-no-right', label: 'Start for a colleague who may not order', model: homeCase((locale) => ({ can: DESIGNER, tasks: tasksOf(locale, [TASKS[1]!]) })), note: 'No dead button: who in their company can give the right, and Ask a question.' },
-    { id: 'linked', label: 'As it will be: every tile a link', model: homeCase(() => ({ built: ALL_BUILT })), note: 'Once Orders, Documents and Returns are built, each tile opens its list with the matching chip, and "See all 7 open orders" / "See all documents" appear.' },
-    // ---- F-PR-15 (06-tree B.4 P-HOME-waiting)
+    { id: 'lm-empty', label: 'Nothing yet: no order in work, nothing waits', model: homeCase(() => ({ orders: NO_ORDERS })), note: 'The tiles say 0; “No order in work.” (bag) and “Nothing waits for you.” (check); New order stays.' },
     {
-      id: 'f-pr-15-production',
-      label: 'In production opens My production; the first five of What waits for you',
-      model: homeCase((locale) => ({ built: { ...ALL_BUILT, production: true }, waitingPage: true, tasks: tasksOf(locale, [...TASKS, PAY, { ...PAY, id: id(6), recordId: id(61), record: 'FT-2026-0102', due: 'later', dueIn: 30 }]) })),
-      note: 'The In production tile opens My production and says what waits there ("2 waiting on you · 1 at risk"); What waits for you shows its first five, then "All 6 waiting" opens Waiting for you.',
+      id: 'lm-tasks',
+      label: 'Waiting for you with the task list',
+      model: homeCase((locale) => ({ tasks: tasksOf(locale) })),
+      note: 'The frame’s requests in the same row look: Review and Approve open the Approve pop-up (⌘-click keeps the link); “Upload the document” is marked done here; due words, never who asked.',
     },
-    // ---- end F-PR-15
-    { id: 'finance', label: 'Finance: invoices and the statement', model: homeCase((locale) => ({ can: FINANCE, statement: true, tasks: tasksOf(locale, [PAY, ...TASKS.slice(2)]) })), note: 'The Invoices tile with its count, the open amount and the overdue count (price grain); ⋯ Download statement of account opens the PDF in a new tab; Pay on the invoice’s row opens its record.' },
-    // ---- B-TH-238 (P-HOME.messages): Brand Beta's Messages card — what needs it first, then new messages, its account's conversation
-    { id: 'th-238-messages', label: 'Messages (Brand Beta): we need something from you first, then new messages, the account', model: betaHomeCase(), note: 'Request 7 waits for its answer (2 new) → Answer opens the request; an order with 1 new message; a quote whose last message is theirs; the account’s conversation last. Only Beta’s own numbers (#12, Your request 7) and PO.' },
-    { id: 'th-238-messages-new', label: 'Messages (Brand Beta): new messages come before older ones', model: betaHomeCase((locale) => ({ messages: betaMessagesOf(locale, { waiting: [] }) })), note: 'No request waits: the request’s conversation is a conversation like the others; new ones first.' },
-    // ---- B-TH-253 (PROJ.portal-F01): the projects Brand Beta was added to in its Messages card
-    {
-      id: 'th-253-projects',
-      label: 'Messages (Brand Beta): the projects we added you to',
-      model: betaHomeCase((locale) => ({ messages: betaMessagesOf(locale, { projects: BETA_PROJECTS, conversations: [...betaConversations(locale), betaProjectConversation(locale)] }) })),
-      note: 'After what needs the customer: Winter touring line (1 new, the last message ours) and Club vests (On hold, no message yet) — each by its name, never PRJ-…; a closed project without a recent message is not listed; its conversation is not repeated among the others.',
-    },
-    // ---- end B-TH-253
-    { id: 'th-238-messages-none', label: 'Messages (Brand Beta): nothing yet — the account is still offered', model: betaHomeCase((locale) => ({ messages: betaMessagesOf(locale, { waiting: [], conversations: [] }) })), note: '“No messages yet.” and “Your conversation with Pelletteria Esempio · Write to us”.' },
-    { id: 'designer', label: 'A designer (its orders without prices; no documents)', model: homeCase((locale) => ({ can: DESIGNER, tasks: tasksOf(locale, [TASKS[1]!]) })), note: 'Sections the role cannot open are not drawn (fails closed); what waits and our messages remain.' },
-    {
-      id: 'search',
-      label: 'Find anything: several matches',
-      model: homeCase((locale) => ({ home: { search: { query: 'PO-BA-8', state: 'ready', groups: SEARCH_GROUPS(locale), found: 3, capped: false, recent: [] } } })),
-      note: 'Grouped as the portal shows them, their reference first with the typed words marked; Enter on one match opens it directly; ↓ moves into the results; ⌘-click opens a new tab.',
-    },
-    { id: 'search-recent', label: 'Find anything: recent searches', model: homeCase(() => ({ home: { search: { query: '', state: 'idle', groups: [], found: 0, capped: false, recent: ['PO-BA-883', 'JKT-ESEMPIO', 'FT-2026-0101' /* fix-portal-numbers-1: an invoice's legal number, never an office series */] } } })), note: 'Kept on this device only, with Clear.' },
-    { id: 'search-none', label: 'Find anything: nothing found', model: homeCase(() => ({ home: { search: { query: 'ZZ-0000', state: 'ready', groups: [], found: 0, capped: false, recent: [] } } })) },
-    { id: 'search-error', label: 'Find anything: search not answering', model: homeCase(() => ({ home: { search: { query: 'PO-BA', state: 'error', groups: [], found: 0, capped: false, recent: [] } } })) },
-    { id: 'loading', label: 'Loading', model: homeCase((locale) => ({ home: loadingSections(false), tasks: tasksOf(locale, [], 'loading') })) },
-    { id: 'loading-slow', label: 'Still loading after a second', model: homeCase((locale) => ({ home: loadingSections(true), tasks: tasksOf(locale, [], 'loading') })) },
-    {
-      id: 'error',
-      label: 'Nothing could be read',
-      model: homeCase((locale) => ({
-        home: {
-          tiles: { state: 'error', items: [] },
-          orders: { state: 'error', items: [], open: null, seeAllHref: null, newOrderHref: null, why: {} },
-          documents: { state: 'error', items: [], seeAllHref: null, busy: null, problem: null, held: null },
-          messages: messagesOf(locale, { state: 'error' }), // B-TH-238
-        },
-        tasks: tasksOf(locale, [], 'error'),
-      })),
-      note: 'Each section says its problem in our words with Try again; a failed read is never drawn as an empty list.',
-    },
-    {
-      id: 'empty',
-      label: 'Nothing new (an existing customer)',
-      model: homeCase((locale) => ({
-        home: {
-          orders: { state: 'ready', items: nextOrderRows(NO_ORDERS, locale, PREFIX, dayWriter(locale)), open: 0, seeAllHref: null, newOrderHref: null, why: {} },
-          documents: { state: 'ready', items: [], seeAllHref: null, busy: null, problem: null, held: null },
-          messages: messagesOf(locale, { conversations: [] }), // B-TH-238
-        },
-        tasks: tasksOf(locale, []),
-      })),
-    },
-    {
-      id: 'welcome',
-      label: 'First visit: a buyer',
-      model: homeCase((locale) => ({ home: { welcome: { name: 'Anna', company: 'Pelletteria Esempio', buyer: true, newOrderHref: null, catalogueHref: null, admins: ['Paolo Esempio'] }, messages: messagesOf(locale, { conversations: [] }) }, tasks: tasksOf('it', []) })),
-      note: 'No order, nothing waits, no new document: a clear first step, not empty panels. While ordering in the portal is not built, the step is Ask us a question (the account’s conversation).',
-    },
-    {
-      id: 'welcome-other',
-      label: 'First visit: another role',
-      model: homeCase((locale) => ({ can: DESIGNER, home: { welcome: { name: 'Sara', company: 'Pelletteria Esempio', buyer: false, newOrderHref: null, catalogueHref: null, admins: ['Paolo Esempio'] }, messages: messagesOf(locale, { conversations: [] }) }, tasks: tasksOf('it', []) })),
-    },
-    { id: 'approve', label: 'Pop-up: Approve a sample', model: homeCase((locale) => ({ home: { approve: approveDialog(locale) } })), note: 'What we ask with the countdown, the facts in your language, the files (opened here), Approve · Approve with changes · Refuse, the comment, the typed name signs (Enter). J / K: the next waiting approval.' },
-    { id: 'approve-photo', label: 'Pop-up: a photo open', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { file: { id: id(801), name: 'campione-fronte.jpg', state: 'ready', src: PICTURE, pdf: false }, decision: 'APPROVED_WITH_CHANGES', comment: locale === 'it' ? 'Cuciture del colletto più strette.' : 'Tighter stitching on the collar.' }) } })) },
-    { id: 'approve-revised', label: 'Pop-up: Review a revised order', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { requestId: REVISED_ID, page: revisedPage(locale), position: { index: 1, count: 2 } }) } })), note: 'Line by line old → new, the sizes that moved, prices and totals old → new with the price grain, and what a changed value means.' },
-    { id: 'approve-revised-noprices', label: 'Pop-up: a revised order without prices', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { requestId: REVISED_ID, page: revisedPage(locale, false), position: null }) } })) },
-    { id: 'approve-check', label: 'Pop-up: refuse without words', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { decision: 'REFUSED', problem: 'approve.problem.why', field: 'comment' }) } })) },
-    { id: 'approve-held', label: 'Pop-up: may not approve', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { held: words(locale)('held.mayApproveAsk', { admins: 'Paolo Esempio' }) }) } })), note: 'Readable; the choices and the signature held with the reason and whom to ask.' },
-    { id: 'approve-sending', label: 'Pop-up: sending', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { decision: 'APPROVED', answer: 'busy', held: words(locale)('held.busy') }) } })) },
+    { id: 'lm-task-done', label: 'A request just marked done (Undo)', model: homeCase((locale) => ({ tasks: doneTasks(locale) })), note: 'The row stays where it is with “Done. We are told.” and Undo; it counts no more in the pill and the tile.' },
+    { id: 'lm-before-confirm', label: 'A draft and a sent order: “Your order”, no number', model: homeCase(() => ({ orders: BEFORE_CONFIRM })), note: 'Before Confirm the card says “Your order” (the request’s number is not the order’s); the draft’s open items stay in its own window; the sent order’s missing sizes wait here.' },
+    { id: 'lm-designer', label: 'A designer: its orders, no New order', model: homeCase(() => ({ can: DESIGNER })), note: 'No dead button: a role that may not order or keep drafts has no New order.' },
+    { id: 'lm-no-orders', label: 'A colleague who sees no order: only what waits', model: homeCase((locale) => ({ can: APPROVER, tasks: tasksOf(locale, [TASKS[1]!]) })), note: 'No tiles and no orders card (fails closed); the approval waits.' },
+    { id: 'loading', label: 'Loading', model: homeCase((locale) => ({ orders: null, ordersState: 'loading', tasks: tasksOf(locale, [], 'loading') })) },
+    { id: 'error', label: 'Nothing could be read', model: homeCase((locale) => ({ orders: null, ordersState: 'error', tasks: tasksOf(locale, [], 'error') })), note: 'Each card says its problem in our words with Try again; the tiles a dash; a failed read is never drawn as an empty list.' },
+    { id: 'approve', label: 'Pop-up: Approve a sample', model: homeCase((locale) => ({ tasks: tasksOf(locale), approve: approveDialog(locale) })), note: 'What we ask with the countdown, the facts in your language, the files (opened here), Approve · Approve with changes · Refuse, the comment, the typed name signs (Enter). J / K: the next waiting approval.' },
+    { id: 'approve-photo', label: 'Pop-up: a photo open', model: homeCase((locale) => ({ approve: approveDialog(locale, { file: { id: id(801), name: 'campione-fronte.jpg', state: 'ready', src: PICTURE, pdf: false }, decision: 'APPROVED_WITH_CHANGES', comment: locale === 'it' ? 'Cuciture del colletto più strette.' : 'Tighter stitching on the collar.' }) })) },
+    { id: 'approve-revised', label: 'Pop-up: Review a revised order', model: homeCase((locale) => ({ approve: approveDialog(locale, { requestId: REVISED_ID, page: revisedPage(locale), position: { index: 1, count: 2 } }) })), note: 'Line by line old → new, the sizes that moved, prices and totals old → new with the price grain, and what a changed value means.' },
+    { id: 'approve-revised-noprices', label: 'Pop-up: a revised order without prices', model: homeCase((locale) => ({ approve: approveDialog(locale, { requestId: REVISED_ID, page: revisedPage(locale, false), position: null }) })) },
+    { id: 'approve-check', label: 'Pop-up: refuse without words', model: homeCase((locale) => ({ approve: approveDialog(locale, { decision: 'REFUSED', problem: 'approve.problem.why', field: 'comment' }) })) },
+    { id: 'approve-held', label: 'Pop-up: may not approve', model: homeCase((locale) => ({ approve: approveDialog(locale, { held: words(locale)('held.mayApproveAsk', { admins: 'Paolo Esempio' }) }) })), note: 'Readable; the choices and the signature held with the reason and whom to ask.' },
+    { id: 'approve-sending', label: 'Pop-up: sending', model: homeCase((locale) => ({ approve: approveDialog(locale, { decision: 'APPROVED', answer: 'busy', held: words(locale)('held.busy') }) })) },
     {
       id: 'approve-done',
       label: 'Pop-up: answered',
       model: homeCase((locale) => ({
-        home: { approve: approveDialog(locale, { answer: 'done', page: samplePage(locale, { request: { ...samplePage(locale).request, status: 'APPROVED', answer: { at: at(0), typedName: 'Anna Esempio', words: null } }, receipt: 'SENT' }) }) },
         tasks: tasksOf(locale, TASKS.filter((task) => task.kind !== 'APPROVE')),
+        approve: approveDialog(locale, { answer: 'done', page: samplePage(locale, { request: { ...samplePage(locale).request, status: 'APPROVED', answer: { at: at(0), typedName: 'Anna Esempio', words: null } }, receipt: 'SENT' }) }),
       })),
-      note: 'The end in our words with the signed facts; the row leaves What waits for you; Next waiting approval.',
+      note: 'The end in our words with the signed facts; the row leaves Waiting for you; Next waiting approval.',
     },
-    { id: 'approve-loading', label: 'Pop-up: reading', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { state: 'loading', page: null }) } })) },
-    { id: 'approve-error', label: 'Pop-up: could not be read', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { state: 'error', page: null }) } })) },
-    { id: 'approve-gone', label: 'Pop-up: no longer waits', model: homeCase((locale) => ({ home: { approve: approveDialog(locale, { state: 'gone', page: null, position: null }) } })) },
-    { id: 'document', label: 'Pop-up: a document with its versions', model: homeCase((locale) => ({ home: { document: documentDialog(locale) } })), note: 'The PDF in the viewer (PageUp / PageDown), Download (logged), the versions; J / K: the next new document.' },
-    { id: 'document-loading', label: 'Pop-up: opening a document', model: homeCase((locale) => ({ home: { document: documentDialog(locale, { state: 'loading', src: null }) } })) },
-    { id: 'document-error', label: 'Pop-up: a document that could not be opened', model: homeCase((locale) => ({ home: { document: documentDialog(locale, { state: 'error', src: null, versions: [] }) } })) },
+    { id: 'approve-loading', label: 'Pop-up: reading', model: homeCase((locale) => ({ approve: approveDialog(locale, { state: 'loading', page: null }) })) },
+    { id: 'approve-error', label: 'Pop-up: could not be read', model: homeCase((locale) => ({ approve: approveDialog(locale, { state: 'error', page: null }) })) },
+    { id: 'approve-gone', label: 'Pop-up: no longer waits', model: homeCase((locale) => ({ approve: approveDialog(locale, { state: 'gone', page: null, position: null }) })) },
     {
       id: 'preview',
       label: 'An office preview',
-      model: homeCase((locale) => ({
-        shell: { preview: true, notice: noticesOf({ preview: { viewer: 'Marta Verdi', company: 'Pelletteria Esempio', party: 'Brand Alpha S.r.l.' } })[0] ?? null },
-        tasks: tasksOf(locale, TASKS, 'ready', words(locale, 'portal')('preview.held')),
-        home: { documents: { state: 'ready', items: documentRows({ ...DOCUMENTS, items: DOCUMENTS.items.slice(0, 2) }, locale), seeAllHref: null, busy: null, problem: null, held: words(locale)('held.preview') } },
-      })),
-      note: 'Read only: every verb, Preview and Download held with the reason; no E-mail settings in ⋯.',
+      model: homeCase((locale) => ({ preview: true, shell: { notice: noticesOf({ preview: { viewer: 'Marta Verdi', company: 'Pelletteria Esempio', party: 'Brand Alpha S.r.l.' } })[0] ?? null }, tasks: tasksOf(locale, TASKS, 'ready', words(locale, 'portal')('preview.held')) })),
+      note: 'Read only: no New order; a request’s own verb held with the reason.',
     },
-    {
-      id: 'offline',
-      label: 'Offline',
-      model: homeCase((locale) => ({
-        shell: { live: 'offline', notice: noticesOf({ offlineSince: formatTime(at(-1), { locale }) })[0] ?? null },
-        home: { documents: { state: 'ready', items: documentRows({ ...DOCUMENTS, items: DOCUMENTS.items.slice(0, 2) }, locale), seeAllHref: null, busy: null, problem: null, held: words(locale)('held.offline') } },
-      })),
-      note: 'What was loaded stays; actions that send are held with "No connection".',
-    },
+    { id: 'offline', label: 'Offline', model: homeCase((locale) => ({ shell: { live: 'offline', notice: noticesOf({ offlineSince: formatDate(at(-1), { locale }) })[0] ?? null } })), note: 'What was loaded stays.' },
   ],
 })

@@ -37,8 +37,6 @@
     "first": "First",
     "problem": "Problem",
     "late": "Late",
-    "lateDays_one": "Late: {count} day",
-    "lateDays_other": "Late: {count} days",
     "rush": "Rush"
   },
   "dept": {
@@ -78,11 +76,13 @@
       "FIRST_PIECE": "Waits for the first piece check"
     },
     "changed": "The design changed",
-    "seen": "Seen on this phone"
+    "seeDesign": "See the design",
+    "gotIt": "Got it"
   },
   "lock": {
     "RESTRICTED": "Only a named worker opens this basket.",
-    "OTHER_TEAM": "This basket belongs to another team."
+    "OTHER_TEAM": "This basket belongs to another team.",
+    "askLeader": "Ask the team leader"
   },
   "stepBar": {
     "step": "Step {at} / {total}",
@@ -214,8 +214,8 @@
   "late": {
     "title": "Will be late · {code}",
     "howLate": "How many days late?",
-    "days_one": "{count} day",
-    "days_other": "{count} days",
+    "days_one": "day",
+    "days_other": "days",
     "why": "Why?",
     "reason": {
       "MATERIAL": "Material missing",

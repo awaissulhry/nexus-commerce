@@ -4,7 +4,7 @@ import { abilitiesOf, bandStepOf, mayCreateShipment, readyToShipOf } from '../..
 import { createDoorOf, createHeldWords, elsewhereDoorOf } from './doors'
 import { rowActsOf } from './doors' // F-OS-202
 import { afterSalesDoorsOf, afterSalesRowActs } from './doors' // F-OS-303
-import { headOf } from './head'
+import { answerToneOf, headOf } from './head'
 import { planOf } from './doors' // owb-ss3
 import { legActsOf, shipRightsOf } from './legs/model' // owb-ss3
 import { whereOf, type ShipmentRow, type WhereModel } from './where'
@@ -36,9 +36,10 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(createDoorOf(planned, canOf('owner'), where({ planned: 4 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.planned' } })
     const one = { ...ready, progress: { ...ready.progress, planned: 3, readyNow: 1 } }
     expect(mayCreateShipment(one, canOf('owner'))).toBe(true)
-    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers Create shipment….
-    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('createShipment')
-    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('createShipment')
+    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers its ship act.
+    // owb-of5 (design plan § 5i; L9): the band's ONE main act for Ready to ship is Ship… (kind 'ship'; Create shipment… left the band).
+    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('ship')
+    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('ship')
   })
 
   it('the true words: everything shipped · still to be made or released · came back, not received · all on shipments · a final order', () => {
@@ -94,6 +95,17 @@ describe('the tab\'s one answer (10-design §3)', () => {
     const head = headOf(value, where({}, { allOut: true }), { order: { id: value.id, number: value.number, status: 'DELIVERED', deliveredAt: '2026-11-18T10:00:00.000Z' }, shipments: [], steps: [] })
     expect(head).toEqual({ tone: 'success', parts: [{ key: 'head.delivered', instants: { day: '2026-11-18T10:00:00.000Z' } }] })
     expect(headOf(order('CONFIRMED'), where({}, { state: 'pending' }), null)).toEqual({ tone: 'neutral', parts: [{ key: 'where.state.pending' }] })
+  })
+
+  it('owb-ss-lm1c (ship.js answerLine): its tint — every piece left green, partly blue, ready or a problem yellow, nothing yet grey', () => {
+    const none = { progress: { ...ready.progress, shipped: 0 } }
+    expect(answerToneOf({ tone: 'success' }, none, where())).toBe('emerald')
+    expect(answerToneOf({ tone: 'info' }, none, where({}, { allOut: true }))).toBe('emerald')
+    expect(answerToneOf({ tone: 'info' }, { progress: { ...ready.progress, shipped: 3 } }, where())).toBe('blue')
+    expect(answerToneOf({ tone: 'info' }, none, where({ ready: 6 }))).toBe('yellow')
+    expect(answerToneOf({ tone: 'warning' }, { progress: { ...ready.progress, shipped: 3 } }, where())).toBe('yellow')
+    expect(answerToneOf({ tone: 'info' }, none, where())).toBe('slate')
+    expect(answerToneOf({ tone: 'neutral' }, none, where({ ready: 6 }, { state: 'pending' }))).toBe('slate')
   })
 })
 

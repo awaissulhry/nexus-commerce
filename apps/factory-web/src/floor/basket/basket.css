@@ -121,61 +121,126 @@
   min-width: 0;
 }
 
-/* ── the basket page: the head ────────────────────────────────────────────────────────────────────────────────────── */
+/* ── owb-fl-lm2a: the basket page (look match, P/floor.js floorBasket, P/css v2.css `.bk` … `.fdock`) ────────────────────────────────
+ * Phone: one column — the head card (picture left of the number), the step bar, the facts card, what needs you, the four tiles. PC
+ * (the frame 900 px and wider): two columns, the head with the big picture on the left, the rest on the right (P `.bk`). Cards are the
+ * floor's raised surface; a department's colour is its DS group tone (`--fw-dept-*`, lib/department). */
+.fw-bk-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+  min-width: 0;
+}
+.fw-bk-card,
 .fw-bk-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--nds-density-gap);
-  align-items: start;
+  gap: var(--nds-space-10);
+  min-width: 0;
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
+  border-radius: var(--nds-radius-3xl);
   background: var(--nds-surface);
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
 }
-.fw-bk-head .fw-rpic.fw-rpic-board {
-  --fw-rpic-size: 6.5rem;
+
+/* ── the head: the picture left of the number; the speaker beside the number; the state; Design page ───────────────────────── */
+.fw-bk-head {
+  grid-template-columns: minmax(6.5rem, 32%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+.fw-bk-head-pic {
+  display: flex;
+  align-self: stretch;
+  min-width: 0;
+}
+.fw-bk-head-pic .fw-rpic {
+  width: 100%;
+  height: 100%;
+  min-height: 6.5rem;
+  border-radius: var(--nds-radius-3xl);
 }
 .fw-bk-head-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
+  display: grid;
+  gap: var(--nds-space-10);
+  align-content: center;
   min-width: 0;
 }
 .fw-bk-head-top {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 .fw-bk-id {
+  min-width: 0;
   margin: 0;
   font-family: var(--nds-font-mono);
-  font-size: var(--nds-density-font-numeral);
+  /* the whole number on one line: a long one gives way in size, never breaks ("SEED-BN-0001") */
+  font-size: clamp(1.25rem, 7.2cqi, 1.75rem);
   font-weight: var(--nds-font-weight-extrabold);
-  line-height: 1.1;
+  line-height: 1;
+  white-space: nowrap;
 }
-.fw-bk-head-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-8);
+.fw-bk-id[data-long] {
+  /* a 12-character code beside the picture and the speaker: 17 px at 360, 20 px at 390, 22 px from 410 */
+  font-size: clamp(0.875rem, calc(9.4cqi - 16.5px), 1.375rem);
+}
+.fw-bk-listen {
+  display: inline-flex;
+  flex: none;
+}
+.fw-bk-listen .nds-floor-readaloud {
+  display: inline-flex;
+}
+/* P: a round-cornered square speaker (56 px); its words stay for the screen reader */
+.fw-bk-listen .nds-floor-btn {
+  width: var(--nds-density-control-h);
+  min-width: var(--nds-density-control-h);
+  padding: 0;
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+}
+.fw-bk-listen .nds-floor-btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fw-bk-head-flags .fw-bk-flag {
+  min-height: 1.875rem;
+  padding: 0 var(--nds-space-12);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-design.nds-floor-btn {
+  justify-self: start;
+  padding-inline: var(--nds-space-16);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-weight: var(--nds-font-weight-bold);
 }
 
-/* ── the step bar: "Step 3 / 6 · Change", the route's colours, "3 Patch & print → 4 Stitching" ───────────────────────── */
+/* ── the step bar: framed in the colour of where it is; Change a pill; the parts; "3 Patch & print → 4 Stitching" ─────────── */
 .fw-bk-stepbar {
   all: unset;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
+  display: grid;
+  gap: var(--nds-space-10);
   width: 100%;
+  min-width: 0;
   min-height: var(--nds-density-control-h-primary);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 2px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border-radius: var(--nds-radius-3xl);
   background: var(--nds-surface);
   color: var(--nds-text);
+  text-align: start;
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
 }
 button.fw-bk-stepbar {
   cursor: pointer;
@@ -188,63 +253,123 @@ button.fw-bk-stepbar:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
-  font-size: var(--nds-density-font-label);
-  font-weight: var(--nds-font-weight-semibold);
+  gap: var(--nds-space-6) var(--nds-space-8);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
   color: var(--nds-text-2);
+}
+.fw-bk-sb-k {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .fw-bk-sb-go {
   display: inline-flex;
   align-items: center;
-  gap: var(--nds-space-4);
-  margin-inline-start: auto;
-  min-height: 48px;
-  color: var(--nds-text-link);
-  font-weight: var(--nds-font-weight-bold);
+  gap: var(--nds-space-2);
+  min-height: 1.875rem;
+  padding-inline: var(--nds-space-12) var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
+  color: var(--fw-dept-fg, var(--nds-text));
+  font-weight: var(--nds-font-weight-extrabold);
 }
 .fw-bk-sb-go svg {
-  width: 1.2em;
-  height: 1.2em;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .fw-bk-seg {
   display: flex;
+  align-items: center;
   gap: var(--nds-space-4);
+  min-height: 0.875rem;
 }
 .fw-bk-seg > span {
   flex: 1 1 0;
   min-width: 0;
-  height: 0.6rem;
-  border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-bg, var(--nds-surface-sunken));
-  box-shadow: inset 0 0 0 1px var(--fw-dept-rule, var(--nds-border));
+  height: 0.5rem;
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-border);
 }
 .fw-bk-seg > span[data-state='DONE'] {
   background: var(--fw-dept-fg, var(--nds-text-muted));
 }
 .fw-bk-seg > span[data-state='HERE'] {
+  height: 0.875rem;
+  border-radius: var(--nds-radius-pill);
   background: var(--fw-dept-fg, var(--nds-text));
-  outline: 2px solid var(--fw-dept-fg, var(--nds-text));
-  outline-offset: 2px;
+  box-shadow: 0 0 0 3px var(--fw-dept-bg, var(--nds-surface-sunken));
 }
 .fw-bk-seg > span[data-state='SKIPPED'] {
   opacity: 0.35;
 }
 .fw-bk-seg > span.is-end {
-  flex: 0 0 0.6rem;
-  background: var(--nds-success-soft);
-  box-shadow: inset 0 0 0 1px var(--nds-success);
+  flex: 0 0 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--nds-radius-full);
 }
 .fw-bk-seg > span.is-end[data-state='HERE'] {
+  flex-basis: 0.875rem;
+  height: 0.875rem;
   background: var(--nds-success);
-  outline-color: var(--nds-success);
+  box-shadow: 0 0 0 3px var(--nds-success-soft);
 }
 .fw-bk-sb-now {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-6) var(--nds-space-8);
   min-width: 0;
-  font-size: var(--nds-density-font-body);
+  line-height: 1.2;
+}
+.fw-bk-sb-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-text-2);
+}
+.fw-bk-sb-step[data-now] {
+  gap: var(--nds-space-8);
+  font-size: 1.1875rem;
+  font-weight: var(--nds-font-weight-extrabold);
+  color: var(--nds-text);
+}
+.fw-bk-sb-dn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 1.5px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface-sunken);
+  font-size: var(--nds-font-size-md-minus);
+  font-variant-numeric: tabular-nums;
+}
+.fw-bk-sb-step[data-now] .fw-bk-sb-dn {
+  width: 2.125rem;
+  height: 2.125rem;
+  border: 0;
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+  font-size: 1.0625rem;
+}
+.fw-bk-sb-dn svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-bk-sb-dot {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: var(--nds-radius-full);
+  background: currentColor;
+}
+.fw-bk-sb-w {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fw-bk-sb-next {
   display: inline-flex;
@@ -252,16 +377,17 @@ button.fw-bk-stepbar:focus-visible {
   gap: var(--nds-space-6);
   min-width: 0;
 }
-.fw-bk-sb-next > svg {
+.fw-bk-sb-arrow {
   flex: none;
-  width: 1.2em;
-  height: 1.2em;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--nds-text-2);
 }
 .fw-bk-plain {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-/* ── facts, what needs you ────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── the facts: ONE card of chips (P `.spec .sp`) ─────────────────────────────────────────────────────────────────────── */
 .fw-bk-facts {
   display: flex;
   flex-wrap: wrap;
@@ -276,20 +402,29 @@ button.fw-bk-stepbar:focus-visible {
   gap: var(--nds-space-6);
   min-height: 2.25rem;
   max-width: 100%;
-  padding: var(--nds-space-4) var(--nds-space-10);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-pill);
+  padding: 0 var(--nds-space-10);
+  border: 2px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
-  font-size: var(--nds-density-font-label);
-  font-weight: var(--nds-font-weight-semibold);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
   overflow-wrap: anywhere;
 }
 .fw-bk-fact > svg {
   flex: none;
-  width: 1.1em;
-  height: 1.1em;
+  width: 1.25rem;
+  height: 1.25rem;
   color: var(--nds-text-2);
 }
+/* the team's own chip sits inside the fact as its picture and name, without a second frame */
+.fw-bk-fact .fw-ppic-chip {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+/* ── what needs you (a hold, a handover note): a card with a stripe in its tone ───────────────────────────────────────────── */
 .fw-bk-needs {
   display: flex;
   gap: var(--nds-space-10);
@@ -327,7 +462,76 @@ button.fw-bk-stepbar:focus-visible {
   font-weight: var(--nds-font-weight-bold);
 }
 
-/* ── the four tiles in one row (Problem · Ask · Photo · Notes) and the leader's row ───────────────────────────────── */
+/* ── the basket page's needs: a hold, the changed design (See the design · Got it; P `.fnews.fchg`) ─────────────────────────────────────────────── */
+.fw-bk-page .fw-bk-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10) var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1.5px solid var(--nds-border);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  font-size: var(--nds-font-size-md);
+}
+.fw-bk-page .fw-bk-needs[data-tone='warning'] {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+}
+.fw-bk-page .fw-bk-needs[data-tone='danger'] {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger-soft);
+}
+.fw-bk-page .fw-bk-needs[data-tone='info'] {
+  border-color: var(--nds-info);
+  background: var(--nds-info-soft);
+}
+.fw-bk-page .fw-bk-needs > svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.fw-bk-page .fw-bk-needs[data-tone='warning'] > svg {
+  color: var(--nds-warning-text);
+}
+.fw-bk-page .fw-bk-needs[data-tone='danger'] > svg {
+  color: var(--nds-danger-text);
+}
+.fw-bk-page .fw-bk-needs-text {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  color: var(--nds-text-2);
+}
+.fw-bk-page .fw-bk-needs-title {
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-text);
+}
+.fw-bk-page .fw-bk-needs-acts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+.fw-bk-page .fw-bk-needs-acts > .nds-floor-btn {
+  flex: 1 1 auto;
+  padding-inline: var(--nds-space-16);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-page .fw-bk-needs-acts > .fw-bk-got.nds-floor-btn {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+
+/* ── the four tiles in one row (Problem · Ask · Photo · Notes) ──────────────────────────────────────────────────────────── */
 .fw-bk-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -337,7 +541,96 @@ button.fw-bk-stepbar:focus-visible {
   min-width: 0;
 }
 
-/* ── the dock: ONE next action under the thumb; Pause beside Done (one row of 64 px) ──────────────────────────────── */
+/* ── a small caption ("Team leader") and a tile of the leader's row: icon over its word (P `.bkcap`, `.bkacts .fbtn2`) ─────── */
+.fw-bk-cap {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: 0 0 calc(var(--nds-space-6) * -1);
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-text-2);
+}
+.fw-bk-cap > svg {
+  width: 1rem;
+  height: 1rem;
+}
+.fw-bk-tile.nds-floor-btn {
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 3.75rem;
+  padding: var(--nds-space-6) var(--nds-space-4);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-tile .nds-floor-btn-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fw-bk-tile[data-tone='first'].nds-floor-btn {
+  border-color: var(--nds-grid-tone-violet-fg);
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
+/* outlined red with red words (P `.fbtn2.red`): Will be late, Not good: send back */
+.fw-bk-red.nds-floor-btn {
+  border-width: 2px;
+  border-color: var(--nds-danger);
+  color: var(--nds-danger-text);
+}
+.fw-bk-red.nds-floor-btn .nds-floor-icon {
+  color: var(--nds-danger);
+}
+
+/* ── a button in a department's colour (Start, Take it here; P `.bigbtn.t-<tone>`) and the purple ask (P `.bigbtn.t-purple`) ── */
+.fw-bk-dept-fill.nds-floor-btn {
+  border-color: var(--fw-dept-fg);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+}
+.fw-bk-warn-fill.nds-floor-btn {
+  border-color: var(--nds-warning-text);
+  background: var(--nds-warning-text);
+  color: var(--nds-surface);
+}
+.fw-bk-ask.nds-floor-btn {
+  border-color: var(--nds-grid-tone-purple-fg);
+  background: var(--nds-grid-tone-purple-fg);
+  color: var(--nds-surface);
+}
+@media (hover: hover) {
+  .fw-bk-dept-fill.nds-floor-btn:hover:not([aria-disabled='true']),
+  .fw-bk-ask.nds-floor-btn:hover:not([aria-disabled='true']) {
+    border-color: var(--fw-dept-fg, var(--nds-grid-tone-purple-fg));
+    background: var(--fw-dept-fg, var(--nds-grid-tone-purple-fg));
+    filter: brightness(1.1);
+  }
+  .fw-bk-ask.nds-floor-btn:hover:not([aria-disabled='true']) {
+    border-color: var(--nds-grid-tone-purple-fg);
+    background: var(--nds-grid-tone-purple-fg);
+  }
+}
+/* the big button of a card (P `.bigbtn`: 80 px on a phone) */
+.fw-bk-big.nds-floor-btn {
+  width: 100%;
+  min-height: 5rem;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-radius: var(--nds-radius-3xl);
+  font-size: 1.3125rem;
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.fw-bk-big .nds-floor-btn-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-10);
+}
+
+/* ── the dock: ONE next action under the thumb; Pause a small square beside Done (one row of 64 px) ──────────────────────── */
 .fw-bk-dock {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -347,22 +640,98 @@ button.fw-bk-stepbar:focus-visible {
 .fw-bk-dock-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-density-target-gap);
+  gap: var(--nds-space-8);
 }
 .fw-bk-dock-row.is-two {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.fw-bk-dock-row.is-two > .fw-bk-dock-main.nds-floor-btn {
+  padding-inline: var(--nds-space-10);
+  gap: var(--nds-space-8);
+}
+.fw-bk-dock-row.is-two > .fw-bk-dock-main.nds-floor-btn .nds-floor-icon svg {
+  width: 1.75rem;
+  height: 1.75rem;
 }
 .fw-bk-dock-row > .nds-floor-btn {
   min-width: 0;
   width: 100%;
+  padding: var(--nds-space-6) var(--nds-space-14);
+  gap: var(--nds-space-10);
+  border-radius: var(--nds-radius-3xl);
+  font-size: 1.25rem;
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.fw-bk-dock-row > .nds-floor-btn .nds-floor-icon svg {
+  width: 2rem;
+  height: 2rem;
+}
+.fw-bk-dock-row > .fw-bk-dock-side.nds-floor-btn {
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  width: 4.75rem;
+  min-width: 4.75rem;
+  padding: var(--nds-space-4);
+  border-width: 2px;
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.1;
+}
+.fw-bk-dock-row > .fw-bk-dock-side.nds-floor-btn .nds-floor-icon svg {
+  width: 1.625rem;
+  height: 1.625rem;
 }
 .fw-bk-dock-main .nds-floor-btn-label {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-8);
   min-width: 0;
+}
+.fw-bk-dock-word {
+  min-width: 0;
+}
+.fw-bk-dock-arrow {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+/* the next department's white pill (P `.bigbtn .nx`): a number disc in its colour and its name */
+.fw-bk-nx {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  max-width: 70%;
+  padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-extrabold);
+  white-space: nowrap;
+}
+.fw-bk-nx-dn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+  font-variant-numeric: tabular-nums;
+}
+.fw-bk-nx-dn svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-bk-nx-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fw-bk-dock-note {
   margin: 0;
@@ -377,17 +746,52 @@ button.fw-bk-stepbar:focus-visible {
   color: var(--nds-danger-text);
 }
 
-/* ── another department ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── a lock and another department: ONE centred card (P `.flock`, `.flock.felse`) ──────────────────────────────────────── */
+.fw-bk-lock {
+  justify-items: center;
+  gap: var(--nds-space-14);
+  padding: 2.125rem var(--nds-space-18);
+  text-align: center;
+}
+.fw-bk-lock[data-tone='warning'] {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+}
+.fw-bk-lock-icon {
+  width: 3.375rem;
+  height: 3.375rem;
+  color: var(--nds-text-2);
+}
+.fw-bk-lock[data-tone='warning'] .fw-bk-lock-icon,
+.fw-bk-lock[data-tone='warning'] .fw-bk-lock-title {
+  color: var(--nds-warning-text);
+}
+.fw-bk-lock-id {
+  margin: 0;
+  font-size: var(--nds-density-font-body);
+}
+.fw-bk-lock-title {
+  margin: 0;
+  font-size: 1.3125rem;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.3;
+}
+
+/* ── a team leader who scanned it in another department: the line under the step bar (P `.fwarn`) ────────────────────────── */
 .fw-bk-else {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-16);
-  border: 1px solid var(--nds-border);
-  border-inline-start: 4px solid var(--nds-warning);
-  border-radius: var(--nds-density-radius);
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-warning-border);
+  border-radius: var(--nds-radius-3xl);
   background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-bk-else > svg {
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
 }
 .fw-bk-else-title {
   margin: 0;
@@ -395,37 +799,75 @@ button.fw-bk-stepbar:focus-visible {
   font-weight: var(--nds-font-weight-bold);
 }
 
-/* ── the quality check: the points to tick, the photos ────────────────────────────────────────────────────────────── */
-.fw-bk-qc {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
-  background: var(--nds-surface);
-}
+/* ── the quality check: the points and the photo steps as tiles in two columns (P `.fqc`) ─────────────────────────────────── */
 .fw-bk-qc-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-8);
-  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-qc-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-bk-qc-title > svg {
+  width: 1.375rem;
+  height: 1.375rem;
 }
 .fw-bk-qc-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-8);
 }
-.fw-bk-qc-grid > .nds-floor-btn {
-  min-width: 0;
+.fw-bk-qc-tile,
+.fw-bk-qc-tile.nds-floor-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: flex-start;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 4.75rem;
+  padding: var(--nds-space-12) var(--nds-space-8) var(--nds-space-8);
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+  text-align: center;
 }
-.fw-bk-qc-done {
-  min-height: var(--nds-density-control-h);
-  padding-inline: var(--nds-space-12);
-  border-radius: var(--nds-density-radius);
-  white-space: normal;
+.fw-bk-qc-tile > svg,
+.fw-bk-qc-tile .nds-floor-icon svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.fw-bk-qc-tile[data-done='true'] {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+.fw-bk-qc-tile[data-done='true'] > svg {
+  color: var(--nds-success);
+}
+.fw-bk-qc-note {
+  display: flex;
+  gap: var(--nds-space-8);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+.fw-bk-qc-note > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.1875rem;
 }
 .fw-bk-muted {
   margin: 0;
@@ -433,12 +875,38 @@ button.fw-bk-stepbar:focus-visible {
   font-size: var(--nds-density-font-label);
 }
 
-@container nds-floor-frame (max-width: 389.98px) {
-  .fw-bk-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ── PC: two columns, the big picture over the number on the left (P `@container dev (min-width:900px)`) ────────────────────── */
+@container nds-floor-frame (min-width: 900px) {
+  .fw-bk-page {
+    grid-template-columns: minmax(16.25rem, 5fr) minmax(0, 7fr);
   }
-  .fw-bk-head .fw-rpic.fw-rpic-board {
-    --fw-rpic-size: 5rem;
+  .fw-bk-head,
+  .fw-bk-card {
+    padding: var(--nds-space-16);
+  }
+  .fw-bk-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-14);
+  }
+  .fw-bk-head-pic .fw-rpic {
+    height: 22.5rem;
+  }
+  .fw-bk-id,
+  .fw-bk-id[data-long] {
+    font-size: 2.125rem;
+  }
+  .fw-bk-design.nds-floor-btn {
+    justify-self: stretch;
+  }
+  .fw-bk-fact {
+    min-height: 2.5rem;
+    padding: 0 var(--nds-space-14);
+    gap: var(--nds-space-8);
+    font-size: var(--nds-density-font-label);
+  }
+  .fw-bk-big.nds-floor-btn {
+    min-height: 5.5rem;
+    font-size: 1.5rem;
   }
 }
 
@@ -447,36 +915,73 @@ button.fw-bk-stepbar:focus-visible {
   transform: scaleX(-1);
 }
 
-/* ── owb-fl6: the Undo bar (ONE, at the foot of every floor page, above the dock) ─────────────────────────────────────── */
+/* dark: the grey parts of the step bar are seen (P `html.dark .sb-seg i`) */
+:root.dark .fw-bk-seg > span:not([data-state='DONE']):not([data-state='HERE']) {
+  background: var(--nds-border-strong);
+}
+
+/* ── owb-fl6 + owb-fl-lm2b: the Undo bar (ONE, at the foot of a floor page, above the dock; P/fsteps.js fundoBar `.fundo`) ──────── */
 .fw-bk-undo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-10);
+  min-height: 3.75rem;
   margin-block-end: var(--nds-space-8);
-  padding: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-6) var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
-  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  box-shadow: 0 -8px 20px rgb(var(--nds-shadow-rgb) / 0.1);
 }
 .fw-bk-undo-what {
-  display: flex;
-  flex: 1 1 12rem;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--nds-space-2);
   min-width: 0;
 }
+.fw-bk-undo-what > .fw-bk-code {
+  font-size: var(--nds-density-font-label);
+}
 .fw-bk-undo-way {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
 }
 .fw-bk-undo-way > svg {
-  width: 1.2em;
-  height: 1.2em;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-bk-undo-way .fw-bk-nx {
+  max-width: 100%;
+  padding-block: var(--nds-space-2);
+  border: 1px solid var(--nds-border);
+  font-size: var(--nds-font-size-sm-plus);
+}
+.fw-bk-undo-way .fw-bk-nx-dn {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.fw-bk-undo-p {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-undo-p > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-bk-undo-p > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
 }
 .fw-bk-undo-said {
   flex: 1 1 100%;
@@ -490,56 +995,261 @@ button.fw-bk-stepbar:focus-visible {
   margin-inline-start: auto;
 }
 
-/* ── owb-fl6: the Steps window and the route editor (a centred window; a sheet on a phone) ────────────────────────────── */
+/* ── owb-fl6 + owb-fl-lm2b: the Steps window and the route editor (P/fsteps.js fstepsModal, fsEditModal; `.fsteps`, `.srow`, `.rrow`) */
 .fw-bk-steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
+  display: grid;
+  gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-bk-steps-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+/* the picture row (P fsHead): the picture, the label in bold, "SEED-C1 · B-0405" */
+.fw-bk-fs-h {
+  display: flex;
   align-items: center;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-bk-fs-t {
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-bk-fs-l {
+  overflow: hidden;
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-bk-fs-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.45em;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+.fw-bk-code-sm {
+  font-family: var(--nds-font-mono);
+}
+.fw-bk-fs-n {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+}
+.fw-bk-fs-b {
+  margin: 0;
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
 }
 .fw-bk-srows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
+  display: grid;
+  gap: var(--nds-space-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.fw-bk-srow {
+/* a step: its number disc, its name, a chip at the end (P `.srow`) */
+.fw-bk-srow,
+.fw-bk-rrow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
   width: 100%;
   min-width: 0;
-  justify-content: flex-start;
+  min-height: 3.5rem;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border: 2px solid var(--nds-border);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  text-align: start;
 }
-.fw-bk-srow .nds-floor-btn-label {
-  display: flex;
+button.fw-bk-srow {
+  cursor: pointer;
+}
+button.fw-bk-srow:focus-visible {
+  outline: var(--nds-density-focus-w) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset);
+}
+button.fw-bk-srow[aria-disabled='true'] {
+  cursor: default;
+  border-style: dashed;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-bk-srow[data-state='done'] {
+  color: var(--nds-text-2);
+}
+.fw-bk-srow.is-now {
+  border-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-bk-dn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 2px solid var(--fw-dept-fg, var(--nds-border-strong));
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface);
+  color: var(--fw-dept-fg, var(--nds-text));
+  font-size: 1.0625rem;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-bk-dn svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-bk-dn[data-done],
+.fw-bk-srow.is-now .fw-bk-dn {
+  background: var(--fw-dept-fg, var(--nds-text-2));
+  color: var(--nds-surface);
+}
+.fw-bk-sr-w {
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-.fw-bk-srow-end {
-  margin-inline-start: auto;
+.fw-bk-sr-b {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: var(--nds-font-weight-bold);
 }
-.fw-bk-srow[data-state='here'] {
-  box-shadow: inset 0 0 0 2px var(--nds-primary);
+.fw-bk-sr-b > svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
-.fw-bk-srow-now {
+/* a small chip at a row's end (P `.fstate.t-slate`): It is here · Next · Last step · New · n here */
+.fw-bk-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 1.875rem;
+  padding: 0 var(--nds-space-12);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-bk-chip > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-bk-chip[data-tone='dept'] {
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-bk-chip[data-tone='success'] {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
+.fw-bk-srow.is-now .fw-bk-chip {
+  background: var(--nds-surface);
+}
+/* the foot's line for a worker (P `.fs-f1.fq-n`) and a note with its icon */
+.fw-bk-steps-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-8);
+  width: 100%;
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-bk-steps-note.is-start {
+  align-items: flex-start;
+  justify-content: flex-start;
+  font-weight: var(--nds-font-weight-regular, 400);
+}
+.fw-bk-steps-note > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* off its route (P `.fwarn`) */
+.fw-bk-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: var(--nds-space-14);
+  border: 2px solid var(--nds-warning-border);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-warn > svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* a tinted line with a button (P `.fnews`): why does it go back · own route */
+.fw-bk-news {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--nds-space-10) var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1.5px solid var(--nds-warning-border);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-warning-soft);
+}
+.fw-bk-news[data-tone='orange'] {
+  border-color: var(--nds-grid-tone-orange-rule);
+  background: var(--nds-grid-tone-orange-bg);
+}
+.fw-bk-news > svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--nds-warning-text);
+}
+.fw-bk-news[data-tone='orange'] > svg {
+  color: var(--nds-grid-tone-orange-fg);
+}
+.fw-bk-news-t {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+/* a low button with its icon beside its word (P `.fbtn2.inl`); chosen = light blue with a blue line */
+.fw-bk-inl.nds-floor-btn {
+  min-width: 0;
+  padding-inline: var(--nds-space-14);
   gap: var(--nds-space-8);
-  min-height: var(--nds-density-control-h);
-  padding: var(--nds-space-8) var(--nds-space-12);
-  border-radius: var(--nds-density-radius);
-  box-shadow: inset 0 0 0 2px var(--nds-primary);
+  border-width: 2px;
+  border-radius: var(--nds-radius-3xl);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-bk-inl[aria-pressed='true'].nds-floor-btn {
+  border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.fw-bk-inl[aria-pressed='true'] .nds-floor-icon {
+  color: var(--nds-primary);
+}
+.fw-bk-sq.nds-floor-btn {
+  width: var(--nds-density-control-h);
+  padding: 0;
 }
 .fw-bk-choice {
   display: flex;
@@ -547,16 +1257,125 @@ button.fw-bk-stepbar:focus-visible {
   gap: var(--nds-space-8);
 }
 .fw-bk-choice > .nds-floor-btn {
-  min-width: 0;
+  flex: 1 1 auto;
 }
-.fw-bk-why {
+.fw-bk-two {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-8);
 }
-.fw-bk-why > .nds-floor-btn {
+.fw-bk-two > .nds-floor-btn {
+  width: 100%;
   min-width: 0;
 }
+/* Why does the route change? four low chips, icon beside the word, the chosen one orange with a tick (P `.fs-why`) */
+.fw-bk-whychip.nds-floor-btn {
+  justify-content: flex-start;
+  min-height: 3.25rem;
+  padding: var(--nds-space-4) var(--nds-space-10);
+  font-size: var(--nds-font-size-md);
+  text-align: start;
+}
+.fw-bk-whychip[data-on].nds-floor-btn {
+  border-color: var(--nds-grid-tone-orange-fg);
+  background: var(--nds-grid-tone-orange-bg);
+  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-orange-fg);
+  color: var(--nds-grid-tone-orange-fg);
+}
+.fw-bk-whychip[data-on] .nds-floor-icon {
+  color: var(--nds-grid-tone-orange-fg);
+}
+.fw-bk-tiles3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+/* Choose: one row per basket with its tick (P `.fwho .fwrow`) */
+.fw-bk-who {
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-8);
+}
+.fw-bk-wrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-height: 3.5rem;
+  padding: var(--nds-space-4) var(--nds-space-10);
+  border: 2px solid var(--nds-border);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  cursor: pointer;
+}
+.fw-bk-wrow > .fw-bk-code {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-bk-wrow[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-bk-wrow:focus-visible {
+  outline: var(--nds-density-focus-w) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset);
+}
+.fw-bk-tk {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-full);
+  color: transparent;
+}
+.fw-bk-wrow[aria-pressed='true'] .fw-bk-tk {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary);
+  color: var(--nds-surface);
+}
+.fw-bk-tk svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* the route editor's rows (P `.rrow`): Skip outlined red at the end; skipped = dashed and struck through; added = green; last = grey */
+.fw-bk-rrow {
+  padding-inline-end: var(--nds-space-4);
+}
+.fw-bk-rrow > .nds-floor-btn {
+  flex: none;
+}
+.fw-bk-rrow[data-skipped='true'] {
+  border-style: dashed;
+}
+.fw-bk-rrow[data-skipped='true'] .fw-bk-sr-w {
+  color: var(--nds-text-2);
+  text-decoration: line-through;
+}
+.fw-bk-rrow[data-skipped='true'] .fw-bk-dn {
+  border-color: var(--nds-border-strong);
+  color: var(--nds-text-2);
+}
+.fw-bk-rrow[data-added] {
+  border-color: var(--nds-success);
+}
+.fw-bk-rrow.is-last {
+  padding-inline-end: var(--nds-space-12);
+  background: var(--nds-surface-sunken);
+}
+.fw-bk-add {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-bk-dtile.nds-floor-btn {
+  min-height: 4.25rem;
+  border-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+/* the foot: ONE button, or a short Back and a wide Save the route (P `.fs-f2`) */
 .fw-bk-foot {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -566,34 +1385,28 @@ button.fw-bk-stepbar:focus-visible {
 .fw-bk-foot.is-one {
   grid-template-columns: minmax(0, 1fr);
 }
+.fw-bk-foot.is-route {
+  grid-template-columns: auto minmax(0, 1fr);
+}
 .fw-bk-foot > .nds-floor-btn {
   min-width: 0;
   width: 100%;
+  white-space: nowrap;
 }
-.fw-bk-rrow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-height: var(--nds-density-control-h);
-  padding: var(--nds-space-4) var(--nds-space-4) var(--nds-space-4) var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
+.fw-bk-save.nds-floor-btn {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
 }
-.fw-bk-rrow[data-skipped='true'] .fw-dept-chip,
-.fw-bk-rrow[data-skipped='true'] .fw-bk-plain {
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-.fw-bk-rrow-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-width: 0;
+.fw-bk-save[aria-disabled='true'].nds-floor-btn {
+  opacity: 1;
+  border-style: dashed;
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
 }
 
-/* ── owb-fl6: the leader's row on a basket (Give to… · Do this first · Will be late) ──────────────────────────────────── */
+/* ── owb-fl6: the leader's row on a basket (Give to… · Do this first · Will be late; tiles: .fw-bk-tile) ─────────────────────── */
 .fw-bk-lead {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -602,6 +1415,11 @@ button.fw-bk-stepbar:focus-visible {
 .fw-bk-lead > .nds-floor-btn {
   min-width: 0;
 }
+/* Will be late: the days as four tiles, the number big over "day" / "days" (P `.acts2.c4 .fbtn2 .fnum`) */
+.fw-bk-late {
+  display: grid;
+  gap: var(--nds-space-12);
+}
 .fw-bk-days {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -609,6 +1427,36 @@ button.fw-bk-stepbar:focus-visible {
 }
 .fw-bk-days > .nds-floor-btn {
   min-width: 0;
+}
+.fw-bk-day.nds-floor-btn {
+  gap: 0;
+  min-height: 4.75rem;
+}
+.fw-bk-day .nds-floor-btn-label {
+  display: grid;
+  justify-items: center;
+}
+.fw-bk-day-n {
+  font-size: 1.875rem;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.fw-bk-day[aria-pressed='true'].nds-floor-btn {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 2px var(--nds-primary);
+}
+/* a held red tile (the reasons before the days): grey with a dashed line (P `.fbtn2:disabled`) */
+.fw-bk-red[aria-disabled='true'].nds-floor-btn {
+  opacity: 1;
+  border-style: dashed;
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-bk-red[aria-disabled='true'].nds-floor-btn .nds-floor-icon {
+  color: var(--nds-text-2);
 }
 .fw-bk-people {
   display: flex;
