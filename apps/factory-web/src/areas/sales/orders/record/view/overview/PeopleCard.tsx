@@ -75,8 +75,7 @@ function PeopleBody({ order, model, actions }: { order: Order; model: OrderRecor
   return (
     // F-SA-265 / F-SA-266: who is told about this order — the thread's followers (the frame's door); F-OO-131: in the head.
     // F-OO-135: "Followers · 4 ›" — the count the dock reported to the frame; no conversation on the page: no door (the head row stays).
-    <OverviewCard
-      className="fw-so-people"
+    <OverviewCard className="fw-so-people"
       title={t('overview.people.title')}
       // owb-of-lm2 (LOOK MATCH; prototype rec.js "People"): the tile, the count, the people of the order as faces (letters only, K), and
       // Add people in the head (the followers door, as before) — or "Nobody is on this order yet."

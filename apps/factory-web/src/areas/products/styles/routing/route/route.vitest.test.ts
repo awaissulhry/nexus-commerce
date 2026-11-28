@@ -16,10 +16,13 @@ import {
   chosenRouteOf,
   deptLooksOf,
   forWhomOf,
+  freshDepartmentsOf,
   mayOpenBuilder,
   problemKeyOf,
+  routeAnswerOf,
   routeChipsOf,
   routeEditHeld,
+  routeLineOf,
   routeRowsOf,
   ruleNotesOf,
   rulesOfChosen,
@@ -172,31 +175,78 @@ describe('the builder\'s doors: who, and why not', () => {
   })
 })
 
+describe('owb-pd-lm4: the line on top, the routes answer, the new departments (prototype prodOpsTab)', () => {
+  const routing = demoRouteRouting()
+  it('the line names the product route: "6 steps in the product’s route." and the departments with arrows, plus the other routes', () => {
+    const line = routeLineOf(routeRowsOf(routing, null, looks, fixed), 2)
+    expect(line.lead).toEqual({ key: 'routes.lineSteps', params: { count: 6 } })
+    expect(line.path).toBe('Pattern → Cutting → Patch & print → Stitching → Quality → Packing')
+    expect(line.others).toEqual({ key: 'routes.lineOthers', params: { count: 2 } })
+    expect(routeLineOf([], 0)).toEqual({ lead: { key: 'routes.lineEmpty' }, path: '', others: null })
+  })
+  it('the answer: the product’s route goes through all six; a model skips Patch & print and Quality and has one step more; a customer’s route', () => {
+    expect(routeAnswerOf(null, routeRowsOf(routing, null, looks, fixed), fixed)).toEqual({ strong: { key: 'routes.answerProduct' }, name: null, rest: [{ key: 'routes.answerProductFor' }, { key: 'routes.all' }] })
+    const model = routeAnswerOf(MODEL_ROUTE, routeRowsOf(routing, MODEL_ROUTE, looks, fixed), fixed)
+    expect(model.name).toBe('With molded sliders')
+    expect(model.rest).toEqual([{ key: 'routes.answerModel' }, { key: 'routes.skips', params: { departments: 'Patch & print, Quality' } }])
+    const customer = routeAnswerOf(CUSTOMER_ROUTE, routeRowsOf(routing, CUSTOMER_ROUTE, looks, fixed), fixed)
+    expect(customer.rest[0]).toEqual({ key: 'routes.answerCustomer', params: { customer: 'Brand Alpha' } })
+  })
+  it('a department not on the floor’s six is a new department (once), from its look', () => {
+    expect(freshDepartmentsOf(routeRowsOf(routing, MODEL_ROUTE, looks, fixed), looks).map((dept) => dept.shortName)).toEqual(['Molding'])
+    expect(freshDepartmentsOf(routeRowsOf(routing, null, looks, fixed), looks)).toEqual([])
+  })
+})
+
 describe('the face draws its model', () => {
   const ready = (over: Partial<RouteViewModel> = {}): RouteViewModel => {
     const routing = demoRouteRouting()
     const rows = routeRowsOf(routing, null, looks, fixed)
-    return { state: 'ready', problem: null, chips: routeChipsOf(routing, null), chosen: null, rows, total: totalMinutesOf(rows), notes: ruleNotesOf(routing.rules), answer: answerOf(routing), forWhom: forWhomOf(null), held: null, start: null, busy: false, actProblem: null, ...over }
+    return {
+      state: 'ready',
+      problem: null,
+      chips: routeChipsOf(routing, null),
+      chosen: null,
+      rows,
+      total: totalMinutesOf(rows),
+      notes: ruleNotesOf(routing.rules),
+      line: routeLineOf(rows, 2),
+      answer: routeAnswerOf(null, rows, fixed),
+      fresh: [],
+      lock: null,
+      held: null,
+      start: null,
+      busy: false,
+      actProblem: null,
+      ...over,
+    }
   }
   const actions = { onChoose: () => undefined, onEdit: () => undefined, onNew: () => undefined, onTakeOut: () => undefined, onRetry: () => undefined }
 
   it('chips, the steps with their department chips, the minutes of one piece, the doors, who decides the route', () => {
     const html = render(createElement(RouteView, { model: ready(), actions }))
     const text = textOf(html)
-    for (const part of ['Product route', 'With molded sliders', 'Brand Alpha checks twice', 'Edit this route…', 'New route…', '193.5 minutes for one piece.', 'Who decides the route', '1 · The product', '3 · One order line']) expect(text, part).toContain(part)
-    expect(html.match(/class="fw-dept-chip /g)?.length).toBe(6)
+    for (const part of ['6 steps in the product’s route.', 'Pattern → Cutting → Patch & print → Stitching → Quality → Packing.', 'The product’s route.', 'Every order uses it, if no other route is chosen.', 'It goes through all six departments of the floor.', 'Which route', 'With molded sliders', 'Brand Alpha checks twice', 'Edit this route…', 'New route…', '193.5 minutes for one piece.', 'Who decides the route', '1 · The product', '3 · One order line', 'When']) expect(text, part).toContain(part)
+    // owb-pd-lm4: the step is a flag (the department's icon and the step's number); the department is its name.
+    expect(html.match(/class="fw-rt-flag /g)?.length).toBe(6)
     expect(html).toContain('aria-pressed="true"')
     // "Take out" only for a chosen model or customer route.
     expect(text).not.toContain('Take out')
     expect(textOf(render(createElement(RouteView, { model: ready({ chosen: MODEL_ROUTE }), actions })))).toContain('Take out')
   })
 
-  it('a released revision: the doors stay and say why; "Start revision n…" when offered', () => {
+  it('a released revision: the doors stay and say why; ONE lock line (owb-pd-lm4: the prototype\'s words, the band starts the revision)', () => {
     const held = { key: 'held.released', params: { revision: 2, next: 3 } }
-    const html = render(createElement(RouteView, { model: ready({ held, start: { next: 3 } }), actions: { ...actions, onStartRevision: () => undefined } }))
+    const html = render(createElement(RouteView, { model: ready({ held, start: { next: 3 }, lock: { revision: 2 } }), actions: { ...actions, onStartRevision: () => undefined } }))
     expect(html).toContain('aria-disabled="true"')
-    expect(textOf(html)).toContain('Revision 2 is released. Start revision 3 to change the route.')
-    expect(textOf(html)).toContain('Start revision 3…')
+    expect(textOf(html)).toContain('Revision 2 is released: it is frozen. Start the next revision to change it.')
+  })
+
+  it('a new department: its tag in the table and the note at the end', () => {
+    const molding = looks.find((look) => look.dept.shortName === 'Molding')!.dept
+    const text = textOf(render(createElement(RouteView, { model: ready({ fresh: [molding], rows: [{ no: 1, dept: molding, name: '', minutes: '6' }] }), actions })))
+    expect(text).toContain('new department')
+    expect(text).toContain('Molding is a new department.')
   })
 
   it('no office around (the design index): one quiet line, no doors; in Italian too, with no key left on screen', () => {
@@ -226,7 +276,7 @@ describe('words and looks', () => {
   it('layout only, DS tokens only, the room decides (container queries, no media query)', () => {
     const css = readFileSync(join(HERE, 'route.css'), 'utf8')
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
-    expect(css).toContain('@container fw-rt (min-width: 960px)')
+    expect(css).toContain('@container sec (min-width: 900px)')
     expect(css).not.toContain('@media')
   })
 })

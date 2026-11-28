@@ -282,8 +282,8 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
       ) : (
         t(`tab.${tab}`)
       ),
-    count: zeroHidden(model.flow ? 'flow' : null, tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ })), // F-SA-237: the files the reader may open · owb-of-lm2: no zero
-  }))
+    count: tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ }), // F-SA-237: the files the reader may open
+  })).map((item) => ({ ...item, count: zeroHidden(model.flow ? 'flow' : null, item.count ?? null) })) // owb-of-lm2: no zero on a tab
   // F-SA-230: a section an old address named (`?tab=margin` → Money #margin) comes into view once its tab is drawn.
   // F-OM-fx5w (N8): on Money the sections above it draw after their reads (the plan, the settlement, the margin, the price check), so a
   // cold `#deposit` / `#schedule` landed short — it comes into view again once each of those reads is in (a key of their states).
