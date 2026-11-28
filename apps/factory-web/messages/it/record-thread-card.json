@@ -177,5 +177,27 @@
   },
   "org": {
     "floor": "Reparto"
+  },
+  "quiet": {
+    "office": {
+      "pictureSet": "{who} ha cambiato l'immagine dell'ordine",
+      "lineAdded": "{who} ha aggiunto una riga",
+      "lineChanged": "{who} ha modificato una riga",
+      "lineTakenOut": "{who} ha tolto una riga",
+      "ownColumnAdded": "{who} ha aggiunto una colonna del cliente",
+      "promiseSet": "{who} ha fissato la data promessa",
+      "fileShared": "{who} ha condiviso un file"
+    },
+    "side": {
+      "CUSTOMER": "Il cliente",
+      "FACTORY": "La fabbrica"
+    },
+    "detail": {
+      "words": ": {words}",
+      "pieces_one": ", {count} pezzo",
+      "pieces_other": ", {count} pezzi",
+      "count_one": " · {count} modifica",
+      "count_other": " · {count} modifiche"
+    }
   }
 }

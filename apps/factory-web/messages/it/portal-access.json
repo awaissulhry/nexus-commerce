@@ -49,7 +49,7 @@
     "customer-buyer": "Ordini e riordini, produzione e ordini urgenti, preventivi, consegne e documenti.",
     "customer-finance": "Fatture, estratti conto e pagamenti.",
     "customer-quality": "Certificati, rapporti di prova, reclami e resi; legge gli ordini in produzione.",
-    "customer-designer": "Campioni, grafiche e approvazioni dei modelli.",
+    "customer-designer": "Campioni, grafiche e approvazioni dei modelli; legge gli ordini, senza prezzi.",
     "customer-production": "Ordini in produzione: fasi, date e cosa aspetta da loro; approvazioni e ordini urgenti; senza prezzi.",
     "customer-viewer": "Legge ordini, produzione e consegne; non cambia nulla.",
     "customer-admin": "Tutto il portale clienti, e l'accesso dei colleghi.",

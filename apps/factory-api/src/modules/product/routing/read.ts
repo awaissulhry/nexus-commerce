@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import type { LocalisedNames } from '@nexus/factory-domain/product/materials/rules'
+import { libraryNamesOf } from '@nexus/factory-domain/product/routing/operations'
 import type { LibraryOperation, StepData } from '@nexus/factory-domain/product/routing/rules'
 import type { Subcontract } from '@nexus/factory-domain/product/routing/subcontract'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -76,7 +76,7 @@ const operationOf = (row: OperationRefRow): OperationFacts => ({
   companyId: row.companyId,
   code: row.code,
   name: row.name,
-  nameI18n: (row.nameI18n as LocalisedNames | null) ?? null,
+  nameI18n: libraryNamesOf(row.nameI18n),
   workCentreKind: row.workCentreKind,
   machineType: row.machineType,
   skill: row.skill,
@@ -92,7 +92,7 @@ const stepOf = (row: StepRow): StepRecord => ({
   operationId: row.operationId,
   code: row.code,
   name: row.name,
-  nameI18n: (row.nameI18n as LocalisedNames | null) ?? null,
+  nameI18n: libraryNamesOf(row.nameI18n),
   workCentreKind: row.workCentreKind,
   standardMinutes: text(row.standardMinutes),
   scanRequired: row.scanRequired,

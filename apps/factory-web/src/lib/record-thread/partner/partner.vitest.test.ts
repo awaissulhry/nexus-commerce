@@ -240,7 +240,8 @@ describe('pt-fx1 F-2 — the reader’s own messages are never unread', () => {
     expect(face({ firstNewId: 'm5', newCount: 1 })).not.toContain('data-feed-new')
     // Her own new message arriving live always shows (the list follows it): it never adds to the down button's count.
     const column = readFileSync(new URL('./view/PartnerColumn.tsx', import.meta.url), 'utf8')
-    expect(column).toContain('const unread = useMemo(() => partnerUnreadOf(model.messages, model.reading), [model.messages, model.reading])')
+    // owb-po6.4 (on purpose): the count reads the messages only — a quiet line is never unread either.
+    expect(column).toContain('const unread = useMemo(() => partnerUnreadOf(model.messages.filter((message) => !message.event), model.reading), [model.messages, model.reading])')
     expect(column).toContain('feed.map((message) => (message.mine ? { ...message, outbox: true } : message))')
     expect(column).toContain('messages: shellMessages,')
   })
