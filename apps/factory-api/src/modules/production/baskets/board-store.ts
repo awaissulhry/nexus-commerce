@@ -8,7 +8,7 @@ import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFac
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperations, type OperationRow, type Reader } from '../scans/store'
-import { basketWordsFor, designChangedOf } from './store'
+import { basketMaterialsFor, basketWordsFor, designChangedOf } from './store'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -25,6 +25,9 @@ import { basketWordsFor, designChangedOf } from './store'
  *
  * owb-fl-lm8 (S5 LM round 2; LF look/S5.md G6): each fact also says what the basket is (`label`, `pieces`: store basketWordsFor)
  * and whether its design changed lately (`newDesign`: store designChangedOf).
+ *
+ * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 26, 28): and what it is made of (`material`: store basketMaterialsFor — its cell's
+ * colourway's name, as the order page says a line's Material; null: it names nothing).
  */
 
 export const BASKETS_MAX = 600
@@ -71,6 +74,8 @@ export interface BasketFact {
   readonly pieces: number | null
   /** owb-fl-lm8: a "The design changed: …" note for the floor of its work order stands. */
   readonly newDesign: boolean
+  /** owb-fl-lm11: what it is made of (its cell's colourway's name, the order page's Material); null: it names nothing. */
+  readonly material: string | null
 }
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
@@ -107,6 +112,7 @@ const BUNDLE = {
   part: true,
   siteId: true,
   workOrderId: true,
+  workOrderSizeId: true,
   createdAt: true,
   workOrder: { select: { number: true, companyId: true, partyId: true } },
   workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } },
@@ -188,6 +194,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       })
   const codes = await customerCodesOf(db, workOrderIds)
   const words = await basketWordsFor(db, bundles)
+  const materials = await basketMaterialsFor(db, bundles)
   const changed = await designChangedOf(db, workOrderIds, now)
 
   const facts = bundles.map((bundle): BasketFact => {
@@ -232,6 +239,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),
+      material: materials.get(bundle.id) ?? null,
     }
   })
   return { facts, departments, more }

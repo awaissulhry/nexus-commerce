@@ -60,6 +60,11 @@ export const basketCard = basketRow.extend({
   /** "k of n": steps of its route done, of all. */
   progress: output({ done: z.number().int(), total: notMoney(z.number().int()) }),
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
+  /**
+   * owb-fl-lm11 (look rows 26, 28; P/ui.js basketCard `.bs` "customer · leather"): what the basket is made of — its cell's colourway's
+   * name, as the order page says a line's Material; null: it names nothing (the card says "Leather not decided"). Never a price.
+   */
+  material: z.string().nullable(),
 })
 
 export const boardContract = defineContract({

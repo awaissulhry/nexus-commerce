@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { standingKey } from '../scans/rules'
-import { boardColumns, nextToReport, slowestStep, teamNumbers } from './board'
+import { boardColumns, bundleSizeOf, nextToReport, slowestStep, teamNumbers } from './board'
 
 /** owb-fl4 (S5 server B): the Baskets board's columns, the team's numbers, the chain's slowest step and "+12". */
 
@@ -69,5 +69,21 @@ describe('nextToReport ("+12", settle 10)', () => {
     expect(nextToReport(bundles, { workOrderSizeId: 'c48', operationId: 'sew', previousOperationIds: ['cut'], standing: new Set() })?.id).toBe('b1')
     const done = new Set([standingKey('b1', 'sew'), standingKey('b2', 'sew')])
     expect(nextToReport(bundles, { workOrderSizeId: 'c48', operationId: 'sew', previousOperationIds: ['cut'], standing: done })).toBeNull()
+  })
+})
+
+describe('bundleSizeOf (owb-fl-lm11, look rows 30, 31)', () => {
+  const b = (quantity: number, status = 'ACTIVE') => ({ quantity, status })
+
+  it('the usual size of the lot’s ACTIVE bundles: a short last bundle never wins', () => {
+    expect(bundleSizeOf([b(12), b(12), b(12), b(4)])).toBe(12)
+    expect(bundleSizeOf([b(12), b(4)])).toBe(12)
+    expect(bundleSizeOf([b(1)])).toBe(1)
+  })
+
+  it('a void bundle counts for nothing; no ACTIVE bundle: null', () => {
+    expect(bundleSizeOf([b(10, 'VOID'), b(10, 'VOID'), b(6)])).toBe(6)
+    expect(bundleSizeOf([b(12, 'VOID')])).toBeNull()
+    expect(bundleSizeOf([])).toBeNull()
   })
 })
