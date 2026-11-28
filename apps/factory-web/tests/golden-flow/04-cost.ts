@@ -3,28 +3,35 @@ import { keyPaths } from './_harness/checks'
 import { defineStage } from './_harness/stages'
 
 export default defineStage({
-  proves: 'cost sheet: material by size + labour from minutes (finance sees the figures, complete; the production manager sees quantities and minutes, never a cost)',
+  proves: 'cost sheet: material by size + labour from minutes (finance sees the figures, complete; the production manager sees no cost: no Cost tab, no cost in the read)',
   async run(flow) {
     const styleId = flow.state.style.id as string
     const revisionId = flow.state.style.revisionId as string
     const sheetPath = `/costing/styles/${styleId}/revisions/${revisionId}/cost-sheet`
 
-    await flow.step('finance opens the Cost tab: a cost per garment, every input known', async () => {
+    // owb-pd-f3 (the new truth, owb-pd5b / lm5 / lm6): the Cost tab is "Cost of one piece, now" — its total row "Cost now" carries the
+    // figure when every input is known, else "known so far" and how many inputs are missing. Same proof: a figure, every input known.
+    await flow.step('finance opens the Cost tab: the cost of one piece now, every input known', async () => {
       const finance = await flow.desk('finance')
       await finance.go(`/products/styles/${styleId}?tab=cost`)
-      await expect(finance.page.getByText(/^Cost per garment/).first()).toBeVisible()
-      await expect(finance.page.getByText('Every input known').first()).toBeVisible()
-      await expect(finance.page.getByText(/€\s?\d/).first()).toBeVisible()
+      const now = finance.page.getByRole('table', { name: 'Cost of one piece, now' })
+      const total = now.getByRole('row').filter({ hasText: /^Cost now/ }).last()
+      await expect(total).toContainText(/€\s?\d/)
+      await expect(total).not.toContainText(/known so far|missing/)
       await flow.shot(finance.page, 'cost-finance')
       const sheet = (await flow.read(finance.page, `${sheetPath}?companyId=${flow.companyId}`)).sheet
       expect(sheet).toMatchObject({ complete: true, estimate: false, currency: 'EUR', missing: [] })
       expect(sheet.cells.length).toBe(3)
     })
 
-    await flow.step('the production manager opens the same tab: no cost figure, said in words', async () => {
+    // owb-pd-f3 (the new truth, S4 settle 11 + web A's tabsFor): without the cost grain there is no Cost tab at all (the address falls
+    // back to the product's first tab). Same proof: the production manager sees no cost figure, on the screen nor in the read.
+    await flow.step('the production manager opens the same address: no Cost tab, no cost figure', async () => {
       const manager = await flow.desk('manager')
       await manager.go(`/products/styles/${styleId}?tab=cost`)
-      await expect(manager.page.getByText('Cost figures are not in your role: the sheet shows quantities, minutes and what is missing.').first()).toBeVisible()
+      await expect(manager.page.getByRole('link', { name: 'Overview & variants' }).first()).toBeVisible()
+      await expect(manager.page.getByRole('link', { name: 'Cost', exact: true })).toHaveCount(0)
+      await expect(manager.page.getByRole('tab', { name: 'Cost', exact: true })).toHaveCount(0)
       await expect(manager.page.getByText(/€\s?\d/)).toHaveCount(0)
       await flow.shot(manager.page, 'cost-manager')
       const blind = (await flow.read(manager.page, `${sheetPath}?companyId=${flow.companyId}`)).sheet

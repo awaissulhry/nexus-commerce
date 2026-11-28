@@ -15,23 +15,44 @@ export default defineStage({
     const manager = await flow.desk('manager')
     const { page } = manager
 
-    const style = await flow.step('the production manager makes the draft style: jacket, EU sizes 50/52/54, PPE category II EN 17092-3 AA', async () => {
+    // owb-pd-f3 (the new truth, owb-pd-lm1 / pd4 / lm2 / lm3): "A new product" asks only its name, its type, who it is for and an
+    // optional code ("Make the draft"); the season and the protection are set in Product facts, the size scale, the sizes and the base
+    // size on Sizes & measurements — one path each. The stage still makes the same draft: jacket, EU 50/52/54 base 52, FW27, PPE II AA.
+    const style = await flow.step('the production manager makes the draft product: a jacket named and coded, from "New product…"', async () => {
       await manager.go('/products/styles')
-      await press(page.getByRole('button', { name: 'New style' }).first())
+      await press(page.getByRole('button', { name: 'New product…' }).first())
       const form = dialog(page)
+      await form.getByRole('textbox', { name: /^Its name/ }).fill(STYLE.name)
+      await form.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Jacket', exact: true }).click()
       await box(form, 'Code').fill(STYLE.code)
-      await box(form, 'Name').fill(STYLE.name)
-      await box(form, 'Season').fill('FW27')
-      await select(form, 'Size scale').selectOption({ label: 'SEED-EU-JKT · Seed EU jacket 48-56' })
-      for (const size of STYLE.sizes) await form.getByRole('button', { name: new RegExp(`^${size}( · base)?$`) }).click()
-      await select(form, 'Base size').selectOption('52')
-      await select(form, 'Standard and edition').selectOption({ label: 'EN 17092-3:2020 — class AA' })
-      const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Create draft style' })))
+      const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: 'Make the draft' })))
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)
-      await expect(select(page, 'Revision in view')).toContainText('Rev 1')
+      await expect(page.getByText('Rev 1 draft').first()).toBeVisible()
       return made.style as Record<string, any>
     })
     flow.state.style = { id: style.id, code: style.code }
+
+    await flow.step('its sizes: EU scale, sizes 50/52/54, base size 52 (Sizes & measurements)', async () => {
+      await manager.go(`/products/styles/${style.id}?tab=sizes`)
+      const scale = select(page, 'Size scale')
+      if (await scale.count()) await scale.selectOption({ label: 'SEED-EU-JKT · Seed EU jacket 48-56' })
+      const sizes = page.getByRole('group', { name: 'Sizes', exact: true })
+      for (const size of STYLE.sizes) await sizes.getByRole('button', { name: size, exact: true }).click()
+      await page.getByRole('group', { name: 'Base size', exact: true }).getByRole('button', { name: '52', exact: true }).click()
+      const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(page.getByRole('button', { name: 'Apply' }).first()))
+      expect(saved.style).toMatchObject({ sizes: [...STYLE.sizes], baseSize: '52' })
+    })
+
+    await flow.step('its facts: season FW27, PPE category II, EN 17092-3 class AA (Product facts › Change)', async () => {
+      await manager.go(`/products/styles/${style.id}?tab=overview`)
+      const facts = page.locator('#pd-facts')
+      await press(facts.getByRole('button', { name: 'Change' }).first())
+      await box(facts, 'Season').fill('FW27')
+      await facts.getByRole('radio', { name: /Category II PPE/ }).check()
+      await select(facts, 'Standard and edition').selectOption({ label: 'EN 17092-3:2020 — class AA' })
+      const saved = await answerOf(page, 'PATCH', new RegExp(`^/product/styles/${style.id}$`), () => press(facts.getByRole('button', { name: 'Save' }).first()))
+      expect(saved.style).toMatchObject({ season: 'FW27', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
+    })
 
     await flow.step('the brand is the customer (by the API: the production manager may not read customers, so the screen offers no brand)', async () => {
       byApi('02-style: the style’s brand = the customer (PATCH /product/styles/:id): the production_manager template has no parties.view, so the New style dialog and the Overview show no brand picker')
@@ -40,7 +61,8 @@ export default defineStage({
     })
 
     await flow.step('colourway RED and its three SKUs', async () => {
-      await manager.go(`/products/styles/${style.id}?tab=variants`)
+      // owb-pd-f3: the colourways live in the Overview's closed "Variants and markets" section (S4 settle 12); its address opens it.
+      await manager.go(`/products/styles/${style.id}?tab=overview#style-variants`)
       await press(page.getByRole('button', { name: 'Add colourway' }).first())
       let form = dialog(page)
       await box(form, 'Code').fill('RED')
@@ -58,7 +80,13 @@ export default defineStage({
     await flow.step('the BOM: leather by size and colour, lining, protectors; the planned hide yield', async () => {
       await manager.go(`/products/styles/${style.id}?tab=bom`)
       const add = async (code: string, fill: (form: ReturnType<typeof dialog>) => Promise<void>) => {
-        await press(page.getByRole('button', { name: 'Add material' }).first())
+        // owb-pd-f3 (owb-pd-lm7, the Materials tab as the prototype): an empty list offers "Add the first material"; with lines, the
+        // list's foot is a quick row (name · quantity · unit) and the whole window (placement, wastage, by size, by colourway) opens with
+        // the tab's key "n" (its ⓘ names it) — the same window as before.
+        await page.getByRole('button', { name: /^Add (the first|a) material$/ }).first().waitFor()
+        const first = page.getByRole('button', { name: 'Add the first material' })
+        if (await first.count()) await press(first.first())
+        else await page.locator('body').press('n')
         const form = dialog(page)
         await form.getByPlaceholder('Leather, lining, protector, zip…').fill(code)
         await form.getByRole('radio', { name: new RegExp(code) }).first().click()
@@ -105,13 +133,17 @@ export default defineStage({
       await flow.shot(page, 'bom')
     })
 
-    await flow.step('the routing: cut, sew, final inspection, pack from the operations library (minutes from the library)', async () => {
+    // owb-pd-f3 (the new truth, owb-pd2 / pd6): the Route tab has no "Add operations"; the route is built in the route builder from the
+    // factory's departments (each new step takes its department's library operation) with the minutes typed. Same four steps, same check.
+    await flow.step('the routing in the route builder: cutting, stitching, quality check, packing, each with its minutes', async () => {
       await manager.go(`/products/styles/${style.id}?tab=routing`)
-      await press(page.getByRole('button', { name: 'Add operations' }).first())
-      const form = dialog(page)
-      for (const code of ['SEED-CUT-LEA', 'SEED-SEW-ASM', 'SEED-FIN-QC', 'SEED-PACK']) await form.locator('li', { hasText: code }).getByRole('checkbox').first().check()
-      await answerOf(page, 'POST', /\/routing\/steps$/, () => press(form.getByRole('button', { name: 'Add 4 operations' })))
-      await expect(page.getByText('4 operations added.').first()).toBeVisible()
+      await press(page.getByRole('button', { name: 'Edit this route…' }).first())
+      const builder = dialog(page)
+      const steps = [['Cutting', '12'], ['Stitching', '64'], ['Quality', '6'], ['Packing', '4']] as const
+      for (const [name] of steps) await press(builder.getByRole('button', { name: `Add ${name} to the route` }))
+      for (const [index, [name, minutes]] of steps.entries()) await builder.getByRole('textbox', { name: `Minutes for step ${index + 1}, ${name}` }).fill(minutes)
+      await answerOf(page, 'PUT', /\/routing\/steps$/, () => press(builder.getByRole('button', { name: 'Save the route' })))
+      await expect(page.getByText('4 steps in the product’s route.').first()).toBeVisible()
       await flow.shot(page, 'routing')
     })
 
@@ -120,9 +152,11 @@ export default defineStage({
     const path = `/product/styles/${style.id}/revisions/${flow.state.style.revisionId}`
     const bom = (await flow.read(page, `${path}/bom`)).bom
     expect(bom.lines.length).toBe(3)
-    const minutes = JSON.stringify(await flow.read(page, `${path}/routing`)).match(/"standardMinutes":"?[0-9.]+/g) ?? []
-    expect(minutes.length, 'four routing steps with their standard minutes').toBeGreaterThanOrEqual(4)
-    expect(minutes.every((entry) => Number(entry.split(':')[1]!.replace('"', '')) > 0)).toBe(true)
+    // owb-pd-f3: the steps' own minutes. (The read also names each step's library operation; a department's default operation keeps
+    // 0 there — the minutes typed in the builder are the step's — so the old whole-answer scan read those zeros.)
+    const steps = (await flow.read(page, `${path}/routing`)).routing.steps as { standardMinutes: string }[]
+    expect(steps.length, 'four routing steps with their standard minutes').toBeGreaterThanOrEqual(4)
+    expect(steps.every((step) => Number(step.standardMinutes) > 0)).toBe(true)
     await flow.settle()
   },
 })
