@@ -134,7 +134,8 @@ describe('device enrolment (PLT-056)', () => {
     await first.get('/auth/csrf')
     const enrolled = await first.post('/floor/device/enrol', { code, appVersion: '1.0.0' })
     expect(enrolled.status).toBe(200)
-    expect(enrolled.body).toMatchObject({ device: { id: deviceId, station: { code: 'CUT-01' } }, site: { id: p1.id }, defaultLocale: 'it', operatorSignedIn: false })
+    // owb-fl-f1b: the site carries its floor languages (Site.floorLocales; a new site's default: Italian and English).
+    expect(enrolled.body).toMatchObject({ device: { id: deviceId, station: { code: 'CUT-01' } }, site: { id: p1.id, floorLocales: ['it', 'en'] }, defaultLocale: 'it', operatorSignedIn: false })
     const token = first.cookies.get(DEVICE_COOKIE)!
     expect(token.split('.').slice(0, 3)).toEqual([alpha.id, p1.id, deviceId])
     const [row] = await admin('SELECT status::text, "tokenHash", "enrolledAt", "appVersion" FROM "Device" WHERE id = $1::uuid', [deviceId])
@@ -210,6 +211,13 @@ describe('badge + PIN, name + PIN, and the lockout (PLT-057, PLT-058)', () => {
     expect(answer.status).toBe(200)
     expect(answer.body).toMatchObject({ status: 'signed_in', worker: { id: cleo.id, displayName: 'Cleo Test', locale: 'ro' }, pinMustChange: false })
     expect((await me(device)).body).toMatchObject({ worker: { locale: 'ro' }, site: { id: p1.id }, device: { station: { code: 'CUT-01' } } })
+    // owb-fl-f1b (S5 fl7's ask, pick J): both floor answers carry the SITE's floor languages, read from the site — the floor app
+    // offers a language (Urdu) to a tablet or a person only where its site lists it.
+    const before = (await admin('SELECT "floorLocales" FROM "Site" WHERE id = $1::uuid', [p1.id]))[0]!.floorLocales as string[]
+    await admin(`UPDATE "Site" SET "floorLocales" = '{it,en,ro}' WHERE id = $1::uuid`, [p1.id])
+    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'] })
+    expect((await device.browser.get('/floor/device')).body.site.floorLocales).toEqual(['it', 'en', 'ro'])
+    await admin('UPDATE "Site" SET "floorLocales" = $2::text[] WHERE id = $1::uuid', [p1.id, before])
     expect((await device.browser.post('/floor/sign-out')).status).toBe(200)
 
     const roster = (await device.browser.get('/floor/device')).body.roster as { id: string; displayName: string }[]
@@ -663,14 +671,18 @@ describe('Statuto dei Lavoratori art. 4 and GDPR art. 5(1)(c): minimal worker re
   })
 
   it('MES-276 and Statuto dei Lavoratori art. 4: no biometric, personal or monitoring column in any floor table; the registry never says who', async () => {
-    const tables = ['Device', 'DeviceEnrolment', 'Worker', 'Badge', 'WorkerRole', 'FloorSession', 'FloorSettings']
+    // owb-fl0 (S5 floor baskets 2): the floor's own new rows are held to the same rule — a leader's "Do this first" mark and a
+    // worker's "Tell the office" (whose name only when they chose it).
+    const tables = ['Device', 'DeviceEnrolment', 'Worker', 'Badge', 'WorkerRole', 'FloorSession', 'FloorSettings', 'BasketFlag', 'FloorSuggestion']
     const columns = await admin(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1::text[])`, [tables])
     expect(new Set(columns.map((column) => column.t))).toEqual(new Set(tables))
     expect(columns.filter((column) => FORBIDDEN.test(column.c)).map((column) => `${column.t}.${column.c}`)).toEqual([])
     // A floor session records who, where and when; nothing counts or scores the work.
+    // owb-fl0 (S5 settle 2, on purpose): a phone's "where am I" — the department the worker picked and the station it took
+    // (both cleared with the session; scans never read them). A where, not a count or a score.
     const session = await admin(`SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'FloorSession' ORDER BY column_name`)
     expect(session.map((column) => column.c)).toEqual(
-      ['badgeId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'tenantId', 'tokenHash', 'workerId'].sort(),
+      ['badgeId', 'departmentId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'stationId', 'tenantId', 'tokenHash', 'workerId'].sort(),
     )
     const device = await tablet(p1)
     const una = await worker(p1, 'Una Test')
