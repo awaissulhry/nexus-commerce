@@ -182,7 +182,7 @@ describe('2.2 the preview: what it would do', () => {
   it('owb-ss-lm2a: the sample card says the customer CODE (never the name) and the due day; the design waits while its newest approval is OPEN', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
     const [order] = await admin<{ companyId: string; partyId: string; due: string | null }>(`SELECT "companyId", "partyId", to_char(coalesce("promiseDate", "requestedDate"), 'YYYY-MM-DD') AS due FROM "SalesOrder" WHERE id = $1`, [ids.off])
-    const [party] = await admin<{ code: string; name: string }>(`SELECT code, name FROM "Party" WHERE id = $1`, [order!.partyId])
+    const [party] = await admin<{ code: string; name: string }>(`SELECT code, "legalName" AS name FROM "Party" WHERE id = $1`, [order!.partyId])
     expect(preview.card).toEqual({ customerCode: floorCustomer([party!]) ?? '', dueDate: order!.due })
     expect(JSON.stringify(preview.card)).not.toContain(party!.name)
     expect(preview.designWaits).toBe(false)
