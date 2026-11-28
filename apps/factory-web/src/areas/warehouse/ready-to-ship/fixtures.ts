@@ -15,15 +15,15 @@ const GROUPS: readonly CustomerGroup[] = [
     name: 'Brand Alpha',
     pieces: 9,
     orders: [
-      { salesOrderId: 'so-1', number: 'SO-2026-0101', customerRef: 'PO-ALPHA-12', pieces: 5 },
-      { salesOrderId: 'so-2', number: 'SO-2026-0102', customerRef: null, pieces: 4 },
+      { salesOrderId: 'so-1', number: 'SO-2026-0101', customerRef: 'PO-ALPHA-12', title: 'Club jacket', pieces: 5, ordered: 5, promised: '2026-12-02' },
+      { salesOrderId: 'so-2', number: 'SO-2026-0102', customerRef: null, title: 'Race gloves +1', pieces: 4, ordered: 10, promised: null },
     ],
   },
-  { partyId: 'party-b', code: 'C-BETA', name: 'Brand Beta', pieces: 12, orders: [{ salesOrderId: 'so-3', number: 'SO-2026-0103', customerRef: 'PO-BETA-7', pieces: 12 }] },
+  { partyId: 'party-b', code: 'C-BETA', name: 'Brand Beta', pieces: 12, orders: [{ salesOrderId: 'so-3', number: 'SO-2026-0103', customerRef: 'PO-BETA-7', title: 'Leather suit', pieces: 12, ordered: 12, promised: '2026-11-30' }] },
 ]
 const SHIPS: readonly ShipmentLine[] = [
-  { id: 'sh-1', number: 'SH-2026-0041', status: 'DRAFT', customer: 'Brand Alpha', orders: ['SO-2026-0099'], garments: 6, parcels: 1, carrier: null, at: '2026-11-27T09:00:00.000Z' },
-  { id: 'sh-2', number: 'SH-2026-0040', status: 'PACKED', customer: 'Brand Beta', orders: ['SO-2026-0098', 'SO-2026-0097'], garments: 20, parcels: 3, carrier: 'GLS', at: '2026-11-26T09:00:00.000Z' },
+  { id: 'sh-1', number: 'SH-2026-0041', status: 'DRAFT', customer: 'Brand Alpha', orders: ['SO-2026-0099'], garments: 6, parcels: 1, carrier: null, at: '2026-11-27T09:00:00.000Z', place: 'Milan, IT', leftAt: null, tracking: [] },
+  { id: 'sh-2', number: 'SH-2026-0040', status: 'PACKED', customer: 'Brand Beta', orders: ['SO-2026-0098', 'SO-2026-0097'], garments: 20, parcels: 3, carrier: 'GLS', at: '2026-11-26T09:00:00.000Z', place: 'Lyon, FR', leftAt: null, tracking: ['1Z999AA10123456784'] },
 ]
 const base: ReadyToShipViewModel = {
   prefix: '/w/DEMO',
@@ -31,12 +31,14 @@ const base: ReadyToShipViewModel = {
   groups: { state: 'ready', value: GROUPS },
   ticked: new Set(),
   picked: { orders: 0, customers: 0, pieces: 0 },
+  send: true,
   one: { words: { key: 'act.makeShipment' }, held: { key: 'held.pick' } },
   drafts: [],
   busy: false,
   problem: null,
   chip: 'open',
   shipments: { state: 'ready', value: SHIPS },
+  counts: { open: { n: 2, more: false }, onTheWay: { n: 0, more: false }, arrived: { n: 5, more: false }, all: { n: 7, more: false } },
 }
 
 export const designScreen = defineDesignScreen<ReadyToShipViewModel>({
@@ -57,8 +59,9 @@ export const designScreen = defineDesignScreen<ReadyToShipViewModel>({
       model: { ...base, ticked: new Set(['so-1', 'so-3']), picked: { orders: 2, customers: 2, pieces: 17 }, one: { words: { key: 'act.oneShipment', params: { count: 2 } }, held: { key: 'held.twoCustomers', params: { count: 2 } } } },
       note: 'The button stays and says why: two customers never travel in one shipment.',
     },
+    { id: 'plan-only', label: 'A planner without pack and send', model: { ...base, send: false }, note: 'Each order says Plan a shipment… (walk 57).' },
     { id: 'read-only', label: 'A reader without the plan right', model: { ...base, plan: false }, note: 'No tick boxes, no acts.' },
-    { id: 'empty', label: 'Nothing is ready', model: { ...base, groups: { state: 'ready', value: [] }, shipments: { state: 'ready', value: [] } } },
+    { id: 'empty', label: 'Nothing is ready', model: { ...base, groups: { state: 'ready', value: [] }, shipments: { state: 'ready', value: [] }, counts: { open: { n: 0, more: false }, onTheWay: { n: 0, more: false }, arrived: { n: 0, more: false }, all: { n: 0, more: false } } } },
     { id: 'failed', label: 'The orders could not be read', model: { ...base, groups: { state: 'failed', problem: 'problem.read.unavailable' } } },
   ],
 })

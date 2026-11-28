@@ -2,7 +2,7 @@
   "routes": {
     "title": "Routes",
     "which": "Which route",
-    "product": "Product route",
+    "product": "The product’s route",
     "answerSteps_one": "The product's route has {count} step.",
     "answerSteps_other": "The product's route has {count} steps.",
     "answerOthers_one": "{count} other route for a model or a customer.",
@@ -19,7 +19,28 @@
     "rulesTitle_one": "{count} thing to fix in this route",
     "rulesTitle_other": "{count} things to fix in this route",
     "outside": "The routes are read from the factory server.",
-    "failed": "The route could not be read"
+    "failed": "The route could not be read",
+    "info": "The departments this product goes through. A model or a customer of the same product can have its own route. The production manager builds the routes, on a draft, in the route builder.",
+    "lineSteps_one": "{count} step in the product’s route.",
+    "lineSteps_other": "{count} steps in the product’s route.",
+    "lineOthers_one": "{count} other route for a model or a customer.",
+    "lineOthers_other": "{count} other routes for a model or a customer.",
+    "lineEmpty": "The product’s route has no step yet.",
+    "lock": "Revision {revision} is released: it is frozen. Start the next revision to change it.",
+    "answerProduct": "The product’s route.",
+    "answerProductFor": "Every order uses it, if no other route is chosen.",
+    "answerModel": "a model: sales picks it on the order line.",
+    "answerModelOnly": "a model only for {customer}: sales picks it on that customer’s order lines.",
+    "answerCustomer": "only for {customer}: it is used by itself on that customer’s orders.",
+    "skips": "It does not go through {departments}.",
+    "all": "It goes through all six departments of the floor.",
+    "allMore_one": "It goes through all six departments of the floor, and has {count} step more.",
+    "allMore_other": "It goes through all six departments of the floor, and has {count} steps more.",
+    "newDept": "new department",
+    "fresh_one": "{departments} is a new department.",
+    "fresh_other": "{departments} are new departments.",
+    "freshFloor": "The floor follows this route: each department has its own screen, colour and number.",
+    "and": " and "
   },
   "col": {
     "step": "Step",
@@ -56,15 +77,20 @@
     "answer": "The most exact level wins. One product is never made in two ways by mistake.",
     "product": {
       "label": "1 · The product",
-      "value": "Its normal route. The production manager builds it, on a draft."
+      "value": "Its normal route. The production manager builds it"
     },
     "model": {
       "label": "2 · A model or a customer",
-      "value": "Its own route for the same product. The production manager builds it; sales picks the model on the order line; a customer's route is used by itself."
+      "value": "Its own route for the same product. The production manager builds it. Sales picks the model on the order line; a customer’s route is used by itself"
     },
     "line": {
       "label": "3 · One order line",
-      "value": "An exception, with a reason. Only the production manager makes it, until the basket cards are printed."
+      "value": "An exception. Only the production manager builds it, with a reason"
+    },
+    "info": "Levels: the most exact one wins. One product is never made in two ways by mistake.",
+    "when": {
+      "label": "When",
+      "value": "Routes change on a draft. On an order: until the print (“Print and start the work”)"
     }
   },
   "more": {
@@ -126,7 +152,7 @@
     "minutesOf": "Minutes for step {no}, {name}",
     "min": "min",
     "removeOf": "Take step {no}, {name}, out",
-    "dropEnd": "Drop a department here: it goes to the end.",
+    "dropEnd": "Drop a department here: it goes to the end",
     "empty": "The route is empty. Drag a department here, or press its +.",
     "errorsTitle_one": "{count} thing holds Save",
     "errorsTitle_other": "{count} things hold Save",

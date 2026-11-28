@@ -1,7 +1,7 @@
 {
   "ready": {
     "title": "Ready to ship",
-    "info": "Every order with garments that are ready and on no shipment yet, by customer. Tick orders of one customer: they go in one shipment. The box beside a customer ticks all its orders. Then pack and send in Warehouse.",
+    "info": "Every order with pieces that are ready and in no shipment yet, by customer. Click a box to select an order · the box beside a customer selects all its orders · the buttons show above the list.",
     "answer": "Tick orders of one customer. They go in one shipment.",
     "picked_one": "{count} order ticked · {pieces} pieces",
     "picked_other": "{count} orders ticked · {pieces} pieces",
@@ -11,13 +11,23 @@
     "pieces_one": "{count} piece ready",
     "pieces_other": "{count} pieces ready",
     "tickCustomer": "Tick every order of {name}",
-    "tickOrder": "Tick {number}"
+    "tickOrder": "Tick {number}",
+    "of_one": "{ready} of {count} piece ready",
+    "of_other": "{ready} of {count} pieces ready",
+    "promised": "promised {day}",
+    "bulk": "Actions for the ticked orders",
+    "selected_one": "{count} selected",
+    "selected_other": "{count} selected",
+    "clear": "Clear"
   },
   "act": {
-    "makeShipment": "Make a shipment",
-    "oneShipment_one": "One shipment for the {count} order",
-    "oneShipment_other": "One shipment for the {count} orders",
-    "addTo": "Add to {number}"
+    "makeShipment": "Create a shipment…",
+    "oneShipment_one": "One shipment for the {count} order…",
+    "oneShipment_other": "One shipment for the {count} orders…",
+    "addTo": "Add to {number}",
+    "ship": "Ship…",
+    "shipReady": "Ship the ready pieces…",
+    "plan": "Plan a shipment…"
   },
   "held": {
     "noRight": "Your role does not plan shipments",
@@ -29,22 +39,31 @@
   },
   "ships": {
     "title": "Shipments",
-    "info": "Every shipment, the newest first: Open (a draft or packed), On the way, Arrived, or All. Open one to pack it, to move garments between parcels and to type the tracking numbers.",
+    "info": "Every shipment, the newest first: open ones, shipped ones, and the ones that arrived. Open a shipment to pack it, to move pieces between parcels, and to type the tracking numbers.",
     "answer_one": "{count} shipment",
     "answer_other": "{count} shipments",
-    "empty": "No shipment here.",
+    "empty": "No shipment yet.",
     "none": "No shipment here.",
     "chips": "Which shipments",
     "chip": {
       "open": "Open",
-      "onTheWay": "On the way",
+      "onTheWay": "Shipped",
       "arrived": "Arrived",
       "all": "All"
     },
     "garments_one": "{count} garment",
     "garments_other": "{count} garments",
     "parcels_one": "{count} parcel",
-    "parcels_other": "{count} parcels"
+    "parcels_other": "{count} parcels",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "to": "To {place}",
+    "noCarrier": "Carrier not chosen",
+    "carries": "Carries {orders}",
+    "left": "Left {day}",
+    "pack": "Pack it…",
+    "openPlan": "Open the plan…",
+    "open": "Open shipment {number}"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again"

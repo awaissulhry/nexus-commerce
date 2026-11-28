@@ -30,7 +30,7 @@ import { insertRouteSteps, partiesOf, readRoutes, replaceRouteSteps, routeViewOf
  *             only
  *   steps     factory-domain routeProblems (./plan): 400 `refusal/<code>` on an error; each step works with its department's default
  *             operation
- *   in use    a route an order line picked is not taken out (409 in words)
+ *   in use    a route an order line picked is not taken out (409 ROUTE_IN_USE "An order line uses this route.")
  *
  * Audit: a row on the StyleRoute and one on the revision (the product's history line, no money); `style.routing_changed`.
  */
@@ -62,6 +62,9 @@ function record(tools: CommandTools, style: LockedStyle, revisionId: string, rev
   tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId: style.companyId, after: { routes: change } })
   tools.emit({ type: 'style.routing_changed', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: style.code, revisionId, revision, stepIds: [...stepIds] } })
 }
+
+/** owb-pd-f1b: a route an order line picked is not taken out (409 `refusal/ROUTE_IN_USE`). */
+const ROUTE_IN_USE = { en: 'An order line uses this route.', it: 'Una riga d’ordine usa questo percorso.' }
 
 /** A revision's routes have different names (the wave's unique key): 409 in words. */
 const ROUTE_NAME_TAKEN = { en: 'Another route of this revision has this name.', it: 'Un altro percorso di questa revisione ha questo nome.' }
@@ -158,8 +161,9 @@ export async function deleteStyleRoute(caller: CommandCaller, styleId: string, r
     const { tx } = tools
     const draft = await lockDraftRevision(tx, styleId, revisionId)
     const route = await routeAt(tx, revisionId, routeId, version)
+    // owb-pd-f1b (DONE-S4 § 6): a route an order line picked stays — 409 ROUTE_IN_USE in words.
     const picked = await tx.salesOrderLineRoute.count({ where: { styleRouteId: routeId } })
-    if (picked > 0) throw new ConflictError(`${picked} order line(s) use this route: it stays while they do.`)
+    if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', message: ROUTE_IN_USE.en }])
     const steps = await tx.styleRouteStep.deleteMany({ where: { routeId } })
     const removed = await tx.styleRoute.deleteMany({ where: { id: routeId } })
     if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.')

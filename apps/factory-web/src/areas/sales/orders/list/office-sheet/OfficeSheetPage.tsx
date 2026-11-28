@@ -12,7 +12,9 @@ import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter } from './api'
-import { NS, OFFICE_COLUMNS, filtersOf, tilesOf } from './map'
+import { NS, OFFICE_COLUMNS, TILES, filtersOf, tilesOf } from './map'
+import { TILE_LOOK } from './tile-look'
+import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
 import { AsksWindow } from './windows/AsksWindow'
 import { DeleteDraftsWindow } from './windows/DeleteDraftsWindow'
@@ -22,6 +24,9 @@ import { SheetPictureWindow } from './windows/SheetPictureWindow'
 import { GiveDesignerWindow } from './windows/GiveDesignerWindow' // owb-of4
 import { ConfirmOrderWindow } from '../../draft/ConfirmOrderWindow' // owb-of4 (lead): THE Confirm window for bulk Confirm
 import './office-sheet.css'
+
+/** The tiles that are the filter they set (pressed while it is shown): Incoming, Waiting for the print, In production, Ready to ship. */
+const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'inProduction', 'readyToShip'])
 
 /**
  * owb-of3 step 4 — Sales › Orders, the Sheet: the ONE orders sheet part (kind `office`) on of1's sheet read — Draft and Sent orders
@@ -53,43 +58,24 @@ function Page() {
     return () => clearTimeout(timer)
   }, [q, actions])
   const shown = model.window
+  const exportAct = actions.bulk.find((act) => act.id === 'export') ?? null
   const done = actions.onDone
   const close = actions.onCloseWindow
 
   return (
     <div className="fw-osp">
-      <div className="fw-osp-head">
-        <h2 className="fw-osp-title">{t('office.title')}</h2>
-        <span className="fw-osp-muted" role="status">
-          {o(`live.${model.live}`)}
-        </span>
-        <span className="fw-osp-grow" />
-        <SegmentedControl
-          size="sm"
-          ariaLabel={o('list.layoutLabel')}
-          value="list"
-          onChange={(value) => actions.onLayout(value === 'board' ? 'board' : value === 'week' ? 'week' : 'list')}
-          options={[
-            { value: 'list', label: o('layout.list') },
-            { value: 'board', label: o('layout.board') },
-            { value: 'week', label: o('layout.week') },
-          ]}
+      {/* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles first (a press filters), then the sheet's
+          card — the tabs with the view switch at their right, the toolbar (count · search · Autosave · New row · Export), the grid. */}
+      {model.tiles && (
+        <OfficeTiles
+          label={t('part.filters')}
+          tiles={tilesOf(model.tiles, t, actions.onFilter).map((tile) => {
+            const id = tile.id as keyof typeof TILE_LOOK
+            const filter = TILES.find((item) => item.id === id)?.filter
+            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: PRESSES.has(id) && filter === model.filter }
+          })}
         />
-        <Button size="sm" variant="primary" heldReason={model.manage ? null : t('office.refused.forbidden')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
-          <Plus size={14} aria-hidden /> {o('list.new')}
-        </Button>
-      </div>
-
-      <div className="fw-osp-tools">
-        <span className="fw-osp-search">
-          <Input value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.search')} aria-label={t('office.search')} />
-        </span>
-        {model.updates > 0 && (
-          <Button size="sm" variant="tonal" onClick={actions.onShowUpdates}>
-            <RefreshCw size={14} aria-hidden /> {t('office.updates', { count: model.updates })}
-          </Button>
-        )}
-      </div>
+      )}
 
       {model.notice && (
         <Banner
@@ -109,7 +95,43 @@ function Page() {
           orders={model.orders}
           columns={OFFICE_COLUMNS}
           filters={{ items: filtersOf(model.tiles, t), active: model.filter, onPick: (id) => isSheetFilter(id) && actions.onFilter(id) }}
-          tiles={tilesOf(model.tiles, t, actions.onFilter)}
+          filtersEnd={
+            <SegmentedControl
+              size="sm"
+              ariaLabel={o('list.layoutLabel')}
+              value="list"
+              onChange={(value) => actions.onLayout(value === 'board' ? 'board' : value === 'week' ? 'week' : 'list')}
+              options={[
+                { value: 'list', label: t('office.view.sheet') },
+                { value: 'board', label: o('layout.board') },
+                { value: 'week', label: o('layout.week') },
+              ]}
+            />
+          }
+          toolbar={
+            <>
+              <span className="fw-osp-search">
+                <Input value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.search')} aria-label={t('office.search')} />
+              </span>
+              {model.updates > 0 && (
+                <Button size="sm" variant="tonal" onClick={actions.onShowUpdates}>
+                  <RefreshCw size={14} aria-hidden /> {t('office.updates', { count: model.updates })}
+                </Button>
+              )}
+            </>
+          }
+          toolbarEnd={
+            <>
+              <Button size="sm" heldReason={model.manage ? null : t('office.refused.forbidden')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
+                <Plus size={14} aria-hidden /> {t('office.newRow')}
+              </Button>
+              {exportAct ? (
+                <Button size="sm" heldReason={model.orders.length === 0 ? t('part.empty') : null} onClick={() => exportAct.run(model.orders.map((order) => order.key))}>
+                  {t('office.bulk.export')}
+                </Button>
+              ) : null}
+            </>
+          }
           onCommit={actions.onCommit}
           onOpen={actions.onOpen}
           onNewOrder={model.manage ? actions.onNewOrder : undefined}

@@ -296,7 +296,7 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     const page = await ok('warehouse', 'GET', '/shipping/our-warehouses')
     const north = (page.warehouses as Json[]).find((row) => row.siteId === WAREHOUSE)!
     expect(north).toMatchObject({ code: 'SEED-WH1', name: 'Seed warehouse North', city: 'Seedport', country: 'IT', atWarehouse: [] })
-    expect(north.onTheWay).toEqual([expect.objectContaining({ shipmentId: ids.leg, pieces: 1, customer: expect.objectContaining({ partyId: A.customer }) })])
+    expect(north.onTheWay).toEqual([expect.objectContaining({ shipmentId: ids.leg, pieces: 1, customer: expect.objectContaining({ partyId: A.customer }), salesOrders: [expect.objectContaining({ number: expect.any(String) })], labelSentAt: null /* owb-ss-lm1a */ })])
   })
 
   it('invoicing never bills the transfer DDT (the queue, the deferred invoices, the candidates; by its id: 409 in words)', async () => {
