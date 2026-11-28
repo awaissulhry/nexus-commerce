@@ -87,7 +87,6 @@
     "takeBack": "This order can no longer be taken back: ask the factory."
   },
   "lines": {
-    "notes": "Notes on the order: the factory sees them.",
     "asked_one": "{count} change not asked yet",
     "asked_other": "{count} changes not asked yet",
     "undo": "Undo",
