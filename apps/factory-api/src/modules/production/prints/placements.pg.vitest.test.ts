@@ -107,12 +107,13 @@ beforeAll(async () => {
      VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'mockup.pdf', 'application/pdf', 4000, repeat('d', 64), $5, $6, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], 'ARTWORK', now(), now(), now())`,
     [ids.file, A.tenant, A.companyA, ids.line, store, `t/${A.tenant}/c/${A.companyA}/2026/${ids.file}`],
   )
-  // Two office designers (made up); one is put on the order (a follower, as S2's people writer does).
-  await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+  // Two office designers (made up); one is put on the order (a follower ADDED by an office person, named, as S2's people writer does).
+  const adder = newId()
+  await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: adder }, async (client) => {
     for (const [id, email] of [[DESIGNER_ON, 'dina.on@factory-a.example.com'], [DESIGNER_OFF, 'dario.off@factory-a.example.com']] as const) {
       await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
     }
-    await client.recordFollower.create({ data: { id: newId(), recordType: 'SalesOrder', recordId: order.id, userId: DESIGNER_ON, reason: 'ADDED' }, select: { id: true } })
+    await client.recordFollower.create({ data: { id: newId(), recordType: 'SalesOrder', recordId: order.id, userId: DESIGNER_ON, reason: 'ADDED', createdById: adder }, select: { id: true } })
   })
   redis = testRedis()
   connection = redis.connect()
