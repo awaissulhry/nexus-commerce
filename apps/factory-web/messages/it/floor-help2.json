@@ -93,8 +93,7 @@
       "TOLD": "Segnalato",
       "COMES": "Il caposquadra arriva",
       "OFFICE": "Ora è in mano all'ufficio",
-      "SOLVED": "Risolto",
-      "reprint": "L'ufficio la ristampa"
+      "SOLVED": "Risolto"
     },
     "sent": {
       "photo": "Foto inviata all'ufficio.",
@@ -148,7 +147,7 @@
     "problems": "Problemi",
     "onlyYou": "Lo vedi solo tu.",
     "settings": "Impostazioni",
-    "recordNone": "Ancora niente. Qui si vede il lavoro salvato su questo telefono.",
+    "recordNone": "Ancora niente. Qui si vedono le tue scansioni.",
     "recordOpen": "Apri le mie registrazioni"
   },
   "tell": {
@@ -168,7 +167,6 @@
     "sendGroup": "Invia",
     "withName": "Invia con il mio nome",
     "withoutName": "Invia senza il mio nome",
-    "privacy": "Senza il tuo nome, l'ufficio non vede chi l'ha inviato.",
     "sent": "L'ufficio l'ha ricevuto.",
     "held": {
       "kind": "Prima tocca di cosa si tratta.",

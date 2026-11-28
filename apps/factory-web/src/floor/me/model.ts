@@ -1,3 +1,4 @@
+import type { TileKey } from '../model'
 import type { QueueItem } from '../queue/model'
 
 /**
@@ -66,3 +67,10 @@ export function onRecord(items: readonly Pick<QueueItem, 'state' | 'workerId'>[]
 
 /** The net strip stands when the network is gone or something waits; else the page stays short. */
 export const netStripShown = (online: boolean, waiting: number): boolean => !online || waiting > 0
+
+/**
+ * owb-fl-lm6 row 14 (lead settle): the phone's own jobs Me shows as tiles. My day is the page's own tiles; Clock in & out and Report an
+ * incident are not on the phone's Me (the prototype has neither; a tablet keeps them on its Home).
+ */
+const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock', 'incident']
+export const meJobsOf = (keys: readonly TileKey[]): TileKey[] => keys.filter((key) => !NOT_ON_ME.includes(key))

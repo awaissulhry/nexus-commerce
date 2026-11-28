@@ -7,7 +7,8 @@ import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { changeRoute, fetchBasket, moveBaskets, normalRoute, type RouteTarget } from '../api'
+import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type RouteTarget } from '../api'
+import { orderScopes, teamOrderCountOf } from '../../leader/model'
 import { deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { undoStore } from '../undo/store'
@@ -20,11 +21,14 @@ import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/
  * code) or many (Change all on an order: each basket read here, at once). A tap sends fl2's move (`POST /production/baskets/move`; many =
  * one call per target step, as each work order has its own steps), puts the Undo bar's entry, and closes. The route editor sends
  * `POST /production/baskets/route` (or `/route/normal`), online only. A refusal stays in the window, in words.
+ * owb-fl-lm7 (P/fsteps.js fsEditModal `sibs`): the route window of ONE basket offers "Only this basket · All baskets of the order (n)"
+ * only when the team has more than one basket of that order — n from the leader's row (`orderBaskets`), else read once from the team
+ * read when the route window opens; a failed read offers both with no count (as before).
  */
 
 export type StepsTarget =
-  | { readonly kind: 'view'; readonly view: BasketView }
-  | { readonly kind: 'code'; readonly code: string }
+  | { readonly kind: 'view'; readonly view: BasketView; readonly orderBaskets?: number | null }
+  | { readonly kind: 'code'; readonly code: string; readonly orderBaskets?: number | null }
   | { readonly kind: 'order'; readonly salesOrderId: string | null; readonly label: string; readonly codes: readonly string[] }
 
 type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly (ManyBasket & { readonly own: boolean })[] }
@@ -43,6 +47,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const [addOpen, setAddOpen] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The team's baskets of this basket's order, read here when the opener did not say (undefined: not read; null: unknown).
+  const [counted, setCounted] = useState<number | null | undefined>(undefined)
 
   const load = useCallback(async () => {
     if (!target) return
@@ -71,11 +77,25 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
     setDraft(EMPTY_DRAFT)
     setAddOpen(false)
     setSaid(null)
+    setCounted(undefined)
     void loadNow.current()
   }, [open])
 
   const one = loaded.state === 'one' ? loaded.view : null
   const many = loaded.state === 'many' ? loaded.baskets : null
+  const given = target && target.kind !== 'order' ? (target.orderBaskets ?? null) : null
+  const orderId = one?.basket.salesOrderId ?? null
+  const wantCount = open && leader && mode.kind === 'route' && orderId !== null && given === null && counted === undefined
+  useEffect(() => {
+    if (!wantCount || !orderId) return
+    let live = true
+    fetchTeam(api)
+      .then((answer) => live && setCounted(answer.ok ? teamOrderCountOf(answer.value, { salesOrderId: orderId }) : null))
+      .catch(() => live && setCounted(null))
+    return () => {
+      live = false
+    }
+  }, [wantCount, orderId, api])
   const chosen = useMemo(() => (many ? chosenOf(many, choice) : []), [many, choice])
   const rows = useMemo(() => (one ? stepRowsOf(one.route.steps, locale) : []), [one, locale])
   const manyRows = useMemo(() => (many ? manyRowsOf(chosen, locale) : []), [many, chosen, locale])
@@ -136,7 +156,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         groupId = sent.answer.value.groupId
       }
       const from = rows.find((candidate) => candidate.state === 'here')
-      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY })
+      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY, pic: { id: one.basket.id, label: one.basket.words.label, picture: one.picture, at: Date.now() } })
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
       if (sent.kept) {
@@ -307,7 +327,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
             ? {
                 view: routeView,
                 draft,
-                scopes: one ? (one.basket.salesOrderId ? ['one', 'order'] : []) : target.kind === 'order' && target.salesOrderId ? ['chosen', 'order'] : [],
+                scopes: one ? (orderScopes(one.basket.salesOrderId, given ?? counted) ? ['one', 'order'] : []) : target.kind === 'order' && target.salesOrderId ? ['chosen', 'order'] : [],
+                orderCount: one ? (given ?? counted ?? null) : target.kind === 'order' ? target.codes.length : null,
                 chosen: chosen.length,
                 addOpen,
                 departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed),

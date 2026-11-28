@@ -26,9 +26,12 @@ export function chipsOf(board: FloorBoard): BoardChip[] {
   return [...board.columns.map((column) => ({ key: column.department.id, department: column.department, count: column.baskets.length })), { key: READY_CHIP, department: null, count: board.readyToShip.length }]
 }
 
-/** The chip a board opens on: the phone's department when it has baskets there, else the first chip with baskets, else the first. */
+/**
+ * The chip a board opens on: the phone's department (owb-fl-lm7, P/floor.js floorBoard `UI.dept`: even with no basket there, and it
+ * stays when the leader turns to Whole floor), else the first chip with baskets, else the first.
+ */
 export function firstChip(chips: readonly BoardChip[], departmentId: string | null): string {
-  const mine = chips.find((chip) => chip.key === departmentId && chip.count > 0)
+  const mine = departmentId ? chips.find((chip) => chip.key === departmentId) : undefined
   return (mine ?? chips.find((chip) => chip.count > 0) ?? chips[0])?.key ?? READY_CHIP
 }
 

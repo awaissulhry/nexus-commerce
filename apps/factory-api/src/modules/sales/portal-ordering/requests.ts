@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
@@ -595,7 +596,9 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
       data: { id, companyId: writer.companyId, partyId: writer.partyId, source: body.source ?? 'PICKER', currency, ...headerData(body), shipToAddressId: shipTo, createdById: writer.userId, createdAt: tools.now, updatedAt: tools.now, lastEditedById: writer.userId, lastEditedAt: tools.now /* B-CP-075 */ },
       select: { id: true },
     })
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: id, companyId: writer.companyId, after: { status: 'DRAFT', source: body.source ?? 'PICKER', ...headerData(body), shipToAddressId: shipTo, ...(writer.door === 'office' ? { byOffice: true } : {}) } })
+    // owb-po-lms3: it starts with the own columns of the customer's last order or draft (only the columns, never a value).
+    const ownColumnIds = await startWithLastColumns(tools.tx, { id, companyId: writer.companyId, partyId: writer.partyId }, writer.userId, tools.now)
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: id, companyId: writer.companyId, after: { status: 'DRAFT', source: body.source ?? 'PICKER', ...headerData(body), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(writer.door === 'office' ? { byOffice: true } : {}) } })
     draftChanged(tools, { id, companyId: writer.companyId, partyId: writer.partyId }) // B-CP-071
     return null
   })

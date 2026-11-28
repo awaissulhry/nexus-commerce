@@ -11,6 +11,7 @@ import { undoGroupsOf, UndoStore } from '../undo/store'
 import { UndoBar } from '../undo/view/UndoBar'
 import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type ManyBasket } from './model'
 import { StepsBody, StepsFoot, type StepsWindowModel } from './view/StepsWindowView'
+import { RouteEditorView, type RouteEditorModel } from '../route/view/RouteEditorView'
 
 /**
  * owb-fl6 — the Steps window, Change all, the route editor and the Undo bar (written, run at the end: Owner rule). The rules of design
@@ -182,6 +183,17 @@ describe('ONE Undo bar', () => {
     expect(give).not.toContain('>Undo<')
   })
 
+  it('ONE basket\'s picture stands at the start of the bar (owb-fl-lm6 row 24, P fundoBar); many baskets: none', () => {
+    const pic = { id: 'bnd-1', label: 'Suit · No. 19', picture: { fileId: 'file-1', src: 'https://files.example.com/b-0405.jpg', expiresAt: '2026-11-28T12:00:00.000Z' }, at: 0 }
+    const one = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: 'B-0405', count: 1, from: deptOf(QUALITY, 'en'), to: null, toReady: true, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(one.indexOf('fw-bk-undo-pic')).toBeGreaterThan(0)
+    expect(one.indexOf('fw-bk-undo-pic')).toBeLessThan(one.indexOf('B-0405'))
+    const give = draw(createElement(UndoBar, { model: { entry: { kind: 'give', code: 'B-0405', from: 'Person 1', to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: 'p1', pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(give).toContain('fw-bk-undo-pic')
+    const many = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: null, count: 3, from: null, to: deptOf(QUALITY, 'en'), toReady: false, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
+    expect(many).not.toContain('fw-bk-undo-pic')
+  })
+
   it('the Steps window: a worker reads who changes the route; a leader has Change the route; back asks why in three taps', () => {
     const base: StepsWindowModel = { open: true, title: 'Steps · B-0431', state: 'ready', mode: 'steps', one: { rows: rowsOf(route(3)), offRoute: false }, many: null, leader: false, canRoute: false, whyTo: null, route: null, said: null, done: [], busy: false }
     // The window itself draws only in a browser (the DS Modal waits for hydration): its body and its foot are drawn here.
@@ -193,5 +205,22 @@ describe('ONE Undo bar', () => {
     expect(both({ ...base, leader: true, canRoute: true })).toContain('Change the route')
     const why = both({ ...base, leader: true, mode: 'why', whyTo: { dept: deptOf(CUTTING, 'en'), ready: false, name: 'Cutting' } })
     for (const words of ['Work again', 'Moved by mistake', 'Other']) expect(why).toContain(words)
+  })
+})
+
+describe('owb-fl-lm7 — the route window\'s "for whom" (P/fsteps.js fsEditModal)', () => {
+  const draw = (model: RouteEditorModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket']) }, createElement(RouteEditorView, { model, onAction: () => undefined })))
+  const base: RouteEditorModel = { view: routeViewOf(route(2), EMPTY_DRAFT, 'en'), draft: EMPTY_DRAFT, scopes: ['one', 'order'], chosen: 0, addOpen: false, departments: [], added: [], own: false, busy: false }
+
+  it('"All baskets of the order (2)": the count of the order\'s baskets beside the words', () => {
+    const html = draw({ ...base, orderCount: 2 })
+    expect(html).toContain('Only this basket')
+    expect(html).toMatch(/All baskets of the order(?:<!-- -->)? <bdi>\(2\)<\/bdi>/)
+  })
+
+  it('no count known: the words alone (as before)', () => {
+    const html = draw({ ...base, orderCount: null })
+    expect(html).toContain('All baskets of the order')
+    expect(html).not.toMatch(/All baskets of the order[^<]*<bdi>/)
   })
 })

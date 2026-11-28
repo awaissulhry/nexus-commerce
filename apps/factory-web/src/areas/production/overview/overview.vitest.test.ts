@@ -281,11 +281,14 @@ describe('F-PR-04 — the page in both languages', () => {
 })
 
 describe('F-PR-04 — the navigation', () => {
-  it('Overview is Production’s first row (workorders.view); `/production` opens it; the customer filter is carried there', () => {
+  it('Overview is Production’s first row after the order workflow’s four (workorders.view); the customer filter is carried there', () => {
+    // owb-fl-lm9 (LM look row 28; lead 88): the prototype's Baskets board · Teams · Order structures · Chains come first, so
+    // `/production` opens the Baskets board; Overview leads the pages that follow.
     const items = officeArea.area.sections![0]!.items
-    expect(items[0]).toMatchObject({ id: 'production-overview', href: '/production/overview', permission: 'workorders.view' })
+    expect(items.slice(0, 5).map((item) => item.id)).toEqual(['production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview'])
+    expect(items[4]).toMatchObject({ id: 'production-overview', href: '/production/overview', permission: 'workorders.view' })
     expect(OFFICE_PAGES.has('/production/overview')).toBe(true)
-    expect(firstOfficePage(officeNavFor(permissionCheck(['workorders.view'])), { areaId: 'production' })).toBe('/production/overview')
+    expect(firstOfficePage(officeNavFor(permissionCheck(['workorders.view'])), { areaId: 'production' })).toBe('/production/baskets')
     // Without workorders.view the row is not there: the area opens the person's first other page.
     expect(firstOfficePage(officeNavFor(permissionCheck(['production.reports.view'])), { areaId: 'production' })).toBe('/production/reports')
     expect(takesParty('/w/DEMO/production/overview')).toBe(true)
