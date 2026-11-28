@@ -17,7 +17,8 @@ export default defineStage({
 
     await flow.step('sales finds the order by the customer’s reference and opens the studio', async () => {
       await sales.go('/sales/orders?q=RFQ-GOLDEN-1')
-      await page.getByRole('link', { name: order.number, exact: true }).first().click()
+      // owb-of-f1d: the office orders sheet (lib/orders-sheet, owb-of3) opens an order from its number, a button (its door), not a link.
+      await page.getByRole('button', { name: order.number, exact: true }).first().click()
       await page.waitForURL(new RegExp(`/sales/orders/${order.id}`))
       await expect(page.getByText('Confirmed').first()).toBeVisible()
       // F-SA-232 / F-SA-233 (sales page plan): the order opens on Overview; the deposit's state reads in its Linked records (the

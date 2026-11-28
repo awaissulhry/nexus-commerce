@@ -1,33 +1,22 @@
 {
   "ways": {
-    "title": "Ship the whole order",
-    "subtitle_one": "{number} · {customer} · {count} piece ready",
-    "subtitle_other": "{number} · {customer} · {count} pieces ready",
+    "title": "How do you ship it?",
     "question": "How does it ship?",
-    "make": "Make the shipment",
     "readFailed": "What is ready could not be read",
-    "draftOnly": "It makes a draft shipment. You pack it and send it in Warehouse: the weights, the transport document (DDT) and the holds stay there.",
     "alone": {
       "name": "Alone, in its own box",
       "sub": "Straight to the customer."
     },
     "together": {
-      "name": "Together with the customer’s other ready orders",
-      "sub_one": "{count} ready order of this customer can go with it.",
-      "sub_other": "{count} ready orders of this customer can go with it.",
-      "none": "No other order is ready",
-      "list_one": "{count} ready order of this customer",
-      "list_other": "{count} ready orders of this customer",
-      "pieces_one": "{count} piece ready",
-      "pieces_other": "{count} pieces ready"
+      "name": "Together with the customer’s other orders",
+      "none": "No other order of this customer is ready now.",
+      "with": "With {orders} (ready now)."
     },
     "warehouse": {
       "name": "To our warehouse first",
-      "sub": "We send it on when the customer sends the shipping label.",
+      "sub": "We send it on when the customer sends the label.",
       "none": "The company has no warehouse of its own",
-      "pick": "Which warehouse",
-      "customerReads": "The customer reads “At the factory’s warehouse”.",
-      "choose": "Choose a warehouse"
+      "pick": "Which warehouse"
     },
     "held": {
       "noRight": "Your role does not plan shipments",
@@ -43,7 +32,9 @@
       "next": "Pack it and send it in Warehouse.",
       "warehouse": "Pack it and send it in Warehouse. When it arrives there, press “It arrived at the warehouse”.",
       "open": "Open it in Warehouse to pack and send"
-    }
+    },
+    "orderLine_one": "{customer} · {count} piece ready",
+    "orderLine_other": "{customer} · {count} pieces ready"
   },
   "leg": {
     "held": {

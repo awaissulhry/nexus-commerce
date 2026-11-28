@@ -63,3 +63,13 @@ export function customersOfPerson(read: Pick<ByCustomer, 'customers' | 'given'>,
   const set = givenSetOf(read.given)
   return read.customers.filter((customer) => set.has(givenKey(customer.partyId, userId)))
 }
+
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype peoplePage): what a person may do now, in one line — production and the print first ("Sees no
+ * production. Cannot print and start the work."), then the shipments when given ("Plans shipments, and also packs and sends them.").
+ */
+export function rightsLineOf(person: { readonly extra: readonly ExtraRight[] }, t: (key: string) => string): string {
+  const production = hasExtra(person, 'ALLOW_PRODUCTION') ? t('rights.line.production') : t('rights.line.noProduction')
+  const print = hasExtra(person, 'PRINT_AND_START') ? t('rights.line.print') : t('rights.line.noPrint')
+  return [production, print, ...(hasExtra(person, 'PACK_AND_SEND') ? [t('rights.line.pack')] : [])].join(' ')
+}
