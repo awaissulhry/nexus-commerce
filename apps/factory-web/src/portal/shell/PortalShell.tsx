@@ -60,7 +60,7 @@ import {
 } from './model'
 import { portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
-import { accountConversationHref, askHref } from './record/model'
+import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf } from './record/model'
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
 // B-TH-273 (PL3-F05): messages by mail "as it happens" is said as the default beside the setting.
 import { emailTopicNoteKey } from './model'
@@ -507,6 +507,11 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   // or, for a record whose own page docks it (an order from Documents), that page with its box focused (`askHref`).
   const ask = useCallback(
     (record: { type: string; id: string; label?: string | null } | null) => {
+      // owb-f1d: a page without a dock names its chat (`band.chat`, the order page): its "Ask a question" opens the top bar's panel there.
+      if (record && band?.chat && band.chat.type === record.type && band.chat.id === record.id) {
+        setChat(chatOpensAt(band.chat))
+        return
+      }
       const here = typeof document !== 'undefined' ? document.getElementById('messages') : null
       if (record && here) {
         const handled = !here.dispatchEvent(new CustomEvent(PORTAL_ASK_EVENT, { cancelable: true }))
@@ -517,9 +522,23 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
       }
       leaveTo(record ? askHref(prefix, record, recordPageOf(kinds, record.type, record.id)) : accountConversationHref(prefix, me.party.id))
     },
-    [me.party.id, prefix, leaveTo, kinds],
+    [me.party.id, prefix, leaveTo, kinds, band?.chat],
   )
   // ---- end B-TH-273
+
+  // owb-f1d (R-8 for a page without a dock): an old `?tab=messages`, `?thread=new` or `#messages` (a list's New messages cell, a mail)
+  // opens the top bar's panel at the page's chat, once per record; the address is cleaned as the frame cleans it.
+  const arrivedAt = useRef<string | null>(null)
+  useEffect(() => {
+    const chatHere = band?.chat
+    if (!chatHere || typeof window === 'undefined') return
+    const key = `${chatHere.type}:${chatHere.id}`
+    if (arrivedAt.current === key) return
+    arrivedAt.current = key
+    if (!portalArrivalOf(window.location.search, window.location.hash).openThread) return
+    window.history.replaceState(null, '', `${window.location.pathname}${portalArrivalCleaned(window.location.search, false)}`)
+    setChat(chatOpensAt(chatHere))
+  }, [band?.chat])
 
   // ── keys: / search, ? shortcuts, g + a letter goes to an area ──
   const chords = useMemo(() => portalChords(nav), [nav])

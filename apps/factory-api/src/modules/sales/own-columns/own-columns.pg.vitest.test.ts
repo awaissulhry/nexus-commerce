@@ -15,6 +15,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { officeListColumns, officeSetValue } from './commands'
 import { unreadCounts } from '../../../platform/threads/reads' // owb- po2.3
+import { readThread } from '../../../platform/threads/threads' // owb-po-f1b
 
 /**
  * The customer's own columns (owb- order workflow, S1 po1.4; design § 5zi C, R62 a; PL-schema § 5A row 5, G8) on the local stack,
@@ -262,6 +263,25 @@ describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(quiet[0].event).toMatchObject({ key: 'quiet.ownColumnAdded', args: { by: 'CUSTOMER' } })
     expect(quiet[0].event.count).toBeGreaterThanOrEqual(2)
     expect(JSON.stringify(feed)).not.toContain('Made-up office note')
+  })
+
+  it('owb-po-f1b: the office feed names who caused a quiet line; THE WALL: the portal feed never reads who (no who, no actorId)', async () => {
+    const buyerId = (await one<{ id: string }>('SELECT id FROM "User" WHERE "tenantId" = $1 AND email = $2', [T, people.buyer])).id
+    // The buyer's columns of the case above: the person is kept beside the side.
+    expect((await quietOf(order.id)).some((line) => line.eventArgs.by === 'CUSTOMER' && line.eventArgs.actorId === buyerId)).toBe(true)
+    const officeReader = callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: ['threads.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }] })
+    const office = (await readThread(officeReader, { type: 'SalesOrder', id: order.id }, { limit: 50 })).messages.filter((message) => message.event)
+    expect(office.length).toBeGreaterThan(0)
+    expect(office[0]!.event).toMatchObject({ key: 'quiet.ownColumnAdded', who: 'bea.buyer' })
+    for (const message of office) expect(message.event!.args).not.toHaveProperty('actorId')
+    const feed = await ok(browsers.buyer, 'GET', `/portal/threads/SalesOrder/${order.id}`)
+    const portal = (feed.messages as Json[]).filter((message) => message.event)
+    expect(portal.length).toBeGreaterThan(0)
+    for (const message of portal) {
+      expect(message.event).not.toHaveProperty('who')
+      expect(message.event.args).not.toHaveProperty('actorId')
+    }
+    expect(JSON.stringify(portal)).not.toContain(buyerId)
   })
 
   it('a draft writes none (silent for a draft)', async () => {

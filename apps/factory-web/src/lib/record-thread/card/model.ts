@@ -1,5 +1,6 @@
 import type { Tone } from '@nexus/ui/primitives'
 import type { SenderTone } from '../parts/tones' // tw- fx2 (G-7)
+import type { OfficeQuietEvent } from '../partner/quiet' // owb-f1d
 
 /**
  * B-TH-298 — the message card (threads plan T3; picture 2, approved 2026-11-17): what ONE message of a record's thread draws,
@@ -121,6 +122,8 @@ export interface CardMessage {
   // null or absent: Email details says the sender, the time and the words only. And the reader's own follow-up on their message
   // ("remind me if no answer"): the bell in its foot, for its sender only (reminders are personal).
   mail?: CardInboundMail | null
+  /** owb-f1d: a quiet line — the office draws it as the system's pill from its key, naming `who` when the read sends it. */
+  event?: OfficeQuietEvent
   followUp?: { readonly at: string } | null
   // ---- end tw- W2.2
 }
@@ -570,9 +573,12 @@ export function cardDepth(message: {
   readonly erased?: boolean | undefined
   readonly skippedAttachments?: readonly SkippedFile[] | undefined
   readonly mail?: CardInboundMail | null | undefined
-}): Pick<CardMessage, 'erased' | 'skipped' | 'mail'> {
+  /** owb-f1d: a quiet line (its key, args, count and — office only — who). */
+  readonly event?: OfficeQuietEvent | null | undefined
+}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event'> {
   return {
     ...(message.erased ? { erased: true } : {}),
+    ...(message.event ? { event: message.event } : {}),
     ...(message.mail ? { mail: message.mail } : {}),
     ...(message.skippedAttachments && message.skippedAttachments.length > 0 ? { skipped: message.skippedAttachments.map((file) => ({ name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, reason: file.reason })) } : {}),
   }

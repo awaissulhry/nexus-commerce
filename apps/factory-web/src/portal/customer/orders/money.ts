@@ -44,6 +44,8 @@ export interface NoticeBody {
   paidOn: string
   method?: string
   note?: string
+  /** owb-f1d: the customer's own proof of payment (an AVAILABLE file of their party, uploaded on the order); absent: none. */
+  fileId?: string
 }
 const noticeSchema = z.object({ id: z.string(), stepId: z.string().nullable(), amount: z.number(), paidOn: z.string(), state: z.string() })
 
@@ -96,9 +98,10 @@ export function noticeProblem(draft: NoticeDraft, step: Pick<PlanStep, 'amount' 
   return null
 }
 
-/** The body the window sends (no empty optional field). */
-export function noticeBodyOf(draft: NoticeDraft, stepId: string | null): NoticeBody {
+/** The body the window sends (no empty optional field; owb-f1d: the proof's file id when one was uploaded). */
+export function noticeBodyOf(draft: NoticeDraft, stepId: string | null, fileId: string | null = null): NoticeBody {
   return {
+    ...(fileId ? { fileId } : {}),
     stepId,
     amount: minorOf(draft.amount) ?? 0,
     paidOn: draft.paidOn,

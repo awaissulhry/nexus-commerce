@@ -82,13 +82,20 @@ describe('SAL-084: a customer finds its records by its references and ours', { t
   })
 
   it('finds a delivery once shipped and its documents, grouped as the portal shows them', async () => {
-    expect(all(await search(buyer, q('SEED-SH-0001')))[0]).toMatchObject({ recordType: 'Shipment', group: 'orders', match: 'ours', status: 'SHIPPED' })
+    // owb-po-f1e (the brand wall): the office's number still finds the delivery (matched as a word), shown by its live DDT (144; the
+    // cancelled 143 never), never by SEED-SH-0001.
+    const delivery = all(await search(buyer, q('SEED-SH-0001'))).find((result) => result.recordType === 'Shipment')
+    expect(delivery).toMatchObject({ group: 'orders', match: 'words', status: 'SHIPPED', ourRef: expect.stringMatching(/^144\//) })
+    expect(JSON.stringify(delivery)).not.toMatch(/SH-\d/)
     // The draft delivery is the office's.
     expect((await search(buyer, q('SEED-SH-0002'))).found).toBe(0)
     const [ddt] = await admin<{ number: string }>('SELECT number FROM "Ddt" WHERE "tenantId" = $1 AND "partyId" = $2 ORDER BY number LIMIT 1', [world.tenantId, world.p1])
     const documents = await search(buyer, q(ddt!.number, '&group=documents'))
     expect(documents.groups.map((group: Json) => group.group)).toEqual(['documents'])
     expect(all(documents).find((result) => result.recordType === 'Ddt')).toMatchObject({ ourRef: ddt!.number, group: 'documents' })
+    // owb-po-f1b (the brand wall): a delivery's DDT says its order by the customer's own number ("#12"), never the office's SH-….
+    for (const result of all(documents).filter((entry) => entry.recordType === 'Ddt')) expect(result.subtitle ?? '').not.toMatch(/SH-\d/)
+    expect(all(documents).filter((entry) => entry.recordType === 'Ddt').some((entry) => /^#\d+$/.test(entry.subtitle ?? ''))).toBe(true)
   })
 
   it('an invoice only with the price grain (a buyer yes, a viewer no), never an amount', async () => {
@@ -184,7 +191,7 @@ describe('B-OP-044: a shared delivery is found by every order it carries', { tim
       const [other] = await admin<{ customerRef: string | null }>(`SELECT "customerRef" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, [world.tenantId])
       expect(other?.customerRef).toBeTruthy()
       const found = all(await search(buyer, q(other!.customerRef!)))
-      expect(found.find((result) => result.recordType === 'Shipment')).toMatchObject({ ourRef: 'SEED-SH-0001', status: 'SHIPPED' })
+      expect(found.find((result) => result.recordType === 'Shipment')).toMatchObject({ ourRef: expect.stringMatching(/^144\//) /* owb-po-f1e: its DDT */, status: 'SHIPPED' })
     } finally {
       await admin('SET session_replication_role = replica')
       try {
@@ -213,7 +220,7 @@ describe('B-OS-023: a tracking number typed by hand finds the delivery', { timeo
     }
     try {
       for (const typed of ['AWB-OS023-P003', 'BRT-OS023-P001']) {
-        expect(all(await search(buyer, q(typed))).find((result) => result.recordType === 'Shipment'), typed).toMatchObject({ ourRef: 'SEED-SH-0001', status: 'SHIPPED' })
+        expect(all(await search(buyer, q(typed))).find((result) => result.recordType === 'Shipment'), typed).toMatchObject({ ourRef: expect.stringMatching(/^144\//) /* owb-po-f1e: its DDT */, status: 'SHIPPED' })
       }
       expect((await search(workshop, q('AWB-OS023-P003'))).found).toBe(0)
     } finally {
