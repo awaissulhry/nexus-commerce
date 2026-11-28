@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Eye, FileX, Image, Layers, Mic, PenTool, Send, TriangleAlert, UserCheck, Wrench } from 'lucide-react'
+import { Eye, FileText, Image, Layers, Mic, Pencil, Send, SlidersVertical, TriangleAlert, UserCheck } from 'lucide-react'
 import type { AskCode, AskTo, ProblemCode } from './model'
 
 /**
@@ -16,9 +16,9 @@ export function problemIcon(code: ProblemCode | string): ReactNode {
     case 'UNCLEAR':
       return <Eye />
     case 'MACHINE':
-      return <Wrench />
+      return <SlidersVertical />
     case 'PAPER':
-      return <FileX />
+      return <FileText />
     default:
       return <TriangleAlert />
   }
@@ -42,4 +42,4 @@ export function askIcon(code: AskCode | string): ReactNode {
 }
 
 /** Who answers: the designer (a pen) or the team leader (a person with a tick). */
-export const askToIcon = (to: AskTo): ReactNode => (to === 'DESIGNER' ? <PenTool /> : <UserCheck />)
+export const askToIcon = (to: AskTo): ReactNode => (to === 'DESIGNER' ? <Pencil /> : <UserCheck />)
