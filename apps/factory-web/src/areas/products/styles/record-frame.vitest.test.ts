@@ -87,12 +87,15 @@ describe('the style on RecordFrame', () => {
     expect(wide).toEqual(['overview', 'sizes', 'bom', 'cost'])
   })
 
-  it('the band sits in the frame: ONE pill (the lifecycle), the revision in view and the PPE tag beside it, the Thread button, no "?" overlay', () => {
+  // owb-pd-lm2 (look match A3, prototype prodBand): the status chip, the revision chip ("Rev 2 released · Rev 3 draft"), no revision
+  // picker and no PPE tag in the band (Versions & changes opens another revision).
+  it('the band sits in the frame: ONE pill (the lifecycle), the revision chip beside it, the Thread button, no "?" overlay', () => {
     const html = draw('overview-owner')
     expect(html).toContain('fw-rcf-hdr')
     const band = bandOf(html)
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Viewing')
+    expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
+    expect(textOf(band)).not.toContain('Viewing')
     expect(textOf(band)).toContain('Thread')
     expect(textOf(band)).toContain('Release revision 3')
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')

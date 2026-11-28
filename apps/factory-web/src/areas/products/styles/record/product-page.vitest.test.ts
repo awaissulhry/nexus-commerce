@@ -188,12 +188,19 @@ describe('step 4.4 — the Sizes tab', () => {
     expect(sizesAnswerOf({ sizes: [], baseSize: null, mtmAllowed: true })).toEqual({ key: 'sizes.answer.mtm' })
     expect(sizesAnswerOf({ sizes: [], baseSize: null, mtmAllowed: false })).toEqual({ key: 'sizes.answer.none' })
   })
-  it('sales reads the tab and presses nothing: no size field, no Made-to-measure switch', () => {
+  // owb-pd-lm3 (look match A5): How it is sized · Sizes · Base size are chips — held (disabled, with why) for who reads only.
+  it('sales reads the tab and presses nothing: the size chips are held; the owner\'s are not', () => {
+    const sizesPart = (html: string) => {
+      const from = html.indexOf('id="pd-sizes-range"')
+      const next = html.indexOf('<section', from + 1)
+      return html.slice(from, next < 0 ? undefined : next)
+    }
     const html = renderView(StyleDesign, recordModel('sales', { tab: 'sizes' }), 'en')
-    expect(textOf(html)).toContain('Sizes')
-    expect(html).not.toContain('role="switch" aria-checked="false" class="nds-toggle" aria-label="Made to measure"')
-    expect(html).not.toContain('aria-label="Made to measure"')
+    expect(textOf(html)).toContain('How it is sized')
+    expect(sizesPart(html)).toContain('disabled=""')
+    expect(html).not.toContain('role="switch"')
     const owner = renderView(StyleDesign, recordModel('owner', { tab: 'sizes' }), 'en')
-    expect(owner).toContain('aria-label="Made to measure"')
+    expect(textOf(owner)).toContain('How it is sized')
+    expect(sizesPart(owner)).not.toContain('disabled=""')
   })
 })
