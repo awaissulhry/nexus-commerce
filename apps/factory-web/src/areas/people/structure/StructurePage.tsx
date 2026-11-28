@@ -347,8 +347,7 @@ function StructureContainer() {
       setAddWin((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
     }
   }
-  const makeLeader = async (employeeId: string) => {
-    const unitId = terms.unit
+  const makeLeader = async (employeeId: string, unitId: string | null = terms.unit) => {
     if (!unitId) return
     try {
       const record = unit.value?.id === unitId ? unit.value : await getUnit(api, unitId)
@@ -511,6 +510,7 @@ function StructureContainer() {
             onRetry: reload,
             onEdit: () => facts.value && setPersonWin({ draft: personDraftOf(facts.value), busy: false, problem: null }),
             onMove: () => setMoveWin({ drag: { kind: 'person', id: terms.person! }, ask: null, refusal: null, query: '', busy: false, problem: null }),
+            onMakeLeader: row?.unitId ? () => void makeLeader(row.employeeId, row.unitId) : undefined,
             onDismissNotice: dismiss,
           }}
         />

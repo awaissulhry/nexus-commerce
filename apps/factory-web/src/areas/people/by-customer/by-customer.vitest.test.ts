@@ -1,12 +1,9 @@
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
-import { createTranslator, catalogueFor, messagesFor } from '../../../lib/i18n/messages'
-import { I18nProvider } from '../../../lib/i18n/provider'
+import { createTranslator, catalogueFor } from '../../../lib/i18n/messages'
 import { setEveryCustomer, setExtra, setGiven, type ByCustomer } from './api'
-import { bulkStepOf, customersOfPerson, givenSetOf, nextGiven, withEvery, withExtra, withTick } from './model'
-import { PeopleCards } from './PeopleByCustomerPage'
+import { bulkStepOf, customersOfPerson, givenSetOf, nextGiven, rightsLineOf, withEvery, withExtra, withTick } from './model'
+import { readFileSync } from 'node:fs'
 
 const t = createTranslator('en', catalogueFor('en', 'people-by-customer', 'office'))
 const given = (partyId: string, userId: string) => ({ partyId, userId, since: '2026-11-20T09:00:00Z', byName: 'Olga Owner' })
@@ -74,12 +71,28 @@ describe('owb-of4 step 3 — People by customer', () => {
   })
 })
 
-describe('owb-of4 step 4 — the phone: one card per person, its customers as chips', () => {
-  it('draws a card per person with the customers it works for and its extra rights', () => {
-    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['people-by-customer']) }, createElement(PeopleCards, { read: READ, write: true, selected: [], onSelect: () => undefined, t })))
-    expect(html.match(/class="fw-pbc-card"/g)).toHaveLength(2)
-    expect(html).toContain('Alpha Racing')
-    expect(html).toContain('Print and start')
-    expect(html).not.toContain('ag-root')
+describe('owb-of4 step 4, moved by owb-of-lm1 — the phone shows the same grid (prototype peoplePage: it scrolls sideways)', () => {
+  it('no phone cards any more: the grid on every size (pin moved: the prototype says the new truth)', () => {
+    const page = readFileSync(new URL('./PeopleByCustomerPage.tsx', import.meta.url), 'utf8')
+    expect(page).not.toContain('PeopleCards')
+    expect(page).not.toContain('isPhoneRoom')
+    expect(page).toContain('<GridSheet')
+  })
+})
+
+describe('owb-of-lm1 — People by customer is the prototype’s (chat.js peoplePage)', () => {
+  it('a person’s line says what the person may do now', () => {
+    expect(rightsLineOf({ extra: [] }, t)).toBe('Sees no production. Cannot print and start the work.')
+    expect(rightsLineOf({ extra: ['ALLOW_PRODUCTION', 'PACK_AND_SEND'] }, t)).toBe('Sees and manages production. Cannot print and start the work. Plans shipments, and also packs and sends them.')
+  })
+  it('the note, the grid card titled "Factory people for each customer" with the floor note, "Works for it" / "Add", then the extra rights card', () => {
+    const page = readFileSync(new URL('./PeopleByCustomerPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("t('sheetTitle')")
+    expect(page).toContain("t('floorNote')")
+    expect(page).toContain("ctx.t(on ? 'tick.given' : 'tick.add')")
+    expect(page.indexOf('</GridSheet>')).toBeLessThan(page.indexOf('<ExtraRights read'))
+    expect(page).not.toContain('fw-pbc-title')
+    expect(t('rights.title')).toBe('Extra rights — your yes for one person')
+    expect(t('count', { people: 4, customers: 4 })).toBe('4 people · 4 customers')
   })
 })
