@@ -67,7 +67,7 @@ import { contentWalledFor, walledForOutside } from '../files/content-wall'
 // ---- B-SA-061: what a message is about (a part of its order), checked in words before the database's own guard.
 import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, OFFICE_ONLY_ABOUT_KINDS, ABOUT_THREAD_TYPE, type About } from './about'
 // owb- po2.3 (order workflow): quiet lines in the feed — their event, grouped at read time.
-import { feedEventOf, groupQuietLines } from '@nexus/factory-domain/threads/quiet-lines'
+import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
 
@@ -254,12 +254,14 @@ export function threadViewOf(row: SeenThread): ThreadView {
  * `workerShown`: the site's PERFORMANCE gate lets the office read who wrote a floor note; without it the note says a person did (B-W2b-F4).
  * B-SA-061 `aboutHeld`: the messages whose about this reader may not read (a work order it does not reach): null for them.
  */
-function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET): MessageView {
+function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null): MessageView {
   const authorHidden = row.authorKind === 'WORKER' && !workerShown
+  const event = feedEventOf(row, quiet)
+  const actor = event && quietWho ? quietActorOf(row) : null
   return {
     id: row.id,
     // owb- po2.3: a quiet line's event (its key, arguments and how many lines it stands for); null: an ordinary message.
-    event: feedEventOf(row, quiet),
+    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null } : event, // owb-po-f1b: who, for the office only
     threadId: row.threadId,
     direction: row.direction,
     audience: row.audience,
@@ -637,9 +639,12 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const waitingMail = office ? await waitingMailOf(client, actor, thread.id) : undefined
     // ---- B-SA-061: a message about a work order this reader does not reach is read without it (the wall).
     const aboutHeld = office ? await aboutsHeldBack(client, actor, shown) : NONE_HELD
+    // owb-po-f1b: the office names who caused each quiet line (one read of their names); a portal or link reader never reads who.
+    const quietActors = office ? [...new Set(shown.flatMap((row) => quietActorOf(row) ?? []))] : []
+    const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const)) : null
     return {
       thread: threadViewOf(thread),
-      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts), erased, inbound.skipped, office ? inbound.mails : null)),
+      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho), erased, inbound.skipped, office ? inbound.mails : null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
@@ -1016,8 +1021,12 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   // sales order's note.
   const problems = [...noteProblems(draft), ...(input.amount ? amountProblems(input.amount, { forFloor: draft.forFloor }) : []), ...aboutShapeProblems(record.type, input.about, 'OFFICE')]
   if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope, wallHolds } = await caller.withClient(async (client) => {
+    const found = await officeRecord(client, record)
+    // owb-po-f1b (base ask 13:39): the order wall (po2.4, R20) on a note too, as on the read and the timeline: not on the order = not found.
+    return { scope: found.scope, wallHolds: await orderWallHolds(client, context, record, found.scope) }
+  })
+  if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !wallHolds) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (draft.forFloor && !noteMayGoToFloor(record.type)) throw new ValidationError('The note is not valid.', [{ path: 'body/forFloor', message: FLOOR_NOTE_REFUSAL }])
   // ---- B-TH-049: a note for the floor that looks like it holds a price is held before it goes, with the reason.

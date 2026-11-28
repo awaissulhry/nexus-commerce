@@ -17,7 +17,7 @@ import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/fi
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
-import { seedFile } from '../../../../../../packages/factory-db/src/seed-files'
+import { seedFile, seedFileBytes, seedFileKey } from '../../../../../../packages/factory-db/src/seed-files'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
@@ -66,39 +66,36 @@ const NAMES = { plain: 'Made-up order sheet.pdf', priced: 'Made-up priced offer.
 const fileIds = { plain: '', priced: '', measure: '' }
 let minute = 0
 
-/** A made-up file of the order (the database's file rules apply), its bytes in the fake store. */
+/** The size of each made-up file: a valid PDF of seedFileBytes needs a few hundred bytes (the seeds' own maker, its SHA-256 on the row). */
+const FILE_BYTES = 2048
+
+/** A made-up file of the order (the database's file rules apply), its bytes in the fake store (seedFileBytes: the row's SHA-256 matches). */
 async function fileOn(name: string, extra: { readonly priced?: boolean; readonly category?: 'MEASUREMENTS' } = {}): Promise<string> {
   const id = newId()
-  const bytes = Buffer.from(`%PDF-1.4 made-up bytes of ${name}`, 'utf8')
-  const key = `t/${tenant}/c/${companyA}/2026/${newId()}`
   const at = new Date(Date.now() - 60 * 60_000 + ++minute * 60_000)
-  await database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) =>
-    client.storedFile.create({
-      data: seedFile(tenant, {
-        id,
-        companyId: companyA,
-        recordType: 'SalesOrder',
-        recordId: orderId,
-        kind: 'DOCUMENT',
-        ...(extra.category ? { category: extra.category } : {}),
-        ...(extra.priced ? { priced: true } : {}),
-        originalName: name,
-        contentType: 'application/pdf',
-        sizeBytes: bytes.length,
-        storeAccountId: seedUuid(ns, 'files:account:r2'),
-        storageKey: key,
-        status: 'AVAILABLE',
-        availableAt: at,
-        visibility: ['OFFICE'],
-        createdAt: at,
-        updatedAt: at,
-      }),
-      select: { id: true },
-    }),
-  )
-  const path = join(localRoot, key)
+  const row = seedFile(tenant, {
+    id,
+    companyId: companyA,
+    recordType: 'SalesOrder',
+    recordId: orderId,
+    kind: 'DOCUMENT',
+    ...(extra.category ? { category: extra.category } : {}),
+    ...(extra.priced ? { priced: true } : {}),
+    originalName: name,
+    contentType: 'application/pdf',
+    sizeBytes: FILE_BYTES,
+    storeAccountId: seedUuid(ns, 'files:account:r2'),
+    storageKey: seedFileKey({ tenantId: tenant, companyId: companyA, kind: 'DOCUMENT', at, random: newId() }),
+    status: 'AVAILABLE',
+    availableAt: at,
+    visibility: ['OFFICE'],
+    createdAt: at,
+    updatedAt: at,
+  })
+  await database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => client.storedFile.create({ data: row, select: { id: true } }))
+  const path = join(localRoot, row.storageKey)
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, bytes)
+  writeFileSync(path, seedFileBytes({ id, originalName: name, contentType: 'application/pdf', sizeBytes: FILE_BYTES }))
   return id
 }
 

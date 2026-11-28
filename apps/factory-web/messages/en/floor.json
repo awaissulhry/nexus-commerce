@@ -783,7 +783,12 @@
       "countFinishBin": "Bin of a count finished",
       "pickIssue": "Issued from the pick list",
       "substituteIssue": "Approved substitute issued",
-      "cartonScan": "Garment scanned into a carton"
+      "cartonScan": "Garment scanned into a carton",
+      "basketMove": "Baskets moved by hand",
+      "basketMoveUndo": "Undo a move of baskets",
+      "basketFlag": "Do this first on baskets",
+      "basketLate": "Will be late: told the office",
+      "suggestion": "Tell the office"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {

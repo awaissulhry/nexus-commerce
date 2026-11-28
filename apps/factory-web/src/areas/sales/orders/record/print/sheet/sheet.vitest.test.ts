@@ -70,6 +70,15 @@ describe('the design pages', () => {
     expect(box.height).toBeCloseTo((21 / 297) * 100, 6)
   })
 
+  it('owb-ss-f1d (fix list 1): the line\'s measurement page follows its design page — its own key (the same file and page are two pages), named a measurement page', () => {
+    const design = ANSWER.pages[0]!
+    const pages = sheetPagesOf({ ...ANSWER, pages: [{ ...design, kind: 'DESIGN' }, { ...design, kind: 'MEASUREMENTS', fileId: 'sheet-1', contentType: 'image/jpeg' }, { ...design, kind: 'MEASUREMENTS', fileId: 'file-1' }] })
+    expect(pages.map((page) => [page.measurements, page.pdf, page.qr])).toEqual([[false, true, 'WO-2026-0041'], [true, false, 'WO-2026-0041'], [true, true, 'WO-2026-0041']])
+    expect(new Set(pages.map((page) => page.key)).size).toBe(3)
+    // An answer without the kind (an older server) reads as design pages.
+    expect(sheetPagesOf(ANSWER).every((page) => !page.measurements)).toBe(true)
+  })
+
   it('"Print N · date" only from the second print on', () => {
     const marks = sheetPagesOf(ANSWER).map((page) => page.mark)
     expect(marks).toEqual([null, { printNo: 2, at: ANSWER.printedAt }, { printNo: 3, at: ANSWER.printedAt }])
@@ -93,6 +102,14 @@ describe('the basket cards', () => {
     expect(Object.keys(first)).not.toContain('customerName')
     expect(stepDepartmentOf(card(1).steps[0]!)).toEqual({ no: 1, tone: 'purple', icon: 'ruler', name: 'Pattern making', shortName: 'Pattern', nameUr: 'پیٹرن' })
     expect(stepDepartmentOf({ departmentNumber: 9, shortName: 'Pack', name: 'Packing', nameUr: null, tone: 'not-a-tone', icon: '' })).toEqual({ no: 9, tone: 'slate', icon: '', name: 'Packing', shortName: 'Pack' })
+  })
+
+  it('owb-ss-f1d (fix list 2): a PDF picture is drawn from its first page; a picture, none, or an unknown type as it is', () => {
+    const of = (over: Partial<SheetCard>) => cardSheetsOf({ ...ANSWER, cards: [card(1, over)] })[0]![0]!.picturePdf
+    expect(of({ pictureContentType: 'application/pdf' })).toBe(true)
+    expect(of({ pictureContentType: 'image/png' })).toBe(false)
+    expect(of({ pictureContentType: null })).toBe(false)
+    expect(of({ pictureFileId: null, pictureContentType: 'application/pdf' })).toBe(false)
   })
 
   it('every QR text once; the title says which print', () => {

@@ -14,7 +14,8 @@ import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
-import { departmentLooks, readEdits, stepDepartmentsOf } from './store'
+import { auditUnchanged } from './moves'
+import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, readEdits, stepDepartmentsOf } from './store'
 
 /**
  * Changing a basket's route (owb- order workflow, S5 fl2; build/briefs/owb-fl2.md step 3; LF _owb-fl-common.md § 2 settle 6; § 3
@@ -73,11 +74,14 @@ async function targetsOf(caller: CommandCaller, input: { readonly bundleIds?: re
     ids = cells.length === 0 ? [] : (await caller.withClient((db: Reader) => db.bundle.findMany({ where: { workOrderSizeId: { in: cells.map((cell) => cell.id) }, status: 'ACTIVE' }, select: { id: true }, take: MAX_BASKETS_PER_ACT + 1 }))).map((row) => row.id)
     if (ids.length > MAX_BASKETS_PER_ACT) throw new ValidationError(`An order of more than ${MAX_BASKETS_PER_ACT} baskets is changed by its work orders, a few at a time.`, [{ path: 'body/salesOrderId', message: `More than ${MAX_BASKETS_PER_ACT} baskets.` }])
   }
-  if (ids.length === 0) throw new NotFoundError('No open basket of this site to change.')
+  const none = 'No open basket of this site to change.'
+  if (ids.length === 0) throw new NotFoundError(none)
   const rows = await caller.withClient((db: Reader) => db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
-  if (rows.length !== ids.length) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+  if (rows.length !== ids.length) throw new NotFoundError(NOT_A_BASKET_WORDS)
+  // Another customer's baskets (named, or of its order): the same words as unknown ones (the brand wall).
+  const words = input.salesOrderId ? none : NOT_A_BASKET_WORDS
   const workOrders = new Map<string, ScanHeader>()
-  for (const workOrderId of new Set(rows.map((row) => row.workOrderId))) workOrders.set(workOrderId, await scanWorkOrder(caller, workOrderId, PRODUCTION_BASKETS_ROUTE))
+  for (const workOrderId of new Set(rows.map((row) => row.workOrderId))) workOrders.set(workOrderId, await asUnknownBasket(words, () => scanWorkOrder(caller, workOrderId, PRODUCTION_BASKETS_ROUTE)))
   return { rows, workOrders }
 }
 
@@ -192,6 +196,7 @@ export async function changeRoute(caller: CommandCaller, input: RouteInput, idem
       if (wrote) changed++
       if (noQualityLeft(basketRoute(operations, edits))) warnings.add('NO_QUALITY_LEFT')
     }
+    if (changed === 0) auditUnchanged(tools, 'production.baskets.route', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { edits: input.edits, reason: input.reason, groupId, stayWords: stays })
     return { groupId, changed, stay: stays.length, stayWords: stays, warnings: [...warnings] }
   })
   return { ...result, replayed }
@@ -225,6 +230,7 @@ export async function normalRoute(caller: CommandCaller, input: { readonly bundl
       if (salesOrderId) tools.audit({ action: 'production.baskets.routeNormal', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       changed++
     }
+    if (changed === 0) auditUnchanged(tools, 'production.baskets.routeNormal', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { groupId })
     return { groupId, changed }
   })
   return { ...result, replayed }

@@ -463,7 +463,9 @@ describe('the tenant and company walls', () => {
     expect((await call('companyB', 'GET', `${bomUrl(jacket, revision1)}/bom`)).statusCode).toBe(200)
     const copy = await call('companyA', 'POST', `${bomUrl(jacket, revision1)}/copy`, {})
     expect(copy.statusCode, copy.body).toBe(403)
-    expect(copy.json().error.message).toBe('The BOM of a style for every company is changed only by a role over every company.')
+    // owb-pd1 1.4 (S4 settle 6): copy into the next draft asks the ONE draft check (drafts/may-edit assertMayEditDraft), whose 403 says
+    // the style library's words for a style of every company. Still 403: the wall is the same.
+    expect(copy.json().error.message).toBe('A style for every company is changed only by a role over every company.')
     // Without the BOM permission, the styles routes' revisions are no way into it.
     expect((await call('stylesOnly', 'GET', `${bomUrl(jacket, revision1)}/bom`)).statusCode).toBe(403)
     expect((await call('viewer', 'POST', `${bomUrl(jacket2, draft2)}/copy`, {})).statusCode).toBe(403)

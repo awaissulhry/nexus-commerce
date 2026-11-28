@@ -54,13 +54,18 @@ const template = (key: string): readonly Permission[] => templateOf(key)!.permis
 const partner = (partyId: () => string): SessionContext => ({ audience: 'partner', tenantId: T, actorId: newId(), partyId: partyId(), grants: [{ permissions: ['files.read'], companies: 'all', sites: 'all', parties: 'all' }] })
 const SESSIONS: Record<string, () => SessionContext> = {
   // Sales files the sheet (and holds the permission); the production manager and finance as their templates make them.
-  sales: () => office(['files.read', 'files.upload', 'files.manage', 'sales.measurements.view', ...THREADS]),
+  // owb-po-f1b (BASE yes): it posts on SO1's thread, which the order wall (po2.4) opens with orders.view.
+  sales: () => office(['files.read', 'files.upload', 'files.manage', 'sales.measurements.view', 'orders.view', ...THREADS]),
   productionManager: () => office(template('production_manager')),
   finance: () => office(template('finance')),
   // Holds the permission, but only for brand A (RoleAssignment.partyIds).
   alphaOnly: () => office(['files.read', 'sales.measurements.view'], [P1]),
-  // Reads the thread, not files: a message's files are counted, never dropped.
-  threadOnly: () => office(['threads.read']),
+  // Reads the thread, not files: a message's files are counted, never dropped. owb-po2.4 (R20): an order's thread also needs
+  // orders.view (or orders.view.own on the order) beside threads.read; without it the thread is not found (threadNoOrder).
+  // owb-po-f1b (po2.4 narrowed to the ask): the wall holds an OWN-ORDERS-ONLY reader (orders.view.own, not on SO1); threads.read
+  // alone (neither order right) reads order threads as before.
+  threadOnly: () => office(['threads.read', 'orders.view']),
+  threadNoOrder: () => office(['threads.read', 'orders.view.own']),
   alphaPortal: () => partner(() => P1),
   betaPortal: () => partner(() => second.partyId),
 }
@@ -174,6 +179,11 @@ describe('W25 / W26: only sales.measurements.view opens a sheet; each opening is
     // B-TH-231 (B-TH-029): a reader of the thread who may not read files sees the count, never the file.
     const counted = (await call('threadOnly', 'GET', `/threads/SalesOrder/${SO1}`)).body.messages.find((message: Json) => message.id === messageId)
     expect(counted).toMatchObject({ attachments: [], hiddenAttachments: 1 })
+    // owb-po2.4 (R20), owb-po-f1b: an own-orders-only reader not on the order does not open its thread — not found, no message, no file name.
+    const walled = await call('threadNoOrder', 'GET', `/threads/SalesOrder/${SO1}`)
+    expect(walled.status).toBe(404)
+    expect(JSON.stringify(walled.body)).not.toContain(ALPHA_SHEET)
+    expect(walled.body.messages).toBeUndefined()
     expect(template('finance')).toContain('threads.post')
     const refused = await call('finance', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'Forwarding it.', attachments: [alphaSheet.id] })
     expect(refused.status).toBe(400)

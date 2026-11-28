@@ -75,7 +75,7 @@ const keysOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.flatMap(keysOf) : value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)]) : []
 
 beforeAll(async () => {
-  db = await migratedDatabase('owb_pd4s_portal_sizes')
+  db = await migratedDatabase('pd4s_portal_sizes') // at most 20 characters (testing/database migratedDatabase)
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   await seedCore({ db: database, namespace: NS })
   await seedPricing({ db: database, namespace: NS })

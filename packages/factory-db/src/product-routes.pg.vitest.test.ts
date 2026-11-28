@@ -227,7 +227,7 @@ describe('StyleRoute and StyleRouteStep (the part rule; factory_style_route_chec
     const route = routeRow({})
     expect(await insert(office(), 'StyleRoute', route)).toBe(1)
     expect(await insert(office(), 'StyleRouteStep', stepRow(String(route.id), jkt01Rev1, 2))).toBe(1)
-    expect(await insert(office(), 'StyleRouteStep', stepRow(String(route.id), jkt01Rev1, 6, { seq: 2, minutes: '3.5' }))).toBe(1)
+    expect(await insert(office(), 'StyleRouteStep', stepRow(String(route.id), jkt01Rev1, 6, { minutes: '3.5' }))).toBe(1)
     // SEED-JKT-02's revision 1 is released (the production seed): no new route on it.
     expect(await refusalOf(insert(office(), 'StyleRoute', routeRow({ styleId: production.styleId, revisionId: production.revisionId })))).toMatch(PART_FROZEN('StyleRoute'))
   })
@@ -381,7 +381,8 @@ describe('LabourRate (LabourRate_department_check and the per-day keys)', () => 
     expect(await insert(office(), 'LabourRate', rate({ companyId: companyA, departmentId: department(1) }))).toBe(1)
     // 4 Stitching works at SEWING, not CUTTING.
     expect(await refusalOf(insert(office(), 'LabourRate', rate({ departmentId: department(4), validFrom: '2027-03-02' })))).toMatch(RATE_KIND)
-    expect(await refusalOf(update(office(), 'LabourRate', String(pattern.id), `"departmentId" = $2::uuid, version = version + 1`, department(2)))).toMatch(RATE_FIXED)
+    // (to a department with no rate on that day: the per-day key would speak first for one that has one)
+    expect(await refusalOf(update(office(), 'LabourRate', String(pattern.id), `"departmentId" = $2::uuid, version = version + 1`, department(4)))).toMatch(RATE_FIXED)
   })
 })
 

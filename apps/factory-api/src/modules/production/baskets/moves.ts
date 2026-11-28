@@ -17,7 +17,7 @@ import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
-import { readEdits, readMoves } from './store'
+import { asUnknownBasket, NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
 
@@ -64,13 +64,24 @@ export interface MoveAnswer {
 
 const keyOf = (context: FloorContext | OfficeContext, clientEventId: string) => (context.audience === 'floor' ? `${context.deviceId}.${clientEventId}` : `office.${clientEventId}`)
 
+/**
+ * An act that changed nothing (every basket stayed: at its step already, not on its route, held, marked already …) still records
+ * that it ran, on each basket it named: core/command refuses a command without an audit row, and the act's receipt answers a
+ * resend (platform/reasons records a no-change run the same way, on the tenant). No SalesOrder row: the order log shows nothing.
+ * Also used by flags.ts and route-edits.ts.
+ */
+export function auditUnchanged(tools: CommandTools, action: string, baskets: readonly { readonly id: string; readonly companyId: string; readonly siteId: string }[], after: Record<string, unknown>): void {
+  for (const basket of baskets) tools.audit({ action, recordType: 'Bundle', recordId: basket.id, companyId: basket.companyId, siteId: basket.siteId, after: { ...after, changed: false } })
+}
+
 /** The baskets named, read as the caller (a floor device: its own site), and their work orders reached with the right. */
-async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE) {
+async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE, words: string = NOT_A_BASKET_WORDS) {
   const unique = [...new Set(bundleIds)]
   const rows = await caller.withClient((db: Reader) => db.bundle.findMany({ where: { id: { in: unique } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
-  if (rows.length !== unique.length) throw new NotFoundError('Not a basket of this site: scan its ticket.')
+  if (rows.length !== unique.length) throw new NotFoundError(words)
   const workOrders = new Map<string, ScanHeader>()
-  for (const workOrderId of new Set(rows.map((row) => row.workOrderId))) workOrders.set(workOrderId, await scanWorkOrder(caller, workOrderId, right))
+  // Another customer's basket: the same words as an unknown one (the brand wall), never the work order's "not found".
+  for (const workOrderId of new Set(rows.map((row) => row.workOrderId))) workOrders.set(workOrderId, await asUnknownBasket(words, () => scanWorkOrder(caller, workOrderId, right)))
   return { rows: unique.map((id) => rows.find((row) => row.id === id)!), workOrders }
 }
 
@@ -170,6 +181,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       moved.push({ bundleId: row.id, to: decision.to })
     }
+    if (moved.length === 0) auditUnchanged(tools, 'production.baskets.move', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { kind: input.kind, to: input.toOperationId, groupId, stayWords: stays })
     return { groupId, moved: moved.length, stay: stays.length, stayWords: stays, baskets: moved }
   })
   return { ...result, replayed }
@@ -186,8 +198,10 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
   const actor = actorOf(context)
   if (!holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.')
   const group = await caller.withClient((db: Reader) => db.basketMove.findMany({ where: { groupId, kind: { not: 'UNDO' } }, select: { id: true, bundleId: true } }))
-  if (group.length === 0) throw new NotFoundError('No move of this site to undo.')
-  const { rows, workOrders } = await basketsOf(caller, group.map((move) => move.bundleId), holds(actor, PRODUCTION_BASKETS_MOVE) ? PRODUCTION_BASKETS_MOVE : PRODUCTION_BASKETS_ROUTE)
+  const noMove = 'No move of this site to undo.'
+  if (group.length === 0) throw new NotFoundError(noMove)
+  // Another customer's act: the same words as an unknown one (the brand wall).
+  const { rows, workOrders } = await basketsOf(caller, group.map((move) => move.bundleId), holds(actor, PRODUCTION_BASKETS_MOVE) ? PRODUCTION_BASKETS_MOVE : PRODUCTION_BASKETS_ROUTE, noMove)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const { result, replayed } = await command(caller, { name: 'production.baskets.moveUndo', idempotencyKey: key ?? keyOf(context, input.clientEventId), input: { groupId, ...input }, ...(deviceTime ? { deviceTime } : {}) }, async (tools) => {
@@ -223,6 +237,7 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       if (salesOrderId) tools.audit({ action: 'production.baskets.moveUndo', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       undone++
     }
+    if (undone === 0) auditUnchanged(tools, 'production.baskets.moveUndo', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { undoes: groupId, groupId: undoGroup, stayWords: stays })
     return { groupId: undoGroup, undone, stay: stays.length, stayWords: stays }
   })
   return { ...result, replayed }

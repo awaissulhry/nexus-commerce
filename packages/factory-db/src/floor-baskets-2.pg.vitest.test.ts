@@ -237,12 +237,13 @@ describe('FloorSuggestion — "Tell the office" (append-only, factory_floor_sugg
     clientEventId: tag('say'),
     ...extra,
   })
-  const named = { workerId: production.operatorId, employeeId: people.employeeIds.e1, deviceId: production.deviceId }
+  // A function: the seeds are made in beforeAll, after this describe is collected.
+  const named = () => ({ workerId: production.operatorId, employeeId: people.employeeIds.e1, deviceId: production.deviceId })
 
   it('the floor sends one with or without its name and never reads one back; the office reads them', async () => {
     const anonymous = suggestionRow({ kind: 'THANKS', words: null })
     expect(await insert(operator(), 'FloorSuggestion', anonymous)).toBe(1)
-    const withName = suggestionRow({ kind: 'IDEA', ...named })
+    const withName = suggestionRow({ kind: 'IDEA', ...named() })
     expect(await insert(operator(), 'FloorSuggestion', withName)).toBe(1)
     await expect(as(operator(), (client) => client.$queryRawUnsafe(`SELECT id FROM "FloorSuggestion" LIMIT 1`))).rejects.toThrow(DENIED)
     const read = await as(office(), (client) =>
@@ -266,7 +267,7 @@ describe('FloorSuggestion — "Tell the office" (append-only, factory_floor_sugg
     const event = tag('say-event')
     expect(await insert(operator(), 'FloorSuggestion', suggestionRow({ clientEventId: event }))).toBe(1)
     // Resent (from the same device or, named, from any): made once.
-    expect(await refusalOf(insert(operator(), 'FloorSuggestion', suggestionRow({ clientEventId: event, ...named })))).toMatch(UNIQUE)
+    expect(await refusalOf(insert(operator(), 'FloorSuggestion', suggestionRow({ clientEventId: event, ...named() })))).toMatch(UNIQUE)
   })
 
   it('the voice note: an AUDIO file the floor can open, of its company or the whole factory, neither deleted nor quarantined', async () => {

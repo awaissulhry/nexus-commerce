@@ -7,7 +7,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { BasketStep } from '../api'
 import { CUTTING, PACKING, PATCH, QUALITY, route, STITCHING } from '../fixtures'
 import { deptOf } from '../model'
-import { UndoStore } from '../undo/store'
+import { undoGroupsOf, UndoStore } from '../undo/store'
 import { UndoBar } from '../undo/view/UndoBar'
 import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type ManyBasket } from './model'
 import { StepsBody, StepsFoot, type StepsWindowModel } from './view/StepsWindowView'
@@ -140,6 +140,35 @@ describe('ONE Undo bar', () => {
     store.put('w1', { kind: 'move', groupIds: ['g4'], code: 'B-0431', count: 1, from: null, to: null, toReady: true })
     store.finish('moved')
     expect(store.getSnapshot()).toMatchObject({ entry: null, said: 'moved' })
+    // owb-fl-f1c: an Undo kept on the phone: the bar goes, the screens do not read again (nothing changed at the office yet).
+    store.put('w1', { kind: 'move', groupIds: ['g5'], code: 'B-0431', count: 1, from: null, to: null, toReady: true })
+    store.finish('kept')
+    expect(store.getSnapshot()).toMatchObject({ entry: null, said: 'kept', changes: 1 })
+    // The move itself still waits on the phone: the bar stays for a later Undo.
+    store.put('w1', { kind: 'move', groupIds: [], kept: ['c1'], code: 'B-0431', count: 1, from: null, to: null, toReady: true })
+    store.finish('waiting')
+    expect(store.getSnapshot()).toMatchObject({ entry: { kept: ['c1'] }, said: 'waiting', changes: 1 })
+  })
+
+  it('owb-fl-f1c: an Undo takes back the groups the office named and the kept moves the sync recorded; a move not sent yet waits', () => {
+    const entry = { kind: 'move' as const, groupIds: ['g1'], kept: ['c1', 'c2', 'c3', 'c4'], code: null, count: 4, from: null, to: null, toReady: false }
+    const items = [
+      { clientEventId: 'c1', state: 'recorded' as const, result: { type: 'BasketMove', id: 'g2' } },
+      { clientEventId: 'c2', state: 'waiting' as const, result: null },
+      // Refused: it moved nothing, there is nothing to take back. c4: not on this phone (gone): nothing to name.
+      { clientEventId: 'c3', state: 'refused' as const, result: null },
+    ]
+    expect(undoGroupsOf(entry, items)).toEqual({ groupIds: ['g1', 'g2'], waiting: 1 })
+    expect(undoGroupsOf({ ...entry, kept: undefined }, items)).toEqual({ groupIds: ['g1'], waiting: 0 })
+    for (const said of ['kept', 'waiting'] as const) {
+      for (const locale of LOCALES) {
+        const html = draw(createElement(UndoBar, { model: { entry: null, busy: false, said }, onUndo: () => undefined, onClose: () => undefined }), locale)
+        const words = messagesFor(locale, ['floor-basket'])['floor-basket']![`undo.${said}`]!
+        expect(words.length).toBeGreaterThan(0)
+        expect(html).toContain(words.replace(/'/g, '&#x27;'))
+        expect(html).not.toContain(`undo.${said}`)
+      }
+    }
   })
 
   const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, element))
