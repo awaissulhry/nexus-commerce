@@ -42,7 +42,7 @@ function sources(dir: string): string[] {
   })
 }
 
-const PREFIXES = ['brand', 'frame', 'mode', /* B-W2b-67 */ 'deviceMode', 'crew', 'start', 'enrol', 'signIn', 'notice', 'home', 'tile', 'scan', 'label', 'labelPlural', 'status', 'sync']
+const PREFIXES = ['brand', 'frame', 'mode', /* B-W2b-67 */ 'deviceMode', 'crew', 'start', 'enrol', 'signIn', 'notice', 'home', 'tile', 'scan', 'label', 'labelPlural', 'status', 'sync', /* owb-fl-lm1: the phone's bar */ 'nav']
 // owb-fl-f1c: a floor file that speaks only its own catalogues (`useT('floor-help2')`, never `useT('floor')`) names keys of THOSE
 // catalogues, as the tasks do: its literal keys are held there, in it and en. A file that names `floor`, or no catalogue (its `t`
 // comes from its parent), is held in the floor catalogue as before.
