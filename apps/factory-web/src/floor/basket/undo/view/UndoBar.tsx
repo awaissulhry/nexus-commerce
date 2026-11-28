@@ -2,9 +2,9 @@
 
 import { ArrowRight, Undo2, UserRound, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { useT } from '../../../../lib/i18n/provider'
-import { BASKET_NS, StateFlag } from '../../parts'
+import { BASKET_NS } from '../../parts'
+import { DockChip } from '../../dock/BasketDock'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
@@ -13,7 +13,9 @@ import '../../basket.css'
  * "3 baskets"), from → to (a department, Ready to ship, or who had it → who has it now), **Undo**, and a cross that closes it. A give that
  * nobody held before has no Undo (today's API takes a give back only to a person): the bar says what was done and closes. After an Undo
  * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
- * the phone and says so; a move still waiting on the phone says Undo works once it has gone. View only: the floor app runs the Undo.
+ * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
+ * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
+ * View only: the floor app runs the Undo.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
@@ -33,20 +35,20 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
           <span className="fw-bk-undo-way">
             {entry.kind === 'move' ? (
               <>
-                {entry.from ? <DeptChip dept={entry.from} /> : null}
+                {entry.from ? <DockChip dept={entry.from} /> : null}
                 <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                {entry.toReady ? <StateFlag state="READY" /> : entry.to ? <DeptChip dept={entry.to} /> : null}
+                {entry.toReady || entry.to ? <DockChip dept={entry.toReady ? null : entry.to} ready={tb('state.READY')} /> : null}
               </>
             ) : (
               <>
                 {entry.from ? (
-                  <span className="fw-bk-flag">
+                  <span className="fw-bk-undo-p">
                     <UserRound aria-hidden="true" />
                     <bdi>{entry.from}</bdi>
                   </span>
                 ) : null}
                 <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                <span className="fw-bk-flag" data-tone="info">
+                <span className="fw-bk-undo-p">
                   <UserRound aria-hidden="true" />
                   <bdi>{entry.to}</bdi>
                 </span>
@@ -58,11 +60,11 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
       <span className="fw-bk-undo-acts">
         {canUndo ? (
-          <FloorButton size="md" variant="secondary" icon={<Undo2 className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
+          <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Undo2 className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
             {tb('undo.undo')}
           </FloorButton>
         ) : null}
-        <FloorButton size="md" variant="quiet" icon={<X />} aria-label={tb('undo.close')} onClick={onClose} />
+        <FloorButton size="md" variant="secondary" className="fw-bk-inl fw-bk-sq" icon={<X />} aria-label={tb('undo.close')} onClick={onClose} />
       </span>
     </div>
   )

@@ -21,8 +21,8 @@
     }
   },
   "ask": {
-    "title": "Ask · {code}",
-    "lead": "One tap asks. The answer comes back to this basket.",
+    "title": "Ask for help · {code}",
+    "whom": "Whom do you ask?",
     "question": "What do you need?",
     "none": "This site has no asks from a phone yet. Ask your team leader.",
     "code": {
@@ -61,6 +61,7 @@
     "already": "Already told for {code}: the team leader comes.",
     "saved": "{what}: saved on this phone. It goes to the team leader when the network is back.",
     "again": "Back",
+    "voice": "Voice",
     "close": "Close"
   },
   "department": {
@@ -81,7 +82,6 @@
     "add": "Add to the problem",
     "spot": "Show the place",
     "photo": "Photo",
-    "voice": "Voice note",
     "photoTitle": "A photo of the problem · {code}",
     "voiceTitle": "A voice note about the problem · {code}",
     "answer": "Answer the problem",
