@@ -1,4 +1,5 @@
 import { expect, type Locator /* cw fx10 */, type Page } from '@playwright/test'
+import { openDockedChat } from './_harness/ui' // owb-of-lm22
 import { defineStage } from './_harness/stages'
 import { answerOf, chooseFromMenu /* cw T.2 */, dialog, press, routerActivity } from './_harness/ui'
 import { exactly /* ca T.3 */, startsWith /* cw T.2 */, words } from './_harness/words' // F-OP-218
@@ -115,6 +116,7 @@ export default defineStage({
       const P = words('parties')
       const OD = words('orders')
       const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16); a person opens it with the band's Chat
       const card = page.locator('.fw-rcf.has-thread > aside.fw-rcf-dock section.fw-rt-column.is-docked')
       await expect(card).toHaveCount(1, { timeout: 60_000 })
       const pick = card.locator('.fw-rth-title button.fw-thread-pick-title')
@@ -367,6 +369,7 @@ export default defineStage({
       // Promised is in every set of the Work tab's columns; the click lands on the cell's own padding (top left), off the date's
       // link, so it is the row's click: it docks the order and navigates nowhere.
       await row.locator('.ag-cell[col-id="promised"]').first().click({ position: { x: 6, y: 6 } })
+      await openDockedChat(page) // owb-of-lm22: the chat is closed on arrival (owb-of-lm16)
       const card = page.locator('.fw-rcf.has-thread > aside.fw-rcf-dock section.fw-rt-column.is-docked')
       await expect(card).toHaveCount(1, { timeout: 60_000 })
       const files = card.locator('.fw-rth-tools button.fw-rth-files').first()

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openDockedChat } from './_harness/ui' // owb-of-lm22
 import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
 import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
@@ -179,7 +180,11 @@ export default defineStage({
       await flow.settle()
     })
 
-    const go = (search = '') => sales.go(`/sales/orders/${order.id}${search}`)
+    // owb-of-lm22: every arrival docks the chat closed (owb-of-lm16); the person opens it with the band's Chat, then the dock is read.
+    const go = async (search = '') => {
+      await sales.go(`/sales/orders/${order.id}${search}`)
+      if ((page.viewportSize()?.width ?? 1440) >= 1280) await openDockedChat(page)
+    }
 
     await flow.step('1 · every scope in ONE card: the pick as the Head’s title, the body that scrolls alone, the foot in view (40 %, a third)', async () => {
       await page.setViewportSize({ width: 1440, height: 900 })
@@ -250,6 +255,7 @@ export default defineStage({
         test.info().annotations.push({ type: 'not here', description: 'Changing the lines is held on this order (its state): the scope across the door is held by the unit tests of F-OP-210' })
       }
       await page.reload()
+      await openDockedChat(page) // owb-of-lm22: a reload arrives closed too (owb-of-lm16)
       await seen(feedHead(page), 60_000)
       await expectPicked(page, OD('record.dock.all', { customer }))
       // An arrival from outside (the list) has no scope: This order.
@@ -258,6 +264,7 @@ export default defineStage({
       await page.getByRole('button', { name: order.number, exact: true }).first().click()
       await page.waitForURL(new RegExp(`/sales/orders/${order.id}`))
       await expect(page).not.toHaveURL(/[?&]thread=/)
+      await openDockedChat(page) // owb-of-lm22
       await expectPicked(page, OD('record.dock.order'), 60_000)
     })
 
