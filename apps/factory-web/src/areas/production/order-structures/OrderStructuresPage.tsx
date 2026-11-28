@@ -6,7 +6,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
 import { getTeamsBoard } from '../teams/api'
-import { closeRule, closeStructure, createStructure, getRules, getStructures, officePeople, orderRules, patchStructure, tryOrder, type RulesRead, type StructureRow, type StructuresRead, type TryAnswer } from './api'
+import { closeRule, closeStructure, createStructure, getRules, getStructures, officePeople, orderRules, patchRule, patchStructure, type RuleRow, type RulesRead, type StructureRow, type StructuresRead } from './api'
 import {
   aboveIds,
   moveRuleIds,
@@ -29,8 +29,8 @@ import { RuleWindow, StructureWindow } from './view/Windows'
 /**
  * `/w/<company>/production/order-structures` (owb-ss8 8.3; design § 5zj C; prototype rules.js) — the page's container: reads the
  * structures and the rules (owb-ss6), the customers for Try and a rule, and — when a structure window opens — the teams (the board's)
- * and the office people. Arrows and "Move it up" send the whole new order (PUT …/order); Try asks the API (POST …/try) on every change.
- * Every change reads both lists again.
+ * and the office people. Arrows and "Move it up" send the whole new order (PUT …/order); On/Off patches the rule's `active`; Try reads
+ * the rules shown (owb-ss-lm4a: at once, for whoever reads the page). Every change reads both lists again.
  */
 export function OrderStructuresPage() {
   return (
@@ -66,25 +66,9 @@ function OrderStructuresContainer() {
       .catch(() => setCustomers([]))
   }, [api])
 
-  // ---- Try an order ----
+  // ---- Try an order (read in the web from the rules shown: model.tryOf; nothing is saved) ----
   const [tryTerms, setTryTerms] = useState<{ partyId: string | null; category: string | null }>({ partyId: null, category: null })
-  const [tryAnswer, setTryAnswer] = useState<{ value: TryAnswer | null; reading: boolean; problem: string | null }>({ value: null, reading: false, problem: null })
-  const tryId = useRef(0)
-  const runTry = useCallback(
-    (terms: { partyId: string | null; category: string | null }) => {
-      const id = ++tryId.current
-      setTryAnswer({ value: null, reading: true, problem: null })
-      tryOrder(api, terms)
-        .then((value) => id === tryId.current && setTryAnswer({ value, reading: false, problem: null }))
-        .catch((error: unknown) => id === tryId.current && setTryAnswer({ value: null, reading: false, problem: problemKeyOf(error, false) }))
-    },
-    [api],
-  )
-  const setTry = (patch: Partial<{ partyId: string | null; category: string | null }>) => {
-    const next = { ...tryTerms, ...patch }
-    setTryTerms(next)
-    runTry(next)
-  }
+  const setTry = (patch: Partial<{ partyId: string | null; category: string | null }>) => setTryTerms((current) => ({ ...current, ...patch }))
 
   // ---- arrows ----
   const order = async (ids: readonly string[] | null, ruleId: string) => {
@@ -101,6 +85,21 @@ function OrderStructuresContainer() {
   }
   const open = rulesOf(rules.value?.rules ?? []).open
 
+  // ---- On / Off: a rule that is off stays in the list ----
+  const toggle = async (rule: RuleRow) => {
+    if (moving) return
+    setMoving(rule.id)
+    try {
+      await patchRule(api, rule.id, { version: rule.version, active: !rule.active })
+      setNotice({ key: rule.active ? 'notice.rule.off' : 'notice.rule.on', params: { n: open.findIndex((each) => each.id === rule.id) + 1 } })
+      load()
+    } catch (error) {
+      setNotice({ key: problemKeyOf(error, true) })
+    } finally {
+      setMoving(null)
+    }
+  }
+
   // ---- one rule ----
   const ruleWindow = useRuleWindow(api, {
     structures: structures.value?.structures ?? null,
@@ -110,7 +109,6 @@ function OrderStructuresContainer() {
     onSaved: (done) => {
       setNotice({ key: `notice.rule.${done}` })
       load()
-      if (tryAnswer.value) runTry(tryTerms)
     },
   })
 
@@ -181,7 +179,6 @@ function OrderStructuresContainer() {
           may,
           customers,
           tryTerms,
-          tryAnswer,
           moving,
           notice,
         }}
@@ -189,6 +186,7 @@ function OrderStructuresContainer() {
           onRetry: load,
           onNewRule: () => ruleWindow.openNew(),
           onEditRule: ruleWindow.openRule,
+          onToggle: (rule) => void toggle(rule),
           onUp: (rule) => void order(moveRuleIds(open, rule.id, -1), rule.id),
           onDown: (rule) => void order(moveRuleIds(open, rule.id, 1), rule.id),
           onAbove: (rule) => rule.deadBecause && void order(aboveIds(open, rule.id, rule.deadBecause.ruleId), rule.id),

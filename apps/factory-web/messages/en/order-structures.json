@@ -7,8 +7,13 @@
     "neverUsed_one": "{count} rule never used",
     "neverUsed_other": "{count} rules never used",
     "newRule": "New rule…",
-    "infoLabel": "About this page",
-    "info": "A structure is a named way to handle an order: its steps, its team, its people in the office. A rule says which orders use it: the list is read from the top and the first rule that fits wins, so an exception is a more exact rule above. An order that is not started follows the rules; at the first print it keeps what it has."
+    "title": "{structures} and {rules}.",
+    "byRule_one": "{count} open order follows a rule",
+    "byRule_other": "{count} open orders follow a rule",
+    "byHand": ", {count} by hand",
+    "normal_one": "; {count} goes the normal way.",
+    "normal_other": "; {count} go the normal way.",
+    "end": "."
   },
   "notice": {
     "dismiss": "Dismiss",
@@ -16,7 +21,9 @@
       "added": "The rule is added at its place.",
       "saved": "The rule is saved.",
       "closed": "The rule is closed and kept.",
-      "reopened": "The rule is open again."
+      "reopened": "The rule is open again.",
+      "on": "Rule {n} is on again.",
+      "off": "Rule {n} is off. It stays in the list."
     },
     "structure": {
       "added": "The structure {name} is added.",
@@ -42,13 +49,21 @@
     "last": "It is the last rule already.",
     "moving": "A rule is being moved.",
     "dead": "A rule above takes all its orders. So this rule never fits.",
-    "deadBecause": "Rule {n} above takes all its orders. So this rule never fits.",
+    "deadBecause": "Rule {n} above takes all its orders ({when}). So this rule never fits.",
     "moveUp": "Move it above rule {n}",
     "everythingElse": "Everything else",
     "normalWay": "The normal way",
     "normalWayHint": "the route of the product · the team by hand, as today",
     "alwaysLast": "always the last line",
-    "readOnly": "The owner and sales change the rules."
+    "readOnly": "The owner and sales change the rules.",
+    "answerLead": "The first rule that fits wins.",
+    "info": "Read from the top. The FIRST rule that fits an order line wins. So an exception is a more exact rule above. A rule that is off stays in the list.",
+    "openStructure": "Open the structure",
+    "on": "On",
+    "off": "Off",
+    "onHint": "Switch this rule off. It stays in the list.",
+    "offHint": "Switch this rule on again",
+    "normalWayShort": "the route of the product · the team by hand"
   },
   "rule": {
     "when": "When an order line is from",
@@ -81,44 +96,64 @@
       "structure": "Choose a structure first.",
       "closed": "This structure is closed: choose an open one.",
       "same": "Rule {n} is for exactly these orders: change that rule."
-    }
+    },
+    "anyCategoryChip": "Any category"
   },
   "category": {
-    "JACKET": "Jackets",
+    "JACKET": "Jacket",
     "TROUSERS": "Trousers",
-    "SUIT": "Suits",
+    "SUIT": "Suit",
     "GLOVES": "Gloves",
-    "VEST": "Vests",
+    "VEST": "Vest",
     "OTHER": "Other"
   },
   "try": {
     "title": "Try an order",
-    "answer": "Choose a customer and a category: the rule that wins, and why the others do not. Nothing is saved.",
     "customer": "Customer",
     "category": "Category",
-    "wins": "Rule {n} wins",
-    "noRule": "No rule fits: the normal way"
+    "info": "Choose a customer and a category. You see which rule wins, and why the others do not. Nothing is saved.",
+    "customerLabel": "The customer of the test",
+    "categoryLabel": "The category of the test",
+    "winsTo": "Rule {n} wins → {name}",
+    "noRuleTo": "No rule fits → The normal way",
+    "why": {
+      "wins": "fits: it wins",
+      "off": "it is off",
+      "closed": "its structure is closed",
+      "customer": "another customer",
+      "category": "another category",
+      "above": "a rule above fits first"
+    }
   },
   "how": {
     "title": "How it works",
     "structure": "A structure is a named way to handle an order: its route, its team, its people in the office.",
     "rule": "A rule says “orders like this use that structure”. The first rule that fits wins. An exception is a more exact rule above.",
     "order": "One order by hand: on the order, Production › Order structure › “Another structure for this order…”, with a reason.",
-    "kept": "An order that is not started follows the rules. At the first print it keeps what it has."
+    "kept": "An order that is not started follows the rules. At the first print it keeps what it has.",
+    "info": "Three things, no more. An order in work is never touched.",
+    "lead": {
+      "structure": "A structure",
+      "rule": "A rule",
+      "order": "One order by hand:"
+    },
+    "customer": "A rule for one customer is also made on the customer page: Terms & requirements › “How its orders are handled”."
   },
   "structures": {
     "title": "Structures",
-    "answer": "A rule points to one. The production manager makes a structure.",
     "new": "New structure…",
     "none": "No structure yet.",
-    "steps": "Steps: as the product says",
-    "noTeam": "No team: given by hand, as today",
+    "steps": "Route: as the product says",
+    "noTeam": "Team: by hand, as today",
     "used_one": "Used by {count} rule",
     "used_other": "Used by {count} rules",
     "unused": "No rule uses it",
     "readOnly": "The production manager makes and changes a structure. You choose which orders use it.",
     "closed": "Closed, and kept",
-    "reopen": "Open again"
+    "reopen": "Open again",
+    "info": "A structure is a named way to handle an order: its route, its team, its people in the office. A rule points to one. The production manager makes a structure.",
+    "rules_one": "{count} rule",
+    "rules_other": "{count} rules"
   },
   "structure": {
     "title": "Structure · {name}",
@@ -208,5 +243,27 @@
     "notFound": "It is not there any more.",
     "conflict": "Someone changed this meanwhile: it was read again. Check it and try again.",
     "invalid": "It was refused as it is: check what you chose."
+  },
+  "categoryMany": {
+    "JACKET": "the jackets",
+    "TROUSERS": "the trousers",
+    "SUIT": "the suits",
+    "GLOVES": "the gloves",
+    "VEST": "the vests",
+    "OTHER": "the other pieces"
+  },
+  "parts": {
+    "first": "Rule {n} takes {part} first",
+    "next": ", rule {n} {part}",
+    "more_one": ", and {count} more rule above",
+    "more_other": ", and {count} more rules above",
+    "end": ".",
+    "kindOf": "{kinds} of {who}",
+    "ordersOf": "the orders of {who}",
+    "everyCustomer": "every customer"
+  },
+  "sum": {
+    "route": "route as the product says",
+    "teamByHand": "team by hand"
   }
 }
