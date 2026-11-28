@@ -1,6 +1,6 @@
 'use client'
 
-import { Info, Lock, Pencil, Plus, Route, Tag as TagIcon, Users, X } from 'lucide-react'
+import { Info, Lock, Pencil, Plus, Route, Tag as TagIcon, UserCheck, Users, X } from 'lucide-react'
 import { Banner, KeyValue } from '@nexus/ui/components'
 import { Button, FilterChip, Skeleton, Tag } from '@nexus/ui/primitives'
 import { departmentIconOf } from '../../../../../lib/department/icons'
@@ -120,7 +120,8 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
           </p>
         )}
 
-        <Section id="routes" title={t('routes.title')} answer={answer} buttons={doors} info={t('routes.info')}>
+        {/* owb-pd-lm10 (LOOK MATCH, prototype prodOpsTab sec()): the marks — orange route tile, the count of routes; the answer under the head. */}
+        <Section id="routes" title={t('routes.title')} icon={<Route size={16} aria-hidden />} tone="orange" count={model.state === 'ready' ? model.chips.length || null : null} answer={answer} buttons={doors} info={t('routes.info')}>
           {model.state === 'outside' && <p className="fw-rt-quiet">{t('routes.outside')}</p>}
           {model.state === 'reading' && (
             <div className="fw-rt-skel" aria-busy="true">
@@ -224,7 +225,7 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
           )}
         </Section>
 
-        <Section id="who" title={t('who.title')} info={t('who.info')}>
+        <Section id="who" title={t('who.title')} icon={<UserCheck size={16} aria-hidden />} tone="blue" info={t('who.info')}>
           <div className="fw-rt-who">
             {(['product', 'model', 'line', 'when'] as const).map((level) => (
               <KeyValue key={level} dense items={[{ label: t(`who.${level}.label`), value: t(`who.${level}.value`) }]} />
