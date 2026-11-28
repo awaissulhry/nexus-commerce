@@ -36,7 +36,7 @@ import { formatDateTime } from '../../../../../../lib/i18n/format'
 import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
-import { LinesWhere, SendDesignDoor, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
+import { LinesWhere, WhereHero } from './FlowParts' // owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
@@ -127,7 +127,7 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
       { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
     ]
     const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
-    const showStages = Boolean(stepPicks) || Boolean(hand) || handDoor?.kind === 'set'
+    const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
     return (
       <OverviewCard
         lead
@@ -167,7 +167,6 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
             />
           }
         />
-        <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} />
         <WithMessages namespaces={CREDIT_NS}>
           <WhereStrips order={order} model={model} actions={actions} waiting={waiting} retry={!stagesShown(words.state)} />
         </WithMessages>
@@ -204,7 +203,7 @@ export function WhereCard({ order, model, actions, waiting }: { order: Order; mo
             ) : null}
           </div>
         ) : null}
-        <Moves order={order} model={model} actions={actions} />
+        <Moves order={order} model={model} actions={actions} quietWhenHeld />
         <CreditDialogs order={order} model={model} actions={actions} />
       </OverviewCard>
     )
@@ -368,7 +367,7 @@ function WhereStrips({ order, model, actions, waiting, retry }: { order: Order; 
  * the band (the page's one dialog slot; made elsewhere: its container's dialog, mounted once by the page). A move the reader may not run
  * is held with words (a held menu item says why). Read-only: no row.
  */
-function Moves({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+function Moves({ order, model, actions, quietWhenHeld = false }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; /** owb-of-lm2: the design's Overview has no moves row — drawn only when a move can run now */ quietWhenHeld?: boolean }) {
   const t = useT('orders')
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
   const locale = useLocale()
@@ -376,6 +375,7 @@ function Moves({ order, model, actions }: { order: Order; model: OrderRecordMode
   const read = readOf(model.production)
   const moves = whereMovesOf(order, { can: model.can, readOnly, elsewhere: model.elsewhere, work: read ? (read.work ?? null) : undefined, acts: model.workOrderActs?.can ?? null })
   if (!moves) return null
+  if (quietWhenHeld && moves.shown.every((move) => move.held)) return null // owb-of-lm2
   // A held move says why: the band's words (a phrase), or the hold plan's own words (both languages, the domain's).
   const heldOf = (move: WhereMove): string | null => (move.held ? ('key' in move.held ? t(move.held.key, move.held.params) : say(move.held, locale)) : model.busy ? t('held.busy') : null)
   const run = (move: WhereMove): void => {
