@@ -31,6 +31,8 @@ export const manifest = defineManifest({
   // owb-fl4: the Baskets board (office workorders.view; floor floor.lead: one route, both rights, the handler asks them), the
   // leader's team home, From the floor (workorders.view) and the office's answer to a late warning (orders.manage).
   'GET /production/baskets/board': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  // owb-fl-lm9: the office menu's number on Baskets board (the board's wall; the handler reads it like the board).
+  'GET /production/baskets/board/count': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   'GET /production/baskets/team': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'GET /production/baskets/from-the-floor': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
   'POST /production/baskets/late/:id/answer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },

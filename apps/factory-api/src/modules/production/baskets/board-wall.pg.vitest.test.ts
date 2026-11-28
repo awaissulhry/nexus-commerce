@@ -133,6 +133,18 @@ describe('the brand wall on the office board (workorders.view)', () => {
   })
 })
 
+// owb-fl-lm9 (LM look row 28): the office menu's number on Baskets board — what the reader's board shows in its columns.
+describe('the office menu’s Baskets board count (workorders.view)', () => {
+  it('counts the baskets of the reader’s board columns (Ready to ship left out), behind the same wall; the floor has no menu (403)', async () => {
+    for (const who of ['everyCustomer', 'onlyP1', 'onlyP2']) {
+      const board = await ok(who, 'GET', '/production/baskets/board')
+      const shown = board.columns.reduce((sum: number, column: Json) => sum + column.baskets.length, 0) + board.elsewhere.length
+      expect((await ok(who, 'GET', '/production/baskets/board/count')).count, who).toBe(shown)
+    }
+    expect((await call('lead', 'GET', '/production/baskets/board/count')).statusCode).toBe(403)
+  })
+})
+
 describe('the floor board (floor.lead)', () => {
   it('a worker has no Board (403); the leader’s whole-floor board carries the customer’s CODE, no name, no price key', async () => {
     expect((await call('worker', 'GET', '/production/baskets/board?scope=floor')).statusCode).toBe(403)
