@@ -19,8 +19,10 @@ import { MIGRATIONS_DIR } from './tools'
  * (the notes of B-W2b-F9 hold the script) and lower FACTORY_DATABASE_CLIENTS before raising the bound.
  * 2026-11-17 (main ab2ac6d524, TH schema waves 5-7): 131.45 MB, past 130. DEFAULT_CLIENT_CAPACITY went 16 → 15 and the bound
  * 130 → 138, the same total heap (15 × 138 = 2070 MB ≤ 16 × 130 = 2080 MB).
+ * 2026-11-28 (main c7ef10ff1a, the order workflow waves; owb F1): 143.2 MB (GitHub 143.3), past 138. DEFAULT_CLIENT_CAPACITY went
+ * 15 → 14 and the bound 138 → 148, the same total heap (14 × 148 = 2072 MB ≤ 2080 MB).
  */
-const CLIENT_HEAP_BOUND_MB = 138
+const CLIENT_HEAP_BOUND_MB = 148
 
 v8.setFlagsFromString('--expose-gc')
 const gc = vm.runInNewContext('gc') as () => void
@@ -122,8 +124,9 @@ describe('what a client costs', () => {
   }, 60_000)
 
   // 2026-11-17: fifteen (was sixteen), so CLIENT_HEAP_BOUND_MB could rise to 138 MB with the same total heap.
-  it('keeps fifteen clients by default, within the heap the bound allows sixteen of 130 MB', () => {
-    expect(DEFAULT_CLIENT_CAPACITY).toBe(15)
+  // 2026-11-28 (owb F1): fourteen, so it could rise to 148 MB with the same total heap.
+  it('keeps fourteen clients by default, within the heap the bound allows sixteen of 130 MB', () => {
+    expect(DEFAULT_CLIENT_CAPACITY).toBe(14)
     expect(DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB).toBeLessThanOrEqual(16 * 130)
   })
 })

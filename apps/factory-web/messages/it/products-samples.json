@@ -255,7 +255,7 @@
     "CANCEL_WITH_REASON": "Annulla il giro con il motivo (⋯ › Annulla giro), non spostandolo.",
     "REVISION_FROZEN": "La revisione è fissata: cambia solo finché il giro è richiesto.",
     "REVISION_OBSOLETE": "Quella revisione è obsoleta: un campione si fa dalla revisione rilasciata o da una bozza.",
-    "NO_REVISION": "Il prodotto non ha ancora una revisione: avvia la revisione 1 in Prodotti › Prodotti.",
+    "NO_REVISION": "Il prodotto non ha ancora una revisione: avvia prima la revisione 1 nella pagina del prodotto.",
     "STYLE_CLOSED": "Il prodotto è archiviato o fuori produzione: non si fanno nuovi campioni.",
     "CHARGE_INTERNAL": "Un giro interno non addebita nessuno: indica il cliente o lascia vuoto l’addebito.",
     "CERTIFICATION_ONLY": "Solo un campione per prova CE ha questo dato.",

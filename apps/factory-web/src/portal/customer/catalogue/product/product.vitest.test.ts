@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
-import { PREFIX, styleDetail } from '../../neworder/design-data'
+import { styleDetail } from '../../neworder/design-data'
 import { fetchOrdersWith, type PortalOrderRow, type PortalProductSizes } from './api'
 import { measuresOf, pictureOf, portalProductOf, productHref, productTabOf, readStateOf } from './product-model'
 
@@ -10,6 +10,12 @@ import { measuresOf, pictureOf, portalProductOf, productHref, productTabOf, read
  * prices. Never a cost, a code, a revision, or a design of another customer") — the customer's product page, its walls (written, not
  * run: Owner rule, checks at the end).
  */
+
+/**
+ * owb-pd-f1d: the page of customer B is drawn under B's own address (`/p/<B's code>`): the design data's PREFIX is Brand Alpha's, so a
+ * test of B's page built with it carried A's code in every link (the test was wrong, not the wall).
+ */
+const PREFIX = `/p/${BRAND_BETA.code}`
 
 /** Customer B's own order with the product (made up: Brand Beta). */
 const betaOrder: PortalOrderRow = {

@@ -160,7 +160,7 @@
       "none": "Ancora nessun punto di misura.",
       "noWords": "Ancora nessuna parola per questo punto.",
       "failed": "Come misurare non si è potuto leggere: la tabella taglie qui sopra dice perché.",
-      "info": "Una frase semplice per ogni punto. Il cliente legge le stesse parole, e sono nella scheda tecnica. Le parole sono del punto stesso (Prodotti › Taglie)."
+      "info": "Una frase semplice per ogni punto. Il cliente legge le stesse parole, e sono nella scheda tecnica. Le parole sono del punto stesso (Prodotti › Taglie e misure)."
     }
   }
 }

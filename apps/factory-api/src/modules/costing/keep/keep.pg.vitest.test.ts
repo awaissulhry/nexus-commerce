@@ -52,9 +52,9 @@ const templateGrants = (name: string): Grant[] => {
 }
 const SESSIONS: Record<string, SessionContext> = {
   // Costs, never prices: price against cost is refused.
-  costOnly: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [grantOf(['costing.view', 'money.cost', 'pricelists.view'])] },
+  costOnly: { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyA, grants: [grantOf(['costing.view', 'money.cost', 'pricelists.view'])] },
   // Prices and costs without the margin: refused too (what a price earns is the margin grain's).
-  noMargin: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [grantOf(['costing.view', 'money.cost', 'money.price', 'pricelists.view'])] },
+  noMargin: { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyA, grants: [grantOf(['costing.view', 'money.cost', 'money.price', 'pricelists.view'])] },
 }
 
 type Json = Record<string, any>
@@ -90,7 +90,8 @@ beforeAll(async () => {
   for (const [person, userId] of Object.entries(PEOPLE) as Array<[keyof typeof PEOPLE, string]>) {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [userId, tenant, `pd3-${person}-${run}@example.com`, `Made-up ${person}`])
     await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}'::uuid[], now() - interval '30 days')`, [newId(), tenant, userId, roles.get(ROLE_OF[person])])
-    SESSIONS[person] = { audience: 'office', tenantId: tenant, actorId: userId, grants: templateGrants(ROLE_OF[person]) }
+    // The screen works in company A (`/w/<company>`, the x-factory-company header): the seed's jacket is every company's, so its cost is A's.
+    SESSIONS[person] = { audience: 'office', tenantId: tenant, actorId: userId, companyId: companyA, grants: templateGrants(ROLE_OF[person]) }
   }
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -193,7 +194,7 @@ describe('Keep (3.2)', () => {
   })
 
   it('the product\'s shared history says "a new cost" with the version, never an amount', async () => {
-    const lines = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Style' AND "recordId" = $1 AND action = 'costing.keepCost' ORDER BY "occurredAt"`, [jacket])
+    const lines = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Style' AND "recordId" = $1 AND action = 'costing.keepCost' ORDER BY "at"`, [jacket])
     expect(lines.length).toBeGreaterThanOrEqual(2)
     for (const line of lines) expect(Object.keys(line.after).sort()).toEqual(expect.arrayContaining(['mode', 'sheetId', 'sheetVersion']))
     for (const line of lines) expect(JSON.stringify(line.after)).not.toMatch(/amount|total|unitCost/)
