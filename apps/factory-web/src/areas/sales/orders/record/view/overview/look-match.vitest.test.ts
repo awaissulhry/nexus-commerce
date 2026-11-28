@@ -107,7 +107,8 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
   })
   it('the band: "number · subject", the customer in plain words, the design\'s tags only; People as letter faces; no zero on a tab', () => {
     const view = read('../OrderRecordView.tsx')
-    expect(view).toContain('{order.party ? <span className="fw-so-title-cust">{order.party.legalName}</span> : null}')
+    // owb-of-lm20 (pin moved): the customer is the design band's `ref` (plain words after the title), no longer inside the title.
+    expect(view).toContain('...(model.flow ? { design: true, ref: order.party?.legalName } : {})')
     expect(view).toContain('faces={model.flow ? order.people.map((person) => person.name) : undefined')
     expect(view).toContain("return flow && count === 0 ? null : count")
     expect(read('../../band/view/BandParts.tsx')).toContain('<Avatar key={`${index}:${name}`} name={name} size="sm" />')
