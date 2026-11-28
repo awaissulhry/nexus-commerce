@@ -50,6 +50,16 @@
         "factory_floor_runtime": { "privileges": ["insert"], "scopedBy": ["site"] }
       },
       "personal": { "subject": "employeeId", "columns": { "workerId": ["PRODUCTION"] } }
+    },
+    "TeamDayMissing": {
+      "about": "owb-fl-lm4 (S5 LM round; design prototype teams.js leaderTeamCard): a team leader on the floor says how many of the team are missing today, 0 to 9, a number of the team and never who (floor.lead, the offline kind production.team.missing: insert, then update with each - / +; one row per team and day). The floor reads its own site's numbers (the leader's home); the office reads every number of the tenant (the API scopes it by company and site: the Teams board, in place of the counted number). Never deleted; its team, site, company and day never change (the …_floor_team_day_guards trigger). Personal: the leader who set it (setByWorkerId, only where the site names workers) and their employee (the subject), for production, as BasketFlag; the office person (setByUserId) is an actor id. The partner reads nothing here; no money column.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select"] },
+        "factory_floor_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["site"] }
+      },
+      "personal": { "subject": "employeeId", "columns": { "setByWorkerId": ["PRODUCTION"] } }
     }
   }
 }

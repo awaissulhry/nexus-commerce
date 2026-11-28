@@ -672,8 +672,9 @@ describe('Statuto dei Lavoratori art. 4 and GDPR art. 5(1)(c): minimal worker re
 
   it('MES-276 and Statuto dei Lavoratori art. 4: no biometric, personal or monitoring column in any floor table; the registry never says who', async () => {
     // owb-fl0 (S5 floor baskets 2): the floor's own new rows are held to the same rule — a leader's "Do this first" mark and a
-    // worker's "Tell the office" (whose name only when they chose it).
-    const tables = ['Device', 'DeviceEnrolment', 'Worker', 'Badge', 'WorkerRole', 'FloorSession', 'FloorSettings', 'BasketFlag', 'FloorSuggestion']
+    // worker's "Tell the office" (whose name only when they chose it). owb-fl-lm4: a team's "People missing today" (a number of
+    // the team, never who).
+    const tables = ['Device', 'DeviceEnrolment', 'Worker', 'Badge', 'WorkerRole', 'FloorSession', 'FloorSettings', 'BasketFlag', 'FloorSuggestion', 'TeamDayMissing']
     const columns = await admin(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1::text[])`, [tables])
     expect(new Set(columns.map((column) => column.t))).toEqual(new Set(tables))
     expect(columns.filter((column) => FORBIDDEN.test(column.c)).map((column) => `${column.t}.${column.c}`)).toEqual([])

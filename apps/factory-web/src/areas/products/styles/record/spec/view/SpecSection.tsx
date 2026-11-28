@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Check, ClipboardPaste, MoreHorizontal, Plus, RotateCcw, WandSparkles, WifiOff } from 'lucide-react'
+import { Check, ClipboardPaste, List, MoreHorizontal, Plus, RotateCcw, WandSparkles, WifiOff } from 'lucide-react'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../../lib/i18n/format'
@@ -35,7 +35,7 @@ function Body({ model, actions }: { model: SpecModel; actions?: SpecActions }) {
   if (part.status === 'idle') return null
   if (part.status === 'error')
     return (
-      <Section id="pd-size-table" title={t('spec.tableTitle')}>
+      <Section id="pd-size-table" icon={<List />} tone="slate" title={t('spec.tableTitle')}>
         <Banner
           tone="danger"
           title={t('spec.failed')}
@@ -51,7 +51,7 @@ function Body({ model, actions }: { model: SpecModel; actions?: SpecActions }) {
     )
   if (part.status === 'loading')
     return (
-      <Section id="pd-size-table" title={t('spec.tableTitle')}>
+      <Section id="pd-size-table" icon={<List />} tone="slate" title={t('spec.tableTitle')}>
         <PartReading rows={4} />
       </Section>
     )
@@ -109,6 +109,9 @@ function Ready({ view, model, actions }: { view: MeasurementSpecView; model: Spe
   return (
     <Section
       id="pd-size-table"
+      icon={<List />}
+      tone="slate"
+      count={rows.length || null}
       title={t('spec.tableTitle')}
       answer={answer}
       buttons={editable || !spec ? [primary] : []}

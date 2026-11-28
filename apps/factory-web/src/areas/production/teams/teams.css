@@ -316,10 +316,10 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 @container fwroom (max-width: 719px) {
-  .fw-tm-row {
+  .fw-tm-row.is-wide {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .fw-tm-row-acts {
+  .fw-tm-row.is-wide .fw-tm-row-acts {
     grid-column: 1 / -1;
   }
 }

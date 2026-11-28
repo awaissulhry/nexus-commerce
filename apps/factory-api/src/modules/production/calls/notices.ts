@@ -5,6 +5,8 @@ import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_MANAGE } from '@nexus/factory
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { respondersOf } from './store'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-04a
+// owb-fl-lm4 (S5 LM round): a team leader's ask is the office's — the production manager is told.
+import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
 
 /**
  * Who is told of a help call (B-W2b-35; MES-144 "call type → responder group; their phones get a push"): when a station
@@ -37,11 +39,15 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
       const words = await context.tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
       const title = `${words?.labelEn ?? call.type.code}${call.line ? ` · ${call.line.code}` : ''}`.slice(0, TITLE_MAX)
-      const { userIds } = await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
+      // owb-fl-lm4: a team leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) tells the people who keep the site's help calls
+      // (production.calls.manage: the production manager) at once, never the line's team leaders.
+      const teamAsk = isTeamAskCode(call.type.code)
+      const { userIds } = teamAsk ? { userIds: await context.people() } : await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
       const drafts: Draft[] = []
       for (const userId of userIds) {
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PRODUCTION_CALLS_ANSWER, scope)) continue
+        if (teamAsk && !can(reader.actor, PRODUCTION_CALLS_MANAGE, scope)) continue
         if (call.workOrder && !reachesWorkOrder(reader.actor, PRODUCTION_CALLS_ANSWER, { ...scope, partyId: call.workOrder.partyId })) continue // B-PR-04a
         drafts.push({
           userId,
