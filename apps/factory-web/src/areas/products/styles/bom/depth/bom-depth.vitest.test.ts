@@ -33,7 +33,6 @@ import {
   structureWords,
   subAssemblyHeld,
   subRevisions,
-  supplyBlocked,
 } from './model'
 
 /**
@@ -103,8 +102,6 @@ describe('who may change what, and why not', () => {
     expect(customerHeld(liner)).toBe('line.customer.held.sub')
     expect(customerHeld({ ...deep[0]!, supplier: { id: 'x', code: 'SUP', name: 'Supplier' } })).toBe('line.customer.held.supplier')
     expect(customerHeld(deep[0]!)).toBeNull()
-    const rows = lineRows(depthBom(), demoStructure(), demoDepth(), null, 'en').filter((row) => [LINE_IDS.liner, LINE_IDS.shoulder].includes(row.id))
-    expect(supplyBlocked(rows)).toEqual(['100 · LNR-TERM'])
   })
   it('a sub-assembly\'s revisions: released first, then drafts, never an obsolete one', () => {
     const revisions = subRevisions({
@@ -220,8 +217,6 @@ describe('every key the BOM in depth names exists in it and en', () => {
     ...MATERIAL_APPROVALS.map((approval) => `approval.${approval}`),
     ...REVISION_STATUSES.map((status) => `revisionStatus.${status}`),
     ...STRUCTURE_CODES.map((code) => `findings.${code}`),
-    ...['keep', 'we', 'customer'].map((who) => `bulk.who.${who}`),
-    ...['keep', 'yes', 'no'].map((mark) => `bulk.workshop.${mark}`),
     'common.back',
     'common.yes',
     'common.no',
@@ -244,7 +239,7 @@ describe('every W2b case of SCR-042 draws in both languages with no key left on 
   const cases = (bomScreen as DesignScreen<unknown>).cases.filter((item) => item.id.startsWith('w2b-241-'))
   for (const locale of LOCALES) {
     it(`${cases.length} cases in ${locale}`, () => {
-      expect(cases.length).toBeGreaterThanOrEqual(25)
+      expect(cases.length).toBeGreaterThanOrEqual(24) // owb-pd-lm15: the 5 selection cases (Section… / Group… / Supply… N) went with the selection
       for (const item of cases) {
         const View = bomScreen.view as ComponentType<{ model: unknown }>
         const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: item.model })))
