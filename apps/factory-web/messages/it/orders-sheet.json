@@ -777,7 +777,6 @@
       "lines": "Righe",
       "pieces": "Pezzi"
     },
-    "title": "Ordini",
     "search": "Trova un ordine…",
     "updates_one": "{count} aggiornamento · Mostra",
     "updates_other": "{count} aggiornamenti · Mostra",
@@ -895,6 +894,10 @@
       "none": "Nessun ordine selezionato si può dare: scegli ordini confermati.",
       "who": "Chi lavora sulla grafica",
       "me": "tu"
+    },
+    "newRow": "Nuova riga",
+    "view": {
+      "sheet": "Foglio"
     }
   },
   "incoming": {
