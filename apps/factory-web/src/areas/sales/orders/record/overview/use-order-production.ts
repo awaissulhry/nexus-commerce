@@ -12,7 +12,11 @@ import { mergeRead, type ProductionState } from './model'
  * — a part re-read never blanks the others, and a failed re-read keeps the last good figures (said by the freshness line). One read at
  * a time per part set; an answer of an older read never replaces a newer one.
  */
-export function useOrderProduction(api: ApiClient, orderId: string | null, enabled = true): { readonly state: ProductionState | null; readonly again: (parts?: readonly ProductionPart[]) => void } {
+/**
+ * owb-of-lm12 (B9/B10): `only` — the parts this reader may read (a designer on the order without "Allow production": the Overview's
+ * parts, asked by name; the server answers them to orders.view.own). Absent: every part, as before. A live re-read asks only those too.
+ */
+export function useOrderProduction(api: ApiClient, orderId: string | null, enabled = true, only?: readonly ProductionPart[] | null): { readonly state: ProductionState | null; readonly again: (parts?: readonly ProductionPart[]) => void } {
   const [state, setState] = useState<ProductionState | null>(enabled && orderId ? { status: 'loading' } : null)
   const turn = useRef(0)
   const held = useRef<ProductionState | null>(state)
@@ -23,8 +27,11 @@ export function useOrderProduction(api: ApiClient, orderId: string | null, enabl
       if (!orderId) return
       const mine = ++turn.current
       const partial = !!parts && parts.length > 0
+      // owb-of-lm12: a reader limited to some parts asks those (a live re-read: the ones of them it touched); nothing left: no read.
+      const asked = only ? (partial ? parts.filter((part) => only.includes(part)) : [...only]) : partial ? parts : undefined
+      if (only && asked && asked.length === 0) return
       if (!partial || held.current?.status !== 'ready') setState((known) => (known?.status === 'ready' && partial ? known : { status: 'loading' }))
-      getOrderProduction(api, orderId, partial ? parts : undefined)
+      getOrderProduction(api, orderId, asked)
         .then((next) => {
           if (mine !== turn.current && !partial) return
           setState((known) => ({ status: 'ready', read: mergeRead(known?.status === 'ready' ? known.read : null, next) }))
@@ -35,7 +42,7 @@ export function useOrderProduction(api: ApiClient, orderId: string | null, enabl
           setState((known) => (known?.status === 'ready' ? known : { status: 'failed', problem: readProblem(error) }))
         })
     },
-    [api, orderId],
+    [api, orderId, only],
   )
 
   useEffect(() => {

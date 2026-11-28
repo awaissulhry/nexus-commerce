@@ -479,13 +479,16 @@
     "next1": "The factory reads your order.",
     "next2": "It confirms the order and the date.",
     "next3": "Until then you can change everything, or take it back.",
-    "keys": "Esc saves and closes. Ctrl + Enter (⌘ + Enter) sends. Only a subject is needed.",
     "sentTitle": "Sent",
     "sentLine": "Your order · {subject} is with the factory.",
     "sentWanted": "wanted for {day}",
     "sent1": "Now: the factory reads your order.",
     "sent2": "Next: it confirms the order and the date. You see it on Orders and in the chat.",
-    "sent3": "Until then you can change everything: the lines, the files, the picture — or take it back. After that a change is an ask."
+    "sent3": "Until then you can change everything: the lines, the files, the picture — or take it back. After that a change is an ask.",
+    "only": "Only a subject is needed.",
+    "to": "To: {company} · Sales",
+    "filesHint": "Drop a file on this window, or attach one.",
+    "saveClose": "Save and close"
   },
   "review": {
     "title": "Review and send to the factory",

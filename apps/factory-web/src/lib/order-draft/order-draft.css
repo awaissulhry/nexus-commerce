@@ -499,3 +499,18 @@
 @media (max-width: 719px) {
   .fw-odw-main, .fw-odw-three, .fw-odw-top { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* owb-po-lm2 — the New order window as the prototype draws it (the head's icon tile is S2's WindowShell): white section cards on the grey body, the
+   "To:" chip, the side summary with its picture, the foot's "Only a subject is needed.", Still open rows that never run off the card. */
+.fw-odw-main { background: var(--nds-surface-sunken); padding: var(--nds-space-12); border-radius: var(--nds-radius-md); }
+.fw-odw-body .fw-odw-sec { padding-top: 0; border-top: 0; }
+.fw-odw-to { display: inline-flex; }
+.fw-odw-av { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: var(--nds-radius-full); background: var(--nds-primary); color: var(--nds-surface); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-odw-sum { display: flex; gap: var(--nds-space-8); align-items: flex-start; min-width: 0; }
+.fw-odw-sumpic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-odw-sumtext { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-odw-sumtitle { overflow-wrap: anywhere; }
+.fw-odw-only { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.fw-odw-side .fw-od-stillitem { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.fw-odw-side .fw-od-stillname { min-width: 0; overflow-wrap: anywhere; }
+.fw-odw-side .fw-od-still li { min-width: 0; }

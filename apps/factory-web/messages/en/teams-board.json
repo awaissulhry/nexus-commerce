@@ -57,7 +57,14 @@
     "teamsInCharge_one": "{count} team · in charge",
     "teamsInCharge_other": "{count} teams · in charge",
     "splitShare_one": "split · {count} basket",
-    "splitShare_other": "split · {count} baskets"
+    "splitShare_other": "split · {count} baskets",
+    "route_one": "The route: {count} department",
+    "route_other": "The route: {count} departments",
+    "step": {
+      "DONE": "done",
+      "NOW": "here now",
+      "NEXT": "to come"
+    }
   },
   "people": {
     "label": "People of {team}",

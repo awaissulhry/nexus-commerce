@@ -207,7 +207,8 @@
       "nameNeeded": "Scrivi prima un nome per il percorso pronto.",
       "nameTaken": "C'è già un percorso pronto con questo nome. Scrivi un altro nome.",
       "nameClosed": "Un percorso pronto chiuso ha questo nome. Riaprilo in “Percorsi chiusi”, o scrivi un altro nome."
-    }
+    },
+    "total": "{minutes} minuti per un pezzo"
   },
   "refusal": {
     "NAME_EMPTY": "Un reparto ha bisogno di un nome.",
@@ -267,7 +268,7 @@
     "whenBy": "{by}, {date}",
     "when": "{date}",
     "pickOf": "Il modello di {line}",
-    "normal": "Normale (il percorso del prodotto)",
+    "normal": "Normale",
     "another": "Un altro percorso per questo ordine…",
     "back": "Torna al percorso normale",
     "none": "Ancora nessuna riga con un prodotto."

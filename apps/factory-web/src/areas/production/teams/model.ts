@@ -1,5 +1,5 @@
 import type { Team } from '../../people/_shared/api'
-import type { BoardColumn, BoardTeam, OrderTeamPut, OrderTeams, TeamFace, TeamFacts, TeamsBoard } from './api'
+import type { BoardColumn, BoardDept, BoardTeam, OrderTeamPut, OrderTeams, TeamFace, TeamFacts, TeamsBoard } from './api'
 
 /**
  * owb-ss7 (S3 web B; design plan § 5za TEAMS, § 5zd "no limit of two, windows with every option", § 5ze "every button works"; prototype
@@ -150,6 +150,11 @@ export interface CardModel {
   readonly started: boolean
   readonly teams: number
   readonly share: number | null
+  /** owb-ss-lm3f (S3 lead): the order's subject and the customer's name — only for a reader with orders.view (else null: the CODE). */
+  readonly subject: string | null
+  readonly customerName: string | null
+  /** owb-ss-lm3f: the order's route by department (prototype deptBar): each department DONE, NOW or NEXT; [] when not known. */
+  readonly departments: readonly BoardDept[]
 }
 
 export interface ColumnModel {
@@ -192,7 +197,7 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
       team: column.team,
       load: loadOf(column.load),
       marks: column.team ? marksOf(column.marks) : [],
-      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share })),
+      cards: column.orders.map((order) => ({ orderId: order.orderId, number: order.number, customerCode: order.customerCode, baskets: order.baskets, due: order.due, late: order.late, inCharge: order.inCharge && (onTeams.get(order.orderId) ?? 0) > 1, started: order.started, teams: column.team ? (onTeams.get(order.orderId) ?? 0) : 0, share: order.share, subject: order.subject ?? null, customerName: order.customer?.name ?? null, departments: order.departments ?? [] })),
       people: column.team && people ? (own?.members ?? []) : null,
       lineId: own?.lineId ?? null,
     }

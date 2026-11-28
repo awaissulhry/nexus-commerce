@@ -1,10 +1,9 @@
 'use client'
 
 import { useId, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { GripVertical, Info, Plus, RotateCcw, X } from 'lucide-react'
+import { GripVertical, Info, Plus, RotateCcw, Route, X } from 'lucide-react'
 import { Banner, DetailPopover, Disclosure, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Select, Tag, ToolbarButton } from '@nexus/ui/primitives'
-import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
 import { OrderedList, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
@@ -12,6 +11,7 @@ import type { RouteTemplate } from '../api'
 import { NAME_MAX, REASON_MAX, TEMPLATE_NAME_MAX, type BuilderMode, type CopyOption, type PaletteRow, type StepRow } from '../model'
 import { minutesWords, type Words } from '../../route/model'
 import type { RouteParty } from '../../route/api'
+import { DeptFlag } from './DeptFlag'
 import '../builder.css'
 
 /**
@@ -100,6 +100,8 @@ export function RouteBuilder({ model, actions, manageSwitch, manageList }: Route
       open
       onClose={actions.onClose}
       size="xl"
+      icon={Route}
+      tone="orange"
       title={t(`builder.title.${model.mode}`)}
       subtitle={model.subtitle}
       act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy }}
@@ -183,8 +185,9 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                     }}
                   >
                     <GripVertical size={14} className="fw-rb-grip" aria-hidden />
-                    <DeptChip dept={row.dept} />
-                    {row.fresh && <Tag tone="info">{t('builder.new')}</Tag>}
+                    <DeptFlag dept={row.dept} />
+                    <span className="fw-rb-name">{row.dept.shortName}</span>
+                    {row.fresh && <Tag tone="neutral">{t('builder.new')}</Tag>}
                     <span className="fw-rb-grow" />
                     {row.count > 0 && <span className="fw-rb-times">{t('builder.times', { count: row.count })}</span>}
                     <ToolbarButton icon={<Plus size={16} />} label={t('builder.addOf', { name: row.dept.shortName })} onClick={() => actions.onAdd(row.id)} />
@@ -204,7 +207,7 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
           </h3>
           <span className="fw-rb-count">{model.steps.length}</span>
           <span className="fw-rb-grow" />
-          <span className="fw-rb-total">{model.total === null ? t('routes.noMinutes') : t('routes.total', { minutes: minutesWords(model.total, locale) })}</span>
+          <span className="fw-rb-total">{model.total === null ? t('routes.noMinutes') : t('builder.total', { minutes: minutesWords(model.total, locale) })}</span>
           <DetailPopover trigger={<Info size={16} aria-hidden />} triggerLabel={t('builder.keysLabel')} triggerClassName="nds-btn icon" label={t('builder.keysLabel')} hoverDelay={0}>
             <ul className="fw-rb-keys">
               <li>{t('builder.keys.add')}</li>
@@ -231,8 +234,8 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                 if (!step) return null
                 return (
                   <span className="fw-rb-step" data-rb-key={step.key}>
-                    <span className="fw-rb-no">{step.no}</span>
-                    {step.dept ? <DeptChip dept={step.dept} /> : <span className="fw-rb-old">{t('routes.noDepartment')}</span>}
+                    <DeptFlag dept={step.dept} no={step.no} />
+                    <b className={step.dept ? 'fw-rb-name' : 'fw-rb-name fw-rb-old'}>{stepName(step)}</b>
                     <span className="fw-rb-grow" />
                     <Input
                       size="sm"
@@ -243,6 +246,7 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
                       aria-invalid={step.minutesBad || undefined}
                       onChange={(event) => actions.onMinutes(index, event.target.value)}
                       suffix={t('builder.min')}
+                      affix="outside"
                     />
                     <ToolbarButton icon={<X size={16} />} label={t('builder.removeOf', { no: step.no, name: stepName(step) })} onClick={() => actions.onRemove(index)} />
                   </span>

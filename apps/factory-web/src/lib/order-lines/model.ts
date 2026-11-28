@@ -90,7 +90,18 @@ export interface LineRow {
   readonly own: Readonly<Record<string, OwnValue['value']>>
   /** The line's own value versions (a save sends the one it read). */
   readonly ownVersions: Readonly<Record<string, number>>
+  /** owb-po-lm2 (web B's ask): the line's small picture (the host's read, e.g. the order record's `lines[i].picture.small.url`); absent or
+   * null: the picture place shows the model's kind. */
+  readonly picture?: { readonly url: string } | null
 }
+
+/** The fixed columns' order: the New order window's (Model · Material · Sizes · Pieces, `composeWin`) or the order page's (Line · Sizes ·
+ * Pieces · Material, `rec.js linesTab`). */
+export type LinesLayout = 'draft' | 'record'
+export const FIXED_COLUMNS: Readonly<Record<LinesLayout, readonly ('model' | 'material' | 'sizes' | 'pieces')[]>> = Object.freeze({
+  draft: ['model', 'material', 'sizes', 'pieces'],
+  record: ['model', 'sizes', 'pieces', 'material'],
+})
 
 /** The host's money for the Your price column; null = the reader has no price grain: no column, no key, nothing. */
 export interface LinePrices {
@@ -99,6 +110,9 @@ export interface LinePrices {
   readonly edit: boolean
   /** Line id → today's list price (`list`, decimal string or null) and the customer's own price (`own`). */
   readonly byLine: Readonly<Record<string, { readonly list: string | null; readonly own: string | null }>>
+  /** owb-po-lm2 (web B's ask, the order page's `rec.js linesTab`): also draw **Factory price** ("€ 560 agreed" from today's list price,
+   * else "the factory answers") and **Line total** (list × pieces) before Your price. */
+  readonly factory?: boolean
 }
 
 /** The hint under Your price: "agreed € 45" (today's list price) · "choose the material" (the price depends on it) · "the factory answers". */

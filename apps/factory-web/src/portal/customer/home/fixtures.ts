@@ -91,6 +91,8 @@ const TASKS: readonly FixtureTask[] = [
   { id: id(2), kind: 'APPROVE', record: 'Campione JKT-ESEMPIO-01', recordType: 'ApprovalRequest', recordId: SAMPLE_ID, due: 'soon', dueIn: 52, askedBy: 'Marta Verdi', inline: false },
   { id: id(3), kind: 'UPLOAD_DOCUMENT', record: '#40', recordType: 'SalesOrder', recordId: id(40), due: 'overdue', dueIn: -30, askedBy: 'Marta Verdi', inline: true },
   { id: id(4), kind: 'ANSWER_MESSAGE', record: '#38', recordType: 'SalesOrder', recordId: id(38), due: 'later', dueIn: 24 * 6, askedBy: null, inline: false },
+  // owb-po-lm1c: a quote with no number of its own — the API's record word is "—" ("Accept quote —"): the row says "Accept quote".
+  { id: id(6), kind: 'ACCEPT_QUOTE', record: '—', recordType: 'Quote', recordId: id(70), due: 'overdue', dueIn: -24 * 15, askedBy: 'Marta Verdi', inline: false },
 ]
 
 function tasksOf(locale: Locale, list: readonly FixtureTask[] = TASKS, state: TasksViewModel['state'] = 'ready', held: string | null = null): TasksViewModel {
@@ -139,7 +141,6 @@ const order = (n: number, life: NonNullable<HomeOrder['life']>, over: Partial<Ho
   status: life === 'IN_PRODUCTION' ? 'IN_PRODUCTION' : life === 'DELIVERED' ? 'DELIVERED' : life === 'SHIPPED' ? 'SHIPPED' : 'CONFIRMED',
   page: { kind: 'order', id: id(200 + n) },
   life,
-  lifeNote: null,
   lines: [line(1, 'Race suit')],
   waits: [],
   ...over,
@@ -176,8 +177,8 @@ const BEFORE_CONFIRM: HomeOrdersRead = {
   ...ORDERS_WITH_DELIVERED,
   count: 6,
   items: [
-    { kind: 'DRAFT', id: id(301), customerRef: null, subject: 'Winter jackets', yourNumber: null, status: null, page: { kind: 'request', id: id(301) }, life: 'DRAFT', lifeNote: null, lines: [line(1, 'Jacket', { material: null, sizes: null })], waits: [{ kind: 'OPEN_DETAILS', count: 2 }] },
-    { kind: 'REQUEST', id: id(302), customerRef: 'PO-BA-901', subject: 'Club vests', yourNumber: null, status: 'REQUESTED', page: { kind: 'request', id: id(302) }, life: 'SENT', lifeNote: null, lines: [line(1, 'Vest', { sizes: null })], waits: [] },
+    { kind: 'DRAFT', id: id(301), customerRef: null, subject: 'Winter jackets', yourNumber: null, status: null, page: { kind: 'request', id: id(301) }, life: 'DRAFT', lines: [line(1, 'Jacket', { material: null, sizes: null })], waits: [{ kind: 'OPEN_DETAILS', count: 2 }] },
+    { kind: 'REQUEST', id: id(302), customerRef: 'PO-BA-901', subject: 'Club vests', yourNumber: null, status: 'REQUESTED', page: { kind: 'request', id: id(302) }, life: 'SENT', lines: [line(1, 'Vest', { sizes: null })], waits: [] },
     ...ORDERS_WITH_DELIVERED.items,
   ],
 }

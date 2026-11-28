@@ -17,15 +17,21 @@ export const KIAN = face('team-kian', 'Team Kian', { kind: 'ICON', icon: 'shirt'
 /** A team of 2 people: below the minimum group, the API sends null for every figure. */
 export const LIA = face('team-lia', 'Team Lia', { kind: 'LETTERS', icon: null, colour: 'violet', letters: 'TL' }, null, null)
 
+const dept = (no: number, tone: string, name: string, state: 'DONE' | 'NOW' | 'NEXT') => ({ no, tone, name, state })
+/** owb-ss-lm3f: a route of six departments, `at` the one the order is in now (null: not started). */
+const route = (at: number | null) =>
+  [dept(1, 'blue', 'Pattern', 'NEXT'), dept(2, 'orange', 'Cutting', 'NEXT'), dept(3, 'pink', 'Patch & print', 'NEXT'), dept(4, 'violet', 'Stitching', 'NEXT'), dept(5, 'emerald', 'Quality', 'NEXT'), dept(6, 'slate', 'Packing', 'NEXT')].map((step, index) =>
+    at === null ? step : { ...step, state: index < at ? ('DONE' as const) : index === at ? ('NOW' as const) : ('NEXT' as const) },
+  )
 export const BOARD: TeamsBoard = {
   columns: [
-    { team: null, load: { inWork: null, maxBaskets: null }, marks: [], orders: [{ orderId: 'order-107', number: 'SO-2026-0107', customerCode: 'C-ALPHA', baskets: 8, inCharge: false, due: '2026-12-09', late: false, started: false, share: null }] },
+    { team: null, load: { inWork: null, maxBaskets: null }, marks: [], orders: [{ orderId: 'order-107', number: 'SO-2026-0107', customerCode: 'C-ALPHA', baskets: 8, inCharge: false, due: '2026-12-09', late: false, started: false, share: null, customer: { code: 'C-ALPHA', name: 'Brand Alpha' }, subject: 'Race suits 2027', departments: route(null) }] },
     {
       team: NOOR,
       load: { inWork: 9, maxBaskets: 12 },
       marks: ['MISSING_TODAY:2'],
       orders: [
-        { orderId: 'order-104', number: 'SO-2026-0104', customerCode: 'C-ALPHA', baskets: 6, inCharge: true, due: '2026-12-05', late: false, started: true, share: null },
+        { orderId: 'order-104', number: 'SO-2026-0104', customerCode: 'C-ALPHA', baskets: 6, inCharge: true, due: '2026-12-05', late: false, started: true, share: null, customer: { code: 'C-ALPHA', name: 'Brand Alpha' }, subject: 'Team suit — rider 19', departments: route(2) },
         { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: true, due: '2026-12-01', late: true, started: true, share: null },
       ],
     },
@@ -35,7 +41,7 @@ export const BOARD: TeamsBoard = {
       marks: ['OVER_LIMIT', 'LATE:1', 'SOMETHING_NEW'],
       orders: [
         { orderId: 'order-100', number: 'SO-2026-0100', customerCode: 'C-BETA', baskets: 6, inCharge: false, due: '2026-12-01', late: true, started: true, share: null },
-        { orderId: 'order-103', number: 'SO-2026-0103', customerCode: 'C-GAMMA', baskets: 4, inCharge: true, due: null, late: false, started: true, share: null },
+        { orderId: 'order-103', number: 'SO-2026-0103', customerCode: 'C-GAMMA', baskets: 4, inCharge: true, due: null, late: false, started: true, share: null, customer: { code: 'C-GAMMA', name: null }, subject: null, departments: route(4) },
       ],
     },
     { team: LIA, load: { inWork: null, maxBaskets: null }, marks: ['NO_NEW_ORDERS'], orders: [{ orderId: 'order-105', number: 'SO-2026-0105', customerCode: 'C-BETA', baskets: null, inCharge: true, due: '2026-12-12', late: true, started: true, share: null }] },
