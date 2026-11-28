@@ -416,7 +416,7 @@
     "checking": "Controllo in corso…",
     "pickFirst": "Scegli un modello che permette il su misura per controllarvi la revisione più recente.",
     "noStyles": "Ancora nessun modello su misura usa questo tipo di capo",
-    "noStylesBody": "Un modello si segna come su misura in Prodotti › Modelli.",
+    "noStylesBody": "Un modello si segna come su misura in Prodotti › Prodotti.",
     "off": "Non controllato: il su misura non è partito per {template}",
     "offBody": "Regole, taglia base e intervallo certificato si controllano quando il titolare lo fa partire per il modello di misura.",
     "notThisStyle": "Questo modello non si può fare su misura per questo pilota",

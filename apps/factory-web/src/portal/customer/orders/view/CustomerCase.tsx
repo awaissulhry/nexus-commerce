@@ -8,7 +8,7 @@ import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/
 import { ThreadView, type ThreadViewModel } from '../../../shell/view/ThreadView'
 import { ChatPanelView } from '../../../shell/chat/view/ChatPanelView' // owb-f1d
 import { NS } from '../model'
-import { OrderRecordView, type OrderRecordViewModel } from './OrderRecordView'
+import { OrderRecordView, type OrderRecordActions, type OrderRecordViewModel } from './OrderRecordView'
 import { OrdersListView, type OrdersListViewModel } from './OrdersListView'
 import { NotInAccess } from './parts'
 import { RequestOrderView, type RequestOrderViewModel } from './RequestOrderView'
@@ -20,7 +20,7 @@ import { RequestOrderView, type RequestOrderViewModel } from './RequestOrderView
  */
 export type CustomerCaseBody =
   | { kind: 'list'; model: OrdersListViewModel }
-  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null }
+  | { kind: 'record'; model: OrderRecordViewModel; thread: ThreadViewModel | null; /* owb-po-lm4: the doors a case shows (a door is drawn only with its action) */ actions?: OrderRecordActions }
   | { kind: 'noAccess'; admins: readonly string[] }
   // owb-po5.2: a Draft or Sent order (a request) in the order's frame.
   | { kind: 'request'; model: RequestOrderViewModel }
@@ -45,7 +45,7 @@ export function CustomerCase({ model: build }: { model: CustomerCaseBuilder }) {
         ) : body.kind === 'record' ? (
           <>
             {/* owb-po6.4 / owb-f1d: no docked conversation — a case about the conversation draws the top bar's Chat panel open at the order. */}
-            <OrderRecordView model={body.model} />
+            <OrderRecordView model={body.model} actions={body.actions} />
             {body.thread ? (
               <ChatPanelView model={{ open: true, record: { type: 'SalesOrder', id: body.model.record?.order.id ?? 'order', label: model.shell.band?.title ?? null }, state: 'ready', rows: [] }}>
                 <ThreadView model={body.thread} />

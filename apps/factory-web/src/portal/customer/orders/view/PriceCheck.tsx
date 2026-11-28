@@ -1,12 +1,13 @@
 'use client'
 
-import { Equal, EqualNot, Lock, Minus } from 'lucide-react'
-import { Banner, Card, Field, SummaryTable } from '@nexus/ui/components'
+import { ArrowLeftRight, Equal, EqualNot, Lock, Minus, Tags } from 'lucide-react'
+import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { unitPriceText } from '../model'
 import { diffText, matchKey, matchTone, priceCardOf, sourceKey, type PortalPriceCheck, type PriceDraft, type PriceMatch } from '../price-check'
 import { useOrderWords } from '../words'
+import { Section } from './sections' // owb-po-lm4: the design's section look
 
 /**
  * F-CP-143 (customer page plan C3, D2, D3; Owner O4; 11 §3.4; review B2, C3; picture 21): the order's "Price check" card on the Lines
@@ -62,51 +63,59 @@ export function MatchTag({ match }: { match: PriceMatch | null }) {
   )
 }
 
-export function PriceCheckCard({ model, actions }: { model: PriceCheckModel; actions?: PriceCheckActions }) {
+/**
+ * owb-po-lm4 (LOOK MATCH; prototype rec.js `moneyTab` › Price check): the card in the design's section look — the tinted tile (yellow
+ * while the prices differ, green when they agree), the count of lines that differ, ONE line of words, "Your prices…" for the Buyer and the
+ * Admin. Its words and its window stay today's (the customer's own prices; Prices by customer + Agreed prices are OUT, plan § 6: no door
+ * to a Prices page).
+ */
+export function PriceCheckSection({ model, actions }: { model: PriceCheckModel; actions?: PriceCheckActions }) {
   const words = useOrderWords()
   const { t } = words
   const check = model.check
+  const card = check && model.state === 'ready' ? priceCardOf(check) : null
   const button =
     model.access === 'write' ? (
-      <Button size="sm" variant="secondary" heldReason={model.held} onClick={() => actions?.onOpen?.()}>
-        {t('priceCheck.edit')}
+      <Button key="edit" size="sm" variant="secondary" heldReason={model.held} onClick={() => actions?.onOpen?.()}>
+        <Tags size={14} aria-hidden /> {t('priceCheck.edit')}
       </Button>
     ) : null
   return (
-    <Card padded>
-      <section className="fw-pord-pricecheck" id="price-check" tabIndex={-1} aria-labelledby="fw-pord-pricecheck-title">
-        <div className="fw-pord-pricecheck-head">
-          <h2 id="fw-pord-pricecheck-title" className="fw-pord-h2">
-            {t('priceCheck.title')}
-          </h2>
-          {button}
+    <Section
+      id="price-check"
+      title={t('priceCheck.title')}
+      icon={<ArrowLeftRight aria-hidden />}
+      tone={card?.tone === 'danger' ? 'yellow' : card?.tone === 'success' ? 'emerald' : 'slate'}
+      count={card?.key === 'priceCheck.differ' ? (card.count ?? null) : null}
+      answer={card ? <b>{t(card.key, card.count !== undefined ? { count: card.count } : undefined)}</b> : undefined}
+      buttons={button ? [button] : []}
+      wide={false}
+    >
+      {model.state === 'loading' ? (
+        <div role="status" aria-busy="true" aria-label={t('priceCheck.title')}>
+          <Skeleton height={40} />
         </div>
-        {model.state === 'loading' ? (
-          <div role="status" aria-busy="true" aria-label={t('priceCheck.title')}>
-            <Skeleton height={40} />
-          </div>
-        ) : model.state === 'error' || !check ? (
-          <p className="fw-pord-hint" role="alert">
-            {t('priceCheck.failed')}{' '}
-            <Button size="sm" variant="quiet" onClick={() => actions?.onRetry?.()}>
-              {t('state.retry')}
-            </Button>
-          </p>
-        ) : (
-          <PriceCheckBody check={check} />
-        )}
-        {model.notice ? (
-          <p className="fw-pord-hint" role="status">
-            {t(model.notice)}
-          </p>
-        ) : null}
-        {model.access === 'read' && model.held ? (
-          <p className="fw-pord-hint">
-            <Lock size={12} aria-hidden /> {model.held}
-          </p>
-        ) : null}
-      </section>
-    </Card>
+      ) : model.state === 'error' || !check ? (
+        <p className="fw-pord-hint" role="alert">
+          {t('priceCheck.failed')}{' '}
+          <Button size="sm" variant="quiet" onClick={() => actions?.onRetry?.()}>
+            {t('state.retry')}
+          </Button>
+        </p>
+      ) : (
+        <PriceCheckBody check={check} />
+      )}
+      {model.notice ? (
+        <p className="fw-pord-hint" role="status">
+          {t(model.notice)}
+        </p>
+      ) : null}
+      {model.access === 'read' && model.held ? (
+        <p className="fw-pord-hint">
+          <Lock size={12} aria-hidden /> {model.held}
+        </p>
+      ) : null}
+    </Section>
   )
 }
 
@@ -118,10 +127,8 @@ function PriceCheckBody({ check }: { check: PortalPriceCheck }) {
   const lines = check.lines.length
   return (
     <>
-      <Banner tone={card.tone === 'danger' ? 'danger' : card.tone === 'success' ? 'success' : 'info'} title={t(card.key, card.count !== undefined ? { count: card.count } : undefined)}>
-        {card.missing > 0 && card.key !== 'priceCheck.none' ? <p>{t('priceCheck.missing', { missing: card.missing, lines })}</p> : null}
-        {check.total.priceOtherCurrency > 0 ? <p>{t('priceCheck.otherCurrency', { count: check.total.priceOtherCurrency })}</p> : null}
-      </Banner>
+      {card.missing > 0 && card.key !== 'priceCheck.none' ? <p className="fw-pord-hint">{t('priceCheck.missing', { missing: card.missing, lines })}</p> : null}
+      {check.total.priceOtherCurrency > 0 ? <p className="fw-pord-hint">{t('priceCheck.otherCurrency', { count: check.total.priceOtherCurrency })}</p> : null}
       <dl className="fw-pord-pricecheck-total">
         <div>
           <dt>{t('totals.net')}</dt>

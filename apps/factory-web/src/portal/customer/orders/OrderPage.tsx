@@ -43,6 +43,7 @@ import {
 } from './api'
 import { bandProductionOf, orderBandOf } from './band'
 import { openLater, saveBytes, useOffline, usePortalOrderFiles } from './hooks'
+import { useFilesTabActs } from './files-tab' // owb-po-lm4
 import { downloadLink } from '../../../record-panels/api' // F-SA-238: a shared order file opens through the files route (the content wall)
 import {
   askRefusal,
@@ -420,11 +421,12 @@ function OrderContainer({ id }: { id: string }) {
 
   useEffect(() => {
     if (tab === 'shipments') void loadShipments()
-    if (tab === 'files') void loadDocuments()
-  }, [tab, loadShipments, loadDocuments])
+  }, [tab, loadShipments]) // owb-po-lm4: the Files tab draws no documents' versions (the band's confirmation reads them on demand)
   // ---- F-SA-238: the order's shared files on Files, grouped like the office's Files tab (read again on the live channel's news) ----
   // pp-w1 (w1.3, P0-B15): read on arrival on every tab — the tab strip counts them ("Files 3", 0 too) — and again on every hint.
   const orderFiles = usePortalOrderFiles(api, id, true, record ? orderNameOf(record.order, locale, t) : '')
+  // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
   // ---- end F-SA-238
 
   useEffect(() => setOpenLine(lineParam), [lineParam])
@@ -451,7 +453,6 @@ function OrderContainer({ id }: { id: string }) {
       void loadRequests()
       void loadRules()
       if (tab === 'shipments') void loadShipments()
-      if (tab === 'files') void loadDocuments()
       orderFiles.reload() // F-SA-238: live on partner_notification.created; pp-w1 (w1.3): the Files count on every tab
     },
     onReconnect: () => {
@@ -1090,19 +1091,6 @@ function OrderContainer({ id }: { id: string }) {
       setLabelBusy(null)
     }
   }
-  // owb-po6.4: "Use as the picture" on the Files tab (the same door as the window: portal.orderDrafts.edit).
-  const [pictureBusy, setPictureBusy] = useState(false)
-  const pictureFromFile = (fileId: string) => {
-    if (!record || pictureBusy) return
-    setPictureBusy(true)
-    orderPictureSaver(api, orderPicturePath('portal', 'order', record.order.id))({ fileId, version: record.order.version })
-      .then(() => {
-        setNotice({ tone: 'success', key: 'picture.saved' })
-        void load()
-      })
-      .catch(() => setNotice({ tone: 'danger', key: 'picture.failed' }))
-      .finally(() => setPictureBusy(false))
-  }
   const reportHref = can('portal.returns.view') && pageBuilt('returns') ? `${frame.prefix}/returns?start=CHOOSE&order=${encodeURIComponent(id)}` : null
 
   // ── owb-po5: the picture of the order and All changes ───────────────────────────────────────────────────────────────
@@ -1266,6 +1254,7 @@ function OrderContainer({ id }: { id: string }) {
         shipments,
         documents,
         files: orderFiles.model, // F-SA-238
+        filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
         // B-W2b-374 (XF3:04): the lines' options and the artwork the office shows here.
         options: record ? createElement(PortalLineOptions, { api, orderId: id, fileHeld, refreshKey: loadedAt ?? '' }) : null,
@@ -1289,7 +1278,6 @@ function OrderContainer({ id }: { id: string }) {
         reportHref, // owb-po6.3
         labelBusy,
         labelHeld,
-        pictureBusy, // owb-po6.4
       }}
       actions={{
         priceCheck: priceCheck.actions, // F-CP-143
@@ -1303,10 +1291,6 @@ function OrderContainer({ id }: { id: string }) {
         onRetryShipments: () => {
           setShipments(loading())
           void loadShipments()
-        },
-        onRetryDocuments: () => {
-          setDocuments({ state: 'loading', read: null })
-          void loadDocuments()
         },
         onReconfirm: () => void openReconfirm(),
         onPay: openPay,
@@ -1344,7 +1328,9 @@ function OrderContainer({ id }: { id: string }) {
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onNoticeFile: chooseNoticeFile, // owb-f1d
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3
-        ...(mayPicture ? { onUsePicture: pictureFromFile } : {}), // owb-po6.4
+        // owb-po-lm4: Files › "The picture of the order…" opens the same window; the Files tab's doors (Add a file…, Download all).
+        ...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),
+        ...filesActs.actions,
         ...(mayPicture ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
         ...(mayColumns && record && record.order.status !== 'CANCELLED' ? { onColumns: openColumns } : {}), // owb-po-lm3: Add a column…
         // ---- F-PR-12a

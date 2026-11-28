@@ -79,15 +79,13 @@
   "tab": {
     "overview": "Overview & variants",
     "sizes": "Sizes & measurements",
-    "bom": "Materials (BOM)",
+    "bom": "Materials",
     "routing": "Route",
     "cost": "Cost",
     "techpack": "Tech pack",
     "compliance": "Compliance",
     "patterns": "Patterns",
-    "versions": "Versions & changes",
-    "problems_one": "{count} problem before release",
-    "problems_other": "{count} problems before release"
+    "versions": "Versions & changes"
   },
   "record": {
     "back": "Products",
@@ -108,14 +106,9 @@
       }
     },
     "tabsLabel": "Parts of the product",
-    "viewing": "Viewing",
-    "revisionPicker": "Revision in view",
-    "revisionOption": "Rev {revision} · {status}",
     "noRevision": "No revision yet",
-    "releasedIs": "Rev {revision} is the released one",
     "thingsBefore_one": "{count} thing before release",
     "thingsBefore_other": "{count} things before release",
-    "readyToRelease": "Ready to release",
     "dockLabel": "Thread of the product",
     "more": "More actions",
     "changed": "Someone else changed this product at {time}.",
@@ -308,17 +301,10 @@
   },
   "range": {
     "title": "Size range",
-    "intro": "The scale, the sizes it is made in and the base size. The SKUs follow the range.",
     "scale": "Size scale",
-    "scaleHint": "Scales are kept in Sizes & measurements.",
-    "scaleLocked": "Fixed: the product has SKUs.",
     "chooseScale": "Choose a scale",
     "base": "Base size",
-    "baseHint": "The sample size; quantities and grading start from it.",
-    "noBase": "Not chosen yet",
     "baseMark": "base",
-    "sizes_one": "Sizes in the range: {count}",
-    "sizes_other": "Sizes in the range: {count}",
     "noSizes": "Choose a scale to see its sizes.",
     "effectTitle": "What Apply does",
     "effectAdd_one": "Adds {sizes}: {count} new SKU, one per active colourway.",
@@ -950,7 +936,6 @@
       "sizes": "By size",
       "colours": "By colourway"
     },
-    "add": "Add material",
     "addFirst": "Add the first material",
     "empty": {
       "title": "No materials yet",
@@ -1080,9 +1065,7 @@
       }
     },
     "export": {
-      "title": "Export",
       "making": "Making the file…",
-      "label": "Export the BOM of revision {revision}",
       "xlsx": "Excel (XLSX)",
       "csv": "CSV",
       "pdf": "BOM sheet (PDF)",

@@ -247,7 +247,7 @@
   "standards": {
     "title": "Costo standard per articolo",
     "hint": "Gli standard congelati in vigore il {day}.",
-    "costSheets": "Schede costo (Prodotti › Modelli)",
+    "costSheets": "Schede costo (Prodotti › Prodotti)",
     "count_one": "{count} standard",
     "count_other": "{count} standard",
     "failed": "Impossibile caricare il costo standard per articolo",

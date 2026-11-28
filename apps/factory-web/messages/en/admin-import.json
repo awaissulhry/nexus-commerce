@@ -12,7 +12,7 @@
       "last": "Last import: {when} · {state}",
       "never": "Not imported yet",
       "start": "Import",
-      "later": "Some sheets also load from their own page: styles from Nexus Commerce (Products › Styles), a supplier’s price list (its Items & prices), sales orders (Sales › Orders) and a price list’s prices (its record)."
+      "later": "Some sheets also load from their own page: styles from Nexus Commerce (Products › Products), a supplier’s price list (its Items & prices), sales orders (Sales › Orders) and a price list’s prices (its record)."
     },
     "template": {
       "xlsx": "Template (Excel)",

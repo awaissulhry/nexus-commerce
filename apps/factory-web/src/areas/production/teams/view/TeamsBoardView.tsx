@@ -1,10 +1,11 @@
 'use client'
 
-import type { ReactElement, ReactNode } from 'react'
+import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeftRight, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
+import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -13,7 +14,9 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
 import { PageBand } from '../../../people/structure/parts/PageBand'
+import type { BoardDept } from '../api'
 import { BOARD_NS, markToneOf, markWordsOf, orderHref, type BoardModel, type CardModel, type ColumnModel, type MarkCode, type MemberModel, type TeamsRights, type Words } from '../model'
+import '../../../../lib/department/department.css'
 import '../../../people/structure/structure.css'
 import '../teams.css'
 
@@ -280,19 +283,41 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
   )
 }
 
+/**
+ * owb-ss-lm3f (prototype ui.js deptBar, v2.css .deptbar): the order's route as thin segments, one a department in its tone — a
+ * department left behind filled, the one it is in now filled and ringed, the ones to come quiet. The words (an ordered list, each
+ * segment's department and "done / here now / to come") say it for a screen reader; never colour alone. Nothing about a person.
+ */
+function DeptSegments({ steps }: { steps: readonly BoardDept[] }): ReactElement {
+  const t = useT(BOARD_NS)
+  return (
+    <ol className="fw-tm-dbar" aria-label={t('card.route', { count: steps.length })} style={{ ['--fw-tm-dn' as string]: steps.length } as CSSProperties}>
+      {steps.map((step, index) => (
+        <li key={`${index}:${step.no}`} className={`fw-tm-dseg ${departmentToneClass(departmentToneOf(step.tone))}`} data-state={step.state} title={`${step.name} · ${t(`card.step.${step.state}`)}`}>
+          <span className="nds-vh">{`${step.name}: ${t(`card.step.${step.state}`)}`}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function OrderCard({ card, hasTeam, model, onGive }: { card: CardModel; hasTeam: boolean; model: TeamsBoardViewModel; onGive: () => void }): ReactElement {
   const t = useT(BOARD_NS)
-  const sub = [card.customerCode, card.started ? (card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
+  // owb-ss-lm3f (S3 lead: an office page): "SEED-SO-0107 · Race suits 2027" / "Seed Racing · not started" for a reader with orders.view;
+  // a reader without it reads the customer CODE and no subject.
+  const title = [card.number, card.subject].filter(Boolean).join(' · ')
+  const sub = [card.customerName ?? card.customerCode, card.started ? (card.baskets !== null ? t('card.baskets', { count: card.baskets }) : null) : t('card.notStarted')].filter(Boolean).join(' · ')
   return (
     <div className="fw-tm-card">
       <Link className="fw-tm-card-main" href={orderHref(model.prefix, card.orderId)}>
         <RecordPicture source="order" recordId={card.orderId} number={card.number} size="line" read={model.readPictures ?? null} />
         <span className="fw-tm-card-t">
-          <span className="fw-tm-card-no">{card.number}</span>
+          <span className="fw-tm-card-no">{title}</span>
           <span className="fw-tm-card-code">{sub}</span>
         </span>
       </Link>
       <span className="fw-tm-card-foot">
+        {card.departments.length > 0 ? <DeptSegments steps={card.departments} /> : null}
         {card.late ? (
           <Tag tone="danger">
             <Clock size={12} aria-hidden /> {t('card.late')}

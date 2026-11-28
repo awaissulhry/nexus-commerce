@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
-import { lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder } from './adapter'
+import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder } from './adapter'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
@@ -109,12 +109,16 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sentLineOf([sent], [])).toBeNull()
   })
 
-  it('bulk delete asks first: nothing is asked or deleted on drawing; each draft has its bin, the bar Send… and Delete the drafts', () => {
-    const html = render(createElement(DraftsBar, { model: { drafts: [{ id: 'd-1', title: 'Race suits 2027', href: '/p/X/orders/new?draft=d-1' }, { id: 'd-2', title: null, href: '/p/X/orders/new?draft=d-2' }], sendHeld: null, deleteHeld: null, busy: false } }))
+  it('a delete asks first: nothing is asked or deleted on drawing; each draft has its bin; Send and Delete the drafts are the sheet\u2019s bulk bar (prototype draftsBar)', () => {
+    const html = render(createElement(DraftsBar, { model: { drafts: [{ id: 'd-1', title: 'Race suits 2027', href: '/p/X/orders/new?draft=d-1' }, { id: 'd-2', title: null, href: '/p/X/orders/new?draft=d-2' }], deleteHeld: null } }))
     const text = textOf(html)
     expect(text).toContain('2 drafts of a new order')
-    expect(text).toContain('Delete the drafts')
-    expect(text).toContain('Send…')
+    // owb-po-lm2 (look match): the bar holds the drafts, their bins and "Not sent…" only, as the prototype draws it.
+    expect(text).not.toContain('Delete the drafts')
+    expect(text).not.toContain('Send…')
+    expect(text).toContain('Not sent. The factory does not see a draft.')
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
     expect(text).not.toContain('The factory never saw') // the question comes only after the press
     expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
     expect(html).toContain('aria-label="Delete the draft “No subject”"')
@@ -186,6 +190,15 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(page).toContain('{sheetMode ? sheet : list}')
     expect(PORTAL_SHEET_COLUMNS).toEqual(['what', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act'])
     expect(PORTAL_SHEET_FILTERS).toEqual(['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'])
+    // owb-po-lm2: the Home's tiles (`?chip=OPEN|SHIPPED|ALL|DELIVERED`) land on their tab of the Sheet; another word leaves All.
+    expect(['OPEN', 'SHIPPED', 'ALL', 'DELIVERED', 'REQUESTS', null].map((chip) => isPortalSheetFilter(chip))).toEqual([true, true, true, true, false, false])
+    expect(page).toContain("useState<PortalSheetFilter>(() => (isPortalSheetFilter(chipParam) ? chipParam : 'ALL'))")
+    // owb-po-lm2 (S2's props #2129): Sheet | List on the tabs row, Find an order… + Export in the toolbar, tinted counts, and the
+    // office-ticked portal columns after Details — never a money column.
+    expect(page).toContain('filtersEnd={<ViewSwitch view={view} onPick={pickView} />}')
+    expect(page).toContain("placeholder={ts('ordersSheet.find')}")
+    expect(page).toContain('.filter((column) => !column.grain)')
+    expect(page).toContain("const SHEET_TAB_TONE: Readonly<Record<PortalSheetFilter, SheetTabTone>> = { ALL: 'slate', OPEN: 'orange', SHIPPED: 'blue', DELIVERED: 'emerald' }")
   })
 
   it('every row kind becomes the part\u2019s order: ORDER an order, a Sent or Draft request a request; only a draft is typed in place', () => {
