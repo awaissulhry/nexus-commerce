@@ -56,6 +56,13 @@ export interface TogetherRow {
 /** The released garments of an order on no shipment (what "the whole order" ships now). */
 export const piecesOf = (order: Pick<ReadyOrder, 'cells'> | null | undefined): number => (order?.cells ?? []).reduce((sum, cell) => sum + Math.max(0, cell.shippable), 0)
 
+/** owb-ss-lm1a (look match, ship.js: "SEED-SO-0106 · Gloves reorder"): the order in a few words — its first style's name, "+N" with more styles. */
+export function titleOf(order: Pick<ReadyOrder, 'cells'>): string {
+  const names = [...new Set(order.cells.map((cell) => cell.styleName).filter((name) => name.trim() !== ''))]
+  if (names.length === 0) return ''
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]!
+}
+
 /** The other ready orders of the customer, each with its verdict; an order with nothing to ship is not offered. */
 export function togetherRowsOf(others: readonly ReadyOrder[], salesOrderId: string): TogetherRow[] {
   return others
