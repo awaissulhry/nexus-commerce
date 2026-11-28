@@ -239,7 +239,8 @@ export default defineStage({
       await expectPicked(page, OD('record.dock.all', { customer }))
       // An arrival from outside (the list) has no scope: This order.
       await sales.go(`/sales/orders?q=${encodeURIComponent(DOCK_REF)}`)
-      await page.getByRole('link', { name: order.number, exact: true }).first().click()
+      // owb-of-f1d: the office orders sheet (lib/orders-sheet, owb-of3) opens an order from its number, a button (its door), not a link.
+      await page.getByRole('button', { name: order.number, exact: true }).first().click()
       await page.waitForURL(new RegExp(`/sales/orders/${order.id}`))
       await expect(page).not.toHaveURL(/[?&]thread=/)
       await expectPicked(page, OD('record.dock.order'), 60_000)

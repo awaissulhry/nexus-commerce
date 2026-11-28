@@ -12,7 +12,7 @@ import { productBody, refusalOf, routeBody, type BuilderState } from '../builder
 import { RouteBuilderWindow, type BuilderOpen } from '../builder/RouteBuilderWindow'
 import { RouteView, type RouteViewModel } from '../view/RouteView'
 import { deleteStyleRoute, readRoute, type RouteRouting, type StyleRouteView } from './api'
-import { answerOf, chosenRouteOf, deptLooksOf, forWhomOf, problemKeyOf, routeChipsOf, routeEditHeld, routeRowsOf, ruleNotesOf, rulesOfChosen, totalMinutesOf, type RouteEditFacts, type Words } from './model'
+import { chosenRouteOf, deptLooksOf, freshDepartmentsOf, problemKeyOf, routeAnswerOf, routeChipsOf, routeEditHeld, routeLineOf, routeRowsOf, routesOf, ruleNotesOf, rulesOfChosen, totalMinutesOf, type RouteEditFacts, type Words } from './model'
 import { useOfficeReach } from './office'
 
 /**
@@ -157,16 +157,21 @@ export function RouteContainer({ style, revisionId, manage, busy, routingVersion
     }
   }
 
+  // owb-pd-lm4: the rows of the chosen route, and the product's own for the line on top.
+  const stepRows = routing ? routeRowsOf(routing, route, looks, fixed) : []
+  const productRows = routing ? (route ? routeRowsOf(routing, null, looks, fixed) : stepRows) : []
   const model: RouteViewModel = {
     state: !api ? 'outside' : read.status === 'reading' ? 'reading' : read.status === 'failed' ? 'failed' : 'ready',
     problem: read.status === 'failed' ? read.problem : null,
     chips: routing ? routeChipsOf(routing, chosen) : [],
     chosen: route,
-    rows: routing ? routeRowsOf(routing, route, looks, fixed) : [],
-    total: routing ? totalMinutesOf(routeRowsOf(routing, route, looks, fixed)) : null,
+    rows: stepRows,
+    total: routing ? totalMinutesOf(stepRows) : null,
     notes: routing ? ruleNotesOf(rulesOfChosen(routing, route)) : { errors: [], warnings: [] },
-    answer: routing ? answerOf(routing) : [],
-    forWhom: forWhomOf(route),
+    line: routeLineOf(productRows, routing ? routesOf(routing).length : 0),
+    answer: routeAnswerOf(route, stepRows, fixed),
+    fresh: freshDepartmentsOf(stepRows, looks),
+    lock: revision && revision.status !== 'DRAFT' ? { revision: revision.revision } : null,
     held: routeEditHeld(facts),
     start: revision && revision.status !== 'DRAFT' && !draft && onStartRevision ? { next: highest + 1 } : null,
     busy: busy || acting,

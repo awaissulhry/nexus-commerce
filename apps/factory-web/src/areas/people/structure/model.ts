@@ -119,6 +119,21 @@ export function listRowsOf(tree: Tree, shut: ReadonlySet<string>, finding: boole
   return out
 }
 
+/** owb-ss-lm3a (prototype structurePage "4 levels"): how many levels the tree has, the top counted (0 with no unit). */
+export function levelsOf(tree: Tree): number {
+  return tree.order.reduce((most, node) => Math.max(most, node.depth + 1), 0)
+}
+
+/** owb-ss-lm3a (prototype orgFit / orgZoom): the chart's zoom in steps of 5, from 50 % to 120 %; Fit never goes above 100 %. */
+export const ZOOM = { min: 50, max: 120, step: 10 } as const
+export function zoomBy(zoom: number, step: number): number {
+  return Math.max(ZOOM.min, Math.min(ZOOM.max, zoom + step))
+}
+export function fitZoomOf(room: number, natural: number): number {
+  if (!(room > 0) || !(natural > 0)) return 100
+  return Math.max(ZOOM.min, Math.min(100, Math.floor(((room - 28) / natural) * 20) * 5))
+}
+
 /** The view a page starts with: the address's, else the list on a narrow room (a phone), else the chart. */
 export function viewOf(param: string | null | undefined, narrow: boolean): 'chart' | 'list' {
   return param === 'chart' || param === 'list' ? param : narrow ? 'list' : 'chart'

@@ -9,11 +9,68 @@
   min-width: 0;
 }
 
-.fw-osh-filters {
+/* owb-of-lm1 (LOOK MATCH, prototype .tabrow): the filters as underline tabs at the top of the sheet's card, the view switch at their
+   right; on a phone the tabs scroll sideways (the DS Tabs) and the switch goes under them. */
+.fw-osh-tabrow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-6);
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
   min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-12) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.fw-osh-tabrow > .nds-tabs {
+  flex: 1 1 20rem;
+  min-width: 0;
+  border-bottom: 0;
+}
+/* a tab's count in a chip tinted with its tone; the open tab's chip filled (prototype .tabrow .cnt) */
+.fw-osh-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-osh-tabn {
+  min-width: 1.25rem;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg, var(--nds-surface-sunken));
+  color: var(--fw-dept-fg, var(--nds-text-2));
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fw-osh-tabrow [aria-selected='true'] .fw-osh-tabn {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+.fw-osh-extra {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-osh-switch {
+  margin-left: auto;
+  padding-bottom: var(--nds-space-6);
+}
+.fw-osh-phonecard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding-bottom: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-osh-phonecard > .fw-osh-cards,
+.fw-osh-phonecard > .fw-osh-cards-bar {
+  margin: 0 var(--nds-space-12);
 }
 
 /* ---- the cells ---- */
