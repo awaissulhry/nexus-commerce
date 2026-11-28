@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { formatDate } from '../../../lib/i18n/format'
+import type { Locale } from '../../../lib/i18n/locales'
 import { createLoan, listTeams, type Team } from '../../people/_shared/api'
 import { TIME_ZONE, todayIn, zonedInstant } from '../../people/_shared/model'
 import { getTeamsBoard, type TeamsBoard } from './api'
@@ -22,7 +23,7 @@ export interface LendOptions {
   readonly teams?: readonly Team[] | null
   /** The site the board and the teams are read for when the page holds none. */
   readonly siteId?: string | null
-  readonly locale: string
+  readonly locale: Locale
   readonly onDone: (words: Words) => void
 }
 
