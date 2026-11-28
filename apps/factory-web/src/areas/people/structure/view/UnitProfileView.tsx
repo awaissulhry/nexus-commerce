@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRightLeft, Layers, Lock, Pencil, Plus, UserCheck, UserPlus } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, Flag, History, Layers, Lock, Pencil, Plus, ShieldCheck, ShoppingBag, UserCheck, Users } from 'lucide-react'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -14,6 +14,7 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
 import { openOrdersOf, STRUCTURE_NS, structureHref, UNIT_TABS, type UnitNode, type UnitTab, type Words } from '../model'
+import { PageBand } from '../parts/PageBand'
 import '../structure.css'
 
 /**
@@ -22,6 +23,9 @@ import '../structure.css'
  * orders, baskets at most, about, your own facts), its people, the units under it. People: one row a person (role, leader; Make leader,
  * Move…). Work: its orders now and before. History: every change, who and when (the API's words through the base's ONE allow-list).
  * No figure about one person's work. The band's acts: Edit the profile… · Move… · Merge… · Close… (with the right). Fetches nothing.
+ * owb-ss-lm3a/b (look match; prototype unitBand / unitBody): the band in the shell's band row (back to the unit above, the picture, the
+ * name, the kind, "takes orders", the acts); Overview = Who leads it and At a glance side by side, then People, Work now and Units under
+ * it across the page; the line up as link rows ("this unit" / ›); People = the answer line, "In this unit", "In the units under it".
  */
 
 export interface UnitProfileModel {
@@ -72,34 +76,30 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
   }))
   return (
     <div className="fw-fs">
-      <div className="fw-fs-band">
-        <Link className="fw-fs-back" href={back}>
-          <ArrowLeft size={14} aria-hidden />
-          {up ? up.name : t('profile.backToStructure')}
-        </Link>
-        {unit ? (
-          <div className="fw-fs-band-row">
-            <PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} size="lg" nameBeside />
-            <span className="fw-fs-band-t">
-              <h2 className="fw-fs-band-name">{unit.name}</h2>
-              <span className="fw-fs-card-sub">
-                {unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}
-                {unit.takesOrders ? (
-                  <>
-                    {' '}
-                    <Tag tone="info">{t('unit.takesOrders')}</Tag>
-                  </>
-                ) : null}
-                {unit.closed ? (
-                  <>
-                    {' '}
-                    <Tag tone="neutral">{t('unit.closed')}</Tag>
-                  </>
-                ) : null}
-              </span>
-            </span>
-            {model.manage && !unit.closed && record ? (
-              <span className="fw-fs-acts">
+      {unit ? (
+        <PageBand
+          inPage
+          back={<Link href={back}>{up ? up.name : t('profile.backToStructure')}</Link>}
+          picture={<PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} nameBeside />}
+          title={unit.name}
+          meta={
+            <>
+              <span>{unit.takesOrders ? t('unit.team') : (unit.kindWord ?? t('unit.unit'))}</span>
+              {unit.takesOrders ? (
+                <Tag tone="info">
+                  <Flag size={12} aria-hidden /> {t('unit.takesOrders')}
+                </Tag>
+              ) : null}
+              {unit.closed ? (
+                <Tag tone="neutral">
+                  <Lock size={12} aria-hidden /> {t('unit.closed')}
+                </Tag>
+              ) : null}
+            </>
+          }
+          actions={
+            model.manage && !unit.closed && record ? (
+              <>
                 <Button size="sm" onClick={() => actions?.onEdit()}>
                   <Pencil size={14} aria-hidden />
                   {t('profile.edit')}
@@ -120,11 +120,11 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
                     </Button>
                   </>
                 ) : null}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+              </>
+            ) : null
+          }
+        />
+      ) : null}
 
       {model.notice ? (
         <Banner
@@ -167,10 +167,35 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
       ) : (
         <HistoryList history={model.history} />
       )}
-      <p className="fw-fs-quiet">{t('privacy')}</p>
+      <p className="fw-fs-quiet fw-fs-privacy">
+        <ShieldCheck size={14} aria-hidden />
+        {t('privacy')}
+      </p>
     </div>
   )
 }
+
+/** The line up, as link rows (prototype .ochain): the picture, the name, "Kind · leader"; the first row "this unit", the others ›. */
+function LineRows({ path, units, here }: { path: string; units: readonly UnitRow[]; here: string | null }): ReactElement {
+  const t = useT(STRUCTURE_NS)
+  return (
+    <ul className="fw-fs-chain">
+      {units.map((unit) => (
+        <li key={unit.id}>
+          <Link className="fw-fs-chain-l" href={structureHref(path, { unit: unit.id })} aria-current={unit.id === here ? 'true' : undefined}>
+            <PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} nameBeside />
+            <span className="fw-fs-card-t">
+              <span className="fw-fs-card-name">{unit.name}</span>
+              <span className="fw-fs-card-sub">{[unit.takesOrders ? t('unit.team') : unit.kindWord, unit.leader ? unit.leader.name : t('unit.noLeaderLower')].filter(Boolean).join(' · ')}</span>
+            </span>
+            {unit.id === here ? <span className="fw-fs-ptag">{t('unit.thisUnit')}</span> : <ChevronRight size={16} aria-hidden />}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+export { LineRows }
 
 function Overview({ model, record, actions }: { model: UnitProfileModel; record: UnitRecord; actions?: UnitProfileActions }): ReactElement {
   const t = useT(STRUCTURE_NS)
@@ -189,99 +214,190 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
     ...(record.about ? [{ label: t('glance.about'), value: record.about }] : []),
     ...record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' })),
   ]
+  const leader = record.leader ? (record.members.find((row) => row.employeeId === record.leader!.employeeId) ?? null) : null
+  const people = [...record.members].sort((a, b) => Number(b.isLeader) - Number(a.isLeader))
+  const open = openOrdersOf(record)
   return (
-    <div className="fw-fs-grid">
-      <Section id="leads" title={t('overview.leads')} answer={record.leader ? t('overview.leadsName', { name: record.leader.name }) : t('overview.noLeader')} buttons={model.manage ? [<Button key="lead" size="sm" onClick={() => actions?.onEdit()}>{t(record.leader ? 'overview.changeLeader' : 'overview.chooseLeader')}</Button>] : []}>
-        <ul className="fw-fs-chain">
-          {[record, ...model.chain].map((unit, index) => (
-            <li key={unit.id}>
-              <Link className="fw-fs-chain-l" href={structureHref(model.path, { unit: unit.id })} aria-current={index === 0 ? 'true' : undefined}>
-                <PeoplePicture source={sourceOfPicture(unit.name, unit.picture, 'team')} size="sm" nameBeside />
-                <span className="fw-fs-card-t">
-                  <span className="fw-fs-card-name">{unit.name}</span>
-                  <span className="fw-fs-card-sub">{unit.leader ? unit.leader.name : t('unit.noLeader')}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section id="glance" title={t('overview.glance')}>
-        <KeyValue dense labelCase="sentence" items={items} />
-      </Section>
-      <Section id="people" title={t('overview.people')} answer={own ? undefined : t('overview.nobody')} buttons={model.addPerson ? [<Button key="add" size="sm" onClick={() => actions?.onAddPerson()}><UserPlus size={14} aria-hidden />{t('head.addPerson')}</Button>] : []}>
+    <>
+      <div className="fw-fs-grid2">
+        <Section
+          id="leads"
+          title={t('overview.leads')}
+          answer={
+            record.leader ? (
+              <>
+                <b>{record.leader.name}</b> {leader?.role ? t('overview.leadsItRole', { role: leader.role }) : t('overview.leadsIt')}
+              </>
+            ) : (
+              <>
+                <b>{t('overview.noLeaderB')}</b> {t('overview.noLeaderRest')}
+              </>
+            )
+          }
+          buttons={model.manage ? [<Button key="lead" size="sm" variant={record.leader ? 'secondary' : 'primary'} onClick={() => actions?.onEdit()}><UserCheck size={14} aria-hidden />{t(record.leader ? 'overview.changeLeader' : 'overview.chooseLeader')}</Button>] : []}
+        >
+          <LineRows path={model.path} units={[record, ...model.chain]} here={record.id} />
+        </Section>
+        <Section id="glance" title={t('overview.glance')}>
+          <KeyValue dense columns={2} items={items} />
+        </Section>
+      </div>
+      <Section
+        id="people"
+        title={t('overview.people')}
+        answer={own ? undefined : t('overview.nobody')}
+        buttons={[
+          ...(model.addPerson ? [<Button key="add" size="sm" onClick={() => actions?.onAddPerson()}><Plus size={14} aria-hidden />{t('head.addPerson')}</Button>] : []),
+          <Button key="all" size="sm" asChild><Link href={structureHref(model.path, { unit: record.id, tab: 'people' })}><Users size={14} aria-hidden />{t('overview.allPeople')}</Link></Button>,
+        ]}
+      >
         {own ? (
           <ul className="fw-fs-faces">
-            {record.members.map((row) => (
+            {people.map((row) => (
               <li key={row.employeeId}>
                 <Link className="fw-fs-person-l is-full" href={structureHref(model.path, { person: row.employeeId })}>
                   <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="sm" nameBeside />
-                  <span className="fw-fs-person-n">{[row.name, row.role].filter(Boolean).join(' · ')}</span>
-                  {row.isLeader ? <Tag tone="info">{t('unit.leader')}</Tag> : null}
+                  <span className="fw-fs-person-n">{row.name}</span>
+                  {row.role ? <span className="fw-fs-ptag">{row.role}</span> : null}
                 </Link>
               </li>
             ))}
           </ul>
-        ) : (
-          <Quiet>{t('overview.nobody')}</Quiet>
-        )}
+        ) : null}
       </Section>
-      {record.takesOrders ? null : (
+      {record.takesOrders ? (
+        <Section
+          id="work-now"
+          title={t('work.nowTitle')}
+          answer={
+            <>
+              <b>{t('work.ordersN', { count: open })}</b>
+              {'.'}
+              {own < 3 ? ` ${t('work.small')}` : null}
+            </>
+          }
+          buttons={[
+            <Button key="teams" size="sm" asChild><Link href={`${model.prefix}/production/teams`}><Users size={14} aria-hidden />{t('work.openTeams')}</Link></Button>,
+            ...(open ? [<Button key="orders" size="sm" asChild><Link href={structureHref(model.path, { unit: record.id, tab: 'work' })}><ShoppingBag size={14} aria-hidden />{t('work.itsOrders')}</Link></Button>] : []),
+          ]}
+        >
+          {null}
+        </Section>
+      ) : (
         <Section id="under" title={t('overview.under')} answer={node?.children.length ? undefined : t('overview.noneUnder')} buttons={model.manage ? [<Button key="new" size="sm" onClick={() => actions?.onNewUnit()}><Plus size={14} aria-hidden />{t('head.newUnit')}</Button>] : []}>
           {node?.children.length ? (
             <ul className="fw-fs-chain">
               {node.children.map((kid) => (
                 <li key={kid.unit.id}>
                   <Link className="fw-fs-chain-l" href={structureHref(model.path, { unit: kid.unit.id })}>
-                    <PeoplePicture source={sourceOfPicture(kid.unit.name, kid.unit.picture, 'team')} size="sm" nameBeside />
+                    <PeoplePicture source={sourceOfPicture(kid.unit.name, kid.unit.picture, 'team')} nameBeside />
                     <span className="fw-fs-card-t">
                       <span className="fw-fs-card-name">{kid.unit.name}</span>
-                      <span className="fw-fs-card-sub">{[kid.unit.takesOrders ? t('unit.team') : kid.unit.kindWord, kid.unit.leader ? kid.unit.leader.name : t('unit.noLeader'), t('head.people', { count: kid.total })].filter(Boolean).join(' · ')}</span>
+                      <span className="fw-fs-card-sub">{[kid.unit.takesOrders ? t('unit.team') : kid.unit.kindWord, kid.unit.leader ? kid.unit.leader.name : t('unit.noLeaderLower'), t('head.people', { count: kid.total })].filter(Boolean).join(' · ')}</span>
                     </span>
+                    <ChevronRight size={16} aria-hidden />
                   </Link>
                 </li>
               ))}
             </ul>
-          ) : (
-            <Quiet>{t('overview.noneUnder')}</Quiet>
-          )}
+          ) : null}
         </Section>
       )}
-    </div>
+    </>
   )
 }
 
 function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record: UnitRecord; actions?: UnitProfileActions }): ReactElement {
   const t = useT(STRUCTURE_NS)
+  const node = model.node
+  const own = record.members.length
+  const total = node?.total ?? own
+  const under = node ? node.children.flatMap(function walk(kid: UnitNode): UnitNode[] { return [kid, ...kid.children.flatMap(walk)] }) : []
+  const rows = [...record.members].sort((a, b) => Number(b.isLeader) - Number(a.isLeader))
   return (
-    <Section id="people-tab" title={t('overview.people')} answer={record.members.length ? t('head.people', { count: record.members.length }) : t('overview.nobody')} buttons={model.addPerson ? [<Button key="add" size="sm" onClick={() => actions?.onAddPerson()}><UserPlus size={14} aria-hidden />{t('head.addPerson')}</Button>] : []}>
-      <ul className="fw-fs-ptable">
-        {record.members.map((row) => (
-          <li key={row.employeeId} className="fw-fs-prow">
-            <Link className="fw-fs-person-l is-full" href={structureHref(model.path, { person: row.employeeId })}>
-              <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="sm" nameBeside />
-              <span className="fw-fs-person-n">{row.name}</span>
-            </Link>
-            <span className="fw-fs-card-sub">{row.role ?? '—'}</span>
-            {row.isLeader ? <Tag tone="info">{t('unit.leadsThis')}</Tag> : <span />}
-            {model.people ? (
-              <span className="fw-fs-unit-acts">
-                {row.isLeader ? null : (
-                  <Button size="xs" onClick={() => actions?.onMakeLeader(row.employeeId)}>
-                    <UserCheck size={14} aria-hidden />
-                    {t('person.makeLeader')}
-                  </Button>
+    <>
+      <div className="fw-fs-ans t-violet">
+        <span className="fw-fs-ans-i" aria-hidden>
+          <Users size={17} />
+        </span>
+        <p className="fw-fs-ans-p">
+          <b>{t('head.people', { count: total })}</b>
+          {under.length ? ` · ${t('people.split', { own, under: total - own })}` : null}
+          {'.'}
+        </p>
+        {model.addPerson ? (
+          <span className="fw-fs-ans-c">
+            <Button size="sm" onClick={() => actions?.onAddPerson()}>
+              <Plus size={14} aria-hidden />
+              {t('head.addPerson')}
+            </Button>
+          </span>
+        ) : null}
+      </div>
+      <Section id="people-tab" title={t('people.inThis')} answer={own ? undefined : t('people.nobodyHere')}>
+        {own ? (
+          <ul className="fw-fs-ptable">
+            <li className="fw-fs-prow is-head" aria-hidden>
+              <span>{t('people.person')}</span>
+              <span>{t('people.role')}</span>
+              <span />
+            </li>
+            {rows.map((row) => (
+              <li key={row.employeeId} className="fw-fs-prow">
+                <Link className="fw-fs-prow-l" href={structureHref(model.path, { person: row.employeeId })}>
+                  <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />
+                  <b>{row.name}</b>
+                </Link>
+                <span className="fw-fs-prow-r">
+                  {row.role ?? '—'}
+                  {row.isLeader ? <span className="fw-fs-ptag">{t('unit.leadsThis')}</span> : null}
+                </span>
+                {model.people ? (
+                  <span className="fw-fs-unit-acts">
+                    {row.isLeader ? null : (
+                      <Button size="sm" onClick={() => actions?.onMakeLeader(row.employeeId)}>
+                        <UserCheck size={14} aria-hidden />
+                        {t('person.makeLeader')}
+                      </Button>
+                    )}
+                    <Button size="sm" onClick={() => actions?.onMovePerson(row.employeeId)}>
+                      <ArrowRightLeft size={14} aria-hidden />
+                      {t('profile.move')}
+                    </Button>
+                  </span>
+                ) : (
+                  <span />
                 )}
-                <Button size="xs" onClick={() => actions?.onMovePerson(row.employeeId)}>
-                  <ArrowRightLeft size={14} aria-hidden />
-                  {t('profile.move')}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
+      {under.length ? (
+        <Section id="people-under" title={t('people.inUnder')}>
+          <ul className="fw-fs-chain">
+            {under.map((kid) => (
+              <li key={kid.unit.id} className="fw-fs-underrow">
+                <PeoplePicture source={sourceOfPicture(kid.unit.name, kid.unit.picture, 'team')} size="sm" nameBeside />
+                <span className="fw-fs-underrow-t">
+                  <b>{kid.unit.name}</b> <small>· {kid.unit.takesOrders ? t('unit.team') : (kid.unit.kindWord ?? t('unit.unit'))}</small>
+                </span>
+                <span className="fw-fs-faces">
+                  {kid.here.slice(0, 6).map((row) => (
+                    <Link key={row.employeeId} className="fw-fs-person-l" href={structureHref(model.path, { person: row.employeeId })} title={[row.name, row.role].filter(Boolean).join(' · ')} aria-label={[row.name, row.role].filter(Boolean).join(' · ')}>
+                      <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="sm" nameBeside />
+                    </Link>
+                  ))}
+                </span>
+                <Button size="sm" asChild>
+                  <Link href={structureHref(model.path, { unit: kid.unit.id, tab: 'people' })}>{t('people.open')}</Link>
                 </Button>
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </Section>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+    </>
   )
 }
 
@@ -301,6 +417,7 @@ function WorkTab({ model, record }: { model: UnitProfileModel; record: UnitRecor
               <span className="fw-fs-card-sub">{order.customerCode}</span>
             </span>
             {isLife(order.state) ? <StateChip life={order.state} /> : null}
+            <ChevronRight size={16} aria-hidden />
           </Link>
         </li>
       ))}
@@ -308,7 +425,7 @@ function WorkTab({ model, record }: { model: UnitProfileModel; record: UnitRecor
   )
   return (
     <>
-      <Section id="work-now" title={t('work.now')} answer={open.length ? undefined : t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')} buttons={[<Button key="teams" size="sm" asChild><Link href={`${model.prefix}/production/teams`}>{t('work.openTeams')}</Link></Button>]}>
+      <Section id="work-now" title={t('work.now')} answer={open.length ? undefined : t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')} buttons={[<Button key="teams" size="sm" asChild><Link href={`${model.prefix}/production/teams`}><Users size={14} aria-hidden />{t('work.openTeams')}</Link></Button>]}>
         {open.length ? list(open) : <Quiet>{t(record.takesOrders ? 'work.noneTeam' : 'work.noneUnit')}</Quiet>}
       </Section>
       {before.length ? (
@@ -335,6 +452,7 @@ export function HistoryList({ history }: { history: UnitProfileModel['history'] 
         <ul className="fw-fs-hist">
           {history.rows.map((row, index) => (
             <li key={`${row.at}-${index}`} className="fw-fs-hist-row">
+              <History size={16} aria-hidden className="fw-fs-hist-i" />
               <span className="fw-fs-hist-w">{row.words}</span>
               <span className="fw-fs-card-sub">{[row.who, formatDateTime(row.at, { locale })].join(' · ')}</span>
             </li>
