@@ -50,6 +50,7 @@ const PREVIEW: PrintPreview = {
   ],
   placed: { done: 1, of: 3 },
   designWaits: false,
+  printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }
 const DEPOSIT = { code: 'DEPOSIT', class: 'MONEY' as const, workOrderNumber: null, words: 'The deposit is not paid.' }
