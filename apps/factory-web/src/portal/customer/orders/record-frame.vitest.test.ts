@@ -14,7 +14,7 @@ import { DEFAULT_PORTAL_DOCK_WIDTH, isPortalThreadKey, PORTAL_DOCK_COLUMNS, PORT
 import type { OrderRecord } from './api'
 import { orderBandOf, orderTabsOf, type OrderBandFacts } from './band'
 import { documentsRead, orderRecord, orderWords, progressRead, requestsOf, shellOf, shipmentsRead, words } from './design-data'
-import { madeFromOf, orderNameOf, orderRefOf, orderThreadHref, RECORD_TABS, recordHref, stateLineKey, tabOf, threadHref, type RecordTab } from './model'
+import { orderNameOf, orderRefOf, orderThreadHref, RECORD_TABS, recordHref, stateLineKey, tabOf, threadHref, type RecordTab } from './model'
 import { CustomerCase, type CustomerCaseBuilder } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
 import { ReaderProvider, useT } from '../../../lib/i18n/provider' // pp-w1 (w1.4)
@@ -97,19 +97,6 @@ describe('"Your order is confirmed" only for a CONFIRMED order (L2-G06, B-TH-006
   })
 })
 
-describe('"Made from your request" (the order’s summary read, B-TH-076)', () => {
-  const request = { recordType: 'Inquiry', recordId: 'q1', label: '#7' }
-  const quote = { recordType: 'Quote', recordId: 'k1', label: '#3' }
-
-  it('a request behind the order (directly, or behind its quote) opens the request page; a quote alone opens its conversation page', () => {
-    expect(madeFromOf('/p/X', request, null)).toEqual({ kind: 'request', href: '/p/X/orders/requests/q1', label: '#7' })
-    expect(madeFromOf('/p/X', quote, request)).toEqual({ kind: 'request', href: '/p/X/orders/requests/q1', label: '#7' })
-    expect(madeFromOf('/p/X', quote, null)).toEqual({ kind: 'quote', href: '/p/X/open/Quote/k1?view=conversation', label: '#3' })
-    expect(madeFromOf('/p/X', null, null)).toBeNull()
-    expect(madeFromOf('/p/X', { recordType: 'Party', recordId: 'p1', label: null }, null)).toBeNull()
-  })
-})
-
 // ---- the page as Brand Beta reads it ------------------------------------------------------------------------------------------
 function betaRecord(over: Partial<OrderRecord['order']> = {}): OrderRecord {
   return orderRecord({
@@ -143,7 +130,6 @@ function betaModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
     copied: null,
     dialog: null,
     frame: { mode: 'docked' },
-    madeFrom: { kind: 'request', href: `${PREFIX_BETA}/orders/requests/${BRAND_BETA.ids.thread}`, label: '#2' },
     ...over,
   }
 }
@@ -151,8 +137,8 @@ function betaModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
 function betaCase(record: OrderRecord, tab: RecordTab, over: Partial<OrderRecordViewModel> = {}): CustomerCaseBuilder {
   return (locale) => ({
     // owb-po6.4 (lead decision): no docked conversation — the band's Chat with this order's new messages opens the top bar's panel.
-    // pp-w2: "Made from your request #2" is the band's (the Overview draws it no more), from the page's summary read.
-    shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX_BETA, facts: { ...FACTS, madeFrom: betaModel(record, { tab, ...over }).madeFrom ?? null } }), {
+    // owb-po-lm3: no "Made from" anywhere (the prototype draws it nowhere — lead decision).
+    shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX_BETA, facts: FACTS }), {
       chat: { count: 2, open: false, here: 2 },
       partyName: BRAND_BETA.legalName,
       person: { displayName: BRAND_BETA.portalPerson.name, email: BRAND_BETA.portalPerson.email },
@@ -195,16 +181,18 @@ describe('Brand Beta’s order page (W02, W10, W13, W14): its own records, numbe
     expect(textOf(draw(betaCase(betaRecord(), 'lines'), 'it'))).toContain('Chat · 2 nuovi')
   })
 
-  it('the confirmed sentence shows on a CONFIRMED order only; "Made from your request #2" links its page', () => {
+  // owb-po-lm3 (LOOK MATCH, design `orderBody('portal')` › where, on purpose): the answer line is the design's — "Confirmed. The factory
+  // prepares the work." on a CONFIRMED order only (L2-G06 kept: never "Confirmed." before our yes); no "Made from" (the design has none).
+  it('"Confirmed." only on a CONFIRMED order; a sent order reads "Sent." and what the factory does next; never "Made from"', () => {
     const confirmed = textOf(draw(betaCase(betaRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED }), 'overview'), 'en'))
-    expect(confirmed).toContain('Your order is confirmed.')
-    expect(confirmed).toContain('Made from your request #2')
+    expect(confirmed).toContain('Confirmed. The factory prepares the work.')
     const waiting = textOf(draw(betaCase(betaRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED }), 'overview'), 'en'))
-    expect(waiting).toContain('We received your order: it waits for our approval.')
-    expect(waiting).not.toContain('Your order is confirmed.')
-    const shipped = textOf(draw(betaCase(betaRecord({ status: 'PARTLY_SHIPPED', words: CUSTOMER_STATUS_WORDS.PARTLY_SHIPPED }), 'overview', { madeFrom: null }), 'en'))
-    expect(shipped).not.toContain('Your order is confirmed.')
-    expect(shipped).not.toContain('Made from your')
+    expect(waiting).toContain('Sent.')
+    expect(waiting).toContain('The factory reads it and confirms it.')
+    expect(waiting).not.toContain('Confirmed. The factory')
+    const shipped = textOf(draw(betaCase(betaRecord({ status: 'PARTLY_SHIPPED', words: CUSTOMER_STATUS_WORDS.PARTLY_SHIPPED }), 'overview'), 'en'))
+    expect(shipped).not.toContain('Confirmed. The factory')
+    for (const text of [confirmed, waiting, shipped]) expect(text).not.toContain('Made from your')
   })
 
   it('a missing order draws no conversation (the same words for another customer’s order)', () => {
@@ -218,7 +206,7 @@ describe('the words exist in both languages with the same placeholders', () => {
   it('B-TH-275 keys', () => {
     for (const locale of ['it', 'en'] as const) {
       const catalogue = CATALOGUE[locale]['portal-orders']!
-      for (const key of ['messages.label', 'status.confirmed', 'status.waitsApproval', 'status.madeFromRequest', 'status.madeFromRequestNone', 'status.madeFromQuote', 'status.madeFromQuoteNone', 'record.titleRef', 'record.titleNone', 'record.refNone']) {
+      for (const key of ['messages.label', 'status.confirmed', 'status.waitsApproval', 'record.titleRef', 'record.titleNone', 'record.refNone']) {
         expect(catalogue[key], `${locale} ${key}`).toBeTruthy()
       }
       expect(catalogue['tabs.messages']).toBeUndefined()

@@ -488,3 +488,51 @@ model SizeWeight {
   @@unique([tenantId, key])
   @@index([tenantId, styleId])
 }
+
+// ── owb-pd-lm7s (order workflow build, S4 look match: the Cost tab's "Other costs" and "Add a cost", design order-workflow-
+// 2026-11-25 cost.js otherOf; walk 101 "Cost now goes up by € 6.50") ───────────────────────────────────────────────────────
+
+/// One other cost of ONE piece of a style for one company (owb-pd-lm7s): freight to the port, the share of a CE test, an
+/// agent's commission … — its name, its kind and its amount for one piece in the company's currency. The live components
+/// (modules/costing/sheet-components) add each as a TYPED line in every size, so "Cost now", Keep (a cost sheet version and its
+/// standard costs) and price against cost count it. A style of one company: that company's; a tenant-wide style: the company the
+/// screen works in. Written, changed and taken out (deleted) by the office (costing.sheets.manage and the cost grain); read with
+/// costing.view and the cost grain. A name is once per style and company, whatever its letter case (the partial unique of
+/// …_product_other_costs_guards; StyleOtherCost_guard holds the rest).
+model StyleOtherCost {
+  id          String            @id @db.Uuid
+  tenantId    String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The company whose cost it is: the style's own, or any company of the tenant for a tenant-wide style. Never changes.
+  companyId   String            @db.Uuid
+  /// The style. Never changes.
+  styleId     String            @db.Uuid
+  /// 1 to 80 characters, one line, no space at either end ("Freight to the port").
+  name        String
+  category    OtherCostCategory
+  /// For one piece, in the company's currency: above 0, at most 99999.
+  /// @grain cost
+  amount      Decimal           @db.Decimal(18, 6)
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById String?           @db.Uuid
+
+  company Company @relation("StyleOtherCostCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  style   Style   @relation("StyleOtherCostStyle", fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A style's other costs for a company (the Cost tab, the live components).
+  @@index([tenantId, styleId, companyId])
+}
+
+/// The kind of an other cost of one piece (owb-pd-lm7s; the prototype's Freight · Duty · Packaging · Commission · Outside work ·
+/// Other). On a cost sheet line it is that category; OTHER goes in as COMMISSION (with the commissions, in the Cost tab's "Other
+/// costs" and a standard cost's overhead part).
+enum OtherCostCategory {
+  FREIGHT
+  DUTY
+  PACKAGING
+  COMMISSION
+  SUBCONTRACT
+  OTHER
+}
+// ── end owb-pd-lm7s

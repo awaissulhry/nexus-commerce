@@ -13,6 +13,7 @@ import { stepMinutesIn, type SizeTime } from '../../product/minutes/rules'
 import { bestDefault, type LiveDefault, type PackagingKind } from '../../shipping/packaging/rules'
 import { absorb, MISSING_WORDS, rulesInForce, type AbsorptionFigures, type OverheadRuleFacts } from '../overhead-rules/rules'
 import { OVERHEAD_TWICE } from '../cost-per-minute/rules'
+import { OTHER_COST_NOTE, SHEET_CATEGORY_OF_OTHER, type OtherCostCategory } from '../other-costs/rules' // owb-pd-lm7s
 import { pickRate, type CostingMaterial, type LabourRate, type OverheadRule } from '../inputs'
 import { exactCell, prepareSheet } from '../sheet'
 import {
@@ -158,6 +159,17 @@ export interface ComponentFacts {
   readonly piecesPerCarton: number | null
   /** B-W2b-423 (FIN-019, KS4:02): the sub-assembly lines, by BOM line id, costed at their own roll-up (costing/rollup). */
   readonly rolledUp?: ReadonlyMap<string, RolledLine> | undefined
+  /** owb-pd-lm7s: the style's other costs of one piece for the company (factory-db StyleOtherCost), in its currency. */
+  readonly otherCosts?: readonly OtherCostFacts[] | undefined
+}
+
+/** owb-pd-lm7s: one other cost of one piece (freight to the port, an agent's commission …) as the components read it. */
+export interface OtherCostFacts {
+  readonly id: string
+  readonly name: string
+  readonly category: OtherCostCategory
+  /** For one piece, in the company's currency (a decimal above 0). */
+  readonly amount: string
 }
 
 /** One line, as a cost sheet keeps it (seq given when it is written). */
@@ -223,7 +235,7 @@ interface Draft {
 }
 
 /** The order lines are listed in: leather, materials, the BOM's packaging, labour, outside operations, freight, duty, the packaging master, overhead. */
-const RANK = { LEATHER: 1, MATERIAL: 2, BOM_PACKAGING: 3, LABOUR: 4, SUBCONTRACT: 5, FREIGHT: 6, DUTY: 7, PACKAGING: 8, OVERHEAD: 9 } as const
+const RANK = { LEATHER: 1, MATERIAL: 2, BOM_PACKAGING: 3, LABOUR: 4, SUBCONTRACT: 5, FREIGHT: 6, DUTY: 7, PACKAGING: 8, OVERHEAD: 9, OTHER_COST: 10 /* owb-pd-lm7s */ } as const
 
 const W1_MATERIAL_CODES = new Set(['NO_BOM', 'BOM_QUANTITY', 'MATERIAL_UNIT', 'MATERIAL_PRICE', 'MATERIAL_CURRENCY'])
 const PER_GARMENT_PACKAGING: readonly PackagingKind[] = ['POLYBAG', 'HANGER', 'BOX']
@@ -576,6 +588,12 @@ export function componentsOf(facts: ComponentFacts): Components {
     if (!ruled && settings !== null && new Decimal(settings.overheadPct).gt(0)) {
       const base = drafts.filter((draft) => !draft.rolled && (draft.category === 'MATERIAL' || draft.category === 'LEATHER' || draft.category === 'LABOUR' || (draft.category === 'PACKAGING' && draft.source === 'BOM_LINE'))).reduce((sum, draft) => sum.plus(lineCost(draft.quantity, draft.unitCost)), ZERO)
       drafts.push({ key: `settings:${settings.id}`, rank: RANK.OVERHEAD, category: 'OVERHEAD', source: 'COSTING_SETTINGS', sourceRecordType: 'CostingSettings', sourceRecordId: settings.id, itemId: null, workCentreKind: null, label: 'Overhead on material and labour', quantity: '1', uom: null, unitCost: six(base.times(settings.overheadPct).div(100)), pct: decimalText(settings.overheadPct), note: 'No overhead rule is in force: the costing settings’ percent on material and labour.' })
+    }
+    // owb-pd-lm7s: the style's other costs of one piece — a TYPED line each, in every size (one line for every size once
+    // collapsed), after the overhead (never on its base), its own category (OTHER with the commissions). A typed line names no record;
+    // its note marks it as the live list's, so a sheet's write never keeps an old copy beside it (other-costs/rules keptTypedLine).
+    for (const other of facts.otherCosts ?? []) {
+      drafts.push({ key: `other:${other.id}`, rank: RANK.OTHER_COST, category: SHEET_CATEGORY_OF_OTHER[other.category], source: 'TYPED', sourceRecordType: null, sourceRecordId: null, itemId: null, workCentreKind: null, label: other.name.slice(0, 200), quantity: '1', uom: null, unitCost: six(new Decimal(other.amount)), pct: null, note: OTHER_COST_NOTE })
     }
     bySize.set(size, drafts)
   }

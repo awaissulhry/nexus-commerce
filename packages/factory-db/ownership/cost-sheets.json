@@ -1,5 +1,5 @@
 {
-  "$comment": "Who may read and write each model of prisma/schema/cost-sheets.prisma (rules: src/ownership.ts; roles: src/roles.ts). W2b-6, schema wave 55/57 (B-W2b-378): cost sheets in depth. The office (factory_runtime) reads and writes through apps/factory-api's modules/costing, always with command() (B-W2b-418 components, B-W2b-419 rates, B-W2b-420 versions, B-W2b-423 option cost); the API keeps staff to the companies their grants reach, and the cost grain to send or see a figure (the target price: the price grain; the target margin: the margin grain). The floor, portal and link sessions read none of it: every table here carries costs (A1 §2.6), and no floor or portal screen needs one. The row wall is the tenant: a calculation's site (of the one work centre it is for) and an uplift's party (the workshop it is for) are key columns by name only, and no floor or partner role reads them. No personal data: the cost-per-minute calculator keeps a department's totals, never one person's figure and no headcount (Statuto dei Lavoratori art. 4). A cost sheet is deleted only while it is a DRAFT (with its lines; a sheet another version was copied from stays), its lines only while their sheet is a DRAFT, a calculation only while it is not applied, a size weight freely; leather bases, overhead rules and uplifts are archived, never deleted (the …_cost_sheets_w2b_guards triggers). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "$comment": "Who may read and write each model of prisma/schema/cost-sheets.prisma (rules: src/ownership.ts; roles: src/roles.ts). W2b-6, schema wave 55/57 (B-W2b-378): cost sheets in depth. The office (factory_runtime) reads and writes through apps/factory-api's modules/costing, always with command() (B-W2b-418 components, B-W2b-419 rates, B-W2b-420 versions, B-W2b-423 option cost); the API keeps staff to the companies their grants reach, and the cost grain to send or see a figure (the target price: the price grain; the target margin: the margin grain). The floor, portal and link sessions read none of it: every table here carries costs (A1 §2.6), and no floor or portal screen needs one. The row wall is the tenant: a calculation's site (of the one work centre it is for) and an uplift's party (the workshop it is for) are key columns by name only, and no floor or partner role reads them. No personal data: the cost-per-minute calculator keeps a department's totals, never one person's figure and no headcount (Statuto dei Lavoratori art. 4). A cost sheet is deleted only while it is a DRAFT (with its lines; a sheet another version was copied from stays), its lines only while their sheet is a DRAFT, a calculation only while it is not applied, a size weight freely, a style's other cost of one piece freely (owb-pd-lm7s StyleOtherCost); leather bases, overhead rules and uplifts are archived, never deleted (the …_cost_sheets_w2b_guards triggers). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
   "models": {
     "CostSheet": {
       "about": "The office makes a cost sheet version of a style revision for a company and a season from the live computation, edits it while DRAFT, approves it (never its maker) and freezes it when a newer version takes over, its season closes or it is withdrawn; it deletes only a DRAFT. The Cost tab's versions, compare and target price read them.",
@@ -51,6 +51,14 @@
     },
     "SizeWeight": {
       "about": "The office keeps a style's typical size mix (a weight per size, per season or for every season) and removes and writes it again. The weighted cost reads them.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] }
+      }
+    },
+    "StyleOtherCost": {
+      "about": "owb-pd-lm7s: the office keeps a style's other costs of one piece per company (name, kind, amount: freight to the port, the share of a CE test, an agent's commission), adds, changes and takes them out (deleted); the live components count each as a typed line (Cost now, Keep, price against cost). The floor, portal and link sessions read none (a cost).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {

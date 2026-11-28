@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CHECK_CLASSES } from '@nexus/factory-domain/production/print-start/checks'
+import { PRINT_AGAIN_REASONS } from '@nexus/factory-domain/production/print-start/prints'
 
 /**
  * "Print and start the work" (owb- order workflow, S3 ss2 step 2.2; the Shape of build/briefs/owb-ss2.md, FIXED: web A ss4 codes
@@ -30,8 +31,26 @@ export const printStartPreviewContract = defineContract({
       needsMaterialReason: z.boolean(),
       /** count 0 when no making site makes baskets at print. */
       baskets: output({ count: z.number().int(), lines: z.array(output({ salesOrderLineId: id(), label: z.string(), baskets: z.number().int() })) }),
-      pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id().nullable(), pageCount: z.number().int().nullable(), placed: z.boolean() })),
+      pages: z.array(
+        output({
+          salesOrderLineId: id(),
+          label: z.string(),
+          fileId: id().nullable(),
+          pageCount: z.number().int().nullable(),
+          placed: z.boolean(),
+          /** owb-ss-lm2a: the design file's type (a PDF or a picture), null with no file. */
+          contentType: z.string().nullable(),
+          /** owb-ss-lm2a: the line's measurement page (its newest measurement sheet), only for a reader of measurements. */
+          measurement: output({ fileId: id(), contentType: z.string() }).nullable(),
+        }),
+      ),
       placed: output({ done: z.number().int(), of: z.number().int() }),
+      /** owb-ss-lm2a: the design still waits for the customer's yes (the window warns; it never stops the print). */
+      designWaits: z.boolean(),
+      /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
+      printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
+      /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */
+      card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
     }),
   },
 })

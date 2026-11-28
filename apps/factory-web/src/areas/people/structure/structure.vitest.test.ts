@@ -41,6 +41,8 @@ import {
   structureRightsOf,
   subtreeIds,
   tabOf,
+  personTabsOf,
+  unitTabsOf,
   termsOf,
   tickMerge,
   toggleWorksFor,
@@ -346,6 +348,34 @@ describe('owb-ss-lm3b look match: the profiles', () => {
     expect(text).toContain('Make leader of Team Noor')
     expect(text).toContain('No photo: the letters of the name are shown.')
     expect(text).not.toContain('Choose a photo')
+  })
+})
+
+describe('owb-ss-lm3d: the History tab only with people.view (sales opens the structure with people.structure.view alone)', () => {
+  const lia = (historyTab: boolean) =>
+    render(
+      createElement(UnitProfileView, {
+        model: { path: '/w/demo/people/structure', prefix: '/w/demo', tab: 'overview', state: 'ready', problem: null, node: node('t-lia'), record: LIA_RECORD, chain: chainOf(tree, 't-lia'), history: { rows: null, problem: null }, manage: false, people: false, addPerson: false, notice: null, historyTab },
+      }),
+    )
+  const omar = (historyTab: boolean) =>
+    render(
+      createElement(PersonProfileView, {
+        model: { path: '/w/demo/people/structure', tab: 'overview', state: 'ready', problem: null, row: PEOPLE.find((each) => each.employeeId === 'e-omar')!, line: [node('t-noor').unit], boss: null, facts: null, factsProblem: null, phone: false, history: { rows: null, problem: null }, edit: false, move: false, notice: null, historyTab },
+      }),
+    )
+
+  it('no people.view: no History tab and no link to it on the unit and the person profile; the address ?tab=history falls back to Overview', () => {
+    expect(unitTabsOf(false)).toEqual(['overview', 'people', 'work'])
+    expect(personTabsOf(false)).toEqual(['overview'])
+    expect(tabOf('history', unitTabsOf(false))).toBe('overview')
+    expect(tabOf('history', personTabsOf(false))).toBe('overview')
+    expect(lia(false)).not.toContain('tab=history')
+    expect(textOf(lia(false))).not.toContain('History')
+    expect(omar(false)).not.toContain('tab=history')
+    expect(lia(true)).toContain('tab=history')
+    expect(omar(true)).toContain('tab=history')
+    expect(source('./StructurePage.tsx')).toContain("terms.tab === 'history' && historyRight")
   })
 })
 
