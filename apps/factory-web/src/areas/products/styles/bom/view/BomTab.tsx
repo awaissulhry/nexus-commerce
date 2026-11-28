@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, CircleX, Download, Layers3, Plus, Search, ShieldAlert, Upload } from 'lucide-react'
+import { CircleAlert, CircleX, Clock, Download, Layers3, MoreHorizontal, Plus, Search, ShieldAlert, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -20,6 +20,7 @@ import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../.
 // lines, THE check, leather grades, fill by size).
 import { NO_BOM_DEPTH, ready, type ShowMe } from '../depth/model'
 import { CheckCard } from '../depth/view/CheckCard'
+import { LockLine } from '../../record/view/LockLine'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
 import { LinesGrid } from '../depth/view/LinesGrid'
@@ -45,7 +46,7 @@ const VIEWS: BomViewMode[] = ['lines', 'sizes', 'colours', 'tree']
  */
 export function BomTab(props: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   return (
-    <WithMessages namespaces={['products-bom-depth', /* owb-pd5: the section kit's words */ 'orders']}>
+    <WithMessages namespaces={['products-bom-depth', /* owb-pd5: the section kit's words */ 'orders', /* owb-pd-lm7: the lock line's words */ 'products-overview']}>
       <BomTabBody {...props} />
     </WithMessages>
   )
@@ -169,6 +170,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
     <div className="fw-pt fw-pd-mat">
       {/* owb-pd5 (step 5.1): the top line — lines, the leather, what the customer sends, the longest wait, one piece's cost (cost grain). */}
       <MaterialsAnswer top={top} currency={costs?.currency ?? null} />
+      {/* owb-pd-lm7 (A6, prototype matLock): ONE quiet line for a released revision, and the way to the draft or the next revision. */}
+      <LockLine style={style} model={model} actions={actions} words="mat.lock" />
       {/* owb-pd5 (step 5.2): "CE: check the certificate again" with today's Tell Compliance (on the Compliance tab). */}
       {ce ? <CeSection ce={ce} model={model} styleId={style.id} /> : null}
       {revision.status === 'DRAFT' && structure ? (
@@ -235,31 +238,24 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         title={td('mat.list.title', { count: bom.lines.length })}
         answer={t('bom.intro', { revision: bom.revision.revision })}
         info={<p>{td('mat.list.info')}</p>}
-        buttons={[
-            <Menu
-              key="export"
-              label={
-                <span className="fw-st-inline">
-                  <Download size={13} aria-hidden /> {model.exporting ? t('bom.export.making') : t('bom.export.title')}
-                </span>
-              }
-              align="right"
-              triggerProps={{ 'aria-label': t('bom.export.label', { revision: bom.revision.revision }) }}
-              items={(['xlsx', 'csv', 'pdf'] as const).map((format) => ({
+        more={
+          <Menu
+            label={<MoreHorizontal size={16} aria-hidden />}
+            align="right"
+            triggerProps={{ 'aria-label': td('mat.list.more') }}
+            items={[
+              ...(['xlsx', 'csv', 'pdf'] as const).map((format) => ({
                 id: format,
                 label: t(`bom.export.${format}`),
-                description: t(`bom.export.${format}Hint`),
+                icon: <Download size={14} aria-hidden />,
+                description: model.exporting ? t('bom.export.making') : t(`bom.export.${format}Hint`),
                 disabled: !!model.exporting,
                 onSelect: () => actions?.onExportBom?.(format),
-              }))}
-            />,
-            <Button key="import" size="sm" heldReason={importHeld} onClick={() => actions?.onImportBom?.()}>
-              <Upload size={13} aria-hidden /> {t('bom.import.open')}
-            </Button>,
-            <Button key="add" size="sm" variant="primary" heldReason={heldWhy} onClick={() => actions?.onDialog?.({ kind: 'bomLine', lineId: null })} aria-keyshortcuts="n">
-              <Plus size={13} aria-hidden /> {t('bom.add')}
-            </Button>,
-        ]}
+              })),
+              { id: 'import', label: t('bom.import.open'), icon: <Upload size={14} aria-hidden />, disabled: !!importHeld, description: importHeld ?? undefined, onSelect: () => actions?.onImportBom?.() },
+            ]}
+          />
+        }
       >
         {/* owb-pd5 (step 5.1): the material list first; By size, By colourway and Tree stay as more views of the same lines. */}
         <span className="fw-pd-mat-views">
@@ -301,6 +297,14 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
         ) : (
           <LinesGrid bom={bom} model={depth} actions={depthActions} recordActions={actions} prefix={model.prefix} extras={extras /* owb-pd5 */} />
         )}
+        {/* owb-pd-lm7 (A6, prototype bomadd): "Add a material" at the foot of the list (the material is picked in its window). */}
+        {bom.lines.length > 0 && model.bomView !== 'tree' ? (
+          <span className="fw-pd-mat-add">
+            <Button size="sm" heldReason={heldWhy} onClick={() => actions?.onDialog?.({ kind: 'bomLine', lineId: null })} aria-keyshortcuts="n">
+              <Plus size={13} aria-hidden /> {td('mat.list.add')}
+            </Button>
+          </span>
+        ) : null}
       </Section>
 
       {/* owb-pd5 (step 5.1): what an order needs (browser arithmetic, nothing saved) beside what the open orders need. */}
@@ -759,10 +763,16 @@ function MaterialsAnswer({ top, currency }: { top: MaterialsTop; currency: strin
     top.longestWait !== null ? td('mat.top.wait', { count: top.longestWait }) : null,
     top.cost !== null && currency ? td('mat.top.cost', { cost: moneyText(top.cost, currency, locale) }) : null,
   ].filter(Boolean)
+  // owb-pd-lm7 (A6, prototype matHead): the tinted answer card with its icon tile, the first part bold.
   return (
-    <p className="fw-pd-answer">
-      <Layers3 size={16} aria-hidden />
-      <span>{parts.join(' · ')}.</span>
+    <p className="fw-pd-answer" data-tone="info">
+      <span className="fw-pd-answer-ic" aria-hidden>
+        <Layers3 size={16} />
+      </span>
+      <span>
+        <b>{parts[0]}</b>
+        {parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}.
+      </span>
     </p>
   )
 }
@@ -827,11 +837,10 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
-            <li key={line.id}>
-              <span>
-                <b>{line.code}</b> {line.name}
-              </span>
-              <span className="fw-pt-sub">{td('mat.before.days', { count: line.wait ?? 0 })}</span>
+            <li key={line.id} className="fw-pd-mat-row">
+              <Clock size={14} aria-hidden />
+              <span className="fw-pd-mat-name">{line.name}</span>
+              <b>{td('mat.before.days', { count: line.wait ?? 0 })}</b>
             </li>
           ))}
         </ol>

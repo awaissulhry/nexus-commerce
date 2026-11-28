@@ -302,7 +302,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     )
 
   // owb-pd-lm4: the Route tab says a released revision in its own ONE lock line (prototype prodOpsTab), not this banner.
-  const frozenTab = (tab === 'bom' || (tab === 'compliance' && model.can.complianceView) || tab === 'patterns') && revision && !editableRevision(style, revision)
+  // owb-pd-lm7: Materials says a released revision in its own ONE lock line (prototype prodMaterialsTab), not this banner.
+  const frozenTab = ((tab === 'compliance' && model.can.complianceView) || tab === 'patterns') && revision && !editableRevision(style, revision)
   const madeFrom = model.madeFrom ?? null
 
   return (

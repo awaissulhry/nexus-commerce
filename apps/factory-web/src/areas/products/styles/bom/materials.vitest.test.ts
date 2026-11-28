@@ -140,3 +140,22 @@ describe('step 5.2 — CE: check the certificate again', () => {
     expect(isCeLine({ item: { kind: 'TEXTILE', code: 'X', name: 'X' } }, 'PROTECTION')).toBe(true)
   })
 })
+
+// owb-pd-lm7 (look match A6, prototype prodMaterialsTab): the list's face and its ONE lock line.
+describe('the Materials tab as the prototype draws it', () => {
+  it('the material list shows Material · For one piece · Waste % · Each size up · Who brings it · Wait · Cost, in that order', () => {
+    const grid = readFileSync(new URL('./depth/view/LinesGrid.tsx', import.meta.url), 'utf8')
+    expect(grid).toContain("(['step', 'supply', 'wait', 'cost', 'more'] as const)")
+    expect(grid).toContain("t('mat.list.col.waste')")
+    for (const locale of LOCALES) {
+      const mat = (CATALOGUE[locale]['products-bom-depth'] ?? {}) as { mat?: { list?: { col?: Record<string, string> } } }
+      expect(Object.keys(mat.mat?.list?.col ?? {}).sort(), locale).toEqual(['cost', 'qty', 'step', 'wait', 'waste'])
+    }
+  })
+  it('a released revision says it in one quiet line (no banner), with the way to the draft or the next revision', () => {
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('<LockLine style={style} model={model} actions={actions} words="mat.lock" />')
+    const record = readFileSync(new URL('../record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
+    expect(record).not.toMatch(/frozenTab = \(tab === 'bom'/)
+  })
+})

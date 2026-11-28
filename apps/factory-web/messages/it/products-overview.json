@@ -169,5 +169,8 @@
     "lock": "La revisione {revision} è rilasciata: è bloccata.",
     "answerShort": "Da {from} a {to}. La taglia base è {base}.",
     "sizesLabel": "Taglie"
+  },
+  "mat": {
+    "lock": "La revisione {revision} è rilasciata: la sua distinta è bloccata."
   }
 }

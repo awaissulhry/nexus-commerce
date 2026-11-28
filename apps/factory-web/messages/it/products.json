@@ -936,7 +936,6 @@
       "sizes": "Per taglia",
       "colours": "Per variante"
     },
-    "add": "Aggiungi materiale",
     "addFirst": "Aggiungi il primo materiale",
     "empty": {
       "title": "Ancora nessun materiale",
@@ -1066,9 +1065,7 @@
       }
     },
     "export": {
-      "title": "Esporta",
       "making": "Preparazione del file…",
-      "label": "Esporta la distinta della revisione {revision}",
       "xlsx": "Excel (XLSX)",
       "csv": "CSV",
       "pdf": "Scheda distinta (PDF)",

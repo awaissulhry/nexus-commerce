@@ -936,7 +936,6 @@
       "sizes": "By size",
       "colours": "By colourway"
     },
-    "add": "Add material",
     "addFirst": "Add the first material",
     "empty": {
       "title": "No materials yet",
@@ -1066,9 +1065,7 @@
       }
     },
     "export": {
-      "title": "Export",
       "making": "Making the file…",
-      "label": "Export the BOM of revision {revision}",
       "xlsx": "Excel (XLSX)",
       "csv": "CSV",
       "pdf": "BOM sheet (PDF)",
