@@ -1,29 +1,29 @@
 'use client'
 
-import { Check, CircleAlert, Hourglass, Info, WifiOff, X } from 'lucide-react'
+import { Camera, Check, CircleAlert, Hourglass, Info, Mic, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
-import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { Department } from '../../../../lib/department/model'
-import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
-import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
-import { INTL_LOCALE } from '../../../../lib/i18n/locales'
+import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useT } from '../../../../lib/i18n/provider'
 import { CaptureStep } from '../../../tasks/machine/view/MediaParts'
 import type { TaskProblem } from '../../../tasks/shared/task-api'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallGroup } from '../api'
-import { askIcon, problemIcon } from '../icons'
-import { askTo, isAskCode, mediaHeld, VOICE_ASK, type HelpTile } from '../model'
+import { askIcon, askToIcon, problemIcon } from '../icons'
+import { askTo, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
 import '../help2.css'
 
 /**
  * owb-fl8 step 1 + 2 — the Problem window and the Ask window (design § 5zf B, § 4.4; P/floor.js floorModal 'problem' / 'ask';
  * `Modal sheet` + `ReasonGrid`): ONE tap on a tile tells it. A phone with no department picked first gets the pick (one tap; a
  * department with several stations lists their names once; one with none answers in words). An ask shows who answers (Designer ·
- * Team leader), fixed by its code: no pick. "Something else (voice)" records a voice note first. Listen reads the tiles aloud.
+ * Team leader), fixed by its code: no pick. "Something else (voice)" records a voice note first.
+ * owb-fl-lm2b (look match, P/floor.js floorModal 'problem' / 'ask'): the basket's picture row with the window's note on top; the
+ * Problem window's kinds as two columns of red-outlined tiles (icon over the word), then Photo · Voice (a damaged piece with its photo,
+ * a design not clear with a voice note); the Ask window first asks "Whom do you ask?" (Designer · Team leader) and lists the asks that
+ * one answers (settle 5: the code still fixes who answers). The × of the window closes it.
  * The view fetches nothing: HelpWindow.tsx reads and sends.
  */
 
@@ -33,7 +33,8 @@ export type WindowStep =
   | { readonly kind: 'station'; readonly departmentId: string; readonly stations: readonly { readonly id: string; readonly name: string }[]; readonly busy?: boolean; readonly problem?: TaskProblem | null }
   | { readonly kind: 'noStation' }
   | { readonly kind: 'tiles' }
-  | { readonly kind: 'voice'; readonly typeId: string }
+  /** A voice note (Something else, Design not clear) or a photo (Damaged piece) recorded before the call goes. */
+  | { readonly kind: 'voice'; readonly typeId: string; readonly code?: string; readonly media?: 'AUDIO' | 'PHOTO' }
   | { readonly kind: 'sending' }
   | { readonly kind: 'already'; readonly basketCode: string }
   | { readonly kind: 'saved'; readonly code: string; readonly ticks: TickState; readonly voiceLost?: boolean }
@@ -44,6 +45,10 @@ export type WindowAction =
   | { readonly type: 'station'; readonly id: string }
   | { readonly type: 'tile'; readonly code: string; readonly typeId: string }
   | { readonly type: 'voice'; readonly blob: Blob }
+  /** Photo · Voice of the Problem window: the call goes with its photo or voice note. */
+  | { readonly type: 'media'; readonly media: 'AUDIO' | 'PHOTO'; readonly code: string; readonly typeId: string }
+  /** Whom the Ask window lists the asks of. */
+  | { readonly type: 'whom'; readonly to: AskTo }
   | { readonly type: 'again' }
   | { readonly type: 'close' }
 
@@ -53,12 +58,12 @@ export interface HelpWindowModel {
   readonly step: WindowStep
   readonly basket: { readonly code: string; readonly picture: string | null }
   readonly tiles: readonly HelpTile<string>[]
+  /** The Ask window: whose asks it lists (null: the Problem window). */
+  readonly whom?: AskTo | null
   /** The server's sentence when the site has none of these codes (null: this screen's own). */
   readonly none: string | null
   readonly departments: readonly Department[]
   readonly online: boolean
-  /** The phone's voice tag for Listen (`it-IT`, `en-GB`). */
-  readonly speech?: string | null
 }
 
 /** The words of a refusal or failure, in this screen's words for the codes it knows. */
@@ -80,28 +85,16 @@ export function problemWords(t: Translate, problem: TaskProblem): string {
 export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; onAction: (action: WindowAction) => void }) {
   const t = useT('floor-help2')
   const machine = useT('floor-machine')
-  const ds = useDsWords()
-  const reasonWords = useReasonWords()
-  const locale = useLocale()
   const { group, step } = model
   const ask = group === 'ASK'
-  const wordOf = (code: string) => t(ask ? `ask.code.${code}` : `problem.code.${code}`)
+  const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
   const title = t(ask ? 'ask.title' : 'problem.title', { code: model.basket.code })
   const offline = mediaHeld(model.online) ? t('media.offline') : null
-
-  const reasons: ReasonTile[] = model.tiles.map((tile) => {
-    const to = ask && isAskCode(tile.code) ? askTo(tile.code) : null
-    return {
-      id: tile.typeId,
-      label: wordOf(tile.code),
-      ...(to ? { hint: t(`ask.to.${to}`) } : {}),
-      icon: ask ? askIcon(tile.code) : problemIcon(tile.code),
-      tone: ask ? 'info' : 'danger',
-      // The voice ask records first: its note needs the network.
-      heldReason: tile.code === VOICE_ASK && offline ? offline : null,
-    }
-  })
-  const listenText = () => [title, ...model.tiles.map((tile) => wordOf(tile.code)), t(ask ? 'ask.lead' : 'problem.lead')].join('. ')
+  const whom = model.whom ?? 'DESIGNER'
+  // The Ask window lists the asks of whom it asks; the code still fixes who answers (settle 5).
+  const tiles = ask ? model.tiles.filter((tile) => isAskCode(tile.code) && askTo(tile.code) === whom) : model.tiles
+  const damaged = ask ? null : (model.tiles.find((tile) => tile.code === 'DAMAGED') ?? null)
+  const unclear = ask ? null : (model.tiles.find((tile) => tile.code === 'UNCLEAR') ?? null)
 
   let body
   switch (step.kind) {
@@ -164,34 +157,58 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       )
       break
     case 'tiles':
-      body =
-        reasons.length === 0 ? (
-          <p className="fw-floor-lead">{model.none ?? t(ask ? 'ask.none' : 'problem.none')}</p>
-        ) : (
-          <>
-            <p className="fw-floor-muted">{t(ask ? 'ask.lead' : 'problem.lead')}</p>
-            <ReasonGrid
-              label={t(ask ? 'ask.question' : 'problem.question')}
-              reasons={reasons}
-              value={null}
-              onChange={(id) => {
-                const tile = model.tiles.find((entry) => entry.typeId === id)
-                if (tile) onAction({ type: 'tile', code: tile.code, typeId: tile.typeId })
-              }}
-              words={reasonWords}
-              locale={INTL_LOCALE[locale]}
-            />
-            {!model.online ? (
-              <TaskLine tone="warning" icon={<WifiOff />}>
-                {t('window.offlineSaved')}
-              </TaskLine>
-            ) : null}
-            <ReadAloudButton text={listenText} lang={model.speech ?? INTL_LOCALE[locale]} labels={ds.readAloud} />
-          </>
-        )
+      body = (
+        <>
+          {ask ? (
+            <div className="fw-h2-grid" role="group" aria-label={t('ask.whom')}>
+              {(['DESIGNER', 'TEAM_LEADER'] as const).map((to) => (
+                <FloorButton key={to} size="md" variant="secondary" className="fw-h2-wtile fw-h2-whom" data-to={to} aria-pressed={whom === to} icon={askToIcon(to)} onClick={() => onAction({ type: 'whom', to })}>
+                  {t(`ask.to.${to}`)}
+                </FloorButton>
+              ))}
+            </div>
+          ) : null}
+          {ask ? <p className="fw-h2-q">{t('ask.question')}</p> : null}
+          {tiles.length === 0 ? (
+            <p className="fw-floor-lead">{model.none ?? t(ask ? 'ask.none' : 'problem.none')}</p>
+          ) : (
+            <div className="fw-h2-grid" role="group" aria-label={t(ask ? 'ask.question' : 'problem.question')}>
+              {tiles.map((tile) => {
+                const to = ask && isAskCode(tile.code) ? askTo(tile.code) : null
+                // The voice ask records first: its note needs the network.
+                const held = tile.code === VOICE_ASK && offline ? offline : null
+                return (
+                  <FloorButton key={tile.typeId} size="md" variant="secondary" className="fw-h2-wtile" data-tone={ask ? undefined : 'danger'} icon={ask ? askIcon(tile.code) : problemIcon(tile.code)} heldReason={held} aria-description={to ? t(`ask.to.${to}`) : undefined} onClick={() => onAction({ type: 'tile', code: tile.code, typeId: tile.typeId })}>
+                    {wordOf(tile.code)}
+                  </FloorButton>
+                )
+              })}
+            </div>
+          )}
+          {damaged || unclear ? (
+            <div className="fw-h2-grid fw-h2-media" role="group" aria-label={t('card.add')}>
+              {damaged ? (
+                <FloorButton size="md" variant="secondary" className="fw-h2-wtile" icon={<Camera />} heldReason={offline} onClick={() => onAction({ type: 'media', media: 'PHOTO', code: damaged.code, typeId: damaged.typeId })}>
+                  {t('card.photo')}
+                </FloorButton>
+              ) : null}
+              {unclear ? (
+                <FloorButton size="md" variant="secondary" className="fw-h2-wtile" icon={<Mic />} heldReason={offline} onClick={() => onAction({ type: 'media', media: 'AUDIO', code: unclear.code, typeId: unclear.typeId })}>
+                  {t('window.voice')}
+                </FloorButton>
+              ) : null}
+            </div>
+          ) : null}
+          {!model.online ? (
+            <TaskLine tone="warning" icon={<WifiOff />}>
+              {t('window.offlineSaved')}
+            </TaskLine>
+          ) : null}
+        </>
+      )
       break
     case 'voice':
-      body = <CaptureStep kind="AUDIO" title={t('ask.code.ASK_OTHER')} t={machine} onPhoto={() => undefined} onVoice={(blob) => onAction({ type: 'voice', blob })} onCancel={() => onAction({ type: 'again' })} />
+      body = <CaptureStep kind={step.media ?? 'AUDIO'} title={wordOf(step.code ?? VOICE_ASK)} t={machine} onPhoto={(blob) => onAction({ type: 'voice', blob })} onVoice={(blob) => onAction({ type: 'voice', blob })} onCancel={() => onAction({ type: 'again' })} />
       break
     case 'already':
       body = (
@@ -222,7 +239,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       break
   }
 
-  const again = step.kind === 'problem' || step.kind === 'already' || step.kind === 'voice'
+  const again = step.kind === 'problem' || step.kind === 'already'
   return (
     <Modal
       open={model.open}
@@ -232,24 +249,20 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       sheet
       className="fw-floor-dialog"
       footer={
-        <>
-          {again && step.kind !== 'voice' ? (
-            <FloorButton size="lg" variant="secondary" onClick={() => onAction({ type: 'again' })}>
-              {t('window.again')}
-            </FloorButton>
-          ) : null}
-          <FloorButton size="lg" variant="quiet" icon={<X />} onClick={() => onAction({ type: 'close' })}>
-            {t('window.close')}
+        again ? (
+          <FloorButton size="lg" variant="secondary" onClick={() => onAction({ type: 'again' })}>
+            {t('window.again')}
           </FloorButton>
-        </>
+        ) : undefined
       }
     >
       <div className="fw-h2-window">
+        {/* P: the basket's picture with the window's note (the Problem window) or its question (the Ask window) beside it */}
         <div className="fw-h2-basket">
           <span className="fw-h2-basket-pic" aria-hidden>
             {model.basket.picture ? <img src={model.basket.picture} alt="" /> : null}
           </span>
-          <bdi className="fw-h2-code">{model.basket.code}</bdi>
+          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{t(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{model.basket.code}</bdi>}
         </div>
         {body}
       </div>

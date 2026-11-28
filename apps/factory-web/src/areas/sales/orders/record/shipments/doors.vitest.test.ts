@@ -36,9 +36,10 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(createDoorOf(planned, canOf('owner'), where({ planned: 4 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.planned' } })
     const one = { ...ready, progress: { ...ready.progress, planned: 3, readyNow: 1 } }
     expect(mayCreateShipment(one, canOf('owner'))).toBe(true)
-    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers Create shipment….
-    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('createShipment')
-    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('createShipment')
+    // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers its ship act.
+    // owb-of5 (design plan § 5i; L9): the band's ONE main act for Ready to ship is Ship… (kind 'ship'; Create shipment… left the band).
+    expect(bandStepOf(planned, canOf('owner'), false).kind).not.toBe('ship')
+    expect(bandStepOf(one, canOf('owner'), false).kind).toBe('ship')
   })
 
   it('the true words: everything shipped · still to be made or released · came back, not received · all on shipments · a final order', () => {
