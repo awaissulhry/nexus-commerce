@@ -5,7 +5,7 @@ import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // B-TH-304: the customer's own order numbers.
 import type { OwnNumber } from './api'
 // od-w1.1: the ONE draft order's pure parts live in src/lib/order-draft (both doors draw them); the portal's own stay here.
-import { customLinesOf, customTitleOf, entriesInOrder, writeHeld, type DraftEntry, type WriteFacts } from '../../../lib/order-draft/model'
+import { customLinesOf, writeHeld, type WriteFacts } from '../../../lib/order-draft/model'
 export * from '../../../lib/order-draft/model'
 
 /**
@@ -68,7 +68,6 @@ export const orderLinesLabel = (order: { readonly yourNumber: OwnNumber; readonl
 // ── end B-TH-304
 
 /** The orders list a sent request waits in (B-W2b-191: the Requested chip). */
-export const requestedHref = (prefix: string): string => `${prefix}/orders?chip=REQUESTED`
 
 // ── money, days ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** A decimal price as the API writes it ("410.00", "12.345") with its currency: 2 to 4 decimals. */
@@ -259,49 +258,4 @@ export function ownPriceWriteOf(record: Pick<DraftRecord, 'request' | 'seesPrice
   return { lineKind: catalogue ? 'CATALOGUE' : 'CUSTOM', value: read.value }
 }
 
-/**
- * What the reader does with "Your price": a price holder types it while the draft may be written (a preview, offline, a draft no
- * longer one: read only); anyone else reads "Prices are not part of your access." — no field, no figure (M-CP-2).
- */
-export const yourPriceAccess = (seesPrices: boolean, writeHeld: string | null): 'edit' | 'read' | 'none' => (!seesPrices ? 'none' : writeHeld === null ? 'edit' : 'read')
-
-export interface PriceRow {
-  id: string
-  kind: DraftEntry['kind']
-  seq: number
-  label: string
-  pieces: number
-  /** Our list price on a catalogue line (the price shown); a custom line has none. */
-  ours: string | null
-  /** The customer's own price as the draft holds it. */
-  yours: string | null
-}
-
-/** Part 6's rows: every line by seq with its pieces, our list price beside it on catalogue lines, and the customer's own price. */
-export function priceRowsOf(request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines'>>, t: Translate, locale?: Locale): PriceRow[] {
-  return entriesInOrder(request).map((entry) =>
-    entry.kind === 'CATALOGUE'
-      ? { id: entry.line.id, kind: entry.kind, seq: entry.line.seq, label: entry.line.style.name.trim() || entry.line.style.code, /* od-fx10 W-17: the table's one name for it */ pieces: entry.line.pieces, ours: entry.line.unitPriceShown ?? null, yours: entry.line.brandUnitPrice ?? null }
-      : { id: entry.line.id, kind: entry.kind, seq: entry.line.seq, label: customTitleOf(entry.line, t, locale), pieces: entry.line.pieces, ours: null, yours: entry.line.brandUnitPrice ?? null },
-  )
-}
-
-/**
- * "Your total": each line's own price × its pieces (to the cent) when every line has one — a price typed and not saved yet counts as
- * typed (`typed`, by line id; a cell that does not read as a price counts as none) —; else null, and how many lines lack it.
- */
-export function ownTotalOf(rows: readonly Pick<PriceRow, 'id' | 'pieces' | 'yours'>[], typed: Readonly<Record<string, string>> = {}): { total: string | null; missing: number } {
-  let cents = 0
-  let missing = 0
-  for (const row of rows) {
-    const read = typed[row.id] !== undefined ? ownPriceOf(typed[row.id]!) : null
-    const value = read === null ? row.yours : 'value' in read ? read.value : null
-    if (value === null) {
-      missing += 1
-      continue
-    }
-    cents += Math.round(Number(value) * row.pieces * 100)
-  }
-  return { total: missing === 0 && rows.length > 0 ? (cents / 100).toFixed(2) : null, missing }
-}
 // ---- end F-CP-154

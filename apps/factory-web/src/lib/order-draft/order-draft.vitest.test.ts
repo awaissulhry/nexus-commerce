@@ -179,9 +179,9 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-portal .fw-od-actionbar {\n    bottom: calc(56px + env(safe-area-inset-bottom));')
     expect(css).toContain('.fw-office-main .fw-od-actionbar {\n    bottom: calc(64px + env(safe-area-inset-bottom));')
-    expect(css).toMatch(/\.fw-od-trow input,\n\.fw-od-trow select \{\n[^}]*width: 100%;\n  min-width: 0;/)
     expect(css).toContain('grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));')
-    expect(css).toContain("'n product product more'")
+    // owb-po-f1c: the old products table's rules went with it (the ONE lines table, lib/order-lines, draws the lines now).
+    expect(css).not.toMatch(/\.fw-od-(trow|table|c-product)\b/)
   })
 })
 
@@ -218,14 +218,10 @@ describe('od-fx10 — re-walk 1 of the shared part (W-12, W-17, W-19, W-22, W-27
     expect(writer).not.toContain('Drag &amp; drop')
   })
 
-  it('looks (W-12, W-30, W-32, W-17): boxes sized for their longest words, two lines below 900 px, cards below 640 px, price cards a whole row', () => {
+  it('looks (W-17): the host cards fill their row, the price card the widest of its line', () => {
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
-    expect(css).toContain('minmax(180px, 1.3fr) minmax(140px, 1.1fr)')
-    expect(css).toContain('@container (max-width: 899px)')
-    expect(css).toContain("'. colour options files .'")
-    expect(css).toContain('@container (max-width: 639px)')
-    expect(css).toContain("'sizing sizing sizing sizing'")
-    expect(css).toContain('box-sizing: border-box;')
+    // owb-po-f1c: the old products table's boxes and its two-line / card forms went with it (the ONE lines table, lib/order-lines,
+    // follows its own room: one card per line in a narrow room — pinned there).
     // od-fx11 W-33: a wrapping flex row (every line fills its width), the price card the widest of its line.
     expect(css).toMatch(/\.fw-od-hostrow \{\n  display: flex;\n  flex-wrap: wrap;/)
     expect(css).toContain('.fw-od-hostrow > * {\n  flex: 1 1 260px;')

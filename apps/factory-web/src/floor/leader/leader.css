@@ -1,119 +1,617 @@
 /*
- * owb-fl6 — the team leader's home on a phone (design § 5zf C, § 5zg C): layout only, DS tokens, logical properties (right to left in
- * Urdu, fl7). Two parts (Baskets · Team), four team numbers in ONE row, the team's baskets by order with the step of each as a button.
- * Nothing to tap under 48 px; 360 / 390 / 430 px with no sideways scroll.
+ * owb-fl6, owb-fl-lm3a (look match: P/css/v2.css .fsegs, .ftoday.c4, .ftile, .ogrps, .ogrp, .og-h, .fbx, .fbx-s, .fb, .fstate, .fcardx,
+ * .tlead, .tshort, .ftline, .fwho, .fwrow, .fnews, .fempty, .sec; P/css/q-floor.css) — the team leader's screens on a phone: layout only,
+ * DS tokens only, logical properties (Urdu reads right to left). A colour is one of the ten DS grid tones through the department's tone
+ * class (`--fw-dept-bg` / `-fg` / `-rule`, light and dark from the tokens); the tone's text colour is its "solid" (the edge, the disc).
+ * Every control is a DS FloorButton (48 px and more). 360 / 390 / 430 px with no sideways scroll.
  */
-.fw-ld-parts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-8);
-}
-.fw-ld-parts > .nds-floor-btn {
+.fw-ld {
   min-width: 0;
 }
+
+/* ── the parts: a grey track, the open part a white pill ───────────────────────────────────────────────────────────────── */
+.fw-ld-segs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-4);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface-sunken);
+}
+.nds-floor-btn.fw-ld-seg {
+  min-width: 0;
+  border-color: transparent;
+  border-radius: var(--nds-radius-xl);
+  background: transparent;
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.nds-floor-btn.fw-ld-seg[aria-selected='true'] {
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-ld-seg .nds-floor-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ld-seg-count {
+  min-width: 1.6em;
+  padding-inline: var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-text-2);
+  color: var(--nds-surface);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── the four numbers of the team in ONE row, tinted by meaning ─────────────────────────────────────────────────────────── */
 .fw-ld-nums {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-8);
 }
-.fw-ld-nums > .nds-floor-btn {
+.nds-floor-btn.fw-ld-num-tile {
   min-width: 0;
-  padding-inline: var(--nds-space-4);
+  min-height: 4.25rem;
+  padding: var(--nds-space-6) var(--nds-space-2);
+  border: 2px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-xl);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
 }
-.fw-ld-nums .nds-floor-btn-label {
+.nds-floor-btn.fw-ld-num-tile[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  box-shadow: inset 0 0 0 2px var(--nds-primary);
+}
+.fw-ld-num-tile .nds-floor-btn-label {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0;
+  gap: var(--nds-space-2);
   min-width: 0;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 .fw-ld-num {
   font-size: var(--nds-density-font-numeral);
   font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
 }
 .fw-ld-word {
   max-width: 100%;
   overflow: hidden;
   font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fw-ld-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
-}
-.fw-ld-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-10);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
-  background: var(--nds-surface);
-}
-.fw-ld-group-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-.fw-ld-group-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.fw-ld-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.fw-ld-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: stretch;
-  gap: var(--nds-space-6);
-}
-.fw-ld-row > .nds-floor-btn {
-  min-width: 0;
-}
-.fw-ld-main {
-  justify-content: flex-start;
-}
-.fw-ld-main .nds-floor-btn-label {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-.fw-ld-step .nds-floor-btn-label {
+
+/* ── a chip in a tone (Working cyan, Waiting slate, Late red, a department's colour) ────────────────────────────────────── */
+.fw-ld-chip {
   display: inline-flex;
   align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 100%;
+  min-height: 1.9em;
+  padding: 0 var(--nds-space-12);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-ld-chip > span[aria-hidden='true'] {
+  display: inline-flex;
+}
+.fw-ld-chip svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+.fw-ld-chip.is-small {
+  min-height: 1.6em;
+  padding: 0 var(--nds-space-8);
   gap: var(--nds-space-4);
 }
-.fw-ld-team {
+.fw-ld-chip.is-quiet {
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-ld-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-ld-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+/* ── a section's head: the words and the count in its tone's disc ───────────────────────────────────────────────────────── */
+.fw-ld-sec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+.fw-ld-sec-title,
+.fw-ld-h2 {
+  margin: 0;
+  font-size: calc(var(--nds-density-font-body) * 1.15);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ld-sec-count {
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 var(--nds-space-8);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.75rem;
+  text-align: center;
+}
+.fw-ld-sec-act {
+  margin-inline-start: auto;
+}
+
+/* ── the team's baskets by order ─────────────────────────────────────────────────────────────────────────────────────── */
+.fw-ld-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22.5rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--nds-space-14);
+}
+.fw-ld-group {
+  display: grid;
+  align-content: start;
   gap: var(--nds-space-8);
-  padding: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-density-radius);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-ld-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-2) var(--nds-space-2) var(--nds-space-4);
+}
+.fw-ld-group-name {
+  display: grid;
+  flex: 1 1 10rem;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-ld-group-l1 {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ld-group-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-ld-group-l1 > .fw-ld-chip {
+  flex: none;
+}
+.fw-ld-group-l2 {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+}
+@container nds-floor-frame (max-width: 719.98px) {
+  .fw-ld-group-all.nds-floor-btn {
+    flex: 1 0 100%;
+  }
+}
+
+/* a basket row: the department's colour on the edge, the step on the right as a tinted block */
+.fw-ld-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 5.25rem;
+  overflow: hidden;
+  border: 2px solid var(--nds-border);
+  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
 }
-@container nds-floor-frame (max-width: 389.98px) {
-  .fw-ld-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+.fw-ld-row[data-step] {
+  grid-template-columns: minmax(0, 1fr) 6rem;
+}
+.fw-ld-row[data-problem] {
+  border-color: var(--nds-danger);
+}
+.nds-floor-btn.fw-ld-row-main {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: var(--nds-space-10);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+.fw-ld-row-main > .nds-floor-btn-label,
+.fw-ld-card > .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-ld-row-text {
+  display: grid;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-ld-code {
+  font-family: var(--nds-font-mono);
+  font-size: calc(var(--nds-density-font-body) * 1.1);
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.fw-ld-code.is-big {
+  font-size: calc(var(--nds-density-font-body) * 1.25);
+}
+.nds-floor-btn.fw-ld-row-step {
+  min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-4);
+  border: 0;
+  border-inline-start: 2px solid var(--nds-border);
+  border-radius: 0;
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-ld-row-step > .nds-floor-btn-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.15;
+}
+.fw-ld-row-dept {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fw-ld-row-chev {
+  width: 1.1em;
+  height: 1.1em;
+}
+.fw-ld-disc {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-fg);
+  color: var(--nds-surface);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-extrabold);
+}
+.fw-ld-disc svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* a basket card with a round "›" (Give a basket) */
+.nds-floor-btn.fw-ld-card {
+  display: flex;
+  width: 100%;
+  min-height: 5.5rem;
+  justify-content: flex-start;
+  padding: var(--nds-space-12);
+  border: 2px solid var(--nds-border);
+  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  text-align: start;
+}
+.nds-floor-btn.fw-ld-card[data-problem] {
+  border-color: var(--nds-danger);
+}
+.fw-ld-card .fw-ld-row-text {
+  flex: 1 1 auto;
+}
+.fw-ld-go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+.fw-ld-go svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+[dir='rtl'] .fw-ld-go svg,
+[dir='rtl'] .fw-ld-who-go {
+  transform: scaleX(-1);
+}
+.fw-ld-cards {
+  display: grid;
+  gap: var(--nds-space-12);
+}
+
+/* ── the floor's empty state: a big icon, a sentence, the next step ──────────────────────────────────────────────────────── */
+.fw-ld-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-24) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: center;
+}
+.fw-ld-empty-icon svg {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.fw-ld-empty-title {
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-body);
+}
+.fw-ld-empty-next {
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-normal);
+}
+
+/* ── the Team part ───────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-ld-card-box {
+  display: grid;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-ld-team-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-ld-team-name {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-ld-team-title {
+  overflow: hidden;
+  font-size: calc(var(--nds-density-font-body) * 1.15);
+  font-weight: var(--nds-font-weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-ld-team-load {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+}
+.fw-ld-team-load svg {
+  width: 1em;
+  height: 1em;
+}
+.fw-ld-faces {
+  display: flex;
+  flex: none;
+  padding-inline-start: var(--nds-space-8);
+}
+.fw-ld-faces > * {
+  margin-inline-start: calc(var(--nds-space-8) * -1);
+  box-shadow: 0 0 0 2px var(--nds-surface);
+}
+.fw-ld-missing {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+.fw-ld-missing-word {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-ld-missing-n {
+  min-width: 2rem;
+  font-size: var(--nds-density-font-numeral);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fw-ld-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* Who has what (and Give to…'s people): one card, a row a person */
+.fw-ld-card-box.fw-ld-who {
+  gap: 0;
+  padding: var(--nds-space-4) var(--nds-space-14);
+}
+.nds-floor-btn.fw-ld-who-row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--nds-space-8) 0;
+  border: 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+.nds-floor-btn.fw-ld-who-row:first-child {
+  border-top: 0;
+}
+.fw-ld-who-row > .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-ld-who .fw-ppic {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.fw-ld-who-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-ld-who-holds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+}
+.fw-ld-who-go {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-ld-tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-full);
+  color: transparent;
+}
+.fw-ld-tick svg {
+  width: 1rem;
+  height: 1rem;
+}
+.fw-ld-who-row[aria-pressed='true'] .fw-ld-tick {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+.fw-ld-give-q {
+  margin: 0 0 var(--nds-space-8);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+/* the chain and the handover note */
+.fw-ld-cap {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-block-end: calc(var(--nds-space-6) * -1);
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ld-cap svg {
+  width: 1em;
+  height: 1em;
+}
+.nds-floor-btn.fw-ld-chain {
+  min-height: 4.75rem;
+}
+.fw-ld-chain-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--fw-dept-fg);
+}
+.fw-ld-chain-name {
+  overflow: hidden;
+  font-weight: var(--nds-font-weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-ld-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-10) var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1.5px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--fw-dept-bg);
+}
+.fw-ld-note-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  color: var(--fw-dept-fg);
+}
+.fw-ld-note-text {
+  display: grid;
+  flex: 1 1 9rem;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-ld-note-title {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ld-note-words {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  unicode-bidi: plaintext;
+}
+
+@container nds-floor-frame (max-width: 374.98px) {
+  .nds-floor-btn.fw-ld-row-main {
+    padding: var(--nds-space-10) var(--nds-space-8);
   }
-  .fw-ld-row > .fw-ld-step {
-    grid-column: 1 / -1;
+  .fw-ld-row-main > .nds-floor-btn-label {
+    gap: var(--nds-space-8);
+  }
+  .fw-ld-row[data-step] {
+    grid-template-columns: minmax(0, 1fr) 5rem;
   }
 }
