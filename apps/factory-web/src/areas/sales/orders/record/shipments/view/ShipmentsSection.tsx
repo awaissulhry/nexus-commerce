@@ -8,7 +8,7 @@ import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, Quiet, Section } from '../../../../../../lib/record-sections/Kit' // F-OS-101: the Production kit, in place
-import { createDoorOf, elsewhereDoorOf } from '../doors'
+import { elsewhereDoorOf } from '../doors'
 import { shownShipments, type JoinableRow } from '../model'
 import { rowOf, shipmentsAnswer } from '../rows'
 import type { WhereModel } from '../where'
@@ -38,30 +38,12 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
   const shown = shownShipments(rows, showCancelled)
   const deliveries = model.shipmentDeliveries ?? null
   const byId = new Map((deliveries?.value?.shipments ?? []).map((row) => [row.id, row]))
-  // owb-ss3 (settle L3): Create shipment… opens for plan OR pack and send (shipping.plan OR shipping.manage).
+  // owb-ss3 (settle L3): plan OR pack and send (shipping.plan OR shipping.manage). owb-ss-lm1c: Create shipment… stands in the tab's answer
+  // line (ShipmentsHead), as the prototype's; this section's head keeps Record a shipment made elsewhere… only.
   const plan = planOf(model.can, legs?.rights ?? null)
-  const create = createDoorOf(order, { createShipment: plan }, where, model.prefix, !!actions?.onCreateShipment)
   const elsewhere = elsewhereDoorOf(model.elsewhere, model.can)
   const title = o('ship.listTitle')
   const buttons: ReactNode[] = []
-  if (create.kind === 'open')
-    buttons.push(
-      create.inPlace ? (
-        <Button key="create" size="sm" variant="primary" onClick={() => actions?.onCreateShipment?.()}>
-          {o('step.createShipment')}
-        </Button>
-      ) : (
-        <Button key="create" size="sm" variant="primary" asChild>
-          <Link href={create.href}>{o('action.createShipment')}</Link>
-        </Button>
-      ),
-    )
-  if (create.kind === 'held')
-    buttons.push(
-      <Button key="create" size="sm" heldReason={say(create.words)}>
-        {o('step.createShipment')}
-      </Button>,
-    )
   // F-OP-123: goods that left with a paper DDT written outside Nexus — hidden without the rights (D2), held with words by the order's state.
   if (elsewhere)
     buttons.push(
@@ -78,11 +60,6 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
     <Section id={kitId('shipments')} title={title} answer={answer.length > 0 ? sentenceOf(answer) : null} buttons={buttons} more={more} info={info}>
       {/* L5: the old Deliveries card's address lands here (its card is in the rows now). */}
       <span id="deliveries" className="fw-os-alias" tabIndex={-1} />
-      {create.kind === 'held' ? (
-        <p className="fw-os-held">
-          {say(create.words)} {t('ships.create.hint')}
-        </p>
-      ) : null}
       {deliveries?.problem ? <PartFailed part={t('ships.deliveriesPart')} problem={deliveries.problem} onRetry={actions?.shipmentsTab?.onRetryDeliveries} /> : null}
       {shown.rows.length > 0 ? (
         <div className="fw-os-sl" role="table" aria-label={t('ships.tableOf', { number: order.number })}>
