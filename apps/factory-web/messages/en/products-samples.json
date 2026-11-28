@@ -255,7 +255,7 @@
     "CANCEL_WITH_REASON": "Cancel the round with why (⋯ › Cancel round), not by moving it.",
     "REVISION_FROZEN": "The revision is pinned: it changes only while the round is requested.",
     "REVISION_OBSOLETE": "That revision is obsolete: a sample is made from the released revision or a draft.",
-    "NO_REVISION": "The product has no revision yet: start revision 1 in Products › Products first.",
+    "NO_REVISION": "The product has no revision yet: start revision 1 on the product's page first.",
     "STYLE_CLOSED": "The product is archived or discontinued: no new samples are made of it.",
     "CHARGE_INTERNAL": "An internal round charges nobody: name the customer, or leave the charge out.",
     "CERTIFICATION_ONLY": "Only a CE test sample has this.",

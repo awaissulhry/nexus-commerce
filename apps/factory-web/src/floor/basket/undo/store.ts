@@ -1,4 +1,5 @@
 import type { Department } from '../../../lib/department/model'
+import type { QueueItem } from '../../queue/model'
 
 /**
  * owb-fl6 (design § 5zg "3. Undo — ONE bar at the foot of every floor page"; P/fsteps.js fundoBar, undoLast) — the last change THIS
@@ -11,6 +12,11 @@ export type UndoEntry =
   | {
       readonly kind: 'move'
       readonly groupIds: readonly string[]
+      /**
+       * owb-fl-f1c: the moves kept on the phone (no network; their client ids). A kept move has no group until the sync records it:
+       * the Undo reads its group from the queue then (`QueueItem.result.id`).
+       */
+      readonly kept?: readonly string[]
       /** One basket: its code; many: null (the bar says how many). */
       readonly code: string | null
       readonly count: number
@@ -32,11 +38,17 @@ export type UndoEntry =
 export interface UndoState {
   readonly entry: (UndoEntry & { readonly id: number; readonly personId: string }) | null
   readonly busy: boolean
-  /** What the last Undo said: somebody moved it after you, or it failed; null: nothing to say. */
-  readonly said: 'moved' | 'failed' | null
+  /**
+   * What the last Undo said: somebody moved it after you, or it failed; owb-fl-f1c: `kept` the Undo is saved on this phone (it goes
+   * when the network is back); `waiting` the move itself still waits on this phone (Undo works once it has gone). null: nothing to say.
+   */
+  readonly said: UndoSaid | null
   /** Moves each time an Undo went through (screens read again). */
   readonly changes: number
 }
+
+export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting'
+export type UndoResult = 'undone' | UndoSaid
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0 })
 
@@ -65,9 +77,12 @@ export class UndoStore {
 
   readonly start = (): void => this.set({ ...this.state, busy: true, said: null })
 
-  /** The Undo's answer: went through (the bar goes, screens read again), somebody moved it after you, or it failed. */
-  readonly finish = (result: 'undone' | 'moved' | 'failed'): void =>
-    this.set(result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1 } : { ...this.state, entry: result === 'moved' ? null : this.state.entry, busy: false, said: result })
+  /**
+   * The Undo's answer: went through (the bar goes, screens read again), somebody moved it after you, it failed; owb-fl-f1c: kept on the
+   * phone (the bar goes: nothing changed yet to read again), or the move still waits on the phone (the bar stays for a later Undo).
+   */
+  readonly finish = (result: UndoResult): void =>
+    this.set(result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1 } : { ...this.state, entry: result === 'moved' || result === 'kept' ? null : this.state.entry, busy: false, said: result })
 
   /** Another person on the device: nothing of the one before. */
   readonly forget = (personId: string | null): void => {
@@ -76,3 +91,19 @@ export class UndoStore {
 }
 
 export const undoStore = new UndoStore()
+
+/**
+ * owb-fl-f1c — the groups an Undo of a move takes back: the ones the office named at once, and the kept moves the sync has recorded
+ * since (the queue keeps the office's answer, `result.id` = the group, two days). `waiting`: kept moves not sent yet (no group to
+ * name: Undo works once they have gone). A kept move the office refused moved nothing: there is nothing to take back.
+ */
+export function undoGroupsOf(entry: Extract<UndoEntry, { readonly kind: 'move' }>, items: readonly Pick<QueueItem, 'clientEventId' | 'state' | 'result'>[]): { readonly groupIds: readonly string[]; readonly waiting: number } {
+  const groupIds = [...entry.groupIds]
+  let waiting = 0
+  for (const id of entry.kept ?? []) {
+    const item = items.find((one) => one.clientEventId === id)
+    if (item?.state === 'waiting') waiting++
+    else if (item?.state === 'recorded' && item.result) groupIds.push(item.result.id)
+  }
+  return { groupIds, waiting }
+}

@@ -154,7 +154,12 @@ describe('B-PR-27b: accepting "Urgent – asked" and another sample round does t
 
     // A's harness order: Urgent already (it asks with a need-by date), its own work order and the mixed one made before the rule.
     const bBefore = await brandBSide()
-    const harness = await ask(buyerA, world.w.a.salesOrderId, { kind: 'RUSH', requestedDate: addDays(TODAY(), 20) })
+    // F1 (owb-fl-f1b): the harness order is promised for a FIXED day (two-brands.ts, 18 Dec 2026) and a rush asks a day before
+    // its promise; today + 20 met that day on 28 Nov (end run 1). Today + 20, or the day before the promise when that is earlier.
+    const promise = (await admin<{ promise: string }>(`SELECT "promiseDate"::text AS promise FROM "SalesOrder" WHERE id = $1`, [world.w.a.salesOrderId]))[0]!.promise
+    const needBy = [addDays(TODAY(), 20), addDays(promise, -1)].sort()[0]!
+    expect(needBy >= TODAY(), `the harness order's promise ${promise} has passed: move it in two-brands.ts`).toBe(true)
+    const harness = await ask(buyerA, world.w.a.salesOrderId, { kind: 'RUSH', requestedDate: needBy })
     const both = await accept(planner, harness.id, { version: 1, rushFloor: true })
     expect(both.done.urgency).toMatchObject({ urgency: 'URGENT', already: true, urgentRank: 2 })
     expect(both.done.rushed).toEqual([expect.objectContaining({ id: world.w.a.workOrderId, changed: true })])

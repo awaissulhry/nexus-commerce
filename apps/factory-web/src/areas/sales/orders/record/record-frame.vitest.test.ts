@@ -78,7 +78,8 @@ describe('the order on RecordFrame', () => {
   it('F-SA-230 / F-SA-234: Production hosts the work orders, then the dates and milestones (#dates), then the tech pack in force', () => {
     const html = draw('production-progress')
     expect(html).toContain('class="fw-so-merged"')
-    expect(textOf(html).indexOf('Work orders')).toBeGreaterThan(-1)
+    // owb-of6 (design plan.md word table): the section "Work orders" is "Baskets" (#work-orders stays its address).
+    expect(textOf(html).indexOf('Baskets')).toBeGreaterThan(-1)
     expect(html).toContain('id="dates"')
     const tab = readFileSync(new URL('./view/ProductionTab.tsx', import.meta.url), 'utf8')
     // F-PT-101: Production now first, then Work orders (each its own section file), then the dates (#dates).
@@ -119,16 +120,17 @@ describe('the order on RecordFrame', () => {
     expect(shipments).not.toContain('Invoices and credit notes')
   })
 
-  // F-OC-101: rewritten — four sections: Waiting (nothing waits here: its head's one line), Can it still change?, What changed, the
-  // customer's agreement at #confirmation; Waiting first and the confirmation last.
-  it('F-SA-236: Changes — Waiting, what can still change, the history, the confirmation as a row at #confirmation', () => {
+  // F-OC-101: rewritten — four sections: Waiting (nothing waits here: its head's one line), Can it still change?, the customer's
+  // agreement at #confirmation, What changed. owb-of6 (CHANGES_SECTIONS, the design's order): the agreement comes before What changed.
+  it('F-SA-236: Changes — Waiting, what can still change, the confirmation as a row at #confirmation, then the history', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('w2b-323-documents', locale)
       for (const id of ['id="waiting"', 'id="freeze"', 'id="history"', 'id="confirmation"']) expect(html, id).toContain(id)
       expect(html.indexOf('id="waiting"')).toBeLessThan(html.indexOf('id="freeze"'))
-      expect(html.indexOf('id="history"')).toBeLessThan(html.indexOf('id="confirmation"'))
+      expect(html.indexOf('id="freeze"')).toBeLessThan(html.indexOf('id="confirmation"'))
+      expect(html.indexOf('id="confirmation"')).toBeLessThan(html.indexOf('id="history"'))
       const text = textOf(html)
-      // F-OC-203: the last section is the Customer's agreement — their yes and our confirmation.
+      // F-OC-203: the Customer's agreement — their yes and our confirmation (owb-of6: before What changed).
       for (const words of locale === 'en' ? ['Waiting', 'Nothing waits.', "Customer's agreement", 'Their yes', 'Our confirmation', 'What changed', 'Can it still change?'] : ['In attesa', 'Niente in attesa.', 'Accordo del cliente', 'Il loro sì', 'La nostra conferma', 'Cosa è cambiato', 'Si può ancora cambiare?'] /* F-OC-301: History is What changed */) expect(text, words).toContain(words)
     }
     expect(draw('w2b-323-documents')).not.toMatch(/min\(70vh/)
