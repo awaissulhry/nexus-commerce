@@ -245,9 +245,11 @@ export const orderLineSchema = z.object({
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
-  // owb-po-lm3 (server lms1): the line's picture (its design), a short-lived address; absent from an older answer, null: none.
-  picture: z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
-  // owb-po-lm3 (asked of the S1 lead): the line's mockup file — its name and its pages (the viewer's caption); absent: the line's words.
+  // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
+  // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
+  picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
+  // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
+  // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
   mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>

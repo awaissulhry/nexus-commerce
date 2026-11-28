@@ -1062,9 +1062,7 @@
       "none": "Ancora nessuna immagine",
       "noneHint": "Un'immagine del disegno: un'immagine o un PDF. Può arrivare dopo.",
       "attach": "Allegate un'immagine",
-      "strip": "Le immagini delle righe",
-      "pages_one": "{count} pagina",
-      "pages_other": "{count} pagine"
+      "strip": "Le immagini delle righe"
     },
     "progress": {
       "title": "Avanzamento per riga",

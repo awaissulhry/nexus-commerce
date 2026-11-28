@@ -1062,9 +1062,7 @@
       "none": "No picture yet",
       "noneHint": "A picture of the design: an image or a PDF. It can come later.",
       "attach": "Attach a picture",
-      "strip": "The pictures of the lines",
-      "pages_one": "{count} page",
-      "pages_other": "{count} pages"
+      "strip": "The pictures of the lines"
     },
     "progress": {
       "title": "Progress by line",

@@ -164,7 +164,7 @@ function MockViewer({ lines, onPicture }: { lines: readonly OrderLine[]; onPictu
           <>
             <span className="fw-plk-fn">
               <strong>{line.mockup ? line.mockup.name : lineName(line, t)}</strong>
-              <span className="fw-plk-sub">{line.mockup ? t('look.mock.pages', { count: line.mockup.pages }) : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
+              <span className="fw-plk-sub">{line.mockup ? lineName(line, t) : (line.colourway?.name ?? t('look.lines.noMaterial'))}</span>
             </span>
             {lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
           </>
