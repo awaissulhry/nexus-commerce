@@ -5,6 +5,8 @@
   "retry": "Try again",
   "offline": "No network: this is what the phone read last.",
   "empty": "No basket here now.",
+  "emptyTeam": "Tap Whole floor to see every basket.",
+  "emptyFloor": "Tap another department to see its baskets.",
   "scope": {
     "label": "Whose baskets",
     "team": "My team",
@@ -40,5 +42,21 @@
     "plusBundle": "+ a bundle",
     "undoLabel": "Take back {count} pieces of {code}",
     "failed": "It did not go. Try again."
+  },
+  "leader": {
+    "baskets": "Baskets",
+    "empty": "No basket here now",
+    "emptyNext": "A basket comes here when the office gives an order to your team.",
+    "noTeam": "You lead no team yet.",
+    "noTeamNext": "The office sets the teams: ask the production manager.",
+    "nobodyNext": "The office puts the people in your team.",
+    "missingToday": "People missing today",
+    "doneToday": "Done today",
+    "asks": "Asks",
+    "chains": "Chains",
+    "load": "{orders} orders · {baskets} baskets"
+  },
+  "give": {
+    "title": "Give to · {code}"
   }
 }

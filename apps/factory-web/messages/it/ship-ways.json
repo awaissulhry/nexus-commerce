@@ -1,33 +1,22 @@
 {
   "ways": {
-    "title": "Spedisci tutto l’ordine",
-    "subtitle_one": "{number} · {customer} · {count} capo pronto",
-    "subtitle_other": "{number} · {customer} · {count} capi pronti",
+    "title": "Come lo spedisci?",
     "question": "Come parte?",
-    "make": "Crea la spedizione",
     "readFailed": "Non è stato possibile leggere cosa è pronto",
-    "draftOnly": "Crea una spedizione in bozza. La imballi e la spedisci in Magazzino: i pesi, il documento di trasporto (DDT) e i blocchi restano lì.",
     "alone": {
       "name": "Da solo, nella sua scatola",
       "sub": "Direttamente al cliente."
     },
     "together": {
-      "name": "Insieme agli altri ordini pronti del cliente",
-      "sub_one": "{count} ordine pronto di questo cliente può partire con lui.",
-      "sub_other": "{count} ordini pronti di questo cliente possono partire con lui.",
-      "none": "Nessun altro ordine è pronto",
-      "list_one": "{count} ordine pronto di questo cliente",
-      "list_other": "{count} ordini pronti di questo cliente",
-      "pieces_one": "{count} capo pronto",
-      "pieces_other": "{count} capi pronti"
+      "name": "Insieme agli altri ordini del cliente",
+      "none": "Nessun altro ordine di questo cliente è pronto ora.",
+      "with": "Con {orders} (pronti ora)."
     },
     "warehouse": {
       "name": "Prima al nostro magazzino",
-      "sub": "Lo inoltriamo quando il cliente manda l’etichetta di spedizione.",
+      "sub": "Lo inoltriamo quando il cliente manda l’etichetta.",
       "none": "L’azienda non ha un magazzino proprio",
-      "pick": "Quale magazzino",
-      "customerReads": "Il cliente legge “Nel magazzino della fabbrica”.",
-      "choose": "Scegli un magazzino"
+      "pick": "Quale magazzino"
     },
     "held": {
       "noRight": "Il tuo ruolo non pianifica spedizioni",
@@ -43,7 +32,9 @@
       "next": "Imballala e spediscila in Magazzino.",
       "warehouse": "Imballala e spediscila in Magazzino. Quando arriva lì, premi “È arrivata al magazzino”.",
       "open": "Aprila in Magazzino per imballare e spedire"
-    }
+    },
+    "orderLine_one": "{customer} · {count} capo pronto",
+    "orderLine_other": "{customer} · {count} capi pronti"
   },
   "leg": {
     "held": {

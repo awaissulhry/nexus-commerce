@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Clock, Hand, Pin } from 'lucide-react'
+import { ArrowUpToLine, Clock, Hand, UserCheck } from 'lucide-react'
 import { FloorButton, useConfirmFeedback } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
@@ -18,7 +18,8 @@ import '../basket.css'
  * on the basket page, each button only where the read says the leader may (`can.give`, `can.flag`, `can.late`). Do this first is a toggle
  * (the basket goes on top for the workers); Will be late opens its window; Give to… the people of the team. owb-fl-f1c: Do this first
  * and Will be late are online first, kept on the phone with no network (floor-sync `production.baskets.flag` / `.late`); Give to… stays
- * online.
+ * online. owb-fl-lm2a (look match, P/floor.js floorBasket): a small "Team leader" caption, then three tiles (icon over the word); Will be
+ * late outlined red, Do this first violet while on.
  */
 export function LeaderRow({ view, onChanged }: { readonly view: BasketView; readonly onChanged: () => void }) {
   const { api, queue, online, sessionEnded } = useFloor()
@@ -87,19 +88,23 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
   const held = busy ? tb('homePage.loading') : null
   return (
     <>
-      <div className="fw-bk-lead" role="group" aria-label={tb('leader.row')}>
+      <p className="fw-bk-cap" id="fw-bk-lead-cap">
+        <UserCheck aria-hidden="true" />
+        {tb('leader.row')}
+      </p>
+      <div className="fw-bk-lead" role="group" aria-labelledby="fw-bk-lead-cap">
         {can.give ? (
-          <FloorButton size="md" variant="secondary" icon={<Hand />} heldReason={held} onClick={() => setGive(true)}>
+          <FloorButton size="md" variant="secondary" className="fw-bk-tile" icon={<Hand />} heldReason={held} onClick={() => setGive(true)}>
             {fw('leader.giveTo')}
           </FloorButton>
         ) : null}
         {can.flag ? (
-          <FloorButton size="md" variant={flags.first ? 'primary' : 'secondary'} aria-pressed={flags.first} icon={<Pin />} heldReason={held} onClick={() => void toggleFirst()}>
+          <FloorButton size="md" variant="secondary" className="fw-bk-tile" data-tone={flags.first ? 'first' : undefined} aria-pressed={flags.first} icon={<ArrowUpToLine />} heldReason={held} onClick={() => void toggleFirst()}>
             {fw('leader.doFirst')}
           </FloorButton>
         ) : null}
         {can.late ? (
-          <FloorButton size="md" variant="danger" icon={<Clock />} heldReason={held} onClick={() => setLate({ days: null, said: null })}>
+          <FloorButton size="md" variant="secondary" className="fw-bk-tile fw-bk-red" icon={<Clock />} heldReason={held} onClick={() => setLate({ days: null, said: null })}>
             {fw('leader.willLate')}
           </FloorButton>
         ) : null}

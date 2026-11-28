@@ -1,29 +1,221 @@
 /*
  * owb-fl9 — the phone's Board and a chain on the floor: layout only, inside the DS FloorFrame. Sizes read the floor tier's
  * `--nds-density-*` tokens (every control a FloorButton or a FloorListRow: 48 px and more), colours semantic `--nds-*` roles;
- * logical properties only (Urdu reads right to left). 375 px: the chips scroll inside their row, never the page.
+ * logical properties only (Urdu reads right to left). 375 px: the chips scroll inside their row, never the page. owb-fl-lm3a: the
+ * prototype's look (P/v2.css .dchip, .board, .bcol, .bcard; a department's colour through its DS grid tone class).
  */
 .fw-fb {
-  max-width: 900px;
-  margin-inline: auto;
+  min-width: 0;
+  max-width: 100%;
 }
+
+/* My team · Whole floor: the open one in the primary's tint (P/q-floor.css .fbtn2[aria-pressed]) */
 .fw-fb-scope {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-density-target-gap);
+  gap: var(--nds-space-10);
 }
-.fw-fb-scope > .nds-floor-btn {
+.nds-floor-btn.fw-fb-scope-btn {
   width: 100%;
   min-width: 0;
+  min-height: 3.5rem;
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-2xl);
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-floor-btn.fw-fb-scope-btn[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.fw-fb-scope-btn[aria-pressed='true'] .nds-floor-icon {
+  color: var(--nds-primary);
+}
+
+/* a phone: the round department chips scroll inside their row, then the list; a PC: the columns */
+.fw-fb-phone,
+.fw-fb-pc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-density-gap);
+  min-width: 0;
+}
+.fw-fb-pc {
+  display: none;
+}
+@container nds-floor-frame (min-width: 900px) {
+  .fw-fb-phone {
+    display: none;
+  }
+  .fw-fb-pc {
+    display: flex;
+  }
 }
 .fw-fb-chips {
   display: flex;
   gap: var(--nds-space-8);
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   padding-block-end: var(--nds-space-4);
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;
 }
+.nds-floor-btn.fw-fb-dchip {
+  flex: none;
+  gap: var(--nds-space-8);
+  min-height: 3.25rem;
+  padding: 0 var(--nds-space-14) 0 var(--nds-space-6);
+  border: 2px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: var(--fw-dept-fg);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+  scroll-snap-align: center;
+}
+.nds-floor-btn.fw-fb-dchip[aria-pressed='true'] {
+  border-color: var(--fw-dept-fg);
+  background: var(--fw-dept-bg);
+  box-shadow: inset 0 0 0 1px var(--fw-dept-fg);
+}
+.fw-fb-dchip > .nds-floor-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  overflow-wrap: normal;
+}
+.fw-fb-dchip .fw-ld-disc {
+  width: 2.375rem;
+  height: 2.375rem;
+}
+.fw-fb-dchip-count {
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-bg);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.6rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fw-fb-dchip[aria-pressed='true'] .fw-fb-dchip-count {
+  background: var(--nds-surface);
+}
+.fw-fb-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18.75rem, 100%), 1fr));
+  gap: var(--nds-space-12);
+}
+
+/* the PC's columns (P/ui.js boardHTML: a coloured head band, the cards inside) */
+.fw-fb-board {
+  display: grid;
+  grid-template-columns: repeat(var(--fw-fb-cols, 7), minmax(11.875rem, 1fr));
+  align-items: start;
+  gap: var(--nds-space-10);
+  overflow-x: auto;
+  padding-block-end: var(--nds-space-6);
+}
+.fw-fb-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-raised);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-fb-col-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: var(--nds-space-12) var(--nds-space-10);
+  border-bottom: 2px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-xl) var(--nds-radius-xl) 0 0;
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fb-col-head .fw-ld-disc {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--nds-font-size-xs);
+}
+.fw-fb-col-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-fb-col-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.fw-fb-col-body {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-height: 4rem;
+  padding: var(--nds-space-8);
+}
+.fw-fb-none {
+  padding: var(--nds-space-12) var(--nds-space-4);
+  color: var(--nds-text-2);
+  text-align: center;
+}
+.nds-floor-btn.fw-fb-bcard {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-inline-start: 3px solid var(--fw-dept-fg);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  font-size: var(--nds-density-font-label);
+  text-align: start;
+}
+.nds-floor-btn.fw-fb-bcard[data-problem] {
+  border-inline-start-color: var(--nds-danger);
+}
+.fw-fb-bcard > .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-fb-bcard-text {
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-fb-bcard-id {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-fb-bcard-sub {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-fb-bcard-meta {
+  margin-block-start: var(--nds-space-4);
+}
+.fw-fb-bcard-meta .fw-ld-chip {
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── a chain: one step, its lots as big rows ───────────────────────────────────────────────────────────────────────── */
 .fw-fb-chip.nds-floor-btn {
   flex: none;
   scroll-snap-align: center;
@@ -33,8 +225,7 @@
   border-color: var(--nds-primary);
   box-shadow: inset 0 0 0 2px var(--nds-primary);
 }
-.fw-fb-count,
-.fw-fb-no {
+.fw-fb-count {
   min-width: 1.6em;
   padding-inline: var(--nds-space-6);
   border-radius: var(--nds-radius-pill);
@@ -42,39 +233,11 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.fw-fb-ready {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-}
 .fw-fb-icon {
   width: 1em;
   height: 1em;
   flex: none;
 }
-.fw-fb-pic {
-  width: 100%;
-  height: 100%;
-  border-radius: var(--nds-radius-sm);
-  object-fit: cover;
-}
-.fw-fb-code {
-  font-family: var(--nds-font-mono);
-  font-weight: var(--nds-font-weight-bold);
-}
-.fw-fb-meta,
-.fw-fb-flags {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-.fw-fb-flags {
-  color: var(--nds-danger-text);
-  font-weight: var(--nds-font-weight-semibold);
-}
-
-/* ── a chain: one step, its lots as big rows ───────────────────────────────────────────────────────────────────────── */
 .fw-fb-stephead {
   display: flex;
   flex-wrap: wrap;

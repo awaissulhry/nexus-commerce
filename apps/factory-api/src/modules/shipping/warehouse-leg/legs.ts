@@ -272,8 +272,11 @@ export async function ourWarehouses(caller: CommandCaller) {
               shipmentId: leg.shipment.id,
               number: leg.shipment.number,
               customer: customerOf(leg.shipment.partyId),
+              // owb-ss-lm1a (look match, office.js officeWarehouse): its orders and the label, as a shipment that arrived.
+              salesOrders: (orders.get(leg.shipment.id) ?? []).map((order) => ({ id: order.id, number: order.number })),
               pieces: pieces.get(leg.shipment.id) ?? 0,
               shippedAt: iso(leg.shipment.shippedAt!),
+              labelSentAt: leg.customerLabelAt ? iso(leg.customerLabelAt) : null,
             })),
         }
       }),

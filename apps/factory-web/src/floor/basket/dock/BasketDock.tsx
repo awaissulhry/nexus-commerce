@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CircleAlert, Image as ImageIcon, MoveDown, Package, Pause, Play, Route, ShieldCheck, UserCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
-import type { Department } from '../../../lib/department/model'
-import { DeptChip } from '../../../lib/department/view/DeptChip'
+import { departmentToneClass, type Department } from '../../../lib/department/model'
+import { useDepartmentWords } from '../../../lib/department/words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import type { Dock } from '../model'
-import { BASKET_NS, StateFlag } from '../parts'
+import { BASKET_NS } from '../parts'
 import '../basket.css'
 
 /**
@@ -18,7 +18,9 @@ import '../basket.css'
  *   Packed at the last step) · I saw the new design (before the next Start) · a hold: why, and Ask your team leader · another
  *   department: Take it here (scanned, on its route) · a team leader from a list: Change the step (fl6).
  * Built from DS FloorButtons (size lg = the main action's height); the layout puts Pause beside Done in ONE row (the DS action bar
- * gives the main action its own row on a phone). View only.
+ * gives the main action its own row on a phone). owb-fl-lm2a (look match, P/fplus.js floorDock): Start and Take it here in the
+ * department's colour, Pause a small square (icon over its word), Done green with the next department's white pill (its number disc and
+ * name), Ask your team leader purple, Change the step slate. View only.
  */
 
 export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader'
@@ -29,6 +31,8 @@ export interface BasketDockModel {
   readonly next: Department | null
   /** The department this phone stands in (Take it here's chip). */
   readonly here: Department | null
+  /** The department of the step it is at (Start's colour when the phone names none). */
+  readonly now?: Department | null
   /** fl8's ask window is built ("Ask your team leader"). */
   readonly canAsk: boolean
   readonly busy: boolean
@@ -41,8 +45,10 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
   const fw = useFloorWords(BASKET_NS)
   const { dock } = model
   const held = model.busy ? tb('homePage.loading') : null
+  const tone = model.here ?? model.now ?? null
+  const fill = `fw-bk-dept-fill ${tone ? departmentToneClass(tone.tone) : departmentToneClass('slate')}`
   const ask = model.canAsk ? (
-    <FloorButton size="lg" variant="primary" icon={<UserCheck />} heldReason={held} onClick={() => onAction('askLeader')}>
+    <FloorButton size="lg" variant="primary" className="fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction('askLeader')}>
       {fw('dock.askLeader')}
     </FloorButton>
   ) : null
@@ -71,29 +77,29 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     case 'takeHere':
       note = { words: tb('elsewhere.warned') }
       row = (
-        <FloorButton size="lg" variant="primary" className="fw-bk-dock-main" icon={<MoveDown />} heldReason={held} onClick={() => onAction('takeHere')}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-dock-main ${fill}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction('takeHere')}>
           {fw('dock.takeHere')}
-          {model.here ? <DeptChip dept={model.here} /> : null}
+          {model.here ? <DockChip dept={model.here} /> : null}
         </FloorButton>
       )
       break
     case 'changeStep':
       row = (
-        <FloorButton size="lg" variant="primary" icon={<Route />} heldReason={held} onClick={() => onAction('changeStep')}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-dept-fill ${departmentToneClass('slate')}`} icon={<Route />} heldReason={held} onClick={() => onAction('changeStep')}>
           {fw('dock.changeStep')}
         </FloorButton>
       )
       break
     case 'sawDesign':
       row = (
-        <FloorButton size="lg" variant="warning" icon={<ImageIcon />} heldReason={held} onClick={() => onAction('sawDesign')}>
+        <FloorButton size="lg" variant="warning" className="fw-bk-warn-fill" icon={<ImageIcon />} heldReason={held} onClick={() => onAction('sawDesign')}>
           {fw('dock.sawDesign')}
         </FloorButton>
       )
       break
     case 'start':
       row = (
-        <FloorButton size="lg" variant="primary" icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
+        <FloorButton size="lg" variant="primary" className={fill} icon={<Play />} heldReason={held} onClick={() => onAction('start')}>
           {fw(dock.resume ? 'dock.resume' : 'dock.start')}
         </FloorButton>
       )
@@ -105,14 +111,14 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       row = (
         <>
           {dock.pause ? (
-            <FloorButton size="lg" variant="secondary" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
+            <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side" icon={<Pause />} heldReason={held} onClick={() => onAction('pause')}>
               {fw('dock.pause')}
             </FloorButton>
           ) : null}
-          <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <Check />} heldReason={waits ?? held} onClick={() => onAction('done')}>
-            {fw(`dock.${dock.main}`)}
-            <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-            {model.next ? <DeptChip dept={model.next} /> : <StateFlag state="READY" />}
+          <FloorButton size="lg" variant="success" className="fw-bk-dock-main" icon={dock.main === 'passed' ? <ShieldCheck /> : dock.main === 'packed' ? <Package /> : <CircleCheck />} heldReason={waits ?? held} onClick={() => onAction('done')}>
+            <span className="fw-bk-dock-word">{fw(`dock.${dock.main}`)}</span>
+            {dock.pause ? null : <ArrowRight className="fw-bk-mirror fw-bk-dock-arrow" aria-hidden="true" />}
+            <DockChip dept={model.next} ready={tb('state.READY')} />
           </FloorButton>
         </>
       )
@@ -135,6 +141,33 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       {problem}
       {row ? <div className={two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
     </div>
+  )
+}
+
+/**
+ * The next department in the dock's white pill (P/fplus.js `.nx`): its number in a disc of its colour and its ONE short name; null =
+ * ready to ship (a box in the disc). Never colour alone: the number and the name say it.
+ */
+export function DockChip({ dept, ready }: { readonly dept: Department | null; readonly ready?: string }) {
+  const t = useDepartmentWords()
+  if (!dept) {
+    return (
+      <span className={`fw-bk-nx ${departmentToneClass('emerald')}`}>
+        <span className="fw-bk-nx-dn" aria-hidden="true">
+          <Package />
+        </span>
+        <span className="fw-bk-nx-name">{ready}</span>
+      </span>
+    )
+  }
+  return (
+    <span className={`fw-bk-nx ${departmentToneClass(dept.tone)}`} title={dept.name !== dept.shortName ? dept.name : undefined}>
+      <span className="fw-bk-nx-dn" aria-hidden="true">
+        {dept.no}
+      </span>
+      <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
+      <span className="fw-bk-nx-name">{dept.shortName}</span>
+    </span>
   )
 }
 

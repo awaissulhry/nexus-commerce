@@ -2,22 +2,23 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Hourglass, Truck } from 'lucide-react'
+import { CheckCircle2, Hourglass, Truck, Warehouse } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Pill, Tag } from '@nexus/ui/primitives'
-import { formatDate } from '../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import { Button, Tag } from '@nexus/ui/primitives'
+import { useT } from '../../../../lib/i18n/provider'
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
-import { answerOf, type WarehouseSection } from '../model'
+import { rowsOf, type WarehouseRow, type WarehouseSection } from '../model'
 import '../../ready-to-ship/ready-to-ship.css'
 
 /**
- * owb-ss3 step 3.4 (design plan § 7; office.js `officeWarehouse`) — Warehouse › Our warehouses, drawn: one section per warehouse (its name
- * and place, "2 at our warehouse · 1 on the way"), then **At our warehouse** — a card per shipment: the customer (name and code), its
- * orders (each opens the order's Shipments tab), the pieces, since when, the customer's label here or awaited, and **Send on to the
- * customer** — and **On the way** — the customer, the pieces, the day it left, and **It arrived at the warehouse**. The acts show for pack
- * and send only. Phone: the cards stack; wide: they fill the row. Draws its model; fetches nothing.
+ * owb-ss3 step 3.4, look-matched in owb-ss-lm1a (office.js `officeWarehouse`; design plan walk 8) — Shipping › Our warehouses, drawn as the
+ * prototype: one section per warehouse (its name), then ONE list of wide cards — a shipment there or on its way there: a grey (there) or
+ * blue (on the way) edge, the picture of its first order, "**its orders**" (each opens the order's Shipments tab), "customer · pieces", the
+ * flags **In the warehouse** / **On the way to the warehouse** and **Label received** / **Waits for the label**, and its act at the right:
+ * **Send on to the customer** (there) or **It arrived** (on the way) — pack and send only. An empty warehouse: the warehouse icon in a
+ * soft circle and "Nothing here now.". Draws its model; fetches nothing (the pictures: the page's reader).
  */
 
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
@@ -26,6 +27,8 @@ export interface OurWarehousesViewModel {
   readonly prefix: string
   readonly sections: Part<readonly WarehouseSection[]>
   readonly acts: { readonly sendOn: boolean; readonly arrived: boolean }
+  /** owb-ss-lm1a: the page's picture reader (the first order's picture); none: the placeholder. */
+  readonly pictures?: ReadPictures | null
 }
 
 export interface OurWarehousesViewActions {
@@ -39,7 +42,7 @@ export function OurWarehousesView({ model, actions = {} }: { model: OurWarehouse
   const s = useT('shipments')
   return (
     <div className="fw-pt fw-ows">
-      {model.sections.state === 'reading' ? <PartReading rows={4} height={56} /> : null}
+      {model.sections.state === 'reading' ? <PartReading rows={4} height={64} /> : null}
       {model.sections.state === 'failed' ? (
         <Banner
           tone="danger"
@@ -65,79 +68,92 @@ export function OurWarehousesView({ model, actions = {} }: { model: OurWarehouse
 
 function WarehouseBlock({ section, model, actions }: { section: WarehouseSection; model: OurWarehousesViewModel; actions: OurWarehousesViewActions }): ReactElement {
   const t = useT('our-warehouses')
-  const locale = useLocale()
-  const answer = answerOf(section)
+  const rows = rowsOf(section)
   return (
-    <Section id={`warehouse-${section.siteId}`} title={section.place ? `${section.name} · ${section.place}` : section.name} answer={t(answer.key, answer.params)} info={<p>{t('section.info')}</p>}>
-      <h3 className="fw-ows-h3">{t('at.title', { count: section.pieces.at })}</h3>
-      {section.at.length > 0 ? (
-        <div className="fw-ows-rows">
-          {section.at.map((row) => (
-            <article key={row.shipmentId} className="fw-ows-card" aria-label={row.number}>
-              <header className="fw-ows-card-h">
-                <Link className="fw-ows-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(row.shipmentId)}`}>
-                  {row.number}
-                </Link>
-                <StateChip life="AT_OUR_WAREHOUSE" />
-                <span className="fw-ows-sp" />
-                <Pill tone="neutral">{t('pieces', { count: row.pieces })}</Pill>
-              </header>
-              <span className="fw-ows-card-t">
-                <b>{row.customer.name}</b> <span className="fw-ows-mu">{row.customer.code}</span>
-              </span>
-              <span className="fw-ows-mu">
-                {row.salesOrders.map((order, index) => (
-                  <span key={order.id}>
-                    {index > 0 ? ', ' : ''}
-                    <Link className="fw-ows-link" href={`${model.prefix}/sales/orders/${encodeURIComponent(order.id)}?tab=shipments`}>
-                      {order.number}
-                    </Link>
-                  </span>
-                ))}
-              </span>
-              <span className="fw-ows-mu">{t('at.since', { day: formatDate(row.arrivedAt, { locale }) })}</span>
-              <span className="fw-ows-item">
-                <Tag tone={row.label ? 'success' : 'warning'}>
-                  {row.label ? <CheckCircle2 size={12} aria-hidden /> : <Hourglass size={12} aria-hidden />} {row.label ? t('at.labelYes') : t('at.labelNo')}
-                </Tag>
-                <span className="fw-ows-sp" />
-                {model.acts.sendOn ? (
-                  <Button size="sm" variant={row.label ? 'primary' : undefined} onClick={() => actions.onSendOn?.(row.shipmentId)}>
-                    {t('act.sendOn')}
-                  </Button>
-                ) : null}
-              </span>
-            </article>
+    <Section id={`warehouse-${section.siteId}`} title={section.name} info={<p>{t('section.info')}</p>}>
+      {rows.length > 0 ? (
+        <div className="fw-ows-stack">
+          {rows.map((row) => (
+            <ShipmentCard key={row.shipmentId} row={row} model={model} actions={actions} />
           ))}
         </div>
       ) : (
-        <Quiet>{t('at.empty')}</Quiet>
-      )}
-      <h3 className="fw-ows-h3">{t('way.title', { count: section.pieces.onTheWay })}</h3>
-      {section.onTheWay.length > 0 ? (
-        <ul className="fw-ows-list">
-          {section.onTheWay.map((row) => (
-            <li key={row.shipmentId} className="fw-ows-item">
-              <Truck size={14} aria-hidden />
-              <Link className="fw-ows-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(row.shipmentId)}`}>
-                {row.number}
-              </Link>
-              <span className="fw-ows-t">{row.customer.name}</span>
-              <span className="fw-ows-mu">{row.customer.code}</span>
-              <span className="fw-ows-mu">{t('pieces', { count: row.pieces })}</span>
-              <span className="fw-ows-mu">{t('way.left', { day: formatDate(row.shippedAt, { locale }) })}</span>
-              <span className="fw-ows-sp" />
-              {model.acts.arrived ? (
-                <Button size="sm" onClick={() => actions.onArrived?.(row.shipmentId)}>
-                  {t('act.arrived')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Quiet>{t('way.empty')}</Quiet>
+        <div className="fw-ows-empty">
+          <span className="fw-ows-empty-ico">
+            <Warehouse size={24} aria-hidden />
+          </span>
+          <span>{t('section.nothing')}</span>
+        </div>
       )}
     </Section>
+  )
+}
+
+function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWarehousesViewModel; actions: OurWarehousesViewActions }): ReactElement {
+  const t = useT('our-warehouses')
+  const first = row.salesOrders[0] ?? null
+  const orderHref = (id: string) => `${model.prefix}/sales/orders/${encodeURIComponent(id)}?tab=shipments`
+  const shipmentHref = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.shipmentId)}`
+  const here = row.where === 'here'
+  return (
+    <article className={`fw-ows-bcard ${here ? 'is-here' : 'is-way'}`} aria-label={row.number}>
+      {first ? <RecordPicture source="order" recordId={first.id} number={first.number} size="board" read={model.pictures ?? null} /> : <RecordPicture source="order" recordId={row.shipmentId} number={row.number} size="board" read={null} />}
+      <div className="fw-ows-bmain">
+        <div className="fw-ows-blink">
+          <span className="fw-ows-bt">
+            {row.salesOrders.length > 0 ? (
+              row.salesOrders.map((order, index) => (
+                <span key={order.id}>
+                  {index > 0 ? ', ' : ''}
+                  <Link className="fw-ows-bt" href={orderHref(order.id)}>
+                    {order.number}
+                  </Link>
+                </span>
+              ))
+            ) : (
+              <Link className="fw-ows-bt" href={shipmentHref}>
+                {row.number}
+              </Link>
+            )}
+          </span>
+          <span className="fw-ows-bs">
+            {row.customer.name} · {t('pieces', { count: row.pieces })} ·{' '}
+            <Link className="fw-ows-bs" href={shipmentHref}>
+              {row.number}
+            </Link>
+          </span>
+          <span className="fw-ows-bmeta">
+            {here ? (
+              <Tag tone="neutral">
+                <Warehouse size={12} aria-hidden /> {t('flag.here')}
+              </Tag>
+            ) : (
+              <Tag tone="info">
+                <Truck size={12} aria-hidden /> {t('flag.onTheWay')}
+              </Tag>
+            )}
+            {row.label ? (
+              <Tag tone="success">
+                <CheckCircle2 size={12} aria-hidden /> {t('flag.label')}
+              </Tag>
+            ) : (
+              <Tag tone="warning">
+                <Hourglass size={12} aria-hidden /> {t('flag.noLabel')}
+              </Tag>
+            )}
+          </span>
+        </div>
+        {here && model.acts.sendOn ? (
+          <Button size="sm" onClick={() => actions.onSendOn?.(row.shipmentId)}>
+            <Truck size={14} aria-hidden /> {t('act.sendOn')}
+          </Button>
+        ) : null}
+        {!here && model.acts.arrived ? (
+          <Button size="sm" onClick={() => actions.onArrived?.(row.shipmentId)}>
+            <CheckCircle2 size={14} aria-hidden /> {t('act.arrived')}
+          </Button>
+        ) : null}
+      </div>
+    </article>
   )
 }
