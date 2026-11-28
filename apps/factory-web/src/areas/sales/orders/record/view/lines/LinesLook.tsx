@@ -71,8 +71,9 @@ export function LinesFoot({ order, pieces, prices, charges, totals }: { readonly
   const t = useT('orders')
   const f = useFlowWords()
   const none = chargesOf(order).length === 0
+  // owb-of-lm20: its own class — fw-lt-foot is the table foot's inline row (it made the pair an inline-flex: Totals one letter a line)
   return (
-    <div className="fw-pt-pairs fw-lt-foot">
+    <div className="fw-pt-pairs fw-lt-cards">
       <Section id="charges" title={t('lines.charges.title')} icon={<TagIcon aria-hidden />} tone="slate" answer={none ? f('lm.lines.noCharge') : null} info={<p>{f('lm.lines.chargesInfo')}</p>}>
         {none ? null : charges}
       </Section>
