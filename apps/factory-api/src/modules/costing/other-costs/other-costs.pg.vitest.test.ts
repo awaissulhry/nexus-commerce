@@ -113,10 +113,9 @@ describe('a style\'s other costs of one piece (owb-pd-lm7s)', () => {
     expect(added.otherCosts).toEqual([{ id: expect.any(String), name: 'Freight to the port', category: 'FREIGHT', amount: '6.5', version: 1 }])
     freightId = added.otherCosts[0].id
     expect(await costNow()).toBeCloseTo(before + 6.5, 6)
-    // The live components show it as a typed line of every size.
-    const components = await ok('finance', 'GET', `/costing/styles/${jacket}/revisions/${revision1}/components`)
-    const typed = JSON.stringify(components).includes('Freight to the port')
-    expect(typed, 'the components name the other cost').toBe(true)
+    // The live components show it as a typed line of every size (the components read names its company for a style of every company).
+    const components = await ok('finance', 'GET', `/costing/styles/${jacket}/revisions/${revision1}/components?companyId=${companyA}`)
+    expect(components.lines.filter((line: Json) => line.label === 'Freight to the port').map((line: Json) => [line.category, line.source, line.size, line.cost])).toEqual([['FREIGHT', 'TYPED', null, '6.5']])
     // OTHER goes in with the commissions, and counts too.
     const other = await ok('finance', 'POST', listUrl, { name: 'CE test and papers, the share of one piece', category: 'OTHER', amount: '0.40' }, 201)
     expect(other.otherCosts.map((row: Json) => [row.name, row.category, row.amount])).toEqual([
