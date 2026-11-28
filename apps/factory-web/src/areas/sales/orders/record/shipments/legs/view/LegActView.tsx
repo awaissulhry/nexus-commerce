@@ -2,6 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
+import { Truck, Warehouse } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Input, RadioCard } from '@nexus/ui/primitives'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
@@ -64,7 +65,15 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
   const ready = model.state === 'ready' && model.leg !== null
   const sendHeld = sendOnHeld(model.form, model.busy)
   const held = !ready ? t('leg.held.nothing') : arrived ? (model.busy ? t('leg.held.busy') : null) : sendHeld ? t(sendHeld.key, sendHeld.params) : null
-  const title = arrived ? t('leg.arrived.title') : t('leg.sendOn.title')
+  // owb-ss-lm1b (look match): the window's head carries its tinted icon tile, as every prototype window (warehouse · truck).
+  const title = (
+    <span className="fw-ways-head">
+      <span className={`fw-ways-mi ${arrived ? 'is-slate' : 'is-blue'}`} aria-hidden>
+        {arrived ? <Warehouse size={18} /> : <Truck size={18} />}
+      </span>
+      <span>{arrived ? t('leg.arrived.title') : t('leg.sendOn.title')}</span>
+    </span>
+  )
   const subtitle = choice ? [choice.number, choice.place].filter(Boolean).join(' · ') : undefined
   const act = model.state === 'ready' ? { words: arrived ? t('leg.arrived.act') : t(sendOnActKey(model.warnings)), onAct: () => actions.onAct?.(), held, busy: model.busy } : null
   return (

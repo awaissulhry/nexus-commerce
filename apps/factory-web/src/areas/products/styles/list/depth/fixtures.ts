@@ -43,7 +43,6 @@ const base: StylesListViewModel = {
   filters: { view: 'open', q: '', type: '', ppe: '' },
   rows: { items: open, more: false, count: open.length, problem: null },
   tiles: { drafts: 2, waiting: 2, active: 6, archived: 1 },
-  asOf: '2026-11-10T08:42:00.000Z',
   updates: 0,
   newStyle: null,
   busy: false,
