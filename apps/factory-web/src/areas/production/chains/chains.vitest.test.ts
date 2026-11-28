@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-chains.json'
 import type { Chain } from './api'
-import { cellFull, cellOf, cellShare, slowestOf } from './model'
+import { cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from './model'
 
 const chain: Chain = {
   line: { id: 'line-1', code: 'L1', name: 'Chain 1' },
@@ -26,5 +26,13 @@ describe('owb-fl9 — Chains (office)', () => {
     expect(cellFull(lot, 48)).toBe(true)
     expect(cellFull({ ...lot, quantity: undefined }, 48)).toBe(false)
     expect(cellShare(lot, 24)).toBe(50)
+  })
+
+  it('owb-fl-lm3b: the head card says all pieces, the models, the size lots and one bundle; a bar a step', () => {
+    expect(chainFacts(chain)).toEqual({ pieces: 48, models: 1, lots: 1, bundle: 12 })
+    expect(chainFacts({ lots: [] })).toEqual({ pieces: 0, models: 0, lots: 0, bundle: null })
+    expect(stepShare(chain.steps[1]!, 48)).toBe(50)
+    expect(stepShare(chain.steps[1]!, 0)).toBe(0)
+    expect(en.chain.matrix).toBe('Every model and size, at every step')
   })
 })

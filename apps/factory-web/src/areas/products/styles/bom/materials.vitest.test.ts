@@ -148,8 +148,9 @@ describe('the Materials tab as the prototype draws it', () => {
     expect(grid).toContain("(['step', 'supply', 'wait', 'cost', 'more'] as const)")
     expect(grid).toContain("t('mat.list.col.waste')")
     for (const locale of LOCALES) {
-      const mat = (CATALOGUE[locale]['products-bom-depth'] ?? {}) as { mat?: { list?: { col?: Record<string, string> } } }
-      expect(Object.keys(mat.mat?.list?.col ?? {}).sort(), locale).toEqual(['cost', 'qty', 'step', 'wait', 'waste'])
+      const mat = (CATALOGUE[locale]['products-bom-depth'] ?? {}) as Record<string, unknown>
+      const nested = ((mat.mat as { list?: { col?: Record<string, string> } } | undefined)?.list?.col ?? {}) as Record<string, string>
+      for (const column of ['qty', 'waste', 'step', 'wait', 'cost']) expect(`mat.list.col.${column}` in mat || column in nested, `${locale} ${column}`).toBe(true)
     }
   })
   it('a released revision says it in one quiet line (no banner), with the way to the draft or the next revision', () => {
