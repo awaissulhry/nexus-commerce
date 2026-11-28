@@ -1,4 +1,4 @@
-import { defineManifest } from '../../../core/manifest'
+import { defineManifest, SIGNED_IN } from '../../../core/manifest'
 
 /**
  * The style compliance tab's routes (B-W1-20; A2 SCR-045 "Style › Compliance"; Reg. (EU) 2016/425). Office only: the
@@ -7,8 +7,13 @@ import { defineManifest } from '../../../core/manifest'
  * belongs to one company or to every company of the tenant, so each handler checks it with can() (`record`). Reading
  * is the certificate register's view permission; uploading the signed DoC and leaflet is compliance.declarations.manage
  * (and files.upload, which the files platform checks).
+ *
+ * owb-b-f1d (the Owner's "Narrow it", 2026-11-28): the four reads take compliance.certificates.view OR product.compliance.view
+ * (Sales: a product's Compliance tab, never the Compliance area). A manifest names ONE permission, so they say `signed-in` and
+ * their handlers (./read.ts assertTabReader, then readVisibleStyle with STYLE_COMPLIANCE_READERS) refuse a caller who holds
+ * neither (403) and see a style only where either right reaches it (else 404). The two writes stay compliance.declarations.manage.
  */
-const view = { audiences: ['office'], permission: 'compliance.certificates.view', scope: 'record' } as const
+const view = { audiences: ['office'], permission: SIGNED_IN, scope: 'record' } as const
 const manage = { audiences: ['office'], permission: 'compliance.declarations.manage', scope: 'record' } as const
 
 export const manifest = defineManifest({

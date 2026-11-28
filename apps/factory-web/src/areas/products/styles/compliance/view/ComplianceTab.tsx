@@ -302,9 +302,14 @@ function CoverageCard({ compliance, model }: { compliance: StyleComplianceView; 
                 id: entry.coverageId,
                 cells: [
                   <span key="n" className="fw-st-cellstack">
-                    <Link className="fw-st-link" href={`${model.prefix}/compliance/certificates/${entry.certificate.id}`}>
+                    {/* owb-b-f1d: the register's page is the Compliance area's (compliance.certificates.view); the tab's own reader sees the number. */}
+                    {model.can.complianceView ? (
+                      <Link className="fw-st-link" href={`${model.prefix}/compliance/certificates/${entry.certificate.id}`}>
+                        <b>{entry.certificate.number}</b>
+                      </Link>
+                    ) : (
                       <b>{entry.certificate.number}</b>
-                    </Link>
+                    )}
                     <span className="nds-summary-sub">{t(`certStatus.${entry.certificate.status}`)}</span>
                   </span>,
                   `${entry.certificate.standard}${entry.certificate.ppeClass ? ` · ${entry.certificate.ppeClass}` : ''}`,
@@ -446,10 +451,13 @@ function LabelCard({ compliance, style, model, actions }: { compliance: StyleCom
             items={[
               {
                 label: t('compliance.label.template'),
-                value: (
+                // owb-b-f1d: the label's page is the Compliance area's; the tab's own reader sees its code and revision.
+                value: model.can.complianceView ? (
                   <Link className="fw-st-link" href={`${model.prefix}/compliance/labels/${label.id}`}>
                     {`${label.code} · ${t('revisions.rev', { revision: label.revision })}`}
                   </Link>
+                ) : (
+                  `${label.code} · ${t('revisions.rev', { revision: label.revision })}`
                 ),
               },
               { label: t('compliance.label.status'), value: <Pill tone={label.status === 'ACTIVE' ? 'success' : 'warning'}>{t(`labelStatus.${label.status}`)}</Pill> },

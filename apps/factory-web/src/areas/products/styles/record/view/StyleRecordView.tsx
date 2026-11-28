@@ -303,7 +303,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
 
   // owb-pd-lm4: the Route tab says a released revision in its own ONE lock line (prototype prodOpsTab), not this banner.
   // owb-pd-lm7: Materials says a released revision in its own ONE lock line (prototype prodMaterialsTab), not this banner.
-  const frozenTab = ((tab === 'compliance' && model.can.complianceView) || tab === 'patterns') && revision && !editableRevision(style, revision)
+  const frozenTab = ((tab === 'compliance' && model.can.complianceTab) || tab === 'patterns') && revision && !editableRevision(style, revision)
   const madeFrom = model.madeFrom ?? null
 
   return (
@@ -429,8 +429,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           ) : tab === 'versions' ? (
             // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read.
             <RevisionsOnly style={style} />
-          ) : tab === 'compliance' && !model.can.complianceView ? (
-            // owb-pd4 (step 4.2): a reader without the certificates' right (the designer; Sales holds it since owb-b6) — the tab says why.
+          ) : tab === 'compliance' && !model.can.complianceTab ? (
+            // owb-pd4 (step 4.2): a reader without the tab's right (the designer; owb-b-f1d: Sales reads it with product.compliance.view) — the tab says why.
             <HeldCompliance />
           ) : tab === 'techpack' ? (
             // B-W2b-243: the Tech pack tab (SCR-305), mounted by the container.

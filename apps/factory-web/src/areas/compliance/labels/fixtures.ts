@@ -59,7 +59,7 @@ export const designScreen = defineDesignScreen<LabelsListModel>({
     { id: 'empty-developer', label: 'No labels yet (reads)', model: { ...base, can: CAN.developer, rows: ready([]) } },
     { id: 'loading', label: 'Loading', model: { ...base, rows: reading(), asOf: null, live: 'connecting' } },
     { id: 'error', label: 'Could not load', model: { ...base, rows: failedRead('problem.unavailable'), asOf: null }, note: 'Never drawn as an empty list; the tiles say "—", not 0.' },
-    { id: 'no-permission', label: 'Warehouse: no access', model: { ...base, can: CAN.warehouse }, note: 'The page names the permission it needs.' }, // owb-b6: Sales reads labels now
+    { id: 'no-permission', label: 'Sales: no access', model: { ...base, can: CAN.sales }, note: 'The page names the permission it needs.' },
     // ---- B-W2b-270: Labels & marking in depth ----
     {
       id: 'w2b-kinds-tiles',

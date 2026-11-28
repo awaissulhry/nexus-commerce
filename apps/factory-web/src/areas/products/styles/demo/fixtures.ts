@@ -36,6 +36,7 @@ const NONE: StyleAbilities = {
   routingManage: false,
   costView: false,
   complianceView: false,
+  complianceTab: false,
   declarations: false,
   labels: false,
   materials: false,
@@ -52,12 +53,13 @@ const NONE: StyleAbilities = {
 /** The Owner (every right, every grain), a product / technical office person (makes the style, sees cost), the production
  * manager (makes BOM and routing, no money), sales (reads the style and the cost structure, no cost figures). */
 export const CAN: Record<'owner' | 'product' | 'production' | 'sales' | 'viewer' | 'designer', StyleAbilities> = {
-  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true },
-  product: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, declarations: false, labels: false, materials: true, brands: true, thread: true, workshops: true, imports: false, importsApply: false, prices: false, tellCompliance: true, draftsEdit: false },
+  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true },
+  product: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: false, labels: false, materials: true, brands: true, thread: true, workshops: true, imports: false, importsApply: false, prices: false, tellCompliance: true, draftsEdit: false },
   // The production manager's template (factory-domain roles): imports yes, the parties list no (no workshop picker).
-  production: { ...NONE, view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, materials: true, thread: true, imports: true, importsApply: true, tellCompliance: true },
-  sales: { ...NONE, view: true, costView: true, materials: true, brands: true, thread: true, prices: true },
-  viewer: { ...NONE, view: true, bomView: true, routingView: true, complianceView: true, materials: true, thread: true },
+  production: { ...NONE, view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, materials: true, thread: true, imports: true, importsApply: true, tellCompliance: true },
+  // owb-b-f1d: Sales reads the product's Compliance tab (product.compliance.view), never the Compliance area.
+  sales: { ...NONE, view: true, costView: true, complianceTab: true, materials: true, brands: true, thread: true, prices: true },
+  viewer: { ...NONE, view: true, bomView: true, routingView: true, complianceView: true, complianceTab: true, materials: true, thread: true },
   // owb-pd4 (S4 settle 6): the designer's template — reads the product and its BOM, changes a DRAFT (product.drafts.edit); no route, no cost.
   designer: { ...NONE, view: true, bomView: true, thread: true, draftsEdit: true },
 }
@@ -774,7 +776,7 @@ export function recordModel(role: keyof typeof GRAINS, overrides: Partial<StyleR
     routing: can.routingView ? { status: 'ready', value: demoRouting() } : { status: 'idle' },
     cost: { status: 'idle' },
     costCompare: null,
-    compliance: can.complianceView ? { status: 'ready', value: demoCompliance() } : { status: 'idle' },
+    compliance: can.complianceTab ? { status: 'ready', value: demoCompliance() } : { status: 'idle' },
     typeChanges: { status: 'idle' },
     taskPeople: null,
     libraries: { scales: SCALES, colours: COLOURS, brands: can.brands ? BRANDS : null, labels: null, workshops: can.workshops ? WORKSHOPS : null },

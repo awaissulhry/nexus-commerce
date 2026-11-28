@@ -33,7 +33,13 @@ export interface StyleAbilities {
   routingView: boolean
   routingManage: boolean
   costView: boolean
+  /** The Compliance AREA's reader (compliance.certificates.view): the register's links, type changes, composition, label templates. */
   complianceView: boolean
+  /**
+   * owb-b-f1d (the Owner's "Narrow it", 2026-11-28): the product's Compliance tab reads — its certificates and its documents — with
+   * compliance.certificates.view OR product.compliance.view (Sales); the tab's links into the Compliance area stay complianceView.
+   */
+  complianceTab: boolean
   /** Upload a signed DoC or leaflet (compliance.declarations.manage and files.upload). */
   declarations: boolean
   /** A draft revision names its garment label (compliance.labels.manage). */
@@ -71,6 +77,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     routingManage: has('product.routing.manage'),
     costView: has('costing.view'),
     complianceView: has('compliance.certificates.view'),
+    complianceTab: has('compliance.certificates.view') || has('product.compliance.view'), // owb-b-f1d
     declarations: has('compliance.declarations.manage') && has('files.upload'),
     labels: has('compliance.labels.manage'),
     materials: has('product.materials.view'),

@@ -2,10 +2,10 @@ import type { FastifyRequest } from 'fastify'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ComplianceDocumentDetail, UploadDocumentBody } from '@nexus/factory-domain/product/compliance/contracts'
-import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
+import { DECLARATIONS_MANAGE, STYLE_COMPLIANCE_READERS, STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import {
   classificationOf,
   DOCUMENT_CONTENT_TYPE,
@@ -26,6 +26,7 @@ import { processFiles } from '../../../platform/files/service'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { assertMayWrite, lockStyle } from '../styles/store'
 import {
+  assertTabReader,
   complianceCommand,
   currentFileOf,
   DOCUMENT_SELECT,
@@ -72,9 +73,9 @@ function mayUpload(context: RequestContext, companyId: string | null): void {
   if (!can(actorOf(context), FILES_UPLOAD, { companyId })) throw new ForbiddenError()
 }
 
-/** The document of this style as the caller may see it (its style's view), or not found. */
-async function readVisibleDocument(client: Reader, context: RequestContext, styleId: string, documentId: string): Promise<DocumentRow> {
-  await readVisibleStyle(client, context, styleId)
+/** The document of this style as the caller may see it (its style's view; the tab's reads pass both reader rights, owb-b-f1d), or not found. */
+async function readVisibleDocument(client: Reader, context: RequestContext, styleId: string, documentId: string, readers: readonly Permission[] = [STYLE_COMPLIANCE_VIEW]): Promise<DocumentRow> {
+  await readVisibleStyle(client, context, styleId, readers)
   if (!isUuid(documentId)) throw new NotFoundError('Document not found.')
   // B-W2b-257: W1's routes see the signed documents only (a generated draft is the DoC generator's).
   const row = await client.complianceDocument.findFirst({ where: { id: documentId, styleId, origin: 'SIGNED' }, select: DOCUMENT_SELECT })
@@ -124,8 +125,9 @@ export async function listDocuments(
   query: { kind?: DocumentKind | undefined; language?: string | undefined; revisionId?: string | undefined },
 ): Promise<DocumentFacts[]> {
   const context = officeOf(caller)
+  assertTabReader(context) // owb-b-f1d
   return caller.withClient(async (client) => {
-    await readVisibleStyle(client, context, styleId)
+    await readVisibleStyle(client, context, styleId, STYLE_COMPLIANCE_READERS)
     let revision: number | undefined
     if (query.revisionId !== undefined) {
       const found = await client.styleRevision.findFirst({ where: { id: query.revisionId, styleId }, select: { revision: true } })
@@ -140,8 +142,9 @@ export async function listDocuments(
 /** GET …/compliance/documents/:documentId: the document with every file version, newest first. */
 export async function getDocument(caller: CommandCaller, styleId: string, documentId: string): Promise<ComplianceDocumentDetail> {
   const context = officeOf(caller)
+  assertTabReader(context) // owb-b-f1d
   return caller.withClient(async (client) => {
-    const row = await readVisibleDocument(client, context, styleId, documentId)
+    const row = await readVisibleDocument(client, context, styleId, documentId, STYLE_COMPLIANCE_READERS)
     return detailOf(row, await readDocumentFiles(client, [row.id]))
   })
 }
@@ -349,8 +352,9 @@ export async function completeDocumentFile(
 /** GET …/documents/:documentId/files/:fileId/download: a 60-second presigned GET (files.read too, the files platform's check). */
 export async function downloadDocumentFile(request: FastifyRequest, styleId: string, documentId: string, fileId: string) {
   const context = officeOf(request)
+  assertTabReader(context) // owb-b-f1d
   await request.withClient(async (client) => {
-    await readVisibleDocument(client, context, styleId, documentId)
+    await readVisibleDocument(client, context, styleId, documentId, STYLE_COMPLIANCE_READERS)
     const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { id: true } }) : null
     if (!file) throw new NotFoundError('File not found.')
   })

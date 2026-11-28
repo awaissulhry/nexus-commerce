@@ -15,10 +15,11 @@ import { howItIsMadeOf, howToOf, isSheet, overviewSectionsFor, ridersOf, routeSu
  * rule (S4 settle 6) and the Product sheet (never a price).
  */
 
-// The rights of the factory-domain templates that touch a product (auth/roles/templates.ts; owb-b6: Sales reads certificates).
+// The rights of the factory-domain templates that touch a product (auth/roles/templates.ts; owb-b-f1d: Sales reads the product's
+// Compliance tab with product.compliance.view, never the Compliance area's compliance.certificates.view).
 const OWNER = ['product.styles.view', 'product.styles.manage', 'product.bom.view', 'product.bom.manage', 'product.bom.release', 'product.routing.view', 'product.routing.manage', 'costing.view', 'compliance.certificates.view', 'product.drafts.edit', 'money.cost', 'money.price', 'money.margin']
 const DESIGNER = ['product.styles.view', 'product.bom.view', 'product.drafts.edit', 'files.read', 'files.upload', 'threads.read']
-const SALES = ['product.styles.view', 'costing.view', 'compliance.certificates.view', 'pricelists.view', 'money.price', 'money.margin']
+const SALES = ['product.styles.view', 'costing.view', 'product.compliance.view', 'pricelists.view', 'money.price', 'money.margin']
 const PRODUCTION_MANAGER = ['product.styles.view', 'product.styles.manage', 'product.bom.view', 'product.bom.manage', 'product.bom.release', 'product.routing.view', 'product.routing.manage', 'compliance.certificates.view']
 const tabsOf = (permissions: string[]) => tabsFor(abilitiesOf(permissions), grainsOf(permissions))
 
@@ -29,9 +30,12 @@ describe('step 4.2 — the tabs per person', () => {
   it('the designer: Overview, Sizes, Materials, Tech pack, Compliance, Patterns, Versions — no Route, no Cost', () => {
     expect(tabsOf(DESIGNER)).toEqual(['overview', 'sizes', 'bom', 'techpack', 'compliance', 'patterns', 'versions'])
   })
-  it('sales: Overview, Sizes, Compliance (it opens since owb-b6), Versions — no Cost although it reads the costing (no cost grain)', () => {
+  it('sales: Overview, Sizes, Compliance (its own tab, owb-b-f1d), Versions — no Cost although it reads the costing (no cost grain)', () => {
     expect(tabsOf(SALES)).toEqual(['overview', 'sizes', 'compliance', 'versions'])
-    expect(abilitiesOf(SALES).complianceView).toBe(true)
+    // owb-b-f1d (the Owner's "Narrow it"): the tab reads with product.compliance.view; the Compliance area's links stay shut.
+    expect(abilitiesOf(SALES)).toMatchObject({ complianceTab: true, complianceView: false })
+    expect(abilitiesOf(DESIGNER)).toMatchObject({ complianceTab: false, complianceView: false })
+    expect(abilitiesOf(PRODUCTION_MANAGER)).toMatchObject({ complianceTab: true, complianceView: true })
   })
   it('the production manager: everything but Cost (no money)', () => {
     expect(tabsOf(PRODUCTION_MANAGER)).toEqual(['overview', 'sizes', 'bom', 'routing', 'techpack', 'compliance', 'patterns', 'versions'])
