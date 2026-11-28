@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -15,6 +16,7 @@ import {
   closeUnit,
   createUnit,
   getEmployeeFacts,
+  getEmployeeSkillNames,
   getStructure,
   getUnit,
   mergeUnits,
@@ -57,6 +59,8 @@ import {
   pickIcon,
   pickLetters,
   HISTORY_RIGHT,
+  LOANS_RIGHT,
+  SKILLS_RIGHT,
   personTabsOf,
   STRUCTURE_NS,
   structureHref,
@@ -81,7 +85,10 @@ import {
 } from './model'
 import { PersonProfileView } from './view/PersonProfileView'
 import { StructureView } from './view/StructureView'
-import { AddPersonWindow, CloseWindow, MergeWindow, MoveWindow, PersonWindow, ReadyMadeWindow, UnitWindow } from './view/StructureWindows'
+import { AddPersonWindow, CloseWindow, MergeWindow, MoveWindow, PersonWindow, ReadyMadeWindow, TakeOutWindow, UnitWindow } from './view/StructureWindows'
+import { BOARD_NS } from '../../production/teams/model'
+import { useLendWindow } from '../../production/teams/use-lend'
+import { LendWindow } from '../../production/teams/view/LendWindow'
 import { UnitProfileView } from './view/UnitProfileView'
 
 /**
@@ -93,7 +100,7 @@ import { UnitProfileView } from './view/UnitProfileView'
  */
 export function StructurePage() {
   return (
-    <WithMessages namespaces={[STRUCTURE_NS]}>
+    <WithMessages namespaces={[STRUCTURE_NS, BOARD_NS]}>
       <StructureContainer />
     </WithMessages>
   )
@@ -117,6 +124,9 @@ function StructureContainer() {
   const [structure, setStructure] = useState<Read<Structure>>(EMPTY)
   const [unit, setUnit] = useState<Read<UnitRecord>>(EMPTY)
   const [facts, setFacts] = useState<Read<EmployeeFacts>>(EMPTY)
+  // owb-ss-lm3e: "Can work in" — the skill names of the open person (today's skills read, people.skills.view); null: not read / no right.
+  const [skills, setSkills] = useState<readonly string[] | null>(null)
+  const skillsRight = session.permissions.includes(SKILLS_RIGHT)
   const [history, setHistory] = useState<{ rows: readonly HistoryRow[] | null; problem: string | null }>({ rows: null, problem: null })
   const [query, setQuery] = useState('')
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
@@ -150,17 +160,22 @@ function StructureContainer() {
       getEmployeeFacts(api, terms.person)
         .then((value) => setFacts({ value, problem: null }))
         .catch((error: unknown) => setFacts({ value: null, problem: problemKeyOf(error, false) }))
+      if (skillsRight)
+        getEmployeeSkillNames(api, terms.person)
+          .then(setSkills)
+          .catch(() => setSkills(null))
       if (terms.tab === 'history' && historyRight)
         personHistory(api, terms.person)
           .then((rows) => setHistory({ rows, problem: null }))
           .catch((error: unknown) => setHistory({ rows: null, problem: problemKeyOf(error, false) }))
     }
-  }, [api, terms.unit, terms.person, terms.tab, historyRight])
+  }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight])
 
   useEffect(() => loadStructure(), [loadStructure])
   useEffect(() => {
     setHistory({ rows: null, problem: null })
     setFacts(EMPTY)
+    setSkills(null)
     loadProfile()
   }, [loadProfile])
 
@@ -326,6 +341,31 @@ function StructureContainer() {
   }
 
   // ---- Edit the person / Add a person / Make leader ----
+  // owb-ss-lm3e (prototype personBand): "Lend…" (today's loans, the Teams page's hook) and "Take the person out…" (today's team moves:
+  // the membership ends, the person is in no unit then).
+  const locale = useLocale()
+  const lend = useLendWindow(api, {
+    siteId: scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null),
+    locale,
+    onDone: (words) => {
+      setNotice({ key: 'notice.lent', params: words.params })
+      reload()
+    },
+  })
+  const [takeOut, setTakeOut] = useState<{ open: boolean; reason: string; busy: boolean; problem: string | null }>({ open: false, reason: '', busy: false, problem: null })
+  const doTakeOut = async (employeeId: string, name: string) => {
+    if (takeOut.busy) return
+    setTakeOut((current) => ({ ...current, busy: true, problem: null }))
+    try {
+      await applyMoves(api, [{ employeeId, teamId: null }], newIdempotencyKey(), takeOut.reason.trim() || undefined)
+      setTakeOut({ open: false, reason: '', busy: false, problem: null })
+      setNotice({ key: 'notice.takenOut', params: { name } })
+      reload()
+    } catch (error) {
+      setTakeOut((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
+    }
+  }
+
   const [personWin, setPersonWin] = useState<{ draft: PersonDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
   const setPerson = (patch: Partial<PersonDraft>) => setPersonWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
   const savePerson = async () => {
@@ -518,9 +558,14 @@ function StructureContainer() {
             edit: rights.editPerson,
             move: peopleRight,
             notice,
+            canWorkIn: skillsRight ? skills : undefined,
+            lend: Boolean(row && home?.takesOrders && !row.isLeader && session.permissions.includes(LOANS_RIGHT)),
+            takeOut: Boolean(home) && peopleRight,
           }}
           actions={{
             onRetry: reload,
+            onLend: () => row && lend.open({ employeeId: row.employeeId, name: row.name }, row.unitId),
+            onTakeOut: () => setTakeOut({ open: true, reason: '', busy: false, problem: null }),
             onEdit: () => facts.value && setPersonWin({ draft: personDraftOf(facts.value), busy: false, problem: null }),
             onMove: () => setMoveWin({ drag: { kind: 'person', id: terms.person! }, ask: null, refusal: null, query: '', busy: false, problem: null }),
             onMakeLeader: row?.unitId ? () => void makeLeader(row.employeeId, row.unitId) : undefined,
@@ -528,6 +573,17 @@ function StructureContainer() {
           }}
         />
         {windows}
+        <LendWindow model={lend.model} actions={lend.actions} />
+        {row && home ? (
+          <TakeOutWindow
+            model={{ open: takeOut.open, name: row.name, unitName: home.name, reason: takeOut.reason, busy: takeOut.busy, problem: takeOut.problem }}
+            actions={{
+              onClose: () => setTakeOut((current) => (current.busy ? current : { open: false, reason: '', busy: false, problem: null })),
+              onReason: (reason) => setTakeOut((current) => ({ ...current, reason, problem: null })),
+              onTakeOut: () => void doTakeOut(row.employeeId, row.name),
+            }}
+          />
+        ) : null}
       </>
     )
   }

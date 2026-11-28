@@ -66,7 +66,7 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
     )
   ) : undefined
   return (
-    <Section id="team" title={t('part.title')} answer={answer} buttons={button ? [button] : []} info={t('part.info')}>
+    <Section id="team" title={t('part.title')} icon={<Users size={16} aria-hidden />} tone={part && !part.empty ? 'violet' : 'yellow'} count={part?.chips.length || null} answer={answer} buttons={button ? [button] : []} info={t('part.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' || !part ? (

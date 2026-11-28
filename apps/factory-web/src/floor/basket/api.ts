@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
@@ -294,6 +295,10 @@ export const basketTeamSchema = z.object({
   people: z.array(teamPersonSchema),
   /** People of the team not on the floor today: a count (a list is counted). */
   missing: z.preprocess((value) => (Array.isArray(value) ? value.length : value), z.number().int()).optional().default(0),
+  /** owb-fl-lm4: `missing` is the leader's own number for today (− / + on the Team card), not the counted one. */
+  missingSet: z.boolean().optional().default(false),
+  /** owb-fl-lm4: the team's open "Ask the office for help" (until the office says Done), or null. */
+  ask: z.object({ kind: z.enum(TEAM_ASK_KINDS), at: z.string() }).nullable().optional().default(null),
   doneToday: z.number().int(),
   handover: z.object({ writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional() }).nullable().optional().default(null),
 })

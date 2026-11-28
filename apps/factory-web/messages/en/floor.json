@@ -789,7 +789,9 @@
       "basketMoveUndo": "Undo a move of baskets",
       "basketFlag": "Do this first on baskets",
       "basketLate": "Will be late: told the office",
-      "suggestion": "Tell the office"
+      "suggestion": "Tell the office",
+      "teamMissing": "People missing today",
+      "teamAsk": "Ask the office for help"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {

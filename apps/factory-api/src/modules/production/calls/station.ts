@@ -13,6 +13,8 @@ import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
+// owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
+import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 
 /**
  * The station's side of help calls (B-W2b-35; MES-142, MES-143, MES-145, MES-137; design floor.help SCR-172 "Who do you
@@ -65,9 +67,9 @@ export async function stationState(caller: CommandCaller) {
   return caller.withClient(async (db) => {
     const subject = await scanSubjectFor(db, place.site.id)
     const station = place.stationId ? await stationOf(db, place.stationId) : null
-    const types = await typesOfSite(db, place.site.id, { active: true })
+    const types = (await typesOfSite(db, place.site.id, { active: true })).filter((type) => !isTeamAskCode(type.code))
     const tiles = await typeViews(db, types)
-    const open = station ? await db.helpCall.findMany({ where: { stationId: station.id, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { id: true } }) : []
+    const open = station ? await db.helpCall.findMany({ where: { stationId: station.id, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, teamId: null }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { id: true } }) : []
     const records = await Promise.all(open.map(async ({ id }) => callRecord(db, (await readCall(db, id))!, context, now)))
     return {
       subject,
@@ -112,6 +114,8 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (stationId !== place.stationId && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId })) refuse(CALL_REFUSALS.OTHER_STATION)
   const type = isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId)) : null
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
+  // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.
+  if (isTeamAskCode(type.code)) refuse(TEAM_DAY_REFUSALS.NOT_A_STATION_CALL)
   // A second tap shows the open call, even of a type switched off since it was sent.
   const open = await caller.withClient((db) => openCallOf(db, station.id, type.id))
   if (open) return answer(open, true, false)

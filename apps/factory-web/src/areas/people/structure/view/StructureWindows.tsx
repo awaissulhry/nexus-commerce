@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { ArrowRightLeft, Check, Flag, Network, Search } from 'lucide-react'
+import { ArrowRightLeft, Check, Flag, Layers, Lock, Network, Pencil, Plus, Search, UserCheck, X } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
@@ -22,6 +22,7 @@ import {
   ROLE_MAX,
   SPEAKS,
   STRUCTURE_NS,
+  TAKE_OUT_REASON_MAX,
   type AddDraft,
   type Drag,
   type MergeDraft,
@@ -93,6 +94,8 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
   const standIns = members.filter((row) => row.employeeId !== draft.leaderId)
   return (
     <WindowShell
+      icon={isNew ? Plus : Pencil}
+      tone="violet"
       open={model.open}
       onClose={actions.onClose}
       title={t(isNew ? 'unit.newTitle' : 'unit.editTitle')}
@@ -251,6 +254,8 @@ export function MoveWindow({ model, actions }: { model: MoveWindowModel; actions
   const shown = filterUnits(model.targets.units, model.query)
   return (
     <WindowShell
+      icon={ArrowRightLeft}
+      tone="blue"
       open={model.open}
       onClose={actions.onClose}
       title={t(ask ? 'move.askTitle' : 'move.title', { name: model.name })}
@@ -335,6 +340,8 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
     const shown = filterUnits(model.candidates, model.query)
     return (
       <WindowShell
+        icon={Layers}
+        tone="violet"
         open={model.open}
         onClose={actions.onClose}
         title={t('merge.title', { name: base.unit.name })}
@@ -363,6 +370,8 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
   }
   return (
     <WindowShell
+      icon={Layers}
+      tone="violet"
       open={model.open}
       onClose={actions.onClose}
       title={t('merge.confirmTitle', { count: ids.length })}
@@ -434,6 +443,8 @@ export function CloseWindow({ model, onClose, onMerge, onConfirm }: { model: Clo
   const blocked = model.blockers.length > 0
   return (
     <WindowShell
+      icon={Lock}
+      tone={blocked ? 'yellow' : 'red'}
       open={model.open}
       onClose={onClose}
       title={t(blocked ? 'close.blockedTitle' : 'close.title', { name: node.unit.name })}
@@ -477,6 +488,8 @@ export function ReadyMadeWindow({ model, onClose, onPick, onApply }: { model: Re
   const ready = model.pick !== null && model.preview !== null && !model.reading
   return (
     <WindowShell
+      icon={Layers}
+      tone="violet"
       open={model.open}
       onClose={onClose}
       title={t('ready.title')}
@@ -538,7 +551,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
   if (!draft) return null
   const speaks: readonly string[] = (SPEAKS as readonly string[]).includes(draft.locale) ? SPEAKS : [...SPEAKS, draft.locale]
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('person.editTitle')} subtitle={model.name} size="lg" act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Pencil} tone="blue" title={t('person.editTitle')} subtitle={model.name} size="lg" act={{ words: t('unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}>
       <Problem problem={model.problem} />
       <div className="fw-fs-cols">
         <section className="fw-fs-col" aria-label={t('unit.whoItIs')}>
@@ -594,7 +607,7 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
   const draft = model.draft
   if (!draft) return null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('add.title')} subtitle={t('add.subtitle')} act={{ words: t('add.act'), onAct: actions.onAdd, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={UserCheck} tone="emerald" title={t('add.title')} subtitle={t('add.subtitle')} act={{ words: t('add.act'), onAct: actions.onAdd, held: said(t, model.held), busy: model.busy }}>
       <Problem problem={model.problem} />
       <div className="fw-fs-two">
         <Field label={t('add.first')}>
@@ -624,6 +637,41 @@ export function AddPersonWindow({ model, actions }: { model: AddPersonWindowMode
         </span>
         <DateField value={draft.startDate} onChange={actions.onStart} ariaLabel={t('facts.since')} />
       </div>
+    </WindowShell>
+  )
+}
+
+// ── owb-ss-lm3e: Take the person out (prototype personBand "Take the person out…" / premove) ─────────────────────────────────────
+
+export interface TakeOutWindowModel {
+  readonly open: boolean
+  readonly name: string
+  /** The home unit the person leaves. */
+  readonly unitName: string
+  readonly reason: string
+  readonly busy: boolean
+  readonly problem: string | null
+}
+
+export interface TakeOutWindowActions {
+  readonly onClose: () => void
+  readonly onReason: (text: string) => void
+  readonly onTakeOut: () => void
+}
+
+/**
+ * Today's team moves (`POST /people/teams/moves`, the person to no team): the membership in the home unit ends; the person stays in the
+ * factory (in no unit yet) and the history keeps the change. Why is not needed. Nothing about the person's work is read or shown.
+ */
+export function TakeOutWindow({ model, actions }: { model: TakeOutWindowModel; actions: TakeOutWindowActions }): ReactElement {
+  const t = useT(STRUCTURE_NS)
+  return (
+    <WindowShell open={model.open} onClose={actions.onClose} icon={X} tone="red" title={t('takeOut.title', { name: model.name })} act={{ words: t('takeOut.act'), onAct: actions.onTakeOut, danger: true, busy: model.busy }}>
+      <Problem problem={model.problem} />
+      <p className="fw-fs-quiet">{t('takeOut.body', { name: model.name, unit: model.unitName })}</p>
+      <Field label={t('takeOut.why')}>
+        <Input size="sm" value={model.reason} maxLength={TAKE_OUT_REASON_MAX} placeholder={t('takeOut.whyHint')} onChange={(event) => actions.onReason(event.target.value)} />
+      </Field>
     </WindowShell>
   )
 }

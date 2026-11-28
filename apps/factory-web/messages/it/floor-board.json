@@ -65,7 +65,16 @@
     "doneToday": "Fatti oggi",
     "asks": "Richieste",
     "chains": "Catene",
-    "load": "{orders} ordini · {baskets} cesti"
+    "load": "{orders} ordini · {baskets} cesti",
+    "oneLess": "Uno in meno",
+    "oneMore": "Uno in più",
+    "noneMissing": "Non manca nessuno.",
+    "mostMissing": "9 è il massimo.",
+    "askOffice": "Chiedi aiuto all'ufficio",
+    "needPeople": "Più persone oggi",
+    "needTeam": "Un'altra squadra per un ordine",
+    "needLess": "Troppo lavoro questa settimana",
+    "officeTold": "L'ufficio è avvisato"
   },
   "give": {
     "title": "Dai a · {code}"

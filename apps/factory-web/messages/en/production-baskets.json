@@ -109,5 +109,17 @@
   "error": {
     "read": "The baskets could not be read now.",
     "forbidden": "You may not see the baskets board."
+  },
+  "teamAsks": {
+    "title": "Asked by a team leader",
+    "asks": "asks: {kind}",
+    "kind": {
+      "PEOPLE": "more people today",
+      "TEAM": "another team for an order",
+      "LESS": "less work this week: it is too much"
+    },
+    "done": "Done",
+    "doneLabel": "Done: {team}",
+    "doneFailed": "Done did not go through. Try again."
   }
 }

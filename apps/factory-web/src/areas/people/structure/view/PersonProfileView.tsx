@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, Pencil, ShieldCheck, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, CalendarDays, FileText, ImageIcon, Layers, Pencil, Route, ShieldCheck, UserCheck, X } from 'lucide-react'
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -47,6 +47,12 @@ export interface PersonProfileModel {
   readonly notice: Words | null
   /** owb-ss-lm3d: the History tab (people.view); false hides it. Absent: shown. */
   readonly historyTab?: boolean
+  /** owb-ss-lm3e: the skill names the person holds now (people.skills.view; never a level); null while read; absent: no section. */
+  readonly canWorkIn?: readonly string[] | null
+  /** owb-ss-lm3e: the band's "Lend…" (people.loans.manage, a team member who does not lead it). */
+  readonly lend?: boolean
+  /** owb-ss-lm3e: the band's "Take the person out…" (today's team moves). */
+  readonly takeOut?: boolean
 }
 
 
@@ -56,6 +62,8 @@ export interface PersonProfileActions {
   readonly onMove: () => void
   /** Make the person the leader of the home unit (today's PUT /people/teams/:id/lead). */
   readonly onMakeLeader?: () => void
+  readonly onLend?: () => void
+  readonly onTakeOut?: () => void
   readonly onDismissNotice: () => void
 }
 
@@ -106,6 +114,18 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                   {t(home ? 'profile.move' : 'person.putIn')}
                 </Button>
               ) : null}
+              {model.lend ? (
+                <Button size="sm" onClick={() => actions?.onLend?.()}>
+                  <CalendarDays size={14} aria-hidden />
+                  {t('person.lend')}
+                </Button>
+              ) : null}
+              {model.takeOut ? (
+                <Button size="sm" onClick={() => actions?.onTakeOut?.()}>
+                  <X size={14} aria-hidden />
+                  {t('person.takeOut')}
+                </Button>
+              ) : null}
             </>
           }
         />
@@ -147,6 +167,8 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
             <Section
               id="where"
               title={t('person.where')}
+              icon={<Route size={16} aria-hidden />}
+              tone={home ? 'violet' : 'yellow'}
               answer={
                 home ? (
                   <>
@@ -173,6 +195,8 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
             <Section
               id="role"
               title={t('person.roleTitle')}
+              icon={<UserCheck size={16} aria-hidden />}
+              tone="blue"
               answer={<b>{`${row.role ?? t('person.noRole')}.`}</b>}
               buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
             >
@@ -187,15 +211,37 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
             </Section>
           </div>
           <div className="fw-fs-grid2">
-            <Section id="picture" title={t('person.pictureTitle')} answer={t('person.pictureLetters')}>
+            {model.canWorkIn !== undefined ? (
+              <Section id="can-work-in" title={t('person.canWorkIn')} icon={<Layers size={16} aria-hidden />} tone="orange" count={model.canWorkIn?.length || null} answer={model.canWorkIn && model.canWorkIn.length === 0 ? t('person.canWorkInNone') : undefined} info={t('person.canWorkInInfo')}>
+                {model.canWorkIn === null ? (
+                  <Skeleton height={28} />
+                ) : model.canWorkIn.length > 0 ? (
+                  <ul className="fw-fs-faces">
+                    {model.canWorkIn.map((name) => (
+                      <li key={name}>
+                        <span className="fw-fs-ptag fw-fs-skill">{name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </Section>
+            ) : null}
+            <Section id="picture" title={t('person.pictureTitle')} icon={<ImageIcon size={16} aria-hidden />} tone="pink" answer={t('person.pictureLetters')}>
               <span className="fw-fs-bigface">
                 <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="lg" nameBeside />
               </span>
             </Section>
-            <Section id="facts" title={t('person.facts')} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
+            {model.canWorkIn !== undefined ? null : (
+              <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
+                {facts ? <KeyValue dense columns={2} items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
+              </Section>
+            )}
+          </div>
+          {model.canWorkIn !== undefined ? (
+            <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
               {facts ? <KeyValue dense columns={2} items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
             </Section>
-          </div>
+          ) : null}
         </>
       )}
       <p className="fw-fs-quiet fw-fs-privacy">
