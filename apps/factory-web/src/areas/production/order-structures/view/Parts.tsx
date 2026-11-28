@@ -134,7 +134,7 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
       ) : (
         <ol className="fw-os-rules">
           {model.rules.map((rule) => (
-            <li key={rule.id} className={`fw-os-rule${rule.dead || rule.structure.closed ? ' is-dead' : ''}`}>
+            <li key={rule.id} className={`fw-os-rule is-compact${rule.dead || rule.structure.closed ? ' is-dead' : ''}`}>
               <span className="fw-os-no">{model.ruleNo(rule.id) || '–'}</span>
               <span className="fw-os-rule-t">
                 <RuleSentence rule={rule} />

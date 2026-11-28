@@ -21,13 +21,16 @@ import {
   ruleHeldOf,
   ruleMarkOf,
   ruleNoOf,
+  rulePartsOf,
   rulesOf,
   sameRuleOf,
   sentenceOf,
   structureBodyOf,
   structureDraftOf,
   structureHeldOf,
+  summaryOf,
   teamsNoteOf,
+  tryOf,
   togglePerson,
   toggleTeam,
 } from './model'
@@ -60,7 +63,8 @@ describe('8.3 the rules — one list read from the top', () => {
     expect(ruleMarkOf(open, open[2]!)).toEqual({ kind: 'dead', above: 2 })
     expect(ruleMarkOf(open, open[1]!)).toEqual({ kind: 'fits', count: 2 })
     expect(ruleMarkOf(open, { ...open[1]!, structure: { ...open[1]!.structure, closed: true } })).toEqual({ kind: 'closedStructure' })
-    expect(headOf(STRUCTURES, RULES, 1)).toEqual({ structures: 2, rules: 4, neverUsed: 1 })
+    expect(headOf(STRUCTURES, RULES, 1)).toEqual({ structures: 2, rules: 4, neverUsed: 1, byRule: 3, byHand: null, normalNow: null })
+    expect(headOf(STRUCTURES, RULES, 1, { byHand: 1, normalNow: 0 })).toMatchObject({ byHand: 1, normalNow: 0 })
   })
 
   it('arrows: up and down swap with the neighbour; none past an end; "Move it up" goes right above the rule that takes it', () => {
@@ -92,6 +96,40 @@ describe('8.3 the rules — one list read from the top', () => {
     expect(ruleHeldOf({ ...draft, structureId: 's-race' }, open, STRUCTURES)).toBeNull()
     expect(ruleBodyOf({ ...draft, structureId: 's-race', note: ' agreed in March ' })).toEqual({ partyId: 'party-beta', category: 'JACKET', structureId: 's-race', note: 'agreed in March' })
     expect(ruleDraftOf(open[1]!)).toEqual({ id: 'r-alpha', version: 1, partyId: 'party-alpha', category: null, structureId: 's-race', note: '' })
+  })
+})
+
+describe('lm4a the rows as the prototype reads them (rules.js ruleParts, the Try trace, planSum)', () => {
+  it('Try: the first used rule that fits wins; EVERY rule says why it wins or not', () => {
+    const alphaGloves = tryOf(open, { partyId: 'party-alpha', category: 'GLOVES' })
+    expect(alphaGloves.winner?.id).toBe('r-gloves')
+    expect(alphaGloves.rows.map((row) => [row.rule.id, row.reason])).toEqual([
+      ['r-gloves', 'wins'],
+      ['r-alpha', 'above'],
+      ['r-alpha-suits', 'category'],
+      ['r-any-gloves', 'above'],
+    ])
+    const betaJacket = tryOf(open, { partyId: 'party-beta', category: 'JACKET' })
+    expect(betaJacket.winner).toBeNull()
+    expect(betaJacket.rows.map((row) => row.reason)).toEqual(['customer', 'customer', 'customer', 'category'])
+    const off = tryOf([{ ...open[0]!, active: false }, ...open.slice(1)], { partyId: 'party-alpha', category: 'GLOVES' })
+    expect(off.winner?.id).toBe('r-alpha')
+    expect(off.rows[0]!.reason).toBe('off')
+    const closedStructure = tryOf([{ ...open[0]!, structure: { ...open[0]!.structure, closed: true } }, ...open.slice(1)], { partyId: 'party-alpha', category: 'GLOVES' })
+    expect(closedStructure.rows[0]!.reason).toBe('closed')
+  })
+
+  it('the parts a rule above takes first: per customer × category the rules read; a never-used rule and the first rule have none', () => {
+    const customers = ['party-alpha', 'party-beta']
+    expect(rulePartsOf(open, open[1]!, customers)).toEqual([{ ruleId: 'r-gloves', partyId: 'party-alpha', category: 'GLOVES' }])
+    expect(rulePartsOf(open, open[3]!, customers)).toEqual([{ ruleId: 'r-gloves', partyId: 'party-alpha', category: 'GLOVES' }])
+    expect(rulePartsOf(open, open[0]!, customers)).toEqual([])
+    expect(rulePartsOf(open, open[2]!, customers)).toEqual([]) // never used: the yellow box says it
+  })
+
+  it('a structure\'s summary: its teams and its people (the route is the product\'s in v1)', () => {
+    expect(summaryOf(STRUCTURES[0])).toEqual({ teams: ['Team Noor'], people: ['Sam Sales', 'Dina Designer'] })
+    expect(summaryOf(null)).toEqual({ teams: [], people: [] })
   })
 })
 
@@ -160,16 +198,34 @@ describe('8.4 the order\'s part and the customer\'s part — per right and after
 describe('8.3 what a reader sees', () => {
   const html = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(OrderStructuresView, { model: designScreen.cases.find((item) => item.id === id)!.model }), locale)
 
-  it('the owner: the rules as sentences, "Never used" with Move it up, the fixed last line, Try, the structures', () => {
+  it('the owner: the answer line, the rule rows (chips → structure + summary), "Never used" with Move it up, the last line, Try, the structures', () => {
     const text = textOf(html('owner'))
-    expect(text).toContain('When an order line is from')
+    expect(text).toContain('2 structures and 4 rules.')
+    expect(text).toContain('3 open orders follow a rule, 1 by hand; 1 goes the normal way.')
+    expect(text).toContain('1 rule never used')
+    expect(text).toContain('The first rule that fits wins.')
+    expect(text).toContain('Any customer')
+    expect(text).toContain('Any category')
+    expect(text).toContain('route as the product says · Team Noor · Sam Sales, Dina Designer')
     expect(text).toContain('Never used')
+    expect(text).toContain('Rule 2 above takes all its orders (Brand Alpha · any category). So this rule never fits.')
     expect(text).toContain('Move it above rule 2')
+    expect(text).toContain('Rule 1 takes the gloves of Brand Alpha first.')
+    expect(text).toContain('Every customer’s gloves.')
     expect(text).toContain('Everything else')
     expect(text).toContain('The normal way')
-    expect(text).toContain('Rule 1 wins')
-    expect(text).toContain('1 rule never used')
+    expect(text).toContain('always the last line')
+    expect(text).toContain('Rule 1 wins → Gloves · short way')
+    expect(text).toContain('fits: it wins')
+    expect(text).toContain('a rule above fits first')
+    expect(text).toContain('another category')
+    expect(text).toContain('One order by hand:')
+    expect(text).toContain('Terms & requirements › “How its orders are handled”.')
+    expect(text).toContain('Route: as the product says')
+    expect(text).toContain('1 rule · 2 open orders')
     expect(text).toContain('Closed, and kept')
+    expect(text).toContain('Any customer · Vest → Brand Alpha · race team') // a closed rule, kept
+    expect(text).not.toContain('When an order line is from') // the sentence is the rule window's, not the row's
   })
 
   it('sales writes rules but not structures; the production manager the other way round', () => {
@@ -180,7 +236,7 @@ describe('8.3 what a reader sees', () => {
   })
 
   it('every case in Italian, no key left', () => {
-    for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|rules|rule|try|how|structures|structure|category|common|error|notice)\.[A-Za-z]/)
+    for (const item of designScreen.cases) expect(textOf(html(item.id, 'it')), item.id).not.toMatch(/\b(head|rules|rule|try|how|structures|structure|category|categoryMany|parts|sum|common|error|notice)\.[A-Za-z]/)
   })
 })
 
