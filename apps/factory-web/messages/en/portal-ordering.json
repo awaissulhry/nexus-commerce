@@ -14,8 +14,8 @@
     "down": "Next row of the grid",
     "restore": "Put back the cell's quantity",
     "send": "Send the request (from the summary)",
-    "openStyle": "Open the style",
-    "nextStyle": "Next or previous style in the detail",
+    "openStyle": "Open the product",
+    "nextStyle": "Next or previous product in the detail",
     "close": "Close"
   },
   "start": {
@@ -217,22 +217,22 @@
     "title": "Catalogue",
     "updated": "Updated {time}",
     "start": "Start an order",
-    "stylesTitle": "Styles you can buy",
-    "stylesLabel": "Styles you can buy",
-    "count_one": "{count} style",
-    "count_other": "{count} styles",
-    "countOf": "{count} of {total} styles",
+    "stylesTitle": "Products you can buy",
+    "stylesLabel": "Products you can buy",
+    "count_one": "{count} product",
+    "count_other": "{count} products",
+    "countOf": "{count} of {total} products",
     "viewLabel": "Show as",
     "cards": "Cards",
     "list": "List",
     "failed": "We could not read your catalogue.",
-    "empty": "No styles are open to you yet.",
-    "emptyBody": "Ask us: we open the styles you buy for your account.",
+    "empty": "No products are open to you yet.",
+    "emptyBody": "Ask us: we open the products you buy for your account.",
     "ask": "Ask us",
-    "noMatch": "No style matches",
+    "noMatch": "No product matches",
     "noMatchSearch": "Nothing matches “{q}” with these filters.",
-    "noMatchFilters": "No style matches these filters.",
-    "changed": "Catalogue updated: prices or styles changed.",
+    "noMatchFilters": "No product matches these filters.",
+    "changed": "Catalogue updated: prices or products changed.",
     "show": "Show",
     "addN_one": "Add {count} to the order",
     "addN_other": "Add {count} to the order"
@@ -259,7 +259,7 @@
     "sizes": "Sizes",
     "from": "from {price}",
     "add": "Add to order",
-    "sheet": "Style sheet"
+    "sheet": "Product sheet"
   },
   "col": {
     "style": "Style",
@@ -287,11 +287,11 @@
     "class": "class {class}"
   },
   "detail": {
-    "reading": "Reading the style…",
-    "noun": "style",
-    "failed": "We could not read this style.",
-    "missing": "This style is not in your catalogue.",
-    "facts": "The style",
+    "reading": "Reading the product…",
+    "noun": "product",
+    "failed": "We could not read this product.",
+    "missing": "This product is not in your catalogue.",
+    "facts": "The product",
     "baseSize": "Base size {size}",
     "revision": "Made to",
     "revisionValue": "revision {revision}",
@@ -310,11 +310,11 @@
     "offered": "offered",
     "notOffered": "not offered",
     "later": "Photos, care and user information, the minimum order and the lead time are not in the portal yet: ask us.",
-    "ask": "Ask about this style"
+    "ask": "Ask about this product"
   },
   "sheet": {
-    "title": "Style sheet {code}",
-    "titleNone": "Style sheet",
+    "title": "Product sheet {code}",
+    "titleNone": "Product sheet",
     "for": "For {party} · {at}",
     "print": "Print or save as PDF",
     "sizesOffered": "Sizes offered"
@@ -440,7 +440,7 @@
     "sendHeldNone": "Only colleagues who may order send it: ask your admin.",
     "discard": "Discard…",
     "discardHeld": "Only the colleague who started this draft, or one who may send orders, discards it.",
-    "reorderHeld": "Your access does not show orders.",
+    "reorderHeld": "Only colleagues who may order copy a past order: ask your admin.",
     "price": {
       "cell": "Your price for line {seq}",
       "total": "Total",

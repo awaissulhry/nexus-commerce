@@ -140,6 +140,8 @@ export const SCAN_REFUSALS = [
   'CHECKLIST_OPEN',
   'CHECKLIST_STEP_UNKNOWN',
   'CHECKLIST_REPORTED',
+  // owb-fl-f1a: a plain tick on a step proved by a photo (`[p]`).
+  'CHECKLIST_PHOTO_NEEDED',
   // B-W2b-82 (MES-086): an unplanned operation counts good garments only.
   'UNPLANNED_GOOD_ONLY',
   // B-W2b-99 (QHS-039, MES-127; quality/inprocess): the run waits for its first piece; a defect charged to an operation of

@@ -25,7 +25,8 @@ import { exceptionStepsOf, LINE_ROUTE_COLUMNS, lineRouteFacts, type LineRouteRow
  *   DELETE …/lines/:lineId/route-exception?version=                          (sales: 403 ONLY_PRODUCTION_MANAGER in words)
  *
  * `version` is the line route row's (SalesOrderLineRoute); a line without a row sends none, a line with one sends it (a stale or a
- * missing one is a 409). Audit actions `order.line.route_picked` and `order.line.route_exception` on the order — internal: never on
+ * missing one is a 409). Audit actions `order.line.routePicked` and `order.line.routeException` (camelCase: a command name and an
+ * audit action are `<module>.<action>` without underscores) on the order — internal: never on
  * the customer's allow-list (D/sales/order-log/faces CUSTOMER_ALLOWED_ACTIONS), so the portal's log never shows them.
  */
 
@@ -110,10 +111,10 @@ async function writeRow(tools: CommandTools, order: OrderScope & { id: string },
 
 const officeActor = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
-/** order.line.route_picked: sales picks a model route for the line (null: back to the normal route). */
+/** order.line.routePicked: sales picks a model route for the line (null: back to the normal route). */
 export async function pickLineRoute(caller: CommandCaller, orderId: string, lineId: string, body: PickLineRouteBody, idempotencyKey?: string): Promise<LineRoutesView> {
   const { order } = await seenOrder(caller, orderId, ORDERS_MANAGE)
-  await command(caller, { name: 'order.line.route_picked', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
+  await command(caller, { name: 'orders.pickLineRoute', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const { line, row } = await lineFor(tx, order, lineId, body.version)
     if (body.routeId !== null) {
@@ -122,7 +123,9 @@ export async function pickLineRoute(caller: CommandCaller, orderId: string, line
       if (!route || route.styleId !== line.styleId || route.revisionId !== revisionId || route.kind !== 'MODEL' || (route.partyId !== null && route.partyId !== order.partyId)) throw refused('NOT_A_MODEL', 'validation_failed')
     }
     await writeRow(tools, order, lineId, row, { styleRouteId: body.routeId, pickedById: body.routeId === null ? null : officeActor(tools), pickedAt: body.routeId === null ? null : now })
-    tools.audit({ action: 'order.line.route_picked', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, routeId: row?.styleRouteId ?? null }, after: { lineId, routeId: body.routeId } })
+    tools.audit({ action: 'order.line.routePicked', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, routeId: row?.styleRouteId ?? null }, after: { lineId, routeId: body.routeId } })
+    // A command answers plain JSON (its idempotency receipt keeps it): the line; the view is read after it.
+    return { lineId }
   })
   return readLineRoutes(caller, orderId)
 }
@@ -132,35 +135,37 @@ function assertProductionManager(context: OfficeContext, order: OrderScope): voi
   if (!mayOn(context, PRODUCT_ROUTING_MANAGE, order)) throw refused('ONLY_PRODUCTION_MANAGER', 'forbidden')
 }
 
-/** order.line.route_exception: the production manager's route for this one line, with why (the route rules hold). */
+/** order.line.routeException: the production manager's route for this one line, with why (the route rules hold). */
 export async function putLineException(caller: CommandCaller, orderId: string, lineId: string, body: LineRouteExceptionBody, idempotencyKey?: string): Promise<LineRoutesView> {
   const { context, order } = await seenOrder(caller, orderId)
   assertProductionManager(context, order)
-  await command(caller, { name: 'order.line.route_exception', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
+  await command(caller, { name: 'orders.setLineRouteException', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const { row } = await lineFor(tx, order, lineId, body.version)
     const before = row ? exceptionStepsOf(row.exceptionSteps).map((step) => step.departmentId) : []
     const plan = await planRouteSteps(tx, { steps: body.steps, companyId: order.companyId, before, withOperation: false })
     const steps = plan.steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes }))
     await writeRow(tools, order, lineId, row, { exceptionSteps: steps, exceptionReason: body.reason, exceptionById: officeActor(tools), exceptionAt: now })
-    tools.audit({ action: 'order.line.route_exception', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, steps: row ? exceptionStepsOf(row.exceptionSteps) : null }, after: { lineId, steps, reason: body.reason } })
+    tools.audit({ action: 'order.line.routeException', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, steps: row ? exceptionStepsOf(row.exceptionSteps) : null }, after: { lineId, steps, reason: body.reason } })
+    return { lineId }
   })
   return readLineRoutes(caller, orderId)
 }
 
-/** order.line.route_exception (taken back): "Back to the normal route". */
+/** order.line.routeException (taken back): "Back to the normal route". */
 export async function dropLineException(caller: CommandCaller, orderId: string, lineId: string, version: number | undefined, idempotencyKey?: string): Promise<LineRoutesView> {
   const { context, order } = await seenOrder(caller, orderId)
   assertProductionManager(context, order)
-  await command(caller, { name: 'order.line.route_exception', idempotencyKey, input: { orderId, lineId, version, dropped: true } }, async (tools) => {
+  await command(caller, { name: 'orders.dropLineRouteException', idempotencyKey, input: { orderId, lineId, version, dropped: true } }, async (tools) => {
     const { tx } = tools
     const { row } = await lineFor(tx, order, lineId, version)
     if (!row || !row.exceptionReason) {
-      tools.audit({ action: 'order.line.route_exception', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, after: { lineId, steps: null, unchanged: true } })
-      return
+      tools.audit({ action: 'order.line.routeException', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, after: { lineId, steps: null, unchanged: true } })
+      return { lineId }
     }
     await tx.$executeRaw`UPDATE "SalesOrderLineRoute" SET "exceptionSteps" = NULL, "exceptionReason" = NULL, "exceptionById" = NULL, "exceptionAt" = NULL, "updatedAt" = now() WHERE "id" = ${row.id}::uuid`
-    tools.audit({ action: 'order.line.route_exception', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, steps: exceptionStepsOf(row.exceptionSteps), reason: row.exceptionReason }, after: { lineId, steps: null } })
+    tools.audit({ action: 'order.line.routeException', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { lineId, steps: exceptionStepsOf(row.exceptionSteps), reason: row.exceptionReason }, after: { lineId, steps: null } })
+    return { lineId }
   })
   return readLineRoutes(caller, orderId)
 }
