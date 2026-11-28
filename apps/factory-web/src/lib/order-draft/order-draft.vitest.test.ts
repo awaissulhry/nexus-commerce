@@ -367,7 +367,8 @@ describe('owb-po-lm2d: the New order window', () => {
   })
 
   it('Still open: "Still open [n]", the prototype\u2019s words, one row each with a dot and › — no "Not decided yet" chip to run off the card', () => {
-    const drawn = html()
+    // The side card only (the table's Material select says "Not decided yet" as its empty choice).
+    const drawn = html().slice(html().indexOf('fw-odw-side'))
     const text = textOf(drawn)
     expect(text).toContain('Nothing here stops you. You can send now and fill the rest later.')
     expect(text).toContain('The date you want it')
