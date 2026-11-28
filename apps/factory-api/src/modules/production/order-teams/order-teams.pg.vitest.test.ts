@@ -197,7 +197,8 @@ describe('an order’s teams (GET, PUT)', () => {
 
   it('owb-ss-lm3g: the number the team leader set for today wins on the board (S5 TeamDayMissing); a small team still shows none', async () => {
     const day = todayOf(new Date())
-    const small = await newTeam(`T-${run}-M`, [people.employeeIds.e4])
+    // A team with nobody in it is below the smallest group too (no membership moved: the next case moves e4 the same day).
+    const small = await newTeam(`T-${run}-M`)
     for (const [teamId, missing] of [[people.teamIds.a, 4], [small, 2]] as const)
       await admin(`INSERT INTO "TeamDayMissing" (id, "tenantId", "companyId", "siteId", "teamId", day, missing) VALUES ($1, $2, $3, $4, $5, $6::date, $7)`, [newId(), T.tenant, T.companyA, T.siteA1, teamId, day, missing])
     const board = await ok('manager', 'GET', `/production/teams/board?siteId=${T.siteA1}`)
