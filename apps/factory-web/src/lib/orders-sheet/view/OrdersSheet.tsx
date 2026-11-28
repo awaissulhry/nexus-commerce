@@ -302,7 +302,6 @@ function Sheet(props: OrdersSheetProps) {
     apiRef.current?.deselectAll()
     setSelected([])
   }, [])
-  const onCardSelect = useCallback((key: string, on: boolean) => setSelected((current) => (on ? [...new Set([...current, key])] : current.filter((entry) => entry !== key))), [])
 
   const keys = useMemo<ListKey[]>(() => SHEET_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`part.keys.${entry.id}`) })), [t])
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
@@ -365,8 +364,7 @@ function Sheet(props: OrdersSheetProps) {
       {phone ? (
         <div className="fw-osh-phonecard">
           {tabRow}
-          {bulkBar && <div className="fw-osh-cards-bar">{bulkBar}</div>}
-          <SheetCards orders={orders} kind={kind} t={t} locale={locale} selected={selectedSet} onSelect={onCardSelect} onOpen={onOpen} />
+          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} />
         </div>
       ) : (
         <GridSheet
