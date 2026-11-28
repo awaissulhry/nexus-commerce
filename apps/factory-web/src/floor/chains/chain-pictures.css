@@ -1,0 +1,45 @@
+/* owb-fl-lm8 (look row 31; P/lines.js chainHead, chainSteps): the chain's model pictures, its customers' code, each lot's picture. */
+.fw-fc-hero[data-pictures] {
+  flex-direction: column;
+  align-items: stretch;
+}
+.fw-fc-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-fc-cust {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.fw-fc-lot[data-picture] {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+.fw-fc-lot[data-picture] > .fw-fc-acts {
+  grid-column: 1 / -1;
+}
+.fw-fc-lotpic {
+  display: inline-flex;
+}
+/* The home's Chains part (P/floor.js linesCard): the first model's picture with "+n" more models. */
+.fw-bkc.fw-bkc-chain[data-picture] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.fw-hchain-pic {
+  position: relative;
+}
+.fw-hchain-more {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-text);
+  color: var(--nds-surface);
+  font-size: 12px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.5;
+}

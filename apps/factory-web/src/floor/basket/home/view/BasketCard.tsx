@@ -6,16 +6,20 @@ import { useT } from '../../../../lib/i18n/provider'
 import type { BasketRow } from '../../api'
 import { deptOf } from '../../model'
 import { BASKET_NS, BasketPic, Flag, RowFlags, StateFlag } from '../../parts'
+import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import './home.css'
 
 /**
  * owb-fl-lm1 (look match; P/floor.js fbRow, css v2 `.fb`) — ONE basket of "In this department" on the phone: a card in its department's
  * colour (the thick left edge), the picture first, the basket's number big, the customer's code, the chips (Do this first, the state,
  * a problem, a new design, late) and the round "›" — the whole card is ONE tap that opens the basket. View only.
+ * owb-fl-lm8 (G6): under the number the prototype's sub-line "SEED-C1 · Race suit No. 19" (the code, what the basket is, its pieces);
+ * "New design" also from the row's own flag; the person who holds it now (letters + first name, or "Mine") at the end of the chips.
  */
 export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { readonly row: BasketRow; readonly locale: string; readonly now: number; readonly newDesign: boolean; readonly rtl?: boolean; readonly onOpen: () => void }) {
   const tb = useT(BASKET_NS)
   const dept = deptOf(row.step.department, locale)
+  const sub = subLineOf({ code: row.customerCode, label: row.label ?? null, pieces: row.pieces ?? null }, usePiecesWord())
   return (
     <button type="button" className={`fw-bkc ${dept ? departmentToneClass(dept.tone) : ''}`} data-problem={row.flags.problem ? 'true' : undefined} onClick={onOpen}>
       <span className="fw-bkc-pic">
@@ -23,17 +27,18 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
       </span>
       <span className="fw-bkc-text">
         <bdi className="fw-bkc-id">{row.code}</bdi>
-        {row.customerCode ? <bdi className="fw-bkc-sub">{row.customerCode}</bdi> : null}
+        {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
           <StateFlag state={row.state} />
           {row.flags.problem ? <RowFlags problem /> : null}
-          {newDesign ? (
+          {newDesign || row.flags.newDesign ? (
             <Flag tone="warning" icon={<ImageIcon />}>
               {tb('flag.newDesign')}
             </Flag>
           ) : null}
           {row.flags.late ? <RowFlags late /> : null}
+          {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>
       </span>
       <span className="fw-bkc-go" aria-hidden="true">

@@ -4,13 +4,15 @@ import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, User, WifiOff } 
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
+import { BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainCustomerOf, chainPicturesOf, chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
 import '../../board/board.css'
+import '../chain-pictures.css'
 
 /**
  * owb-fl9 step 3, owb-fl-lm3b (look match: design § 4.8; P/lines.js chainHead + chainSteps; P/css/v2.css .herocard, .dchip, .lotrow) —
@@ -21,6 +23,8 @@ import '../../board/board.css'
  * minutes; otherwise held, with its reason). Never colour alone.
  * owb-fl-lm7 (P/lines.js chainSteps): a chip and the open step's head say the STEP's own name ("Sleeves and finish"), never the
  * department's; the open step's head adds "Mine" when it is this device's step (the page opens on it).
+ * owb-fl-lm8 (look row 31; P/lines.js chainHead): the head card shows the line's model pictures on top (its orders' pictures, as
+ * the floor may see them) and its customers' CODE above the name; each lot row its model's picture first.
  */
 
 export interface ChainModel {
@@ -70,13 +74,24 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
   const models = new Set(chain.lots.map((lot) => lot.model)).size
   const toneOf = (entry: FloorChain['steps'][number]): DepartmentTone => departmentToneOf(entry.department?.tone)
   const stepTone = toneOf(step)
+  const customer = chainCustomerOf(chain)
+  const pictures = chainPicturesOf(chain)
   return (
     <div className="fw-floor-stack fw-fb fw-fc">
-      <section className="fw-fc-hero" aria-labelledby="fw-fc-name">
-        <span className="fw-fc-hero-icon" aria-hidden="true">
-          <Route />
-        </span>
+      <section className="fw-fc-hero" data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-fc-name">
+        {pictures.length > 0 ? (
+          <span className="fw-fc-pics">
+            {pictures.map((picture) => (
+              <BasketPic key={picture.fileId} id={picture.fileId} code={chain.line.name} picture={picture} size="board" now={model.now} />
+            ))}
+          </span>
+        ) : (
+          <span className="fw-fc-hero-icon" aria-hidden="true">
+            <Route />
+          </span>
+        )}
         <span className="fw-fc-hero-text">
+          {customer ? <bdi className="fw-fc-cust">{customer}</bdi> : null}
           <h2 id="fw-fc-name" className="fw-fc-hero-name">
             {pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: pieces }) : chain.line.name}
           </h2>
@@ -133,7 +148,12 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           const held = !model.online ? t('chain.offline') : model.busy ? t('chain.sending') : null
           const back = canUndo && model.last ? model.last.quantity : plus
           return (
-            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined}>
+            <li key={lot.workOrderSizeId} className={`fw-fc-lot ${departmentToneClass(stepTone)}`} data-full={cell.full || undefined} data-picture={lot.picture ? true : undefined}>
+              {lot.picture ? (
+                <span className="fw-fc-lotpic">
+                  <BasketPic id={lot.workOrderSizeId} code={lot.model} picture={lot.picture} size="board" now={model.now} />
+                </span>
+              ) : null}
               <div className="fw-fc-lottext">
                 <span className="fw-fc-lothead">
                   <span className="fw-fc-size">{lot.size}</span>

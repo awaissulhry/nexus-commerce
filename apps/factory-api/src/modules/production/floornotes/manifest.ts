@@ -20,4 +20,6 @@ export const manifest = defineManifest({
   'POST /floor/suggestions/files/:fileId/complete': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /floor/me/profile': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // ── end owb-fl3 ──
+  // owb-fl-lm8 (S5 LM round 2): My day's three numbers on Me (./profile.ts myDay) — the signed-in worker's own counts, no money, no PIN.
+  'GET /floor/me/day': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
 })
