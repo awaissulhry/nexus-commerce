@@ -252,17 +252,20 @@ export type AskWindow =
   | { readonly kind: 'change'; readonly askId: string; readonly words: string; readonly dueOn: string }
   | { readonly kind: 'cancel'; readonly askId: string; readonly reason: string }
 
-/** Why a reason is held (Ask again, Cancel: 3-500; Reassign's is optional, at most 500), or null. */
+/** Why a reason is held (Cancel: 3-500; Reassign's is optional, at most 500), or null. */
 export const reasonHeld = (reason: string, required: boolean): string | null => {
   const length = reason.trim().length
   return (required && length < ASK_WORDS.min) || length > ASK_WORDS.max ? 'win.why.held' : null
 }
 
+/** owb-of-f1c (design "one line, optional"; owb-of-f1a's server): Ask again's why is empty, or 3-500 once typed. */
+export const againWhyHeld = (reason: string): string | null => (reason.trim().length === 0 ? null : reasonHeld(reason, true))
+
 /** Why a window's send is held (a key of `file-asks`), or null. */
 export function windowHeld(window: AskWindow, ask: Pick<FileAsk, 'answered'> | null): string | null {
   if (window.kind === 'ask') return askDraftHeld(window.draft)
   if (window.kind === 'accept') return (ask?.answered?.held ?? 0) > 0 ? 'held.checking' : null
-  if (window.kind === 'again') return reasonHeld(window.reason, true) ?? (window.dueOn ? null : 'ask.held.due')
+  if (window.kind === 'again') return againWhyHeld(window.reason) ?? (window.dueOn ? null : 'ask.held.due')
   if (window.kind === 'cancel') return reasonHeld(window.reason, true)
   if (window.kind === 'reassign') return (window.who !== 'STEP' && !window.pick ? 'ask.held.pick' : null) ?? reasonHeld(window.reason, false)
   if (window.kind === 'change') return window.words.trim().length < ASK_WORDS.min || window.words.trim().length > ASK_WORDS.max ? 'ask.held.words' : window.dueOn ? null : 'ask.held.due'
@@ -273,7 +276,7 @@ export function windowHeld(window: AskWindow, ask: Pick<FileAsk, 'answered'> | n
 export function windowBody(window: AskWindow, ask: Pick<FileAsk, 'version'>): Record<string, unknown> {
   switch (window.kind) {
     case 'again':
-      return { version: ask.version, reason: window.reason.trim() }
+      return { version: ask.version, ...(window.reason.trim() ? { reason: window.reason.trim() } : {}) }
     case 'cancel':
       return { version: ask.version, reason: window.reason.trim() }
     case 'reassign':

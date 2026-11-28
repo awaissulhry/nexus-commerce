@@ -72,5 +72,11 @@ export const answerAskBody = input({ version, fileIds: z.array(id()).min(1).max(
 export type AnswerAskBody = z.infer<typeof answerAskBody>
 export const answerAskContract = defineContract({ params: askParams, body: answerAskBody, response: { 200: askAnswer } })
 export const acceptAskContract = defineContract({ params: askParams, body: versionBody, response: { 200: askAnswer } })
-export const askAgainContract = defineContract({ params: askParams, body: reasonBody, response: { 200: askAnswer } })
+/**
+ * owb-of-f1a (F1, DONE-S2 (a); the design: "Ask again — why, one line, optional"): the why may be left out or empty; typed, it is one
+ * line of 3 to 500 characters (the handler checks it: 400 at body/reason).
+ */
+export const askAgainBody = input({ version, reason: z.string().max(FILE_ASK_LIMITS.reasonMax).optional() })
+export type AskAgainBody = z.infer<typeof askAgainBody>
+export const askAgainContract = defineContract({ params: askParams, body: askAgainBody, response: { 200: askAnswer } })
 export const chaseAskContract = defineContract({ params: askParams, body: versionBody, response: { 200: askAnswer } })

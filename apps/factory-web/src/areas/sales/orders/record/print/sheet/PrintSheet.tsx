@@ -74,8 +74,12 @@ export function PrintSheet({ api, orderId, printId, onClose }: { api: ApiClient;
       const draw = page.pdf ? bytesOf(page.fileId).then((data) => pdfPageDrawn(data, page.page, 1600)) : fileAddress(api, page.fileId).then((src) => imageDrawn(src))
       draw.then((drawn) => put(page.key, { src: drawn.src, widthMm: drawn.widthMm, heightMm: drawn.heightMm })).catch(() => put(page.key, { failed: true }))
     }
-    const pictureIds = [...new Set(cardSheets.flat().flatMap((card) => (card.pictureFileId ? [card.pictureFileId] : [])))]
-    for (const fileId of pictureIds) fileAddress(api, fileId).then((src) => put(`picture:${fileId}`, { src })).catch(() => put(`picture:${fileId}`, { failed: true }))
+    // owb-ss-f1d (fix list 2): a PDF picture (the line's design file as a card picture) is drawn from its first page; any other as it is.
+    const pictureFiles = new Map(cardSheets.flat().flatMap((card) => (card.pictureFileId ? [[card.pictureFileId, card.picturePdf] as const] : [])))
+    for (const [fileId, pdf] of pictureFiles) {
+      const draw = pdf ? bytesOf(fileId).then((data) => pdfPageDrawn(data, 1, 600).then((drawn) => drawn.src)) : fileAddress(api, fileId)
+      draw.then((src) => put(`picture:${fileId}`, { src })).catch(() => put(`picture:${fileId}`, { failed: true }))
+    }
     return () => {
       live = false
     }

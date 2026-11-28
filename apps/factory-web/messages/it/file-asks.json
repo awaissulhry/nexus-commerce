@@ -182,8 +182,8 @@
   },
   "again": {
     "title": "Chiedi di nuovo a {who}",
-    "why": "Perché?",
-    "whyHint": "Solo ufficio · da 3 a 500 caratteri; chi carica lo legge.",
+    "why": "Perché · facoltativo",
+    "whyHint": "Solo ufficio · lascialo vuoto, o da 3 a 500 caratteri; chi carica lo legge.",
     "what": "Viene chiesto di nuovo allo stesso destinatario; i file arrivati restano sul record.",
     "go": "Chiedi di nuovo"
   },

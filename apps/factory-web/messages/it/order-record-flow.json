@@ -171,7 +171,6 @@
     "count_other": "{count} persone della fabbrica lavorano per questo cliente",
     "door": "Persone per cliente ›",
     "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi.",
-    "none": "Ancora nessuno della fabbrica è affidato a questo cliente.",
-    "since": "dal {date}"
+    "none": "Ancora nessuno della fabbrica è affidato a questo cliente."
   }
 }

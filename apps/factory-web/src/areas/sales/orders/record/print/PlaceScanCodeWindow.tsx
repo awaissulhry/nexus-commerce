@@ -5,7 +5,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { fileBytes, listPlacements, printStartPreview, savePlacement, type Placement, type PrintPreview } from './api'
+import { fileBytes, readPlacements, savePlacement, type Placement, type Placements } from './api'
 import { mayPrintOf, PRINT_NS } from './model'
 import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
 import { isPdfBytes, placeBodyOf, saveHeldOf, savedOf, startPlaceOf, withSaved, type Place, type Said } from './place/model'
@@ -17,8 +17,9 @@ import { PrintAgainWindow } from './PrintAgainWindow'
  * Placed by the base (owb-b5 w5.5) with its FINAL export name and props, so the owner edits only this file. Where: Production › What we
  * make it to and the Design desk open it (S2 of6, of7 mount it); not mounted by the base. Office only: the customer never reaches it.
  *
- * owb-ss4b (design plan § 5f; settle L8; server owb-ss2b): reads the order's design pages (the preview, `GET …/print-start`) and its saved
- * places (`GET …/placements`), draws one page of one piece at a time with its own size in mm (`page-image.ts`, the SAME rule as the print
+ * owb-ss4b (design plan § 5f; settle L8; server owb-ss2b): reads the order's design pages and its saved places in ONE read
+ * (`GET …/placements`; owb-ss-f1d fix list 13: the pages come with the places, so the Factory designer on the order — who never reads
+ * the print-start preview — places the code from the Design desk too), draws one page of one piece at a time with its own size in mm (`page-image.ts`, the SAME rule as the print
  * sheet), and saves the place ONE time per press (`PUT …/placements/:salesOrderLineId` with the page's sides and the version of a saved
  * place). "Print this page again…" opens Print again with only that page ticked. Mounted only while open.
  */
@@ -44,7 +45,7 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
   const api = useOfficeApi()
   const session = useOfficeSession()
   const mayPrint = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
-  const [preview, setPreview] = useState<PrintPreview | null>(null)
+  const [read, setRead] = useState<Pick<Placements, 'pages' | 'printed'> | null>(null)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [pieceIndex, setPieceIndex] = useState(0)
@@ -60,17 +61,17 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
   const bytes = useRef(new Map<string, Promise<Uint8Array>>())
 
   const load = useCallback(() => {
-    Promise.all([printStartPreview(api, orderId), listPlacements(api, orderId)])
-      .then(([value, rows]) => {
-        setPreview(value)
-        setPlacements(rows)
+    readPlacements(api, orderId)
+      .then((answer) => {
+        setRead({ pages: answer.pages, printed: answer.printed })
+        setPlacements(answer.placements)
       })
-      // The pages read is production.print.start's: another reader (a designer on the order) is told so in words.
+      // Not one who prints, nor the designer on the order: told so in words.
       .catch((error: unknown) => setReadFailed(isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found') ? 'place.notForYou' : readProblem(error)))
   }, [api, orderId])
   useEffect(() => load(), [load])
 
-  const pieces = useMemo(() => (preview?.pages ?? []).flatMap((entry) => (entry.fileId ? [{ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId }] : [])), [preview])
+  const pieces = useMemo(() => (read?.pages ?? []).map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, fileId: entry.fileId })), [read])
   const piece = pieces[pieceIndex] ?? null
   const saved = piece && placements ? savedOf(placements, piece.salesOrderLineId, piece.fileId, page) : null
 
@@ -122,7 +123,10 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       // A place someone moved meanwhile: read the places again (the version moved).
-      if (said.reload) listPlacements(api, orderId).then(setPlacements).catch(() => undefined)
+      if (said.reload)
+        readPlacements(api, orderId)
+          .then((answer) => setPlacements(answer.placements))
+          .catch(() => undefined)
     } finally {
       setBusy(false)
     }
@@ -130,7 +134,7 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
 
   const model: PlaceScanCodeViewModel = {
     open,
-    state: readFailed ? 'failed' : preview === null || placements === null ? 'reading' : pieces.length === 0 ? 'none' : 'ready',
+    state: readFailed ? 'failed' : read === null || placements === null ? 'reading' : pieces.length === 0 ? 'none' : 'ready',
     readProblem: readFailed,
     pieces,
     pieceIndex,
@@ -145,7 +149,7 @@ function Container({ open, onClose, companyId, orderId }: PlaceScanCodeWindowPro
     busy,
     savedNow,
     writeProblem: problem,
-    mayPrintAgain: mayPrint && preview?.state === 'PRINTED',
+    mayPrintAgain: mayPrint && read?.printed === true,
   }
   return (
     <>

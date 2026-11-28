@@ -225,7 +225,8 @@ describe('WS-OWB-7: the departments read', () => {
       expect(departments.map((department) => department.number), session).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
       expect(departments[0], session).toMatchObject({ number: 1, tone: 'blue', icon: 'ruler', workCentreKind: 'CUTTING', status: 'ACTIVE', floorReady: true })
       expect(departments[8], session).toMatchObject({ number: 9, workCentreKind: 'ASSEMBLY', floorReady: false })
-      expect(Object.keys(departments[0]!).sort(), session).toEqual(['floorReady', 'icon', 'id', 'name', 'nameI18n', 'number', 'seq', 'shortName', 'status', 'tone', 'workCentreKind'])
+      // owb-pd1 (#2054, S4: departments you can manage) added the row's `version` (PATCH / close / open send it back).
+      expect(Object.keys(departments[0]!).sort(), session).toEqual(['floorReady', 'icon', 'id', 'name', 'nameI18n', 'number', 'seq', 'shortName', 'status', 'tone', 'version', 'workCentreKind'])
     }
     const refused = await get('none', '/production/departments')
     expect(refused.statusCode).toBe(403)

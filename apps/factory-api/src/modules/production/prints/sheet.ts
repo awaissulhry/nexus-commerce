@@ -1,12 +1,15 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { cardPrintNo, cardShipped, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { floorOrderPicture } from '../../sales/orders/floor-picture'
-import { designFilesOf, goodsLinesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
+import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { printBasketsOf } from './again'
 import { placeKey, placementsOf } from './placements' // owb-ss2b
 
@@ -19,15 +22,21 @@ import { placeKey, placementsOf } from './placements' // owb-ss2b
  *   printId left out  the order's CURRENT sheet for "Print again": every design page and every ACTIVE basket card of its FIRST print
  *   pages             a goods line's design page: its newest design file, the page, the line's WORK ORDER NUMBER as the QR (the
  *                     traveller's form; a work order has no scan id), the place of the code saved by Place the scan code
- *                     (owb-ss2b; null: the usual place, top right, 20 mm), the print number ("Print N · date" from 2)
+ *                     (owb-ss2b; null: the usual place, top right, 20 mm), the print number ("Print N · date" from 2) — and
+ *                     (owb-ss-f1d, fix list 1) right after it the line's MEASUREMENT page (`kind` MEASUREMENTS: its newest measurement
+ *                     sheet, page 1, the same QR) on a FIRST print and the current sheet, only for a reader of measurements over the
+ *                     order (body data); "Print again" names design pages only
  *   cards             a basket: its BN code, its number for the eye, its pieces, the picture (the order's, as the floor of its site
- *                     sees it, else the line's design), the customer's CODE (never the name, never a price), the due date, the
+ *                     sees it, else the line's design) with its content type (owb-ss-f1d, fix list 2: a PDF picture is drawn from
+ *                     its first page), the customer's CODE (never the name, never a price), the due date, the
  *                     route's steps with their department's number, names (Urdu too) and look, the print number, and `shipped`
  *                     (its garments left, or its work order is closed: the window does not offer it again)
  * 404 in words before the FIRST print, and for a print of another order.
  */
 export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined }) {
-  const { order } = await printOrder(caller, orderId)
+  const { order, context } = await printOrder(caller, orderId)
+  // A measurement sheet is body data: its page only for a reader of measurements over the order's company and customer.
+  const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (client) => {
     const db = client as unknown as CommandTx
     const prints = await printsOf(db, order.id)
@@ -42,6 +51,7 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const lines = await goodsLinesOf(db, order.id)
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const files = await designFilesOf(db, lines)
+    const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
     const workOrders = await workOrdersOf(db, lines.map((line) => line.id))
     const workOrderOfLine = new Map<string, (typeof workOrders)[number]>()
     for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder)
@@ -50,16 +60,25 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const due = order.promiseDate ?? order.requestedDate
     const dueDate = due ? due.toISOString().slice(0, 10) : null
 
-    // Pages: FIRST / the current sheet — every design page (page 1 of each line with a design file); AGAIN — its own.
+    // Pages: FIRST / the current sheet — every design page (page 1 of each line with a design file), each followed by the line's
+    // measurement page when there is one (owb-ss-f1d); AGAIN — its own (design pages).
     const places = await placementsOf(db, order.id) // owb-ss2b
-    const pageAsks = shown.kind === 'AGAIN' ? shown.pages : lines.filter((line) => files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 }))
+    type PageAsk = { readonly salesOrderLineId: string; readonly page: number; readonly kind: 'DESIGN' | 'MEASUREMENTS' }
+    const pageAsks: PageAsk[] =
+      shown.kind === 'AGAIN'
+        ? shown.pages.map((page) => ({ ...page, kind: 'DESIGN' as const }))
+        : lines.flatMap((line) => [
+            ...(files.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'DESIGN' as const }] : []),
+            ...(measures.has(line.id) ? [{ salesOrderLineId: line.id, page: 1, kind: 'MEASUREMENTS' as const }] : []),
+          ])
     const pages = pageAsks.flatMap((page) => {
       const line = lineOf.get(page.salesOrderLineId)
-      const file = files.get(page.salesOrderLineId)
+      const file = (page.kind === 'MEASUREMENTS' ? measures : files).get(page.salesOrderLineId)
       const workOrder = workOrderOfLine.get(page.salesOrderLineId)
       if (!line || !file || !workOrder) return []
       return [
         {
+          kind: page.kind,
           salesOrderLineId: line.id,
           label: line.label,
           styleCode: line.styleCode,
@@ -70,7 +89,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           workOrderNumber: workOrder.number,
           // owb-ss2b: the place saved for this line, file and page (ScanCodePlacement); none: the usual place, top right, 20 mm.
           placement: places.get(placeKey(line.id, file.fileId, page.page)) ?? null,
-          printNo: pagePrintNo(upTo, page),
+          // Print again names design pages only: a measurement page prints with the first print.
+          printNo: page.kind === 'MEASUREMENTS' ? 1 : pagePrintNo(upTo, page),
         },
       ]
     })
@@ -80,13 +100,14 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const named = shown.kind === 'AGAIN' && asked ? new Set(shown.cards.map((card) => card.bundleId)) : null
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
     const steps = await stepsOfWorkOrders(db, order.companyId, [...new Set(chosen.map((basket) => basket.workOrderId))])
-    const pictures = new Map<string, string | null>()
-    for (const siteId of new Set(chosen.map((basket) => basket.workOrder.siteId))) pictures.set(siteId, (await floorOrderPicture(db, { salesOrderId: order.id, siteId }))?.fileId ?? null)
+    const pictures = new Map<string, { fileId: string; contentType: string } | null>()
+    for (const siteId of new Set(chosen.map((basket) => basket.workOrder.siteId))) pictures.set(siteId, await floorOrderPicture(db, { salesOrderId: order.id, siteId }))
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
     const cards = chosen.flatMap((basket) => {
       const cell = cellOf.get(basket.workOrderSizeId)
       if (!cell) return []
       const line = cell.salesOrderLineId ? lineOf.get(cell.salesOrderLineId) : undefined
+      const picture = pictures.get(basket.workOrder.siteId) ?? (line ? (files.get(line.id) ?? null) : null)
       return [
         {
           bundleId: basket.id,
@@ -95,7 +116,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           pieces: basket.quantity,
           styleCode: cell.workOrder.styleCode,
           label: `${cell.workOrder.styleCode} ${cell.colourwayCode} ${cell.size}`,
-          pictureFileId: pictures.get(basket.workOrder.siteId) ?? (line ? (files.get(line.id)?.fileId ?? null) : null),
+          pictureFileId: picture?.fileId ?? null,
+          pictureContentType: picture?.contentType ?? null,
           customerCode,
           dueDate,
           printNo: cardPrintNo(upTo, basket.id),
