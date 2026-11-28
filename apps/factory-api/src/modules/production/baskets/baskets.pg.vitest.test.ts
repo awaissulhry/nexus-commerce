@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -46,6 +46,7 @@ const A = {
   bundle1: idOf('production:bundle:WO-0001:1'),
   bundle2: idOf('production:bundle:WO-0001:2'),
   sew: idOf('production:WO-0001:operation:20'),
+  qc: idOf('production:WO-0001:operation:30'),
   phone: newId(),
   phoneSession: newId(),
   leadTablet: newId(),
@@ -101,7 +102,7 @@ const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'w
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
-  h = await startHarness('basket-read')
+  h = await startHarness('basket_read')
   await seedCore({ db: h.database, namespace: ns })
   await seedReasons({ db: h.database, namespace: ns })
   await seedProduct({ db: h.database, namespace: ns })
@@ -261,5 +262,71 @@ describe('the quality step photo — refusals', () => {
     expect((await call('otherSite', 'POST', `/production/baskets/${A.bundle1}/checklist/FRONT/photo`, { ...announce, workOrderOperationId: A.sew })).statusCode).toBe(404)
     // Not a picture: refused by the contract (400).
     expect((await call('worker', 'POST', `/production/baskets/${A.bundle1}/checklist/FRONT/photo`, { ...announce, workOrderOperationId: A.sew, contentType: 'audio/webm' })).statusCode).toBe(400)
+  })
+})
+
+describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] CODE words`)', () => {
+  const bytes = Buffer.from(`made-up front photo ${run}`)
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  let events = 0
+  const eventId = () => `qc-${run}-${String(++events).padStart(4, '0')}`
+  /** A tick or a scan: its Idempotency-Key is its own client id (the routes refuse any other value). */
+  const keyed = (url: string, payload: Json, key: string) => app.inject({ method: 'POST', url, headers: { 'x-test-session': 'worker', 'idempotency-key': key }, payload })
+  const tick = (stepCode: string, outcome?: 'DONE' | 'NOT_APPLICABLE') => {
+    const clientEventId = eventId()
+    return keyed('/production/checklists/tick', { bundleId: A.bundle2, workOrderOperationId: A.qc, stepCode, clientEventId, ...(outcome ? { outcome } : {}) }, clientEventId)
+  }
+  const report = async () => {
+    const clientScanId = eventId()
+    return keyed('/production/scans', { code: await codeOf(A.bundle2), workOrderOperationId: A.qc, good: (await admin<{ quantity: number }>('SELECT quantity FROM "Bundle" WHERE id = $1', [A.bundle2]))[0]!.quantity, clientScanId }, clientScanId)
+  }
+  const refusalCode = (body: Json): string => String(body.error?.issues?.[0]?.path ?? '')
+
+  it('counted with the photos; a plain tick on it refused in words; Passed waits for its photo; the photo tick meets it', async () => {
+    // The quality step's checklist, typed in its routing step (no instruction of the QC operation is published).
+    await replica(
+      `UPDATE "RoutingOperation" r SET instructions = $2 FROM "WorkOrderOperation" o WHERE o.id = $1 AND r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq"`,
+      [A.qc, 'Check the jacket.\n[ ] SEAMS Check the seams\n[p] PHOTO_FRONT Photo of the front'],
+    )
+    // Bundle 2 waits at 10 cut by its scans (seed/production.ts): "Take it here" brings it to the quality step.
+    expect(await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.qc, kind: 'TAKEN_HERE', clientEventId: eventId() }, 201)).toMatchObject({ moved: 1 })
+    const before = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
+    expect(before.place).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    expect(before.quality).toEqual({
+      operationId: A.qc,
+      ticks: { required: 1, done: 0 },
+      photos: { required: 1, done: 0 },
+      steps: [
+        { code: 'SEAMS', words: 'Check the seams', icon: null, required: true, photo: false, done: false },
+        { code: 'PHOTO_FRONT', words: 'Photo of the front', icon: null, required: true, photo: true, done: false },
+      ],
+    })
+    // A plain tick on the photo step, DONE or NOT_APPLICABLE: refused in words (409), nothing written.
+    for (const outcome of ['DONE', 'NOT_APPLICABLE'] as const) {
+      const plain = await tick('PHOTO_FRONT', outcome)
+      expect(plain.statusCode, plain.body).toBe(409)
+      expect(refusalCode(plain.json())).toBe('refusal/CHECKLIST_PHOTO_NEEDED')
+      expect(plain.body).toContain('proved by a photo')
+    }
+    expect((await admin('SELECT count(*)::int AS n FROM "OperationChecklistResult" WHERE "bundleId" = $1 AND "stepCode" = $2', [A.bundle2, 'PHOTO_FRONT']))[0]!.n).toBe(0)
+    // The plain step takes its tick; Passed (the REPORT at the quality step) still waits for the photo.
+    expect((await tick('SEAMS')).statusCode).toBe(201)
+    const held = await report()
+    expect(held.statusCode, held.body).toBe(409)
+    expect(refusalCode(held.json())).toBe('refusal/CHECKLIST_OPEN')
+    expect(held.body).toContain('Photo of the front')
+    // The photo, through the QC photo route: announced, sent, completed → a DONE tick WITH the photo.
+    const announced = await ok('worker', 'POST', `/production/baskets/${A.bundle2}/checklist/PHOTO_FRONT/photo`, { workOrderOperationId: A.qc, originalName: 'front.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256 }, 201)
+    const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(sent.statusCode, sent.body).toBeLessThan(300)
+    const photo = await ok('worker', 'POST', `/production/baskets/${A.bundle2}/checklist/PHOTO_FRONT/photo/${announced.file.id}/complete`, { workOrderOperationId: A.qc, clientEventId: eventId() })
+    expect(photo.tick).toMatchObject({ stepCode: 'PHOTO_FRONT', outcome: 'DONE', fileId: announced.file.id })
+    const after = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
+    expect(after.quality).toMatchObject({ ticks: { required: 1, done: 1 }, photos: { required: 1, done: 1 } })
+    expect(after.quality.steps.every((step: Json) => step.done)).toBe(true)
+    // Every step done: Passed is no longer held by the checklist.
+    const passed = await report()
+    expect(refusalCode(passed.statusCode === 409 ? passed.json() : {}), passed.body).not.toBe('refusal/CHECKLIST_OPEN')
+    expect(passed.statusCode, passed.body).toBe(201)
   })
 })

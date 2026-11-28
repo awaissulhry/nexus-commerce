@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { checklistHold, openSteps, standingTicks, stepsOfInstructions } from './rules'
+import { SCAN_REFUSALS } from '../scans/rules'
+import { checklistHold, openSteps, photoNeededRefusal, standingTicks, stepMet, stepsOfInstructions } from './rules'
 
 const INSTRUCTIONS = ['Sew the collar to the neck line.', '', '[ ] TRIM_THREADS Trim the threads', '  [o] POCKET_ZIP Close the pocket zip  ', '[ ] TRIM_THREADS Named twice', '[x] DONE_ALREADY Not a step', '[ ] lower Not a code', '[ ] NO_WORDS'].join('\n')
 
@@ -39,5 +40,40 @@ describe('what stands and what holds Finish', () => {
     expect(checklistHold([], { bundleCode: 'B-1' })).toBeNull()
     expect(checklistHold(steps.slice(0, 1), { bundleCode: 'B-1' })).toMatchObject({ code: 'CHECKLIST_OPEN', final: false, message: 'Bundle B-1: one step is not ticked yet (First).' })
     expect(checklistHold(steps, { bundleCode: 'B-1' })?.message).toBe('Bundle B-1: 5 steps are not ticked yet (First, Second, Third and 2 more).')
+  })
+})
+
+describe('a step proved by a photo (owb-fl-f1a: `[p] CODE words`)', () => {
+  const steps = stepsOfInstructions(['Check the jacket.', '[ ] SEAMS Check the seams', '[p] PHOTO_FRONT Photo of the front', '[o] TAG Check the hang tag'].join('\n'))
+
+  it('reads `[p]` as a required step with photo: true; `[ ]` and `[o]` carry no photo mark', () => {
+    expect(steps).toEqual([
+      { code: 'SEAMS', words: 'Check the seams', required: true },
+      { code: 'PHOTO_FRONT', words: 'Photo of the front', required: true, photo: true },
+      { code: 'TAG', words: 'Check the hang tag', required: false },
+    ])
+  })
+
+  it('is met only by the standing tick WITH its photo: a plain tick (DONE or NOT_APPLICABLE) leaves it open', () => {
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT' }]).map((step) => step.code)).toEqual(['PHOTO_FRONT'])
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', fileId: null }]).map((step) => step.code)).toEqual(['PHOTO_FRONT'])
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', fileId: 'f-1' }])).toEqual([])
+    // The latest tick stands: a plain one after the photo leaves the step open again.
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', fileId: 'f-1' }, { stepCode: 'PHOTO_FRONT', fileId: null }]).map((step) => step.code)).toEqual(['PHOTO_FRONT'])
+    // A plain step is met by any tick, a photo on it too.
+    expect(stepMet(steps[0]!, { stepCode: 'SEAMS' })).toBe(true)
+    expect(stepMet(steps[0]!, { stepCode: 'SEAMS', fileId: 'f-2' })).toBe(true)
+    expect(stepMet(steps[1]!, undefined)).toBe(false)
+  })
+
+  it('holds Finish in words that name the photo; a plain tick on it is refused, final, with its own code', () => {
+    expect(checklistHold(openSteps(steps, [{ stepCode: 'SEAMS' }]), { bundleCode: 'B-1' })).toMatchObject({
+      code: 'CHECKLIST_OPEN',
+      final: false,
+      message: 'Bundle B-1: one step is not done yet (Photo of the front).',
+      fix: 'Tick the steps and take the photos, then Finish.',
+    })
+    expect(photoNeededRefusal(steps[1]!)).toEqual({ code: 'CHECKLIST_PHOTO_NEEDED', message: 'Photo of the front: this step is proved by a photo, not a tick.', fix: 'Take its photo with the camera on the step.', final: true })
+    expect(SCAN_REFUSALS).toContain('CHECKLIST_PHOTO_NEEDED')
   })
 })
