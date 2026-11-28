@@ -1,102 +1,221 @@
 /*
- * owb-ss3 step 3.4 — Warehouse › Ready to ship and Our warehouses (ready-to-ship/view, our-warehouses/view). The sections are the record
- * kit's (lib/record-sections: `fw-pt`, a size container). DS tokens only (no raw colour): light and dark come from the tokens. A phone
- * stacks the cards (no sideways scroll at 375 px); a wide room fills the row with them (no dead space at 1440 / 1920).
+ * owb-ss3 step 3.4, look-matched in owb-ss-lm1a — Shipping › Ready to ship and Our warehouses (ready-to-ship/view, our-warehouses/view),
+ * drawn as the prototype (ship.js `officeShip`, office.js `officeWarehouse`): wide cards with a toned left edge, the order's picture, a
+ * bold "NUMBER · what it is" and a grey line under it, the act at the right; a customer's small-caps head row; the bar of acts while
+ * orders are ticked; shipment rows. The sections are the record kit's (lib/record-sections: `fw-pt`, a size container). DS tokens only
+ * (no raw colour): light and dark come from the tokens. A phone stacks (no sideways scroll at 375 px); a wide room keeps the cards the
+ * full width of their section (no dead space at 1440 / 1920).
  */
 .fw-rts,
 .fw-ows {
   padding: var(--nds-space-16);
   min-width: 0;
 }
-.fw-rts-groups,
-.fw-ows-rows {
-  display: grid;
+.fw-rts-stack,
+.fw-ows-stack {
+  display: flex;
+  flex-direction: column;
   gap: var(--nds-space-12);
-  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
-@container sec (min-width: 760px) {
-  .fw-rts-groups,
-  .fw-ows-rows { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-}
-.fw-rts-card,
-.fw-ows-card {
+.fw-rts-group {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface);
+  gap: var(--nds-space-10);
   min-width: 0;
 }
-.fw-rts-card-h,
-.fw-ows-card-h {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-.fw-rts-card-t,
-.fw-ows-card-t {
-  flex: 1 1 160px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.fw-rts-mu,
-.fw-ows-mu {
-  margin: 0;
-  font-size: var(--nds-font-size-xs);
-  color: var(--nds-text-muted);
-}
-.fw-rts-link,
-.fw-ows-link {
-  color: var(--nds-text-link);
-  font-weight: var(--nds-font-weight-semibold);
-}
-.fw-rts-orders,
-.fw-rts-ships,
-.fw-ows-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-width: 0;
-}
-.fw-rts-order,
-.fw-rts-ship,
-.fw-ows-item {
+
+/* the customer's head row: tick-all · CUSTOMER · count · "These orders can go in one shipment." */
+.fw-rts-gh {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4) var(--nds-space-10);
-  min-height: 32px;
-  font-size: var(--nds-font-size-sm);
   min-width: 0;
 }
-.fw-rts-ship,
-.fw-ows-item {
-  padding: var(--nds-space-8) 0;
-  border-top: 1px solid var(--nds-border-subtle);
+.fw-rts-gname {
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nds-text-muted);
+  overflow-wrap: anywhere;
 }
-.fw-rts-ship:first-child,
-.fw-ows-item:first-child { border-top: 0; }
-.fw-rts-sp,
-.fw-ows-sp { flex: 1 1 auto; }
-.fw-rts-t,
-.fw-ows-t { font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
+.fw-rts-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--nds-space-6);
+  border-radius: 999px;
+  background: var(--nds-pill-neutral-bg);
+  color: var(--nds-pill-neutral-fg);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-rts-gnote {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-muted);
+}
+
+/* one order: its box outside, then the wide card */
+.fw-rts-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-rts-bcard,
+.fw-ows-bcard {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  min-width: 0;
+}
+.fw-rts-bcard.is-ready { border-left-color: var(--nds-success); }
+.fw-ows-bcard.is-here { border-left-color: var(--nds-grid-tone-slate-fg); }
+.fw-ows-bcard.is-way { border-left-color: var(--nds-info); }
+.fw-rts-bmain,
+.fw-ows-bmain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  min-width: 0;
+}
+.fw-rts-blink,
+.fw-ows-blink {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  flex: 1 1 220px;
+  color: inherit;
+  text-decoration: none;
+}
+.fw-rts-bt,
+.fw-ows-bt {
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-link);
+  overflow-wrap: anywhere;
+}
+.fw-ows-bt a,
+.fw-ows-bs a { color: inherit; text-decoration: none; }
+.fw-rts-blink:hover .fw-rts-bt,
+.fw-ows-bt a:hover,
+.fw-ows-bs a:hover { text-decoration: underline; }
+.fw-rts-bs,
+.fw-ows-bs {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-muted);
+  overflow-wrap: anywhere;
+}
+.fw-ows-bmeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+  margin-top: var(--nds-space-4);
+}
+
+/* the bar of acts while orders are ticked */
+.fw-rts-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-block: 1px solid var(--nds-primary);
+  background: var(--nds-primary-soft);
+  margin-bottom: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-rts-bulkn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-primary);
+}
+.fw-rts-sp { flex: 1 1 auto; }
+
+/* the shipments part */
 .fw-rts-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-6);
+  margin-bottom: var(--nds-space-10);
   min-width: 0;
 }
-.fw-ows-h3 {
-  margin: 0;
+.fw-rts-ships {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-rts-ship {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
   font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text);
+  min-width: 0;
+}
+.fw-rts-sicon {
+  display: inline-flex;
+  color: var(--nds-text-muted);
+}
+.fw-rts-smain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-rts-ssmall {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-muted);
+}
+.fw-rts-mono { font-family: var(--nds-font-mono); }
+
+/* Our warehouses: the empty warehouse (icon in a soft circle + words), as the prototype's `.empty` */
+.fw-ows-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-24) var(--nds-space-12);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+}
+.fw-ows-empty-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+}
+
+@container sec (max-width: 520px) {
+  .fw-rts-bcard,
+  .fw-ows-bcard { gap: var(--nds-space-10); padding: var(--nds-space-10); }
+  .fw-rts-bmain > :last-child,
+  .fw-ows-bmain > :last-child { flex: 1 1 100%; }
 }

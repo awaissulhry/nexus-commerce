@@ -77,7 +77,8 @@ export const ourWarehousesContract = defineContract({
           atWarehouse: z.array(
             output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), arrivedAt: instant(), labelSentAt: instant().nullable() }),
           ),
-          onTheWay: z.array(output({ shipmentId: id(), number: z.string(), customer, pieces: z.number().int(), shippedAt: instant() })),
+          // owb-ss-lm1a (look match, office.js officeWarehouse): a shipment on its way names its orders and whether the label came too.
+          onTheWay: z.array(output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), shippedAt: instant(), labelSentAt: instant().nullable() })),
         }),
       ),
     }),
