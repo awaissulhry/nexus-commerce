@@ -479,13 +479,15 @@
     "next1": "La fabbrica legge il vostro ordine.",
     "next2": "Conferma l’ordine e la data.",
     "next3": "Fino ad allora potete cambiare tutto, o ritirarlo.",
-    "keys": "Esc salva e chiude. Ctrl + Invio (⌘ + Invio) invia. Serve solo un oggetto.",
     "sentTitle": "Inviato",
     "sentLine": "Il vostro ordine · {subject} è alla fabbrica.",
     "sentWanted": "vi serve per {day}",
     "sent1": "Ora: la fabbrica legge il vostro ordine.",
     "sent2": "Poi: conferma l’ordine e la data. Lo vedete in Ordini e nella chat.",
-    "sent3": "Fino ad allora potete cambiare tutto: le righe, i file, l’immagine — oppure ritirarlo. Dopo, una modifica è una richiesta."
+    "sent3": "Fino ad allora potete cambiare tutto: le righe, i file, l’immagine — oppure ritirarlo. Dopo, una modifica è una richiesta.",
+    "only": "Serve solo un oggetto.",
+    "to": "A: {company} · Vendite",
+    "filesHint": "Trascinate un file su questa finestra, oppure allegatelo."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, FileText, Image as ImageIcon, Info, Paperclip, Send, Trash2 } from 'lucide-react'
+import { CircleCheck, FileText, Image as ImageIcon, Info, Mail, Paperclip, Send, Trash2 } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
@@ -35,6 +35,8 @@ export interface DraftWindowModel {
   readonly phase: DraftWindowPhase
   /** The subject, else "New order". */
   readonly title: string
+  /** owb-po-lm2: whom the order goes to (the portal's company: "To: Seed Factory A · Sales"); absent: not said. */
+  readonly to?: string | null
   /** "Draft saved 10:42", "Saved 10:42 by Marta", "Not saved yet". */
   readonly saved: string
   /** "Drafts n": the customer's other drafts (null: none to show). */
@@ -125,12 +127,27 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       {t('window.another')}
     </Button>
   ) : editing ? (
-    <Button size="sm" variant="quiet" aria-label={t('window.delete')} heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
-      <Trash2 size={14} aria-hidden />
-    </Button>
+    // owb-po-lm2 (prototype foot): "Only a subject is needed." at the left, the bin beside the way out.
+    <>
+      <span className="fw-od-quiet fw-odw-only">
+        <Info size={14} aria-hidden /> {t('window.only')}
+      </span>
+      <Button size="sm" variant="quiet" aria-label={t('window.delete')} heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
+        <Trash2 size={14} aria-hidden />
+      </Button>
+    </>
   ) : null
+  // owb-po-lm2 (prototype head): the icon tile beside the window's name — a mail while it is written, a tick once it is sent.
+  const title = (
+    <span className="fw-odw-title">
+      <span className="fw-odw-tile" aria-hidden>
+        {sent ? <CircleCheck size={18} /> : <Mail size={18} />}
+      </span>
+      <span>{sent ? t('window.sentTitle') : model.title}</span>
+    </span>
+  )
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={sent ? t('window.sentTitle') : model.title} subtitle={editing ? model.saved : undefined} act={act} more={more} size="xl" closeHeld={model.busy ? t('window.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} title={title} subtitle={editing ? model.saved : undefined} act={act} more={more} size="xl" closeHeld={model.busy ? t('window.busy') : null}>
       <DraftWindowBody model={model} actions={actions} slots={slots} />
     </WindowShell>
   )
@@ -184,6 +201,7 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
       {model.drafts && model.drafts.length > 0 ? <DraftsList drafts={model.drafts} actions={actions} held={model.writeHeld} /> : null}
       <div className="fw-odw-main">
         <div className="fw-odw-body">
+          <Card padded>
           <section className="fw-odw-top" aria-label={t('mail.subject')}>
             <Button className="fw-odw-pic" variant="quiet" aria-label={t('window.picture')} heldReason={model.picture ? model.picture.held : t('window.pictureLater')} onClick={() => actions.onPicture?.()}>
               <ImageIcon size={28} aria-hidden />
@@ -202,6 +220,16 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
                   onBlur={() => actions.onHeaderLeave?.('subject')}
                 />
               </Field>
+              {model.to ? (
+                <span className="fw-odw-to">
+                  <Tag tone="neutral">
+                    <span className="fw-odw-av" aria-hidden>
+                      {model.to.trim().charAt(0).toUpperCase()}
+                    </span>{' '}
+                    {t('window.to', { company: model.to })}
+                  </Tag>
+                </span>
+              ) : null}
               <div className="fw-odw-three" id="od-date" tabIndex={-1}>
                 <Field label={t('window.wanted')} error={error('requestedDate')}>
                   <DateField
@@ -246,6 +274,8 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
               </div>
             </div>
           </section>
+          </Card>
+          <Card padded>
           <section className="fw-odw-sec" id="od-products" tabIndex={-1} aria-labelledby="odw-lines">
             <div className="fw-od-parthead">
               <h3 id="odw-lines" className="fw-od-h2">
@@ -256,19 +286,29 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
             <OrderLinesTable model={model.lines} actions={actions.lines} foot={slots?.addFrom} />
             {slots?.panels}
           </section>
-          <FilesSection model={model} actions={actions} />
+          </Card>
+          <Card padded>
+            <FilesSection model={model} actions={actions} />
+          </Card>
+          <Card padded>
           <section className="fw-odw-sec" aria-labelledby="odw-message">
             <Field label={t('window.message')} error={error('note')}>
               <Textarea value={model.header.note} rows={5} honourRows maxLength={4000} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions.onHeader?.('note', event.target.value)} onBlur={() => actions.onHeaderLeave?.('note')} />
             </Field>
           </section>
+          </Card>
         </div>
         <aside className="fw-odw-side" aria-label={t('window.oneLook')}>
           <Card padded>
-            <section className="fw-od-section" aria-label={t('window.oneLook')}>
-              <h3 className="fw-od-h2">{t('window.oneLook')}</h3>
+            <section className="fw-odw-sum" aria-label={t('window.oneLook')}>
+              <span className="fw-odw-sumpic" aria-hidden>
+                <ImageIcon size={22} />
+              </span>
+              <span className="fw-odw-sumtext">
+              <strong className="fw-odw-sumtitle">{model.title}</strong>
               <p className="fw-od-quiet">{model.side.lines > 0 ? t('window.summary', { lines: model.side.lines, pieces: model.side.pieces }) : t('window.summaryNone')}</p>
               {model.side.sum ? <p className="fw-od-total">{t('window.sum', { sum: model.side.sum })}</p> : null}
+              </span>
             </section>
           </Card>
           <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} noProducts={model.side.lines === 0} onGo={actions.onStillOpen} />
@@ -286,9 +326,6 @@ export function DraftWindowBody({ model, actions, slots }: { model: DraftWindowM
           </Card>
         </aside>
       </div>
-      <p className="fw-od-quiet">
-        <Info size={14} aria-hidden /> {t('window.keys')}
-      </p>
     </div>
   )
 }
@@ -361,6 +398,7 @@ function FilesSection({ model, actions }: { model: DraftWindowModel; actions: Dr
           {t('window.files')}
         </h3>
         {count > 0 ? <Tag tone="neutral">{count}</Tag> : null}
+        <span className="fw-od-quiet">{t('window.filesHint')}</span>
         <span className="fw-odw-grow" />
         {model.files.open
           ? kinds.map((kind) => (
