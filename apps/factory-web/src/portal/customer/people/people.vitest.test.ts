@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
@@ -36,7 +36,12 @@ describe('owb-po4.3 — Your people', () => {
   it('draws the team cards: each person, the role and what the role does; the factory’s people for the brand; the wall in one line', () => {
     const html = drawPeople('admin')
     expect(html).toContain('People of your company')
-    expect(html).toContain('What this person does')
+    // "What this person does" is a column of the team's grid (drawn in the browser, not in a static render): the column and its words.
+    const section = readFileSync(new URL('../../shared/account/view/ColleaguesSection.tsx', import.meta.url), 'utf8')
+    expect(section).toContain("if (does) list.push({ colId: 'does', headerName: t('users.col.does')")
+    expect(readFileSync(new URL('./view/PeopleView.tsx', import.meta.url), 'utf8')).toContain("title={t('people.ours')} does />")
+    expect(CATALOGUE.en['portal-account']!['users.col.does']).toBe('What this person does')
+    expect(CATALOGUE.it['portal-account']!['users.col.does']).toBeTruthy()
     expect(html).toContain('Factory people for your brand')
     expect(html).toContain('Sam Esempio')
     expect(html).toContain('Sales for your brand')

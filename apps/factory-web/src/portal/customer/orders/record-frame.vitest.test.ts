@@ -10,12 +10,10 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { portalArrivalOf } from '../../shell/record/model'
 // F-SA-264
-import { bandThreadOf, DEFAULT_PORTAL_DOCK_WIDTH, isPortalThreadKey, PORTAL_DOCK_COLUMNS, PORTAL_DOCK_COLUMNS_OF, PORTAL_DOCK_WIDTHS, portalFirstWidth, portalHiddenKey, portalWidthKey, readPortalDock, writePortalDock } from '../../shell/record/model'
-import { PortalRecordFrame } from '../../shell/record/PortalRecordFrame'
+import { DEFAULT_PORTAL_DOCK_WIDTH, isPortalThreadKey, PORTAL_DOCK_COLUMNS, PORTAL_DOCK_COLUMNS_OF, PORTAL_DOCK_WIDTHS, portalFirstWidth, portalHiddenKey, portalWidthKey, readPortalDock, writePortalDock } from '../../shell/record/model'
 import type { OrderRecord } from './api'
 import { orderBandOf, orderTabsOf, type OrderBandFacts } from './band'
-import { documentsRead, orderRecord, orderWords, progressRead, requestsOf, shellOf, shipmentsRead, threadOf, words } from './design-data'
-import { withThreadButton } from '../../shell/fixtures'
+import { documentsRead, orderRecord, orderWords, progressRead, requestsOf, shellOf, shipmentsRead, words } from './design-data'
 import { madeFromOf, orderNameOf, orderRefOf, orderThreadHref, RECORD_TABS, recordHref, stateLineKey, tabOf, threadHref, type RecordTab } from './model'
 import { CustomerCase, type CustomerCaseBuilder } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -24,8 +22,9 @@ import { WithMessages } from '../../../record-panels/i18n' // pp-w1 (w1.4)
 
 /**
  * B-TH-275 (threads plan TH-6; P-CUS-ORD.band, .body, .thread; picture 22; wall W02, W08, W09, W10, W13, W14, W36): the customer's
- * order on the portal record frame — 5 → 4 tabs (pp-w1: Overview, Lines, Shipments, Files, under the band), the conversation docked
- * (no Messages tab, no Ask modal), an old `?tab=messages` lands on Overview with the conversation shown, "Your order is confirmed" only
+ * order on the portal record frame — the tabs under the band (pp-w1; owb-po5.2: Overview, Lines, Money with the price grain, Shipments,
+ * Files), no Messages tab, no Ask modal, and (owb-po6.4, lead decision) no docked conversation: the band's Chat opens the top bar's panel
+ * at the order (the dock's own rules: returns/dock.vitest.test.ts); an old `?tab=messages` lands on Overview with the chat open, "Your order is confirmed" only
  * for a CONFIRMED order, the customer's own number and never the office's SO- series, and Brand Beta's page holds nothing of Brand
  * Alpha.
  */
@@ -35,8 +34,9 @@ const t = (locale: Locale) => words(locale)
 const FACTS: OrderBandFacts = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
 
 describe('tabs 5 → 4: the conversation docks, never a Messages tab', () => {
-  it('four tabs in order; Messages is gone', () => {
-    expect([...RECORD_TABS]).toEqual(['overview', 'lines', 'shipments', 'files'])
+  // owb-po5.2 (plan § 5h, on purpose): five tabs — Money (only for who sees prices) after Lines.
+  it('the tabs in order; Messages is gone', () => {
+    expect([...RECORD_TABS]).toEqual(['overview', 'lines', 'money', 'shipments', 'files'])
     expect((RECORD_TABS as readonly string[]).includes('messages')).toBe(false)
   })
 
@@ -62,8 +62,12 @@ describe('tabs 5 → 4: the conversation docks, never a Messages tab', () => {
     expect(band.refs).toEqual({ theirs: record.order.customerRef, ours: null })
     // pp-w1 (w1.3, D6 a): the tabs left the band for the body (orderTabsOf).
     expect(band.tabs ?? null).toBeNull()
-    expect(orderTabsOf({ words: orderWords('en'), record, prefix: '/p/X', toConfirm: false, files: null }).map((item) => item.id)).toEqual([...RECORD_TABS])
+    // owb-po5.2: Money only with the price grain.
+    expect(orderTabsOf({ words: orderWords('en'), record, prefix: '/p/X', toConfirm: false, files: null }).map((item) => item.id)).toEqual(RECORD_TABS.filter((tab) => tab !== 'money'))
+    expect(orderTabsOf({ words: orderWords('en'), record, prefix: '/p/X', toConfirm: false, files: null, money: true }).map((item) => item.id)).toEqual([...RECORD_TABS])
     expect(band.ask).toEqual({ type: 'SalesOrder', id: record.order.id, label: 'Your order 11' })
+    // owb-po6.4 (lead decision): the band's Chat opens the top bar's panel at this order.
+    expect(band.chat).toEqual({ type: 'SalesOrder', id: record.order.id, label: 'Your order 11' })
     expect(JSON.stringify(band, (_key, value) => (typeof value === 'function' ? undefined : value))).not.toMatch(/\bSO-\d{4}-\d+/)
   })
 })
@@ -146,15 +150,16 @@ function betaModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
 
 function betaCase(record: OrderRecord, tab: RecordTab, over: Partial<OrderRecordViewModel> = {}): CustomerCaseBuilder {
   return (locale) => ({
-    // pp-w1 (w1.1): the frame's "Messages (2 new)" rides in the band (the design's band carries it: withThreadButton).
+    // owb-po6.4 (lead decision): no docked conversation — the band's Chat with this order's new messages opens the top bar's panel.
     // pp-w2: "Made from your request #2" is the band's (the Overview draws it no more), from the page's summary read.
-    shell: shellOf(locale, withThreadButton(orderBandOf({ words: orderWords(locale), record, prefix: PREFIX_BETA, facts: { ...FACTS, madeFrom: betaModel(record, { tab, ...over }).madeFrom ?? null } }), betaModel(record, { tab, ...over }).frame), {
+    shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX_BETA, facts: { ...FACTS, madeFrom: betaModel(record, { tab, ...over }).madeFrom ?? null } }), {
+      chat: { count: 2, open: false, here: 2 },
       partyName: BRAND_BETA.legalName,
       person: { displayName: BRAND_BETA.portalPerson.name, email: BRAND_BETA.portalPerson.email },
       prefix: PREFIX_BETA,
       path: `/orders/${record.order.id}`,
     }),
-    body: { kind: 'record', model: betaModel(record, { tab, ...over }), thread: threadOf(locale) },
+    body: { kind: 'record', model: betaModel(record, { tab, ...over }), thread: null },
   })
 }
 
@@ -175,23 +180,19 @@ describe('Brand Beta’s order page (W02, W10, W13, W14): its own records, numbe
     }
   })
 
-  it('docked: ONE conversation beside the body, named, `#messages` for "Ask a question"; no Messages tab in the band', () => {
-    const html = draw(betaCase(betaRecord(), 'overview'), 'en')
-    expect(html.match(/<aside/g)?.length).toBe(1)
-    expect(html).toContain('id="messages"')
-    expect(html).toContain('aria-label="Messages: Your order 4"')
-    expect(html).toContain('data-mode="docked"')
-    expect(textOf(html)).toContain('Your order 4')
-    expect(html).not.toContain('tab=messages')
-  })
-
-  it('under 1280 px: "Messages (2 new)" opens the conversation full width', () => {
-    const html = draw(betaCase(betaRecord(), 'lines', { frame: { mode: 'stacked', newCount: 2 } }), 'en')
-    expect(html).toContain('data-mode="stacked"')
-    expect(html).toContain('data-view="body"')
-    expect(textOf(html)).toContain('Messages (2 new)')
-    const open = draw(betaCase(betaRecord(), 'lines', { frame: { mode: 'stacked', viewOpen: true } }), 'en')
-    expect(open).toContain('data-view="thread"')
+  // owb-po6.4 / owb-f1d (lead decision, design § 5d, on purpose): the order page docks no conversation; the dock's own rules moved to the
+  // return page (returns/dock.vitest.test.ts).
+  it('no docked conversation: the band’s Chat with the order’s new messages (before the page’s main) opens the panel; no Messages tab', () => {
+    for (const frame of [{ mode: 'docked' as const }, { mode: 'stacked' as const, newCount: 2 }]) {
+      const html = draw(betaCase(betaRecord(), 'overview', { frame }), 'en')
+      expect(html).not.toContain('fw-prf-dock')
+      expect(html).not.toContain('id="messages"')
+      expect(html).not.toContain('tab=messages')
+      expect(textOf(html).match(/Chat · 2 new/g)?.length).toBe(1)
+      expect(html).toContain('aria-label="Chat, 2 new messages"')
+      expect(html.indexOf('fw-pband-thread')).toBeLessThan(html.indexOf('id="main-content"'))
+    }
+    expect(textOf(draw(betaCase(betaRecord(), 'lines'), 'it'))).toContain('Chat · 2 nuovi')
   })
 
   it('the confirmed sentence shows on a CONFIRMED order only; "Made from your request #2" links its page', () => {
@@ -208,7 +209,7 @@ describe('Brand Beta’s order page (W02, W10, W13, W14): its own records, numbe
 
   it('a missing order draws no conversation (the same words for another customer’s order)', () => {
     const html = draw(betaCase(betaRecord(), 'overview', { state: 'missing', record: null }), 'en')
-    expect(html).not.toContain('<aside')
+    expect(html).not.toContain('fw-prf-dock') // owb-po4.2: the rail is an <aside>; no dock
     expect(textOf(html)).toContain('It is not one of your orders, or it no longer exists.')
   })
 })
@@ -274,61 +275,9 @@ describe('F-SA-264 / pp-w1 — the customer’s conversation: ONE head row, the 
     expect(isPortalThreadKey(key({}))).toBe(false)
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("if ((event.key !== 'j' && event.key !== 'k') || event.metaKey || event.ctrlKey || event.altKey) return")
-    expect(orderBandOf({ words: orderWords('en'), record: betaRecord(), prefix: PREFIX_BETA, facts: FACTS }).keys?.some((entry) => entry.keys.join('') === '⌘J')).toBe(true)
-  })
-
-  it('docked: ONE head row — the frame draws no tools row and no door; it hands the thread its widths, the current one and the chooser', () => {
-    for (const locale of ['en', 'it'] as const) {
-      const html = draw(betaCase(betaRecord(), 'overview', { frame: { mode: 'docked', width: 'half' } }), locale)
-      expect(html).not.toContain('fw-prf-tools')
-      expect(html).not.toContain('fw-prf-door')
-      expect(html).toContain('data-width="half"')
-      expect(html).toContain('--fw-prf-cols:minmax(0, 1fr) minmax(0, 1fr)')
-      expect(html).not.toContain('is-hidden')
-      expect(scanText(html, BRAND_ALPHA)).toEqual([])
-    }
-    // The thread (PortalThread live) receives `width` + `choose`: its head's ⋯ draws a third · 40 % · half, Hide, Default (pt-'s rows).
-    const handed: Array<{ width?: unknown; choose?: unknown }> = []
-    function Probe(props: { width?: unknown; choose?: unknown }) {
-      handed.push(props)
-      return null
-    }
-    const frameOf = (design: { mode: 'docked' | 'stacked'; width?: 'third' | 'forty' | 'half'; hidden?: boolean }) =>
-      render(createElement(PortalRecordFrame, { thread: createElement(Probe), threadLabel: 'Messages: Your order 4', design, children: createElement('p', null, 'body') }))
-    frameOf({ mode: 'docked', width: 'third' })
-    expect(handed.at(-1)?.width).toEqual({ widths: ['third', 'forty', 'half'], current: 'third' })
-    expect(typeof handed.at(-1)?.choose).toBe('function')
-    // Off screen (hidden, or narrower), nothing to choose: no rows.
-    frameOf({ mode: 'docked', width: 'third', hidden: true })
-    expect(handed.at(-1)?.width).toBeUndefined()
-    frameOf({ mode: 'stacked' })
-    expect(handed.at(-1)?.choose).toBeUndefined()
-  })
-
-  it('hidden: the body takes the whole width, the band’s "Messages (2 new)" brings it back (no lone row); the conversation stays mounted', () => {
-    const html = draw(betaCase(betaRecord(), 'lines', { frame: { mode: 'docked', hidden: true, newCount: 2 } }), 'en')
-    expect(html).toContain('class="fw-prf has-thread is-hidden"')
-    expect(html).toContain('fw-pband-thread')
-    expect(textOf(html)).toContain('Messages (2 new)')
-    expect(html.match(/<aside/g)?.length).toBe(1)
-    expect(html.indexOf('fw-pband-thread')).toBeLessThan(html.indexOf('id="main-content"'))
-    const it = textOf(draw(betaCase(betaRecord(), 'lines', { frame: { mode: 'docked', hidden: true } }), 'it'))
-    expect(it).toContain('Messaggi')
-    expect(bandThreadOf({ hasThread: true, mode: 'docked', hidden: true, viewOpen: false, count: 3 })).toEqual({ count: 3 })
-    expect(bandThreadOf({ hasThread: true, mode: 'docked', hidden: false, viewOpen: false, count: 3 })).toBeNull()
-    expect(bandThreadOf({ hasThread: true, mode: 'stacked', hidden: false, viewOpen: false, count: 0 })).toEqual({ count: 0 })
-    expect(bandThreadOf({ hasThread: true, mode: 'stacked', hidden: false, viewOpen: true, count: 2 })).toBeNull()
-    expect(bandThreadOf({ hasThread: false, mode: 'stacked', hidden: false, viewOpen: false, count: 2 })).toBeNull()
-    // A hidden docked conversation marks nothing read (it is not on screen).
-    const frame = readFileSync(new URL('../../shell/record/PortalRecordFrame.tsx', import.meta.url), 'utf8')
-    expect(frame).toContain("const onScreen = (mode === 'docked' && !dockHidden) || viewOpen")
-  })
-
-  it('narrower than 1280 px: no head rows; the band’s "Messages (2 new)" opens the full-width view (one button, no body row)', () => {
-    const html = draw(betaCase(betaRecord(), 'overview', { frame: { mode: 'stacked', newCount: 2 } }), 'en')
-    expect(html).not.toContain('fw-prf-bar')
-    expect(textOf(html).match(/Messages \(2 new\)/g)?.length).toBe(1)
-    expect(html).toContain('aria-label="Messages, 2 new"')
+    // owb-f1d: the order page docks no conversation — its band names no ⌘J (a dead key); a docking page's frame keeps it (PortalRecordFrame).
+    expect(orderBandOf({ words: orderWords('en'), record: betaRecord(), prefix: PREFIX_BETA, facts: FACTS }).keys?.some((entry) => entry.keys.join('') === '⌘J')).toBe(false)
+    expect(readFileSync(new URL('../../shell/record/PortalRecordFrame.tsx', import.meta.url), 'utf8')).toContain('if (!isPortalThreadKey(event)) return')
   })
 
   // pt-w2 / pp-w1: the thread's face is the shared one (lib/record-thread/partner) — the frame only hands it the dock's choices.

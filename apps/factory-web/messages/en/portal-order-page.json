@@ -26,7 +26,7 @@
       "sent": "Until the factory confirms it, you can take it back to change it."
     },
     "lines": {
-      "draft": "You change the lines of a draft in the order window.",
+      "draft": "Change the lines here, or open the order for its sizes, options and columns.",
       "sent": "The order is sent: take it back to change it.",
       "open": "Open the order"
     }
@@ -103,7 +103,8 @@
     "askLine": "Line {seq}: {pieces} pieces (now {now})",
     "unsaved_one": "{count} change to the lines is not asked yet.",
     "unsaved_other": "{count} changes to the lines are not asked yet.",
-    "draftHeld": "You change the lines of a draft in the order window."
+    "draftHeld": "Your role reads draft orders: a colleague who may change drafts changes the lines.",
+    "saveFailed": "The line was not saved. Try again in a moment."
   },
   "money": {
     "totals": "Totals",
@@ -143,7 +144,8 @@
       "amount": "Amount paid",
       "paidOn": "Paid on",
       "method": "How (bank transfer, card…)",
-      "note": "Note for the factory"
+      "note": "Note for the factory",
+      "file": "Proof of payment (optional)"
     },
     "send": "Tell the factory",
     "sendFailed": "The factory was not told. Try again in a moment.",
@@ -253,7 +255,15 @@
       "PART": "Part paid",
       "OPEN": "Open"
     },
-    "toldShort": "You told the factory"
+    "toldShort": "You told the factory",
+    "file": {
+      "hint": "A bank receipt or the transfer's PDF. It is shared with the factory on this order.",
+      "choose": "Attach a file…",
+      "remove": "Remove",
+      "busy": "Sending…",
+      "checking": "The file is still being checked. Try again in a moment, or remove it and send the notice without it.",
+      "mayUpload": "Attaching a file needs the right to upload files."
+    }
   },
   "shipments": {
     "report": "Report a complaint or a return…"

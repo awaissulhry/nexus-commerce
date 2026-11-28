@@ -49,6 +49,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office(['orders.view', 'production.structures.rules']),
   teams: office(['orders.view', 'workorders.view', 'production.teams.assign']),
   designer: office(['orders.view.own', 'files.read']),
+  // Sales of another brand: the rules right over one other customer only, no screen company (the brand wall, B-PR-10).
+  otherBrand: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: ['orders.view', 'production.structures.rules'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [] } as SessionContext,
 }
 
@@ -102,7 +104,7 @@ async function planted(work: () => Promise<void>): Promise<void> {
 async function anotherOrder(): Promise<string> {
   const id = newId()
   await planted(async () => {
-    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(0, 8)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
+    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(-12)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
     await db.admin.query(
       `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'orderId', $1::uuid))).* FROM "SalesOrderLine" l WHERE l."orderId" = $2::uuid`,
       [id, production.salesOrderId],
@@ -169,6 +171,19 @@ describe('order structures (6.2): the production manager keeps them', () => {
     // The production manager keeps the structures, not the rules.
     const structure = await newStructure('Made-up manager way')
     expect((await call('manager', 'POST', '/production/structure-rules', { partyId: T.party, category: 'VEST', structureId: structure.id })).statusCode).toBe(403)
+  })
+})
+
+describe('the structure window’s office people (fix list item 9)', () => {
+  it('the production manager reads the active office people under production.structures.manage (no tasks right); sales, the designer and the floor do not', async () => {
+    const read = await ok('manager', 'GET', '/production/order-structures/people')
+    expect(read.people).toEqual(expect.arrayContaining([{ id: auth.memberId, name: 'Seed Member' }, { id: auth.ownerId, name: 'Seed Owner' }]))
+    expect(read.people.map((person: Json) => person.id)).not.toContain(auth.invitedId)
+    expect(read.complete).toBe(true)
+    // Every person it names is one a structure takes.
+    const structure = await newStructure('Made-up people way', [], read.people.slice(0, 3).map((person: Json) => person.id))
+    expect(structure.people).toHaveLength(Math.min(3, read.people.length))
+    for (const session of ['sales', 'designer', 'floor']) expect((await call(session, 'GET', '/production/order-structures/people')).statusCode, session).toBe(403)
   })
 })
 
@@ -244,6 +259,17 @@ describe('structure rules (6.2): sales keeps the list', () => {
     const customer = await ok('sales', 'GET', `/production/customers/${T.party}/structure-rules`)
     expect(customer.rules.map((rule: Json) => rule.id)).toContain(gloves.id)
     expect(customer.may).toEqual({ write: true })
+  })
+})
+
+describe('the brand wall (B-PR-10): another brand’s customer is never named', () => {
+  it('the customer page’s rules and Try an order answer another brand’s customer word for word as an unknown id: 404 “Customer not found.”', async () => {
+    for (const partyId of [T.party, newId()]) {
+      const page = await call('otherBrand', 'GET', `/production/customers/${partyId}/structure-rules`)
+      expect([page.statusCode, page.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
+      const tried = await call('otherBrand', 'POST', '/production/structure-rules/try', { partyId, category: 'JACKET' })
+      expect([tried.statusCode, tried.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
+    }
   })
 })
 
@@ -344,6 +370,53 @@ describe('at Confirm (6.4 a): the structures give the teams and the people', () 
   })
 })
 
+describe('not started, the order follows the rules live (fix list item 12)', () => {
+  it('a rule, a structure and the choice by hand re-plan the teams a rule gave; teams given by hand and a printed order are never touched', async () => {
+    await closeAllRules()
+    const first = await newTeam(`T-${run}-L1`)
+    const second = await newTeam(`T-${run}-L2`)
+    const one = await newStructure('Made-up live way', [first])
+    const two = await newStructure('Made-up other live way', [second])
+    const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: one.id })
+    const orderId = await anotherOrder()
+    const byHand = await anotherOrder()
+    const printed = await anotherOrder()
+    for (const id of [orderId, byHand, printed]) await handler().handle(envelope('sales_order.created', { orderId: id, number: 'T-SO', quoteId: null, versionId: null, partyId: T.party, depositRequestIds: [] }), { caller: systemCaller(), attempt: 1 })
+    for (const id of [orderId, byHand, printed]) expect(await teamRows(id)).toEqual([{ team: first, inCharge: true, share: null, givenBy: 'RULE', by: null }])
+    const read = await ok('teams', 'GET', `/production/orders/${byHand}/teams`)
+    await ok('teams', 'PUT', `/production/orders/${byHand}/teams`, { version: read.version, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] })
+    await printFirst(printed)
+    // The rule gives another structure: the order follows; the one given by hand and the printed one keep theirs.
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: rule.version, structureId: two.id })
+    expect(await teamRows(orderId)).toEqual([{ team: second, inCharge: true, share: null, givenBy: 'RULE', by: null }])
+    expect(await admin(`SELECT "endedById"::text AS by FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "teamId" = $2`, [orderId, first])).toEqual([{ by: (SESSIONS.sales as { readonly actorId: string }).actorId }])
+    expect(await teamRows(byHand)).toEqual([expect.objectContaining({ team: people.teamIds.a, givenBy: 'USER' })])
+    expect(await teamRows(printed)).toEqual([expect.objectContaining({ team: first, givenBy: 'RULE' })])
+    // By hand for this order, then back to the rules.
+    await ok('sales', 'PUT', `/production/orders/${orderId}/structure`, { structureId: one.id, why: 'A made-up show piece.' })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, givenBy: 'RULE' })])
+    await ok('sales', 'DELETE', `/production/orders/${orderId}/structure`)
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: second, inCharge: true, givenBy: 'RULE' })])
+    // The structure takes a second team (the first in charge): they work together; the row that stays is kept, its charge moves.
+    await ok('manager', 'PATCH', `/production/order-structures/${two.id}`, { version: two.version, teamIds: [first, second] })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, share: null }), expect.objectContaining({ team: second, inCharge: false, share: null })])
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "teamId" = $2`, [orderId, second])).toEqual([{ n: 2 }])
+    // A change that gives nothing new writes nothing.
+    const audits = async () => (await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.replanOrderTeams'`, [orderId]))[0]!.n
+    const before = await audits()
+    expect(before).toBe(4)
+    const now = await ok('sales', 'GET', '/production/structure-rules')
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: now.rules.find((row: Json) => row.id === rule.id).version, note: 'Made-up note.' })
+    expect(await audits()).toBe(before)
+    // The rule closes: no structure gives a team, the order has none; opened again, its teams come back (its last team came from a rule).
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/close`, {})
+    expect(await teamRows(orderId)).toEqual([])
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/reopen`, {})
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, inCharge: true, givenBy: 'RULE' }), expect.objectContaining({ team: second, inCharge: false, givenBy: 'RULE' })])
+    expect(await teamRows(printed)).toEqual([expect.objectContaining({ team: first, givenBy: 'RULE' })])
+  })
+})
+
 describe('at the first print (6.4 b): the order keeps each line’s structure', () => {
   it('one kept row per made line, from its rule, with its teams and people named; a rule change after it changes nothing; a replay adds nothing', async () => {
     await closeAllRules()
@@ -351,8 +424,14 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     const structure = await newStructure('Made-up kept way', [team], [auth.memberId])
     const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: structure.id })
     const orderId = await anotherOrder()
-    // The print command calls it inside its own command (print-start/start.ts); here a system command of its own.
-    const keep = () => command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, (tools) => keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now))
+    // The print command calls it inside its own command (print-start/start.ts), which writes the audit row; here a system command
+    // of its own, which writes one too (a command without an audit row is refused: every write is audited).
+    const keep = () =>
+      command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, async (tools) => {
+        const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now)
+        tools.audit({ action: 'test.keepStructures', recordType: 'SalesOrder', recordId: orderId, companyId: T.companyA, after: { kept } })
+        return kept
+      })
     const first = (await keep()).result
     expect(first).toBeGreaterThan(0)
     const kept = await admin(`SELECT "keptFrom"::text AS "from", "structureId"::text AS structure, "ruleId"::text AS rule, snapshot FROM "OrderLineStructureKept" WHERE "salesOrderId" = $1`, [orderId])

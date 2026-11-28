@@ -12,7 +12,7 @@ import { complaintSteps, disciplineSteps, lineBySeq, returnSteps, viaKey, type R
 import { useReturnWords } from '../words'
 // ---- B-TH-275: the case docks its conversation (the portal record frame, B-TH-273): no Messages tab, no Ask modal.
 import { PortalRecordFrame } from '../../../shell/record/PortalRecordFrame'
-import type { PortalFrameMode } from '../../../shell/record/model'
+import type { PortalDockWidth, PortalFrameMode } from '../../../shell/record/model'
 // ---- end B-TH-275
 import { CancelDialog, PhotosDialog, PhotoViewer, type CancelModel, type PhotosActions, type PhotosModel, type PhotoViewerModel } from './Dialogs'
 import { Loading, OfflineBanner, RecordGone } from './parts'
@@ -51,7 +51,7 @@ export interface CaseRecordViewModel {
   readsComplaints: boolean
   dialog: CaseDialog | null
   /** B-TH-275 — the design review: the frame's layout whatever the window (docked at 1440, the narrow "Messages (2 new)"). */
-  frame?: { mode: PortalFrameMode; viewOpen?: boolean; newCount?: number }
+  frame?: { mode: PortalFrameMode; viewOpen?: boolean; newCount?: number; /* owb-f1d (the dock's cases moved here from the order): */ width?: PortalDockWidth; hidden?: boolean }
 }
 
 export interface CaseRecordActions {

@@ -48,3 +48,6 @@
 .fw-pord-linkrow-t b { font-weight: var(--nds-font-weight-bold); }
 .fw-pord-linkrow:hover { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .fw-pord-linkrow:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+
+/* ── Money: the "I paid" window's proof of payment (its name, Remove · Choose a file…) ── */
+.fw-pord-filepick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; overflow-wrap: anywhere; }

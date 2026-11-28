@@ -35,8 +35,9 @@ const PREFIX = '/p/CONCERIA-PROVA'
 const inBand = (html: string, label: string) => {
   expect(html, label).toContain('class="fw-pband-thread')
   expect(html.indexOf('fw-pband-thread'), label).toBeLessThan(html.indexOf('id="main-content"'))
-  expect(html.match(/Messages \(2 new\)/g)?.length, label).toBe(1)
-  expect(html, label).toContain('aria-label="Messages, 2 new"')
+  // owb-po5.1 (brief: today's thread button "Messages (2 new)" turns into Chat in the shared band, on purpose): "Chat · 2 new".
+  expect(html.match(/Chat · 2 new/g)?.length, label).toBe(1)
+  expect(html, label).toContain('aria-label="Chat, 2 new messages"')
 }
 
 describe('the purchase order: tabs 5 → 3 (Lines · Confirm or propose · Ship notices)', () => {
@@ -113,7 +114,7 @@ describe('every record page docks its ONE conversation (the portal record frame)
     inBand(phone(jobScreen), 'job')
     inBand(phone(recordScreen), 'order')
     inBand(phone(noticeScreen), 'delivery notice')
-    expect(textOf(phone(jobScreen))).toContain('Messages (2 new)')
+    expect(textOf(phone(jobScreen))).toContain('Chat · 2 new')
   })
 
   it('SCR-227-notice and -announce: the order’s conversation docks once the order is known; choosing an order has no dock', () => {
