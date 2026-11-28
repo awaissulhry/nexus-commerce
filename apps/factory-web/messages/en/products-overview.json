@@ -160,7 +160,7 @@
       "none": "No measurement point yet.",
       "noWords": "No words for this point yet.",
       "failed": "How to measure could not be read: the size table above says why.",
-      "info": "One plain sentence for each point. The customer reads the same words, and they are in the tech pack. The words are the point's own (Products › Sizes)."
+      "info": "One plain sentence for each point. The customer reads the same words, and they are in the tech pack. The words are the point's own (Products › Sizes & measurements)."
     }
   }
 }

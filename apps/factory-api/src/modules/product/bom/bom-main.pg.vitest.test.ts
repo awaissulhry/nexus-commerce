@@ -15,7 +15,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 
 /**
  * owb-pd3 step 3.3 on the local stack (the app's real routes, the runtime login: the index BomLine_one_main is real): the product
- * seed's jacket, its revision 1 copied to a draft. The main material — marked on a line, moved to another (one per revision), never
+ * seed's jacket, its revision 1 (a DRAFT in that seed, changed in place). The main material — marked on a line, moved to another (one per revision), never
  * taken out nor unmarked (MAIN_REQUIRED); the same material twice at the same place refused (SAME_MATERIAL), another place allowed;
  * each line's lead time read (the seed leather's own 14 days). Made-up figures.
  * Run with `node scripts/factory/run-pg-tests.mjs bom-main`. Written, not run (Owner rule: checks at the end).
@@ -78,8 +78,10 @@ describe('the main material and the lead times (3.3)', () => {
   let draft: string
 
   it('reads each line\'s lead time: the leather\'s own 14 days; no line is the main material yet', async () => {
-    bom = (await ok('POST', `${bomUrl(revision1)}/copy`, { changeNote: 'Main material (made up).' }, 201)).bom
+    // The product seed's revision 1 is a DRAFT: it is changed in place (only a frozen revision is copied).
+    bom = (await ok('GET', `${bomUrl(revision1)}/bom`)).bom
     draft = bom.revision.id
+    expect(bom.revision.status).toBe('DRAFT')
     expect(lineOf(bom, leather).leadTimeDays).toBe(14)
     for (const line of bom.lines) expect(line.leadTimeDays === null || Number.isInteger(line.leadTimeDays)).toBe(true)
     expect(mains(bom)).toEqual([])

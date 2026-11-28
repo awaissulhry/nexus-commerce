@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { useConfirmFeedback } from '@nexus/ui/floor'
-import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -177,16 +176,21 @@ export function BasketPage({ code }: { readonly code: string }) {
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
-      if (!online) return { kind: 'offline' }
-      const answer = await moveBaskets(api, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}), clientEventId: newIdempotencyKey() })
-      if (!answer.ok) return answer.problem
-      if (answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+      // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move), as Done.
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) })
+      let groupId: string | null = null
+      if (!sent.kept) {
+        if (!sent.answer.ok) return sent.answer.problem
+        if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: sent.answer.value.stayWords[0] ?? tb('dock.failed'), fix: null }
+        groupId = sent.answer.value.groupId
+      }
       feedback('success')
-      // owb-fl6: the Undo bar offers it back (from where it was to where it went).
+      // owb-fl6: the Undo bar offers it back (from where it was to where it went); a kept move by its client id (its group comes later).
       const bar = stepBarOf(view, locale)
-      undoStore.put(me.worker.id, { kind: 'move', groupIds: [answer.value.groupId], code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to: kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept, toReady: false })
-      if (kind === 'BACK' && back) {
-        putFlash({ code: view.basket.code, to: deptOf(back.department, locale), moved: false, saved: false })
+      const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
+      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: view.basket.code, count: 1, from: bar.now?.dept ?? null, to, toReady: false })
+      if (sent.kept || (kind === 'BACK' && back)) {
+        putFlash({ code: view.basket.code, to, moved: false, saved: sent.kept !== null })
         goHome()
         return null
       }
