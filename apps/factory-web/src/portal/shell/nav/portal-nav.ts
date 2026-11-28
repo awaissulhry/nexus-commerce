@@ -132,7 +132,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     built: true,
     pages: [
       // B-W2b-191: the customer's Orders & tracking (SCR-184). owb-po4.1: the design's one name, "Orders".
-      { id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', built: true },
+      // owb-po-lm6 (design: the sub-sidebar's rows carry their counts): the Orders row shows what waits there (the area's own count).
+      { id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true },
       // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only.
       { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Landmark, permission: 'portal.salesOrders.view', money: true, built: false },
       { id: 'orders.agreedPrices', label: 'nav.agreedPrices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, built: false },

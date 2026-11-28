@@ -142,6 +142,8 @@ export interface PortalBand {
 /** owb-po5.1: the band's picture button: whose picture (its record id, read by `customerOrder`), its name, and what a press does. */
 export interface PortalBandPicture {
   readonly recordId: string
+  /** owb-po-lm6 (design `orderPic(o, 36)`): the record's pictures (a line each): the picture's "+N" = count − 1 (web A's mark). */
+  readonly count?: number
   /** owb-po6.4: whose batch read — an order's (default) or a Draft / Sent order's (`customerRequest`, web A's source). */
   readonly source?: 'customerOrder' | 'customerRequest'
   /** The record's name in words ("Your order 12"): the picture's name. */

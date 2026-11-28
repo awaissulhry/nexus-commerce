@@ -17,8 +17,10 @@ import {
   fromTagOf,
   fromWordsOf,
   lineGroupsOf,
+  linesOf,
   ORDER_STRUCTURES_NS,
   ORDER_WHY_MAX,
+  startedOf,
   RULE_NOTE_MAX,
   STRUCTURE_NAME_MAX,
   STRUCTURE_NOTE_MAX,
@@ -51,10 +53,10 @@ export interface StructureWindowModel {
   readonly row: StructureRow | null
   /** The open rules in their order ("Where it is used": the rules that point to it, by number). */
   readonly rules: readonly RuleRow[]
-  /** The teams it may name (the board's); null: not read. */
-  readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture }[] | null
-  /** The office people it may name, each with its role word (owb-ss-lm4c: the office roles' names); null: not read. */
-  readonly people: readonly { readonly id: string; readonly name: string; readonly role?: string | undefined }[] | null
+  /** The teams it may name (the board's); undefined: being read (nothing said yet); null: could not be read (owb-ss-lm4d). */
+  readonly teams: readonly { readonly id: string; readonly name: string; readonly picture: ApiPicture }[] | null | undefined
+  /** The office people it may name, each with its role word (owb-ss-lm4c: the office roles' names); undefined: being read; null: could not be read. */
+  readonly people: readonly { readonly id: string; readonly name: string; readonly role?: string | undefined }[] | null | undefined
   readonly manage: boolean
   readonly write: boolean
   readonly held: Words | null
@@ -415,10 +417,13 @@ export interface OrderWindowActions {
 
 export function OrderStructureWindow({ model, actions }: { model: OrderWindowModel; actions: OrderWindowActions }): ReactElement | null {
   const t = useT(ORDER_STRUCTURES_NS)
+  // Every hook before the first return (owb-ss-lm4d: a hook after it broke the page as the window opened — React #310).
+  const to = useT('orders')
   const read = model.read
   const draft = model.draft
   if (!read || !draft) return null
-  const to = useT('orders')
+  const started = startedOf(read)
+  const lines = linesOf(read)
   const open = (model.structures ?? []).filter((row) => !row.closed)
   const groups = lineGroupsOf(read)
   const byHand = read.byHand
@@ -459,7 +464,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           </span>
         </div>
       ) : null}
-      <span className="fw-os-label">{t(read.printed ? 'order.startedWith' : 'order.howRead')}</span>
+      <span className="fw-os-label">{t(started ? 'order.startedWith' : 'order.howRead')}</span>
       {groups && read.order ? (
         groups.map((group) => {
           const answer = tryOf(model.rules, { partyId: read.order!.party.id, category: group.category })
@@ -470,12 +475,12 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
                 <b>{group.category ? categoryWordOf(t, group.category) : t('order.noCategory')}</b>
                 <span className="fw-os-sub">{group.lines.length === 1 ? first.label : t('order.lines', { count: group.lines.length })}</span>
               </span>
-              {read.printed ? (
+              {started ? (
                 <div className="fw-os-res">
                   <Lock size={18} aria-hidden />
                   <span>
                     <b>{first.structure?.name ?? t('rules.normalWay')}</b>
-                    <small>{t('order.keptSince')}</small>
+                    <small>{t(first.kept ? 'order.keptSince' : 'order.startedBefore')}</small>
                   </span>
                 </div>
               ) : (
@@ -505,7 +510,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
         })
       ) : (
         <ul className="fw-os-lines is-boxed">
-          {read.lines.map((line) => {
+          {lines.map((line) => {
             const rule = line.rule ? (model.rules.find((each) => each.id === line.rule!.id) ?? null) : null
             const from = fromWordsOf(line, rule ? model.rules.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
             return (
@@ -522,7 +527,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           })}
         </ul>
       )}
-      {byHand && !read.printed ? (
+      {byHand && !started ? (
         <Banner tone="warning" icon={<Hand size={16} aria-hidden />}>
           <b>{t('order.notRules')}</b> {t(byHand.why ? 'order.choseWhy' : 'order.chose', { by: byHand.by, name: handName, why: byHand.why })}
         </Banner>
@@ -548,7 +553,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
             </span>
           ) : null}
         </>
-      ) : read.printed ? null : (
+      ) : started ? null : (
         <span className="fw-os-lock fw-os-sub">
           <Lock size={13} aria-hidden />
           {t('order.whoChooses')}
