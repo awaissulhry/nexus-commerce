@@ -73,11 +73,12 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
     ])
   })
 
-  it('workorders.view opens Production › Overview (F-PR-04, first), Floor now and Work orders (B-W1-38 part 2), nothing of Admin', () => {
+  it('workorders.view opens Production › the order workflow\'s four first (owb-fl-lm9), then Overview (F-PR-04), Floor now and Work orders (B-W1-38 part 2), nothing of Admin', () => {
     expect(ids(officeNavFor(permissionCheck(['home.view', 'workorders.view', 'workorders.manage', 'workorders.release'])))).toEqual([
       ['home', ['home-today', 'home-approvals', 'home-tasks', 'home-notifications']],
-      // owb-: Baskets board, Chains and Teams (Main) and Order structures (Settings) read workorders.view too, built in the lane.
-      ['production', ['production-overview', 'production-floor', 'production-work-orders', 'production-baskets', 'production-chains', 'production-teams', 'production-order-structures']],
+      // owb-: Baskets board, Teams, Order structures and Chains read workorders.view too, built in the lane; owb-fl-lm9 (LM look row 28):
+      // they come first, in the prototype's order, and the other pages follow in today's order.
+      ['production', ['production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
     ])
   })
 
@@ -188,7 +189,8 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
     'production-baskets': ['production', 'production-main', 'workorders.view'],
     'production-chains': ['production', 'production-main', 'workorders.view'],
     'production-teams': ['production', 'production-main', 'workorders.view'],
-    'production-order-structures': ['production', 'production-settings', 'workorders.view'],
+    // owb-fl-lm9: moved up from Settings to Main (the prototype's four first).
+    'production-order-structures': ['production', 'production-main', 'workorders.view'],
     'people-structure': ['people', 'people-main', 'people.view'],
     'people-by-customer': ['people', 'people-main', 'roles.assign'],
   }
@@ -214,7 +216,8 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
       expect(en(key), `en ${key}`).not.toBe(key.slice(key.indexOf(':') + 1))
       expect(it(key), `it ${key}`).not.toBe(key.slice(key.indexOf(':') + 1))
     }
-    expect(translateNav(OFFICE_NAV, en).areas.find((area) => area.id === 'production')?.sections?.[0]?.items.slice(-3).map((item) => item.label)).toEqual(['Baskets board', 'Chains', 'Teams'])
+    // owb-fl-lm9 (LM look row 28): the prototype's four open Production's Main group, in its order.
+    expect(translateNav(OFFICE_NAV, en).areas.find((area) => area.id === 'production')?.sections?.[0]?.items.slice(0, 4).map((item) => item.label)).toEqual(['Baskets board', 'Teams', 'Order structures', 'Chains'])
   })
 })
 // ── end owb- ──

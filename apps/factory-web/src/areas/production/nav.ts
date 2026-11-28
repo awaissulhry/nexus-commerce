@@ -28,8 +28,18 @@ export const officeArea: OfficeAreaNav = {
         hideLabel: true,
         noCrumb: true,
         items: [
-          // F-PR-04 (production plan §5): Production › Overview, the area's first page — every customer's production on one page,
-          // each number a door to Work orders with its filters (GET /production/overview, workorders.view).
+          // owb-fl-lm9 (LM look row 28; lead 88, shared-asks 21:2x item 3): the prototype's four come FIRST, in its order — Baskets
+          // board (its number: the baskets on the board, shell/office/use-nav-counts.ts) · Teams · Order structures · Chains — and every
+          // other Production page follows in today's order (plan § 5 E: nothing is lost). `/production` opens the first one a person may.
+          // Baskets board (S5 fl9): every basket of the floor, by department; Teams (S3 ss7): a column a team, its load, who owns which
+          // order's work; Order structures (S3 ss8): how an order is handled (steps, team, people) and the rules that pick one (keeping
+          // them: production.structures.*); Chains (S5 fl9): the production lines of standard products. Their reads take workorders.view.
+          { id: 'production-baskets', label: 'shell:nav.production.baskets', href: '/production/baskets', icon: LayoutGrid, permission: 'workorders.view', badge: 'production.baskets.onBoard' },
+          { id: 'production-teams', label: 'shell:nav.production.teams', href: '/production/teams', icon: Users, permission: 'workorders.view' },
+          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'workorders.view' },
+          { id: 'production-chains', label: 'shell:nav.production.chains', href: '/production/chains', icon: Route, permission: 'workorders.view' },
+          // F-PR-04 (production plan §5): Production › Overview (the area's first page until owb-fl-lm9) — every customer's
+          // production on one page, each number a door to Work orders with its filters (GET /production/overview, workorders.view).
           { id: 'production-overview', label: 'shell:nav.production.overview', href: '/production/overview', icon: LayoutDashboard, permission: 'workorders.view' },
           // SCR-073: the floor at a glance (WIP per operation, late work orders), live from the scans.
           { id: 'production-floor', label: 'shell:nav.production.floor', href: '/production/floor', icon: Activity, permission: 'workorders.view' },
@@ -37,12 +47,6 @@ export const officeArea: OfficeAreaNav = {
           { id: 'production-work-orders', label: 'shell:nav.production.workOrders', href: '/production/work-orders', icon: ClipboardList, permission: 'workorders.view' },
           // B-W2b-56: Dispatch (SCR-138, design production.dispatch): load against minutes, lanes by line and station, assign and move.
           { id: 'production-dispatch', label: 'shell:nav.production.dispatch', href: '/production/dispatch', icon: Kanban, permission: 'production.dispatch.view' },
-          // owb- (order workflow, base settle 7): DECLARED rows — each shows once its page is built (its address in OFFICE_PAGES).
-          // Baskets board (S5 fl9): every basket of the floor, by department; Chains (S5 fl9): the production lines of standard
-          // products; Teams (S3 ss7): a column a team, its load, who owns which order's work. Their reads take workorders.view.
-          { id: 'production-baskets', label: 'shell:nav.production.baskets', href: '/production/baskets', icon: LayoutGrid, permission: 'workorders.view' },
-          { id: 'production-chains', label: 'shell:nav.production.chains', href: '/production/chains', icon: Route, permission: 'workorders.view' },
-          { id: 'production-teams', label: 'shell:nav.production.teams', href: '/production/teams', icon: Users, permission: 'workorders.view' },
         ],
       },
       {
@@ -82,9 +86,6 @@ export const officeArea: OfficeAreaNav = {
         // SCR-074: per site, who floor records name (the monitoring switch with its legal basis) and the floor's codes.
         items: [
           { id: 'production-floor-rules', label: 'shell:nav.production.floorRules', href: '/production/settings', icon: SlidersHorizontal, permission: 'production.settings.view' },
-          // owb- (S3 ss8, base settle 7): Order structures — how an order is handled (steps, team, people) and the rules that pick one.
-          // DECLARED: shows once its page is built. Its read takes workorders.view (keeping them: production.structures.*).
-          { id: 'production-order-structures', label: 'shell:nav.production.orderStructures', href: '/production/order-structures', icon: Workflow, permission: 'workorders.view' },
         ],
       },
     ],

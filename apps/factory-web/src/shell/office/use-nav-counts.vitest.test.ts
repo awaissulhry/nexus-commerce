@@ -4,7 +4,7 @@ import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { LOCALES } from '../../lib/i18n/locales'
 import { officeNavFor, OFFICE_NAV, translateNav } from '../nav/office-nav'
 import { permissionCheck } from '../../lib/session/session'
-import { INCOMING_WAITING, NAV_COUNT_EVENTS, navCountsOf, navCountsWanted, withNavCountWords } from './use-nav-counts'
+import { BASKETS_ON_BOARD, boardCountsOf, boardCountWanted, INCOMING_WAITING, movesTheBoard, NAV_COUNT_EVENTS, navCountsOf, navCountsWanted, withNavCountWords } from './use-nav-counts'
 
 /**
  * F-SA-210 (sales plan N1, pick P1; 12-lists-board §1.3): the sub-sidebar's counts — Incoming's "N waiting on us". The pure part:
@@ -65,3 +65,49 @@ describe('the Incoming row with its count', () => {
     expect(incomingOf(OFFICE_NAV).badge).toBe(INCOMING_WAITING)
   })
 })
+
+// ── owb-fl-lm9 (LM look row 28; P/ui.js pageCount 'board'): Production › Baskets board's number, the baskets on the board ──
+describe('the Baskets board row with its number (owb-fl-lm9)', () => {
+  const basketsOf = (nav: ReturnType<typeof officeNavFor>) => nav.areas.find((area) => area.id === 'production')!.sections!.flatMap((section) => section.items).find((item) => item.id === 'production-baskets')!
+  const nav = officeNavFor(permissionCheck(['workorders.view']))
+
+  it('unknown → no key; a known number, 0 included, under the row\'s badge key', () => {
+    expect(boardCountsOf(null)).toEqual({})
+    expect(boardCountsOf({ count: 5 })).toEqual({ [BASKETS_ON_BOARD]: 5 })
+    expect(boardCountsOf({ count: 0 })).toEqual({ [BASKETS_ON_BOARD]: 0 })
+    expect(basketsOf(OFFICE_NAV).badge).toBe(BASKETS_ON_BOARD)
+  })
+
+  it('asked only by a person who reaches the board (workorders.view), and only on a Production page (where its row is drawn)', () => {
+    expect(boardCountWanted(['workorders.view'], '/production/baskets')).toBe(true)
+    expect(boardCountWanted(['workorders.view'], '/production/teams')).toBe(true)
+    expect(boardCountWanted(['workorders.view'], '/production')).toBe(true)
+    expect(boardCountWanted(['workorders.view'], '/sales/orders')).toBe(false)
+    expect(boardCountWanted(['workorders.view'], '/productions')).toBe(false)
+    expect(boardCountWanted(['production.reports.view'], '/production/reports')).toBe(false)
+  })
+
+  it('read again on what may move a basket (production, work orders), not on a help call or a sales change', () => {
+    for (const type of ['production.scan_recorded', 'production.bundle_created', 'workorder.released', 'workorder.status_changed']) expect(movesTheBoard(type), type).toBe(true)
+    for (const type of ['help_call.raised', 'inquiry.received', 'sales_order.status_changed']) expect(movesTheBoard(type), type).toBe(false)
+  })
+
+  it('says the number in words for a screen reader and the design system draws it above 0, in both languages', () => {
+    for (const locale of LOCALES) {
+      const t = shell(locale)
+      const counted = withNavCountWords(nav, { [BASKETS_ON_BOARD]: 5 }, (_badge, count) => t('nav.production.basketsOnBoard', { count }))
+      const translated = translateNav(counted, (key) => (key.startsWith('shell:') ? t(key.slice('shell:'.length)) : t(key)))
+      const production = translated.areas.find((area) => area.id === 'production')!
+      const row = (counts: Record<string, number>) => areaSubNavGroups(production, { path: '/production/baskets', count: (badge) => counts[badge] }).flatMap((group) => group.items).find((item) => item.id === 'production-baskets')!
+      expect(row({ [BASKETS_ON_BOARD]: 5 }).badge, locale).toBe('5')
+      expect(row({ [BASKETS_ON_BOARD]: 5 }).ariaLabel, locale).toBe(t('nav.production.basketsOnBoard', { count: 5 }))
+      expect(row({ [BASKETS_ON_BOARD]: 0 }).badge, locale).toBeUndefined()
+      expect(row({}).badge, locale).toBeUndefined()
+    }
+    expect(shell('en')('nav.production.basketsOnBoard', { count: 1 })).toBe('Baskets board, 1 basket')
+    expect(shell('en')('nav.production.basketsOnBoard', { count: 5 })).toBe('Baskets board, 5 baskets')
+    expect(shell('it')('nav.production.basketsOnBoard', { count: 1 })).toBe('Tabellone dei cesti, 1 cesto')
+    expect(shell('it')('nav.production.basketsOnBoard', { count: 5 })).toBe('Tabellone dei cesti, 5 cesti')
+  })
+})
+// ── end owb-fl-lm9 ──
