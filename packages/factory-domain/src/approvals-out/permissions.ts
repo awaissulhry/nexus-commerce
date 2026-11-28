@@ -38,7 +38,8 @@ export const PORTAL_APPROVALS_PERMISSIONS: readonly Permission[] = Object.freeze
  * Who asks and sees (the office templates, one line each; owner from every(), read-only follows the registry): sales asks
  * customers (revised orders, proofs, samples, colours, artworks); the buyer asks suppliers and workshops (samples, leathers,
  * colours); the quality inspector asks concessions; the safety officer asks the outside signers of a DVR version; the
- * administrator all of them; the production manager sees them (a proof holds a release).
+ * administrator all of them; the production manager sees them (a proof holds a release); owb-b8: the office designer asks for a
+ * design approval on an order it is on (ask only).
  */
 export const PARTNERS_APPROVALS_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   admin: [PARTNERS_APPROVALS_VIEW, PARTNERS_APPROVALS_ASK],
@@ -47,6 +48,10 @@ export const PARTNERS_APPROVALS_ADDS: Readonly<Record<string, readonly Permissio
   quality_inspector: [PARTNERS_APPROVALS_VIEW, PARTNERS_APPROVALS_ASK],
   safety_officer: [PARTNERS_APPROVALS_VIEW, PARTNERS_APPROVALS_ASK],
   production_manager: [PARTNERS_APPROVALS_VIEW],
+  // owb-b8 (the Owner's pick (b) of 2026-11-28): the office designer asks for a design approval (ARTWORK, PROOF) on an order it is
+  // on, and reads only that order's (apps/factory-api platform/approvals-out office.ts DESIGN_KINDS). Never .view: it opens the
+  // live feed of every approval event (./events.ts).
+  designer: [PARTNERS_APPROVALS_ASK],
 })
 
 /** The partner roles that see the requests (answering takes portal.approve): every main role but the invoices-only ones. */

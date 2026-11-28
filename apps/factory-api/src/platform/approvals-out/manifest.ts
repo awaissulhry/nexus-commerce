@@ -1,4 +1,4 @@
-import { defineManifest } from '../../core/manifest'
+import { defineManifest, SIGNED_IN } from '../../core/manifest'
 
 /**
  * Approval requests to partners (B-W2b-184; COL-064, SAL-222, SAL-294, PLT-089). Office routes check each request and record
@@ -7,7 +7,9 @@ import { defineManifest } from '../../core/manifest'
  */
 export const manifest = defineManifest({
   'POST /approvals-out': { audiences: ['office'], permission: 'partners.approvals.ask', scope: 'record' },
-  'GET /approvals-out': { audiences: ['office'], permission: 'partners.approvals.view', scope: 'record' },
+  // owb-b8: partners.approvals.view, OR the office designer's order-scoped read (partners.approvals.ask + orders.view.own, on the
+  // order: ./office.ts recordRequests). A manifest names ONE permission, so `signed-in`; the handler refuses a caller with neither.
+  'GET /approvals-out': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
   'GET /approvals-out/:requestId': { audiences: ['office'], permission: 'partners.approvals.view', scope: 'record' },
   'POST /approvals-out/:requestId/withdraw': { audiences: ['office'], permission: 'partners.approvals.ask', scope: 'record' },
   // B-PR-30a/30b: decide for the customer, put its answer back (over the request's company and customer, step-up: ./override.ts).

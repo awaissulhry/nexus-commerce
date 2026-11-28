@@ -8,20 +8,24 @@ import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/produ
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
+import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
+import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient } from '@nexus/factory-db'
 import { command, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
-import { prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
+import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
+// owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
+import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 import type { RecordAdapter } from './adapter'
 import { deliverMail, queueMail } from './mail'
 import { sameWords } from './adapter'
@@ -44,6 +48,9 @@ import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, 
  *   POST /approvals-out/:requestId/withdraw {version, reason?}   an OPEN request: WITHDRAWN, its live links revoked, its
  *                        task cancelled, in one command.
  *   GET  /approvals-out?recordType&recordId · GET /approvals-out/:requestId   partners.approvals.view + the record's view.
+ *   owb-b8: the office designer's order-scoped path (DESIGN_KINDS below): POST /approvals-out of an ARTWORK or a PROOF on an
+ *                        order it is on, and GET /approvals-out?recordType&recordId of that order (or line): its ARTWORK / PROOF
+ *                        requests only.
  *   B-PR-30a/30b: POST /approvals-out/:requestId/decide-for-party and …/reverse (production.brand.override, step-up) are
  *                        ./override.ts; the views here say who decided for the customer, the reversal, an override waiting
  *                        for a second person, and whether the reader may do either (`may`).
@@ -64,6 +71,42 @@ function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof sc
   if (!can(actor, platform, scope)) throw new NotFoundError('Record not found.')
   if (!can(actor, mode === 'ask' ? adapter.ask : adapter.view, scope)) throw new ForbiddenError(mode === 'ask' ? 'Asking a partner to approve this record needs a right your role does not hold over records of this kind.' : 'Seeing the approvals of this record needs the right to see records of this kind.')
 }
+
+// ── owb-b8 (the Owner's pick (b) of 2026-11-28; S2 ask 09:26; design § 5f "the designer sends the design for approval") ──
+/**
+ * The office designer holds orders.view.own and partners.approvals.ask — never partners.approvals.view (that opens the live feed of
+ * every approval event: factory-domain approvals-out/events.ts). It asks for and reads the DESIGN approvals of an order it is on:
+ * kinds ARTWORK and PROOF, on the order (SalesOrder) or, a proof, on one of its lines (SalesOrderLine). A caller without the
+ * record's own right passes when it holds orders.view.own over the order's scope AND sees the order (modules/sales/orders/
+ * on-the-order.ts maySeeOrder, the ONE rule); a caller with orders.view.own who does not see the order: not found. Every other
+ * kind and record type keeps the record's own right (`needs`). Its only read is GET /approvals-out?recordType&recordId of that one
+ * record, its ARTWORK / PROOF requests only — never GET /approvals-out/:requestId, never a withdraw (the record's write right).
+ */
+export const DESIGN_KINDS: readonly ApprovalKind[] = Object.freeze(['ARTWORK', 'PROOF'])
+const DESIGN_RECORDS: readonly string[] = Object.freeze(['SalesOrder', 'SalesOrderLine'])
+
+/** The order of a design record: the order itself, or a line's order (null: none). */
+async function orderOfDesignRecord(client: Client, recordType: string, recordId: string): Promise<string | null> {
+  if (recordType === 'SalesOrder') return recordId
+  return (await client.salesOrderLine.findUnique({ where: { id: recordId }, select: { orderId: true } }))?.orderId ?? null
+}
+
+/**
+ * The designer's path on a record: 'none' (not a design record, a record of no customer, or no orders.view.own over it — the
+ * record's own right decides), 'off' (orders.view.own, but the caller does not see the order: not found), 'on'.
+ */
+async function designerPath(client: Client, context: OfficeContext, recordType: string, recordId: string, record: { readonly companyId: string; readonly partyId: string | null }): Promise<'none' | 'off' | 'on'> {
+  if (!DESIGN_RECORDS.includes(recordType) || !record.partyId) return 'none'
+  const scope = { companyId: record.companyId, partyId: record.partyId }
+  if (!can(actorOf(context), ORDERS_VIEW_OWN, scope)) return 'none'
+  const salesOrderId = await orderOfDesignRecord(client, recordType, recordId)
+  if (!salesOrderId) return 'off'
+  return (await maySeeOrder(client, context, { scope, salesOrderId })) ? 'on' : 'off'
+}
+
+/** A view read on the designer's path: it never withdraws (that stays the record's write right). */
+const withoutWithdraw = <T extends { readonly may: { readonly withdraw: boolean } }>(view: T): T => ({ ...view, may: { ...view.may, withdraw: false } })
+// ── end owb-b8 ──
 
 // ---- what the office reads ----------------------------------------------------------------------------------------------
 
@@ -159,19 +202,39 @@ export async function viewAfterOverride(request: FastifyRequest, requestId: stri
   return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
 }
 
-/** GET /approvals-out?recordType&recordId: the requests of one record, newest first. */
+/**
+ * GET /approvals-out?recordType&recordId: the requests of one record, newest first. owb-b8: the manifest says `signed-in` — a caller
+ * with partners.approvals.view reads as before (and the record's view); the office designer (partners.approvals.ask and
+ * orders.view.own, no .view) reads only an order it is on, or one of its lines: its ARTWORK / PROOF requests and those kinds only.
+ * A caller with neither: 403, as the manifest refused before.
+ */
 export async function recordRequests(request: FastifyRequest, recordType: string, recordId: string) {
   const { context, actor } = officeOf(request)
+  if (!holds(actor, PARTNERS_APPROVALS_VIEW) && !(holds(actor, PARTNERS_APPROVALS_ASK) && holds(actor, ORDERS_VIEW_OWN))) throw new ForbiddenError()
   const adapter = adapterFor(recordType)
   if (!adapter) throw new ValidationError('No approval is asked on this record type.', [{ path: 'query/recordType', message: 'Not a record an approval names.' }])
   const record = isUuid(recordId) ? await request.withClient((client) => adapter.read(client, recordId, adapter.kinds[0]!, { partyId: null, now: new Date() })) : null
   if (!record) throw new NotFoundError('Record not found.')
-  needs(actor, adapter, scopeOf(record), 'view')
-  const rows = await request.withClient((client) => client.approvalRequest.findMany({ where: { recordType, recordId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS }))
+  const scope = scopeOf(record)
+  // owb-b8: today's reader (partners.approvals.view + the record's view), else the designer's path on a design record.
+  let designOnly = false
+  if (!can(actor, PARTNERS_APPROVALS_VIEW, scope) || !can(actor, adapter.view, scope)) {
+    const path = can(actor, PARTNERS_APPROVALS_ASK, scope) ? await request.withClient((client) => designerPath(client, context, recordType, recordId, record)) : 'none'
+    if (path === 'off') throw new NotFoundError('Record not found.')
+    if (path === 'on') designOnly = true
+    else needs(actor, adapter, scope, 'view')
+  }
+  const rows = await request.withClient((client) =>
+    client.approvalRequest.findMany({ where: { recordType, recordId, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS }),
+  )
   const views = []
   const viewer = { actor, actorId: context.actorId }
-  for (const row of rows) views.push(await request.withClient((client) => officeView(client, row, viewer)))
-  return { record: { type: recordType, id: recordId, words: record.label }, kinds: [...adapter.kinds], held: record.held, requests: views }
+  for (const row of rows) {
+    const view = await request.withClient((client) => officeView(client, row, viewer))
+    views.push(designOnly ? withoutWithdraw(view) : view)
+  }
+  const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
+  return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views }
 }
 
 // ---- ask ---------------------------------------------------------------------------------------------------------------------
@@ -203,7 +266,12 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   if (!adapter) throw fail([{ path: 'body/recordType', message: `A ${KIND_RULES[body.kind].name.en.toLowerCase()} is asked on ${KIND_RULES[body.kind].recordTypes.join(', ')}.` }], 'Not a record this kind is asked on.')
   const record = await request.withClient((client) => adapter.read(client, body.recordId, body.kind, { partyId: body.partyId ?? null, now }))
   if (!record) throw new NotFoundError('Record not found.')
-  needs(actor, adapter, scopeOf(record), 'ask')
+  // owb-b8: an ARTWORK or a PROOF on an order the office designer is on (or one of its lines) needs no record write right:
+  // partners.approvals.ask, orders.view.own over the order's scope and maySeeOrder (DESIGN_KINDS above). Every other ask: `needs`.
+  const scope = scopeOf(record)
+  const path = DESIGN_KINDS.includes(body.kind) && can(actor, PARTNERS_APPROVALS_ASK, scope) && !can(actor, adapter.ask, scope) ? await request.withClient((client) => designerPath(client, context, body.recordType, body.recordId, record)) : 'none'
+  if (path === 'off') throw new NotFoundError('Record not found.')
+  if (path === 'none') needs(actor, adapter, scope, 'ask')
   if (record.held) throw new InvalidStateError(record.held)
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
@@ -216,7 +284,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
 
   const facts = await request.withClient(async (client) => {
     const allowed = await adapter.fileRecords(client, body.recordId)
-    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, recordType: true, recordId: true, status: true, supersededAt: true, priced: true /* B-CP-023 */ } })
+    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
     const contact = body.contactId ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
@@ -224,12 +292,15 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     return { allowed, files, contact, party, company, user }
   })
   // B-CP-023 (the money wall D6; review B1): a priced file goes to a partner only from someone who sees prices (else as unknown).
+  // owb-b8 (B-TH-083 "every attach path refuses the id it still carries"): nor a measurement sheet from someone who may not open
+  // it — the request's copy carries no category, so it would open for them (the designer holds no sales.measurements.view).
   const sees = seesPrices(actor)
-  fileIds.forEach((fileId, index) => {
+  for (const [index, fileId] of fileIds.entries()) {
     const file = facts.files.find((row) => row.id === fileId)
-    if (!file || !facts.allowed.some((own) => own.type === file.recordType && own.id === file.recordId) || !mayOpenPriced(file, sees)) problems.push({ path: `body/fileIds/${index}`, message: 'Not a file of this record (or of the records that go with it).' })
+    const locked = !!file && isMeasurementSheet(file) && !(await opensMeasurementSheets(request, { recordType: file.recordType, recordId: file.recordId, companyId: file.companyId }))
+    if (!file || !facts.allowed.some((own) => own.type === file.recordType && own.id === file.recordId) || !mayOpenPriced(file, sees) || locked) problems.push({ path: `body/fileIds/${index}`, message: 'Not a file of this record (or of the records that go with it).' })
     else if (file.status !== 'AVAILABLE' || file.supersededAt !== null) problems.push({ path: `body/fileIds/${index}`, message: 'Only the current, available version of a file goes with a request.' })
-  })
+  }
   if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', message: 'Not an active contact of this partner with an e-mail.' })
   if (problems.length > 0) throw fail(problems, 'The request is not complete.')
   const typed = body.email === undefined ? null : emailOrThrow(body.email, 'body/email')
@@ -312,7 +383,8 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     },
   )
   const row = (await request.withClient((client) => readOfficeRow(client, result.requestId)))!
-  const view = await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId }))
+  const read = await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId }))
+  const view = path === 'on' ? withoutWithdraw(read) : read // owb-b8
   if (replayed) return { request: view, url: null, delivery: null }
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { request: view, url, delivery: null }

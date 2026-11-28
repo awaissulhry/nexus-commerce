@@ -14,6 +14,10 @@ import { decidedForPartyWords, decideForPartyProblems, mayDecideForParty, mayRev
 // B-PR-30a / B-PR-30b
 import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
+// owb-b8
+import type { Actor } from '../core/permissions'
+import type { EventEnvelope } from '../events/envelope'
+import { liveMessageFor, liveViewFor } from '../events/live'
 
 const NOW = new Date('2026-11-07T09:00:00.000Z')
 const DAY = 86_400_000
@@ -294,3 +298,49 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
     expect(ANSWER_NOT_ON_RECORD_WORDS.SampleSwatch.it).toMatch(/campione di materiale/)
   })
 })
+
+// ---- owb-b8 (the Owner's pick (b) of 2026-11-28): the office designer asks for a design approval, never reads every approval ----
+describe('owb-b8: the office designer holds partners.approvals.ask, never .view — no approval event reaches it live', () => {
+  const T = '00000000-0000-4000-8000-0000000000e1'
+  const C = '00000000-0000-4000-8000-0000000000e2'
+  const P = '00000000-0000-4000-8000-0000000000e3'
+  const about = { requestId: '00000000-0000-4000-8000-0000000000e4', kind: 'ARTWORK', recordType: 'SalesOrder', recordId: '00000000-0000-4000-8000-0000000000e5', partyId: P }
+  const PAYLOADS: Readonly<Record<string, Record<string, unknown>>> = {
+    'approval_request.asked': { ...about, dueAt: '2026-12-05T12:00:00.000Z', linkId: '00000000-0000-4000-8000-0000000000e6', taskId: '00000000-0000-4000-8000-0000000000e7', files: 1 },
+    'approval_request.answered': { ...about, status: 'APPROVED', via: 'PORTAL', markedUp: false },
+    'approval_request.withdrawn': about,
+    'approval_request.expired': about,
+  }
+  const envelopeOf = (type: string, payload: unknown): EventEnvelope => ({
+    eventId: '0190a000-0000-7000-8000-0000000000e8',
+    type,
+    version: 1,
+    context: EVENT_CATALOGUE.get(type, 1).context,
+    tenantId: T,
+    companyId: C,
+    siteId: null,
+    subject: about.requestId,
+    correlationId: 'req-b8',
+    causationId: null,
+    source: 'test',
+    occurredAt: '2026-11-28T10:00:00.000Z',
+    payload,
+  })
+  const officeWith = (key: string): Actor => ({ audience: 'office', tenantId: T, grants: [{ permissions: [...templateOf(key)!.permissions], companies: 'all', sites: 'all', parties: 'all' }] })
+
+  it('the designer template asks, never sees every approval; the live rule of the approval events is still partners.approvals.view', () => {
+    expect(templateOf('designer')!.permissions).toContain('partners.approvals.ask')
+    expect(templateOf('designer')!.permissions).not.toContain('partners.approvals.view')
+    for (const type of Object.keys(PAYLOADS)) expect(EVENT_CATALOGUE.get(type, 1).live?.permission, type).toBe('partners.approvals.view')
+  })
+
+  it('an approval event reaches sales live, never the designer (even one asked on an order it is on)', () => {
+    for (const [type, payload] of Object.entries(PAYLOADS)) {
+      const message = liveMessageFor(envelopeOf(type, payload), EVENT_CATALOGUE.get(type, 1))
+      expect(message, type).not.toBeNull()
+      expect(liveViewFor(message!, officeWith('sales'), EVENT_CATALOGUE), type).not.toBeNull()
+      expect(liveViewFor(message!, officeWith('designer'), EVENT_CATALOGUE), type).toBeNull()
+    }
+  })
+})
+// ---- end owb-b8

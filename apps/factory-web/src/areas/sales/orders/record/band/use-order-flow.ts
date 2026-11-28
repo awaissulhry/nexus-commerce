@@ -16,7 +16,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designDueOf, designStateOf, maySendDesign, mayRestrict, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designDueOf, designStateOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
 const LEG_STATUSES = new Set<string>(['SHIPPED', 'PARTLY_SHIPPED', 'CLOSED'])
@@ -143,7 +143,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // ---- end owb-of6
 
   // ---- owb-of7 step 2: the design's approval — its state (the order's ARTWORK / PROOF requests, partners.approvals.view) and the send ----
-  const seesApprovals = permissions.includes('partners.approvals.view')
+  // owb-b8: the office designer on the order reads them too (readsDesignState: GET /approvals-out's order-scoped path).
+  const seesApprovals = readsDesignState(permissions)
   const readDesign = useCallback(
     (id: string, signal?: AbortSignal) =>
       readRecordRequests(api, { type: 'SalesOrder', id }, signal)

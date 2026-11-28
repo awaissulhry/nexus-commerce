@@ -84,6 +84,12 @@ describe('templates and the registry', () => {
     const roles = (await owner.get('/auth/roles')).body.roles as { key: string; system: boolean; holders: number; outdated: boolean }[]
     expect(roles.filter((role) => role.system).map((role) => role.key).sort()).toEqual(answer.body.templates.map((template: { key: string }) => template.key).sort())
     expect(roles.find((role) => role.key === 'owner')).toMatchObject({ holders: 1, outdated: false })
+    // owb-b8 (the Owner's pick (b) of 2026-11-28): the office designer's system role asks for a design approval (on an order it is
+    // on) and never holds partners.approvals.view (every approval's live event).
+    const designer = (roles as unknown as { key: string; permissions: string[] }[]).find((role) => role.key === 'designer')!
+    expect(designer.permissions).toEqual(expect.arrayContaining(['partners.approvals.ask', 'orders.view.own']))
+    expect(designer.permissions).not.toContain('partners.approvals.view')
+    expect(designer.permissions).not.toContain('orders.manage')
   })
 })
 
