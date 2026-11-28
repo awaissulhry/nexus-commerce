@@ -133,6 +133,24 @@ export function operationInputOf(values: RowValues): OperationInput {
   return { code: String(values.code), ...patchOf(values, null) } as OperationInput
 }
 
+const PLAIN_MINUTES = /^\d+(?:\.\d+)?$/
+
+const sameNames = (a: LocalisedNames | null, b: LocalisedNames | null): boolean => {
+  const entries = (names: LocalisedNames | null) => Object.entries(names ?? {}).filter(([, name]) => name !== undefined).sort(([x], [y]) => x.localeCompare(y))
+  return JSON.stringify(entries(a)) === JSON.stringify(entries(b))
+}
+
+/** True when every field the patch gives is the stored one ("4.20" minutes are "4.2"; names compared per language). */
+export function changesNothing(current: OperationFields, patch: OperationPatch): boolean {
+  return Object.entries(patch).every(([field, value]) => {
+    if (value === undefined) return true
+    if (field === 'standardMinutes') return typeof value === 'string' && PLAIN_MINUTES.test(value) && PLAIN_MINUTES.test(current.standardMinutes) && sameMinutes(value, current.standardMinutes)
+    if (field === 'nameI18n') return sameNames(value as LocalisedNames | null, current.nameI18n)
+    if (field === 'name') return typeof value === 'string' && value.trim() === current.name
+    return value === current[field as keyof OperationFields]
+  })
+}
+
 /** What one row does (the importer's `plan`): see the module comment. */
 export function planOperationRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
@@ -144,7 +162,11 @@ export function planOperationRow(values: RowValues, existing: ExistingRecord | n
   const record = recordOf(existing)
   if (record.foreign) return refused([{ column: 'code', message: "This code is another company's operation (or one for every company): import it with that company." }])
   if (record.status !== 'ACTIVE') return refused([{ message: 'This operation is archived: reactivate it on its page before importing changes.' }])
-  const change = changeOperation(record.fields, patchOf(values, record.fields.nameI18n), record.used)
+  const patch = patchOf(values, record.fields.nameI18n)
+  // owb-pd-f1b: a row that repeats the operation as it is stored changes nothing, so the rules are not checked again (a
+  // department's default operation keeps 0 minutes, owb-b1: its row in the full file for re-import is UNCHANGED, never an error).
+  if (changesNothing(record.fields, patch)) return { action: 'UNCHANGED' }
+  const change = changeOperation(record.fields, patch, record.used)
   if (!change.ok) return refused(rowIssues(change.issues))
   const before = columnsOf(record.fields)
   const after = columnsOf(change.operation)

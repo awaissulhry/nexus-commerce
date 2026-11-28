@@ -40,8 +40,19 @@ export async function confirmPlan(client: Client, orderId: string): Promise<Conf
   if (!order || order.status !== 'CONFIRMED') return null
   if ((await client.orderTeam.count({ where: { salesOrderId: orderId, endedAt: null } })) > 0) return null
   if (await isPrinted(client, orderId)) return null
+  const plan = await structurePlanOf(client, order)
+  return plan.rows.length === 0 && plan.people.length === 0 ? null : plan
+}
+
+/**
+ * What the structures of an order's made lines give it NOW, whatever it has: its team rows (planTeams; only teams of its company that
+ * are open and take orders) and its office people. Confirm gives it once (confirmPlan); a change of a rule, a structure or the
+ * choice by hand re-plans the teams a rule gave (./replan.ts).
+ */
+export async function structurePlanOf(client: Client, order: OrderRow): Promise<ConfirmPlan> {
+  const orderId = order.id
   const lines = await madeLinesOf(client, [orderId])
-  if (lines.length === 0) return null
+  if (lines.length === 0) return { order, rows: [], people: [], structureIds: [] }
   const rules = await rulesOfCompany(client, order.companyId)
   const override = (await openOverridesOf(client, [orderId])).get(orderId) ?? null
   const taken = lines.map((line) => ({ line, structureId: structureOf({ partyId: order.partyId, category: line.category }, rules, override).structureId }))
@@ -57,7 +68,6 @@ export async function confirmPlan(client: Client, orderId: string): Promise<Conf
   )
   const used = [...new Set(taken.flatMap((entry) => (entry.structureId === null ? [] : [entry.structureId])))]
   const people = [...new Set(used.flatMap((structureId) => { const structure = structures.get(structureId); return structure && !structure.closed ? structure.peopleUserIds : [] }))]
-  if (planned.length === 0 && people.length === 0) return null
   return { order, rows: planned.map((row) => ({ ...row, siteId: teams.get(row.teamId)! })), people, structureIds: used }
 }
 
