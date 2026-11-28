@@ -11,6 +11,10 @@ import type { CrewView } from '../../api'
 import { useFloorDeviceSettings } from '../../me/settings'
 import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
+import { departmentToneClass } from '../../../lib/department/model'
+import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
+import type { PhoneNav, PhonePage } from '../phone-nav'
+import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import '../../floor.css'
 
 /**
@@ -21,6 +25,10 @@ import '../../floor.css'
  * the one job, the big action bar, and the idle overlay above all. No rail, no
  * Pages button, no palette. Pop-ups: the operator menu, Help, and the language before a sign-in (frame.operator-menu,
  * frame.help, signin.language); nothing else covers the job.
+ *
+ * owb-fl-lm1 (look match; P/floor.js floorApp): on a PHONE page of the basket world (`phone`), the head is the prototype's ONE bar in
+ * the department's colour (Back · the department pill · the person's letters and team · the language), the PC tab row sits under it
+ * and the bottom bar under the screen's own actions (frame/phone-nav.ts says which pages). A tablet keeps the header above.
  */
 
 export interface FrameModel {
@@ -63,6 +71,8 @@ export interface FrameModel {
   /** B-W2b-67: the operator menu's own lines: Clock in & out, Add a person, Everyone signs out. */
   menu?: { clock: boolean; /** B-W2b-68: My day, for every home it has no tile on. */ myday?: boolean; addPerson: boolean; crew: boolean; /** The crew's limit when it is full: Add a person waits, and says why. */ full?: number | null }
   idle?: { warning: boolean; secondsLeft: number }
+  /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
+  phone?: { readonly nav: PhoneNav; readonly person: string } | null
 }
 
 export type FrameAction =
@@ -82,13 +92,16 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
+  | { type: 'nav'; page: PhonePage }
+  | { type: 'back' }
 
 export interface FloorFrameViewProps {
   frame: FrameModel
   onFrame?: (action: FrameAction) => void
   /** The bottom bar: a `FloorActionBar`. */
   actions?: ReactNode
-  /** owb-fl5: a part after the operator chip (the phone's department pick: where am I). */
+  /** owb-fl5: a part after the operator chip (the phone's department pick: where am I). A phone page draws its own pill (owb-fl-lm1). */
   lead?: ReactNode
   children?: ReactNode
 }
@@ -103,14 +116,26 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owb-fl8: this phone's own settings (Floor › Me): Sound and vibration off → the confirm feedback is muted; Large words.
   const device = useFloorDeviceSettings()
   const title = frame.title ?? t(frame.titleKey)
+  // owb-fl-lm1: the phone's head knows this person's department and team on every page (frame/phone-head.ts).
+  const phone = frame.phone && frame.operator ? frame.phone : null
+  const head = usePhoneHead(phone?.person ?? null)
+  const department = phone ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const foot = frame.undo ? (
+  const undoBar = frame.undo ? <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} /> : null
+  const dock = undoBar || actions ? (
     <>
-      <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} />
+      {undoBar}
       {actions}
     </>
+  ) : null
+  // owb-fl-lm1: on a phone the bottom bar stands under the dock (the screen's actions), in the same sticky foot.
+  const foot = phone ? (
+    <>
+      {dock ? <div className="fw-fdock">{dock}</div> : null}
+      <PhoneBar nav={phone.nav} onPage={(to) => send({ type: 'nav', page: to })} />
+    </>
   ) : (
-    actions
+    dock
   )
   const where = frame.station ? (frame.station.name ? t('frame.where', { station: frame.station.name, site: frame.station.site }) : frame.station.site) : null
 
@@ -150,40 +175,63 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     </>
   )
 
+  const banner = frame.operator ? (
+    <OfflineBanner
+      online={frame.online}
+      pending={frame.pending}
+      refused={frame.refused ?? 0}
+      offlineLabel={t('frame.offline')}
+      sendingLabel={t('frame.sending')}
+      pendingLabel={(count) => t('frame.pending', { count })}
+      refusedLabel={(count) => t('frame.refused', { count })}
+      syncedLabel={t('frame.synced')}
+      showWhenSynced={frame.showSynced}
+      lastSyncLabel={frame.lastSentAt ? t('frame.lastSent', { time: formatTime(frame.lastSentAt, { locale: page }) }) : undefined}
+      onOpenQueue={frame.queueButton ? () => send({ type: 'queue' }) : undefined}
+      queueLabel={t('frame.openQueue')}
+    />
+  ) : undefined
+
   return (
     <FloorFrame
       label={title}
       muted={!device.sound}
-      className={device.large ? 'fw-floor-large' : undefined}
+      className={[device.large ? 'fw-floor-large' : '', phone ? 'fw-floor-phone' : '', phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
       header={
-        <FloorHeader
-          start={start}
-          title={
-            <span className="fw-floor-title">
-              <span className="fw-floor-title-main">{title}</span>
-              {where ? <span className="fw-floor-title-where">{where}</span> : null}
-            </span>
-          }
-          end={end}
-        />
+        phone ? (
+          <PhoneHead
+            nav={phone.nav}
+            department={department}
+            person={frame.operator!.name}
+            team={head.team}
+            locale={locale}
+            locales={locales}
+            onBack={() => send({ type: 'back' })}
+            onDepartment={() => phoneHead.openPick()}
+            onLanguage={(next) => (next ? send({ type: 'locale', locale: next }) : send({ type: 'language', open: true }))}
+          />
+        ) : (
+          <FloorHeader
+            start={start}
+            title={
+              <span className="fw-floor-title">
+                <span className="fw-floor-title-main">{title}</span>
+                {where ? <span className="fw-floor-title-where">{where}</span> : null}
+              </span>
+            }
+            end={end}
+          />
+        )
       }
       banner={
-        frame.operator ? (
-          <OfflineBanner
-            online={frame.online}
-            pending={frame.pending}
-            refused={frame.refused ?? 0}
-            offlineLabel={t('frame.offline')}
-            sendingLabel={t('frame.sending')}
-            pendingLabel={(count) => t('frame.pending', { count })}
-            refusedLabel={(count) => t('frame.refused', { count })}
-            syncedLabel={t('frame.synced')}
-            showWhenSynced={frame.showSynced}
-            lastSyncLabel={frame.lastSentAt ? t('frame.lastSent', { time: formatTime(frame.lastSentAt, { locale: page }) }) : undefined}
-            onOpenQueue={frame.queueButton ? () => send({ type: 'queue' }) : undefined}
-            queueLabel={t('frame.openQueue')}
-          />
-        ) : undefined
+        phone ? (
+          <>
+            <PhoneTabs nav={phone.nav} onPage={(to) => send({ type: 'nav', page: to })} />
+            {banner}
+          </>
+        ) : (
+          banner
+        )
       }
       actions={foot}
       overlay={
@@ -277,7 +325,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       </Modal>
       <Modal open={Boolean(frame.languageOpen)} onClose={() => send({ type: 'language', open: false })} title={t('frame.languageDialog.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
-          <p className="fw-floor-dialog-line fw-floor-muted">{t('frame.languageDialog.body')}</p>
+          <p className="fw-floor-dialog-line fw-floor-muted">{t(frame.operator ? 'frame.languageDialog.signedIn' : 'frame.languageDialog.body')}</p>
           <LocalePicker
             label={t('frame.languageDialog.title')}
             hideLabel

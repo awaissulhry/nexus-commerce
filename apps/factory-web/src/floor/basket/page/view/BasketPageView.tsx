@@ -198,7 +198,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {model.leader ? <LeaderRow view={view} leader={model.leader} onChanged={changed} /> : null}
       </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
-      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
@@ -226,7 +226,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
-      {model.helpReady && help ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }
@@ -273,7 +273,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
           {model.dock.problem}
         </p>
       ) : null}
-      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
     </section>
   )
 }

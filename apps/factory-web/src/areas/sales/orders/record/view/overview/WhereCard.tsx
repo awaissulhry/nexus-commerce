@@ -232,6 +232,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         stage={lead?.shortName ?? null}
         facts={facts}
         tone={tone}
+        printsNot={!model.can.printStart /* owb-of-lm8 (prototype nextBox): who does not print reads "Sales prints …" */}
         lines={
           <LinesWhere
             lines={lines}

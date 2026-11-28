@@ -40,6 +40,19 @@ export type FloorProfile = z.infer<typeof profileSchema>
 
 export const readProfile = (api: ApiClient): Promise<TaskOutcome<FloorProfile>> => floorRead(api, PROFILE_PATH, { schema: profileSchema })
 
+// owb-fl-lm1: ONE kept profile per person on this phone (page memory only): Me draws it at once, the floor head takes the team badge.
+let kept: { readonly person: string; readonly profile: FloorProfile } | null = null
+
+/** The profile read for this person on this visit, or null. */
+export const keptProfileOf = (person: string | null): FloorProfile | null => (person && kept?.person === person ? kept.profile : null)
+
+/** Read the profile again and keep it for this person. */
+export async function wantProfile(api: ApiClient, person: string): Promise<TaskOutcome<FloorProfile>> {
+  const answer = await readProfile(api)
+  if (answer.ok) kept = { person, profile: answer.value }
+  return answer
+}
+
 const sentSchema = z.object({ suggestion: z.object({ id: z.string() }).passthrough(), replayed: z.boolean().optional() })
 
 /** The queue kind server B adds in factory-domain floor-sync (fl3). */

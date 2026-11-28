@@ -634,6 +634,8 @@ model Style {
   costSheets          CostSheet[]
   /// @not-money the relation to its own leather cost bases
   leatherCostBases    LeatherCostBasis[]
+  /// @not-money owb-pd-lm7s cost-sheets.prisma: the relation to its other costs of one piece (the rows carry the grain)
+  otherCosts          StyleOtherCost[]     @relation("StyleOtherCostStyle")
   sizeWeights         SizeWeight[]
   // W2b-4 changes.prisma and samples.prisma (wave 29/33): its change requests and orders, sample rounds and swatches.
   changeRequests      ChangeRequest[]

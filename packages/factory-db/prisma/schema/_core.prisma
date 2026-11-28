@@ -286,6 +286,8 @@ model Company {
   costSheets           CostSheet[]
   /// @not-money the relation to its leather cost bases
   leatherCostBases     LeatherCostBasis[]
+  /// @not-money owb-pd-lm7s cost-sheets.prisma: the relation to its styles' other costs of one piece (the rows carry the grain)
+  styleOtherCosts      StyleOtherCost[]     @relation("StyleOtherCostCompany")
   overheadRules        OverheadRule[]
   /// @not-money the relation to its cost-per-minute calculations
   costPerMinuteCalcs   CostPerMinuteCalc[]
