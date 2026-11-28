@@ -154,7 +154,7 @@ export async function seed(context: SeedContext): Promise<PortalAuthSeed> {
     { id: settingsIds.p1, partyId: p1, portalOn: false, productionLevel: 'STATUS' as const, maxUsers: 5, allowedRoleKeys: ['customer-buyer', 'customer-viewer'] },
     { id: settingsIds.p2, partyId: p2, portalOn: false, productionLevel: 'STATUS' as const, maxUsers: 3, allowedRoleKeys: [] as string[] },
   ]
-  const branding = { companyId: companyA, accentColour: '#1f5fa8', senderDisplayName: 'Seed Factory A', portalLabel: 'Seed Factory A portal' }
+  const branding = { companyId: companyA, accentColour: '#0b6e69', senderDisplayName: 'Seed Factory A', portalLabel: 'Seed Factory A portal' }
 
   await db.withScope({ audience: 'office', tenantId, actorId: ownerId }, (client) =>
     client.$transaction(async (tx) => {

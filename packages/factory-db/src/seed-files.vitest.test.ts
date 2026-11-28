@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { seedFile, seedFileBytes, seedFileKey, seedFileKeyProblem, seedFileSha256, type SeedFileFacts } from './seed-files'
+import { SEED_PICTURES } from './seed-pictures'
 
 /**
  * The seeded files' bytes and keys (B-W2b-F59), pure: every content type a seed uses gets a small valid file of that type,
@@ -18,6 +19,12 @@ const crc32 = (data: Buffer): number => {
     for (let k = 0; k < 8; k += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
   }
   return (crc ^ 0xffffffff) >>> 0
+}
+/** A baseline JPEG's [width, height], from its SOF0 segment. */
+const jpegSize = (body: Buffer): [number, number] => {
+  let at = 2
+  while (body[at + 1] !== 0xc0) at += 2 + body.readUInt16BE(at + 2)
+  return [body.readUInt16BE(at + 7), body.readUInt16BE(at + 5)]
 }
 
 describe('seedFileBytes: a valid file of the row’s type, exactly its size', () => {
@@ -50,6 +57,32 @@ describe('seedFileBytes: a valid file of the row’s type, exactly its size', ()
     expect(markers[0]).toBe(0xe0)
     expect(markers).toContain(0xfe)
     expect(markers).toContain(0xc0)
+    expect(jpegSize(body)).toEqual([160, 160])
+  })
+
+  // owb-lead-pics: the portal Home and the order pages show the seed's pictures; the prototype draws coloured garments.
+  it('makes a JPEG a garment picked from the name (its kind, then its colour words), the same every time; a small row keeps the grey one', () => {
+    const garment = (key: string): Buffer => Buffer.from(SEED_PICTURES.find((picture) => picture.key === key)!.jpeg, 'base64')
+    const scanOf = (jpeg: Buffer): Buffer => jpeg.subarray(jpeg.indexOf(Buffer.from([0xff, 0xda])))
+    const shows = (name: string, sizeBytes = 4096): string | undefined => {
+      const body = seedFileBytes(facts('image/jpeg', sizeBytes, name))
+      return SEED_PICTURES.find((picture) => body.subarray(body.length - scanOf(garment(picture.key)).length).equals(scanOf(garment(picture.key))))?.key
+    }
+    expect(shows('Seed JKT-01 black.jpg')).toBe('jacketRed')
+    expect(shows('Seed JKT-02.jpg')).toBe('jacketBlue')
+    expect(shows('Seed team rider front.jpg')).toMatch(/^suit/)
+    expect(shows('Seed racing gloves.jpg')).toBe('gloves')
+    expect(shows('Seed suit, blue.jpg')).toBe('suitBlueWhite')
+    expect(shows('Seed bench photo A1.jpg')).toBe(shows('Seed bench photo A1.jpg', 6144))
+    // Every garment fits a 4096-byte row with its label (the size the seeds give their pictures).
+    for (const picture of SEED_PICTURES) {
+      expect(garment(picture.key).length + 4 + 'seed file 00000000-0000-8000-8000-000000000001'.length, picture.key).toBeLessThanOrEqual(4096)
+      expect(jpegSize(garment(picture.key)), picture.key).toEqual([160, 160])
+    }
+    const small = seedFileBytes(facts('image/jpeg', 1024, 'Seed JKT-01 black.jpg'))
+    expect(small.length).toBe(1024)
+    expect(jpegSize(small)).toEqual([32, 32])
+    expect(shows('Seed JKT-01 black.jpg', 1024)).toBeUndefined()
   })
 
   it('makes a PDF whose cross-reference table points at each object, padded in comments, with the name on its page', () => {
