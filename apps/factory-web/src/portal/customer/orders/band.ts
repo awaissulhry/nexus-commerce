@@ -26,8 +26,9 @@ export function listBandOf(input: { words: OrderWords; asOf: string | null; newO
     // says Live · last change).
     title: t('list.bandTitle'),
     // B-W2b-194: the band's primary "New order" (a buyer's).
-    // owb-po-lm2d (prototype `portalApp`): "+ New order" — its plus icon (the button's size is the shell's).
-    actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', href: input.newOrder, icon: createElement(Plus, { size: 16, 'aria-hidden': true }) }] : [],
+    // owb-po-lm2d (prototype `portalApp`): "+ New order" — its plus icon; owb-po-lm6b: the design's big button (DS `lg`), in the band on a
+    // phone too (the design's phone band, no floating bar).
+    actions: input.newOrder ? [{ id: 'new-order', label: t('band.newOrder'), variant: 'primary', size: 'lg', phone: 'band', href: input.newOrder, icon: createElement(Plus, { size: 16, 'aria-hidden': true }) }] : [],
     more: [
       // B-TH-246 (SHEET-G10, Owner decision 13): the group's rows with the portal columns, written by the server in the customer's scope.
       ...(input.onDownloadAll ? [{ id: 'download-all', label: input.downloading ? t('band.downloading') : t('band.downloadAll'), description: t('band.downloadAllHint'), disabled: !!input.downloading, onSelect: () => input.onDownloadAll?.() }] : []),
@@ -148,8 +149,9 @@ export function orderBandOf(input: {
   // line). owb-po5.1 (settle 2: Confirmed…Ready "Ask for a change…"): only while pieces are still at the factory — none once it all
   // left (shipped, delivered) or when cancelled. The ⋯ keeps the real acts; the promise's history is the tracker's own popover.
   const open = order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'SHIPPED'
-  // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…".
-  const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
+  // owb-po-lm5 (design `orderBand('portal')`): the swap icon before "Ask for a change…"; owb-po-lm6b: big (DS `lg`) and in the band on a
+  // phone (the design's phone band).
+  const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
   const more: MenuItemDef[] = [
     ...(facts.reconfirm ? [{ id: 'reconfirm', label: t('band.reconfirm', { version: facts.reconfirm.revision }), disabled: facts.reconfirm.held !== null, description: facts.reconfirm.held ?? undefined, onSelect: () => input.onReconfirm?.() }] : []),
     ...(open ? [{ id: 'cancel', label: t('band.cancel'), disabled: facts.cancelHeld !== null, description: facts.cancelHeld ?? undefined, onSelect: () => input.onCancel?.() }] : []),
