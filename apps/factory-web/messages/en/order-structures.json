@@ -13,7 +13,9 @@
     "byHand": ", {count} by hand",
     "normal_one": "; {count} goes the normal way.",
     "normal_other": "; {count} go the normal way.",
-    "end": "."
+    "end": ".",
+    "pageTitle": "Order structures",
+    "subtitle": "How each order is handled: its route, its team, its people. Rules give a structure to a new order by themselves."
   },
   "notice": {
     "dismiss": "Dismiss",

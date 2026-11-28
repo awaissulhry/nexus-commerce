@@ -13,7 +13,9 @@
     "byHand": ", {count} a mano",
     "normal_one": "; {count} va nel modo normale.",
     "normal_other": "; {count} vanno nel modo normale.",
-    "end": "."
+    "end": ".",
+    "pageTitle": "Strutture d’ordine",
+    "subtitle": "Come si gestisce ogni ordine: il suo percorso, la sua squadra, le sue persone. Le regole danno una struttura a un nuovo ordine da sole."
   },
   "notice": {
     "dismiss": "Chiudi",
