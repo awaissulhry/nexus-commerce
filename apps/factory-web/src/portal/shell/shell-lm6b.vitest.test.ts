@@ -1,0 +1,114 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { render, textOf } from '../../lib/record-thread/parts/testing'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { listBandOf, orderBandOf } from '../customer/orders/band'
+import { orderRecord, orderWords, PREFIX } from '../customer/orders/design-data'
+import { designScreen as recordScreen } from '../customer/orders/record/fixtures'
+import { designScreen } from './fixtures'
+
+/**
+ * owb-po-lm6b — the portal's last look points (look/S1.md rows 0, 1, 4, final round) and the Owner's rule of 2026-11-28 22:14 ("the
+ * sub-sidebar isn't supposed to be a vertical bar along the left side … a button just next to the heading, like it's on
+ * nexus-commerce"): band buttons with a size, the area's pages from ONE button beside the title, the search's ellipsis, the design's
+ * phone band, the Lines card head on one line, no ⋯ on the Home. Run through heavy.sh.
+ */
+
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+const draw = (id: string, locale: 'it' | 'en' = 'en') => {
+  const entry = designScreen.cases.find((item) => item.id === id)!
+  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
+}
+const drawRecord = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === id)!.model }), locale)
+const FACTS = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
+
+describe('item 1 — a band button has a size (S1-webA’s ask): lg for the design’s big buttons, sm otherwise', () => {
+  it('Orders’ + New order and the order’s Ask for a change… are lg; the shell draws a button at its size, sm when none', () => {
+    expect(listBandOf({ words: orderWords('en'), asOf: null, newOrder: `${PREFIX}/orders/new` }).actions?.[0]).toMatchObject({ id: 'new-order', size: 'lg' })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS })
+    expect(band.actions?.find((action) => action.id === 'ask')).toMatchObject({ variant: 'primary', size: 'lg' })
+    const shell = read('./view/PortalShellView.tsx')
+    expect(shell.match(/size=\{action\.size \?\? 'sm'\}/g)).toHaveLength(2)
+    expect(shell).not.toContain("action.variant === 'primary' ? 'lg' : 'sm'")
+    expect(read('./frame.tsx')).toContain("size?: 'sm' | 'lg'")
+    const request = read('../customer/orders/RequestOrderPage.tsx')
+    expect(request).toContain("{ id: 'send', label: t('band.send'), variant: 'primary' as const, size: 'lg' as const,")
+    expect(request).toContain("{ id: 'take-back', label: t('band.takeBack'), variant: 'primary' as const, size: 'lg' as const,")
+  })
+})
+
+describe('Owner rule 22:14 — the area’s pages open from ONE button beside the band’s title, no vertical bar anywhere', () => {
+  it('a page of Orders: the button sits right after the title, named "Pages of Orders"; no column, no drawer, no toggle', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const html = draw('po4-sub-sidebar', locale)
+      expect(html.indexOf('</h1>'), locale).toBeLessThan(html.indexOf('fw-pband-pages'))
+      expect(html, locale).not.toContain('nds-workspace-subheader')
+      expect(html, locale).not.toContain('nds-secondary-navigation')
+    }
+    expect(draw('po4-sub-sidebar', 'en')).toMatch(/class="nds-menu-wrap fw-pband-pages"><button[^>]*class="nds-tbtn"[^>]*aria-label="Pages of Orders"/)
+    expect(draw('po4-sub-sidebar', 'it')).toMatch(/class="nds-menu-wrap fw-pband-pages"><button[^>]*class="nds-tbtn"[^>]*aria-label="Pagine di Ordini"/)
+    const shell = read('./view/PortalShellView.tsx')
+    expect(shell).not.toMatch(/<WorkspaceSubheader|import \{[^}]*WorkspaceSubheader|useDockedNav|matchMedia/)
+    expect(shell).toContain('titleMenu={pagesMenu}')
+    // ONE part for both doors: the temporary form says whose part takes its place.
+    expect(shell).toContain("until S2's shared part for both doors (owb-of-lm23,")
+  })
+
+  it('Home is one page: no pages button', () => {
+    expect(draw('customer')).not.toContain('fw-pband-pages')
+  })
+})
+
+describe('item 3 — the search placeholder ends with the ONE ellipsis character', () => {
+  it('"Search your orders… (your PO number works)" in en and it, never three dots', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const word = (JSON.parse(read(`../../../messages/${locale}/portal.json`)) as { search: { placeholder: string } }).search.placeholder
+      expect(word, locale).toContain('…')
+      expect(word, locale).not.toContain('...')
+    }
+  })
+})
+
+describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on the band action)', () => {
+  it('the order’s and Orders’ primaries stay in the band on a phone (`phone: band`); any other primary keeps the action bar', () => {
+    expect(listBandOf({ words: orderWords('en'), asOf: null, newOrder: `${PREFIX}/orders/new` }).actions?.[0]).toMatchObject({ phone: 'band' })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: FACTS })
+    expect(band.actions?.find((action) => action.id === 'ask')).toMatchObject({ phone: 'band' })
+    expect(read('./frame.tsx')).toContain("phone?: 'band' | 'bar'")
+    const shell = read('./view/PortalShellView.tsx')
+    expect(shell).toContain("const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null")
+    expect(shell).toContain("<span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>")
+    expect(shell).toMatch(/\{barred \? \(\s*<PortalActionBar/)
+    const request = read('../customer/orders/RequestOrderPage.tsx')
+    expect(request.match(/size: 'lg' as const, phone: 'band' as const,/g)).toHaveLength(2)
+  })
+
+  it('on a phone the band’s buttons step aside only for a barred primary; Chat and People keep their words', () => {
+    const phone = read('./portal-shell.css').slice(read('./portal-shell.css').indexOf('@media (max-width: 719px)'))
+    expect(phone).not.toMatch(/\.fw-pband-(buttons|thread-words) \{\s*display: none;/)
+    expect(phone).toContain('.fw-pband-buttons.is-barred {\n    display: none;')
+    expect(phone).toContain('.fw-pband-actions,\n  .fw-pband-buttons {\n    flex-wrap: wrap;\n    justify-content: flex-start;\n  }')
+  })
+})
+
+describe('item 5 — the Lines card head on ONE line; no "Notes on the order" line', () => {
+  it('the head: the product, its material tag and "N pieces" in the count chip; the answer line joins the head’s line', () => {
+    const html = drawRecord('lines')
+    expect(html).toMatch(/<p class="fw-pord-sec-answer">.*?<span class="fw-pord-sec-n">\d+ pieces?<\/span><\/p>/)
+    expect(read('../customer/orders/view/overview/look.css')).toContain(".fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body {\n  flex-flow: row wrap;")
+    // The design's notes are the per-line 💬 column ("Notes of this line", OUT here); the order-wide sentence named nothing to do.
+    expect(textOf(html)).not.toContain('Notes on the order')
+    expect(textOf(drawRecord('lines', 'it'))).not.toContain("Note sull'ordine")
+  })
+})
+
+describe('item 6 — the Home band has no ⋯ when it holds nothing of the Home', () => {
+  it('Home: no ⋯ (its Ask a question alone is the top bar’s Chat); a page of Orders keeps it', () => {
+    expect(draw('customer')).not.toContain('fw-pmore')
+    expect(draw('po4-sub-sidebar')).toContain('fw-pmore')
+    expect(read('./view/PortalShellView.tsx')).toContain("const showMore = !(place?.area.id === 'home' && !place.card) || (band.more?.length ?? 0) > 0 || Boolean(band.ask)")
+  })
+})

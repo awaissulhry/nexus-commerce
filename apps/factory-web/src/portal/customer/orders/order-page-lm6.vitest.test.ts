@@ -103,10 +103,13 @@ describe('items 5, 6, 7 — the phone head, the skip link, the sub-sidebar', () 
     expect(orderWords('en').t('look.dates.toCome')).toBe('to come')
   })
 
-  it('from 1280 px the area’s pages are an OPEN column (the DS pinned sub-sidebar), the Orders row with its count', () => {
+  // owb-po-lm6b (Owner rule 2026-11-28 22:14: "it isn't supposed to be a vertical bar along the left side"): lm6's open column is undone.
+  it('no open column of the area’s pages at any width — they open from the band’s title button; the Orders row keeps its count', () => {
     const shell = read('../../shell/view/PortalShellView.tsx')
-    expect(shell).toContain('const pinned = docked && !!area && pages.length >= 2')
-    expect(shell).toMatch(/<WorkspaceSubheader\s+pinned\s+chrome=\{chrome\}/)
+    expect(shell).not.toContain('useDockedNav')
+    expect(shell).not.toContain('WorkspaceSubheader pinned')
+    expect(shell).toContain('titleMenu={pagesMenu}')
+    expect(read('../../shell/portal-shell.css')).not.toContain('.fw-ppinrow')
     expect(read('../../shell/nav/portal-nav.ts')).toContain("{ id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true }")
   })
 })

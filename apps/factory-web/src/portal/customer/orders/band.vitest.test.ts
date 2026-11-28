@@ -236,17 +236,24 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     expect(shell).toContain("<div ref={bandRef} className={['fw-pband',")
   })
 
-  it('G10: on a phone the band’s row 1 holds ‹ · the title · ⋯; the reference, the pills and Pages go to row 2 (one shell rule)', () => {
+  // owb-po-lm6b (look S1 row 4; design `orderBand('portal')` at 390): G10's chevron-only back link and icon-only Messages gave way to the
+  // design's phone band — "‹ Orders" with its word, the title on its own line, the buttons with their words, the order's primary in the band.
+  it('phone band: ‹ Orders keeps its word, the title has a line of its own (room for the pages button), buttons keep their words', () => {
     const css = readFileSync(new URL('../../shell/portal-shell.css', import.meta.url), 'utf8')
     const phone = css.slice(css.indexOf('@media (max-width: 719px)'))
-    // owb-po4.2: the band's Pages menu is gone (the office's sub-sidebar toggle sits beside the band); the rail is not drawn on a phone.
-    for (const rule of ['.fw-pband .nds-detailhdr.dense .back {', 'flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-12));', '.fw-pbody > .h10-rail {\n    display: none;']) expect(phone, rule).toContain(rule)
+    expect(phone).not.toContain('.fw-pband .nds-detailhdr.dense .back {')
+    expect(phone).not.toContain('color: transparent')
+    expect(phone).not.toMatch(/\.fw-pband-buttons \{\s*display: none;/)
+    expect(phone).not.toMatch(/\.fw-pband-thread-words \{\s*display: none;/)
+    expect(phone).toContain('.fw-pbody > .h10-rail {\n    display: none;')
     expect(css).not.toContain('.fw-ppages')
-    // pp-fx2 (W-02): the pill never in row 1 — the title fills row 1 whole: alone with no back link (a list, Home), beside it when there is
-    // one (only then the back link's room is taken off). Before, a list's "Updated" pill took the back link's free 44 px, under ⋯.
+    expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-row {\n    flex-wrap: wrap;')
     expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {\n    flex-basis: 100%;\n  }')
-    expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .back) h1 {\n    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-12));')
+    expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title:has(> .fw-pband-pages) h1 {\n    flex-basis: calc(100% - var(--nds-control-h-sm) - var(--nds-space-10));')
     expect(phone).not.toMatch(/\.nds-detailhdr-title h1 \{\s*flex-basis: calc\(/)
+    expect(phone).toContain('.fw-pband-actions .nds-btn {\n    min-height: 44px;')
+    // A primary in the action bar (`phone` absent or `bar`): only then the band's buttons step aside.
+    expect(phone).toContain('.fw-pband-buttons.is-barred {\n    display: none;')
     // pp-fx7 (re-walk R2-02): no cut word — on a phone the title wraps (a claim's "Quality claim SEED-CMP…" was cut by the ellipsis).
     expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {\n    overflow: visible;\n    text-overflow: clip;\n    white-space: normal;\n    overflow-wrap: break-word;\n  }')
     // pp-fx5 (walk W-07): the reference never breaks inside its number — whole, and row 2 wraps between its items (the meta takes its
