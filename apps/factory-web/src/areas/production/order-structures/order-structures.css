@@ -302,37 +302,6 @@ button.fw-os-use:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* The customer's part keeps one sentence a rule until it takes the page's row (owb-ss-lm4c). */
-.fw-os-rule.is-compact {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: var(--nds-space-8) var(--nds-space-12);
-  padding: var(--nds-space-8) var(--nds-space-10);
-}
-.fw-os-rule-acts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-}
-.fw-os-rule-t {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
-  min-width: 0;
-}
-.fw-os-sent {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-}
-.fw-os-sent-w {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-.fw-os-sent-s {
-  font-weight: var(--nds-font-weight-semibold);
-}
-
 /* Try an order: two picks, the answer, every rule and why. */
 .fw-os-try {
   display: grid;
@@ -591,4 +560,64 @@ button.fw-os-use:focus-visible {
 }
 .fw-os-chosen {
   min-height: 30px;
+}
+
+/* owb-ss-lm4b — the order's part (one structure: route · team · people in one row; several: one row a line with its source), the order
+   window's lines and choices, the customer's part (number · chips → structure · summary · Off · change). */
+.fw-os-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-18);
+}
+.fw-os-lines li {
+  flex-wrap: nowrap;
+  padding: var(--nds-space-6) 0;
+}
+.fw-os-lines li > .fw-os-grow,
+.fw-os-crow > .fw-os-grow {
+  display: grid;
+  gap: var(--nds-space-2);
+}
+.fw-os-lines.is-boxed li {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-os-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+.fw-os-choice-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-os-crows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-os-crow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+}
+.fw-os-crow small b {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-semibold);
 }

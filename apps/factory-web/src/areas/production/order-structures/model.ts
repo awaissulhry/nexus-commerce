@@ -38,11 +38,6 @@ export function rulesOf(rules: readonly RuleRow[]): { readonly open: readonly Ru
 /** A rule's number in the list (1 = read first); 0 when it is not an open rule. */
 export const ruleNoOf = (open: readonly RuleRow[], ruleId: string): number => open.findIndex((rule) => rule.id === ruleId) + 1
 
-/** The parts of a rule's sentence (the view says them): its customer (null = any), its category (null = any), its structure. */
-export function sentenceOf(rule: Pick<RuleRow, 'party' | 'category' | 'structure'>): { readonly customer: string | null; readonly category: string | null; readonly structure: string } {
-  return { customer: rule.party?.name ?? null, category: rule.category, structure: rule.structure.name }
-}
-
 /** A rule's mark: its structure is closed · never used (a rule above takes all its orders) · it fits n open orders now. */
 export type RuleMark = { readonly kind: 'closedStructure' } | { readonly kind: 'dead'; readonly above: number } | { readonly kind: 'fits'; readonly count: number }
 
@@ -256,33 +251,36 @@ export function tryOf(open: readonly RuleRow[], terms: { readonly partyId: strin
 
 export const FROM_TONE: Readonly<Record<StructureFrom, 'info' | 'warning' | 'neutral'>> = { RULE: 'info', ORDER: 'warning', NORMAL: 'neutral' }
 
-export type OrderPartButton = 'CHANGE' | null
+export type OrderPartButton = 'CHANGE' | 'READ' | null
 
 export interface OrderPartModel {
   /** Every line has the same structure from the same source: one sentence, no line list. */
   readonly one: boolean
-  readonly answer: Words
+  /** How many structures the lines follow (the normal way counts as one). */
+  readonly count: number
   readonly lines: OrderStructure['lines']
   readonly printed: boolean
+  /** CHANGE: "Another structure for this order…" (with the right, before the first print); READ: "How the rules read it" (else). */
   readonly button: OrderPartButton
   /** "Back to the rules" (an order chosen by hand, before the print, with the right). */
   readonly back: boolean
 }
 
-/** The words of one line's source: by rule n · chosen by hand for this order (why) · no rule fits. */
-export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number): Words {
-  if (line.from === 'RULE') return ruleNo > 0 ? words('from.ruleN', { n: ruleNo }) : words('from.rule')
-  if (line.from === 'ORDER') return line.why ? words('from.orderWhy', { why: line.why }) : words('from.order')
-  return words('from.normal')
+/** The tag of one line's source (prototype FROM_WORD): By a rule · By hand, for this order · No rule fits. */
+export const fromTagOf = (line: Pick<OrderStructure['lines'][number], 'from'>): string => (line.from === 'RULE' ? 'from.rule' : line.from === 'ORDER' ? 'from.order' : 'from.normal')
+
+/** The words of one line's source inside a sentence (prototype structSec word): by rule n (its when) · chosen by hand for this order: why · no rule fits this order. */
+export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' | 'why'>, ruleNo: number, when: string | null = null): Words {
+  if (line.from === 'RULE') return ruleNo > 0 ? (when ? words('fromIn.ruleWhen', { n: ruleNo, when }) : words('fromIn.ruleN', { n: ruleNo })) : words('fromIn.rule')
+  if (line.from === 'ORDER') return line.why ? words('fromIn.orderWhy', { why: line.why }) : words('fromIn.order')
+  return words('fromIn.normal')
 }
 
 export function orderPartOf(read: OrderStructure): OrderPartModel {
   const kinds = new Set(read.lines.map((line) => `${line.structure?.id ?? ''}|${line.from}`))
   const one = read.lines.length > 0 && kinds.size === 1
-  const first = read.lines[0]
   const may = read.may.change && !read.printed
-  const answer = read.lines.length === 0 ? words('order.noLines') : one && first ? (first.structure ? words(read.printed ? 'order.oneKept' : 'order.one', { name: first.structure.name }) : words(read.printed ? 'order.normalKept' : 'order.normal')) : words(read.printed ? 'order.manyKept' : 'order.many', { count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size })
-  return { one, answer, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : null, back: may && read.byHand !== null }
+  return { one, count: new Set(read.lines.map((line) => line.structure?.id ?? '')).size, lines: read.lines, printed: read.printed, button: may ? 'CHANGE' : read.lines.length ? 'READ' : null, back: may && read.byHand !== null }
 }
 
 /** The order window's draft: a structure, the normal way (null), or nothing chosen yet (undefined); the why is needed. */

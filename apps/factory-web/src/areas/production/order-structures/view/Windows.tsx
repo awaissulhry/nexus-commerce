@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowRight, ChevronRight, Layers, List, Lock, Plus, Search } from 'lucide-react'
+import { ArrowRight, ChevronRight, Hand, Layers, List, Lock, Plus, Route, Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import type { OrderStructure, RuleRow, StructureRow } from '../api'
 import {
   CATEGORIES,
   FROM_TONE,
+  fromTagOf,
   fromWordsOf,
   ORDER_STRUCTURES_NS,
   ORDER_WHY_MAX,
@@ -384,7 +385,10 @@ export interface OrderWindowModel {
   readonly read: OrderStructure | null
   readonly draft: OrderDraft | null
   readonly structures: readonly StructureRow[] | null
-  readonly ruleNo: (ruleId: string) => number
+  /** The open rules in their order (each line's rule number and its "when"). */
+  readonly rules: readonly RuleRow[]
+  /** With the right and before the first print: choose another structure; else the window only reads ("How the rules read this order"). */
+  readonly may: boolean
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
@@ -403,32 +407,68 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
   const draft = model.draft
   if (!read || !draft) return null
   const open = (model.structures ?? []).filter((row) => !row.closed)
+  const byHand = read.byHand
+  const handName = byHand ? (byHand.structureId ? ((model.structures ?? []).find((row) => row.id === byHand.structureId)?.name ?? read.lines.find((line) => line.structure?.id === byHand.structureId)?.structure?.name ?? '') : t('rules.normalWay')) : ''
+  const choice = (id: string | null, name: string, sub: string) => (
+    <RadioCard
+      key={id ?? 'normal'}
+      name="fw-os-order"
+      value={id ?? ''}
+      checked={draft.structureId === id}
+      selected={draft.structureId === id}
+      onChange={() => actions.onPick(id)}
+      title={
+        <span className="fw-os-choice">
+          <span className="fw-os-choice-i">{id ? <Layers size={16} aria-hidden /> : <Route size={16} aria-hidden />}</span>
+          <b>{name}</b>
+        </span>
+      }
+      description={sub}
+    />
+  )
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('order.windowTitle')} size="lg" act={{ words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}>
+    <WindowShell open={model.open} onClose={actions.onClose} title={t(model.may ? 'order.windowTitle' : 'order.readTitle')} size="lg" act={model.may ? { words: t('order.use'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy } : null}>
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
-      <span className="fw-os-label">{t('order.howRead')}</span>
-      <ul className="fw-os-lines">
+      <span className="fw-os-label">{t(read.printed ? 'order.startedWith' : 'order.howRead')}</span>
+      <ul className="fw-os-lines is-boxed">
         {read.lines.map((line) => {
-          const from = fromWordsOf(line, line.rule ? model.ruleNo(line.rule.id) : 0)
+          const rule = line.rule ? (model.rules.find((each) => each.id === line.rule!.id) ?? null) : null
+          const from = fromWordsOf(line, rule ? model.rules.indexOf(rule) + 1 : 0, rule ? whenWordsOf(t, rule) : null)
           return (
             <li key={line.salesOrderLineId}>
-              <span className="fw-os-line-l">{line.label}</span>
-              <span className="fw-os-sub">{line.structure?.name ?? t('rules.normalWay')}</span>
-              <Tag tone={FROM_TONE[line.from]}>{t(from.key, from.params)}</Tag>
+              <span className="fw-os-grow">
+                <b className="fw-os-line-l">{line.label}</b>
+                <small className="fw-os-sub">
+                  {line.structure?.name ?? t('rules.normalWay')} — {t(from.key, from.params)}
+                </small>
+              </span>
+              <Tag tone={FROM_TONE[line.from]}>{t(fromTagOf(line))}</Tag>
             </li>
           )
         })}
       </ul>
-      <fieldset className="fw-os-fieldset">
-        <legend className="fw-os-label">{t('order.byHand')}</legend>
-        {open.map((row) => (
-          <RadioCard key={row.id} name="fw-os-order" value={row.id} checked={draft.structureId === row.id} selected={draft.structureId === row.id} onChange={() => actions.onPick(row.id)} title={row.name} description={row.teams.map((team) => team.name).join(' + ') || t('structures.noTeam')} />
-        ))}
-        <RadioCard name="fw-os-order" value="" checked={draft.structureId === null} selected={draft.structureId === null} onChange={() => actions.onPick(null)} title={t('rules.normalWay')} description={t('rules.normalWayHint')} />
-      </fieldset>
-      <Field label={t('order.why')}>
-        <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
-      </Field>
+      {byHand && !read.printed ? (
+        <Banner tone="warning" icon={<Hand size={16} aria-hidden />}>
+          <b>{t('order.notRules')}</b> {t(byHand.why ? 'order.choseWhy' : 'order.chose', { by: byHand.by, name: handName, why: byHand.why })}
+        </Banner>
+      ) : null}
+      {model.may ? (
+        <>
+          <fieldset className="fw-os-fieldset">
+            <legend className="fw-os-label">{t('order.byHand')}</legend>
+            {open.map((row) => choice(row.id, row.name, summaryWordsOf(t, row)))}
+            {choice(null, t('rules.normalWay'), t('rules.normalWayShort'))}
+          </fieldset>
+          <Field label={t('order.why')}>
+            <Input size="sm" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
+          </Field>
+        </>
+      ) : read.printed ? null : (
+        <span className="fw-os-lock fw-os-sub">
+          <Lock size={13} aria-hidden />
+          {t('order.whoChooses')}
+        </span>
+      )}
     </WindowShell>
   )
 }

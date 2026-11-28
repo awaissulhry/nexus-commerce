@@ -66,8 +66,6 @@
     "normalWayShort": "il percorso del prodotto · la squadra a mano"
   },
   "rule": {
-    "when": "Quando una riga d'ordine è di",
-    "andIs": "ed è",
     "handleAs": "gestiscila come",
     "anyCustomer": "Qualsiasi cliente",
     "anyCategory": "qualsiasi categoria",
@@ -206,14 +204,6 @@
     "title": "Struttura d'ordine",
     "failed": "Non è stato possibile leggere la struttura d'ordine.",
     "noLines": "Questo ordine non ha ancora righe.",
-    "one": "{name}.",
-    "oneKept": "{name}. Tenuta da quando è iniziato il lavoro.",
-    "normal": "Il modo normale.",
-    "normalKept": "Il modo normale. Tenuto da quando è iniziato il lavoro.",
-    "many_one": "{count} struttura su questo ordine: ogni riga segue la sua.",
-    "many_other": "{count} strutture su questo ordine: ogni riga segue la sua.",
-    "manyKept_one": "{count} struttura su questo ordine, tenuta da quando è iniziato il lavoro.",
-    "manyKept_other": "{count} strutture su questo ordine, tenute da quando è iniziato il lavoro.",
     "another": "Un'altra struttura per questo ordine…",
     "back": "Torna alle regole",
     "page": "Strutture d'ordine",
@@ -226,23 +216,41 @@
     "held": {
       "pick": "Scegli una struttura o il modo normale.",
       "why": "Di' perché questo ordine è diverso."
-    }
+    },
+    "info": "Come si gestisce questo ordine: il suo percorso, la sua squadra, le sue persone. La dà una regola, o una persona la sceglie per questo ordine. Si tiene quando inizia il lavoro.",
+    "oneLine": "{name} — {why}.",
+    "manyLine": "{what} su questo ordine: ogni riga segue la sua.",
+    "structures_one": "{count} struttura",
+    "structures_other": "{count} strutture",
+    "kept": " Tenuta da quando è iniziato il lavoro.",
+    "read": "Come lo leggono le regole",
+    "readTitle": "Come le regole leggono questo ordine",
+    "startedWith": "Con cosa è iniziato",
+    "notRules": "Le regole non si usano per questo ordine.",
+    "chose": "{by} ha scelto «{name}» a mano.",
+    "choseWhy": "{by} ha scelto «{name}» a mano: {why}.",
+    "whoChooses": "Il titolare e le vendite scelgono un'altra struttura per un ordine."
   },
   "from": {
     "rule": "Da una regola",
-    "ruleN": "Dalla regola {n}",
     "order": "A mano, per questo ordine",
-    "orderWhy": "A mano, per questo ordine: {why}",
     "normal": "Nessuna regola va bene"
   },
   "customer": {
     "title": "Come si gestiscono i suoi ordini",
     "newRule": "Nuova regola per questo cliente…",
-    "rules_one": "{count} regola nomina questo cliente.",
-    "rules_other": "{count} regole nominano questo cliente.",
+    "rules_one": "{count} regola",
+    "rules_other": "{count} regole",
     "none": "Nessuna regola nomina questo cliente.",
-    "noneHint": "I suoi ordini vanno nel modo normale, o seguono una regola per ogni cliente.",
-    "failed": "Non è stato possibile leggere le regole di questo cliente."
+    "failed": "Non è stato possibile leggere le regole di questo cliente.",
+    "info": "Le regole che nominano questo cliente, e le regole per ogni cliente, nell'ordine in cui si leggono. Vince la prima regola che va bene per una riga d'ordine.",
+    "rulesLine": "{what} per questo cliente.",
+    "rulesAndWide_one": "{what} per questo cliente, e {count} regola per ogni cliente.",
+    "rulesAndWide_other": "{what} per questo cliente, e {count} regole per ogni cliente.",
+    "noneLine": "{what} I suoi ordini vanno nel modo normale.",
+    "noneWide_one": "{what} I suoi ordini vanno nel modo normale, o seguono la regola per ogni cliente.",
+    "noneWide_other": "{what} I suoi ordini vanno nel modo normale, o seguono una regola per ogni cliente.",
+    "edit": "Cambia questa regola"
   },
   "held": {
     "long": "Al massimo {count} caratteri."
@@ -280,5 +288,13 @@
   "sum": {
     "route": "percorso come dice il prodotto",
     "teamByHand": "squadra a mano"
+  },
+  "fromIn": {
+    "rule": "da una regola",
+    "ruleN": "dalla regola {n}",
+    "ruleWhen": "dalla regola {n} ({when})",
+    "order": "scelta a mano per questo ordine",
+    "orderWhy": "scelta a mano per questo ordine: {why}",
+    "normal": "nessuna regola va bene per questo ordine"
   }
 }

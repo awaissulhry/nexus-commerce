@@ -7,6 +7,7 @@ import { designScreen, ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, RULES, STRU
 import {
   aboveIds,
   CATEGORIES,
+  fromTagOf,
   fromWordsOf,
   headOf,
   moveRuleIds,
@@ -24,7 +25,6 @@ import {
   rulePartsOf,
   rulesOf,
   sameRuleOf,
-  sentenceOf,
   structureBodyOf,
   structureDraftOf,
   structureHeldOf,
@@ -35,7 +35,7 @@ import {
   toggleTeam,
 } from './model'
 import { CustomerStructurePartView, OrderStructurePartView } from './view/Parts'
-import { OrderStructuresView } from './view/OrderStructuresView'
+import { OrderStructuresView, RuleChips } from './view/OrderStructuresView'
 import { WithBold } from './view/Windows'
 import { designScreen as windowsScreen } from './windows/fixtures'
 
@@ -55,9 +55,10 @@ describe('8.3 the rules — one list read from the top', () => {
     expect(ruleNoOf(open, 'r-closed')).toBe(0)
   })
 
-  it('the sentence words: its customer (or any), its category (or any), its structure', () => {
-    expect(sentenceOf(open[0]!)).toEqual({ customer: 'Brand Alpha', category: 'GLOVES', structure: 'Gloves · short way' })
-    expect(sentenceOf(open[3]!)).toEqual({ customer: null, category: 'GLOVES', structure: 'Gloves · short way' })
+  it('the chips of a rule: its customer (or any), its category (or any)', () => {
+    expect(textOf(render(createElement(RuleChips, { rule: open[0]! })))).toBe('Brand Alpha Gloves')
+    expect(textOf(render(createElement(RuleChips, { rule: open[1]! })))).toBe('Brand Alpha Any category')
+    expect(textOf(render(createElement(RuleChips, { rule: open[3]! }), 'it'))).toBe('Qualsiasi cliente Guanti')
     expect(CATEGORIES).toContain('SUIT') // S4 ProductType: one marked place
   })
 
@@ -152,23 +153,27 @@ describe('8.3 the structures', () => {
 })
 
 describe('8.4 the order\'s part and the customer\'s part — per right and after the print', () => {
-  it('one structure for every line: one sentence with its source; Another structure… before the print with the right', () => {
+  it('one structure for every line: one sentence with its source; Another structure… before the print with the right, else How the rules read it', () => {
     const part = orderPartOf(ORDER_ONE)
-    expect(part).toMatchObject({ one: true, answer: { key: 'order.one', params: { name: 'Brand Alpha · race team' } }, button: 'CHANGE', back: false })
-    expect(fromWordsOf(ORDER_ONE.lines[0]!, 2)).toEqual({ key: 'from.ruleN', params: { n: 2 } })
-    expect(orderPartOf({ ...ORDER_ONE, may: { change: false } }).button).toBeNull()
+    expect(part).toMatchObject({ one: true, count: 1, button: 'CHANGE', back: false })
+    expect(fromWordsOf(ORDER_ONE.lines[0]!, 2, 'Brand Alpha · any category')).toEqual({ key: 'fromIn.ruleWhen', params: { n: 2, when: 'Brand Alpha · any category' } })
+    expect(fromWordsOf(ORDER_ONE.lines[0]!, 2)).toEqual({ key: 'fromIn.ruleN', params: { n: 2 } })
+    expect(fromWordsOf(ORDER_ONE.lines[0]!, 0)).toEqual({ key: 'fromIn.rule' })
+    expect(orderPartOf({ ...ORDER_ONE, may: { change: false } }).button).toBe('READ')
+    expect(orderPartOf({ ...ORDER_ONE, lines: [] }).button).toBeNull()
   })
 
-  it('after the first print: kept, no button, each line its own structure', () => {
+  it('after the first print: kept, each line its own structure, the rules read only', () => {
     const part = orderPartOf(ORDER_MANY_PRINTED)
-    expect(part).toMatchObject({ one: false, printed: true, button: null, back: false, answer: { key: 'order.manyKept', params: { count: 2 } } })
+    expect(part).toMatchObject({ one: false, count: 2, printed: true, button: 'READ', back: false })
   })
 
-  it('by hand: "Back to the rules" is offered; the source says why; the normal way said in words', () => {
+  it('by hand: "Back to the rules" is offered; the source says why; the normal way said in words; the tag of each source', () => {
     const part = orderPartOf(ORDER_BY_HAND)
-    expect(part).toMatchObject({ one: true, back: true, answer: { key: 'order.normal' } })
-    expect(fromWordsOf(ORDER_BY_HAND.lines[0]!, 0)).toEqual({ key: 'from.orderWhy', params: { why: 'A show piece' } })
-    expect(fromWordsOf({ from: 'NORMAL', why: '' }, 0)).toEqual({ key: 'from.normal' })
+    expect(part).toMatchObject({ one: true, back: true, button: 'CHANGE' })
+    expect(fromWordsOf(ORDER_BY_HAND.lines[0]!, 0)).toEqual({ key: 'fromIn.orderWhy', params: { why: 'A show piece' } })
+    expect(fromWordsOf({ from: 'NORMAL', why: '' }, 0)).toEqual({ key: 'fromIn.normal' })
+    expect([fromTagOf({ from: 'RULE' }), fromTagOf({ from: 'ORDER' }), fromTagOf({ from: 'NORMAL' })]).toEqual(['from.rule', 'from.order', 'from.normal'])
   })
 
   it('the order window: a structure or the normal way, and why (needed); it starts from the by-hand choice', () => {
@@ -181,19 +186,37 @@ describe('8.4 the order\'s part and the customer\'s part — per right and after
   })
 
   it('the parts as drawn, in both languages, no key left', () => {
-    const ruleNo = (id: string) => ruleNoOf(open, id)
+    const orderPart = (part: ReturnType<typeof orderPartOf>, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part, rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures' } }), locale))
+    const customerPart = (rules: readonly (typeof open)[number][], locale: 'en' | 'it' = 'en') => textOf(render(createElement(CustomerStructurePartView, { model: { state: 'ready', problem: null, rules, all: open, structures: STRUCTURES, write: true, pageHref: '/w/demo/production/order-structures' } }), locale))
     for (const locale of ['en', 'it'] as const) {
-      const one = textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(ORDER_ONE), ruleNo, pageHref: '/w/demo/production/order-structures' } }), locale))
-      expect(one, locale).not.toMatch(/\b(order|from|rules|rule|common|error)\.[A-Za-z]/)
-      const customer = textOf(render(createElement(CustomerStructurePartView, { model: { state: 'ready', problem: null, rules: [open[0]!, open[1]!], ruleNo, write: true, pageHref: '/w/demo/production/order-structures' } }), locale))
-      expect(customer, locale).not.toMatch(/\b(customer|rules|rule|category|common|error)\.[A-Za-z]/)
+      expect(orderPart(orderPartOf(ORDER_ONE), locale), locale).not.toMatch(/\b(order|from|fromIn|rules|rule|structures|common|error)\.[A-Za-z]/)
+      expect(orderPart(orderPartOf(ORDER_MANY_PRINTED), locale), locale).not.toMatch(/\b(order|from|fromIn|rules|rule|structures|common|error)\.[A-Za-z]/)
+      expect(customerPart([open[0]!, open[1]!], locale), locale).not.toMatch(/\b(customer|rules|rule|category|sum|common|error)\.[A-Za-z]/)
     }
-    const en = textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(ORDER_ONE), ruleNo, pageHref: '/w/demo/production/order-structures' } })))
-    expect(en).toContain('Brand Alpha · race team. By rule 2')
-    expect(en).toContain('Another structure for this order…')
-    const printed = textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(ORDER_MANY_PRINTED), ruleNo, pageHref: '/w/demo/production/order-structures' } })))
+    const one = orderPart(orderPartOf(ORDER_ONE))
+    expect(one).toContain('Brand Alpha · race team — by rule 2 (Brand Alpha · any category).')
+    expect(one).toContain('Route: as the product says')
+    expect(one).toContain('Team Noor')
+    expect(one).toContain('Sam Sales, Dina Designer')
+    expect(one).toContain('Another structure for this order…')
+    expect(one).toContain('Order structures')
+    const printed = orderPart(orderPartOf(ORDER_MANY_PRINTED))
     expect(printed).not.toContain('Another structure for this order…')
+    expect(printed).toContain('How the rules read it')
+    expect(printed).toContain('2 structures on this order: each line follows its own. Kept since the work started.')
     expect(printed).toContain('Line 2 · Gloves')
+    expect(printed).toContain('Gloves · short way — by rule 1 (Brand Alpha · Gloves)')
+    expect(printed).toContain('By a rule')
+    expect(printed).not.toContain('Route: as the product says') // an order in work: not today's structure
+    const byHand = orderPart(orderPartOf(ORDER_BY_HAND))
+    expect(byHand).toContain('The normal way — chosen by hand for this order: A show piece.')
+    expect(byHand).toContain('Back to the rules')
+    const customer = customerPart([open[0]!, open[1]!])
+    expect(customer).toContain('2 rules for this customer, and 1 rule for every customer.')
+    expect(customer).toContain('→ Gloves · short way · route as the product says · Team Kian + Team Lia')
+    expect(customer).toContain('Any customer')
+    expect(customer).toContain('New rule for this customer…')
+    expect(customerPart([])).toContain('No rule names this customer. Its orders go the normal way, or follow the rule for every customer.')
   })
 })
 

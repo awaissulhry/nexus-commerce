@@ -1,13 +1,14 @@
 import { createElement, type ReactElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { RULES, STRUCTURES } from '../fixtures'
-import { newRuleDraftOf, ruleDraftOf, rulesOf, structureDraftOf, newStructureDraftOf } from '../model'
-import { RuleWindow, StructureWindow, type RuleWindowModel, type StructureWindowModel } from '../view/Windows'
+import { ORDER_BY_HAND, ORDER_MANY_PRINTED, ORDER_ONE, RULES, STRUCTURES } from '../fixtures'
+import { newRuleDraftOf, orderDraftOf, ruleDraftOf, rulesOf, structureDraftOf, newStructureDraftOf } from '../model'
+import { OrderStructureWindow, RuleWindow, StructureWindow, type OrderWindowModel, type RuleWindowModel, type StructureWindowModel } from '../view/Windows'
 
 /**
  * owb-ss-lm4b — the windows of Order structures in the design index (`/design/SCR-owb-order-structures-windows`), as the prototype's
  * rules.js ruleModal and planModal: a new rule (its place), a rule that fits open orders (Close this rule), two rules for the same
- * orders, the production manager's structure (Where it is used), a new structure, sales reading a structure. Made-up data only.
+ * orders, the production manager's structure (Where it is used), a new structure, sales reading a structure; another structure for one
+ * order (by the rules, by hand) and how the rules read an order in work (oplanModal). Made-up data only.
  */
 
 const noop = () => undefined
@@ -27,7 +28,7 @@ const PEOPLE = [
   { id: 'user-sara', name: 'Sara Sales' },
 ]
 
-type Model = { readonly rule: RuleWindowModel | null; readonly structure: StructureWindowModel | null }
+type Model = { readonly rule: RuleWindowModel | null; readonly structure: StructureWindowModel | null; readonly order?: OrderWindowModel }
 
 function WindowsPreview({ model }: { model: Model }): ReactElement {
   return createElement(
@@ -35,6 +36,7 @@ function WindowsPreview({ model }: { model: Model }): ReactElement {
     null,
     model.rule ? createElement(RuleWindow, { model: model.rule, actions: { onClose: noop, onParty: noop, onCategory: noop, onStructure: noop, onNote: noop, onSave: noop, onCloseRule: noop, onOpenStructure: noop } }) : null,
     model.structure ? createElement(StructureWindow, { model: model.structure, actions: { onClose: noop, onName: noop, onNote: noop, onTeam: noop, onPerson: noop, onSave: noop, onCloseStructure: noop, onCopy: noop, onNewRule: noop } }) : null,
+    model.order ? createElement(OrderStructureWindow, { model: model.order, actions: { onClose: noop, onPick: noop, onWhy: noop, onSave: noop } }) : null,
   )
 }
 
@@ -45,6 +47,12 @@ const rule = (over: Partial<RuleWindowModel>): Model => ({
 const structure = (over: Partial<StructureWindowModel>): Model => ({
   rule: null,
   structure: { open: true, draft: structureDraftOf(STRUCTURES[0]!), row: STRUCTURES[0]!, rules: open, teams: TEAMS, people: PEOPLE, manage: true, write: true, held: null, busy: false, problem: null, ...over },
+})
+
+const order = (read: OrderWindowModel['read'] & object, may: boolean): Model => ({
+  rule: null,
+  structure: null,
+  order: { open: true, read, draft: orderDraftOf(read), structures: STRUCTURES, rules: open, may, held: may ? { key: 'order.held.pick' } : null, busy: false, problem: null },
 })
 
 export const designScreen = defineDesignScreen<Model>({
@@ -59,5 +67,8 @@ export const designScreen = defineDesignScreen<Model>({
     { id: 'structure-manager', label: 'The production manager: a structure, where it is used, Close · Copy · New rule with it…', model: structure({}) },
     { id: 'structure-new', label: 'A new structure', model: structure({ draft: newStructureDraftOf(), row: null }) },
     { id: 'structure-sales', label: 'Sales reads a structure (Close; New rule with it…)', model: structure({ manage: false, teams: null, people: null }) },
+    { id: 'order-change', label: 'Another structure for this order: how the rules read it, then a structure or the normal way, with why', model: order(ORDER_ONE, true) },
+    { id: 'order-by-hand', label: 'An order chosen by hand: the rules are not used for it', model: order(ORDER_BY_HAND, true) },
+    { id: 'order-read', label: 'How the rules read this order, after the first print (Close)', model: order(ORDER_MANY_PRINTED, false) },
   ],
 })

@@ -66,8 +66,6 @@
     "normalWayShort": "the route of the product · the team by hand"
   },
   "rule": {
-    "when": "When an order line is from",
-    "andIs": "and is",
     "handleAs": "handle it as",
     "anyCustomer": "Any customer",
     "anyCategory": "any category",
@@ -206,14 +204,6 @@
     "title": "Order structure",
     "failed": "The order structure could not be read.",
     "noLines": "This order has no line yet.",
-    "one": "{name}.",
-    "oneKept": "{name}. Kept since the work started.",
-    "normal": "The normal way.",
-    "normalKept": "The normal way. Kept since the work started.",
-    "many_one": "{count} structure on this order: each line follows its own.",
-    "many_other": "{count} structures on this order: each line follows its own.",
-    "manyKept_one": "{count} structure on this order, kept since the work started.",
-    "manyKept_other": "{count} structures on this order, kept since the work started.",
     "another": "Another structure for this order…",
     "back": "Back to the rules",
     "page": "Order structures",
@@ -226,23 +216,41 @@
     "held": {
       "pick": "Choose a structure or the normal way.",
       "why": "Say why this order is different."
-    }
+    },
+    "info": "How this order is handled: its route, its team, its people. A rule gives it, or a person chooses it for this order. It is kept when the work starts.",
+    "oneLine": "{name} — {why}.",
+    "manyLine": "{what} on this order: each line follows its own.",
+    "structures_one": "{count} structure",
+    "structures_other": "{count} structures",
+    "kept": " Kept since the work started.",
+    "read": "How the rules read it",
+    "readTitle": "How the rules read this order",
+    "startedWith": "What it started with",
+    "notRules": "The rules are not used for this order.",
+    "chose": "{by} chose “{name}” by hand.",
+    "choseWhy": "{by} chose “{name}” by hand: {why}.",
+    "whoChooses": "The owner and sales choose another structure for one order."
   },
   "from": {
     "rule": "By a rule",
-    "ruleN": "By rule {n}",
     "order": "By hand, for this order",
-    "orderWhy": "By hand, for this order: {why}",
     "normal": "No rule fits"
   },
   "customer": {
     "title": "How its orders are handled",
     "newRule": "New rule for this customer…",
-    "rules_one": "{count} rule names this customer.",
-    "rules_other": "{count} rules name this customer.",
+    "rules_one": "{count} rule",
+    "rules_other": "{count} rules",
     "none": "No rule names this customer.",
-    "noneHint": "Its orders go the normal way, or follow a rule for every customer.",
-    "failed": "The rules of this customer could not be read."
+    "failed": "The rules of this customer could not be read.",
+    "info": "The rules that name this customer, and the rules for every customer, in the order in which they are read. The first rule that fits an order line wins.",
+    "rulesLine": "{what} for this customer.",
+    "rulesAndWide_one": "{what} for this customer, and {count} rule for every customer.",
+    "rulesAndWide_other": "{what} for this customer, and {count} rules for every customer.",
+    "noneLine": "{what} Its orders go the normal way.",
+    "noneWide_one": "{what} Its orders go the normal way, or follow the rule for every customer.",
+    "noneWide_other": "{what} Its orders go the normal way, or follow a rule for every customer.",
+    "edit": "Change this rule"
   },
   "held": {
     "long": "At most {count} characters."
@@ -280,5 +288,13 @@
   "sum": {
     "route": "route as the product says",
     "teamByHand": "team by hand"
+  },
+  "fromIn": {
+    "rule": "by a rule",
+    "ruleN": "by rule {n}",
+    "ruleWhen": "by rule {n} ({when})",
+    "order": "chosen by hand for this order",
+    "orderWhy": "chosen by hand for this order: {why}",
+    "normal": "no rule fits this order"
   }
 }
