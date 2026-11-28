@@ -2,17 +2,20 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { FileText, FileX, Inbox, Lock, ShieldOff, Undo2 } from 'lucide-react'
+import { Download, FileX, Inbox, Lock, ShieldOff, Undo2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 // B-TH-261: a held "Start a project" names the missing right in words.
 import { rightRef } from '../../../../../lib/i18n/rights'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { BomView, StyleView } from '../../api'
+import type { StyleView } from '../../api'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
-import { bandPrimaryOf, draftOf, editableRevision, isRoutingBlocker, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, STATUS_TONE, stepRevision, tabsFor, type StyleTab } from '../../model'
+import { bandPrimaryOf, draftOf, editableRevision, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
+// owb-pd-lm2 (A3): the status chip and the revision words of the list (one look for a product's state).
+import { revisionWords } from '../../list/list-model'
+import { StatusPill } from '../../list/view/StatusPill'
 // ---- owb-pd4 (step 4.2): the band by right, the Product sheet, the held tabs ----
 import { bandPictureOf, madeForOf, sheetHref } from '../product-model'
 import { PRODUCT_NS, useProductWords } from '../product-words'
@@ -21,8 +24,6 @@ import { HeldCompliance, RevisionsOnly } from './HeldTabs'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { StyleDialogs } from './Dialogs'
 import { OverviewTab } from './OverviewTab'
-// B-W2b-241: the BOM tab's problem mark from THE check.
-import { bomMarkCount } from '../../bom/depth/model'
 // B-W2b-236: Patterns › Pattern files (owb-pd4: Sketches and pictures moved into the Overview's "Variants and markets").
 import { PatternFilesSection } from '../files-w2b/view/PatternFilesSection'
 // owb-pd4 (step 4.4): Sizes & measurements in the section kit (the spec, protectors and prepacks inside).
@@ -205,25 +206,11 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const issueCount = bom && revision?.status === 'DRAFT' ? bom.issues.length : 0
-  // B-W2b-241: the BOM tab's mark counts THE check (the structure's findings too) once it is read; W1's issues until then.
-  const bomMark = bomMarkCount(model.bomDepth?.structure.status === 'ready' ? model.bomDepth.structure.value : null)
-  const markOf = (which: 'bom' | 'routing') => (which === 'bom' && bomMark !== null ? bomMark : issueCount > 0 ? countFor(which, bom) : 0)
-  const tabItems: TabItem[] = tabs.map((item) => ({
-    id: item,
-    href: tabHref(item),
-    label:
-      (item === 'bom' || item === 'routing') && markOf(item) > 0 ? (
-        <span className="fw-st-tablabel">
-          {t(`tab.${item}`)}
-          <span className="fw-st-dot" aria-label={t('tab.problems', { count: markOf(item) })} role="img" />
-        </span>
-      ) : (
-        t(`tab.${item}`)
-      ),
-    // B-TH-261: Overview & variants counts the SKUs (as Colourways & sizes did); Patterns its pattern pieces.
-    count: item === 'overview' ? style.skuCount : item === 'bom' && bom ? bom.lines.length : item === 'patterns' && model.pieces?.part.status === 'ready' ? model.pieces.part.value.pieces.length : null,
-  }))
+  // owb-pd-lm2 (look match A3, prototype prodTabs): the tabs by their names alone — no counts, no marks (the band says "n things before
+  // release"; the release check names each one).
+  const tabItems: TabItem[] = tabs.map((item) => ({ id: item, href: tabHref(item), label: t(`tab.${item}`) }))
+  const things = revision?.status === 'DRAFT' && bom ? bom.issues.length : 0
+  const revisionLine = revisionWords({ releasedRevision: released?.revision ?? null, draftRevision: draft?.revision ?? null })
 
   // owb-pd4 (step 4.2; design prodBand): "Product sheet" + ONE main button by right — Release revision n (product.bom.release), Start
   // revision n (product.styles.manage, or the designer's product.drafts.edit), Take it back (an archived product; product.styles.manage).
@@ -232,7 +219,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
     <>
       <Button size="sm" asChild>
         <a href={sheetHref(model.prefix, style.id, model.revisionId)} target="_blank" rel="noopener">
-          <FileText size={14} aria-hidden /> {to('band.sheet')}
+          <Download size={14} aria-hidden /> {to('band.sheet')}
         </a>
       </Button>
       {primaryKind === 'release' && revision ? (
@@ -316,7 +303,6 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
 
   // owb-pd-lm4: the Route tab says a released revision in its own ONE lock line (prototype prodOpsTab), not this banner.
   const frozenTab = (tab === 'bom' || (tab === 'compliance' && model.can.complianceView) || tab === 'patterns') && revision && !editableRevision(style, revision)
-  const ppe = style.ppeCategory !== 'NOT_PPE'
   const madeFrom = model.madeFrom ?? null
 
   return (
@@ -333,37 +319,19 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title (none: nothing drawn).
           picture: bandPicture ? <img className="fw-pd-bandpic" src={bandPicture} alt={to('band.picture', { code: style.code })} /> : null,
+          // owb-pd-lm2 (look match A3, prototype prodBand): "CODE · Name", who it is for in quiet words, the status chip with its icon,
+          // the revision chip ("Rev 1 released · Rev 2 draft") and, on a draft, "n things before release". Another revision opens from
+          // Versions & changes ([ and ] step through them).
           title: (
             <span className="fw-st-title">
-              {style.code} <span className="fw-st-title-name">· {style.name}</span>
+              {style.code} <span className="fw-st-title-name">· {style.name}</span> <span className="fw-st-ref">{say(madeForOf(style))}</span>
             </span>
           ),
-          status: <Pill tone={STATUS_TONE[style.status]}>{t(`status.${style.status}`)}</Pill>,
+          status: <StatusPill status={style.status} label={t(`status.${style.status}`)} />,
           meta: (
             <span className="fw-st-meta">
-              {/* owb-pd4 (step 4.2): who it is made for — "Made for ⟨customer⟩" / "Our range". */}
-              <Tag tone="neutral">{say(madeForOf(style))}</Tag>
-              {style.revisions.length > 0 ? (
-                <label className="fw-st-scope">
-                  <span className="fw-st-hint">{t('record.viewing')}</span>
-                  <Select size="sm" aria-label={t('record.revisionPicker')} value={revision?.id ?? ''} onChange={(event) => actions?.onRevision?.(event.target.value)}>
-                    {[...style.revisions]
-                      .sort((a, b) => b.revision - a.revision)
-                      .map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {t('record.revisionOption', { revision: entry.revision, status: t(`revisionStatus.${entry.status}`) })}
-                        </option>
-                      ))}
-                  </Select>
-                </label>
-              ) : (
-                <Tag tone="warning">{t('record.noRevision')}</Tag>
-              )}
-              {released && revision?.id !== released.id && <Tag tone="neutral">{t('record.releasedIs', { revision: released.revision })}</Tag>}
-              {ppe ? <Tag tone="info">{[t(`ppe.short.${style.ppeCategory}`), style.ppeStandard, style.ppeClass].filter(Boolean).join(' · ')}</Tag> : <Tag tone="neutral">{t('ppe.short.NOT_PPE')}</Tag>}
-              {revision?.status === 'DRAFT' && bom && (
-                <Tag tone={bom.issues.length > 0 ? 'warning' : 'success'}>{bom.issues.length > 0 ? t('record.thingsBefore', { count: bom.issues.length }) : t('record.readyToRelease')}</Tag>
-              )}
+              {revisionLine.length > 0 ? <Tag tone="info">{revisionLine.map((entry) => t(entry.key, entry.params)).join(' · ')}</Tag> : <Tag tone="warning">{t('record.noRevision')}</Tag>}
+              {things > 0 && <Tag tone="warning">{t('record.thingsBefore', { count: things })}</Tag>}
               {/* B-TH-261: "Made from INQ-… — Open" for a draft a request made (office only; read with sales.inquiries.view). */}
               {madeFrom && (
                 <Link className="fw-st-link" href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
@@ -485,12 +453,6 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
       {model.duplicate && <DuplicateDialog model={model.duplicate} can={model.can} prefix={model.prefix} actions={actions?.duplicate} />}
     </>
   )
-}
-
-/** The problem dot of a tab: the release check's findings that belong to it. */
-function countFor(tab: 'bom' | 'routing', bom: BomView | null): number {
-  if (!bom) return 0
-  return bom.issues.filter((issue) => (tab === 'routing' ? isRoutingBlocker(issue.code) : !isRoutingBlocker(issue.code) && issue.code !== 'NO_SIZE_RANGE' && issue.code !== 'NO_ACTIVE_COLOURWAY')).length
 }
 
 // B-TH-261 (PR-14): the page's own keys, in the band menu's ONE Keyboard line (the frame adds ⌘J and the thread's keys).
