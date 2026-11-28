@@ -255,7 +255,8 @@
         "drillDue": "The next restore drill is due on {title}: the last one that passed was on {record}"
       },
       "calls": {
-        "raised": "Help call from station {record}: {title}"
+        "raised": "Help call from station {record}: {title}",
+        "escalated": "Help call at station {record} still open: {title}"
       },
       "planning": {
         "schedulePublished": "New schedule {record} for line {title}: check the dispatch list",

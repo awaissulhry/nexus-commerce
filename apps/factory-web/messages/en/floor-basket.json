@@ -197,7 +197,9 @@
     "baskets_one": "{count} basket",
     "baskets_other": "{count} baskets",
     "moved": "Somebody moved this basket after you. Your step stays as it is.",
-    "failed": "Undo did not go through."
+    "failed": "Undo did not go through.",
+    "kept": "Undo saved on this phone. It goes when the network is back.",
+    "waiting": "This move still waits on this phone. Undo works once it has gone."
   },
   "give": {
     "whom": "Give it to whom?",
