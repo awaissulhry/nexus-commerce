@@ -135,3 +135,14 @@ export const cardWhatOf = (card: Pick<BoardCard, 'label' | 'pieces'>, piecesWord
 /** owb-fl-lm8 (look row 29): the number the window's facts line starts with — the order's office number, else the work order's. */
 export const windowNumberOf = (read: { readonly basket: { readonly salesOrderNumber?: string | null; readonly workOrderNumber?: string } } | null): string | null =>
   read?.basket.salesOrderNumber ?? read?.basket.workOrderNumber ?? null
+
+// ---- owb-fl-lm11 (look rows 28, 29; P/core.js leatherWord, P/ui.js basketCard `.bs` + basketCardPrint `.cl`, P/office.js the basket window) --
+
+/**
+ * The basket's material in words (P/core.js leatherWord): the read's, trimmed; `none` (the prototype's "Leather not decided") when the
+ * read says it names nothing (null or blank); null when the read does not say (an older answer: nothing is drawn).
+ */
+export const leatherWordOf = (material: string | null | undefined, none: string): string | null => (material === undefined ? null : material?.trim() || none)
+
+/** The office card's line under what the basket is (P/ui.js basketCard `.bs`): "customer · leather" — "Seed Racing · Black". */
+export const cardWhoOf = (card: BoardCard, none: string): string => [customerWords(card, 'office'), leatherWordOf(card.material, none)].filter((part): part is string => Boolean(part)).join(' · ')

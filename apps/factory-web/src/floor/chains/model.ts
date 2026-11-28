@@ -107,3 +107,24 @@ export function homeChainOf(chain: FloorChain, departmentId: string | null): Hom
     steps: chain.steps.length,
   }
 }
+
+// ---- owb-fl-lm11 (look row 31: P/lines.js chainHead "· bundles of 12", the order's subject and life chip; P/core.js whereOf `chain`) --
+
+/** One bundle's pieces of the whole chain (the head's "bundles of 12"): the size every lot that names one shares; null: none, or they differ. */
+export function chainBundleOf(chain: Pick<FloorChain, 'lots'>): number | null {
+  const sizes = chain.lots.map((lot) => lot.bundleSize).filter((size): size is number => typeof size === 'number' && size > 0)
+  return sizes.length > 0 && sizes.every((size) => size === sizes[0]) ? sizes[0]! : null
+}
+
+/** The head card's name: the order's subject (P chainHead `o.subject`), else the line's name. */
+export const chainNameOf = (chain: Pick<FloorChain, 'line' | 'order'>): string => chain.order?.subject?.trim() || chain.line.name
+
+/**
+ * Where an order made on the chain is (its life chip, P/ui.js lifeChip0 `w.chain`): the first step not done for every piece, else the
+ * last — only while the order is IN_PRODUCTION; null otherwise, or when the chain names no step or no pieces.
+ */
+export function chainPlaceOf(chain: Pick<FloorChain, 'steps' | 'lots' | 'order'>): FloorChain['steps'][number] | null {
+  const pieces = chainPieces(chain)
+  if (chain.order?.life !== 'IN_PRODUCTION' || pieces <= 0 || chain.steps.length === 0) return null
+  return chain.steps.find((step) => step.done < pieces) ?? chain.steps[chain.steps.length - 1]!
+}
