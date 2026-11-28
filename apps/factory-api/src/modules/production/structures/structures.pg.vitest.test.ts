@@ -49,6 +49,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office(['orders.view', 'production.structures.rules']),
   teams: office(['orders.view', 'workorders.view', 'production.teams.assign']),
   designer: office(['orders.view.own', 'files.read']),
+  // Sales of another brand: the rules right over one other customer only, no screen company (the brand wall, B-PR-10).
+  otherBrand: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: ['orders.view', 'production.structures.rules'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] },
   floor: { audience: 'floor', tenantId: T.tenant, actorId: newId(), siteId: T.siteA1, deviceId: newId(), grants: [] } as SessionContext,
 }
 
@@ -102,7 +104,7 @@ async function planted(work: () => Promise<void>): Promise<void> {
 async function anotherOrder(): Promise<string> {
   const id = newId()
   await planted(async () => {
-    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(0, 8)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
+    await db.admin.query(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))`, [JSON.stringify({ id, number: `T-SO-${id.slice(-12)}`, customerSeq: null, status: 'CONFIRMED' }), production.salesOrderId])
     await db.admin.query(
       `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'orderId', $1::uuid))).* FROM "SalesOrderLine" l WHERE l."orderId" = $2::uuid`,
       [id, production.salesOrderId],
@@ -247,6 +249,17 @@ describe('structure rules (6.2): sales keeps the list', () => {
   })
 })
 
+describe('the brand wall (B-PR-10): another brand’s customer is never named', () => {
+  it('the customer page’s rules and Try an order answer another brand’s customer word for word as an unknown id: 404 “Customer not found.”', async () => {
+    for (const partyId of [T.party, newId()]) {
+      const page = await call('otherBrand', 'GET', `/production/customers/${partyId}/structure-rules`)
+      expect([page.statusCode, page.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
+      const tried = await call('otherBrand', 'POST', '/production/structure-rules/try', { partyId, category: 'JACKET' })
+      expect([tried.statusCode, tried.json().error?.message], partyId).toEqual([404, 'Customer not found.'])
+    }
+  })
+})
+
 describe('one order (6.3): by hand, back to the rules, kept at the first print', () => {
   it('by hand wins over a rule; DELETE goes back to the rules; refused after the print; a kept line never changes', async () => {
     await closeAllRules()
@@ -351,8 +364,14 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     const structure = await newStructure('Made-up kept way', [team], [auth.memberId])
     const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: structure.id })
     const orderId = await anotherOrder()
-    // The print command calls it inside its own command (print-start/start.ts); here a system command of its own.
-    const keep = () => command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, (tools) => keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now))
+    // The print command calls it inside its own command (print-start/start.ts), which writes the audit row; here a system command
+    // of its own, which writes one too (a command without an audit row is refused: every write is audited).
+    const keep = () =>
+      command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, async (tools) => {
+        const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now)
+        tools.audit({ action: 'test.keepStructures', recordType: 'SalesOrder', recordId: orderId, companyId: T.companyA, after: { kept } })
+        return kept
+      })
     const first = (await keep()).result
     expect(first).toBeGreaterThan(0)
     const kept = await admin(`SELECT "keptFrom"::text AS "from", "structureId"::text AS structure, "ruleId"::text AS rule, snapshot FROM "OrderLineStructureKept" WHERE "salesOrderId" = $1`, [orderId])

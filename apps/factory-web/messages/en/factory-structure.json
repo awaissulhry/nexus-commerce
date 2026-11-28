@@ -124,7 +124,7 @@
     "takesNew": "It takes new orders",
     "takesNoNew": "It takes no new order now",
     "ownFacts": "Your own facts",
-    "ownFactsNote": "Your own facts are read here. Changing them waits for the fields of teams (Admin › Fields).",
+    "ownFactsNote": "Your own facts are read here. Their fields are made in Admin › Fields & lists (Team or unit).",
     "held": {
       "name": "Type a name first.",
       "taken": "A unit with this name is there already. Type another name.",
