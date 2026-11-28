@@ -1,6 +1,6 @@
 'use client'
 
-import { Route, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { Image as ImageIcon, Route, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -65,6 +65,8 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
             const title = say(row.title)
             return (
               <li key={row.lineId} className="fw-lr-row">
+                {/* owb-pd-lm12 (prototype itemPic(it, 28)): the line's picture, or a quiet tile. */}
+                <span className="fw-lr-pic">{row.picture ? <img src={row.picture} alt="" loading="lazy" /> : <ImageIcon size={14} aria-hidden />}</span>
                 <div className="fw-lr-main">
                   <span className="fw-lr-name">
                     <b>{title}</b>
@@ -81,6 +83,7 @@ export function LineRoutesView({ model, actions }: { model: LineRoutesViewModel;
                     )}
                   </small>
                 </div>
+                {row.floorChanged && <Tag tone="warning">{t('line.floorChanged')}</Tag>}
                 <Tag tone={row.source.tone}>{t(row.source.key)}</Tag>
                 {(row.may.pick || row.may.exception || row.may.back) && (
                   <div className="fw-lr-acts">
