@@ -2,15 +2,24 @@
 .fw-fc-hero[data-pictures] {
   flex-direction: column;
   align-items: stretch;
+  gap: var(--nds-space-18);
 }
 .fw-fc-pics {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
+/* owb-fl-lm14 (look row 31; P/lines.js chainHead `orderPics(o, 84)`, v2.css `.pic.lg.tall`, `.hero` gap 18): the head's model pictures
+   84 px wide and 105 high, rounded 12 px, 18 px above the words (the floor picture's board size is 64) */
+.fw-fc-pics .fw-rpic {
+  --fw-rpic-size: 84px;
+  height: calc(var(--fw-rpic-size) * 1.25);
+  border-radius: var(--nds-radius-2xl);
+}
+/* owb-fl-lm14 (P v2.css `.fl .small`): the customer's code at 13 px, as the facts line (board.css) */
 .fw-fc-cust {
   color: var(--nds-text-2);
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
@@ -23,6 +32,11 @@
 }
 .fw-fc-lotpic {
   display: inline-flex;
+}
+/* owb-fl-lm14 (look row 31; P/lines.js chainSteps `pic(…, 72, { cls:'lg' })`): a lot's picture 72 px, rounded 12 px */
+.fw-fc-lotpic .fw-rpic {
+  --fw-rpic-size: 72px;
+  border-radius: var(--nds-radius-2xl);
 }
 /* The home's Chains part (P/floor.js linesCard): the first model's picture with "+n" more models. */
 .fw-bkc.fw-bkc-chain[data-picture] {
@@ -47,6 +61,9 @@
    facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
 .fw-fc-hero[data-tone] {
   border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  /* owb-fl-lm14 (look row 31; P v2.css `.herocard`): a soft wash of the same colour under the head, 120 px deep — the order's life
+     colour (Confirmed: emerald), made on the chain the step's (ChainView `chainToneOf`) */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fw-dept-bg) 55%, var(--nds-surface)) 0, var(--nds-surface) 120px);
 }
 .fw-fc-hero-row {
   display: flex;
@@ -56,13 +73,14 @@
   min-width: 0;
 }
 /* owb-fl-lm12 row 31 (P v2.css `.chip .dotn`): made on the chain, the life chip's route icon sits in the step's solid disc with a white
-   icon (lib/dept-solid). owb-fl-lm12b (P v2.css `.chip`: 12 px semibold, 24 px high, 2 · 10 · 2 · 3 px, gap 6; `.dotn` 18 px, its icon
-   11 px): the head's life chip is ONE size in every state — this chip and the office's StateChip (the DS Pill) below */
+   icon (lib/dept-solid). owb-fl-lm12b (P v2.css `.chip`: semibold, 24 px high, 2 · 10 · 2 · 3 px, gap 6; `.dotn` 18 px, its icon
+   11 px): the head's life chip is ONE size in every state — this chip and the office's StateChip (the DS Pill) below. owb-fl-lm14
+   (P v2.css `.fl .chip`): 13 px on the floor */
 .fw-fc-hero-row > .fw-ld-chip.fw-fc-life {
   gap: var(--nds-space-6);
   min-height: 24px;
   padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   line-height: 1.2;
 }
@@ -80,8 +98,8 @@
   width: 11px;
   height: 11px;
 }
-/* not made on the chain: the office's StateChip at the same 12 px and 24 px (the DS Pill's own default is 11 px) */
+/* not made on the chain: the office's StateChip at the same 13 px and 24 px (the DS Pill's own default is 11 px) */
 .fw-fc-hero-row > .nds-pill.fw-sheet-st {
   min-height: 24px;
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-base);
 }

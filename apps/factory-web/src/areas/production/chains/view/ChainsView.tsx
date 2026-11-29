@@ -6,9 +6,11 @@ import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
+import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
-import type { Chain, ChainLine } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPlaceOf, slowestOf, stepShare } from '../model'
+import type { Chain, ChainLine, ChainPicture } from '../api'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, slowestOf, stepShare } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -28,7 +30,17 @@ import '../chains.css'
  * a cell says "done / pieces" and the facts "bundles of n" (the read's quantities).
  * owb-fl-lm13 (look row 30; P/lines.js chainHead `door === 'office'`): the head's small line says the order's number and its customer's
  * NAME ("SEED-SO-0105 · Northline Track Days": the read's office-only `customerName`; its code when the read names none).
+ * owb-fl-lm14 (look row 30; P/lines.js chainHead `orderPics(o, 84)` + `.herocard t-<lifeTone>`, chainMatrix `pic(…, 34)`): the head
+ * card draws the chain's model pictures (the office picture part, 84 px wide and 105 high: P `.pic.lg.tall`) in place of the route
+ * icon, and a lot row its picture first (34 px); the card's top edge and a soft wash are the order's life colour (made on the chain: the
+ * step it is at; Confirmed: emerald); the name 24 px, the life chip 12 px (chains.css).
  */
+
+/** One order picture through the office picture part (the read holds its small address; nothing else is read). */
+function OrderPic({ id, number, picture, size }: { readonly id: string; readonly number: string; readonly picture: ChainPicture; readonly size: 'board' | 'line' }) {
+  const drawn = cardPictureOf(number, id, picture)
+  return <RecordPicture source="order" recordId={id} number={number} picture={drawn?.picture ?? null} held={drawn?.held ?? null} size={size} />
+}
 
 export interface ChainsModel {
   readonly lines: readonly ChainLine[]
@@ -47,6 +59,8 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
   // owb-fl-lm11: an order made on the chain is where the chain is (P whereOf `chain`); its life chip and the card's edge say it.
   const place = chain && facts && chain.order?.life === 'IN_PRODUCTION' ? chainPlaceOf(chain, facts.pieces) : null
   const codeLine = chain ? chainCodeLineOf(chain) : null
+  const pictures = chain ? chainPicturesOf(chain) : []
+  const tone = chain ? chainToneOf(chain, place) : null
   return (
     <div className="fw-ch-page">
       <PageBand title={t('chain.title')} line={t('chain.line')} />
@@ -78,10 +92,18 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
       {model.state === 'ready' && model.lines.length === 0 ? <EmptyState icon={<Route aria-hidden />} title={t('chain.noLines')} description={t('chain.noLinesHint')} /> : null}
       {model.state === 'ready' && chain && facts ? (
         <>
-          <section className={`fw-ch-hero${place ? ` ${departmentToneClass(toneOf(place))}` : ''}`} data-tone={place ? '' : undefined} aria-labelledby="fw-ch-name">
-            <span className="fw-ch-hero-icon" aria-hidden>
-              <Route />
-            </span>
+          <section className={`fw-ch-hero${tone ? ` ${departmentToneClass(tone)}` : ''}`} data-tone={tone ? '' : undefined} data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-ch-name">
+            {pictures.length > 0 ? (
+              <span className="fw-ch-pics">
+                {pictures.map((picture) => (
+                  <OrderPic key={picture.fileId} id={picture.fileId} number={chain.order?.number ?? chain.line.name} picture={picture} size="board" />
+                ))}
+              </span>
+            ) : (
+              <span className="fw-ch-hero-icon" aria-hidden>
+                <Route />
+              </span>
+            )}
             <div className="fw-ch-hero-text">
               {codeLine ? <span className="fw-ch-hero-code">{codeLine}</span> : null}
               <h2 id="fw-ch-name" className="fw-ch-hero-name">
@@ -153,8 +175,13 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
                     {chain.lots.map((lot) => (
                       <tr key={lot.workOrderSizeId}>
                         <th scope="row" className="fw-ch-lot">
-                          <span className="fw-ch-model">{lot.model}</span> <span className="fw-ch-size">{lot.size}</span>
-                          {lot.quantity !== undefined ? <span className="fw-ch-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
+                          <span className="fw-ch-lotrow">
+                            {lot.picture ? <OrderPic id={lot.workOrderSizeId} number={lot.model} picture={lot.picture} size="line" /> : null}
+                            <span>
+                              <span className="fw-ch-model">{lot.model}</span> <span className="fw-ch-size">{lot.size}</span>
+                              {lot.quantity !== undefined ? <span className="fw-ch-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
+                            </span>
+                          </span>
                         </th>
                         {chain.steps.map((step) => {
                           const cell = cellOf(lot, step.operationId)

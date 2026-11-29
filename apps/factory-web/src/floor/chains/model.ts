@@ -1,3 +1,5 @@
+import type { DepartmentTone } from '../../lib/department/model'
+import { cardToneOf } from '../../lib/order-life-tone/order-life-tone'
 import type { ChainPicture, FloorChain, FloorChainLot, ReportBody } from './api'
 
 /**
@@ -128,3 +130,9 @@ export function chainPlaceOf(chain: Pick<FloorChain, 'steps' | 'lots' | 'order'>
   if (chain.order?.life !== 'IN_PRODUCTION' || pieces <= 0 || chain.steps.length === 0) return null
   return chain.steps.find((step) => step.done < pieces) ?? chain.steps[chain.steps.length - 1]!
 }
+
+// ---- owb-fl-lm14 (look row 31: P/lines.js chainHead `.herocard t-<lifeTone>`, P/ui.js lifeTone) -----------------------------------
+
+/** The head card's top edge and wash (lib/order-life-tone: the ONE table of both doors): made on the chain, the step it is at;
+ *  else its order's life colour; null: the chain names no order. */
+export const chainToneOf = (chain: Pick<FloorChain, 'order'>, place: Pick<FloorChain['steps'][number], 'department'> | null): DepartmentTone | null => cardToneOf(chain.order?.life, place)
