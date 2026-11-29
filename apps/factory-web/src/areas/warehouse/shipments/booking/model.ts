@@ -145,6 +145,17 @@ export interface TrackingParcelDraft {
 export const parcelLabelled = (parcel: Pick<TransportParcel, 'label'>): boolean => parcel.label !== null
 
 /** The tracking dialog as it opens: the shipment's number and link, and every parcel no label tracks with its typed number. */
+/**
+ * owb-ss-f4 (os-fx7 W-01 — the order row's "Tracking numbers…" before owb-ss-lm1d moved it here): whether How it travels offers to type
+ * the tracking number. A carrier booked by hand: always, as before. A carrier through the aggregator: when the server lets a parcel take
+ * a number — no carrier label on the shipment (`may.track`) and a parcel open to one, packed or left (`parcels[].may`: never a draft,
+ * never a labelled parcel) — the server's own answer, never a second copy of its rule; an older answer without parcels: no door.
+ */
+export function trackingDoorOf(transport: Pick<Transport, 'arrangement' | 'may' | 'parcels'>): boolean {
+  if (transport.arrangement === 'MANUAL_CARRIER') return true
+  return transport.arrangement === 'CARRIER' && transport.may.track.allowed && (transport.parcels ?? []).some((parcel) => parcel.may.allowed)
+}
+
 export function trackingDialogOf(transport: Pick<Transport, 'shipment' | 'parcels'>): Extract<TransportDialog, { kind: 'tracking' }> {
   const parcels = [...(transport.parcels ?? [])].filter((parcel) => !parcelLabelled(parcel)).sort((a, b) => a.seq - b.seq)
   return {

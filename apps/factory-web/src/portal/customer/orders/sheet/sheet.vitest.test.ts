@@ -333,7 +333,7 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
   it('a P row with no lines: "Your request 7" (never INQ-), its subject, the date wanted, its pieces, Sent, never typed', () => {
     const row = sheetOrderOfInquiry(inquiry(), ctx)
     expect(row).toMatchObject({ key: 'inquiry:inq-7', record: { kind: 'REQUEST', id: 'inquiry:inq-7' }, number: 'Your request 7', subject: 'Twelve rain jackets', wantedFor: '2027-03-01', pieces: 12, life: 'SENT', lines: [], departments: [], picture: null })
-    expect(row.may).toEqual({ open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null })
+    expect(row.may).toEqual({ open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null, pick: false, picture: false })
     expect(JSON.stringify(row)).not.toMatch(/INQ-/)
     expect(sheetOrderOfInquiry(inquiry({ yourNumber: null }), ctx).number).toBe('Request')
     expect(isInquiryKey(row.key) && inquiryIdOfKey(row.key)).toBe('inq-7')
