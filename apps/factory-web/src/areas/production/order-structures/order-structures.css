@@ -701,3 +701,7 @@ button.fw-os-use:focus-visible {
 .fw-os-changes b {
   color: var(--nds-text);
 }
+/* owb-ss-lm4h (lead 88 + S2 after #2241): the page is the kit's `pt` room, as a tab's `.fw-pt`, so the record-sections phone rule
+   reaches its marked heads: on a phone "New structure…" comes under the title and the ⓘ stays at the title line's right. Only the
+   container: the page keeps its own gap. */
+.fw-os-page { container: pt / inline-size; }
