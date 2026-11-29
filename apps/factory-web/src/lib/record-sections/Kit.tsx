@@ -32,7 +32,11 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
   const headId = `fw-pt-h-${id}`
   // owb-of-lm2 (LOOK MATCH; prototype rec.js sec()): a section given its mark draws the design's head — the tinted icon tile, the title,
   // the count chip, its buttons and ⓘ on ONE row, the answer as the section's first line under it. Without a mark: today's head, node for node.
+  // owb-of-lm25 (prototype rec.js sec() + v2.css V1-20 `.s2h > .s2info`): the ⓘ is the head's own last part (`fw-pt-head-i`), out of
+  // the buttons' side, so it stays in the head's top right corner when the buttons go to the line under the title; a head with no
+  // button, ⋯ or "Counts as of" draws no empty buttons' side. Same order for the keyboard: title, buttons, ⋯, ⓘ.
   if (icon) {
+    const right = Boolean(asOf) || shown.length > 0 || (more != null && more !== false)
     return (
       <section id={id} className="fw-pt-sec fw-so-anchor" aria-labelledby={headId}>
         <Card padded>
@@ -45,12 +49,18 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
                 </h2>
                 <SectionCount count={count} />
               </div>
-              <div className="fw-pt-head-r">
-                {asOf ? <CountsAsOf at={asOf} /> : null}
-                {shown}
-                {more}
-                {info ? <InfoTip section={title}>{info}</InfoTip> : null}
-              </div>
+              {right ? (
+                <div className="fw-pt-head-r">
+                  {asOf ? <CountsAsOf at={asOf} /> : null}
+                  {shown}
+                  {more}
+                </div>
+              ) : null}
+              {info ? (
+                <span className="fw-pt-head-i">
+                  <InfoTip section={title}>{info}</InfoTip>
+                </span>
+              ) : null}
             </div>
             {answer ? <p className="fw-pt-answer is-lead">{answer}</p> : null}
             {children}
