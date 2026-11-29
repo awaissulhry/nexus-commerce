@@ -5,6 +5,7 @@ import { BookOpenCheck } from 'lucide-react'
 import { LayoutDashboard } from 'lucide-react'
 // owb- (order workflow): Baskets board, Chains, Teams, Order structures.
 import { LayoutGrid, Route, Users, Workflow } from 'lucide-react'
+// owr- (order workflow, the rest): Tell the office.
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -14,7 +15,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * pages (Dispatch, Cutting, Bundles, Labour & corrections, Scrap & rework …, Floor rules) join with their steps.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 7,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 7.
+  order: 4,
   area: {
     id: 'production',
     label: 'shell:nav.production.area',

@@ -436,6 +436,14 @@ import { PRODUCT_COMPLIANCE_DEFINITIONS, PRODUCT_COMPLIANCE_PERMISSIONS } from '
 import { PEOPLE_STRUCTURE_DEFINITIONS, PEOPLE_STRUCTURE_PERMISSIONS } from '../../people/structure/permissions'
 import { PORTAL_PAYMENT_NOTICES_DEFINITIONS, PORTAL_PAYMENT_NOTICES_PERMISSIONS } from '../../sales/portal-orders/permissions'
 // ---- end owb-
+// ---- owr- order workflow, the rest (plan.md § 3 D1 a, D2 a, D11; the Owner's yes 2026-11-29): a floor device takes back its own
+// give (production.baskets.takeBackOwn, declared with the basket rights; shared with the floor), "Tell the office" read, the chat
+// groups and the old text of a deleted message (office), the chat groups and an order's people (portal), the brand's own customer
+// book (portal; the factory reads nothing of it).
+import { PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS } from '../../production/baskets/permissions'
+import { PORTAL_CHAT_DEFINITIONS, PORTAL_CHAT_PERMISSIONS, THREADS_CHAT_DEFINITIONS, THREADS_CHAT_PERMISSIONS } from '../../threads/chat/permissions'
+import { BRAND_BOOK_DEFINITIONS, BRAND_BOOK_PERMISSIONS } from '../../brand-book/permissions'
+// ---- end owr-
 
 /**
  * Every permission of the factory, assembled (feature PLT-029). A module that adds routes declares its permissions
@@ -1183,6 +1191,12 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   PEOPLE_STRUCTURE_DEFINITIONS,
   PORTAL_PAYMENT_NOTICES_DEFINITIONS,
   // ---- end owb-
+  // ---- owr- order workflow, the rest (areas `production`, `threads`; the portal's in `portal`, flagged partner; all declared above).
+  PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS,
+  THREADS_CHAT_DEFINITIONS,
+  PORTAL_CHAT_DEFINITIONS,
+  BRAND_BOOK_DEFINITIONS,
+  // ---- end owr-
 ])
 
 /** The area of the permissions only floor roles hold (and floor roles hold no other, but FLOOR_SHARED_PERMISSIONS). */
@@ -1229,6 +1243,7 @@ export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PR
   // B-W2b-299: a running count counted by scanning every unit at the device's site (never a cost).
   ...INVENTORY_COUNTS_DEPTH_FLOOR_PERMISSIONS,
   // owb- (D3, R56): a basket moved forward by hand on a phone; back and the steps by the team leader (never a scan or pay).
+  // owr- (D11 line 3): + taking back the give the device just made (production.baskets.takeBackOwn, in the same list).
   ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS])
 
 // The modules' constants and their declarations name the same permissions.
@@ -1614,6 +1629,10 @@ for (const name of PORTAL_PROJECTS_PERMISSIONS) if (FACTORY_PERMISSIONS.get(name
 for (const name of [...PRODUCTION_DEPARTMENTS_PERMISSIONS, ...PRODUCTION_PRINT_START_PERMISSIONS, ...PRODUCTION_ORDER_TEAMS_PERMISSIONS, ...PRODUCTION_BASKETS_PERMISSIONS, ...PRODUCTION_STRUCTURES_PERMISSIONS, ...PRODUCT_DRAFTS_PERMISSIONS, ...PRODUCT_COMPLIANCE_PERMISSIONS, ...PEOPLE_STRUCTURE_PERMISSIONS]) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 for (const name of PORTAL_PAYMENT_NOTICES_PERMISSIONS) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owb-
+// ---- owr- order workflow, the rest; the portal's flagged partner (production.baskets.takeBackOwn is checked with the basket rights above).
+for (const name of THREADS_CHAT_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
+// ---- end owr-
 for (const name of LINK_SESSION_NAMES) {
   if (FACTORY_PERMISSIONS.get(name)?.link !== true) throw new Error(`${name} is a link-session permission but not declared as one`)
 }
