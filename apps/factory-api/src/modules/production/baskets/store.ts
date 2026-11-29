@@ -171,6 +171,8 @@ export interface OrderFacts {
   readonly salesOrderId: string | null
   /** owb-fl-lm8 (look row 29): the order's office number (SalesOrder.number); null: no order. */
   readonly salesOrderNumber: string | null
+  /** owb-fl-lm13 (look row 4): the order line its cell makes (WorkOrderSize.salesOrderLineId); null: no order line. */
+  readonly salesOrderLineId: string | null
   readonly customerCode: string | null
   readonly floorRestricted: boolean
   readonly picture: { readonly fileId: string; readonly contentType: string } | null
@@ -187,7 +189,7 @@ export async function orderFactsOf(db: Reader, input: { readonly workOrderId: st
   const customerCode = (await customerCodesOf(db, [input.workOrderId])).get(input.workOrderId) ?? null
   const picture = salesOrderId ? await floorOrderPicture(db, { salesOrderId, siteId: input.siteId }) : null
   const teams = salesOrderId ? await db.orderTeam.findMany({ where: { salesOrderId, endedAt: null }, select: { teamId: true, inCharge: true, bundleIds: true } }) : []
-  return { salesOrderId, salesOrderNumber: order?.number ?? null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
+  return { salesOrderId, salesOrderNumber: order?.number ?? null, salesOrderLineId: line ? (cell?.salesOrderLineId ?? null) : null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
 }
 
 /** The team a worker is in today (its employee's open TeamMember row), or null. */

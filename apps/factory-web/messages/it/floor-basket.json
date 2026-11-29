@@ -68,7 +68,9 @@
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",
     "due": "Consegna {date}",
-    "notDecided": "Non ancora deciso"
+    "notDecided": "Non ancora deciso",
+    "says": "Il cliente dice:",
+    "own": "{name}: {value}"
   },
   "needs": {
     "hold": {

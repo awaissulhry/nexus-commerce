@@ -10,6 +10,7 @@ import { departmentLook } from '../baskets/board-contract'
  * (the head card's models; each lot's), as the reader may see them (the floor: only a picture shared with its site's floor).
  * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 30, 31; P/lines.js chainHead, chainMatrix, chainSteps): each lot's pieces and one
  * bundle's pieces, and the chain's order (its office number, its customer's CODE, its subject, its life word) — additive.
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 30): the chain's order's customer NAME for the office (null on the floor) — additive.
  */
 
 const pictureRef = output({ fileId: id(), src: z.string().nullable() })
@@ -33,11 +34,22 @@ export const chainContract = defineContract({
       pictures: z.array(pictureRef),
       /**
        * owb-fl-lm11 (look rows 30, 31; P/lines.js chainHead "SEED-SO-0105 · …", "Team wear … · 96 pieces", the life chip): the ONE
-       * sales order every lot shown belongs to — its office number, its customer's CODE (never a name), its subject (its first order
+       * sales order every lot shown belongs to — its office number, its customer's CODE (the floor never a name: owb-fl-lm13 `customerName`), its subject (its first order
        * request's, as the office's order page says it; null: none) and its life word (factory-domain sales/order-life). null: the
        * lots belong to no order, or to several (the head then says the line's name). No money.
        */
-      order: output({ salesOrderId: id(), number: z.string(), customerCode: z.string().nullable(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) }).nullable(),
+      order: output({
+        salesOrderId: id(),
+        number: z.string(),
+        customerCode: z.string().nullable(),
+        /**
+         * owb-fl-lm13 (look row 30; P/lines.js chainHead `door === 'office'`): the customer's NAME — the office only, and only for a
+         * customer the reader reaches; null on the floor (the floor keeps the code) and for a customer out of reach.
+         */
+        customerName: z.string().nullable(),
+        subject: z.string().nullable(),
+        life: z.enum(ORDER_LIFE),
+      }).nullable(),
       steps: z.array(output({ operationId: id(), workOrderId: id(), name: z.string(), department: departmentLook.nullable(), waiting: z.number().int(), done: z.number().int(), slowest: z.boolean() })),
       lots: z.array(
         output({

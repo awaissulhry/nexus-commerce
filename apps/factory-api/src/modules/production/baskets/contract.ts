@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
+import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
 
@@ -54,6 +55,13 @@ const callView = output({
  */
 export const basketWorkerView = output({ name: z.string(), mine: z.boolean() })
 
+/**
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 4; design plan.md § 5zi C; P/oplus.js custSays): one of the customer's own columns
+ * on the basket's order line (factory-domain baskets/own-facts): a TEXT its words (the phone's "The customer says: …" line); a
+ * YES_NO only a Yes ('yes': the chip reads the column's name); a CHOICE the choice; a NUMBER its text, never money; a DATE its day.
+ */
+export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string() })
+
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
 export const RESTRICTIONS = ['RESTRICTED', 'OTHER_TEAM'] as const
@@ -88,6 +96,8 @@ export const basketView = output({
     rush: z.boolean(),
     /** owb-fl-lm8 (G6): who holds it now (basketWorkerView: a name only where the site allows it); null on a restricted basket. */
     worker: basketWorkerView.nullable(),
+    /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
+    ownColumns: z.array(basketOwnFactView),
   }),
   picture: pictureView.nullable(),
   route: output({
