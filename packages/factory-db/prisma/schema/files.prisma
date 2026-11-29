@@ -280,6 +280,8 @@ model StoredFile {
   // suggestions whose voice note it is.
   checklistPhotos        OperationChecklistResult[] @relation("OperationChecklistResultFile")
   floorSuggestionVoices  FloorSuggestion[]          @relation("FloorSuggestionVoice")
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): the chat groups it is the picture of.
+  chatGroupPhotos        ChatGroup[]                @relation("ChatGroupPhoto")
   // owb-ssw production.prisma (S3 schema wave "structures + units"): the places of the scan code on its pages (a design file).
   scanCodePlacements     ScanCodePlacement[]        @relation("ScanCodePlacementFile")
 

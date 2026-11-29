@@ -1,0 +1,223 @@
+// The chat (lane owr- "the order workflow, the rest", BASE schema wave 1, owr-b-1 DB-A; LF2 plan.md § 1 group 2 "the
+// WhatsApp-like chat", D1 a, D2, D13; research R1 § 4 C6, C7, C10, C14, C15, D4 a; S1's ask of 2026-11-29 23:08 in
+// LF2/shared-asks.md, taken as written). Side tables only: the record thread (threads.prisma) stays as it is, a message stays
+// append-only, no thread guard is made stricter.
+//
+//   ChatGroup          a chat group of ONE customer (the brand: partyId): its name, tone, icon and picture; "delete the group"
+//                      is a mark (deletedAt, deletedById) that hides it — the group's thread and its messages stay. A group's
+//                      conversation is a Thread with recordType 'ChatGroup' and recordId = the group's id, partyId = the
+//                      group's party (…_owr_chat_rest_guards holds it). The partner policy alone would show every group of the
+//                      party to each of its portal people: the API filters by membership (D2: its people + the customer's
+//                      buyer + sales + the owner).
+//   ChatGroupMember    one person in a group (an office person or a portal person of the group's party), added and taken out
+//                      (the row ended, never deleted); one open row per group and person (a partial unique index).
+//   ChatMention        one person named (@) in one message (any chat, office or portal; D4 a: the Message guard "only an internal
+//                      note mentions people" stays as it is). Append-only.
+//   MessageErasure     "Delete for everyone" (D1 a): one mark per message; the text stays in the database and every read blanks
+//                      it ("This message was deleted"), except the owner's (a right of owr-b-2). Append-only.
+//   MessageHide        "Delete for me": one mark per message and person; the hider's alone. Append-only.
+//   OrderPortalPerson  the portal people of one order (a SalesOrder or a PortalOrderRequest) of the order's party, added and taken
+//                      out (ended, never deleted); one open row per order and person (a partial unique index). The office
+//                      people of an order stay RecordFollower rows (one source for the order wall, #2209).
+//   FloorRoom          the floor chat "Floor · everybody" of ONE site (D13: built OFF; a site switches it on through its legal
+//                      gate, PeoplePurpose FLOOR_CHAT, after its worker notice and DPIA). Its conversation is a Thread with
+//                      recordType 'FloorRoom' and recordId = the room's id, on the room's site, never a party's. A basket's
+//                      chat is not here: it lives on the basket's WORK ORDER thread (Message.aboutKind 'Bundle' + the
+//                      bundle's id, office audience, forFloor).
+//
+// Who writes what (ownership/chat.json): the office (factory_runtime) reads and writes every row; a portal session
+// (factory_partner_runtime, its own party) reads its party's rows and writes as S1 asked — a group (made, renamed, re-toned,
+// re-pictured, deleted), members, mentions, erasures and hides (insert), its order people (insert, ended); the guards keep
+// what each may change. The floor role reads only its own site's room (no other chat table). The refusals' words name no
+// customer (the brand wall).
+
+/// A chat group of one customer (owr-b-1 a.1; S1's ask (1)): its name (1 to 60 characters, trimmed), its tone and icon (the
+/// design's lists: ChatGroup_guard), its picture (a PHOTO of the group, shared with its party), who made it (an office person or
+/// a portal person of its party) and when. "Delete the group": deletedAt and deletedById, both or neither, set once, never
+/// cleared; the thread and its messages stay. Never deleted (the row).
+model ChatGroup {
+  id          String    @id @db.Uuid
+  tenantId    String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The group's company: its party's company when the party belongs to one (the guard), else null (a tenant-wide party). Never
+  /// changes.
+  companyId   String?   @db.Uuid
+  /// The customer (the brand) the group belongs to: the partner role's policy key. Never changes.
+  partyId     String    @db.Uuid
+  /// 1 to 60 characters, no space at either end.
+  name        String
+  /// One of blue · emerald · orange · pink · violet · cyan · yellow · red (the design's group tones; ChatGroup_guard).
+  tone        String
+  /// One of users · msg · layers · image · package · flag · tag · factory (the design's group icons; ChatGroup_guard).
+  icon        String
+  /// The group's picture: a PHOTO file of this group (recordType 'ChatGroup', recordId = this id), shared with its party, not
+  /// deleted; null: the icon.
+  photoFileId String?   @db.Uuid
+  /// Who made it: an active office person, or an active portal person of the group's party (a portal session: only its own
+  /// people). Never changes.
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  /// "Delete the group" (R25: the owner any group; a buyer her own group before the factory wrote — the API's): when and by
+  /// whom (an active office person or a portal person of the party), both or neither; set once, never cleared.
+  deletedAt   DateTime? @db.Timestamptz(3)
+  deletedById String?   @db.Uuid
+  version     Int       @default(1)
+
+  party     Party             @relation("ChatGroupParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User              @relation("ChatGroupCreatedBy", fields: [tenantId, createdById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  photoFile StoredFile?       @relation("ChatGroupPhoto", fields: [tenantId, photoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  members   ChatGroupMember[]
+
+  // The target of the members' reference (the group with its party: a member names the group's own party).
+  @@unique([tenantId, partyId, id])
+  // A customer's groups (the chat list).
+  @@index([tenantId, partyId])
+}
+
+/// One person in a chat group (owr-b-1 a.1; S1's ask (2)): an office person, or a portal person of the group's party (the row
+/// names the group's party: the reference pins it). Added (by whom, when) and taken out (the row ended: when and by whom, both
+/// together, once; then it never changes); never deleted. One open row per group and person (ChatGroupMember_one_open).
+model ChatGroupMember {
+  id        String    @id @db.Uuid
+  tenantId  String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  groupId   String    @db.Uuid
+  /// The group's party (the reference includes it): the partner role's policy key. Never changes.
+  partyId   String    @db.Uuid
+  /// The person: an office person, or a portal person of the group's party; active or invited. Never changes.
+  userId    String    @db.Uuid
+  /// Who added them (an active office person, or an active portal person of the party) and when. Never change.
+  addedById String    @db.Uuid
+  addedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// Taken out: when and by whom (an active office person or a portal person of the party), both together, once.
+  endedAt   DateTime? @db.Timestamptz(3)
+  endedById String?   @db.Uuid
+
+  group ChatGroup @relation(fields: [tenantId, partyId, groupId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  user  User      @relation("ChatGroupMemberUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A group's people; a person's groups (the chat list).
+  @@index([tenantId, groupId])
+  @@index([tenantId, userId])
+  @@index([tenantId, partyId])
+}
+
+/// One person named (@) in one message (owr-b-1 a.1; S1's ask (3); D4 a): the message (of its thread: the reference includes the
+/// thread) and the person — on a message shared with the party, an office person or a portal person of that party; on an
+/// internal note, an office person. partyId is the message's own (set exactly when the message is shared: the partner policy then
+/// sees only the shared ones). A portal session names people only in its own party's posts. Never changed or removed.
+/// @append-only
+model ChatMention {
+  id        String   @id @db.Uuid
+  tenantId  String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  threadId  String   @db.Uuid
+  messageId String   @db.Uuid
+  /// The message's party: set exactly when the message is shared with the thread's party (ChatMention_check), then the
+  /// message's own (the second reference pins it).
+  partyId   String?  @db.Uuid
+  /// The person named.
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  thread        Thread   @relation("ChatMentionThread", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  message       Message  @relation("ChatMentionMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
+  // A shared message's mention names its party: the reference is checked whenever partyId is set.
+  sharedMessage Message? @relation("ChatMentionSharedMessage", fields: [tenantId, partyId, messageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  user          User     @relation("ChatMentionUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A person is named once per message.
+  @@unique([tenantId, messageId, userId])
+  // A person's mentions (the "@ You" filter, the @ badge); a thread's.
+  @@index([tenantId, userId])
+  @@index([tenantId, threadId])
+  @@index([tenantId, partyId])
+}
+
+/// "Delete for everyone" (owr-b-1 a.1; S1's ask (4); D1 a: the text stays in the database; only the owner still reads it, and
+/// both privacy notices say so): one mark per message, who and when. A portal person erases only a message of their own party
+/// (one it posted or sent: INBOUND, author PARTY); an office person any message (the right is the API's: the owner role).
+/// partyId is the message's own when shared (the portal read masks it). Never changed or removed.
+/// @append-only
+model MessageErasure {
+  id        String   @id @db.Uuid
+  tenantId  String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  threadId  String   @db.Uuid
+  messageId String   @db.Uuid
+  /// The message's party: set exactly when the message is shared (MessageErasure_check), then the message's own (the second
+  /// reference pins it).
+  partyId   String?  @db.Uuid
+  /// Who erased it: an active office person, or an active portal person of the message's party.
+  byId      String   @db.Uuid
+  at        DateTime @default(now()) @db.Timestamptz(3)
+
+  thread        Thread   @relation("MessageErasureThread", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  message       Message  @relation("MessageErasureMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
+  sharedMessage Message? @relation("MessageErasureSharedMessage", fields: [tenantId, partyId, messageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  by            User     @relation("MessageErasureBy", fields: [tenantId, byId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A message is erased once.
+  @@unique([tenantId, messageId])
+  // A thread's erased messages (every read of the thread).
+  @@index([tenantId, threadId])
+  @@index([tenantId, partyId])
+}
+
+/// "Delete for me" (owr-b-1 a.1; S1's ask (5)): one mark per message and person; the hider's alone (the API shows each person
+/// only their own; a portal session's policy sees its own party's people's marks, never another party's, the floor none). A
+/// portal person hides only a message shared with their party; partyId is their party then (the thread's: the reference pins
+/// it), null for an office person. Never changed or removed.
+/// @append-only
+model MessageHide {
+  id        String   @id @db.Uuid
+  tenantId  String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  threadId  String   @db.Uuid
+  messageId String   @db.Uuid
+  /// The person who hid it: an office person, or a portal person of the thread's party.
+  userId    String   @db.Uuid
+  /// A portal person's party (the thread's own: the reference), set exactly when the person is a portal person; null for an
+  /// office person (MessageHide_check).
+  partyId   String?  @db.Uuid
+  at        DateTime @default(now()) @db.Timestamptz(3)
+
+  thread       Thread  @relation("MessageHideThread", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // A portal person's mark names its thread's own party: the reference is checked whenever partyId is set.
+  sharedThread Thread? @relation("MessageHideSharedThread", fields: [tenantId, threadId, partyId], references: [tenantId, id, partyId], onDelete: Restrict, onUpdate: Restrict)
+  message      Message @relation("MessageHideMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
+  user         User    @relation("MessageHideUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A person hides a message once.
+  @@unique([tenantId, messageId, userId])
+  // A person's hidden messages (every read of a thread, for that person).
+  @@index([tenantId, userId])
+  @@index([tenantId, partyId])
+}
+
+/// The portal people of one order (owr-b-1 a.1; S1's ask (6); D11 "a portal buyer adds people to an order"): a SalesOrder or a
+/// PortalOrderRequest of the order's party, and a portal person of that party. Added (by whom, when) and taken out (ended: when
+/// and by whom, both together, once; then it never changes); never deleted. One open row per order and person
+/// (OrderPortalPerson_one_open). The office people of an order stay RecordFollower rows.
+model OrderPortalPerson {
+  id         String    @id @db.Uuid
+  tenantId   String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order: 'SalesOrder' or 'PortalOrderRequest', and its id (OrderPortalPerson_guard: an order of this party). Never change.
+  recordType String
+  recordId   String    @db.Uuid
+  /// The order's party: the partner role's policy key. Never changes.
+  partyId    String    @db.Uuid
+  /// The person: a portal person of the order's party, active or invited. Never changes.
+  userId     String    @db.Uuid
+  /// Who added them (an active office person, or an active portal person of the party) and when. Never change.
+  addedById  String    @db.Uuid
+  addedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  /// Taken out: when and by whom (an active office person or a portal person of the party), both together, once.
+  endedAt    DateTime? @db.Timestamptz(3)
+  endedById  String?   @db.Uuid
+
+  party Party @relation("OrderPortalPersonParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  user  User  @relation("OrderPortalPersonUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // An order's portal people; a person's orders.
+  @@index([tenantId, recordType, recordId])
+  @@index([tenantId, userId])
+  @@index([tenantId, partyId])
+}
