@@ -24,6 +24,10 @@ describe('model ownership', () => {
       'AccountingExportFile',
       'AccountingSettings',
       'ActualCostSettings',
+      // owr-b-1 (lane owr-, BASE wave 1): agreed prices per customer and year, their steps and asks (agreed-prices.json).
+      'AgreedPrice',
+      'AgreedPriceAsk',
+      'AgreedPriceStep',
       'Alert',
       'AlertEvent',
       'AlertRoute',
@@ -56,6 +60,15 @@ describe('model ownership', () => {
       'BomLineAlternate',
       'BomLineColour',
       'BomLineSize',
+      // owr-b-1 (D10): the brand's art. 28 acceptance (office reads) and its own customer book (partner only) (brand-book.json).
+      'BrandBookAgreement',
+      'BrandCustomer',
+      'BrandCustomerAddress',
+      'BrandCustomerChange',
+      'BrandCustomerContact',
+      'BrandCustomerLink',
+      'BrandCustomerOrder',
+      'BrandCustomerPayment',
       // B-PR-15 (production lane, #1579): a customer's production state of its orders (brand-production.json).
       'BrandOrderProduction',
       'BrandingSet',
@@ -315,6 +328,7 @@ describe('model ownership', () => {
       'OrderChangeRequest',
       'OrderChangeRequestLine',
       'OrderCostLine', // B-OM-019 (order money schema wave): a hand cost line of an order's margin (costing.json)
+      'OrderDeliverTo', // owr-b-1: "Deliver directly", one order's delivery copy (brand-book.json)
       'OrderFreezeRule',
       'OrderGate',
       'OrderLineColumnUse', // owb-b1: a customer's own column used on a record (order-columns.json)
