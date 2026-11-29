@@ -158,6 +158,11 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           status: { label: '', tone: 'neutral', life: shown.life, note: shown.note },
           picture: { recordId: id, number: shown.title, source: 'customerRequest', onOpen: shown.may.picture ? () => setPictureOpen(true) : null },
           actions: primary ? [primary] : [],
+          // owb-po-f4b (S1's golden stop cp-portal-draft; design `orderBand('portal')`: Chat on every order's band, a draft's too): the
+          // request's conversation (PortalOrderRequest — "Ask <name>, factory designer" in its box) opens from the band's Chat in the top
+          // bar's Chat panel, as the order's (owb-po6.4); its "Ask a question" is that same Chat (no second door in the ⋯).
+          chat: { type: 'PortalOrderRequest', id, label: shown.title },
+          ask: { type: 'PortalOrderRequest', id, label: shown.title },
         }
       : { title: t('request.name'), back: { href: `${frame.prefix}/orders`, label: t('band.back') } },
   )
