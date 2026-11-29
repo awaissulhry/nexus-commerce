@@ -113,9 +113,20 @@ export function DraftWindow({ model, actions, slots }: { model: DraftWindowModel
   )
 }
 
+/**
+ * owb-po-f4b (S1's golden stop cp-portal-draft) — the window as it is DRAWN: the held model (`useHeldModel`: nothing moves under a
+ * pointer or a held Tab / Enter / Space, so a click or a Tab right after typing lands where it was aimed) — except what the person types
+ * in the head (the Subject, Wanted for, Your reference, Deliver to, the Message, and their problems), which is the host's newest: drawn
+ * from the held model, a typed field was put back for a render (and frozen while a key was down) and lost the keys typed meanwhile
+ * ("Made-up: team jackets…" landed as "aeu:18ih…"; the caret jumped to the end of a word edited in the middle).
+ */
+export function drawnWindowModel(held: DraftWindowModel, given: DraftWindowModel): DraftWindowModel {
+  return held === given ? given : { ...held, header: given.header, headerErrors: given.headerErrors }
+}
+
 function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots }) {
   const { t } = useDraftWords()
-  const model = useHeldModel(given, given.open)
+  const model = drawnWindowModel(useHeldModel(given, given.open), given)
   const sent = model.phase === 'sent'
   const editing = model.phase === 'draft'
   // owb-po-lm2d (prototype `composeWin`, mode 'min'): "Make it small" folds the window into a bar at the bottom right (title + saved line);
