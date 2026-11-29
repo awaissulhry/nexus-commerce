@@ -93,7 +93,7 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       id: 'bell',
       label: 'The bell: 4 unread (B-W2a-40)',
       model: { ...owner, bell: { status: 'ready', unread: 4, complete: true } },
-      note: 'Mentions, assignments, approvals and alerts: "Notifications: 4 unread" in words; it opens Home › Notifications. One light read, then live.',
+      note: 'Mentions, assignments, approvals and alerts: "Notifications: 4 unread" in words (owr-b-3: a plain bell, no number on it); it opens Today › Notifications. One light read, then live.',
     },
     {
       id: 'bell-none',
@@ -105,7 +105,7 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       id: 'bell-many',
       label: 'The bell: more than 1000 unread',
       model: { ...owner, bell: { status: 'ready', unread: 1000, complete: false } },
-      note: 'The badge says 99+, the words "more than 1000 unread".',
+      note: 'owr-b-3: a plain bell (no badge); the words say "more than 1000 unread".',
     },
     {
       id: 'bell-unknown',
@@ -182,15 +182,15 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
     // ── B-W2b-05 ─────────────────────────────────────────────────────────────────────────────────────────────────────
     {
       id: 'live',
-      label: 'The band: live, and Print this view',
+      label: 'A list head while live: its title only',
       model: { ...at(owner, '/sales/orders'), live: 'live', printKind: 'view', query: 'late=true' },
-      note: 'COL-077: one live connection per tab, said in the band. Print opens this view (its filters) for paper in a new tab.',
+      note: 'owr-b-3 W12 (the Owner\'s walk): as the design — the list head is "Orders", no Live, no Print, no Chat, no ⋯ (Export stays in the sheet\'s toolbar). One live connection per tab still runs (COL-077); it says nothing while it works.',
     },
     {
       id: 'live-offline',
-      label: 'The band: not live',
+      label: 'A list head while updates are lost',
       model: { ...at(owner, '/sales/orders'), live: 'offline', printKind: 'view' },
-      note: 'While the stream is down the tab keeps ONE fallback read every 30 s and says so; it comes back by itself.',
+      note: 'owr-b-3 W12: ONE short notice, "Updates paused — reconnecting…" (its tip: the fallback read every 30 s); it goes by itself when the stream is back.',
     },
     {
       id: 'print-record',
@@ -200,32 +200,32 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
     },
     {
       id: 'phone-owner',
-      label: 'Phone: the Owner\'s 4 tabs and More',
-      model: { ...owner, live: 'live' },
-      note: 'PLT-162 — at phone width: Home, Sales, Warehouse, Production, then More (every other area, in rail order: tap it). Esc or the close button closes the sheet.',
+      label: 'Phone: Today · Orders · Baskets · Shipping',
+      model: { ...owner, live: 'live', phoneMenu: true },
+      note: 'owr-b-3 (design ui.js:177) — at phone width: four fixed page tabs and no More; the top bar is F · Chat · bell · letters, and the person menu starts with the switcher, the search and every other area.',
     },
     {
       id: 'phone-warehouse',
       label: 'Phone: a warehouse person\'s tabs',
-      model: { ...at({ ...owner, nav: warehouse }, firstOfficePage(warehouse, { areaId: 'warehouse' })), live: 'live' },
-      note: 'The areas their role opens the most of (Home, Products, Purchasing, Warehouse), in rail order; the rest under More.',
+      model: { ...at({ ...owner, nav: warehouse }, firstOfficePage(warehouse, { areaId: 'warehouse' })), live: 'live', phoneMenu: true },
+      note: 'owr-b-3: the same four tabs, the ones the role may open (a tab whose page it may not open is hidden); its other areas in the person menu.',
     },
     {
       id: 'phone-sales',
       label: 'Phone: a sales person\'s tabs',
-      model: { ...at({ ...owner, nav: sales }, firstOfficePage(sales, { areaId: 'sales' })), live: 'live' },
+      model: { ...at({ ...owner, nav: sales }, firstOfficePage(sales, { areaId: 'sales' })), live: 'live', phoneMenu: true },
     },
     {
       id: 'phone-last-page',
-      label: 'Phone: tabs open the page used last',
-      model: { ...owner, lastPages: { sales: '/sales/orders', warehouse: '/warehouse/stock' } },
-      note: 'Sales opens Orders, Warehouse opens Stock (the pages used last on this device); the others their first page.',
+      label: 'Phone: the person menu\'s areas open the page used last',
+      model: { ...owner, lastPages: { products: '/products/materials', finance: '/finance/invoices' }, phoneMenu: true },
+      note: 'owr-b-3: each tab opens its own page; in the person menu Products opens Materials, Finance opens Invoices (the pages used last on this device), the others their first page.',
     },
     {
       id: 'window',
       label: 'A window page: the planning board',
       model: { ...at(owner, '/planning/board'), frame: 'window', live: 'live' },
-      note: 'Z15:01 — no rail, no Pages, no bottom bar: Back to Office, the page\'s name, company and site, the live state, Close (when the window opened from a row). Its navigation row opens it in a new tab.',
+      note: 'Z15:01 — no rail, no Pages, no bottom bar: Back to Office, the page\'s name, company and site, Close (when the window opened from a row); "Updates paused" only while updates are lost (W12). Its navigation row opens it in a new tab.',
     },
     {
       id: 'window-offline',

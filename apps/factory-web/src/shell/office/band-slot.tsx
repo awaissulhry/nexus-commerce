@@ -13,11 +13,27 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 export interface BandSlot {
   /** The element of the shell's band row the record band is drawn into, or null: the page draws its band in its own column. */
   readonly element: HTMLElement | null
-  /** The shell's own parts of the band that stay beside the record's: the tab's live state and Print. */
+  /**
+   * The shell's own parts of the band that stay beside the record's. owr-b-3 W12: `status` is ONLY the "Updates paused — reconnecting…"
+   * notice while live updates are lost (nothing while live); `actions` (and `print`) is the record's Print — on a RECORD page only (a
+   * list head has no Print, as the design draws it).
+   */
   readonly status?: ReactNode
   readonly actions?: ReactNode
+  /**
+   * owr-b-3 (F1, plan D12): the same Print as a line — its address (the page's print view, a new tab), its word and its hint — so the
+   * design band draws Print INSIDE its ⋯ instead of the button (`actions`). Absent where the page has no print view.
+   */
+  readonly print?: BandPrint
   /** Claims the band row for a record band (the crumbs give way); returns the release. A no-op where the shell has no band row. */
   readonly claim: () => () => void
+}
+
+/** owr-b-3 (F1): the shell's Print as a menu line. */
+export interface BandPrint {
+  readonly href: string
+  readonly label: string
+  readonly hint: string
 }
 
 const NO_SLOT: BandSlot = { element: null, claim: () => () => undefined }
@@ -33,7 +49,7 @@ export function useBandSlot(): BandSlot {
  * The shell's side: how many record bands claim the row, and the slot element once the shell draws it. `available` is false where
  * the shell draws no band row: claims then change nothing and the element stays null.
  */
-export function useBandSlotHost(available: boolean, parts: { status?: ReactNode; actions?: ReactNode }) {
+export function useBandSlotHost(available: boolean, parts: { status?: ReactNode; actions?: ReactNode; print?: BandPrint }) {
   const [claims, setClaims] = useState(0)
   const [element, setElement] = useState<HTMLElement | null>(null)
   const claim = useCallback(() => {
@@ -47,8 +63,8 @@ export function useBandSlotHost(available: boolean, parts: { status?: ReactNode;
   }, [])
   const claimed = available && claims > 0
   const value = useMemo<BandSlot>(
-    () => (available ? { element: claimed ? element : null, status: parts.status, actions: parts.actions, claim } : NO_SLOT),
-    [available, claimed, element, parts.status, parts.actions, claim],
+    () => (available ? { element: claimed ? element : null, status: parts.status, actions: parts.actions, ...(parts.print ? { print: parts.print } : {}), claim } : NO_SLOT),
+    [available, claimed, element, parts.status, parts.actions, parts.print, claim],
   )
   return { claimed, ref: setElement, value }
 }

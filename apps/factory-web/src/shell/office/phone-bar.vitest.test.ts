@@ -1,39 +1,95 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
+import { findAreaNavPlace } from '@nexus/ui/patterns/shell/index'
+import { CATALOGUE } from '../../lib/i18n/messages'
 import { permissionCheck } from '../../lib/session/session'
 import { rolePermissions } from '../design-data'
 import { officeNavFor } from '../nav/office-nav'
-import { areaTabHref, lastPageOf, phoneNav } from './phone-bar'
+import { areaTabHref, lastPageOf, PHONE_TABS, phoneBarOf } from './phone-bar'
 
-const navOf = (role: Parameters<typeof rolePermissions>[0]) => officeNavFor(permissionCheck(rolePermissions(role)))
-const tabsOf = (role: Parameters<typeof rolePermissions>[0]) => bottomBarLayout(phoneNav(navOf(role)), '/home/today').tabs.map((tab) => tab.id)
+/**
+ * owr-b-3 step 3.3 (pins moved from B-W2b-05's "the person's 4 area tabs and More"; plan § 1 group 2 "Phone bar", R2 B, prototype
+ * ui.js:177): on a phone the bar is FOUR FIXED PAGE TABS — Today · Orders · Baskets · Shipping — the same for every person, a tab whose
+ * page the person may not open HIDDEN by right, and NO More; every area holding none of the person's tabs is a row of the person menu.
+ */
 
-describe('the phone bottom bar: the person\'s 4 tabs and More (B-W2b-05, PLT-162)', () => {
-  it('the Owner: Home, Sales, Warehouse, Production — every other area under More, in rail order', () => {
-    // owr-b-2 (the Owner's pick E): the same four, drawn in the new rail order (Production 4th area, Warehouse 7th).
-    expect(tabsOf('owner')).toEqual(['home', 'sales', 'production', 'warehouse'])
-    const more = bottomBarLayout(phoneNav(navOf('owner')), '/home/today').more.map((entry) => entry.id)
-    const rail = navOf('owner').areas.map((area) => area.id)
-    expect(more).toEqual(rail.filter((id) => !['home', 'sales', 'warehouse', 'production'].includes(id)))
+const navOf = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions]))
+const ownerNav = navOf(rolePermissions('owner'))
+const words = (key: string) => (CATALOGUE.en.shell?.[key.replace(/^shell:/, '')] as string | undefined) ?? key
+const tabsOf = (permissions: readonly string[]) => bottomBarLayout(phoneBarOf(navOf(permissions)).bar, '/home/today').tabs.map((tab) => tab.id)
+
+describe('the phone bar: Today · Orders · Baskets · Shipping, four fixed page tabs, no More', () => {
+  it('the four, in the design\'s order, each its page; the Owner gets all four and NO More', () => {
+    expect(PHONE_TABS.map((tab) => [tab.id, tab.href])).toEqual([
+      ['today', '/home/today'],
+      ['orders', '/sales/orders'],
+      ['baskets', '/production/baskets'],
+      ['shipping', '/warehouse/ready-to-ship'],
+    ])
+    const layout = bottomBarLayout(phoneBarOf(ownerNav, words).bar, '/home/today')
+    expect(layout.tabs.map((tab) => tab.id)).toEqual(['today', 'orders', 'baskets', 'shipping'])
+    expect(layout.tabs.map((tab) => tab.label)).toEqual(['Today', 'Orders', 'Baskets', 'Shipping'])
+    expect(layout.more).toEqual([])
+    expect(layout.tabs.every((tab) => tab.kind === 'area')).toBe(true)
   })
 
-  it('each role gets its own areas (the ones it opens the most of), drawn in rail order', () => {
-    // owr-b-2 (pick E): Warehouse (7th) now comes before Purchasing (9th) in the rail.
-    expect(tabsOf('warehouse')).toEqual(['home', 'products', 'warehouse', 'purchasing'])
-    expect(tabsOf('sales')).toEqual(['home', 'sales', 'products', 'finance'])
-    // B-W2b-61, B-W2b-65: Attendance and People settings are built and the floor supervisor opens neither, so Plant (every
-    // page theirs) takes the fourth tab from People.
-    expect(tabsOf('floor_supervisor')).toEqual(['home', 'products', 'production', 'plant'])
-    for (const role of ['owner', 'warehouse', 'sales', 'finance', 'quality_inspector'] as const) expect(tabsOf(role).length).toBeLessThanOrEqual(5)
+  it('the same tabs for every role — a tab whose page the role may not open is hidden (never held); never More, never a fifth', () => {
+    for (const role of ['owner', 'admin', 'finance', 'sales', 'planner', 'buyer', 'warehouse', 'production_manager', 'quality_inspector', 'floor_supervisor', 'read_only'] as const) {
+      const nav = navOf(rolePermissions(role))
+      const layout = bottomBarLayout(phoneBarOf(nav).bar, '/home/today')
+      const mayOpen = PHONE_TABS.filter((tab) => findAreaNavPlace(nav, tab.href)?.item?.href === tab.href).map((tab) => tab.id)
+      expect(layout.tabs.map((tab) => tab.id), role).toEqual(mayOpen)
+      expect(layout.more, role).toEqual([])
+    }
+    // Without the right of a tab's page, its tab is gone; the others keep their order.
+    const owner = rolePermissions('owner')
+    expect(tabsOf(owner.filter((right) => right !== 'orders.view' && right !== 'shipping.view'))).toEqual(['today', 'baskets'])
+    // The Factory designer's rights (home.view, orders.view.own, …): Today only — she opens neither Orders, the Baskets board nor Shipping.
+    expect(tabsOf(['home.view', 'files.read', 'threads.read', 'parties.view', 'orders.view.own', 'sales.samples.view', 'product.styles.view', 'product.bom.view'])).toEqual(['today'])
   })
 
-  it('no row takes a tab of its own (rows are reached through their area\'s Pages)', () => {
-    const nav = phoneNav(navOf('owner'))
-    expect(bottomBarLayout(nav, '/home/today').tabs.every((tab) => tab.kind === 'area')).toBe(true)
+  it('the current tab is the page\'s (a record under it too); a page of another area lights none', () => {
+    const bar = phoneBarOf(ownerNav).bar
+    expect(bottomBarLayout(bar, '/home/today').current).toBe('today')
+    expect(bottomBarLayout(bar, '/sales/orders/0190f0e2-3333-7000-8000-000000000002').current).toBe('orders')
+    expect(bottomBarLayout(bar, '/production/baskets').current).toBe('baskets')
+    expect(bottomBarLayout(bar, '/warehouse/ready-to-ship').current).toBe('shipping')
+    expect(bottomBarLayout(bar, '/products/styles').current).toBeNull()
   })
 
-  it('a tab opens the page used last in its area (its navigation row), while the person may still open it', () => {
-    const nav = navOf('owner')
+  it('every area holding none of the person\'s tabs is a person-menu row, in rail order (nothing is lost without More)', () => {
+    const { places } = phoneBarOf(ownerNav)
+    const holding = new Set(PHONE_TABS.map((tab) => findAreaNavPlace(ownerNav, tab.href)!.area.id))
+    expect(places.map((place) => place.id)).toEqual(ownerNav.areas.map((area) => area.id).filter((id) => !holding.has(id)))
+    expect(places.length).toBeGreaterThan(0)
+    for (const place of places) expect(place.href.startsWith('/'), place.id).toBe(true)
+    // A person who opens only Today: no place rows (Home's other pages are under Today's heading button).
+    expect(phoneBarOf(navOf(['home.view'])).places).toEqual([])
+  })
+
+  it('the shell draws them: the bar opens each tab\'s own page; on a phone the places follow the switcher and the search in the person menu', () => {
+    const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])')
+    expect(view).toContain('nav={phone.bar}')
+    expect(view).toMatch(/nav=\{phone\.bar\}\s*pathname=\{model\.path\}\s*LinkComponent=\{ShellLink\}\s*href=\{toHref\}/)
+    const rows = view.slice(view.indexOf('const phoneRows: MenuItemDef[] = model.phoneMenu'), view.indexOf('const personItems'))
+    expect(rows.indexOf("{ id: 'search'")).toBeLessThan(rows.indexOf('...phone.places.map((place) =>'))
+    expect(rows).toContain('href: toHref(areaTabHref(nav, model.lastPages ?? {}, place.href))')
+  })
+
+  it('the words: Baskets / Cesti, Shipping / Spedizioni; Today and Orders are their pages\' own words', () => {
+    expect(CATALOGUE.en.shell!['phoneBar.baskets']).toBe('Baskets')
+    expect(CATALOGUE.it.shell!['phoneBar.baskets']).toBe('Cesti')
+    expect(CATALOGUE.en.shell!['phoneBar.shipping']).toBe('Shipping')
+    expect(CATALOGUE.it.shell!['phoneBar.shipping']).toBe('Spedizioni')
+    expect(PHONE_TABS.slice(0, 2).map((tab) => tab.label)).toEqual(['shell:nav.home.today', 'shell:nav.sales.orders'])
+  })
+})
+
+describe('the person-menu area rows open the page used last in their area (B-W2b-05, kept)', () => {
+  it('its navigation row, while the person may still open it; else the area\'s own address', () => {
+    const nav = ownerNav
     expect(lastPageOf(nav, '/sales/orders/0190f0e2-3333-7000-8000-000000000002')).toEqual({ area: 'sales', page: '/sales/orders' })
     expect(lastPageOf(nav, '/nowhere')).toBeNull()
     expect(areaTabHref(nav, { sales: '/sales/orders' }, '/sales')).toBe('/sales/orders')
