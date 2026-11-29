@@ -220,6 +220,9 @@ export const openAsksOf = (order: Pick<OrdersSheetOrder, 'lines'>): SheetAsk[] =
 
 // ---- totals, details, groups -------------------------------------------------------------------------------------------------
 
+/** owb-of-lm26 — a P row has its tick box unless its door says no bulk act can take it (`may.pick === false`). */
+export const pickable = (row: SheetRow | undefined): boolean => row?.kind === 'P' && row.order?.may.pick !== false
+
 /** The totals row: the selected orders' when some are selected, else every order on screen (the official record only). */
 export function totalsOf(orders: readonly OrdersSheetOrder[], selected: ReadonlySet<string>): { readonly orders: number; readonly lines: number; readonly pieces: number; readonly selected: boolean } {
   const picked = orders.filter((order) => selected.has(order.key))

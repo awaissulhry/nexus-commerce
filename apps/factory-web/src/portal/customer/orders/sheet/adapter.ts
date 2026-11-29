@@ -240,7 +240,7 @@ export function sheetOrderOfInquiry(request: RequestRow, ctx: Pick<SheetOrdersCo
     departments: [],
     chips: [{ tone: request.state.open ? (request.state.needsYou ? 'warning' : stateTone(request.state.code)) : 'neutral', icon: request.state.needsYou ? 'hourglass' : 'mail', words: request.state.words[ctx.locale], door: { kind: 'page', target: `open:${key}` } }],
     pieces: request.pieces,
-    may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null },
+    may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null, pick: false, picture: false }, // owb-of-lm26: no tick box, no picture to choose
     lines: [],
   }
 }
