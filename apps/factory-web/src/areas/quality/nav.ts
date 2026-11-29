@@ -9,7 +9,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * Defects & dispositions (SCR-079); Nonconformances and the quality system join with their own steps.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 8,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 8.
+  order: 10,
   area: {
     id: 'quality',
     label: 'shell:nav.quality.area',

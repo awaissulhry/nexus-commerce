@@ -3,8 +3,10 @@ import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, typ
 /**
  * The Office navigation (A2 §1.1, PLT-160): ONE declaration per area, `src/areas/<area>/nav.ts`, exporting
  * `officeArea = { order, area }` (the design system's `AreaNavArea`). This file finds them by itself (no central list
- * to edit), orders them by `order` (the approved tree's area order, design 01-navigation-tree: Home, Sales, Products,
- * Planning, Purchasing, Warehouse, Production, Quality, Compliance, Finance, People, Plant, Admin), and gives the shell:
+ * to edit), orders them by `order` (the approved tree's area order — owr-b-2, the Owner's pick E: the 13 areas kept, the order
+ * workflow design's seven first in its order and words: Today (the Home area), Sales, Products, Production, Finance, People,
+ * Warehouse (its "Shipping" heading holds Ready to ship and Our warehouses); then Planning, Purchasing, Quality, Compliance,
+ * Plant, Admin), and gives the shell:
  *  - `officeNavFor(can)` — only what this person may open (`areaNavForPerson`: a row with a permission they lack is
  *    gone, a section or area left empty goes with it; a row without a permission is shown to everyone in the office);
  *  - `translateNav(nav, t)` — labels are message keys (`shell:nav.admin.users`), drawn in the person's language;
@@ -22,6 +24,12 @@ export interface OfficeAreaNav {
    * one string). The page shows what each of them reads; holding the row gives no right.
    */
   alsoOpens?: Readonly<Record<string, readonly string[]>>
+  /**
+   * owr-b-2 (plan.md § 3 D11 line 7): by row id, the other permissions a row ALSO needs beside its one `permission` (the DS row
+   * holds one string): the row shows only to whoever holds every one of them. The office Finance price pages: pricelists.view AND
+   * the price grain (`money.price`) — Sales holds the first without the second and sees no row. It gives no right either.
+   */
+  alsoNeeds?: Readonly<Record<string, readonly string[]>>
 }
 
 /**
@@ -44,6 +52,16 @@ export function officeAreaDeclarations(modules: Readonly<Record<string, OfficeAr
 
 /** B-W2b-73: `alsoOpens` of every area, by row id. */
 export const ALSO_OPENS: Readonly<Record<string, readonly string[]>> = Object.freeze(Object.assign({}, ...officeAreaDeclarations().map((declaration) => declaration.alsoOpens ?? {})))
+
+/** owr-b-2: `alsoNeeds` of every area, by row id. */
+export const ALSO_NEEDS: Readonly<Record<string, readonly string[]>> = Object.freeze(Object.assign({}, ...officeAreaDeclarations().map((declaration) => declaration.alsoNeeds ?? {})))
+
+/** owr-b-2: a row whose other needed permissions this person lacks goes (with its children); the DS's filter drops what is left empty. */
+function withAlsoNeeds(nav: AreaNav, can: (permission: string) => boolean): AreaNav {
+  const keeps = (item: AreaNavItem): boolean => (ALSO_NEEDS[item.id] ?? []).every(can)
+  const row = (item: AreaNavItem): AreaNavItem => (item.children ? { ...item, children: item.children.filter(keeps).map(row) } : item)
+  return { ...nav, areas: nav.areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.filter(keeps).map(row) })) } : area)) }
+}
 
 /** A row this person opens by one of its other permissions loses its one `permission`, so the DS's filter keeps it. */
 function withAlsoOpens(nav: AreaNav, can: (permission: string) => boolean): AreaNav {
@@ -75,7 +93,7 @@ function forDesigner(nav: AreaNav, can: (permission: string) => boolean): AreaNa
 
 /** The Office navigation this person may open. */
 export function officeNavFor(can: (permission: string) => boolean, nav: AreaNav = OFFICE_NAV): AreaNav {
-  return areaNavForPerson(withAlsoOpens(forDesigner(nav, can), can), { can })
+  return areaNavForPerson(withAlsoOpens(withAlsoNeeds(forDesigner(nav, can), can), can), { can })
 }
 
 /** The manifest with every label (and screen-reader name) drawn by `t`. Ids, addresses and icons stay. */
@@ -564,12 +582,16 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
 
 /**
  * owb- (order workflow, base settle 7): the office pages DECLARED before they are built — each has its route stub (a
- * `page.tsx` that shows shell/office/NotBuiltYet), its nav row and its approved-tree entry (`deferred`), but is NOT in
+ * `page.tsx` that shows lib/not-built/NotBuiltYet), its nav row and its approved-tree entry (`deferred`), but is NOT in
  * OFFICE_PAGES, so no row shows it and no entry lands on it. The land of the session that builds a page moves its address
  * from here to OFFICE_PAGES (and sets the tree entry's `href`): then its row appears by itself.
  */
 export const DECLARED_PAGES: ReadonlySet<string> = new Set<string>([
   // owb- lead end PR (2026-11-28): all nine declared pages are built and flipped to OFFICE_PAGES; none is declared now.
+  // owr- (order workflow, the rest; owr-b-2): Finance › Prices by customer (owr-s4-4) and Agreed prices (owr-s4-3), both behind
+  // pricelists.view AND the price grain. Each land moves its line to OFFICE_PAGES.
+  '/finance/prices-by-customer',
+  '/finance/agreed-prices',
 ])
 
 /**

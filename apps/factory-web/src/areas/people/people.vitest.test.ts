@@ -68,7 +68,8 @@ const template = (key: string) => [...(templateOf(key)?.permissions ?? [])]
 
 describe('people: the area and who may do what', () => {
   it('declares every People page of the tree once, in its groups and order; only built rows show', () => {
-    expect(officeArea.order).toBe(11)
+    // owr-b-2 (the Owner's pick E): the order workflow design's seven first — People is the 6th, after Finance.
+    expect(officeArea.order).toBe(6)
     const rows = (officeArea.area.sections ?? []).flatMap((section) => section.items.map((item) => item.href))
     // owb- (base settle 7): + Factory structure and People by customer, declared first; both built (lead's end PR flip).
     expect(rows).toEqual(['/people/employees', '/people/attendance', '/people/shifts', '/people/structure', '/people/by-customer', '/people/skills', '/people/piecerates', '/people/payroll', '/people/efficiency', '/people/reports', '/people/settings'])
@@ -77,8 +78,9 @@ describe('people: the area and who may do what', () => {
     expect((people.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).toEqual(rows)
   })
 
-  it('People sits after Finance and before Plant; HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
-    expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['people', 'plant', 'admin'])
+  it('People sits after Finance and before Warehouse (pick E); HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
+    const rail = OFFICE_NAV.areas.map((area) => area.id)
+    expect(rail.slice(rail.indexOf('finance'), rail.indexOf('finance') + 3)).toEqual(['finance', 'people', 'warehouse'])
     const sees = (key: string) => officeNavFor(permissionCheck(template(key))).areas.some((area) => area.id === 'people')
     expect(sees('admin')).toBe(true)
     expect(sees('production_manager')).toBe(true)

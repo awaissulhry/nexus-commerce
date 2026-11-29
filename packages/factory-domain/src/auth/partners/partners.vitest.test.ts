@@ -64,7 +64,9 @@ describe('the partner role templates (SAL-060, SCM-092, PLT-021)', () => {
     // B-W2b-201: + portal.accounting.view; B-W2b-262: + portal.samples.view; B-PR-13: + portal.production.view, .urgency;
     // B-TH-066: + portal.projects.view (a read, held only by the partner templates — the line below holds it off the office's);
     // owb-b2 (order workflow plan D, PL-schema: "I paid"): + portal.payments.notify (last; the customer Buyer's, the Admin follows).
-    expect(FACTORY_PERMISSIONS.partnerAssignable.map((definition) => definition.name)).toEqual(['portal.colleagues.view', 'portal.colleagues.manage', 'portal.comment', 'portal.upload', 'portal.approve', 'portal.home.view', 'portal.salesOrders.view', 'portal.purchaseOrders.view', 'portal.customerDocuments.view', 'portal.customerDocuments.conformity', 'portal.customerDocuments.finance', 'portal.catalogue.view', 'portal.orderRequests.manage', /* B-CP-070 */ 'portal.orderDrafts.edit', 'portal.addresses.view', 'portal.addresses.manage', 'portal.salesOrders.ask', 'portal.search', 'portal.payments.view', 'portal.payments.pay', 'portal.jobs.view', 'portal.shipNotices.view', 'portal.supplierDocuments.view', 'portal.supplierProfile.view', 'portal.supplierProfile.change', 'portal.returns.view', 'portal.returns.request', 'portal.complaints.view', 'portal.approvals.view', 'portal.accounting.view', 'portal.samples.view', 'portal.supplierBank.view', 'portal.supplierBank.propose', 'portal.production.view', 'portal.production.urgency', /* B-TH-066 */ 'portal.projects.view', /* owb-b2 */ 'portal.payments.notify'])
+    // owr- (plan.md § 3 D2 a, D10, D11 lines 5 + 6; R25): + the chat groups and an order's people (the Buyer's), then the brand's own
+    // customer book (the Buyer's, Finance's and the Designer's), last; each customer Admin follows.
+    expect(FACTORY_PERMISSIONS.partnerAssignable.map((definition) => definition.name)).toEqual(['portal.colleagues.view', 'portal.colleagues.manage', 'portal.comment', 'portal.upload', 'portal.approve', 'portal.home.view', 'portal.salesOrders.view', 'portal.purchaseOrders.view', 'portal.customerDocuments.view', 'portal.customerDocuments.conformity', 'portal.customerDocuments.finance', 'portal.catalogue.view', 'portal.orderRequests.manage', /* B-CP-070 */ 'portal.orderDrafts.edit', 'portal.addresses.view', 'portal.addresses.manage', 'portal.salesOrders.ask', 'portal.search', 'portal.payments.view', 'portal.payments.pay', 'portal.jobs.view', 'portal.shipNotices.view', 'portal.supplierDocuments.view', 'portal.supplierProfile.view', 'portal.supplierProfile.change', 'portal.returns.view', 'portal.returns.request', 'portal.complaints.view', 'portal.approvals.view', 'portal.accounting.view', 'portal.samples.view', 'portal.supplierBank.view', 'portal.supplierBank.propose', 'portal.production.view', 'portal.production.urgency', /* B-TH-066 */ 'portal.projects.view', /* owb-b2 */ 'portal.payments.notify', /* owr- */ 'portal.chatGroups.manage', 'portal.orderPeople.manage', 'portal.brandCustomers.view', 'portal.brandCustomers.manage'])
     // B-TH-066: the projects read is a read, on partner templates only.
     expect(FACTORY_PERMISSIONS.get('portal.projects.view')?.risk).toBe('read')
     expect(PARTNER_ROLE_TEMPLATES.filter((template) => template.permissions.includes('portal.projects.view')).length).toBeGreaterThan(0)
@@ -125,6 +127,16 @@ describe('kinds, choices and limits (PLT-006, PLT-021, PLT-022)', () => {
     // B-W2b-201: an office preview of the accountant's firm reads the room (it never downloads: the API refuses a preview's).
     expect(previewPermissions(['GUEST'])).toEqual(['files.read', 'portal.accounting.view', 'portal.home.view', 'portal.search', 'threads.read'])
     expect(previewPermissions([])).toEqual([])
+  })
+
+  // owr- (base settle 5, plan.md § 3 D10): the brand's own customer book is invisible to the factory, a preview included.
+  it('never lets an office preview read the brand\'s own customer book, though the customer\'s Buyer, Finance and Designer read it', () => {
+    expect(FACTORY_PERMISSIONS.get('portal.brandCustomers.view')?.risk).toBe('read')
+    expect(partnerTemplateOf('customer-buyer')?.permissions).toContain('portal.brandCustomers.view')
+    for (const kinds of [['CUSTOMER'], ['CUSTOMER', 'SUPPLIER'], ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR', 'GUEST']] as const) {
+      expect(previewPermissions(kinds), kinds.join('+')).not.toContain('portal.brandCustomers.view')
+      expect(previewPermissions(kinds).filter((name) => name.startsWith('portal.brandCustomers.')), kinds.join('+')).toEqual([])
+    }
   })
 })
 
