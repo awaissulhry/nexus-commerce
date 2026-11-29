@@ -130,7 +130,7 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           </span>
         </span>
       </section>
-      <div className="fw-fc-steps" role="group" aria-label={t('chain.steps')}>
+      <div className="fw-fc-chainsteps" role="group" aria-label={t('chain.steps')}>
         {chain.steps.map((entry, index) => (
           <FloorButton key={entry.operationId} className={`fw-fb-dchip ${departmentToneClass(toneOf(entry))}`} aria-pressed={entry.operationId === step.operationId} onClick={() => onAction({ type: 'step', operationId: entry.operationId })}>
             <span className="fw-ld-disc">{index + 1}</span>
