@@ -569,4 +569,7 @@ enum PeoplePurpose {
   ATTENDANCE
   /// One person's work figures: efficiency, labour records, My day (art. 4 c.1: agreement or authorisation; DPIA).
   PERFORMANCE
+  /// owr-b-1 (lane owr-, BASE schema wave 1; LF2 plan.md D13): the floor chat at the site — "Floor · everybody" (FloorRoom) and
+  /// one chat per basket — with its worker notice and DPIA; OFF until a row is in force (the same gate as the two above).
+  FLOOR_CHAT
 }

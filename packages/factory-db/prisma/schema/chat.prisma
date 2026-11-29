@@ -221,3 +221,21 @@ model OrderPortalPerson {
   @@index([tenantId, userId])
   @@index([tenantId, partyId])
 }
+
+/// The floor chat "Floor · everybody" of one site (owr-b-1 a.2; S5; D13: built OFF, a site switches it on through its legal
+/// gate PeoplePurpose FLOOR_CHAT): one per site (its unique key), made by the office, never changed or deleted. Its conversation
+/// is a Thread with recordType 'FloorRoom' and recordId = this id, on this site, never a party's (…_owr_chat_rest_guards).
+model FloorRoom {
+  id          String   @id @db.Uuid
+  tenantId    String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The site's company (the site's reference includes it) and the site: the floor role's policy key. Never change.
+  companyId   String   @db.Uuid
+  siteId      String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+
+  site Site @relation("FloorRoomSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One room per site.
+  @@unique([tenantId, siteId])
+}
