@@ -128,7 +128,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
   const t = useT(ORDER_STRUCTURES_NS)
   const ready = model.state === 'ready' && model.structures && model.rules
   return (
-    <div className="fw-os">
+    <div className="fw-os fw-os-page">
       <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
       {ready ? <HeadLine model={model} actions={actions} /> : null}
       {model.notice ? (
