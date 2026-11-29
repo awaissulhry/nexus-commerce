@@ -3,7 +3,7 @@
 import { Camera, Check, CircleAlert, Hourglass, Info, Mic, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
-import type { Department } from '../../../../lib/department/model'
+import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
@@ -12,7 +12,7 @@ import type { TaskProblem } from '../../../tasks/shared/task-api'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallGroup } from '../api'
 import { askIcon, askToIcon, problemIcon } from '../icons'
-import { askTo, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
+import { ASK_TO_TONE, askTo, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
 import '../help2.css'
 
 /**
@@ -162,7 +162,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           {ask ? (
             <div className="fw-h2-grid" role="group" aria-label={t('ask.whom')}>
               {(['DESIGNER', 'TEAM_LEADER'] as const).map((to) => (
-                <FloorButton key={to} size="md" variant="secondary" className="fw-h2-wtile fw-h2-whom" data-to={to} aria-pressed={whom === to} icon={askToIcon(to)} onClick={() => onAction({ type: 'whom', to })}>
+                <FloorButton key={to} size="md" variant="secondary" className={`fw-h2-wtile fw-h2-whom ${departmentToneClass(ASK_TO_TONE[to])}`} data-to={to} aria-pressed={whom === to} icon={askToIcon(to)} onClick={() => onAction({ type: 'whom', to })}>
                   {t(`ask.to.${to}`)}
                 </FloorButton>
               ))}

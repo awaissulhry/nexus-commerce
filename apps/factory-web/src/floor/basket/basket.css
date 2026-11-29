@@ -602,10 +602,13 @@ button.fw-bk-stepbar:focus-visible {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* owb-fl-lm12 G1 (P `.fbtn2.tone.t-violet[aria-pressed]`): Do this first, chosen — the tile carries the violet tone class, so its line
+   and ring take violet's solid step (lib/dept-solid); the words stay its text step */
 .fw-bk-tile[data-tone='first'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-violet-fg);
-  background: var(--nds-grid-tone-violet-bg);
-  color: var(--nds-grid-tone-violet-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-fg);
 }
 /* outlined red with red words (P `.fbtn2.red`): Will be late, Not good: send back, Skip — the red's solid step (P `#b91c1c`) */
 .fw-bk-red.nds-floor-btn {

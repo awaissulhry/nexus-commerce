@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ArrowUpToLine, Clock, Hand, UserCheck } from 'lucide-react'
 import { FloorButton, useConfirmFeedback } from '@nexus/ui/floor'
+import { departmentToneClass } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
@@ -99,7 +100,7 @@ export function LeaderRow({ view, onChanged }: { readonly view: BasketView; read
           </FloorButton>
         ) : null}
         {can.flag ? (
-          <FloorButton size="md" variant="secondary" className="fw-bk-tile" data-tone={flags.first ? 'first' : undefined} aria-pressed={flags.first} icon={<ArrowUpToLine />} heldReason={held} onClick={() => void toggleFirst()}>
+          <FloorButton size="md" variant="secondary" className={flags.first ? `fw-bk-tile ${departmentToneClass('violet')}` : 'fw-bk-tile'} data-tone={flags.first ? 'first' : undefined} aria-pressed={flags.first} icon={<ArrowUpToLine />} heldReason={held} onClick={() => void toggleFirst()}>
             {fw('leader.doFirst')}
           </FloorButton>
         ) : null}
