@@ -83,7 +83,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
       ]
     : []
   return (
-    <div className="fw-fs">
+    <div className="fw-fs fw-fs-page">
       {row ? (
         <PageBand
           inPage

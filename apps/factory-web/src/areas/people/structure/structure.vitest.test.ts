@@ -489,3 +489,12 @@ describe('walls and seams', () => {
     expect(Object.keys(CATALOGUE.it['factory-structure'] ?? {}).sort()).toEqual(en)
   })
 })
+
+describe('owb-ss-lm4h a profile is the kit\'s `pt` room (lead 88 + S2 after #2241)', () => {
+  it('the unit and person profiles carry fw-fs-page, a `pt` inline-size container, so their head buttons come under the title on a phone; the chart page does not', () => {
+    for (const view of ['./view/UnitProfileView.tsx', './view/PersonProfileView.tsx']) expect(source(view), view).toContain('<div className="fw-fs fw-fs-page">')
+    expect(source('./view/StructureView.tsx')).not.toContain('fw-fs-page')
+    expect(source('./structure.css')).toMatch(/\.fw-fs-page \{ container: pt \/ inline-size; \}/)
+    expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
+  })
+})

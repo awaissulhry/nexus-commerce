@@ -81,7 +81,7 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
     count: id === 'people' ? (model.node?.total ?? null) : id === 'work' && record ? openOrdersOf(record) || null : null,
   }))
   return (
-    <div className="fw-fs">
+    <div className="fw-fs fw-fs-page">
       {unit ? (
         <PageBand
           inPage

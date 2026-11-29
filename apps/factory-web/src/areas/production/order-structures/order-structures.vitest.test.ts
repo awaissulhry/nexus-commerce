@@ -490,3 +490,11 @@ describe('owb-ss-lm4g a held picture is drawn (RecordPicture leaves its "reading
     expect(reading).not.toContain('<img')
   })
 })
+
+describe('owb-ss-lm4h the page is the kit\'s `pt` room (lead 88 + S2 after #2241)', () => {
+  it('the root carries fw-os-page, a `pt` inline-size container, so the phone rule puts "New structure…" under the title', () => {
+    expect(source('./view/OrderStructuresView.tsx')).toContain('<div className="fw-os fw-os-page">')
+    expect(source('./order-structures.css')).toMatch(/\.fw-os-page \{ container: pt \/ inline-size; \}/)
+    expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
+  })
+})

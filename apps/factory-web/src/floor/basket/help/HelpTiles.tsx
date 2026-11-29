@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { departmentToneClass } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
 import type { HelpRead } from './api'
 import type { AskTo } from './model'
@@ -40,7 +41,7 @@ export function AskTile({ read, onChanged }: TileProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <FloorButton className="fw-h2-tile" data-tone="ask" variant="secondary" icon={<UserCheck />} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <FloorButton className={`fw-h2-tile ${departmentToneClass('purple')}`} data-tone="ask" variant="secondary" icon={<UserCheck />} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         {t('tile.ask')}
       </FloorButton>
       <AskWindow open={open} onClose={() => setOpen(false)} read={read} onChanged={onChanged} />

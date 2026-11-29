@@ -33,11 +33,12 @@
 .fw-h2-tile[data-tone='danger'] .nds-floor-icon {
   color: var(--nds-danger-strong);
 }
-/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) */
+/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) — owb-fl-lm12 G1: the tile carries the purple tone class, so its line takes
+   purple's solid step (lib/dept-solid); the words stay its text step */
 .fw-h2-tile[data-tone='ask'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-fg);
-  background: var(--nds-grid-tone-purple-bg);
-  color: var(--nds-grid-tone-purple-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
 }
 .fw-h2-tile-count {
   margin-inline-start: var(--nds-space-4);
@@ -411,25 +412,17 @@
 .fw-h2-wtile[data-tone='danger'] .nds-floor-icon {
   color: var(--nds-danger-strong);
 }
-/* Whom do you ask? the designer (violet) and the team leader (purple), the chosen one ringed with a tick (P `.fbtn2.tone`) */
+/* Whom do you ask? the designer (violet) and the team leader (purple), the chosen one ringed with a tick (P `.fbtn2.tone`).
+   owb-fl-lm12 G1 (P `.fbtn2.tone`, `.fbtn2.tone[aria-pressed]`, `::after`): each tile carries its tone class (violet · purple), so its
+   line — chosen or not — its ring and its ✓ disc take the tone's solid step (lib/dept-solid) with a white tick; the words stay its text step */
 .fw-h2-whom.nds-floor-btn {
   position: relative;
-  border-color: var(--nds-grid-tone-violet-rule);
-  background: var(--nds-grid-tone-violet-bg);
-  color: var(--nds-grid-tone-violet-fg);
-}
-.fw-h2-whom[data-to='TEAM_LEADER'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-rule);
-  background: var(--nds-grid-tone-purple-bg);
-  color: var(--nds-grid-tone-purple-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
 }
 .fw-h2-whom[aria-pressed='true'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-violet-fg);
-  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-violet-fg);
-}
-.fw-h2-whom[data-to='TEAM_LEADER'][aria-pressed='true'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-fg);
-  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-purple-fg);
+  box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-h2-whom[aria-pressed='true']::after {
   content: '✓';
@@ -439,15 +432,12 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: var(--nds-radius-full);
-  background: var(--nds-grid-tone-violet-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: 0.75rem;
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 1.25rem;
   text-align: center;
-}
-.fw-h2-whom[data-to='TEAM_LEADER'][aria-pressed='true']::after {
-  background: var(--nds-grid-tone-purple-fg);
 }
 
 /* ── owb-fl-lm2b: the red card of a problem (P `.fprob2`) ──────────────────────────────────────────────────────────────────── */
