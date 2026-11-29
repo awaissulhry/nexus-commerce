@@ -54,11 +54,15 @@ export default defineStage({
 
     // End check (fix-browser-1): their own names are kept, and given back at the end of this stage (the last step).
     const ownNames = await flow.step('the two customers become Brand Alpha and Brand Beta (made-up names)', async () => {
-      const names: Record<string, { legalName: string; tradeName: string | null }> = {}
+      const names: Record<string, { legalName: string; tradeName: string | null; code: string }> = {}
+      // owb-of-f3: the ONE orders sheet shows each customer's code. In a whole run th8-dock and th9 have already made P1 Brand Alpha by
+      // its code (BRAND-ALPHA, two-brands.ts), so P1 playing Brand Beta here takes a code of its own for this stage — else the
+      // Beta-only person's own rows would carry Brand Alpha's code. Every code comes back with the names at the end.
       for (const [id, brand] of [[alphaId, BRAND_ALPHA], [betaId, BRAND_BETA]] as const) {
         const party = (await flow.read(page, `/parties/${id}`)).party
-        names[id] = { legalName: party.legalName as string, tradeName: (party.tradeName ?? null) as string | null }
-        await flow.write(page, 'PATCH', `/parties/${id}`, { version: party.version, legalName: brand.legalName, tradeName: brand.tradeName })
+        names[id] = { legalName: party.legalName as string, tradeName: (party.tradeName ?? null) as string | null, code: party.code as string }
+        const code = [BRAND_ALPHA.code, BRAND_BETA.code].includes(party.code as string) ? { code: id === alphaId ? 'TH1A-ALPHA' : 'TH1A-BETA' } : {}
+        await flow.write(page, 'PATCH', `/parties/${id}`, { version: party.version, legalName: brand.legalName, tradeName: brand.tradeName, ...code })
       }
       return names
     })
@@ -122,7 +126,7 @@ export default defineStage({
     await flow.step('the two customers take back their own names (the next stages make their own Brand Alpha and Brand Beta)', async () => {
       for (const [id, name] of Object.entries(ownNames ?? {})) {
         const party = (await flow.read(page, `/parties/${id}`)).party
-        await flow.write(page, 'PATCH', `/parties/${id}`, { version: party.version, legalName: name.legalName, tradeName: name.tradeName })
+        await flow.write(page, 'PATCH', `/parties/${id}`, { version: party.version, legalName: name.legalName, tradeName: name.tradeName, ...(name.code && name.code !== party.code ? { code: name.code } : {}) })
       }
     })
     // ---- end fix-browser-1
