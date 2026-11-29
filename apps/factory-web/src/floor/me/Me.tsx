@@ -28,8 +28,8 @@ import { TellOfficeWindow, type TellAction, type TellStep } from './view/TellOff
  * My day (its own page, behind the PIN), My record (the queue's page: one tick on this phone, two at the office), Change person (sign
  * out: the next person signs in), and Tell the office (named: online first, else kept on the phone; without the name: online only).
  * owb-fl-lm1 (look match): the language is the frame's (one tap: the other language, or the language window), this phone's department
- * comes from the head, and the phone's own jobs stand here — the home's "Other jobs" went (owb-fl-lm6: not Clock in & out and Report
- * an incident: the prototype's Me has neither, a tablet keeps them).
+ * comes from the head, and the phone's own jobs stand here — the home's "Other jobs" went (owb-fl-lm6: not Clock in & out: the
+ * prototype's Me has none, a tablet keeps it; owb-fl-safety: Call for help and Report an incident stand here, safety first).
  * owb-fl-lm8 (look row 14): My day's tiles carry today's numbers (GET /floor/me/day: counts only, no money, no PIN).
  */
 
@@ -211,7 +211,8 @@ export function FloorMe() {
           online,
           waiting: savedHere(queueSnapshot.items, me.worker.id),
           recorded: onRecord(queueSnapshot.items, me.worker.id),
-          // My day is the page's own tiles; owb-fl-lm6: Clock in & out and Report an incident are not on the phone's Me.
+          // My day is the page's own tiles; owb-fl-lm6: Clock in & out is not on the phone's Me; owb-fl-safety: Call for help and
+          // Report an incident are.
           jobs: meJobsOf(phoneJobsOf(me)),
           day,
         }}

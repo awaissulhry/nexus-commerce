@@ -69,10 +69,12 @@ export function onRecord(items: readonly Pick<QueueItem, 'state' | 'workerId'>[]
 export const netStripShown = (online: boolean, waiting: number): boolean => !online || waiting > 0
 
 /**
- * owb-fl-lm6 row 14 (lead settle): the phone's own jobs Me shows as tiles. My day is the page's own tiles; Clock in & out and Report an
- * incident are not on the phone's Me (the prototype has neither; a tablet keeps them on its Home).
+ * owb-fl-lm6 row 14 (lead settle): the phone's own jobs Me shows as tiles. My day is the page's own tiles; Clock in & out is not on the
+ * phone's Me (the prototype has none; a tablet keeps it on its Home).
+ * owb-fl-safety (walk fix, the Owner's "Put them back now" 2026-11-29; WALK.md 11-29 SAFETY; B-W2b-137 "Report an incident must never
+ * fall off", D.Lgs. 81/2008): Report an incident and Call for help stand on the phone's Me — safety beats the exact-replica rule.
  */
-const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock', 'incident']
+const NOT_ON_ME: readonly TileKey[] = ['myday', 'clock']
 export const meJobsOf = (keys: readonly TileKey[]): TileKey[] => keys.filter((key) => !NOT_ON_ME.includes(key))
 
 // ---- owb-fl-lm8 (look row 14; P/floor.js floorMe `day`): My day's three tiles ------------------------------------------------------
