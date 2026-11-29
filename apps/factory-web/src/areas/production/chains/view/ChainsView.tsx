@@ -26,6 +26,8 @@ import '../chains.css'
  * order's — "SEED-SO-… · SEED-C1" (number · customer CODE), its subject · pieces, its life chip beside the facts (made on the chain:
  * the step it is at, in that step's colour, which is also the card's edge; else the order's life word) — else the line as before;
  * a cell says "done / pieces" and the facts "bundles of n" (the read's quantities).
+ * owb-fl-lm13 (look row 30; P/lines.js chainHead `door === 'office'`): the head's small line says the order's number and its customer's
+ * NAME ("SEED-SO-0105 · Northline Track Days": the read's office-only `customerName`; its code when the read names none).
  */
 
 export interface ChainsModel {

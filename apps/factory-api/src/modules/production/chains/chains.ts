@@ -50,8 +50,13 @@ import { workOrderWhere } from '../work-orders/scope'
  * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 30, 31; P/lines.js chainHead, chainMatrix "0 / 12", chainSteps "+12"): each lot
  * also carries its pieces (the cell's WorkOrderSize.quantity) and one bundle's pieces (factory-domain baskets/board bundleSizeOf over
  * the cell's ACTIVE bundles); the chain its order when every lot shown belongs to the same one — the office number, the customer's
- * CODE (never a name, in both doors), the subject (baskets/team orderHeadsOf: its first order request's) and its life word
+ * CODE (the floor never a name; the office's name: owb-fl-lm13 below), the subject (baskets/team orderHeadsOf: its first order request's) and its life word
  * (factory-domain sales/order-life orderLifeOf). No money, no person.
+ *
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 30; P/lines.js chainHead: the office says "SEED-SO-0105 · Northline Track Days"):
+ * the chain's order also carries its customer's NAME — the office only (its trade name, else its legal name, as the office board's
+ * card says it), and only when the reader reaches that customer (core/permissions can() on the order's company, the line's site and
+ * the order's customer: a person limited to some customers reads only theirs). The floor keeps the CODE: its `customerName` is null.
  */
 
 /** The most pictures the chain's head card carries. */
@@ -149,10 +154,24 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     // owb-fl-lm11: the chain's order — only when every lot shown belongs to the same one (none, or several: null).
     const only = orders.length === 1 && lots.every((lot) => lot.salesOrderId === orders[0]) ? orders[0]! : null
     const head = only ? (await orderHeadsOf(db, [only])).get(only) : undefined
-    const status = only ? (await db.salesOrder.findUnique({ where: { id: only }, select: { status: true } }))?.status : undefined
+    const sold = only ? await db.salesOrder.findUnique({ where: { id: only }, select: { status: true, companyId: true, partyId: true } }) : null
+    const status = sold?.status
+    // owb-fl-lm13 (look row 30; P/lines.js chainHead `door === 'office'`): the customer's NAME for the office only, and only when
+    // the reader reaches that customer (the work orders above are already walled; asked again on the order's own customer).
+    const customerName =
+      context.audience === 'office' && sold && can(actor, right, { companyId: sold.companyId, siteId: line.siteId, partyId: sold.partyId })
+        ? await db.party.findUnique({ where: { id: sold.partyId }, select: { legalName: true, tradeName: true } }).then((party) => (party ? (party.tradeName ?? party.legalName) : null))
+        : null
     const order =
       only && head && status
-        ? { salesOrderId: only, number: head.number, customerCode: codes.get(lots.find((lot) => lot.salesOrderId === only)!.workOrderId) ?? null, subject: head.subject, life: orderLifeOf({ order: { status: status as SalesOrderStatus } }).life }
+        ? {
+            salesOrderId: only,
+            number: head.number,
+            customerCode: codes.get(lots.find((lot) => lot.salesOrderId === only)!.workOrderId) ?? null,
+            customerName,
+            subject: head.subject,
+            life: orderLifeOf({ order: { status: status as SalesOrderStatus } }).life,
+          }
         : null
     return {
       line: { id: line.id, code: line.code, name: line.name },

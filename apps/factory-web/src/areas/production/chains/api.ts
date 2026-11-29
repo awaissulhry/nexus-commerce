@@ -20,9 +20,13 @@ export const chainSchema = z.object({
   line: z.object({ id: z.string(), code: z.string().optional(), name: z.string() }),
   /**
    * owb-fl-lm11 (look row 30; P/lines.js chainHead): the ONE order every lot belongs to — its office number, its customer's CODE, its
-   * subject and its life word; null: none or several (the head says the line's name); absent: an older answer.
+   * subject and its life word; null: none or several (the head says the line's name); absent: an older answer. owb-fl-lm13 (look row
+   * 30): `customerName` — the customer's NAME, for the office only and only for a customer the reader reaches (null otherwise).
    */
-  order: z.object({ salesOrderId: z.string(), number: z.string(), customerCode: z.string().nullable(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) }).nullable().optional(),
+  order: z
+    .object({ salesOrderId: z.string(), number: z.string(), customerCode: z.string().nullable(), customerName: z.string().nullable().optional(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) })
+    .nullable()
+    .optional(),
   steps: z.array(z.object({ operationId: z.string(), name: z.string(), department: departmentSchema.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
   lots: z.array(
     z.object({

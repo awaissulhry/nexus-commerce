@@ -264,7 +264,8 @@ describe('owb-fl-lm8 — the look\'s fields on the board, the team home and the 
       expect(chain.customerCodes).toContain(want.code)
       expect(Array.isArray(chain.pictures)).toBe(true)
       for (const lot of chain.lots as Json[]) expect('picture' in lot).toBe(true)
-      expect(JSON.stringify(chain)).not.toContain(want.legalName)
+      // owb-fl-lm13 (look row 30): the office's one name is the chain order's `customerName` (asserted in the lm11 block below).
+      expect(JSON.stringify(chain.order ? { ...chain, order: { ...chain.order, customerName: null } } : chain)).not.toContain(want.legalName)
     }
   })
 })
@@ -273,8 +274,8 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
   /** WO-0001's facts as SQL reads them: bundle 1's cell's colourway, its order (office number, customer code and name, status). */
   const facts = async () =>
     (
-      await admin<{ material: string; orderId: string; number: string; code: string; legalName: string; status: string }>(
-        `SELECT cw.name AS material, o.id::text AS "orderId", o.number, p.code, p."legalName", o.status::text AS status
+      await admin<{ material: string; orderId: string; number: string; code: string; legalName: string; tradeName: string | null; status: string }>(
+        `SELECT cw.name AS material, o.id::text AS "orderId", o.number, p.code, p."legalName", p."tradeName", o.status::text AS status
            FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "Colourway" cw ON cw.id = c."colourwayId"
            JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" JOIN "Party" p ON p.id = o."partyId"
           WHERE b.id = $1`,
@@ -317,9 +318,24 @@ describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities an
       expect(chain.order.subject === null || typeof chain.order.subject === 'string').toBe(true)
       expect(['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'SENT', 'WITHDRAWN']).toContain(chain.order.life)
       if (want.status === 'IN_PRODUCTION') expect(chain.order.life).toBe('IN_PRODUCTION')
-      expect(JSON.stringify(chain)).not.toContain(want.legalName)
+      // owb-fl-lm13 (look row 30): the office reads the customer's name in `order.customerName` only; the floor never a name.
+      const name = want.tradeName ?? want.legalName
+      const elsewhere = JSON.stringify({ ...chain, order: { ...chain.order, customerName: null } })
+      expect(chain.order.customerName).toBe(session === 'lead' ? null : name)
+      expect(elsewhere).not.toContain(want.legalName)
+      if (want.tradeName) expect(elsewhere).not.toContain(want.tradeName)
       expect(pathsOf(chain).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
     }
+  })
+
+  it('owb-fl-lm13: a person limited to the chain\'s customer reads its name; one limited to another customer reads no order and no name of it', async () => {
+    const want = await facts()
+    const name = want.tradeName ?? want.legalName
+    expect((await ok('onlyP1', 'GET', `/production/chains/${A.lineL1}`)).order).toMatchObject({ salesOrderId: want.orderId, customerCode: want.code, customerName: name })
+    const other = await ok('onlyP2', 'GET', `/production/chains/${A.lineL1}`)
+    expect(other.order).toBeNull()
+    expect((other.lots as Json[]).filter((lot) => lot.workOrderId === A.wo1)).toEqual([])
+    for (const word of [want.legalName, want.tradeName, want.code, want.number].filter((part): part is string => Boolean(part))) expect(JSON.stringify(other)).not.toContain(word)
   })
 
   it('a chain whose lots do not all belong to one order names no order (the head says the line\'s name)', async () => {

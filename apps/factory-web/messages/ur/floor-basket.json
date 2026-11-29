@@ -68,7 +68,9 @@
     "pieces_one": "{count} پیس",
     "pieces_other": "{count} پیس",
     "due": "تاریخ {date}",
-    "notDecided": "ابھی طے نہیں"
+    "notDecided": "ابھی طے نہیں",
+    "says": "گاہک کہتا ہے",
+    "own": "{name}: {value}"
   },
   "needs": {
     "hold": {
