@@ -79,9 +79,12 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     const designer = portalNavFor({ can: roleCan('customer-designer'), kinds: ['CUSTOMER'], everyPage: true })
     // The Designer holds the catalogue and the samples (Products keeps both) and its colleagues (People, Account). F-CP-152: and New
     // order (it keeps drafts, portal.orderDrafts.edit); owb-b7: and the orders list (portal.salesOrders.view): Orders keeps both, its name.
+    // owr-b-2 (D11 line 5): and Your customers (portal.brandCustomers.view; drawn here as every page is) — never Payments (money: the
+    // Designer has no price grain), so Customers keeps one page and takes its name.
     expect(designer.areas.map((area) => [area.id, area.label])).toEqual([
       ['home', 'nav.home'],
       ['orders', 'nav.orders'],
+      ['customers', 'nav.yourCustomers'],
       ['products', 'nav.products'],
       ['people', 'nav.people'],
       ['account', 'nav.account'],
@@ -496,7 +499,10 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
     const buyer = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true })
     for (const id of ['orders.prices', 'orders.agreedPrices', 'customers', 'customers.list', 'customers.payments', 'products.quotes']) expect(rowsOf(buyer), id).not.toContain(id)
     for (const id of ['orders.prices', 'orders.agreedPrices', 'customers.list', 'customers.payments']) expect(PORTAL_AREAS.flatMap((area) => area.pages ?? []).find((page) => page.id === id)?.built, id).toBe(false)
-    expect(PORTAL_PENDING_PERMISSIONS.has('portal.brandCustomers.view')).toBe(true)
+    // owr-b-2 (plan.md § 3 D11 line 5): portal.brandCustomers.view is declared now (the customer Buyer, Finance, Designer; the Admin
+    // follows), so it left the pending list; its rows stay hidden until S3's pages land (built: false).
+    expect(PORTAL_PENDING_PERMISSIONS.has('portal.brandCustomers.view')).toBe(false)
+    expect(FACTORY_PERMISSIONS.partnerAssignable.map((definition) => definition.name)).toContain('portal.brandCustomers.view')
   })
 
   // owb-b7: the Designer holds portal.salesOrders.view now (the rows' permission): its Prices rows stay out by its price grain — it has

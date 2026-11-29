@@ -30,8 +30,9 @@ export type PortalKind = (typeof PORTAL_KINDS)[number]
 export const isPortalKind = (value: unknown): value is PortalKind => typeof value === 'string' && (PORTAL_KINDS as readonly string[]).includes(value)
 
 /** Permissions a page names before the step that builds it declares them: nobody holds them, so the page stays hidden. */
-// B-W2b-201 declared portal.accounting.view. owb-po4: Your customers + Payments (plan § 6: a later session) name theirs.
-export const PORTAL_PENDING_PERMISSIONS: ReadonlySet<string> = new Set(['portal.quotes.view', 'portal.auditRoom.view', 'portal.brandCustomers.view'])
+// B-W2b-201 declared portal.accounting.view. owb-po4: Your customers + Payments (plan § 6: a later session) named theirs; owr-b-2
+// declared it (portal.brandCustomers.view, factory-domain brand-book/permissions), so it left this list.
+export const PORTAL_PENDING_PERMISSIONS: ReadonlySet<string> = new Set(['portal.quotes.view', 'portal.auditRoom.view'])
 
 /** owb-po4.4: the task-list areas one rail row counts, joined (`orders+production+returns`). */
 export const BADGE_JOIN = '+'

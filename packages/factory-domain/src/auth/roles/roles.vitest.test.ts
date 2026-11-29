@@ -294,7 +294,8 @@ describe('B-CP-016: the office role "Factory designer" sees no money', () => {
     // B-OF-016 (order files tab; Owner D6): + tasks.manage — the designer may be given tasks and asked for files.
     // owb- (plan.md § 5 D): R20 orders.view → orders.view.own and no sales.inquiries.view; R40 + product.drafts.edit; F3 + production.calls.answer.
     // owb-b8 (the Owner's pick (b) of 2026-11-28): + partners.approvals.ask (a design approval on an order it is on) — never .view.
-    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'partners.approvals.ask', 'product.bom.view', 'product.drafts.edit', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
+    // owr- D11 line 1 (the Owner's yes on plan.md, 2026-11-29): + product.compliance.view (a product's Compliance tab, never the area).
+    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'partners.approvals.ask', 'product.bom.view', 'product.compliance.view', 'product.drafts.edit', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
     expect(designer.permissions).not.toContain('partners.approvals.view')
     for (const name of designer.permissions) expect(FACTORY_PERMISSIONS.isDeclared(name), name).toBe(true)
     // cp-fx6: templateProblems checks a whole set, which always holds the owner (as above: [owner, …]); the designer adds no problem.
@@ -366,7 +367,9 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     // the Compliance area: no compliance.certificates.view (owb-b6 undone), never manages a certificate. Read-only from every read.
     expect(holders('compliance.certificates.view')).not.toContain('sales')
     expect(holders('compliance.certificates.manage')).not.toContain('sales')
-    expect(holders('product.compliance.view')).toEqual(['owner', 'sales', 'read_only'])
+    // owr- D11 line 1: + the office Factory designer (the tab only; it never holds compliance.certificates.view).
+    expect(holders('product.compliance.view')).toEqual(['owner', 'sales', 'read_only', 'designer'])
+    expect(holders('compliance.certificates.view')).not.toContain('designer')
     expect(holders('production.teams.assign')).toEqual(['owner', 'planner', 'production_manager', 'floor_supervisor'])
     // R56 / D3: a worker moves forward only; back and the steps: the team leader (and the office's production manager, floor supervisor).
     expect(holders('production.baskets.move')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'operator', 'cutting_operator', 'floor_inspector', 'team_leader'])
@@ -412,3 +415,98 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
   })
 })
 // ── end owb- ──
+
+// ── owr- order workflow, the rest (plan.md § 3 D1 a, D2 a, D10, D11 — the Owner's yes on plan.md, 2026-11-29; R25; S1's ask
+// LF2/shared-asks.md 23:08): the base's new rights — who holds each, and who never does ──
+describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25, D2 a), the old text of a deleted message (D1 a)', () => {
+  const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
+  const partnerHolders = (name: string) => PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key).sort()
+  const anyHolders = (name: string) => SYSTEM_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
+  const OFFICE_NEW = ['production.baskets.takeBackOwn', 'production.floorSuggestions.view', 'threads.groups.manage', 'threads.groups.manageOwn', 'threads.erased.read']
+  const PORTAL_NEW = ['portal.chatGroups.manage', 'portal.orderPeople.manage', 'portal.brandCustomers.view', 'portal.brandCustomers.manage']
+
+  it('declares each new right once, in its area, with its risk; only the take-back is shared with the floor', () => {
+    expect(OFFICE_NEW.map((name) => [name, FACTORY_PERMISSIONS.get(name)?.area, FACTORY_PERMISSIONS.get(name)?.risk, FACTORY_PERMISSIONS.get(name)?.partner ?? false])).toEqual([
+      ['production.baskets.takeBackOwn', 'production', 'write', false],
+      // It writes the Seen mark and touches words workers send: write, so read_only never holds it (D11: the Owner + the production manager).
+      ['production.floorSuggestions.view', 'production', 'write', false],
+      ['threads.groups.manage', 'threads', 'write', false],
+      ['threads.groups.manageOwn', 'threads', 'write', false],
+      // Every reading is written down: write, so read_only never holds it (D1 a: the Owner alone).
+      ['threads.erased.read', 'threads', 'write', false],
+    ])
+    expect(PORTAL_NEW.map((name) => [name, FACTORY_PERMISSIONS.get(name)?.area, FACTORY_PERMISSIONS.get(name)?.risk, FACTORY_PERMISSIONS.get(name)?.partner])).toEqual([
+      ['portal.chatGroups.manage', 'portal', 'write', true],
+      ['portal.orderPeople.manage', 'portal', 'write', true],
+      ['portal.brandCustomers.view', 'portal', 'read', true],
+      ['portal.brandCustomers.manage', 'portal', 'write', true],
+    ])
+    expect(FLOOR_SHARED_PERMISSIONS).toContain('production.baskets.takeBackOwn')
+    for (const name of [...OFFICE_NEW.filter((entry) => entry !== 'production.baskets.takeBackOwn'), ...PORTAL_NEW]) expect(FLOOR_SHARED_PERMISSIONS, name).not.toContain(name)
+    for (const name of [...OFFICE_NEW, ...PORTAL_NEW]) expect(FACTORY_PERMISSIONS.all.filter((definition) => definition.name === name), name).toHaveLength(1)
+    expect(templateProblems(ROLE_TEMPLATES)).toEqual([])
+  })
+
+  it('line 1: the office designer reads a product\'s Compliance tab, never the Compliance area', () => {
+    expect(templateOf('designer')?.permissions).toContain('product.compliance.view')
+    expect(templateOf('designer')?.permissions).not.toContain('compliance.certificates.view')
+  })
+
+  it('line 2: "This order is with sales" needs no new right — the designer holds orders.view.own, never orders.view', () => {
+    expect(templateOf('designer')?.permissions).toContain('orders.view.own')
+    expect(templateOf('designer')?.permissions).not.toContain('orders.view')
+  })
+
+  it('line 3: a floor device takes back its own give — the floor templates that give today (the team leader), never a worker\'s role', () => {
+    expect(holders('production.baskets.takeBackOwn')).toEqual(['owner', 'team_leader'])
+    // The give itself (POST /production/dispatch/assignments) is production.dispatch.manage: on the floor the team leader alone.
+    expect(ROLE_TEMPLATES.filter((entry) => entry.audience === 'floor' && entry.permissions.includes('production.dispatch.manage' as Permission)).map((entry) => entry.key)).toEqual(['team_leader'])
+    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'technician', 'production_manager', 'floor_supervisor', 'read_only']) expect(templateOf(key)?.permissions ?? [], key).not.toContain('production.baskets.takeBackOwn')
+  })
+
+  it('line 4: "Tell the office" is read by the Owner and the production manager only — never read_only, the floor supervisor or a floor role', () => {
+    expect(holders('production.floorSuggestions.view')).toEqual(['owner', 'production_manager'])
+    expect(anyHolders('production.floorSuggestions.view')).toEqual(['owner', 'production_manager'])
+  })
+
+  it('line 5: Your customers — the customer Buyer, Finance, Designer and Admin; money only with the price grain, so the Designer sees no amount', () => {
+    for (const name of ['portal.brandCustomers.view', 'portal.brandCustomers.manage']) {
+      expect(partnerHolders(name), name).toEqual(['customer-admin', 'customer-buyer', 'customer-designer', 'customer-finance'])
+      // The customer's Quality, Production and Viewer never hold it; no supplier, workshop or guest; no office or floor role.
+      for (const key of ['customer-quality', 'customer-production', 'customer-viewer', 'supplier-orders', 'supplier-admin', 'subcontractor-admin', 'guest-accountant']) expect(partnerHolders(name), `${name} ${key}`).not.toContain(key)
+      expect(holders(name), name).toEqual([])
+    }
+    const grainsOf = (key: string) => PARTNER_ROLE_TEMPLATES.find((entry) => entry.key === key)!.grains
+    expect(['customer-buyer', 'customer-finance', 'customer-admin'].map((key) => [key, grainsOf(key)])).toEqual([['customer-buyer', ['price']], ['customer-finance', ['price']], ['customer-admin', ['price']]])
+    expect(grainsOf('customer-designer')).toEqual([])
+  })
+
+  it('line 6: a portal buyer adds people to an order — the customer Buyer and the customer Admin (it follows), nobody else', () => {
+    expect(partnerHolders('portal.orderPeople.manage')).toEqual(['customer-admin', 'customer-buyer'])
+    expect(holders('portal.orderPeople.manage')).toEqual([])
+  })
+
+  it('line 7: the office price pages need pricelists.view AND the price grain — no new right; Sales holds the first without the second', () => {
+    expect(ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('pricelists.view' as Permission) && entry.grains.includes('price')).map((entry) => entry.key)).toEqual(['owner', 'finance'])
+    expect(templateOf('sales')?.permissions).toContain('pricelists.view')
+    expect(templateOf('sales')?.grains).not.toContain('price')
+    expect(templateOf('read_only')?.grains).not.toContain('price')
+  })
+
+  it('the chat groups (R25, D2 a): the Owner any group, Sales its own (no bin), the customer Buyer its organisation\'s (the Admin follows)', () => {
+    expect(holders('threads.groups.manage')).toEqual(['owner'])
+    expect(holders('threads.groups.manageOwn')).toEqual(['owner', 'sales'])
+    expect(partnerHolders('portal.chatGroups.manage')).toEqual(['customer-admin', 'customer-buyer'])
+    // The designers, the team leader and the worker: nothing (R25, walk 18).
+    for (const key of ['designer', 'production_manager', 'floor_supervisor', 'team_leader', 'operator', 'read_only']) {
+      for (const name of ['threads.groups.manage', 'threads.groups.manageOwn']) expect(templateOf(key)?.permissions ?? [], `${key} ${name}`).not.toContain(name)
+    }
+    expect(partnerHolders('portal.chatGroups.manage')).not.toContain('customer-designer')
+  })
+
+  it('D1 a: nobody but the Owner holds threads.erased.read — no office, floor or partner template', () => {
+    expect(anyHolders('threads.erased.read')).toEqual(['owner'])
+    expect(templateOf('read_only')?.permissions).not.toContain('threads.erased.read')
+  })
+})
+// ── end owr- ──

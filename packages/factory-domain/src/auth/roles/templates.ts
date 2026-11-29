@@ -223,6 +223,14 @@ import { SHIPPING_MANAGE, SHIPPING_PLAN_ADDS } from '../../shipping/permissions'
 import { WORKORDERS_VIEW } from '../../production/work-orders/permissions'
 import { PORTAL_PAYMENT_NOTICES_ADDS } from '../../sales/portal-orders/permissions'
 // ---- end owb-
+// ---- owr- order workflow, the rest (plan.md § 3 D1 a, D2 a, D11; the Owner's yes 2026-11-29): "Tell the office" read to the
+// production manager; the chat's own groups to Sales (R25); the portal's chat groups and an order's people to the customer Buyer;
+// the brand's own customer book to the customer Buyer, Finance and Designer (each Admin follows). The designer's product
+// Compliance tab rides PRODUCT_COMPLIANCE_ADDS, the floor's take-back PRODUCTION_BASKETS_FLOOR_ADDS (both above).
+import { PRODUCTION_FLOOR_SUGGESTIONS_ADDS } from '../../production/floornotes/permissions'
+import { PORTAL_CHAT_ADDS, THREADS_CHAT_ADDS } from '../../threads/chat/permissions'
+import { BRAND_BOOK_ADDS } from '../../brand-book/permissions'
+// ---- end owr-
 
 /**
  * The system role templates (plan A1 §3.11 "Role"; feature PLT-030): ready roles every tenant gets as system roles
@@ -1013,7 +1021,10 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SHIPPING_PLAN_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PRODUCT_DRAFTS_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PEOPLE_STRUCTURE_ADDS[key] ?? []) : []),
-  ...(audience === 'office' ? (PRODUCT_COMPLIANCE_ADDS[key] ?? []) : []), // owb-b-f1d
+  ...(audience === 'office' ? (PRODUCT_COMPLIANCE_ADDS[key] ?? []) : []), // owb-b-f1d; owr- D11: + the designer
+  // owr- order workflow, the rest (plan.md § 3 D11, R25)
+  ...(audience === 'office' ? (PRODUCTION_FLOOR_SUGGESTIONS_ADDS[key] ?? []) : []),
+  ...(audience === 'office' ? (THREADS_CHAT_ADDS[key] ?? []) : []),
   // B-W2b-171
   ...(audience === 'office' ? (MEASURE_LINK_ADDS[key] ?? []) : []),
   // B-W2b-172
@@ -1736,6 +1747,9 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
   // Printing, packing and production reads come only by a per-person offer below (extra_*), never from this template.
   // owb-b8 (the Owner's pick (b) of 2026-11-28): + partners.approvals.ask through PARTNERS_APPROVALS_ADDS (a design approval on an
   // order it is on; never partners.approvals.view, which opens every approval's live event).
+  // owr- D11 (the Owner's yes on plan.md, 2026-11-29): + product.compliance.view through PRODUCT_COMPLIANCE_ADDS (a product's
+  // Compliance tab, never the area). "This order is with sales." needs no new right: the designer holds orders.view.own, and that
+  // read's existence answer for an order it is not on is S2's (owr-s2-1 O16).
   template('designer', {
     name: 'Factory designer',
     description: 'Works on logos, artwork and samples with customers; sees no money.',
@@ -1914,6 +1928,12 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   PORTAL_PROJECTS_ADDS,
   // owb- (plan.md § 5 D): "I paid" — the customer Buyer tells the factory a payment was made (the customer Admin follows).
   PORTAL_PAYMENT_NOTICES_ADDS,
+  // owr- (plan.md § 3 D2 a, D11 line 6; R25): the customer Buyer starts and keeps its organisation's chat groups and adds people to
+  // its orders (the customer Admin follows).
+  PORTAL_CHAT_ADDS,
+  // owr- (plan.md § 3 D10, D11 line 5; R3 decision 5 a): the brand's own customer book — the customer Buyer, Finance and Designer
+  // (money only with the price grain: the Designer sees no amount); the customer Admin follows. Quality, Production, Viewer never.
+  BRAND_BOOK_ADDS,
 ]
 export const PARTNER_ROLE_TEMPLATES: readonly PartnerRoleTemplate[] = partnerRoleTemplates(PARTNER_ADDS)
 const partnerProblems = partnerTemplateProblems(PARTNER_ROLE_TEMPLATES)

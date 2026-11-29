@@ -31,10 +31,29 @@ export const PRODUCTION_BASKETS_DEFINITIONS = definePermissions('production', {
 export const PRODUCTION_BASKETS_MOVE = 'production.baskets.move' satisfies Permission
 export const PRODUCTION_BASKETS_ROUTE = 'production.baskets.route' satisfies Permission
 
-export const PRODUCTION_BASKETS_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE])
+// ── owr- D11 line 3 (the Owner's yes on plan.md, 2026-11-29; design § 5zg "3. Undo": the Undo bar always has Undo) ──────────────
+/**
+ *   production.baskets.takeBackOwn   a floor device takes back the give IT just made (a basket given to a person who held none
+ *                                    before), inside the Undo bar's window and only while nobody changed it since: the give's
+ *                                    row goes, audited (who, when, the device). Never another device's give, never an older one,
+ *                                    never a scan or a pay line. Today's Undo of a give that had a holder stays the reassign
+ *                                    (production.dispatch.manage). The command is owr-s5-2's (POST /production/dispatch/
+ *                                    assignments/:id/take-back); this is only its right. Shared with the floor; the Owner holds
+ *                                    it through every office permission, no office template does.
+ */
+export const PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS = definePermissions('production', {
+  'baskets.takeBackOwn': {
+    risk: 'write',
+    description: 'Take back the give this floor device just made (a basket given to a person who held none), within the Undo time and only while nobody changed it since; the give is removed and the history keeps it.',
+  },
+})
+export const PRODUCTION_BASKETS_TAKE_BACK_OWN = 'production.baskets.takeBackOwn' satisfies Permission
+// ── end owr- ──
 
-/** What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): both, at its own site. */
-export const PRODUCTION_BASKETS_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE])
+export const PRODUCTION_BASKETS_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE, PRODUCTION_BASKETS_TAKE_BACK_OWN])
+
+/** What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): all three, at its own site (owr-: + taking back its own give). */
+export const PRODUCTION_BASKETS_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE, PRODUCTION_BASKETS_TAKE_BACK_OWN])
 
 /**
  * The role templates (roles/templates addedFor; the Owner from every()). Decision D3 / R56, the Owner's yes: "a worker moves
@@ -45,8 +64,10 @@ export const PRODUCTION_BASKETS_ADDS: Readonly<Record<string, readonly Permissio
   production_manager: [PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE],
   floor_supervisor: [PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE],
 })
+// owr- D11 line 3: the floor templates that give today (POST /production/dispatch/assignments takes production.dispatch.manage,
+// held on the floor by the team leader alone) take back their own give.
 export const PRODUCTION_BASKETS_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  team_leader: [PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE],
+  team_leader: [PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE, PRODUCTION_BASKETS_TAKE_BACK_OWN],
   operator: [PRODUCTION_BASKETS_MOVE],
   cutting_operator: [PRODUCTION_BASKETS_MOVE],
   floor_inspector: [PRODUCTION_BASKETS_MOVE],

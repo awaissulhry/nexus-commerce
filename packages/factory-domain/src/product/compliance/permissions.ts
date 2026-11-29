@@ -44,8 +44,11 @@ export const STYLE_COMPLIANCE_READERS: readonly Permission[] = Object.freeze([ST
 /**
  * The role templates (roles/templates addedFor; the Owner from every(), read-only takes the read from every()). Sales reads the
  * product's Compliance tab (design § 5q "Who": Overview, Sizes, Compliance, Versions & changes) and nothing of the Compliance area.
+ * owr- D11 line 1 (the Owner's yes on plan.md, 2026-11-29; prototype prodTabs: the designer's tabs hold Compliance): the office
+ * Factory designer reads the tab too — never the Compliance area, never a write.
  */
 export const PRODUCT_COMPLIANCE_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   sales: [PRODUCT_COMPLIANCE_VIEW],
+  designer: [PRODUCT_COMPLIANCE_VIEW],
 })
 // ── end owb-b-f1d ──
