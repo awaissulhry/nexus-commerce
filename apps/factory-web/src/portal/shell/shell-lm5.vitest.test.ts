@@ -8,7 +8,7 @@ import { render } from '../../lib/record-thread/parts/testing'
 import { designScreen as orderScreen } from '../customer/orders/record/fixtures'
 import { designScreen } from './fixtures'
 import { phoneBarOf, portalNavFor } from './nav/portal-nav'
-import { initialsOf } from './view/PortalShellView'
+import { initialsOf } from '../../lib/initials/initials' // owr-b-3: moved to the shared lib (both doors)
 
 /**
  * owb-po-lm5 — the portal shell as the prototype draws it (LM.md; look/S1.md row 0; design `ui.js portalShell()`, `railHTML('portal')`,

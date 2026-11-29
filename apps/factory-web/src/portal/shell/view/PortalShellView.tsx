@@ -26,6 +26,7 @@ import type { LiveState } from '../../../shell/live/bus'
 import type { PortalBand } from '../frame'
 import { badgeOf, type BadgeWords, type PortalNotice } from '../model'
 import { phoneBarOf, portalPlace, translatePortalNav, type PhonePlace } from '../nav/portal-nav'
+import { initialsOf } from '../../../lib/initials/initials' // owr-b-3: ONE initialsOf for both doors (was defined here)
 import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band's thread button words
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
@@ -95,15 +96,6 @@ export interface PortalShellViewModel {
 
 /** The company's first letter for the logo tile (the design's square "S"). */
 const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'
-/** A person's letters ("Bianca Brand" → "BB"): the design's avatar (person photos are OUT). */
-export const initialsOf = (name: string): string =>
-  name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toLocaleUpperCase())
-    .join('') || '·'
 
 export type PortalDialog = 'search' | 'notifications' | 'email' | 'shortcuts' | 'access' | 'display' | 'chat' /* owb-po5.4 */
 

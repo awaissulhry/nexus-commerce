@@ -93,7 +93,7 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       id: 'bell',
       label: 'The bell: 4 unread (B-W2a-40)',
       model: { ...owner, bell: { status: 'ready', unread: 4, complete: true } },
-      note: 'Mentions, assignments, approvals and alerts: "Notifications: 4 unread" in words; it opens Home › Notifications. One light read, then live.',
+      note: 'Mentions, assignments, approvals and alerts: "Notifications: 4 unread" in words (owr-b-3: a plain bell, no number on it); it opens Today › Notifications. One light read, then live.',
     },
     {
       id: 'bell-none',
@@ -105,7 +105,7 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       id: 'bell-many',
       label: 'The bell: more than 1000 unread',
       model: { ...owner, bell: { status: 'ready', unread: 1000, complete: false } },
-      note: 'The badge says 99+, the words "more than 1000 unread".',
+      note: 'owr-b-3: a plain bell (no badge); the words say "more than 1000 unread".',
     },
     {
       id: 'bell-unknown',

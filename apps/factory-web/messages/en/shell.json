@@ -263,12 +263,13 @@
   "topbar": {
     "home": "Nexus Factory home",
     "searchLabel": "Search: opens the command palette",
-    "searchPlaceholder": "Find a record, a page or scan a label…",
+    "searchPlaceholder": "Find an order, a basket, a customer…",
     "theme": {
       "light": "Light theme. Switch to dark",
       "dark": "Dark theme. Switch to the system's",
       "system": "System theme. Switch to light"
     },
+    "themeRow": "Theme",
     "userMenu": "{name}: profile and sign out",
     "profile": "My profile",
     "localMailbox": "Local mailbox",
@@ -282,6 +283,12 @@
       "none": "Notifications: nothing unread",
       "unknown": "Notifications: the count is not available now",
       "open": "Open your notifications"
+    },
+    "chat": {
+      "label": "Chat",
+      "labelNew_one": "Chat, {count} new message",
+      "labelNew_other": "Chat, {count} new messages",
+      "open": "Open or close the chat"
     }
   },
   "banner": {

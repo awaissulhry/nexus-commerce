@@ -1,0 +1,170 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { Locale } from '../../lib/i18n/locales'
+import { CATALOGUE, createTranslator, messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { initialsOf } from '../../lib/initials/initials'
+import { ChatPanelContext, type ChatPanel } from '../../lib/record-frame/chat-panel'
+import { switcherMenuItems } from '../switcher/view/CompanySwitcherView'
+import { OfficeChatPanel, OfficeChatPanelHost } from './chat/OfficeChatPanel'
+import { designScreen } from './fixtures'
+import { OfficeShellView } from './view/OfficeShellView'
+
+/**
+ * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
+ * `chatTopBtn`, v2.css .otop / .chatbtn / :1340):
+ *   A1 Chat with its word and a red count (S1's count slot `useChatCount`, S1's panel through its slot) — no Chat without a panel;
+ *   A2 a plain bell (no number; its name keeps the count in words);
+ *   A3 the person = the letters avatar + the name (ONE `initialsOf`, both doors);
+ *   A4 the theme left the top bar: a "Theme" row in the person menu (a window page keeps its button: it has no person menu);
+ *   A5 the design's search words;
+ *   A6 the phone top bar: F · Chat · bell · letters; the switcher and the search are the person menu's first rows.
+ */
+
+const count = vi.hoisted(() => ({ value: null as number | null }))
+vi.mock('./chat/use-chat-count', () => ({ useChatCount: () => count.value }))
+
+const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'office-chat-panel' }
+const model = (id: string) => designScreen.cases.find((entry) => entry.id === id)!.model
+function draw(id: string, options: { locale?: Locale; panel?: ChatPanel } = {}): string {
+  const locale = options.locale ?? 'en'
+  let node: ReactNode = createElement(OfficeShellView, { model: model(id) })
+  if (options.panel) node = createElement(ChatPanelContext.Provider, { value: options.panel }, node)
+  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'ds-words']) }, node))
+}
+const topBar = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('./office-shell.css', import.meta.url), 'utf8')
+const phoneCss = css.slice(css.indexOf('@media (max-width: 719px)'))
+
+describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots)', () => {
+  it('no panel (the slot\'s stub provides no context): no Chat — a button that opens nothing would be dead', () => {
+    count.value = null
+    expect(topBar(draw('owner'))).not.toContain('fw-topbar-chat')
+    expect(renderToStaticMarkup(createElement(OfficeChatPanel))).toBe('')
+    expect(renderToStaticMarkup(createElement(OfficeChatPanelHost, { prefix: '/w/DEMO' }, createElement('p', null, 'the office')))).toBe('<p>the office</p>')
+  })
+
+  it('with S1\'s panel: Chat first in the utility row, its word, pressed while open, naming the panel; no count read yet = no number', () => {
+    count.value = null
+    const bar = topBar(draw('owner', { panel: PANEL }))
+    expect(bar).toMatch(/<button[^>]*class="[^"]*fw-topbar-chat[^"]*"/)
+    expect(bar).toContain('<span class="fw-topbar-chat-words">Chat</span>')
+    expect(bar).toContain('aria-pressed="false"')
+    expect(bar).toContain('aria-controls="office-chat-panel"')
+    expect(bar).not.toContain('fw-topbar-badge')
+    expect(bar.indexOf('fw-topbar-chat')).toBeLessThan(bar.indexOf('fw-usermenu'))
+    expect(topBar(draw('owner', { panel: { ...PANEL, isOpen: true } }))).toContain('aria-pressed="true"')
+  })
+
+  it('the red count on Chat (99+ above 99), its name says it in words; English and Italian', () => {
+    count.value = 3
+    const bar = topBar(draw('owner', { panel: PANEL }))
+    expect(bar).toContain('<span class="fw-topbar-badge" aria-hidden="true">3</span>')
+    expect(bar).toContain('aria-label="Chat, 3 new messages"')
+    count.value = 140
+    expect(topBar(draw('owner', { panel: PANEL }))).toContain('<span class="fw-topbar-badge" aria-hidden="true">99+</span>')
+    count.value = 0
+    expect(topBar(draw('owner', { panel: PANEL }))).not.toContain('fw-topbar-badge')
+    count.value = null
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale].shell!
+      for (const key of ['topbar.chat.label', 'topbar.chat.labelNew_one', 'topbar.chat.labelNew_other', 'topbar.chat.open', 'topbar.themeRow']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+    }
+    expect(css).toMatch(/\.fw-topbar-badge \{[^}]*background: var\(--nds-danger\);/)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+
+  it('the shell mounts S1\'s panel host around the office and the panel right after the page', () => {
+    expect(view).toContain('<OfficeChatPanelHost prefix={prefix}>')
+    expect(view.indexOf('<OfficeChatPanel />')).toBeGreaterThan(view.indexOf('<main id="main-content"'))
+    expect(view.indexOf('<OfficeChatPanel />')).toBeLessThan(view.indexOf('<BottomBar'))
+    const stub = readFileSync(new URL('./chat/OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(stub).toContain('Owner: S1 owr-s1-4 replaces THIS FILE ONLY')
+  })
+})
+
+describe('A2 — a plain bell', () => {
+  it('no number on the bell in any state; its name keeps the count in words; it still opens Today › Notifications', () => {
+    for (const id of ['bell', 'bell-many', 'bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+    expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
+    expect(view).toContain("const notificationsHref = toHref('/home/notifications')")
+    expect(view).not.toContain('badge={bell.badge')
+  })
+})
+
+describe('A3 — the letters avatar + the name, from ONE initialsOf (both doors)', () => {
+  it('the person button: the letters, then the name (no person icon in the trigger)', () => {
+    const html = topBar(draw('owner'))
+    const name = model('owner').user.displayName
+    expect(html).toContain(`<span class="fw-avatar" aria-hidden="true">${initialsOf(name)}</span><span class="fw-usermenu-name">`)
+    expect(view).not.toMatch(/<UserRound size=\{15\} aria-hidden \/>\s*<span className="fw-usermenu-name">/)
+  })
+
+  it('one function: the portal and the office import it from lib/initials; nobody defines a second one for a top bar', () => {
+    expect(initialsOf('Bianca Brand')).toBe('BB')
+    expect(initialsOf('  dario  ')).toBe('D')
+    expect(initialsOf('Anna Maria Demo')).toBe('AM')
+    expect(initialsOf('   ')).toBe('·')
+    const portal = readFileSync(new URL('../../portal/shell/view/PortalShellView.tsx', import.meta.url), 'utf8')
+    expect(portal).toContain("import { initialsOf } from '../../../lib/initials/initials'")
+    expect(portal).not.toMatch(/const initialsOf = /)
+    expect(view).toContain("import { initialsOf } from '../../../lib/initials/initials'")
+  })
+})
+
+describe('A4 — the theme left the top bar: a "Theme" row in the person menu', () => {
+  const themeWords = (locale: Locale) => ['light', 'dark', 'system'].map((mode) => CATALOGUE[locale].shell![`topbar.theme.${mode}`] as string)
+  it('no theme button in the office top bar; the person menu holds ONE Theme row (the window page keeps its button)', () => {
+    const bar = topBar(draw('owner'))
+    for (const words of themeWords('en')) expect(bar, words).not.toContain(words.replace(/'/g, '&#x27;'))
+    expect(view).toContain("{ id: 'theme', label: t('topbar.themeRow'), description: t(`topbar.theme.${mode}`), icon: <ThemeIcon size={15} aria-hidden />, onSelect: cycleTheme }")
+    expect(view.match(/<ToolbarButton icon=\{<ThemeIcon/g)).toHaveLength(1) // the window bar's
+    const windowBar = topBar(draw('window'))
+    expect(themeWords('en').some((words) => windowBar.includes(words.replace(/'/g, '&#x27;')))).toBe(true)
+  })
+})
+
+describe('A5 — the design\'s search words', () => {
+  it('"Find an order, a basket, a customer…" (it: "Cerca un ordine, un cesto, un cliente…"), drawn in the field', () => {
+    expect(CATALOGUE.en.shell!['topbar.searchPlaceholder']).toBe('Find an order, a basket, a customer…')
+    expect(CATALOGUE.it.shell!['topbar.searchPlaceholder']).toBe('Cerca un ordine, un cesto, un cliente…')
+    expect(topBar(draw('owner'))).toContain('Find an order, a basket, a customer…')
+    expect(topBar(draw('owner', { locale: 'it' }))).toContain('Cerca un ordine, un cesto, un cliente…')
+  })
+})
+
+describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher and the search in the person menu', () => {
+  it('under 720 px the switcher and the search leave the bar (no search icon either); Chat keeps its icon and count, the person its letters', () => {
+    expect(phoneCss).toMatch(/\.fw-office:not\(\.fw-window\) \.fw-topbar-scope,\s*\.fw-topbar-search \{\s*display: none;/)
+    expect(phoneCss).toMatch(/\.fw-usermenu-name,\s*\.fw-topbar-chat-words \{\s*display: none;/)
+    expect(phoneCss).not.toMatch(/\.fw-avatar \{\s*display: none/)
+    expect(view).not.toContain('fw-topbar-search-compact')
+    expect(css).not.toContain('fw-topbar-search-compact')
+  })
+
+  it('on a phone the person menu starts with the switcher\'s lines, then the search; on a desktop it does not', () => {
+    const rows = view.slice(view.indexOf('const phoneRows: MenuItemDef[] = model.phoneMenu'), view.indexOf('const personItems'))
+    expect(rows).toContain('...switcherMenuItems(model.switcher, t, { onSiteChange, onFind: () => setPhoneFinder(true) })')
+    expect(rows).toContain("{ id: 'search', label: t('topbar.searchPlaceholder'), icon: <Search size={15} aria-hidden />, onSelect: () => setPaletteOpen(true) }")
+    const items = view.slice(view.indexOf('const personItems: MenuItemDef[] = ['), view.indexOf('// ---- end owr-b-3', view.indexOf('const personItems')))
+    expect(items.indexOf('...phoneRows')).toBeLessThan(items.indexOf("id: 'profile'"))
+    const shell = readFileSync(new URL('./OfficeShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain("window.matchMedia('(max-width: 719px)')")
+    expect(shell).toContain('phoneMenu, // owr-b-3')
+  })
+
+  it('the switcher\'s lines are ONE builder (the top bar\'s switcher and the phone menu): companies as links, then the sites', () => {
+    const t = createTranslator('en', CATALOGUE.en.shell ?? {})
+    const switcher = model('owner').switcher
+    const lines = switcherMenuItems(switcher, t, { onFind: () => undefined })
+    expect(lines[0]).toMatchObject({ id: 'heading-companies', heading: true })
+    expect(lines.filter((line) => line.id.startsWith('company:') && line.href)).toHaveLength(switcher.companies.length > 7 ? 1 : switcher.companies.length)
+    if (switcher.sites.length > 1) expect(lines.map((line) => line.id)).toEqual(expect.arrayContaining(['heading-sites', 'site:all', ...switcher.sites.map((site) => `site:${site.id}`)]))
+    const one = switcherMenuItems({ ...switcher, sites: switcher.sites.slice(0, 1) }, t, { onFind: () => undefined })
+    expect(one.some((line) => line.id === 'heading-sites')).toBe(false)
+    expect(readFileSync(new URL('../switcher/view/CompanySwitcherView.tsx', import.meta.url), 'utf8')).toContain('const items = switcherMenuItems(model, t, { onSiteChange, onFind: () => setFinder(true) })')
+  })
+})

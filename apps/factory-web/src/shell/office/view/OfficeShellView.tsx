@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, UserRound, X } from 'lucide-react'
-import { Banner, Menu, SearchTrigger } from '@nexus/ui/components'
+import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
@@ -20,7 +20,7 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { printAddressOf, viewHref, type PrintKind } from '../../print/print-model'
 import { PrintFrameView } from '../../print/view/PrintFrameView'
 import { scopeChip, scopeOf } from '../../scope/scope-model'
-import { CompanySwitcherView, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
+import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneNav, type LastPages } from '../phone-bar'
 import '../office-shell.css'
@@ -30,12 +30,23 @@ import { BandSlotContext, useBandSlotHost } from '../band-slot'
 import { dsLabels } from '../../../lib/i18n/ds-labels'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
+// ---- owr-b-3 (plan § 1 group 2 "Office top bar"; R2 A1–A6): Chat + its count (S1's slots), the letters avatar, the phone's person menu
+import { initialsOf } from '../../../lib/initials/initials'
+import { needsCompanySearch } from '../../scope/switcher-search'
+import { CompanyFinder } from '../../scope/view/CompanyFinder'
+import { companySwitchHref } from '../../switcher/switcher-model'
+import { OfficeChatButton } from '../chat/OfficeChatButton'
+import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
+// ---- end owr-b-3
 
 /**
  * SCR-003 — the Office shell (PLT-160, PLT-173; A2 §1, §2.1). Composed from design-system parts only:
  *  - top bar: the brand, the company and site switcher (SCR-002), the search field that opens the palette (SCR-004,
- *    also ⌘K / Ctrl K), the bell (B-W2a-40: unread notifications in words, opens Home › Notifications), the theme button
- *    and the person's menu (profile, sign out);
+ *    also ⌘K / Ctrl K), then — owr-b-3 (plan § 1 group 2, R2 A1–A6; prototype ui.js `officeShell`) — Chat with its word and a red
+ *    count (S1's panel and count: shell/office/chat/), a PLAIN bell (no number; its name keeps the unread count in words; opens
+ *    Today › Notifications), and the person = the letters avatar + the name, whose menu holds profile, the local mailbox, Theme
+ *    (the theme left the top bar) and sign out. On a phone: F · Chat · bell · letters; the switcher and the search are the person
+ *    menu's first rows;
  *  - system banners under it: TEST MODE while a fake or sandbox connection is active;
  *  - the main sidebar: the DS `AppRail`, one row per area the person may open (areas/<area>/nav.ts);
  *  - the area's sub-sidebar, as Commerce's Settings and product studio have it: the DS `WorkspaceSubheader` (NOT
@@ -93,6 +104,11 @@ export interface OfficeShellViewModel {
   banners: readonly SystemBanner[]
   /** B-W2b-F58: the API keeps a local mailbox (the Owner's local test server only): the person menu opens its page. */
   localMailbox?: boolean
+  /**
+   * owr-b-3 (R2 A6, B): the screen is a phone's (under 720 px; the container measures it): the person menu's first rows are the
+   * company and site switcher and the search (the phone top bar has neither), then the areas the phone bar does not hold.
+   */
+  phoneMenu?: boolean
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** Open the palette at once (design fixtures). */
@@ -146,6 +162,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const { mode, cycleTheme } = useTheme()
   const [paletteOpen, setPaletteOpen] = useState(model.paletteOpen ?? false)
   const [areaNavOpen, setAreaNavOpen] = useState(false)
+  const [phoneFinder, setPhoneFinder] = useState(false) // owr-b-3: the company finder opened from the phone's person menu
   const [isMac, setIsMac] = useState(true)
   // The overlay sits under the top bar and beside the rail: the subheader measures them (as Commerce's Settings).
   const topBar = useRef<HTMLElement>(null)
@@ -284,7 +301,30 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     )
   }
 
+  // ---- owr-b-3 (A4, A6): the person menu. On a phone its first rows are the switcher's lines and the search (the phone top bar has
+  // neither); then the profile, the local mailbox, Theme (the light / dark switch left the top bar: one row, as the portal's "Language
+  // and theme"), sign out.
+  const phoneRows: MenuItemDef[] = model.phoneMenu
+    ? [
+        ...switcherMenuItems(model.switcher, t, { onSiteChange, onFind: () => setPhoneFinder(true) }),
+        { id: 'sep-switcher', separator: true },
+        { id: 'search', label: t('topbar.searchPlaceholder'), icon: <Search size={15} aria-hidden />, onSelect: () => setPaletteOpen(true) },
+        { id: 'sep-search', separator: true },
+      ]
+    : []
+  const personItems: MenuItemDef[] = [
+    ...phoneRows,
+    { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
+    // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
+    ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
+    { id: 'theme', label: t('topbar.themeRow'), description: t(`topbar.theme.${mode}`), icon: <ThemeIcon size={15} aria-hidden />, onSelect: cycleTheme },
+    { id: 'sep', separator: true },
+    { id: 'sign-out', label: t('topbar.signOut'), icon: <LogOut size={15} aria-hidden />, onSelect: onSignOut },
+  ]
+  // ---- end owr-b-3
+
   return (
+    <OfficeChatPanelHost prefix={prefix}>
     <div className="fw-office">
       <header ref={topBar} className="fw-topbar" role="banner">
         <Link href={toHref('/home')} className="fw-topbar-brand" aria-label={t('topbar.home')}>
@@ -296,9 +336,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
         </div>
         <div className="fw-topbar-search">
-          <span className="fw-topbar-search-compact">
-            <ToolbarButton icon={<Search size={16} />} label={searchLabel} onClick={() => setPaletteOpen(true)} />
-          </span>
           <SearchTrigger
             className="fw-topbar-field"
             placeholder={t('topbar.searchPlaceholder')}
@@ -314,34 +351,32 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           />
         </div>
         <div className="fw-topbar-utility">
+          {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
+          <OfficeChatButton />
           {bell && (
+            // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
             <ToolbarButton
               icon={<Bell size={16} />}
               label={t(bell.key, { count: bell.count })}
               description={t('topbar.bell.open')}
-              badge={bell.badge ?? undefined}
               onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
             />
           )}
-          <ToolbarButton icon={<ThemeIcon size={16} />} label={t(`topbar.theme.${mode}`)} onClick={cycleTheme} />
           <Menu
             className="fw-usermenu"
             align="right"
             label={
+              // owr-b-3 (A3): the person = the letters avatar + the name (on a phone the letters only); person photos are OUT (D13).
               <>
-                <UserRound size={15} aria-hidden />
+                <span className="fw-avatar" aria-hidden="true">
+                  {initialsOf(model.user.displayName)}
+                </span>
                 <span className="fw-usermenu-name">{model.user.displayName}</span>
               </>
             }
             triggerProps={{ 'aria-label': t('topbar.userMenu', { name: model.user.displayName }) }}
             onNavigate={(event, item) => item.href && follow(event, item.href)}
-            items={[
-              { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
-              // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
-              ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
-              { id: 'sep', separator: true },
-              { id: 'sign-out', label: t('topbar.signOut'), icon: <LogOut size={15} aria-hidden />, onSelect: onSignOut },
-            ]}
+            items={personItems}
           />
         </div>
       </header>
@@ -406,6 +441,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
           </main>
         </div>
+        {/* owr-b-3: S1's ONE chat panel, after the page (the slot's stub draws nothing). */}
+        <OfficeChatPanel />
       </div>
 
       <BottomBar
@@ -423,6 +460,18 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         onOpenHref={(href, options) => (options?.newTab || isWindowPage(companyFree(href)) ? window.open(href, '_blank', 'noopener') : onNavigate?.(href))}
         onQuery={onPaletteQuery}
       />
+      {/* owr-b-3 (A6): past 7 companies the phone's person menu offers "Find a company", as the switcher does. */}
+      {model.phoneMenu && needsCompanySearch(model.switcher.companies) && (
+        <CompanyFinder
+          open={phoneFinder}
+          companies={model.switcher.companies}
+          current={model.switcher.company}
+          hrefOf={(code) => companySwitchHref(code, model.switcher.path)}
+          onClose={() => setPhoneFinder(false)}
+          onNavigate={follow}
+        />
+      )}
     </div>
+    </OfficeChatPanelHost>
   )
 }

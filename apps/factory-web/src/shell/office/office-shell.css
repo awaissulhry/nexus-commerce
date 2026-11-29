@@ -81,10 +81,6 @@
   align-items: center;
 }
 
-.fw-topbar-search-compact {
-  display: none;
-}
-
 /* The chrome is one dark surface in both themes: the DS controls on it take the chrome tokens (Commerce's top bar does
    the same in app-topbar.css). */
 .fw-topbar .nds-field {
@@ -138,6 +134,61 @@
   white-space: nowrap;
   max-width: 24ch;
 }
+
+/* ── owr-b-3 (plan § 1 group 2 "Office top bar"; R2 A1, A3; prototype v2.css .otop .chatbtn, ui.js `avatar`) ─────────────────────── */
+/* Chat: a control on the dark chrome with its word and a red count on its corner; pressed while the panel is open (primary). */
+.fw-topbar .fw-topbar-chat {
+  position: relative;
+  height: var(--nds-topbar-slot-h);
+  gap: var(--nds-space-6);
+  background: var(--nds-chrome-control-bg);
+  border-color: var(--nds-chrome-control-border);
+  color: var(--nds-chrome-fg-strong);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-topbar .fw-topbar-chat:hover:not(:disabled) {
+  background: var(--nds-chrome-control-hover);
+}
+
+.fw-topbar .fw-topbar-chat[aria-pressed='true'] {
+  background: var(--nds-primary);
+  border-color: var(--nds-primary);
+  color: var(--nds-white);
+}
+
+.fw-topbar-badge {
+  position: absolute;
+  top: calc(-1 * var(--nds-space-6));
+  right: calc(-1 * var(--nds-space-6));
+  min-width: var(--nds-space-18);
+  height: var(--nds-space-18);
+  padding: 0 var(--nds-space-4);
+  border: 2px solid var(--nds-topbar-bg);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 14px;
+  text-align: center;
+}
+
+/* The person: the letters avatar before the name (person photos are OUT, plan D13). */
+.fw-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nds-space-24);
+  height: var(--nds-space-24);
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+/* ── end owr-b-3 */
 
 /* The switcher's own layout is switcher/switcher.css; on the dark chrome its site name takes the chrome's text. */
 .fw-topbar .fw-switcher-site {
@@ -286,37 +337,36 @@
     padding-inline: var(--nds-space-12);
   }
 
-  .fw-topbar-scope {
+  /* owr-b-3 (R2 A6; prototype v2.css :1340): the phone top bar is F · Chat · bell · letters — the switcher and the search are the person
+     menu's first rows (OfficeShellView `phoneMenu`); Chat keeps its icon and count, the person its letters. */
+  .fw-office:not(.fw-window) .fw-topbar-scope,
+  .fw-topbar-search {
+    display: none;
+  }
+
+  /* A window page's bar keeps its switcher on a phone (it has no person menu): the name shortened, the site hidden. */
+  .fw-window .fw-topbar-scope {
     flex: 1 1 auto;
     padding-inline: 0;
   }
 
-  .fw-topbar-search {
-    flex: 0 0 auto;
-    padding-inline: var(--nds-space-4);
-  }
-
-  .fw-topbar-search > .nds-searchtrigger {
-    display: none;
-  }
-
-  .fw-topbar-search-compact {
-    display: flex;
-  }
-
-  .fw-topbar-utility {
-    margin-left: 0;
-    gap: var(--nds-space-4);
-    padding-inline: var(--nds-space-4) var(--nds-space-8);
-  }
-
-  .fw-usermenu-name,
   .fw-switcher-site {
     display: none;
   }
 
   .fw-switcher-name {
     max-width: 16ch;
+  }
+
+  .fw-topbar-utility {
+    margin-left: auto;
+    gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-4) var(--nds-space-8);
+  }
+
+  .fw-usermenu-name,
+  .fw-topbar-chat-words {
+    display: none;
   }
 
   .fw-office-main {

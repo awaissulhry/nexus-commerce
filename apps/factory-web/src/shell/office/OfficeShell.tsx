@@ -115,6 +115,8 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   const frame: OfficeFrame = printing ? 'print' : isWindowPage(path) ? 'window' : 'office'
   const query = search?.toString() ?? ''
   const [printedAt] = useState(() => new Date().toISOString())
+  // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
+  const phoneMenu = usePhoneWidth()
 
   return (
     <OfficeShellView
@@ -132,6 +134,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         tenantTag: tenantTag(session.tenant.id),
         banners,
         localMailbox,
+        phoneMenu, // owr-b-3
         paletteRecords: recordSearch.records,
         bell,
         counts, // F-SA-210
@@ -157,4 +160,17 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       </OfficeSessionProvider>
     </OfficeShellView>
   )
+}
+
+/** owr-b-3: the screen is a phone's (under 720 px, the shell's phone rule): false on the server and until the first effect. */
+function usePhoneWidth(): boolean {
+  const [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const list = window.matchMedia('(max-width: 719px)')
+    const onChange = () => setPhone(list.matches)
+    onChange()
+    list.addEventListener('change', onChange)
+    return () => list.removeEventListener('change', onChange)
+  }, [])
+  return phone
 }
