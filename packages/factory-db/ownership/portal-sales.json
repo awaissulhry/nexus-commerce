@@ -15,7 +15,7 @@
       }
     },
     "PortalOrderRequestLine": {
-      "about": "The customer and the office (OD s.1) write and remove a draft's lines (style, colourway, the price shown, the past order line a reorder copied, its kind and words, its sizing, its open choices: names only) while the request is a DRAFT (the guard); the office reads them to make the order or quote.",
+      "about": "The customer and the office (OD s.1) write and remove a draft's lines (style, colourway, the price shown, the past order line a reorder copied, its kind and words, its sizing, its open choices: names only; owr-b-1: the leather picked, materialValueId, a value of a MATERIAL group its style offers) while the request is a DRAFT (the guard); the office reads them to make the order or quote.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

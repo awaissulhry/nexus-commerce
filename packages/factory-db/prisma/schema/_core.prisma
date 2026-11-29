@@ -322,6 +322,9 @@ model Company {
   paymentTerms         PaymentTerms[]
   /// @not-money the relation to its price lists
   priceLists           PriceList[]
+  // owr-b-1 (lane owr-, BASE wave 1) agreed-prices.prisma: the agreed prices it sells at, per customer and year.
+  /// @not-money the relation to its agreed prices (the rows carry the grain)
+  agreedPrices         AgreedPrice[]        @relation("AgreedPriceCompany")
   complaints           Complaint[]
   // W2b labour.prisma (wave 7/7): its off-standard and indirect time codes with their pay rules.
   offStandardCodes     OffStandardCode[]
@@ -596,6 +599,8 @@ model Site {
   floorSuggestions      FloorSuggestion[]      @relation("FloorSuggestionSite")
   // owb-fl-lm4 baskets.prisma (S5 LM round): its teams' "People missing today" per day.
   teamDayMissing        TeamDayMissing[]       @relation("TeamDayMissingSite")
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): its floor chat "Floor · everybody" (one per site).
+  floorRooms            FloorRoom[]            @relation("FloorRoomSite")
 
   @@unique([tenantId, code])
   @@unique([tenantId, companyId, id])

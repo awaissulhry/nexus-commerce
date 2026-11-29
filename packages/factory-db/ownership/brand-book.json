@@ -1,0 +1,100 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/brand-book.prisma (rules: src/ownership.ts; roles: src/roles.ts). owr-b-1 (lane owr- \"the order workflow, the rest\", BASE wave 1; the Owner's yes on D10 of 2026-11-29): the brand's OWN customer book (portal Customers › Your customers · Payments). The brand is the controller of its customers' personal data (GDPR art. 28), the factory only the processor: the seven book models are marked \"controller\": \"party\" (PARTY_CONTROLLED_MODELS) and reached by the partner role ONLY (portal sessions of the brand, scopedBy party), never by the office (factory_runtime), the floor or the platform; their personal columns are the brand's to read and carry the brand's purpose BRAND_CUSTOMERS; the factory's privacy export (personalDataOf) leaves them out: the brand exports and erases its own customers through the book's portal routes (S3). No AuditLog row, outbox event, search entry, notification or office export comes from them; the history is BrandCustomerChange. Delete only where the Owner's R30 a allows it: a customer without orders and payments (the …_owr_book_prices_guards trigger), and its contacts, addresses and links; orders and payments are never deleted (a payment is taken out once). BrandBookAgreement (the brand's art. 28 acceptance, append-only) and OrderDeliverTo (one order's delivery copy) are NOT the book: the office reads them (the contract record; shipping). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "BrandCustomer": {
+      "about": "owr-b-1 (D10): one customer of the brand (rider, team, shop, company): the brand's portal people add, change, archive, bring back, erase (once) and delete it (only without orders and payments: the guard). The factory reads nothing of it: no office, floor or platform grant.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update", "delete"], "scopedBy": ["party"] }
+      },
+      "personal": { "subject": "id", "columns": { "name": ["BRAND_CUSTOMERS"], "note": ["BRAND_CUSTOMERS"] } }
+    },
+    "BrandCustomerContact": {
+      "about": "owr-b-1 (D10): a contact person of a brand customer (name, role, phone, e-mail): the brand's portal people write and remove it; removed with its customer. The factory reads nothing of it.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update", "delete"], "scopedBy": ["party"] }
+      },
+      "personal": {
+        "subject": "customerId",
+        "via": "BrandCustomer",
+        "columns": { "name": ["BRAND_CUSTOMERS"], "role": ["BRAND_CUSTOMERS"], "phone": ["BRAND_CUSTOMERS"], "email": ["BRAND_CUSTOMERS"] }
+      }
+    },
+    "BrandCustomerAddress": {
+      "about": "owr-b-1 (D10): an address of a brand customer, one of them the delivery address: the brand's portal people write and remove it; removed with its customer. The factory reads nothing of it (\"Deliver directly\" copies the delivery address into OrderDeliverTo, which the office reads).",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update", "delete"], "scopedBy": ["party"] }
+      },
+      "personal": {
+        "subject": "customerId",
+        "via": "BrandCustomer",
+        "columns": { "label": ["BRAND_CUSTOMERS"], "lines": ["BRAND_CUSTOMERS"], "postcode": ["BRAND_CUSTOMERS"], "city": ["BRAND_CUSTOMERS"], "country": ["BRAND_CUSTOMERS"] }
+      }
+    },
+    "BrandCustomerLink": {
+      "about": "owr-b-1 (D10): another link of a brand customer (Instagram, its site): the brand's portal people write and remove it; removed with its customer. The factory reads nothing of it.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update", "delete"], "scopedBy": ["party"] }
+      },
+      "personal": { "subject": "customerId", "via": "BrandCustomer", "columns": { "label": ["BRAND_CUSTOMERS"], "url": ["BRAND_CUSTOMERS"] } }
+    },
+    "BrandCustomerOrder": {
+      "about": "owr-b-1 (D10): one of the brand's own orders (a SalesOrder or PortalOrderRequest of the same party: the guard) linked to one of its customers, with what the brand sells it for (the price grain: the API shows it only to the brand's people who see prices). The brand's portal people link, move and price it; never deleted. The factory reads nothing of it.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      }
+    },
+    "BrandCustomerPayment": {
+      "about": "owr-b-1 (D10): money a brand customer paid the brand (the price grain: the brand's price holders only, the API's): recorded, changed and taken out once (never deleted) by the brand's portal people. The factory reads nothing of it.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      },
+      "personal": { "subject": "customerId", "via": "BrandCustomer", "columns": { "note": ["BRAND_CUSTOMERS"] } }
+    },
+    "BrandCustomerChange": {
+      "about": "owr-b-1 (D10): the brand's own history of its book (what, before, after, who, when): written by the brand's portal people with each change, never deleted; the only update is the erase, which blanks before and after once the customer is erased or deleted (the guard). Never the shared AuditLog. The factory reads nothing of it.",
+      "kind": "tenant",
+      "controller": "party",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      },
+      "personal": { "subject": "customerId", "via": "BrandCustomer", "columns": { "before": ["BRAND_CUSTOMERS"], "after": ["BRAND_CUSTOMERS"] } }
+    },
+    "BrandBookAgreement": {
+      "about": "owr-b-1: the brand's logged acceptance of the processing agreement (art. 28) text for its customer book: a portal person of the brand accepts it once per text version (insert); the office reads it, the processor's contract record (not the book: no controller mark). Append-only.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+      }
+    },
+    "OrderDeliverTo": {
+      "about": "owr-b-1: \"Deliver directly\": the delivery name, address and phone of ONE order of the brand, copied from its book when the brand presses it, switched off once (endedAt); written by the brand's portal people while the order is not yet shipping (the guard). The office reads it to ship: the only thing of the book the factory sees (not the book: no controller mark). The floor reads nothing here.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      }
+    }
+  }
+}

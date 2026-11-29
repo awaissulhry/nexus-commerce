@@ -9,7 +9,8 @@
 //
 // Who sees what (ownership/styles-depth.json): the office reads and writes; the floor reads a style's names, pictures and
 // pattern files (the spec at the station) and the product settings (the tolerance at the cutting table); portal and link
-// sessions read none of it (the API reads a private-label style for its brand only, PRD-010). No money column.
+// sessions read none of it (the API reads a private-label style for its brand only, PRD-010). No money column but one: owr-b-1
+// (lane owr-, BASE schema wave 1) gives a product type its rough standard cost per piece (cost grain; office only, as the type).
 
 /// A style's name and descriptions in one language (PRD-019): what labels, the tech pack, the portal and search show in
 /// that language. A language without a row falls back to the company's language, then to Style.name (W1's one name).
@@ -67,6 +68,10 @@ model StyleImage {
   createdAt   DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
   createdById String?        @db.Uuid
+  /// owr-b-1 (lane owr-, BASE schema wave 1; research R5 P11 c, D3 a): which side it shows — FRONT, BACK or a DETAIL — so an
+  /// order line pairs a front with a back; null: not marked. A mark like the main mark: it still changes on a picture of a
+  /// released revision (StyleImage_guard, redefined by …_owr_chat_rest_guards).
+  view        StyleImageView?
 
   style     Style          @relation(fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // A revision and a colourway of the picture's own style. Restrict, not Prisma's SetNull default for an optional
@@ -85,6 +90,13 @@ enum StyleImageKind {
   PHOTO
   /// An image page with numbered callouts (a tech-pack page).
   PAGE
+}
+
+/// owr-b-1: which side of the garment a picture shows (StyleImage.view).
+enum StyleImageView {
+  FRONT
+  BACK
+  DETAIL
 }
 
 /// A file of a style revision's specification (PRD-218): a pattern (the pieces, for some or all sizes), a marker (a lay
@@ -176,6 +188,15 @@ model ProductTypeProfile {
   /// settings' "Changed by", read without audit.read; written by every write from B-W2b-283 on); null: not changed since
   /// (the audit rows say who did before).
   updatedById           String?      @db.Uuid
+  /// owr-b-1 (lane owr-, BASE schema wave 1; research R6 C11; prototype cost.js "Rough standard"): the rough standard cost of
+  /// one piece of this type, in minor units (cents) of the company's currency, 0 or more: the cost an order line falls back to
+  /// when its product keeps no cost of its own ("Rough standard · in use"); null: none typed. Office only (no floor, partner
+  /// or link grant on the table).
+  /// @grain cost
+  roughStandardCost     Int?
+  /// owr-b-1 (research R6 C13; the build plan § 5 G "one basket per size cell for small parts"): a type of small parts (a
+  /// molded part, gloves): its order lines get one basket per size cell at the first print. The default is the database's.
+  smallParts            Boolean      @default(dbgenerated("('false'::text)::boolean"))
 
   company             Company?             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.

@@ -1,0 +1,68 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/chat.prisma (rules: src/ownership.ts; roles: src/roles.ts). owr-b-1 (lane owr- 'the order workflow, the rest', BASE schema wave 1; LF2 plan.md § 1 group 2, D1 a, D2, D13; S1's ask of 2026-11-29 23:08 in LF2/shared-asks.md, taken as written): the chat's side tables. The office (factory_runtime: apps/factory-api's chat, through command()) reads and writes every row of the tenant (the API scopes it: the order wall #2209, a group's people, D2 'its people + the customer's buyer + sales + the owner'). A portal session (factory_partner_runtime) reads its own party's rows and writes as S1 asked: a group (made; renamed, re-toned, re-pictured, deleted: the …_owr_chat_rest_guards trigger keeps a partner update to those columns), members, mentions, erasures ('Delete for everyone': only its own party's posts) and hides ('Delete for me') — insert only — and its orders' portal people (insert; update of the end only). The partner policy alone would show every group of the party to each of its portal people: the API filters by membership. The ids a partner reads here (who made a group, who added or named whom) are ids only: the partner reads no office User row, so an office person stays 'The factory' to the portal. The floor role reads only its own site's floor room ('Floor · everybody', D13: OFF per site until the legal gate FLOOR_CHAT is in force); no other chat table (the floor's chat goes through the API's system view after the floor's checks, as floor notes). Mentions, erasures and hides are append-only (`@append-only`: no update or delete grant, the triggers refuse them for every login); a group, a member and an order person are never deleted (ended or marked). No money column; no personal entry (the people are office and portal accounts, whose own data these rows are, named in the privacy notices; D1 a: a deleted message's text stays, and both notices say so). After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "ChatGroup": {
+      "about": "owr-b-1 a.1: a chat group of one customer (its name, tone, icon, picture; 'delete the group' is a mark, the thread stays). The office makes, renames and deletes groups and reads every one; a portal session reads its own party's groups and makes, renames, re-tones, re-pictures and deletes them (the guard keeps a partner update to name, tone, icon, photoFileId, deletedAt, deletedById and the version); the API keeps a group to its people (D2). The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      }
+    },
+    "ChatGroupMember": {
+      "about": "owr-b-1 a.1: a person in a chat group (an office person or a portal person of the group's party), added and taken out (ended, never deleted; one open row per group and person). The office adds, takes out and reads every row; a portal session reads its own party's rows and adds people (insert only). The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+      }
+    },
+    "ChatMention": {
+      "about": "owr-b-1 a.1: a person named (@) in a message. The office writes and reads every mention; a portal session reads the mentions of the messages shared with its party (partyId, the message's own) and names people in its own party's posts (insert only). Append-only. The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+      }
+    },
+    "MessageErasure": {
+      "about": "owr-b-1 a.1: 'Delete for everyone' (D1 a), one mark per message; the text stays in the database (only the owner reads it: owr-b-2's right). The office erases any message (the API: the owner role) and reads every mark; a portal session reads the marks of the messages shared with its party (so its read masks them) and erases only its own party's posts (insert only). Append-only. The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+      }
+    },
+    "MessageHide": {
+      "about": "owr-b-1 a.1: 'Delete for me', one mark per message and person: the hider's alone (the API shows each person only their own). The office writes an office person's marks and reads them; a portal session writes and reads its own party's people's marks (partyId, the person's party) on messages shared with it, never another party's (insert only). Append-only. The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+      }
+    },
+    "OrderPortalPerson": {
+      "about": "owr-b-1 a.1: the portal people of one order (a SalesOrder or a PortalOrderRequest) of its party, added and taken out (ended, never deleted; one open row per order and person); the office people of an order stay RecordFollower rows. The office adds, takes out and reads every row; a portal session reads its own party's rows, adds its people and takes them out (the guard: only the end changes). The floor reads none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      }
+    },
+    "FloorRoom": {
+      "about": "owr-b-1 a.2: the floor chat 'Floor · everybody' of one site (one per site; D13: OFF until the site's legal gate FLOOR_CHAT is in force — the API's). The office makes it and reads every room; the floor reads its own site's room. Never changed or deleted. The partner reads none (the customer never reads the floor chat).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_floor_runtime": { "privileges": ["select"], "scopedBy": ["site"] }
+      }
+    }
+  }
+}

@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seed, type CoreSeed } from '../seed/_core'
 import { seed as seedAccounting } from '../seed/accounting'
+import { seed as seedAgreedPrices } from '../seed/agreed-prices' // owr-b-1 DB-B
 import { seed as seedAlerts } from '../seed/alerts'
 import { seed as seedAndon } from '../seed/andon'
 import { seed as seedApprovals } from '../seed/approvals'
 import { seed as seedAudit } from '../seed/audit'
 import { seed as seedAuth } from '../seed/auth'
 import { seed as seedBrandProduction } from '../seed/brand-production' // B-PR-15
+import { seed as seedBrandBook } from '../seed/brand-book' // owr-b-1 DB-B (D10)
 import { seed as seedBank } from '../seed/bank'
 import { seed as seedBuyingDepth } from '../seed/buying-depth'
 import { seed as seedCalendar } from '../seed/calendar'
@@ -123,6 +125,7 @@ import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
+import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -188,6 +191,53 @@ async function removeRow(table: string, pk: string, id: unknown): Promise<void> 
 // line of the same order that has none (testing/customer-page.ts leaves SEED-SO-0001's second line free); every other copy
 // is taken as it is.
 async function adjustCopy(model: string, copy: Record<string, unknown>): Promise<Record<string, unknown>> {
+  // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
+  // unique key or a guard keeps once moves in the copy (its text recordType is suffixed, its year moved a million years).
+  // An order belongs to ONE customer of its brand (BrandCustomerOrder's unique key): the copy links another order request of the
+  // same customer that no customer has yet.
+  if (model === 'BrandCustomerOrder') {
+    const [free] = await admin(
+      `SELECT r.id::text AS id FROM "PortalOrderRequest" r
+        WHERE r."tenantId" = $1::uuid AND r."partyId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "BrandCustomerOrder" o WHERE o."tenantId" = r."tenantId" AND o."recordType" = 'PortalOrderRequest' AND o."recordId" = r.id)
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.partyId],
+    )
+    expect(free, 'an order request of the customer that no brand customer has (seed/portal-sales.ts)').toBeDefined()
+    return { ...copy, recordType: 'PortalOrderRequest', recordId: free!.id }
+  }
+  // ONE open "Deliver directly" per order (OrderDeliverTo_one_open), on an order still before shipping: the copy goes to a DRAFT
+  // or SENT order request of the same customer with no open row.
+  if (model === 'OrderDeliverTo') {
+    const [free] = await admin(
+      `SELECT r.id::text AS id FROM "PortalOrderRequest" r
+        WHERE r."tenantId" = $1::uuid AND r."partyId" = $2::uuid AND r.status::text IN ('DRAFT', 'SENT')
+          AND NOT EXISTS (SELECT 1 FROM "OrderDeliverTo" d WHERE d."tenantId" = r."tenantId" AND d."recordType" = 'PortalOrderRequest' AND d."recordId" = r.id AND d."endedAt" IS NULL)
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.partyId],
+    )
+    expect(free, 'a draft or sent order request of the customer with no open delivery (seed/portal-sales.ts)').toBeDefined()
+    return { ...copy, recordType: 'PortalOrderRequest', recordId: free!.id, endedAt: null }
+  }
+  // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
+  if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
+  // One price per customer, year, product, leather and step: the copy keeps its year and goes to the grid's free cell of the same
+  // customer, year and leather (seed/agreed-prices.ts leaves SEED-JKT-02's 101+ cell without a price).
+  if (model === 'AgreedPrice') {
+    const year = Number(copy.year) - 1_000_000
+    const [free] = await admin(
+      `SELECT s.id::text AS step, p."styleId"::text AS style FROM "AgreedPriceStep" s
+         JOIN "AgreedPrice" p ON p."tenantId" = s."tenantId" AND p."partyId" = s."partyId" AND p.year = s.year AND p."materialValueId" = $4::uuid
+        WHERE s."tenantId" = $1::uuid AND s."partyId" = $2::uuid AND s.year = $3
+          AND NOT EXISTS (SELECT 1 FROM "AgreedPrice" x WHERE x."tenantId" = s."tenantId" AND x."partyId" = s."partyId" AND x.year = s.year
+                            AND x."styleId" = p."styleId" AND x."materialValueId" = p."materialValueId" AND x."stepId" = s.id)
+        ORDER BY s.id, p."styleId" LIMIT 1`,
+      [copy.tenantId, copy.partyId, year, copy.materialValueId],
+    )
+    expect(free, 'a free cell of the customer\'s agreed prices in the same leather (seed/agreed-prices.ts)').toBeDefined()
+    return { ...copy, year, stepId: free!.step, styleId: free!.style }
+  }
+  // ---- end owr-b-1 DB-B
   // B-OO-016 (order overview lane, Owner D9): the first change request is P1's OPEN change on SEED-SO-0002, which the portal
   // sales seed then moves to PARTLY_SHIPPED (its facts). A partly shipped order is asked no change any more, only a cancel (of
   // what has not left), a rush, a pause or a resume (the change-request trigger): so the copy asks the cancel, with a reason code.
@@ -327,6 +377,89 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, salesOrderId: free!.order, salesOrderLineId: free!.line }
   }
   // ---- end owb-pd2w
+  // ---- owr-b-1 DB-A (lane owr-, BASE schema wave 1, …_owr_chat_rest_guards): what a unique key of ids or a partial unique keeps
+  // once moves in the copy (testing/owr-chat-rest.ts and seed/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
+  // One open row per group and person (ChatGroupMember_one_open): the copy names another person who may be in the group (an office
+  // person, or a person of the group's customer; active or invited) and is not in it.
+  if (model === 'ChatGroupMember') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND (u.audience::text = 'OFFICE' OR (u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid))
+          AND NOT EXISTS (SELECT 1 FROM "ChatGroupMember" m WHERE m."tenantId" = u."tenantId" AND m."groupId" = $3::uuid AND m."userId" = u.id AND m."endedAt" IS NULL)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.groupId],
+    )
+    expect(person, 'another person who is not in the group (testing/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // A person is named once per message (its unique key, of ids only): the copy names another person the message may name (an office
+  // person, or a person of the message's customer).
+  if (model === 'ChatMention') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND (u.audience::text = 'OFFICE' OR (u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid))
+          AND NOT EXISTS (SELECT 1 FROM "ChatMention" c WHERE c."tenantId" = u."tenantId" AND c."messageId" = $3::uuid AND c."userId" = u.id)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.messageId],
+    )
+    expect(person, 'another person the message does not name yet (seed/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // A message is deleted for everyone once (its unique key): the copy goes to another message its customer posted or sent (the
+  // portal-frame seed's post), shared with it, not held, not deleted yet.
+  if (model === 'MessageErasure') {
+    const [message] = await admin(
+      `SELECT m.id::text AS id, m."threadId"::text AS thread FROM "Message" m
+        WHERE m."tenantId" = $1::uuid AND m."partyId" = $2::uuid AND m.direction::text = 'INBOUND' AND m."authorKind"::text = 'PARTY' AND NOT m.held
+          AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m.id)
+        ORDER BY m.id LIMIT 1`,
+      [copy.tenantId, copy.partyId],
+    )
+    expect(message, 'another message of the customer not deleted yet (seed/portal-frame.ts)').toBeDefined()
+    return { ...copy, messageId: message!.id, threadId: message!.thread }
+  }
+  // A person hides a message once (its unique key): the copy goes to another message shared with the hider's customer (or, for an
+  // office person, any message) that the person has not hidden.
+  if (model === 'MessageHide') {
+    const [message] = await admin(
+      `SELECT m.id::text AS id, m."threadId"::text AS thread FROM "Message" m
+        WHERE m."tenantId" = $1::uuid AND ($2::uuid IS NULL OR m."partyId" = $2::uuid) AND NOT m.held
+          AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m.id AND h."userId" = $3::uuid)
+        ORDER BY m.id LIMIT 1`,
+      [copy.tenantId, copy.partyId ?? null, copy.userId],
+    )
+    expect(message, 'another message the person has not hidden (testing/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, messageId: message!.id, threadId: message!.thread }
+  }
+  // One open row per order and person (OrderPortalPerson_one_open): the copy names another person of the order's customer (active
+  // or invited: the viewer) who is not on it.
+  if (model === 'OrderPortalPerson') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND NOT EXISTS (SELECT 1 FROM "OrderPortalPerson" o WHERE o."tenantId" = u."tenantId" AND o."recordType" = $3 AND o."recordId" = $4::uuid AND o."userId" = u.id AND o."endedAt" IS NULL)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.recordType, copy.recordId],
+    )
+    expect(person, 'another person of the customer not on the order (seed/portal-auth.ts: the viewer)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // One room per site (its unique key, of ids only): the copy goes to a site of the same company with no room (testing/
+  // order-workflow.ts's warehouse A-WH: the CLI seed makes rooms for the plants only).
+  if (model === 'FloorRoom') {
+    const [site] = await admin(
+      `SELECT s.id::text AS id FROM "Site" s
+        WHERE s."tenantId" = $1::uuid AND s."companyId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "FloorRoom" r WHERE r."tenantId" = s."tenantId" AND r."siteId" = s.id)
+        ORDER BY s.id LIMIT 1`,
+      [copy.tenantId, copy.companyId],
+    )
+    expect(site, 'a site of the company with no floor room (testing/order-workflow.ts)').toBeDefined()
+    return { ...copy, siteId: site!.id }
+  }
+  // ---- end owr-b-1 DB-A
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -764,12 +897,27 @@ beforeAll(async () => {
   await seedOrderStructures({ db: factory, namespace: 'iso-a' })
   await seedOrderStructures({ db: factory, namespace: 'iso-b' })
   // ---- end owb-ssw
+  // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1; D10): P1's own customer book (partner only), its art. 28 acceptance and
+  // "Deliver directly" (seed/brand-book.ts), and P1's agreed prices of next year with the leather group, steps and an open ask
+  // (seed/agreed-prices.ts), in each tenant (the first rows the plain ones a copy may repeat).
+  await seedBrandBook({ db: factory, namespace: 'iso-a' })
+  await seedBrandBook({ db: factory, namespace: 'iso-b' })
+  await seedAgreedPrices({ db: factory, namespace: 'iso-a' })
+  await seedAgreedPrices({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-b-1 DB-B
   // ---- owb-pd2w (order workflow build, S4 schema wave "routes"; the ready-made routes and the knee slider come with seed/product.ts):
   // SEED-JKT-01's model route "Seed double check" with its four steps, and SEED-SO-0001's line 10 "Only this order", in each
   // tenant (testing/product-routes.ts; the first rows the plain ones a copy may repeat).
   await seedProductRoutes({ db: factory, namespace: 'iso-a' })
   await seedProductRoutes({ db: factory, namespace: 'iso-b' })
   // ---- end owb-pd2w
+  // ---- owr-b-1 DB-A (lane owr-, BASE schema wave 1): P1's chat groups, members and a mention, P1's ask for a file on SEED-SO-0001,
+  // the plants' floor rooms, two logo rows, the product types' new values (seed/owr-chat-rest.ts), then P1's buyer on SEED-SO-0001,
+  // a message deleted for everyone and two hidden, and company A's own-route structure with its two steps, in each tenant
+  // (testing/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
+  await seedOwrChatRest({ db: factory, namespace: 'iso-a' })
+  await seedOwrChatRest({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-b-1 DB-A
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -789,6 +937,9 @@ it('covers every classified table and every runtime role', () => {
     'AccountingExportFile',
     'AccountingSettings',
     'ActualCostSettings',
+    'AgreedPrice', // owr-b-1
+    'AgreedPriceAsk', // owr-b-1
+    'AgreedPriceStep', // owr-b-1
     'Alert',
     'AlertEvent',
     'AlertRoute',
@@ -821,6 +972,14 @@ it('covers every classified table and every runtime role', () => {
     'BomLineAlternate',
     'BomLineColour',
     'BomLineSize',
+    'BrandBookAgreement', // owr-b-1
+    'BrandCustomer', // owr-b-1 (D10)
+    'BrandCustomerAddress', // owr-b-1 (D10)
+    'BrandCustomerChange', // owr-b-1 (D10)
+    'BrandCustomerContact', // owr-b-1 (D10)
+    'BrandCustomerLink', // owr-b-1 (D10)
+    'BrandCustomerOrder', // owr-b-1 (D10)
+    'BrandCustomerPayment', // owr-b-1 (D10)
     'BrandOrderProduction',
     'BrandingSet',
     'Bundle',
@@ -841,6 +1000,9 @@ it('covers every classified table and every runtime role', () => {
     'ChangeOrder',
     'ChangeOrderItem',
     'ChangeRequest',
+    'ChatGroup', // owr-b-1
+    'ChatGroupMember', // owr-b-1
+    'ChatMention', // owr-b-1
     'Chemical',
     'ClaimUse',
     'ClickingDie',
@@ -868,6 +1030,7 @@ it('covers every classified table and every runtime role', () => {
     'Currency',
     'CustomField',
     'CustomFieldValue',
+    'CustomerFileAsk', // owr-b-1
     'CustomerMaterial',
     'CustomerRequirement',
     'CustomerStatementFigures',
@@ -924,6 +1087,7 @@ it('covers every classified table and every runtime role', () => {
     'FittingResult',
     'FloorLateWarning', // owb-b1
     'FloorRefusedAction',
+    'FloorRoom', // owr-b-1
     'FloorScanRefusal',
     'FloorSession',
     'FloorSettings',
@@ -1043,6 +1207,8 @@ it('covers every classified table and every runtime role', () => {
     'MeasurementSpecValue',
     'MeasurementTemplate',
     'Message',
+    'MessageErasure', // owr-b-1
+    'MessageHide', // owr-b-1
     'MessageMention',
     'MessageTemplate',
     'MoqRule',
@@ -1079,16 +1245,19 @@ it('covers every classified table and every runtime role', () => {
     'OrderChangeRequest',
     'OrderChangeRequestLine',
     'OrderCostLine', // B-OM-019
+    'OrderDeliverTo', // owr-b-1
     'OrderFreezeRule',
     'OrderGate',
     'OrderLineColumnUse', // owb-b1
     'OrderLineOwnValue', // owb-b1
     'OrderLineStructureKept', // owb-ssw
+    'OrderPortalPerson', // owr-b-1
     'OrderPriceAcceptance', // B-OM-019
     'OrderPrint', // owb-b1
     'OrderStructure', // owb-ssw
     'OrderStructureOverride', // owb-ssw
     'OrderStructureRule', // owb-ssw
+    'OrderStructureStep', // owr-b-1
     'OrderTeam', // owb-b1
     'OrgArea',
     'OutboxEvent',
@@ -1340,6 +1509,7 @@ it('covers every classified table and every runtime role', () => {
     'StockValuation',
     'StoredFile',
     'Style',
+    'StyleArtwork', // owr-b-1
     'StyleCuttingLoss',
     'StyleImage',
     'StyleOptionGroup',

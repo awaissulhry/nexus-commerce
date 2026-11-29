@@ -1,0 +1,13 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/techpack.prisma (rules: src/ownership.ts; roles: src/roles.ts). owr-b-1 (lane owr- 'the order workflow, the rest', BASE schema wave 1; research R4 § 1; design round 38 'Logos and artwork'): the tech pack's own logo rows. The office (factory_runtime: apps/factory-api's tech pack, through command(); the owner and the designer by right) adds, changes, takes out and puts back a style's logo rows and reads every one; never deletes one (the …_owr_chat_rest_guards trigger, for every login). The floor and the partner role read none: the customer reads only the Customer PDFs of its own design (no price and no cost for any reader). No money column; no personal data. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "StyleArtwork": {
+      "about": "owr-b-1 a.3: one logo or artwork row of a style (what, where, the size in mm, how it is put on, the colour reference, its file), in order; taken out (kept) and put back, never deleted; at most 12 rows in per style. Office only.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}
