@@ -203,6 +203,22 @@ export function keepHeldOf(input: { readonly costNow: string | null; readonly ke
   return null
 }
 
+/**
+ * owb-pd-f4w: the cost now Keep keeps. With the garments per carton typed under More (the table's read counts with them) and the table
+ * complete in the base size (the size Keep counts), it is the table's total, and Keep sends the number (the server counts with it and
+ * keeps it); otherwise the server's cost now (with the newest kept number, if any), nothing sent.
+ */
+export function keepCostNowOf(input: {
+  readonly serverCostNow: string | null
+  readonly table: { readonly total: string | null; readonly complete: boolean; readonly size: string } | null
+  readonly baseSize: string | null
+  readonly carton: number | null
+}): { readonly costNow: string | null; readonly piecesPerCarton?: number } {
+  const { table, carton } = input
+  if (carton !== null && table && table.complete && table.total !== null && input.baseSize !== null && table.size === input.baseSize) return { costNow: table.total, piecesPerCarton: carton }
+  return { costNow: input.serverCostNow }
+}
+
 /** What happened after Keep: kept (version n) or sent for approval to Finance (four eyes, the company's default). */
 export function keepDoneOf(answer: { readonly mode: 'KEPT' | 'SENT_FOR_APPROVAL'; readonly kept: Kept | null }, money: (amount: string) => string): Words {
   return answer.mode === 'KEPT' && answer.kept ? { key: 'keep.done.kept', params: { version: answer.kept.version, amount: money(answer.kept.amount) } } : { key: 'keep.done.sent' }
