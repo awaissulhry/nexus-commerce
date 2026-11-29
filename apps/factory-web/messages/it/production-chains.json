@@ -33,5 +33,53 @@
   "error": {
     "read": "La catena non si può leggere ora.",
     "forbidden": "Non puoi vedere le catene."
+  },
+  "sel": {
+    "hint": "Tocca una cella per contare i pezzi a un passo.",
+    "cell": "{model} {size}, {step}: {done} di {quantity}",
+    "name": "{model} · taglia {size} · {step}",
+    "done": "{done} di {quantity} fatti",
+    "wait": "{n} aspettano dal passo prima",
+    "who": "Per chi",
+    "whoPick": "Scegli chi ha fatto il lavoro",
+    "whoPickStation": "Scegli la postazione",
+    "whoFirst": "Prima scegli per chi.",
+    "whoNone": "Nessuno di questo stabilimento può ancora essere nominato: una persona è nominata dopo aver confermato l’informativa.",
+    "whoNoneStation": "Questa catena non ha una postazione da nominare.",
+    "full": "Ogni pezzo di questa taglia è fatto qui.",
+    "busy": "Conteggio in corso…",
+    "bundle": "+{count} (un fascio)",
+    "bundleWord": "+ un fascio",
+    "all": "Tutto fatto"
+  },
+  "count": {
+    "done_one": "{count} pezzo contato.",
+    "done_other": "{count} pezzi contati.",
+    "stopped_one": "{count} pezzo contato, poi si è fermato:",
+    "stopped_other": "{count} pezzi contati, poi si è fermato:"
+  },
+  "refusal": {
+    "NOTHING_LEFT": "Ogni fascio di questa taglia è fatto qui.",
+    "ON_HOLD": "Questo lotto è bloccato: non si conta nulla finché non viene sbloccato.",
+    "FLOOR_NOT_READY": "Questo stabilimento non registra ancora il lavoro: il reparto non è pronto.",
+    "WORK_ORDER_NOT_OPEN": "Questo ordine di lavoro non è aperto ai conteggi.",
+    "PREVIOUS_NOT_REPORTED": "Il passo prima non è ancora contato per il prossimo fascio.",
+    "MORE_THAN_PASSED": "Più pezzi di quelli dati dal passo prima.",
+    "CHECKLIST_OPEN": "Le fasi di questa operazione non sono ancora tutte spuntate.",
+    "FIRST_PIECE": "La produzione aspetta il controllo del primo pezzo.",
+    "MACHINE_UNSAFE": "Ogni macchina di questa postazione è segnata come da non usare.",
+    "BEHALF_PERSON_NEEDED": "Scegli la persona che ha fatto il lavoro.",
+    "BEHALF_PERSON_UNKNOWN": "Questa persona non è un addetto attivo di questo stabilimento.",
+    "BEHALF_SELF": "Il tuo lavoro è una tua scansione, non un conteggio per qualcuno.",
+    "BEHALF_NO_NOTICE": "Questa persona non ha ancora confermato l’informativa: nessun registro la nomina prima di allora.",
+    "BEHALF_STATION_UNKNOWN": "Scegli una postazione di questa catena.",
+    "BEHALF_NAMES_NOBODY": "Questo stabilimento registra la postazione, non la persona.",
+    "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro: scegli una postazione del tipo di questo passo.",
+    "other": "Questo conteggio non è stato preso. Chiedi al capo squadra di guardare il fascio."
+  },
+  "problem": {
+    "forbidden": "Non puoi contare per qualcuno su questa catena.",
+    "gone": "Questo passo o questa taglia non è più sulla catena.",
+    "write": "Il conteggio non si può inviare ora. Riprova."
   }
 }

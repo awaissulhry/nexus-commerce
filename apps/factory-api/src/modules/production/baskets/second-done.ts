@@ -3,7 +3,6 @@ import { basketPlace, lastMove, type BasketPlace } from '@nexus/factory-domain/p
 import { basketRoute, scannedSteps, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { standingKey, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import type { CommandTools } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
 import type { OperationRow, Reader, ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
@@ -23,7 +22,8 @@ import { readEdits, readMoves, type MoveRow } from './store'
  *                     ship, the last step being reported). The report answers 200 with `moved: true` and the step.
  *
  * The move names the worker only where the site's floor rules name workers (floorRecordSubjectFor), its device, and the
- * report's clientScanId as its client event id (a resend is answered by the command's receipt).
+ * report's clientScanId as its client event id (a resend is answered by the command's receipt). owb-fl-lm16: a report the office
+ * sends (a chain's count on someone's behalf) has no device; its move names the person counted for.
  */
 
 export interface BasketInCommand {
@@ -58,11 +58,11 @@ export interface MovedOn {
 }
 
 /** Writes the FORWARD move of a second Done (see the file's head). */
-export async function secondDone(tools: CommandTools, input: { readonly context: FloorContext; readonly workOrder: ScanHeader; readonly bundleId: string; readonly bundleCode: string; readonly basket: BasketInCommand; readonly from: string; readonly stationId: string | null; readonly clientScanId: string; readonly deviceTime: Date | null }): Promise<MovedOn> {
+export async function secondDone(tools: CommandTools, input: { readonly by: { readonly workerId: string | null; readonly deviceId: string | null }; readonly workOrder: ScanHeader; readonly bundleId: string; readonly bundleCode: string; readonly basket: BasketInCommand; readonly from: string; readonly stationId: string | null; readonly clientScanId: string; readonly deviceTime: Date | null }): Promise<MovedOn> {
   const scanned = scannedSteps(input.basket.route)
   const at = scanned.findIndex((step) => step.id === input.from)
   const to = at < 0 ? null : (scanned[at + 1]?.id ?? null)
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId: input.workOrder.siteId, workerId: input.context.actorId, stationId: input.stationId })
+  const subject = await floorRecordSubjectFor(tools.tx, { siteId: input.workOrder.siteId, workerId: input.by.workerId, stationId: input.stationId })
   const employees = subject.workerId ? await employeesOf(tools.tx, [subject.workerId]) : new Map<string, string | null>()
   const id = newId()
   const groupId = newId()
@@ -78,7 +78,7 @@ export async function secondDone(tools: CommandTools, input: { readonly context:
       groupId,
       workerId: subject.workerId,
       employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null,
-      deviceId: input.context.deviceId,
+      deviceId: input.by.deviceId,
       clientEventId: input.clientScanId,
       deviceTime: input.deviceTime,
       serverTime: tools.now,

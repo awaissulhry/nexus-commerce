@@ -4,7 +4,7 @@ import type { CommandCaller } from '../../../core/command'
 import { countingAcks, workerNoticeRule } from '../../../platform/privacy/read'
 import { floorOf, refuse } from '../scans/access'
 import { reportScan, type ReportInput } from '../scans/scans'
-import { readScanByClient } from '../scans/store'
+import { readScanByClient, type Reader } from '../scans/store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import type { VerifiedOverride } from '../guards/override'
 
@@ -48,13 +48,20 @@ export async function onBehalfOptions(caller: CommandCaller) {
   return caller.withClient(async (db) => {
     const subject = await scanSubjectFor(db, context.siteId)
     const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true, lineId: true }, orderBy: { code: 'asc' } })
-    let people: { id: string; name: string }[] = []
-    const counting = subject === 'WORKER' ? countingAcks(await workerNoticeRule(db, context.siteId)) : null
-    if (counting) {
-      const named = new Set((await db.workerNoticeAck.findMany({ where: { ...counting, siteId: context.siteId }, select: { workerId: true } })).map((row) => row.workerId))
-      const workers = await db.worker.findMany({ where: { siteId: context.siteId, status: 'ACTIVE', id: { not: context.actorId } }, select: { id: true, displayName: true }, orderBy: { displayName: 'asc' } })
-      people = workers.filter((worker) => named.has(worker.id)).map((worker) => ({ id: worker.id, name: worker.displayName }))
-    }
+    const people = subject === 'WORKER' ? await peopleWhoMayBeNamed(db, context.siteId, context.actorId) : []
     return { subject, stations, people, reasons: ON_BEHALF_REASONS.map((reason) => ({ code: reason.code, label: reason.label, needsNote: reason.needsNote })) }
   })
+}
+
+/**
+ * The people of a site a report entered on behalf may name (where the site names workers): its ACTIVE workers who acknowledged the
+ * notice in force (none while it has none), by name, the one entering it left out. The floor's picker above and owb-fl-lm16's office
+ * count on a chain (modules/production/chains) read this one list.
+ */
+export async function peopleWhoMayBeNamed(db: Reader, siteId: string, except: string | null): Promise<{ id: string; name: string }[]> {
+  const counting = countingAcks(await workerNoticeRule(db, siteId))
+  if (!counting) return []
+  const named = new Set((await db.workerNoticeAck.findMany({ where: { ...counting, siteId }, select: { workerId: true } })).map((row) => row.workerId))
+  const workers = await db.worker.findMany({ where: { siteId, status: 'ACTIVE', ...(except ? { id: { not: except } } : {}) }, select: { id: true, displayName: true }, orderBy: { displayName: 'asc' } })
+  return workers.filter((worker) => named.has(worker.id)).map((worker) => ({ id: worker.id, name: worker.displayName }))
 }

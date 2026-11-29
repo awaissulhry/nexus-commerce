@@ -64,22 +64,72 @@ export interface OnBehalfFacts {
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string, final = true): ScanRefusal => ({ code, message, fix, final })
 
+/** Who the entry names (the person where the site names workers, nobody where it records the station), or why not. */
+function personRefusal(facts: Pick<OnBehalfFacts, 'scanSubject' | 'workerId' | 'personHere' | 'acknowledged'> & { readonly leadId: string | null }): ScanRefusal | null {
+  if (facts.scanSubject === 'STATION') return facts.workerId !== null ? refused('BEHALF_NAMES_NOBODY', 'This site records the station, not the person.', 'Leave the person out.') : null
+  if (facts.workerId === null) return refused('BEHALF_PERSON_NEEDED', 'This site names the person on every report.', 'Pick the person who did the work.')
+  if (facts.workerId === facts.leadId) return refused('BEHALF_SELF', 'Your own work is your own scan, not an entry on behalf.', 'Scan the bundle on the operation screen.')
+  if (!facts.personHere) return refused('BEHALF_PERSON_UNKNOWN', 'This person is not an active worker of this site.', 'Pick a worker of this site.')
+  if (!facts.acknowledged) {
+    return refused('BEHALF_NO_NOTICE', 'No record names this person before they acknowledge the information notice in force (L. 300/1970 art. 4 c.3; GDPR art. 13).', 'They read and acknowledge the notice on a tablet; then send it again.', false)
+  }
+  return null
+}
+
 /** Why this report cannot be entered on behalf, or null. Words never name the person. */
 export function onBehalfRefusal(facts: OnBehalfFacts): ScanRefusal | null {
   if (!facts.stationHere) return refused('BEHALF_STATION_UNKNOWN', 'This is not an active station of this site.', 'Pick a station of this site.')
-  if (facts.scanSubject === 'STATION') {
-    if (facts.workerId !== null) return refused('BEHALF_NAMES_NOBODY', 'This site records the station, not the person.', 'Leave the person out.')
-  } else {
-    if (facts.workerId === null) return refused('BEHALF_PERSON_NEEDED', 'This site names the person on every report.', 'Pick the person who did the work.')
-    if (facts.workerId === facts.leadId) return refused('BEHALF_SELF', 'Your own work is your own scan, not an entry on behalf.', 'Scan the bundle on the operation screen.')
-    if (!facts.personHere) return refused('BEHALF_PERSON_UNKNOWN', 'This person is not an active worker of this site.', 'Pick a worker of this site.')
-    if (!facts.acknowledged) {
-      return refused('BEHALF_NO_NOTICE', 'No record names this person before they acknowledge the information notice in force (L. 300/1970 art. 4 c.3; GDPR art. 13).', 'They read and acknowledge the notice on a tablet; then send it again.', false)
-    }
-  }
+  const person = personRefusal(facts)
+  if (person) return person
   const tile = ON_BEHALF_REASONS.find((reason) => reason.code === facts.reasonCode)
   if (tile?.needsNote && !facts.note) return refused('BEHALF_NOTE_MISSING', 'With "Other" say why in a few words.', 'Write why, then send it again.')
   return null
+}
+
+// ---- owb-fl-lm16: the office counts at a chain's cell on someone's behalf ----------------------------------------------------------
+
+/**
+ * owb-fl-lm16 (S5; LF look/S5.md row 30; P/lines.js chainSelBar "Tap a cell to count pieces at a step."; lead 88's yes of 2026-11-29):
+ * the office person who holds production.scan.behalf at the chain's site counts a bundle (or every bundle left) of a lot at a step
+ * for the person who did it (where the site names workers) or the chain's station (where it records the station). The REPORT is
+ * today's (apps/factory-api modules/production/scans reportScan, sent by the office): it names that person or station, the office
+ * person as who entered it (createdById where it names a worker; the audit row's actor always), and its `reason` is the office's
+ * one reason below (no tile to pick: the office counts what a step has done). Nothing else is lifted: the floor's checks, holds and
+ * the one-report-per-bundle-and-step rule stand.
+ */
+export const OFFICE_CHAIN_REASON = Object.freeze({
+  /** The events' and the audit row's reason code (production.scan_entered_on_behalf keeps its codes). */
+  code: 'OTHER' as const satisfies OnBehalfReasonCode,
+  label: Object.freeze({ it: 'Inserito in ufficio: contato sulla catena', en: 'Entered in the office: counted on the chain' }),
+})
+
+/** The scan's `reason` of an office count on a chain (the English words, as every entry on behalf keeps them). */
+export const officeChainReasonText = (): string => OFFICE_CHAIN_REASON.label.en
+
+/** An office count on a chain (its record's `reason`). */
+export const isOfficeChainEntry = (reason: string | null): boolean => reason === OFFICE_CHAIN_REASON.label.en
+
+export interface OfficeChainFacts {
+  readonly scanSubject: ScanSubject
+  /** The office person's own worker at the site (a worker whose office account they are), if any: their own work is their own scan. */
+  readonly selfWorkerId: string | null
+  /** The person picked (where the site names workers). */
+  readonly workerId: string | null
+  /** The person is an ACTIVE worker of the chain's site. */
+  readonly personHere: boolean
+  /** The person acknowledged the notice in force. */
+  readonly acknowledged: boolean
+  /** The station picked (where the site records the station). */
+  readonly stationId: string | null
+  /** The station picked is an ACTIVE station of the chain. */
+  readonly stationHere: boolean
+}
+
+/** Why the office cannot count this for that person or station, or null (owb-fl-lm16). Words never name the person. */
+export function officeChainRefusal(facts: OfficeChainFacts): ScanRefusal | null {
+  const station = facts.scanSubject === 'STATION' ? facts.stationId === null || !facts.stationHere : facts.stationId !== null && !facts.stationHere
+  if (station) return refused('BEHALF_STATION_UNKNOWN', 'This is not an active station of this chain.', 'Pick a station of this chain.')
+  return personRefusal({ ...facts, leadId: facts.selfWorkerId })
 }
 
 /**

@@ -1,6 +1,7 @@
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { DepartmentTone } from '../../../lib/department/model'
 import { cardToneOf } from '../../../lib/order-life-tone/order-life-tone'
-import type { Chain, ChainLot, ChainPicture, ChainStep } from './api'
+import type { Chain, ChainBehalf, ChainCounted, ChainLot, ChainPicture, ChainStep, CountBody } from './api'
 
 /**
  * owb-fl9 step 3 — the office's Chains, pure (design § 4.8; P/lines.js chainMatrix, slowStep): a matrix lots × steps; the slowest
@@ -71,3 +72,109 @@ export const chainPicturesOf = (chain: Pick<Chain, 'pictures'>): ChainPicture[] 
 /** The head card's top edge and wash (lib/order-life-tone: the ONE table of both doors): made on the chain, the step it is at;
  *  else its order's life colour; null: the chain names no order. */
 export const chainToneOf = (chain: Pick<Chain, 'order'>, place: Pick<ChainStep, 'department'> | null): DepartmentTone | null => cardToneOf(chain.order?.life, place)
+
+// ---- owb-fl-lm16 (look row 30; P/lines.js chainSelBar, chainMatrix `.lc.on`; lead 88's yes of 2026-11-29) ---------------------------
+
+/** The cell tapped: a lot at a step. */
+export interface ChainSel {
+  readonly workOrderSizeId: string
+  readonly operationId: string
+}
+
+/** A sentence of this page: its key and values. */
+export interface Phrase {
+  readonly key: string
+  readonly values?: Readonly<Record<string, string | number>>
+}
+
+/** The office may count here: the read of who a count may name answered (a 403 or any other failure: the cells stay read-only). */
+export const mayCount = (behalf: ChainBehalf | null): behalf is ChainBehalf => behalf !== null
+
+/** The selected cell's facts (P chainSelBar): the lot, the step, done of all, the pieces waiting from the step before (none for the
+ *  first step), one bundle's pieces ("+12"; null: no bundle yet) and whether every piece is done there. null: the cell is gone. */
+export function selectionOf(chain: Pick<Chain, 'steps' | 'lots'>, sel: ChainSel | null) {
+  if (!sel) return null
+  const lot = chain.lots.find((entry) => entry.workOrderSizeId === sel.workOrderSizeId)
+  const index = chain.steps.findIndex((step) => step.operationId === sel.operationId)
+  if (!lot || index < 0) return null
+  const cell = cellOf(lot, sel.operationId)
+  return {
+    lot,
+    step: chain.steps[index]!,
+    index,
+    done: cell.done,
+    quantity: lot.quantity ?? null,
+    waiting: index > 0 ? cell.waiting : null,
+    bundle: lot.bundleSize && lot.bundleSize > 0 ? Math.min(lot.bundleSize, lot.quantity ?? lot.bundleSize) : null,
+    full: cellFull(lot, cell.done),
+  }
+}
+
+/** Whom the count names: the one picked, else the only one there is (one pick fewer); null: pick first. */
+export const whoOf = (behalf: ChainBehalf, picked: string | null): string | null =>
+  picked && behalf.who.some((entry) => entry.id === picked) ? picked : behalf.who.length === 1 ? behalf.who[0]!.id : null
+
+/** Why the count buttons are held, in this page's words; null: they run. */
+export function countHeld(behalf: ChainBehalf, who: string | null, selected: { readonly full: boolean } | null, busy: boolean): string | null {
+  if (busy) return 'sel.busy'
+  if (selected?.full) return 'sel.full'
+  if (behalf.who.length === 0) return behalf.subject === 'STATION' ? 'sel.whoNoneStation' : 'sel.whoNone'
+  return who ? null : 'sel.whoFirst'
+}
+
+/** ONE send of "+12 (a bundle)" (`all` false) or "All done": the person (a WORKER site) or the station (a STATION site), its own id. */
+export const countBody = (lineId: string, sel: ChainSel, behalf: ChainBehalf, who: string, all: boolean, clientEventId: string): CountBody => ({
+  lineId,
+  operationId: sel.operationId,
+  workOrderSizeId: sel.workOrderSizeId,
+  ...(behalf.subject === 'STATION' ? { stationId: who } : { workerId: who }),
+  ...(all ? { all: true as const } : {}),
+  clientEventId,
+})
+
+/** The refusals (409 `refusal/<CODE>`) this page says in its own words; any other: `refusal.other`. */
+export const KNOWN_REFUSALS = [
+  'NOTHING_LEFT',
+  'ON_HOLD',
+  'FLOOR_NOT_READY',
+  'WORK_ORDER_NOT_OPEN',
+  'PREVIOUS_NOT_REPORTED',
+  'MORE_THAN_PASSED',
+  'CHECKLIST_OPEN',
+  'FIRST_PIECE',
+  'MACHINE_UNSAFE',
+  'OTHER_KIND',
+  'BEHALF_PERSON_NEEDED',
+  'BEHALF_PERSON_UNKNOWN',
+  'BEHALF_SELF',
+  'BEHALF_NO_NOTICE',
+  'BEHALF_STATION_UNKNOWN',
+  'BEHALF_NAMES_NOBODY',
+] as const
+
+const refusalPhrase = (code: string): Phrase => ({ key: (KNOWN_REFUSALS as readonly string[]).includes(code) ? `refusal.${code}` : 'refusal.other' })
+
+/** The refusal's code of a 409 (`refusal/<CODE>`), else null. */
+export function refusalCode(error: unknown): string | null {
+  if (!isApiError(error)) return null
+  for (const issue of error.issues) {
+    const path = issuePath(issue)
+    if (path.startsWith('refusal/')) return path.slice('refusal/'.length)
+  }
+  return null
+}
+
+/** A count that went, in words: the pieces counted; "All done" stopped by a refusal says that too (the pieces before it stand). */
+export function countedPhrase(answer: ChainCounted): { readonly said: Phrase; readonly why: Phrase | null } {
+  return { said: { key: answer.stopped ? 'count.stopped' : 'count.done', values: { count: answer.pieces } }, why: answer.stopped ? refusalPhrase(answer.stopped.code) : null }
+}
+
+/** A count that did not go, in words: the rule's refusal, no right, gone, else try again. */
+export function countProblem(error: unknown): Phrase {
+  const code = refusalCode(error)
+  if (code) return refusalPhrase(code)
+  if (!isApiError(error)) return { key: 'problem.write' }
+  if (error.kind === 'forbidden' || error.kind === 'step_up') return { key: 'problem.forbidden' }
+  if (error.kind === 'not_found') return { key: 'problem.gone' }
+  return { key: 'problem.write' }
+}
