@@ -326,6 +326,8 @@ model Party {
   // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): as a customer, its chat groups and its orders' portal people.
   chatGroups              ChatGroup[]          @relation("ChatGroupParty")
   orderPortalPeople       OrderPortalPerson[]  @relation("OrderPortalPersonParty")
+  // owr-b-1 customer-file-asks.prisma: the files it asked the factory for.
+  customerFileAsks        CustomerFileAsk[]    @relation("CustomerFileAskParty")
 
   @@unique([tenantId, code])
   // W2b-6 (wave 48/57): one sealed carrier account per party (a secret is never shared).

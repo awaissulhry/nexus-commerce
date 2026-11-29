@@ -656,6 +656,8 @@ model Style {
   clickingDies        ClickingDie[]
   // W2b-6 packing.prisma (wave 46/57): the packaging it takes by default.
   packagingDefaults   PackagingDefault[]
+  // owr-b-1 techpack.prisma (lane owr-, BASE schema wave 1): its logos and artwork.
+  artworks            StyleArtwork[]      @relation("StyleArtworkStyle")
 
   @@unique([tenantId, code])
   // The target of the tenant-safe references from the style's rows.
@@ -875,6 +877,8 @@ model StyleRevision {
   sampleRounds              SampleRound[]
   // owb-pd2w (S4 schema wave "routes"): its model and customer routes (parts of the revision, frozen with it).
   styleRoutes               StyleRoute[]
+  // owr-b-1 techpack.prisma (lane owr-, BASE schema wave 1): the logo rows that belong to it.
+  artworks                  StyleArtwork[]     @relation("StyleArtworkRevision")
 
   @@unique([tenantId, styleId, revision])
   // The target of the references from the revision's parts: a revision of the same style.
@@ -1098,6 +1102,8 @@ model Department {
   styleRouteSteps    StyleRouteStep[]
   routeTemplateSteps RouteTemplateStep[]
   labourRates        LabourRate[]
+  // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the steps of order structures' own routes in it.
+  orderStructureSteps OrderStructureStep[] @relation("OrderStructureStepDepartment")
 
   @@unique([tenantId, number])
   // The target of the operations' and route steps' tenant-safe references.
@@ -1387,6 +1393,8 @@ model RouteTemplate {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   company Company?            @relation("RouteTemplateCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   steps   RouteTemplateStep[]
+  // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the order structures whose route it is.
+  orderStructures OrderStructure[] @relation("OrderStructureRouteTemplate")
 
   // The target of its steps' reference.
   @@unique([tenantId, id])

@@ -15,6 +15,8 @@
 //                     open mark per basket and kind; an open mark is cleared once, then never changes.
 //   FloorSuggestion   (owb-fl0) "Tell the office": a worker's idea, "something is wrong" or thank-you, in words or a voice
 //                     note, with or without their name (without it: no worker, no employee, no device). Append-only.
+//   FloorSuggestionSeen  (owr-b-1, lane owr- BASE schema wave 1; research R4 § 4 "Tell the office" list) the office's "Seen" mark
+//                     on one suggestion: who in the office and when; one per suggestion. Append-only. The office's only.
 //
 // Who writes what (ownership/baskets.json): the floor (factory_floor_runtime, its own site; production.baskets.move: a worker
 // moves forward only; production.baskets.route: back, undo another's move and route edits, the team leader) and the office
@@ -314,8 +316,12 @@ model FloorSuggestion {
   worker    Worker?     @relation("FloorSuggestionWorker", fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   employee  Employee?   @relation("FloorSuggestionEmployee", fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   device    Device?     @relation("FloorSuggestionDevice", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // owr-b-1: the office's "Seen" mark (one per suggestion: its unique key).
+  seenMarks FloorSuggestionSeen[]
 
   @@unique([tenantId, clientEventId])
+  // owr-b-1: the target of the Seen mark's reference (a suggestion of the mark's own site).
+  @@unique([tenantId, siteId, id])
   // A site's suggestions in time (the office's list); a person's (the privacy export).
   @@index([tenantId, siteId, createdAt])
   @@index([tenantId, employeeId])
@@ -326,6 +332,29 @@ enum FloorSuggestionKind {
   IDEA
   WRONG
   THANKS
+}
+
+/// The office's "Seen" mark on a "Tell the office" suggestion (owr-b-1 a.3; S5; research R4 § 4): the suggestion (of the mark's
+/// site: the reference includes it), the office person who saw it (active, of the OFFICE audience) and when (not in the
+/// future). One per suggestion; never changed or removed (the triggers, for every login). The office's only: the floor reads
+/// none (a worker never learns who in the office read their words, nor when); it names no worker.
+/// @append-only
+model FloorSuggestionSeen {
+  id           String   @id @db.Uuid
+  tenantId     String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The suggestion's site (its reference includes it).
+  siteId       String   @db.Uuid
+  suggestionId String   @db.Uuid
+  seenById     String   @db.Uuid
+  seenAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  suggestion FloorSuggestion @relation(fields: [tenantId, siteId, suggestionId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  seenBy     User            @relation("FloorSuggestionSeenBy", fields: [tenantId, seenById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One mark per suggestion.
+  @@unique([tenantId, suggestionId])
+  @@index([tenantId, siteId])
+  @@index([tenantId, seenById])
 }
 // ── end owb-fl0
 

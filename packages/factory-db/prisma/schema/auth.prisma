@@ -186,6 +186,12 @@ model User {
   messageErasures          MessageErasure[]     @relation("MessageErasureBy")
   messageHides             MessageHide[]        @relation("MessageHideUser")
   orderPortalPeople        OrderPortalPerson[]  @relation("OrderPortalPersonUser")
+  // owr-b-1 customer-file-asks.prisma, baskets.prisma, andon.prisma (lane owr-, BASE schema wave 1): the files they asked the
+  // factory for (a portal person), the floor suggestions they marked seen and the help calls they passed to the customer (an
+  // office person).
+  customerFileAsks         CustomerFileAsk[]    @relation("CustomerFileAskAskedBy")
+  floorSuggestionsSeen     FloorSuggestionSeen[] @relation("FloorSuggestionSeenBy")
+  helpCallsCustomerAsked   HelpCall[]           @relation("HelpCallCustomerAskedBy")
 
   @@unique([tenantId, email])
   // The target of the tenant-safe references from the auth rows.
