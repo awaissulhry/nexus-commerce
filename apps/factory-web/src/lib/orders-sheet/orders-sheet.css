@@ -141,6 +141,11 @@
 .fw-osh-chev:hover {
   background: var(--nds-surface-hover);
 }
+/* owb-of-lm26: the chevron's place on a row with no pieces (every P lines up) */
+.fw-osh-chev-gap {
+  flex: none;
+  width: 22px;
+}
 .fw-osh-pic {
   position: relative;
   display: inline-flex;

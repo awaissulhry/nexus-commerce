@@ -52,6 +52,7 @@ import {
   heldWhyOf,
   isPhoneRoom,
   mayType,
+  pickable,
   saveStateOf,
   sheetRowsOf,
   targetOf,
@@ -260,10 +261,10 @@ function Sheet(props: OrdersSheetProps) {
     () =>
       ({
         mode: 'multiRow',
-        checkboxes: (params: { data?: SheetRow }) => params.data?.kind === 'P',
+        checkboxes: (params: { data?: SheetRow }) => pickable(params.data),
         headerCheckbox: false,
         enableClickSelection: false,
-        isRowSelectable: (node: IRowNode<SheetRow>) => node.data?.kind === 'P',
+        isRowSelectable: (node: IRowNode<SheetRow>) => pickable(node.data),
       }) as const,
     [],
   )

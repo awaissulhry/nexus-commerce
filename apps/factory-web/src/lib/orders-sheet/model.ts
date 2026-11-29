@@ -96,6 +96,13 @@ export interface OrdersSheetOrder {
     withdraw?: boolean
     askCancel?: boolean
     editLines: 'DRAFT' | 'ASK' | 'AMEND' | null
+    /**
+     * owb-of-lm26 (lead 88; prototype sheet.js sheetIdentity: a row draws only the parts it can use) — false: no tick box (no bulk act
+     * can take the row, e.g. a request written like an e-mail). Absent: a P row has its tick box, as before.
+     */
+    pick?: boolean
+    /** owb-of-lm26 — false: the picture is shown, not the button to choose another (no camera). Absent: the button, as before. */
+    picture?: boolean
   }
   lines: OrdersSheetLine[]
   /**

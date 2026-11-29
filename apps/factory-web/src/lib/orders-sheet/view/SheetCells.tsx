@@ -83,9 +83,14 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   const number = order.number ?? t('part.noNumber')
   return (
     <span className="fw-osh-id">
-      <button type="button" className="fw-osh-chev" onClick={() => ctx.onToggle(order.key)} aria-expanded={!shut} aria-label={shut ? t('part.lines.show', { number }) : t('part.lines.hide', { number })}>
-        {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
-      </button>
+      {/* owb-of-lm26: a row with no pieces has nothing to show or hide — no chevron; its place stays, so every P lines up */}
+      {order.lines.length > 0 ? (
+        <button type="button" className="fw-osh-chev" onClick={() => ctx.onToggle(order.key)} aria-expanded={!shut} aria-label={shut ? t('part.lines.show', { number }) : t('part.lines.hide', { number })}>
+          {shut ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+        </button>
+      ) : (
+        <span className="fw-osh-chev-gap" aria-hidden />
+      )}
       <span className="fw-osh-badge" aria-hidden>
         P
       </span>
@@ -110,14 +115,18 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   )
 })
 
-/** The order's picture: the button to choose another (§ 5zj A); a small camera shows while the mouse is on the row. */
+/**
+ * The order's picture: the button to choose another (§ 5zj A); a small camera shows while the mouse is on the row. owb-of-lm26: a row
+ * that may not change its picture (`may.picture === false`) shows the picture only — no button, no camera, no "choose another".
+ */
 export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: { order: OrdersSheetOrder; number: string; onOpen: () => void; t: Translate; size?: 'cell' | 'phone' }) {
   const pictures = useSheetPictures()
+  const mayChoose = order.may.picture !== false
   return (
     <span className="fw-osh-pic">
-      <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} onOpen={onOpen} />
-      <Camera className="fw-osh-cam" size={size === 'phone' ? 14 : 12} aria-hidden />
-      <span className="nds-vh">{t('part.picture.choose', { number })}</span>
+      <RecordPicture source={pictures.sourceOf(order.record)} recordId={order.record.id} number={number} size={size} read={pictures.read} onOpen={mayChoose ? onOpen : undefined} />
+      {mayChoose && <Camera className="fw-osh-cam" size={size === 'phone' ? 14 : 12} aria-hidden />}
+      {mayChoose && <span className="nds-vh">{t('part.picture.choose', { number })}</span>}
     </span>
   )
 }

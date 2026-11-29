@@ -24,6 +24,7 @@ import {
   mainActOf,
   mayType,
   parseTarget,
+  pickable,
   piecesOf,
   sheetRowsOf,
   sideActOf,
@@ -279,3 +280,59 @@ describe('owb-of-lm24 — the sheet\u2019s optional departments, line pictures a
   })
 })
 // ── end owb-of-lm24
+
+// ── owb-of-lm26 (lead 88 after S1's #2249; prototype sheet.js sheetIdentity: a row draws only the parts it can use) ─────────────────
+describe('owb-of-lm26 — a request row written like an e-mail: no tick box, no chevron, no picture to choose', () => {
+  const t = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)
+  const noop = () => undefined
+  const ctx: SheetContext = { kind: 'portal', withNew: false, shut: new Set(), totals: { orders: 0, lines: 0, pieces: 0, selected: false }, t, locale: 'en', department: () => null, onToggle: noop, onOpen: noop, onNewOrder: noop }
+  const draw = (element: ReactElement) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture']) }, createElement(ReaderProvider, { reader: 'outside' }, element)))
+  const pRow = (of: OrdersSheetOrder) => draw(createElement(IdentityCell, { data: { key: of.key, kind: 'P', order: of, line: null, index: -1 }, context: ctx } as never))
+  const REQUEST_ROW: OrdersSheetOrder = order('inquiry:inq-7', {
+    record: { kind: 'REQUEST', id: 'inquiry:inq-7', version: 0 },
+    number: 'Your request 7',
+    life: 'SENT',
+    may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null, pick: false, picture: false },
+    lines: [],
+  })
+
+  it('the request row: P, its picture shown (not a button), its number as the door — no chevron, no camera, no "choose another"', () => {
+    const html = pRow(REQUEST_ROW)
+    expect(html).not.toContain('fw-osh-chev"')
+    expect(html).toContain('<span class="fw-osh-chev-gap" aria-hidden="true"></span>')
+    expect(html).not.toContain('fw-osh-cam')
+    expect(html).not.toMatch(/choose another|<button[^>]*data-picture/i)
+    expect(html).toContain('>Your request 7</button>')
+    expect(html.indexOf('fw-osh-chev-gap')).toBeLessThan(html.indexOf('>P<'))
+  })
+
+  it('every other P row as before: the chevron, the picture button with its camera and words; a row with no pieces has no chevron', () => {
+    const before = pRow(CONFIRMED_ASKED)
+    expect(before).toContain('class="fw-osh-chev"')
+    expect(before).toContain('fw-osh-cam')
+    expect(before).toContain(': choose another</span>')
+    expect(before).not.toContain('fw-osh-chev-gap')
+    const empty = pRow({ ...DRAFT, lines: [] })
+    expect(empty).toContain('fw-osh-chev-gap')
+    expect(empty).toContain('fw-osh-cam') // the draft may still change its picture
+  })
+
+  it('the tick box: every P row unless its door says no (may.pick false); never a C row', () => {
+    const row = (of: OrdersSheetOrder, kind: 'P' | 'C' = 'P'): SheetRow => ({ key: of.key, kind, order: of, line: kind === 'C' ? (of.lines[0] ?? null) : null, index: kind === 'C' ? 0 : -1 }) as SheetRow
+    expect(pickable(row(CONFIRMED_ASKED))).toBe(true)
+    expect(pickable(row(DRAFT))).toBe(true)
+    expect(pickable(row(REQUEST_ROW))).toBe(false)
+    expect(pickable(row(DRAFT, 'C'))).toBe(false)
+    expect(pickable(undefined)).toBe(false)
+    const sheet = readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toContain('checkboxes: (params: { data?: SheetRow }) => pickable(params.data),')
+    expect(sheet).toContain('isRowSelectable: (node: IRowNode<SheetRow>) => pickable(node.data),')
+  })
+
+  it('the phone card of the request: its picture without the camera', () => {
+    const html = draw(createElement(SheetCards, { orders: [REQUEST_ROW], kind: 'portal', t, locale: 'en', onOpen: noop }))
+    expect(html).not.toContain('fw-osh-cam')
+    expect(html).toContain('<span class="fw-osh-strong">Your request 7</span>')
+  })
+})
+// ── end owb-of-lm26
