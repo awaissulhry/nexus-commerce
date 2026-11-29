@@ -40,6 +40,10 @@
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): its icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-h2-tile[data-tone='ask'] .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
+}
 .fw-h2-tile-count {
   margin-inline-start: var(--nds-space-4);
   font-variant-numeric: tabular-nums;
@@ -423,6 +427,10 @@
 }
 .fw-h2-whom[aria-pressed='true'].nds-floor-btn {
   box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
+}
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): the icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-h2-whom .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-h2-whom[aria-pressed='true']::after {
   content: '✓';

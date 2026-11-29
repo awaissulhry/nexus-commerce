@@ -32,6 +32,7 @@ import '../chain-pictures.css'
  * owb-fl-lm12 (look row 31; P/ui.js lifeChip0): the head's life chip always shows when the chain names its order — made on the chain,
  * the step it is at with the route icon in that step's solid disc; else the order's life word ("Confirmed"), the office page's same
  * StateChip (lib/order-cells). A held +n (a full lot) or −n draws the prototype's held look: dashed, grey, not faded.
+ * owb-fl-lm12b (P v2.css `.chip`): that chip is ONE size in every state, 12 px and 24 px high (chain-pictures.css).
  */
 
 export interface ChainModel {

@@ -102,7 +102,7 @@ export function RouteEditorView({ model, onAction }: { readonly model: RouteEdit
       <p className="fw-bk-fs-b">{tb('route.whyRoute')}</p>
       <div className="fw-bk-two fw-bk-why" role="group" aria-label={tb('route.whyRoute')}>
         {ROUTE_WHY.map((why) => (
-          <FloorButton key={why} size="md" variant="secondary" className="fw-bk-inl fw-bk-whychip" data-on={model.draft.why === why || undefined} aria-pressed={model.draft.why === why} icon={model.draft.why === why ? <Check /> : WHY_ICON[why]} onClick={() => onAction({ type: 'why', why })}>
+          <FloorButton key={why} size="md" variant="secondary" className={model.draft.why === why ? `fw-bk-inl fw-bk-whychip ${departmentToneClass('orange')}` : 'fw-bk-inl fw-bk-whychip'} data-on={model.draft.why === why || undefined} aria-pressed={model.draft.why === why} icon={model.draft.why === why ? <Check /> : WHY_ICON[why]} onClick={() => onAction({ type: 'why', why })}>
             {fw(`route.why.${why}`)}
           </FloorButton>
         ))}
