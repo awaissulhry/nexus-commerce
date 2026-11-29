@@ -182,15 +182,15 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
     // ── B-W2b-05 ─────────────────────────────────────────────────────────────────────────────────────────────────────
     {
       id: 'live',
-      label: 'The band: live, and Print this view',
+      label: 'A list head while live: its title only',
       model: { ...at(owner, '/sales/orders'), live: 'live', printKind: 'view', query: 'late=true' },
-      note: 'COL-077: one live connection per tab, said in the band. Print opens this view (its filters) for paper in a new tab.',
+      note: 'owr-b-3 W12 (the Owner\'s walk): as the design — the list head is "Orders", no Live, no Print, no Chat, no ⋯ (Export stays in the sheet\'s toolbar). One live connection per tab still runs (COL-077); it says nothing while it works.',
     },
     {
       id: 'live-offline',
-      label: 'The band: not live',
+      label: 'A list head while updates are lost',
       model: { ...at(owner, '/sales/orders'), live: 'offline', printKind: 'view' },
-      note: 'While the stream is down the tab keeps ONE fallback read every 30 s and says so; it comes back by itself.',
+      note: 'owr-b-3 W12: ONE short notice, "Updates paused — reconnecting…" (its tip: the fallback read every 30 s); it goes by itself when the stream is back.',
     },
     {
       id: 'print-record',
@@ -225,7 +225,7 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       id: 'window',
       label: 'A window page: the planning board',
       model: { ...at(owner, '/planning/board'), frame: 'window', live: 'live' },
-      note: 'Z15:01 — no rail, no Pages, no bottom bar: Back to Office, the page\'s name, company and site, the live state, Close (when the window opened from a row). Its navigation row opens it in a new tab.',
+      note: 'Z15:01 — no rail, no Pages, no bottom bar: Back to Office, the page\'s name, company and site, Close (when the window opened from a row); "Updates paused" only while updates are lost (W12). Its navigation row opens it in a new tab.',
     },
     {
       id: 'window-offline',

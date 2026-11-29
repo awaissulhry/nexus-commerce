@@ -228,27 +228,31 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const bell = model.bell ? bellWords(model.bell) : null
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
-  // B-W2b-05 (COL-077): the tab's live connection in words (design shell.frame h.status).
-  const liveStatus = model.live ? (
-    <span className={`fw-live fw-live-${model.live}`} role="status" aria-label={t(`live.${model.live}`)} title={t(`live.${model.live}`)}>
-      <span className="fw-live-dot" aria-hidden="true" />
-      <span className="fw-live-word">{t(`live.${model.live}`)}</span>
-    </span>
-  ) : undefined
-  // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too).
+  // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
+  // work (or connect); only when they are lost, ONE short honest notice — "Updates paused — reconnecting…" (its tip: the 30 s fallback
+  // read). The same element in a list head, a record band (the slot's `status`) and a window's bar.
+  const liveStatus =
+    model.live === 'offline' ? (
+      <span className="fw-live fw-live-offline" role="status" title={t('live.offline')}>
+        <span className="fw-live-dot" aria-hidden="true" />
+        <span className="fw-live-word">{t('live.paused')}</span>
+      </span>
+    ) : undefined
+  // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too). owr-b-3 W12: a RECORD's
+  // only — a list head has no Print (the design draws none; Export / Download stay in the sheet's toolbar).
   const query = model.query ?? ''
-  const printHref = model.printKind ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null
+  const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null
   const printAction = model.printKind && printHref ? (
     <Button asChild size="sm" variant="quiet">
-      <a className="fw-band-print" href={printHref} target="_blank" rel="noopener" aria-label={t(model.printKind === 'record' ? 'print.record' : 'print.view')}>
+      <a className="fw-band-print" href={printHref} target="_blank" rel="noopener" aria-label={t('print.record')}>
         <Printer size={14} aria-hidden /> {t('print.print')}
       </a>
     </Button>
   ) : undefined
   // owr-b-3 (F1, D12): the same Print as a line, for the design band's ⋯ (Print INSIDE it; band-slot.tsx BandPrint).
   const printLine = useMemo(
-    () => (printHref ? { href: printHref, label: t('print.print'), hint: t(model.printKind === 'record' ? 'print.record' : 'print.view') } : undefined),
-    [printHref, model.printKind, t],
+    () => (printHref ? { href: printHref, label: t('print.print'), hint: t('print.record') } : undefined),
+    [printHref, t],
   )
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; live and Print stay beside it) ----
   const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction, print: printLine })
@@ -437,7 +441,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 labels={ds.workspaceSubheader} /* B-W2b-F41 */
                 header={
                   // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
-                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} actions={printAction} />
+                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print */ />
                 }
               />
             </div>

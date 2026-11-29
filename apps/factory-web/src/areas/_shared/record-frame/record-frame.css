@@ -171,10 +171,8 @@
 }
 
 @media (max-width: 719px) {
-  /* F-OP-302: the pills stay on a phone too (what does not fit folds behind "+N"), so the band needs no "i". */
-  .fw-rcf-live {
-    display: none;
-  }
+  /* F-OP-302: the pills stay on a phone too (what does not fit folds behind "+N"), so the band needs no "i". owr-b-3 W12: the shell's
+     status (`.fw-rcf-live`) is only the rare "updates paused" notice now, and it stays on a phone too. */
 
   /* The band's tools wrap under the title instead of running off the left edge. */
   .fw-rcf-actions {
@@ -226,10 +224,8 @@
 .fw-rcf-dref { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
-/* owr-b-3 (F1, plan D12): the shell's live state is a quiet dot after the chips, never a word chip — its words stay its name (aria-label)
-   and its tip (title); the dot keeps the live tokens of office-shell.css (.fw-live-dot). */
-.fw-rcf-dlive { display: inline-flex; align-items: center; }
-.fw-rcf-dlive .fw-live-word { display: none; }
+/* owr-b-3 W12: no Live in the band — only the shell's "updates paused" notice after the chips, while updates are lost (office-shell.css .fw-live). */
+.fw-rcf-dstatus { display: inline-flex; align-items: center; }
 @media (max-width: 719px) {
   .fw-rcf-dref { display: none; }
   .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }

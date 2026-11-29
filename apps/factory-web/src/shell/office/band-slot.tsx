@@ -13,7 +13,11 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 export interface BandSlot {
   /** The element of the shell's band row the record band is drawn into, or null: the page draws its band in its own column. */
   readonly element: HTMLElement | null
-  /** The shell's own parts of the band that stay beside the record's: the tab's live state and Print. */
+  /**
+   * The shell's own parts of the band that stay beside the record's. owr-b-3 W12: `status` is ONLY the "Updates paused — reconnecting…"
+   * notice while live updates are lost (nothing while live); `actions` (and `print`) is the record's Print — on a RECORD page only (a
+   * list head has no Print, as the design draws it).
+   */
   readonly status?: ReactNode
   readonly actions?: ReactNode
   /**

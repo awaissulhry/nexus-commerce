@@ -520,8 +520,7 @@
     }
   },
   "live": {
-    "connecting": "Connessione…",
-    "live": "In diretta",
+    "paused": "Aggiornamenti in pausa — riconnessione…",
     "offline": "Non in diretta: rilegge ogni 30 s"
   },
   "window": {
@@ -531,7 +530,6 @@
   "print": {
     "print": "Stampa",
     "record": "Vista di stampa del record (nuova scheda)",
-    "view": "Stampa questa vista (nuova scheda)",
     "page": "Pagina",
     "toolbar": "Vista di stampa",
     "back": "Torna alla vista",

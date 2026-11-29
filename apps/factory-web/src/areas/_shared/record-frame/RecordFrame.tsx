@@ -32,7 +32,7 @@ import { bandSlotsOf } from './model' // owb-b5 (w5.2): the design band's slots
 // ---- owr-b-3 (F1; plan D6, D12): the band's Chat target (dock │ panel), the design band's doors, the People faces slot
 import { FRAME_CHAT_TARGET, type FrameChatTarget } from '../../../lib/record-frame/model'
 import { useChatPanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
-import { chatTargetOf, designDoorsOf, sameRecord } from './model'
+import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
 import { BandPeopleFaces } from './BandPeopleFaces'
 // ---- end owr-b-3
 import './record-frame.css'
@@ -86,10 +86,19 @@ export interface RecordBand {
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
-  // ---- owr-b-3 (F1; plan § 3 D12): the design band draws a ⋯ only when it holds an action (the page's `more`, or the shell's Print —
-  // Print INSIDE the ⋯), and the shell's live state as a quiet dot after the chips (model.ts designDoorsOf). `doorsOnPage`: the page
-  // places those doors on its own body instead (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
+  // ---- owr-b-3 (F1; plan § 3 D12; the Owner's walk W12): the design band draws a ⋯ only when it holds an action (the page's `more`, or
+  // the shell's Print — Print INSIDE the ⋯; model.ts designDoorsOf), never a Live word or dot (only the shell's "updates paused" notice,
+  // while updates are lost), and Chat only where the design draws it. `doorsOnPage`: the page places its ⋯ items, Print and the paused
+  // notice on its own body (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
   readonly doorsOnPage?: boolean
+  /**
+   * W12: the design band draws the frame's Chat — only where the design draws Chat in the band (the order, Draft/Sent and customer
+   * pages). Absent: no Chat in the design band; the record's conversation opens from the top bar's Chat (the chat panel at this record).
+   * While the conversation still lives in the dock (chat target `dock`), the band keeps the dock's one door (model.ts bandChatOf).
+   */
+  readonly chatInBand?: boolean
+  /** W12: the design band draws NO ⋯ at all, whatever actions or Print there are (the product page: its Product sheet (PDF) is its paper). */
+  readonly noMore?: boolean
   // ---- end owr-b-3
 }
 
@@ -666,8 +675,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   // ---- owr-b-3 (F1): the frame's ONE Keyboard line (today's ⋯ always ends with it; the design band's ⋯ too, when it has one).
   const keysLine: MenuItemDef = { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }
   // The design band's doors (model.ts designDoorsOf): a ⋯ only with an action (the page's items, then the shell's Print INSIDE it, then
-  // Keyboard); the live state a quiet dot after the chips; none of them where the page places them on its body (`doorsOnPage`).
-  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, more: band.more?.length ?? 0, print: Boolean(slot.print), live: Boolean(slot.status) })
+  // Keyboard); none where the page places them on its body (`doorsOnPage`) or draws no ⋯ (`noMore`).
+  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, noMore: band.noMore === true, more: band.more?.length ?? 0, print: Boolean(slot.print) })
   const printLine: MenuItemDef | null = doors.print === 'menu' && slot.print ? { id: 'print', label: slot.print.label, description: slot.print.hint, icon: <Printer size={15} aria-hidden />, href: slot.print.href, target: '_blank' } : null
   const designMore = doors.menu ? (
     <Menu
@@ -714,8 +723,11 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       <MessageSquare size={14} aria-hidden /> <span>{mode === 'stacked' && namedButton ? namedButton : t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
     </Button>
   ) : panelButton /* owr-b-3: the panel as the chat target */
+  // W12: Chat in the design band only where the design draws it (or while the conversation's only door is the band: the dock).
+  const designChat = hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : bandChatOf({ chatInBand: band.chatInBand === true, toPanel }) ? threadButton : null
   // owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML): the design band — one row that wraps; the acts at its end, the main button LAST.
-  // owr-b-3 (F1, D12): then the ⋯ only when it holds an action (Print inside it), as the portal's band; Live a quiet dot after the chips.
+  // owr-b-3 (F1, D12, W12): then the ⋯ only when it holds an action (Print inside it), as the portal's band; Chat only where the design
+  // draws it; no Live (only the "updates paused" notice after the chips).
   const designBand = band.design ? (
     <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
       <span className="fw-rcf-dback">
@@ -732,9 +744,10 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           {band.save}
         </span>
       ) : null}
-      {doors.live === 'dot' ? <span className="fw-rcf-dlive">{slot.status}</span> : null}
+      {/* W12: no Live word or dot — only the shell's "updates paused" notice, while updates are lost (not where the page places it). */}
+      {!band.doorsOnPage && slot.status ? <span className="fw-rcf-dstatus">{slot.status}</span> : null}
       <div className="fw-rcf-dacts">
-        {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton}
+        {designChat}
         {peoplePart}
         {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}
         {designMore}

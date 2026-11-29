@@ -20,8 +20,8 @@ const band = {
   people: createElement('button', { type: 'button' }, '4 people'),
   more: [{ id: 'cancel', label: 'Cancel the order…' }],
 }
-// owr-b-3 (F1, pin moved): the order page passes `doorsOnPage` with `design` — its ⋯ items, Print and Live live on its Overview.
-const page = (design: boolean) => render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band: { ...band, ...(design ? { design: true, doorsOnPage: true } : {}) }, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', children: createElement('p', null, 'The body') }))
+// owr-b-3 (F1, W12, pin moved): the order page passes `doorsOnPage` (its ⋯ items, Print and Live on its Overview) and `chatInBand`.
+const page = (design: boolean) => render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band: { ...band, ...(design ? { design: true, doorsOnPage: true, chatInBand: true } : {}) }, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', children: createElement('p', null, 'The body') }))
 
 describe('owb-of-lm20: the design band', () => {
   it('one row: Back · title · the customer · the chips · Chat · People · the main button LAST', () => {
@@ -60,7 +60,7 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   })
   it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {
     // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
-    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, doorsOnPage: true, ref: model.customer?.name }')
+    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name }')
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
     expect(overview).toContain('aside={<BandDoorsRow />')
     expect(overview).toContain('aside={<BandLive />')

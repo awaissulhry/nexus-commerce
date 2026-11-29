@@ -297,23 +297,32 @@ export function bandSlotsOf(band: { readonly [Slot in BandSlot]?: unknown }): re
 }
 // ---- end owb-b5
 
-// ---- owr-b-3 (F1; plan § 3 D12, R2 F1): the design band's doors ---------------------------------------------------------------------
+// ---- owr-b-3 (F1; plan § 3 D12, R2 F1; the Owner's walk W12): the design band's doors ----------------------------------------------
 /**
  * What the design band (`design`) draws of the band's doors. The page's own ⋯ items and the shell's Print are ACTIONS: the band has a ⋯
  * only when it holds one — the page's items, then Print INSIDE it, then the frame's ONE Keyboard line; with none there is no ⋯ (the page
- * reaches the Keyboard window through `useRecordFrame().openKeys`). The shell's live state is a quiet dot after the chips, never a word
- * chip. A page that places these doors on its own body (`doorsOnPage`: the order and Draft/Sent pages' Overview, BandDoors) gets none of
- * them in its band. Today's band (no `design`) is not this rule: its ⋯ always (with Keyboard), its Print button, its Live chip.
+ * reaches the Keyboard window through `useRecordFrame().openKeys`). A page that places these doors on its own body (`doorsOnPage`: the
+ * order and Draft/Sent pages' Overview, BandDoors), or whose design band has no ⋯ at all (`noMore`: the product page, whose paper is its
+ * Product sheet (PDF)), gets none of them. W12: the band never shows a Live word or dot — the shell's `status` is only the "updates
+ * paused" notice, drawn after the chips while updates are lost. Today's band (no `design`) is not this rule (its ⋯ always, Print button).
  */
 export interface DesignDoors {
   readonly menu: boolean
   readonly print: 'menu' | 'none'
-  readonly live: 'dot' | 'none'
 }
 
-export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly more: number; readonly print: boolean; readonly live: boolean }): DesignDoors {
-  if (input.doorsOnPage) return { menu: false, print: 'none', live: 'none' }
-  return { menu: input.more > 0 || input.print, print: input.print ? 'menu' : 'none', live: input.live ? 'dot' : 'none' }
+export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly noMore: boolean; readonly more: number; readonly print: boolean }): DesignDoors {
+  if (input.doorsOnPage || input.noMore) return { menu: false, print: 'none' }
+  return { menu: input.more > 0 || input.print, print: input.print ? 'menu' : 'none' }
+}
+
+/**
+ * Chat in the design band (W12; D12): only where the design draws it — the page says so with `chatInBand` (the order, Draft/Sent and
+ * customer pages) or passes its own `chat` part. Elsewhere the record's conversation opens from the top bar's Chat (the chat panel at
+ * the offered record) — but only once it lives in the panel (`toPanel`): while it lives in the dock, the band keeps the dock's ONE door.
+ */
+export function bandChatOf(input: { readonly chatInBand: boolean; readonly toPanel: boolean }): boolean {
+  return input.chatInBand || !input.toPanel
 }
 
 /**

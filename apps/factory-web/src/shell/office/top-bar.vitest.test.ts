@@ -168,3 +168,33 @@ describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher a
     expect(readFileSync(new URL('../switcher/view/CompanySwitcherView.tsx', import.meta.url), 'utf8')).toContain('const items = switcherMenuItems(model, t, { onSiteChange, onFind: () => setFinder(true) })')
   })
 })
+
+describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, no ⋯); "Updates paused" only while updates are lost', () => {
+  const head = (html: string) => html.slice(html.indexOf('<div class="nds-workspace-subheader">'), html.indexOf('<main id="main-content"'))
+  it('the Orders list while live: "Orders" and nothing else in its head (prototype: the title only)', () => {
+    const band = head(draw('live'))
+    expect(band).toContain('Orders')
+    for (const part of ['fw-live', 'fw-band-print', 'Print', 'Chat', 'aria-haspopup="menu"']) expect(band, part).not.toContain(part)
+    expect(view).toContain("const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null")
+    expect(view).toContain('<DetailHeader dense title={here} meta={above || undefined} status={liveStatus} /* owr-b-3 W12')
+  })
+
+  it('updates lost: ONE short honest notice (en + it), in the head and in a window\'s bar; nothing while live or connecting', () => {
+    expect(head(draw('live-offline'))).toContain('Updates paused — reconnecting…')
+    expect(head(draw('live-offline', { locale: 'it' }))).toContain('Aggiornamenti in pausa — riconnessione…')
+    expect(topBar(draw('window-offline'))).toContain('Updates paused — reconnecting…')
+    expect(topBar(draw('window'))).not.toContain('fw-live')
+    expect(view).toContain("model.live === 'offline' ? (")
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale].shell!
+      expect(words['live.paused'], locale).toBeTruthy()
+      expect(words['live.live'], locale).toBeUndefined()
+      expect(words['live.connecting'], locale).toBeUndefined()
+    }
+    // On a phone the notice stays (rare and honest); only Print is a desktop part of the band.
+    expect(phoneCss).not.toMatch(/\.fw-office-subheader \.fw-live/)
+    expect(phoneCss).not.toMatch(/\.fw-live-word \{\s*display: none/)
+    expect(phoneCss).toMatch(/\.fw-office-subheader \.fw-band-print \{\s*display: none;/)
+  })
+})
+

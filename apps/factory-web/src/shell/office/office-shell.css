@@ -249,7 +249,8 @@
   outline: none;
 }
 
-/* ── B-W2b-05: the tab's live state in the band (and in a window's bar) ───────────────────────────────────────────── */
+/* ── B-W2b-05 → owr-b-3 W12: the tab's live state — nothing while live; ONE short notice while updates are lost ("Updates paused —
+   reconnecting…"), in a list head, a record band or a window's bar ─────────────────────────────────────────────────────────── */
 .fw-live {
   display: inline-flex;
   align-items: center;
@@ -265,10 +266,6 @@
   border-radius: var(--nds-radius-full);
   background: var(--nds-text-muted);
   flex: 0 0 auto;
-}
-
-.fw-live-live .fw-live-dot {
-  background: var(--nds-success);
 }
 
 .fw-live-offline {
@@ -373,18 +370,16 @@
     padding: var(--nds-space-12) var(--nds-space-16) calc(64px + env(safe-area-inset-bottom) + var(--nds-space-16));
   }
 
-  /* B-W2b-05: a window has no bottom bar; its bar's words give way to their icons. The page band stays one title on a
-     phone: the live state and Print are desktop and tablet parts of the band. */
+  /* B-W2b-05: a window has no bottom bar; its Back word gives way to its icon. */
   .fw-window-main {
     padding-bottom: calc(env(safe-area-inset-bottom) + var(--nds-space-16));
   }
 
-  .fw-window-back-word,
-  .fw-live-word {
+  .fw-window-back-word {
     display: none;
   }
 
-  .fw-office-subheader .fw-live,
+  /* owr-b-3 W12: the "updates paused" notice stays on a phone too (it is rare and honest); Print is a desktop and tablet part. */
   .fw-office-subheader .fw-band-print {
     display: none;
   }
