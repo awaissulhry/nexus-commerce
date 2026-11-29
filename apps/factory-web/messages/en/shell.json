@@ -8,7 +8,7 @@
       "signIn": "Sign in again with your authenticator app to see your work"
     },
     "home": {
-      "area": "Home",
+      "area": "Today",
       "main": "Main",
       "today": "Today",
       "approvals": "Approvals",
@@ -240,6 +240,7 @@
       "inbound": "Inbound",
       "receipts": "Receipts",
       "outbound": "Outbound",
+      "shippingGroup": "Shipping",
       "shipments": "Shipments",
       "settings": "Settings",
       "shipping": "Carriers & shipping",

@@ -10,14 +10,16 @@ const tabsOf = (role: Parameters<typeof rolePermissions>[0]) => bottomBarLayout(
 
 describe('the phone bottom bar: the person\'s 4 tabs and More (B-W2b-05, PLT-162)', () => {
   it('the Owner: Home, Sales, Warehouse, Production — every other area under More, in rail order', () => {
-    expect(tabsOf('owner')).toEqual(['home', 'sales', 'warehouse', 'production'])
+    // owr-b-2 (the Owner's pick E): the same four, drawn in the new rail order (Production 4th area, Warehouse 7th).
+    expect(tabsOf('owner')).toEqual(['home', 'sales', 'production', 'warehouse'])
     const more = bottomBarLayout(phoneNav(navOf('owner')), '/home/today').more.map((entry) => entry.id)
     const rail = navOf('owner').areas.map((area) => area.id)
     expect(more).toEqual(rail.filter((id) => !['home', 'sales', 'warehouse', 'production'].includes(id)))
   })
 
   it('each role gets its own areas (the ones it opens the most of), drawn in rail order', () => {
-    expect(tabsOf('warehouse')).toEqual(['home', 'products', 'purchasing', 'warehouse'])
+    // owr-b-2 (pick E): Warehouse (7th) now comes before Purchasing (9th) in the rail.
+    expect(tabsOf('warehouse')).toEqual(['home', 'products', 'warehouse', 'purchasing'])
     expect(tabsOf('sales')).toEqual(['home', 'sales', 'products', 'finance'])
     // B-W2b-61, B-W2b-65: Attendance and People settings are built and the floor supervisor opens neither, so Plant (every
     // page theirs) takes the fourth tab from People.

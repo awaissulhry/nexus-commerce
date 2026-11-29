@@ -4,7 +4,8 @@ import { Palette } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
- * Home (design 01 area 1 "Home"; A2 §1.4 "Home"). Labels are message keys (`shell:` = messages/<locale>/shell.json).
+ * Home (design 01 area 1 "Home"; A2 §1.4 "Home"; owr-b-2, the Owner's pick E: its word is the order workflow design's "Today" /
+ * "Oggi", its address stays /home). Labels are message keys (`shell:` = messages/<locale>/shell.json).
  * Main (no label on screen), in the tree's order: Today (SCR-029, B-W1-52), Approvals (SCR-030, B-W1-21: quote approvals in
  * W1), My tasks (SCR-233, B-W2a-40), Notifications (SCR-005, B-W2a-40), Mail to sort (SCR-019, B-W0-31). Insights:
  * Alerts (SCR-234, B-W2a-78); its other pages come with their steps (W2a/W2b).

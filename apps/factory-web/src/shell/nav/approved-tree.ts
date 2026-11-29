@@ -5,7 +5,9 @@
  * groups, pages, words, floor tiles and modes); held here so the navigation test (navigation-map.vitest.test.ts) can walk
  * it. A later wave that ships a page adds it here from the tree, with its address.
  *
- *  - OFFICE: the rail areas (the tree's `order`: People 11 — W2b, from B-W2b-55 —, Plant 12 right above Admin 13), their groups
+ *  - OFFICE: the rail areas (the tree's `order`; owr-b-2, the Owner's pick E: the order workflow design's seven first — Today 1,
+ *    Sales 2, Products 3, Production 4, Finance 5, People 6, Warehouse 7 with its Shipping heading — then Planning 8, Purchasing
+ *    9, Quality 10, Compliance 11, Plant 12 right above Admin 13), their groups
  *    and pages. `href` is the page's built address; `early` and `deferred` name a page the build ships outside its tree
  *    wave and why. owb- (order workflow, base settle 7): the lane's new office pages are declared here with wave `owb`,
  *    `href: null` and `deferred` naming the session that builds each; that session's land sets the address (one line) and
@@ -46,8 +48,9 @@ export const OFFICE: readonly TreeArea[] = [
   {
     id: 'home',
     order: 1,
-    title: 'Home',
-    titleIt: 'Home',
+    // owr-b-2 (the Owner's pick E): the order workflow design's word, "Today"; the address stays /home.
+    title: 'Today',
+    titleIt: 'Oggi',
     groups: [
       {
         label: 'Main',
@@ -183,163 +186,9 @@ export const OFFICE: readonly TreeArea[] = [
     ],
   },
   {
-    id: 'planning',
-    order: 4,
-    title: 'Planning',
-    titleIt: 'Pianificazione',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          { id: 'planning.mrp', title: 'What to buy & make', titleIt: 'Cosa comprare e produrre', wave: 'W1', href: '/planning/mrp' },
-          // W2b: B-W2b-132 Leather & cut plan (SCR-252), after What to buy & make (the design's order).
-          { id: 'planning.leather', title: 'Leather & cut plan', titleIt: 'Piano pelle e taglio', wave: 'W2b', href: '/planning/leather' },
-          // W2a: B-W2a-45 Planning board (SCR-122) and Lines & subcontractors (SCR-126). Capacity & load and Exceptions join between and after with their steps.
-          { id: 'planning.board', title: 'Planning board', titleIt: 'Tabellone di pianificazione', wave: 'W2a', href: '/planning/board' },
-          // B-W2a-70: Capacity & load (SCR-123) between the board and the allocation; Exceptions (SCR-125) after it.
-          { id: 'planning.capacity', title: 'Capacity & load', titleIt: 'Capacità e carico', wave: 'W2a', href: '/planning/capacity' },
-          { id: 'planning.allocation', title: 'Lines & subcontractors', titleIt: 'Linee e terzisti', wave: 'W2a', href: '/planning/allocation' },
-          { id: 'planning.exceptions', title: 'Exceptions', titleIt: 'Eccezioni', wave: 'W2a', href: '/planning/exceptions' },
-        ],
-      },
-      // W2b: B-W2b-263 Time & action (SCR-253), the design's group "Dates".
-      {
-        label: 'Dates',
-        labelIt: 'Date',
-        hideLabel: false,
-        pages: [
-          // W2b: B-W2b-336 Promise dates (SCR-109), first in the group (the design's order).
-          { id: 'planning.promise', title: 'Promise dates', titleIt: 'Date promesse', wave: 'W2b', href: '/planning/promise' },
-          { id: 'planning.milestones', title: 'Time & action', titleIt: 'Calendario T&A', wave: 'W2b', href: '/planning/milestones' },
-        ],
-      },
-      // W2b: B-W2b-339 Demand & forecast (SCR-374) and Master schedule & S&OP (SCR-202), the design's group "Long range".
-      {
-        label: 'Long range',
-        labelIt: 'Lungo periodo',
-        hideLabel: false,
-        pages: [
-          { id: 'planning.demand', title: 'Demand & forecast', titleIt: 'Domanda e previsioni', wave: 'W2b', href: '/planning/demand' },
-          { id: 'planning.mps', title: 'Master schedule & S&OP', titleIt: 'Piano principale e S&OP', wave: 'W2b', href: '/planning/mps' },
-        ],
-      },
-      // W2b: B-W2b-349 Planning reports (SCR-254), the design's group "Reports", before Settings.
-      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'planning.reports', title: 'Planning reports', titleIt: 'Report pianificazione', wave: 'W2b', href: '/planning/reports' }] },
-      // W2a: B-W2a-59 Planning settings (SCR-124, SCR-127).
-      {
-        label: 'Settings',
-        labelIt: 'Impostazioni',
-        hideLabel: false,
-        pages: [{ id: 'planning.settings', title: 'Planning settings', titleIt: 'Impostazioni pianificazione', wave: 'W2a', href: '/planning/settings' }],
-      },
-    ],
-  },
-  {
-    id: 'purchasing',
-    order: 5,
-    title: 'Purchasing',
-    titleIt: 'Acquisti',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          { id: 'purchasing.suppliers', title: 'Suppliers', titleIt: 'Fornitori', wave: 'W1', href: '/purchasing/suppliers' },
-          // W2a: B-W2a-69 Requests to buy (SCR-236).
-          { id: 'purchasing.requests', title: 'Requests to buy', titleIt: "Richieste d'acquisto", wave: 'W2a', href: '/purchasing/requests' },
-          { id: 'purchasing.orders', title: 'Purchase orders', titleIt: "Ordini d'acquisto", wave: 'W1', href: '/purchasing/orders' },
-        ],
-      },
-      // W2a: B-W2a-56 Subcontract orders (SCR-128, SCR-129).
-      {
-        label: 'Outside work',
-        labelIt: 'Lavorazioni esterne',
-        hideLabel: false,
-        pages: [{ id: 'purchasing.subcontracting', title: 'Subcontract orders', titleIt: 'Ordini ai terzisti', wave: 'W2a', href: '/purchasing/subcontracting' }],
-      },
-      // W2a: B-W2a-63 Returns & claims (SCR-131); W2b: B-W2b-347 RFQs & sourcing (SCR-222) before it.
-      {
-        label: 'Sourcing & claims',
-        labelIt: 'Offerte e reclami',
-        hideLabel: false,
-        pages: [
-          { id: 'purchasing.sourcing', title: 'RFQs & sourcing', titleIt: 'Richieste di offerta', wave: 'W2b', href: '/purchasing/sourcing' },
-          { id: 'purchasing.claims', title: 'Returns & claims', titleIt: 'Resi e reclami ai fornitori', wave: 'W2a', href: '/purchasing/claims' },
-        ],
-      },
-      // W2b: B-W2b-350 Purchasing reports (SCR-255).
-      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'purchasing.reports', title: 'Purchasing reports', titleIt: 'Report acquisti', wave: 'W2b', href: '/purchasing/reports' }] },
-      // W2b: B-W2b-354 Purchasing settings (SCR-256), the tree's Settings group (last).
-      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'purchasing.settings', title: 'Purchasing settings', titleIt: 'Impostazioni acquisti', wave: 'W2b', href: '/purchasing/settings' }] },
-    ],
-  },
-  {
-    id: 'warehouse',
-    order: 6,
-    title: 'Warehouse',
-    titleIt: 'Magazzino',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          { id: 'warehouse.stock', title: 'Stock', titleIt: 'Giacenze', wave: 'W1', href: '/warehouse/stock' },
-          { id: 'warehouse.hides', title: 'Hides', titleIt: 'Pelli', wave: 'W1', href: '/warehouse/hides' },
-          { id: 'warehouse.lots', title: 'Lots & traceability', titleIt: 'Lotti e tracciabilità', wave: 'W1', href: '/warehouse/lots' },
-          { id: 'warehouse.moves', title: 'Movements', titleIt: 'Movimenti', wave: 'W1', href: '/warehouse/moves' },
-        ],
-      },
-      {
-        label: 'Inbound',
-        labelIt: 'In entrata',
-        hideLabel: false,
-        pages: [{ id: 'warehouse.receipts', title: 'Receipts', titleIt: 'Ricevimenti', wave: 'W1', href: '/warehouse/receipts' }],
-      },
-      {
-        label: 'In the warehouse',
-        labelIt: 'In magazzino',
-        hideLabel: false,
-        // W2a: B-W2a-58 Picking & kits (SCR-237), B-W2a-28 Counts (SCR-132); W2b: B-W2b-326 Transfers (SCR-360).
-        pages: [
-          { id: 'warehouse.picking', title: 'Picking & kits', titleIt: 'Prelievi e kit', wave: 'W2a', href: '/warehouse/picking' },
-          // B-W2b-326: Transfers (SCR-360; the design's SCR-133). B-W2b-361: before Counts, the tree's order.
-          { id: 'warehouse.transfers', title: 'Transfers', titleIt: 'Trasferimenti', wave: 'W2b', href: '/warehouse/transfers' },
-          { id: 'warehouse.counts', title: 'Counts', titleIt: 'Inventari', wave: 'W2a', href: '/warehouse/counts' },
-        ],
-      },
-      {
-        label: 'Outbound',
-        labelIt: 'In uscita',
-        hideLabel: false,
-        pages: [
-          { id: 'warehouse.shipments', title: 'Shipments', titleIt: 'Spedizioni', wave: 'W1', href: '/warehouse/shipments' },
-          // owb-: Ready to ship (/warehouse/ready-to-ship), Our warehouses (/warehouse/our-warehouses).
-          { id: 'warehouse.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
-          { id: 'warehouse.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
-        ],
-      },
-      // W2b: B-W2b-356 Warehouse reports (SCR-257). The tree's Reports group, after Outbound and before Settings.
-      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'warehouse.reports', title: 'Warehouse reports', titleIt: 'Report magazzino', wave: 'W2b', href: '/warehouse/reports' }] },
-      {
-        label: 'Settings',
-        labelIt: 'Impostazioni',
-        hideLabel: false,
-        pages: [
-          { id: 'warehouse.locations', title: 'Locations', titleIt: 'Ubicazioni', wave: 'W1', href: '/warehouse/locations' },
-          { id: 'warehouse.shipping', title: 'Carriers & shipping', titleIt: 'Corrieri e spedizioni', wave: 'W1', href: '/warehouse/shipping' },
-          // W2b: B-W2b-355 Warehouse rules (SCR-258), last in Settings.
-          { id: 'warehouse.settings', title: 'Warehouse rules', titleIt: 'Regole di magazzino', wave: 'W2b', href: '/warehouse/settings' },
-        ],
-      },
-    ],
-  },
-  {
     id: 'production',
-    order: 7,
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 7.
+    order: 4,
     title: 'Production',
     titleIt: 'Produzione',
     groups: [
@@ -407,94 +256,9 @@ export const OFFICE: readonly TreeArea[] = [
     ],
   },
   {
-    id: 'quality',
-    order: 8,
-    title: 'Quality',
-    titleIt: 'Qualità',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          { id: 'quality.inspections', title: 'Inspections', titleIt: 'Ispezioni', wave: 'W1', href: '/quality/inspections' },
-          // W2a: B-W2a-67 Holds (SCR-078).
-          { id: 'quality.holds', title: 'Holds', titleIt: 'Blocchi', wave: 'W2a', href: '/quality/holds' },
-        ],
-      },
-      // W2a: B-W2a-68 Nonconformances (SCR-144, SCR-145) and B-W2a-65 Complaints (SCR-113 W2a part).
-      {
-        label: 'Problems',
-        labelIt: 'Problemi',
-        hideLabel: false,
-        pages: [
-          { id: 'quality.ncr', title: 'Nonconformances', titleIt: 'Non conformità', wave: 'W2a', href: '/quality/ncr' },
-          // W2b: B-W2b-119 Corrective actions (SCR-146), between Nonconformances and Complaints (the tree's order).
-          { id: 'quality.capa', title: 'Corrective actions', titleIt: 'Azioni correttive', wave: 'W2b', href: '/quality/capa' },
-          { id: 'quality.complaints', title: 'Complaints', titleIt: 'Reclami', wave: 'W2a', href: '/quality/complaints' },
-        ],
-      },
-      // W2b: B-W2b-138 Quality reports (SCR-147). The tree's Reports group, after Problems and before Settings.
-      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'quality.reports', title: 'Quality reports', titleIt: 'Report qualità', wave: 'W2b', href: '/quality/reports' }] },
-      // W2a: B-W2a-67 Defects & dispositions (SCR-079). After Problems (the tree's order).
-      {
-        label: 'Settings',
-        labelIt: 'Impostazioni',
-        hideLabel: false,
-        pages: [
-          // W2b: B-W2b-104 Inspection plans & AQL (SCR-077), first in Settings (the tree's order).
-          { id: 'quality.plans', title: 'Inspection plans & AQL', titleIt: 'Piani di controllo e AQL', wave: 'W2b', href: '/quality/plans' },
-          { id: 'quality.defects', title: 'Defects & dispositions', titleIt: 'Difetti e destinazioni', wave: 'W2a', href: '/quality/defects' },
-          // W2b: B-W2b-118 Quality rules (SCR-260).
-          { id: 'quality.settings', title: 'Quality rules', titleIt: 'Regole qualità', wave: 'W2b', href: '/quality/settings' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'compliance',
-    order: 9,
-    title: 'Compliance',
-    titleIt: 'Conformità',
-    groups: [
-      {
-        label: 'Main',
-        labelIt: 'Principali',
-        hideLabel: true,
-        pages: [
-          // W2b: B-W2b-266 Status board (SCR-119), first of Main (design compliance.status group "Pages: Status board · Certificates · …").
-          { id: 'compliance.status', title: 'Status board', titleIt: 'Stato conformità', wave: 'W2b', href: '/compliance/status' },
-          { id: 'compliance.certificates', title: 'Certificates', titleIt: 'Certificati', wave: 'W1', href: '/compliance/certificates' },
-          // W2b: B-W2b-268 Declarations & instructions (SCR-052), after Certificates (design compliance group Main).
-          { id: 'compliance.declarations', title: 'Declarations & instructions', titleIt: 'Dichiarazioni e istruzioni', wave: 'W2b', href: '/compliance/declarations' },
-          // W2b: B-W2b-269 Technical files (SCR-120), after Declarations & instructions (design compliance group Main).
-          { id: 'compliance.techfiles', title: 'Technical files', titleIt: 'Fascicoli tecnici', wave: 'W2b', href: '/compliance/techfiles' },
-          { id: 'compliance.labels', title: 'Labels & marking', titleIt: 'Etichette e marcature', wave: 'W1', href: '/compliance/labels' },
-          { id: 'compliance.tests', title: 'Tests & substances', titleIt: 'Test e sostanze', wave: 'W1', href: '/compliance/tests' },
-        ],
-      },
-      {
-        label: 'Product safety',
-        labelIt: 'Sicurezza prodotto',
-        hideLabel: false,
-        pages: [{ id: 'compliance.register', title: 'PPE register & recalls', titleIt: 'Registro DPI e richiami', wave: 'W1', href: '/compliance/register' }],
-      },
-      // W2b: B-W2b-264 Sourcing & claims (SCR-215), the design's group "Sustainability" (the product passport comes later).
-      {
-        label: 'Sustainability',
-        labelIt: 'Sostenibilità',
-        hideLabel: false,
-        pages: [{ id: 'compliance.sourcing', title: 'Sourcing & claims', titleIt: 'Filiera e dichiarazioni ambientali', wave: 'W2b', href: '/compliance/sourcing' }],
-      },
-      // W2b: B-W2b-272 Compliance reports (SCR-261). The tree's Reports group, after Sustainability.
-      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'compliance.reports', title: 'Compliance reports', titleIt: 'Report conformità', wave: 'W2b', href: '/compliance/reports' }] },
-      // W2b: B-W2b-265 Rules & markets (SCR-262), the tree's Settings group (last).
-      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'compliance.settings', title: 'Rules & markets', titleIt: 'Norme e mercati', wave: 'W2b', href: '/compliance/settings' }] },
-    ],
-  },
-  {
     id: 'finance',
-    order: 10,
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 10.
+    order: 5,
     title: 'Finance',
     titleIt: 'Amministrazione',
     groups: [
@@ -560,7 +324,8 @@ export const OFFICE: readonly TreeArea[] = [
   // People settings): their rows are declared in areas/people/nav.ts and show once their page is built.
   {
     id: 'people',
-    order: 11,
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 11.
+    order: 6,
     title: 'People',
     titleIt: 'Persone',
     groups: [
@@ -582,6 +347,259 @@ export const OFFICE: readonly TreeArea[] = [
       // B-W2b-64: People reports (SCR-264).
       { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'people.reports', title: 'People reports', titleIt: 'Report persone', wave: 'W2b', href: '/people/reports' }] },
       { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'people.settings', title: 'People settings', titleIt: 'Impostazioni persone', wave: 'W2b', href: '/people/settings' }] },
+    ],
+  },
+  {
+    id: 'warehouse',
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 6.
+    order: 7,
+    title: 'Warehouse',
+    titleIt: 'Magazzino',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          { id: 'warehouse.stock', title: 'Stock', titleIt: 'Giacenze', wave: 'W1', href: '/warehouse/stock' },
+          { id: 'warehouse.hides', title: 'Hides', titleIt: 'Pelli', wave: 'W1', href: '/warehouse/hides' },
+          { id: 'warehouse.lots', title: 'Lots & traceability', titleIt: 'Lotti e tracciabilità', wave: 'W1', href: '/warehouse/lots' },
+          { id: 'warehouse.moves', title: 'Movements', titleIt: 'Movimenti', wave: 'W1', href: '/warehouse/moves' },
+        ],
+      },
+      // owr-b-2 (the Owner's pick E; PL-review § 2): the order workflow design's Shipping area as a heading of Warehouse, after Main
+      // (Main's label is hidden), with its two pages in the design's order; Warehouse keeps the rest.
+      {
+        label: 'Shipping',
+        labelIt: 'Spedizione',
+        hideLabel: false,
+        pages: [
+          { id: 'warehouse.readyToShip', title: 'Ready to ship', titleIt: 'Pronto da spedire', wave: 'owb', href: '/warehouse/ready-to-ship' },
+          { id: 'warehouse.ourWarehouses', title: 'Our warehouses', titleIt: 'I nostri magazzini', wave: 'owb', href: '/warehouse/our-warehouses' },
+        ],
+      },
+      {
+        label: 'Inbound',
+        labelIt: 'In entrata',
+        hideLabel: false,
+        pages: [{ id: 'warehouse.receipts', title: 'Receipts', titleIt: 'Ricevimenti', wave: 'W1', href: '/warehouse/receipts' }],
+      },
+      {
+        label: 'In the warehouse',
+        labelIt: 'In magazzino',
+        hideLabel: false,
+        // W2a: B-W2a-58 Picking & kits (SCR-237), B-W2a-28 Counts (SCR-132); W2b: B-W2b-326 Transfers (SCR-360).
+        pages: [
+          { id: 'warehouse.picking', title: 'Picking & kits', titleIt: 'Prelievi e kit', wave: 'W2a', href: '/warehouse/picking' },
+          // B-W2b-326: Transfers (SCR-360; the design's SCR-133). B-W2b-361: before Counts, the tree's order.
+          { id: 'warehouse.transfers', title: 'Transfers', titleIt: 'Trasferimenti', wave: 'W2b', href: '/warehouse/transfers' },
+          { id: 'warehouse.counts', title: 'Counts', titleIt: 'Inventari', wave: 'W2a', href: '/warehouse/counts' },
+        ],
+      },
+      {
+        label: 'Outbound',
+        labelIt: 'In uscita',
+        hideLabel: false,
+        // owr-b-2: Ready to ship and Our warehouses moved up under the Shipping heading.
+        pages: [{ id: 'warehouse.shipments', title: 'Shipments', titleIt: 'Spedizioni', wave: 'W1', href: '/warehouse/shipments' }],
+      },
+      // W2b: B-W2b-356 Warehouse reports (SCR-257). The tree's Reports group, after Outbound and before Settings.
+      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'warehouse.reports', title: 'Warehouse reports', titleIt: 'Report magazzino', wave: 'W2b', href: '/warehouse/reports' }] },
+      {
+        label: 'Settings',
+        labelIt: 'Impostazioni',
+        hideLabel: false,
+        pages: [
+          { id: 'warehouse.locations', title: 'Locations', titleIt: 'Ubicazioni', wave: 'W1', href: '/warehouse/locations' },
+          { id: 'warehouse.shipping', title: 'Carriers & shipping', titleIt: 'Corrieri e spedizioni', wave: 'W1', href: '/warehouse/shipping' },
+          // W2b: B-W2b-355 Warehouse rules (SCR-258), last in Settings.
+          { id: 'warehouse.settings', title: 'Warehouse rules', titleIt: 'Regole di magazzino', wave: 'W2b', href: '/warehouse/settings' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'planning',
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 4.
+    order: 8,
+    title: 'Planning',
+    titleIt: 'Pianificazione',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          { id: 'planning.mrp', title: 'What to buy & make', titleIt: 'Cosa comprare e produrre', wave: 'W1', href: '/planning/mrp' },
+          // W2b: B-W2b-132 Leather & cut plan (SCR-252), after What to buy & make (the design's order).
+          { id: 'planning.leather', title: 'Leather & cut plan', titleIt: 'Piano pelle e taglio', wave: 'W2b', href: '/planning/leather' },
+          // W2a: B-W2a-45 Planning board (SCR-122) and Lines & subcontractors (SCR-126). Capacity & load and Exceptions join between and after with their steps.
+          { id: 'planning.board', title: 'Planning board', titleIt: 'Tabellone di pianificazione', wave: 'W2a', href: '/planning/board' },
+          // B-W2a-70: Capacity & load (SCR-123) between the board and the allocation; Exceptions (SCR-125) after it.
+          { id: 'planning.capacity', title: 'Capacity & load', titleIt: 'Capacità e carico', wave: 'W2a', href: '/planning/capacity' },
+          { id: 'planning.allocation', title: 'Lines & subcontractors', titleIt: 'Linee e terzisti', wave: 'W2a', href: '/planning/allocation' },
+          { id: 'planning.exceptions', title: 'Exceptions', titleIt: 'Eccezioni', wave: 'W2a', href: '/planning/exceptions' },
+        ],
+      },
+      // W2b: B-W2b-263 Time & action (SCR-253), the design's group "Dates".
+      {
+        label: 'Dates',
+        labelIt: 'Date',
+        hideLabel: false,
+        pages: [
+          // W2b: B-W2b-336 Promise dates (SCR-109), first in the group (the design's order).
+          { id: 'planning.promise', title: 'Promise dates', titleIt: 'Date promesse', wave: 'W2b', href: '/planning/promise' },
+          { id: 'planning.milestones', title: 'Time & action', titleIt: 'Calendario T&A', wave: 'W2b', href: '/planning/milestones' },
+        ],
+      },
+      // W2b: B-W2b-339 Demand & forecast (SCR-374) and Master schedule & S&OP (SCR-202), the design's group "Long range".
+      {
+        label: 'Long range',
+        labelIt: 'Lungo periodo',
+        hideLabel: false,
+        pages: [
+          { id: 'planning.demand', title: 'Demand & forecast', titleIt: 'Domanda e previsioni', wave: 'W2b', href: '/planning/demand' },
+          { id: 'planning.mps', title: 'Master schedule & S&OP', titleIt: 'Piano principale e S&OP', wave: 'W2b', href: '/planning/mps' },
+        ],
+      },
+      // W2b: B-W2b-349 Planning reports (SCR-254), the design's group "Reports", before Settings.
+      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'planning.reports', title: 'Planning reports', titleIt: 'Report pianificazione', wave: 'W2b', href: '/planning/reports' }] },
+      // W2a: B-W2a-59 Planning settings (SCR-124, SCR-127).
+      {
+        label: 'Settings',
+        labelIt: 'Impostazioni',
+        hideLabel: false,
+        pages: [{ id: 'planning.settings', title: 'Planning settings', titleIt: 'Impostazioni pianificazione', wave: 'W2a', href: '/planning/settings' }],
+      },
+    ],
+  },
+  {
+    id: 'purchasing',
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 5.
+    order: 9,
+    title: 'Purchasing',
+    titleIt: 'Acquisti',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          { id: 'purchasing.suppliers', title: 'Suppliers', titleIt: 'Fornitori', wave: 'W1', href: '/purchasing/suppliers' },
+          // W2a: B-W2a-69 Requests to buy (SCR-236).
+          { id: 'purchasing.requests', title: 'Requests to buy', titleIt: "Richieste d'acquisto", wave: 'W2a', href: '/purchasing/requests' },
+          { id: 'purchasing.orders', title: 'Purchase orders', titleIt: "Ordini d'acquisto", wave: 'W1', href: '/purchasing/orders' },
+        ],
+      },
+      // W2a: B-W2a-56 Subcontract orders (SCR-128, SCR-129).
+      {
+        label: 'Outside work',
+        labelIt: 'Lavorazioni esterne',
+        hideLabel: false,
+        pages: [{ id: 'purchasing.subcontracting', title: 'Subcontract orders', titleIt: 'Ordini ai terzisti', wave: 'W2a', href: '/purchasing/subcontracting' }],
+      },
+      // W2a: B-W2a-63 Returns & claims (SCR-131); W2b: B-W2b-347 RFQs & sourcing (SCR-222) before it.
+      {
+        label: 'Sourcing & claims',
+        labelIt: 'Offerte e reclami',
+        hideLabel: false,
+        pages: [
+          { id: 'purchasing.sourcing', title: 'RFQs & sourcing', titleIt: 'Richieste di offerta', wave: 'W2b', href: '/purchasing/sourcing' },
+          { id: 'purchasing.claims', title: 'Returns & claims', titleIt: 'Resi e reclami ai fornitori', wave: 'W2a', href: '/purchasing/claims' },
+        ],
+      },
+      // W2b: B-W2b-350 Purchasing reports (SCR-255).
+      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'purchasing.reports', title: 'Purchasing reports', titleIt: 'Report acquisti', wave: 'W2b', href: '/purchasing/reports' }] },
+      // W2b: B-W2b-354 Purchasing settings (SCR-256), the tree's Settings group (last).
+      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'purchasing.settings', title: 'Purchasing settings', titleIt: 'Impostazioni acquisti', wave: 'W2b', href: '/purchasing/settings' }] },
+    ],
+  },
+  {
+    id: 'quality',
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 8.
+    order: 10,
+    title: 'Quality',
+    titleIt: 'Qualità',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          { id: 'quality.inspections', title: 'Inspections', titleIt: 'Ispezioni', wave: 'W1', href: '/quality/inspections' },
+          // W2a: B-W2a-67 Holds (SCR-078).
+          { id: 'quality.holds', title: 'Holds', titleIt: 'Blocchi', wave: 'W2a', href: '/quality/holds' },
+        ],
+      },
+      // W2a: B-W2a-68 Nonconformances (SCR-144, SCR-145) and B-W2a-65 Complaints (SCR-113 W2a part).
+      {
+        label: 'Problems',
+        labelIt: 'Problemi',
+        hideLabel: false,
+        pages: [
+          { id: 'quality.ncr', title: 'Nonconformances', titleIt: 'Non conformità', wave: 'W2a', href: '/quality/ncr' },
+          // W2b: B-W2b-119 Corrective actions (SCR-146), between Nonconformances and Complaints (the tree's order).
+          { id: 'quality.capa', title: 'Corrective actions', titleIt: 'Azioni correttive', wave: 'W2b', href: '/quality/capa' },
+          { id: 'quality.complaints', title: 'Complaints', titleIt: 'Reclami', wave: 'W2a', href: '/quality/complaints' },
+        ],
+      },
+      // W2b: B-W2b-138 Quality reports (SCR-147). The tree's Reports group, after Problems and before Settings.
+      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'quality.reports', title: 'Quality reports', titleIt: 'Report qualità', wave: 'W2b', href: '/quality/reports' }] },
+      // W2a: B-W2a-67 Defects & dispositions (SCR-079). After Problems (the tree's order).
+      {
+        label: 'Settings',
+        labelIt: 'Impostazioni',
+        hideLabel: false,
+        pages: [
+          // W2b: B-W2b-104 Inspection plans & AQL (SCR-077), first in Settings (the tree's order).
+          { id: 'quality.plans', title: 'Inspection plans & AQL', titleIt: 'Piani di controllo e AQL', wave: 'W2b', href: '/quality/plans' },
+          { id: 'quality.defects', title: 'Defects & dispositions', titleIt: 'Difetti e destinazioni', wave: 'W2a', href: '/quality/defects' },
+          // W2b: B-W2b-118 Quality rules (SCR-260).
+          { id: 'quality.settings', title: 'Quality rules', titleIt: 'Regole qualità', wave: 'W2b', href: '/quality/settings' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'compliance',
+    // owr-b-2 (the Owner's pick E): the design's seven first; was 9.
+    order: 11,
+    title: 'Compliance',
+    titleIt: 'Conformità',
+    groups: [
+      {
+        label: 'Main',
+        labelIt: 'Principali',
+        hideLabel: true,
+        pages: [
+          // W2b: B-W2b-266 Status board (SCR-119), first of Main (design compliance.status group "Pages: Status board · Certificates · …").
+          { id: 'compliance.status', title: 'Status board', titleIt: 'Stato conformità', wave: 'W2b', href: '/compliance/status' },
+          { id: 'compliance.certificates', title: 'Certificates', titleIt: 'Certificati', wave: 'W1', href: '/compliance/certificates' },
+          // W2b: B-W2b-268 Declarations & instructions (SCR-052), after Certificates (design compliance group Main).
+          { id: 'compliance.declarations', title: 'Declarations & instructions', titleIt: 'Dichiarazioni e istruzioni', wave: 'W2b', href: '/compliance/declarations' },
+          // W2b: B-W2b-269 Technical files (SCR-120), after Declarations & instructions (design compliance group Main).
+          { id: 'compliance.techfiles', title: 'Technical files', titleIt: 'Fascicoli tecnici', wave: 'W2b', href: '/compliance/techfiles' },
+          { id: 'compliance.labels', title: 'Labels & marking', titleIt: 'Etichette e marcature', wave: 'W1', href: '/compliance/labels' },
+          { id: 'compliance.tests', title: 'Tests & substances', titleIt: 'Test e sostanze', wave: 'W1', href: '/compliance/tests' },
+        ],
+      },
+      {
+        label: 'Product safety',
+        labelIt: 'Sicurezza prodotto',
+        hideLabel: false,
+        pages: [{ id: 'compliance.register', title: 'PPE register & recalls', titleIt: 'Registro DPI e richiami', wave: 'W1', href: '/compliance/register' }],
+      },
+      // W2b: B-W2b-264 Sourcing & claims (SCR-215), the design's group "Sustainability" (the product passport comes later).
+      {
+        label: 'Sustainability',
+        labelIt: 'Sostenibilità',
+        hideLabel: false,
+        pages: [{ id: 'compliance.sourcing', title: 'Sourcing & claims', titleIt: 'Filiera e dichiarazioni ambientali', wave: 'W2b', href: '/compliance/sourcing' }],
+      },
+      // W2b: B-W2b-272 Compliance reports (SCR-261). The tree's Reports group, after Sustainability.
+      { label: 'Reports', labelIt: 'Report', hideLabel: false, pages: [{ id: 'compliance.reports', title: 'Compliance reports', titleIt: 'Report conformità', wave: 'W2b', href: '/compliance/reports' }] },
+      // W2b: B-W2b-265 Rules & markets (SCR-262), the tree's Settings group (last).
+      { label: 'Settings', labelIt: 'Impostazioni', hideLabel: false, pages: [{ id: 'compliance.settings', title: 'Rules & markets', titleIt: 'Norme e mercati', wave: 'W2b', href: '/compliance/settings' }] },
     ],
   },
   // W2a: B-W2a-53 the Plant area (Owner answer T2), its Maintenance pages: Machine requests (SCR-148), Maintenance jobs

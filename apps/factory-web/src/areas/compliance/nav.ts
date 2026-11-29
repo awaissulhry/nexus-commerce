@@ -10,7 +10,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * Labels are message keys (`shell:` = messages/<locale>/shell.json).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 9,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 9.
+  order: 11,
   area: {
     id: 'compliance',
     label: 'shell:nav.compliance.area',

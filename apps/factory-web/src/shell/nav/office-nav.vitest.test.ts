@@ -14,21 +14,23 @@ const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
 
 describe('the Office navigation (PLT-160: one declaration per area)', () => {
-  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (Home first, Admin last)', () => {
+  it('finds every areas/<area>/nav.ts by itself and orders them as the main sidebar (Home — "Today" — first, Admin last)', () => {
+    // owr-b-2 (the Owner's pick E): the 13 areas kept; the order workflow design's seven first, in its order — Today · Sales ·
+    // Products · Production · Finance · People · Warehouse (the design's Shipping, a heading in it) — then the other areas.
     expect(officeAreaDeclarations().map((d) => [d.order, d.area.id])).toEqual([
       [1, 'home'],
       [2, 'sales'],
       [3, 'products'],
-      [4, 'planning'],
-      [5, 'purchasing'],
-      [6, 'warehouse'],
-      [7, 'production'],
-      [8, 'quality'],
-      [9, 'compliance'],
-      [10, 'finance'],
-      // B-W2b-55: People, the tree's area 11 (its rows show once their pages are built).
-      [11, 'people'],
-      // B-W2a-53: Plant (Owner answer T2), the tree's area 12.
+      [4, 'production'],
+      [5, 'finance'],
+      // B-W2b-55: People (its rows show once their pages are built).
+      [6, 'people'],
+      [7, 'warehouse'],
+      [8, 'planning'],
+      [9, 'purchasing'],
+      [10, 'quality'],
+      [11, 'compliance'],
+      // B-W2a-53: Plant (Owner answer T2), right above Admin.
       [12, 'plant'],
       [13, 'admin'],
     ])
@@ -101,22 +103,23 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
       // B-W2a-70: Capacity & load and Exceptions read with planning.view too. B-W2b-132: Leather & cut plan too.
       // B-W2b-263: Time & action (Planning › Dates) reads with planning.view too.
       // B-W2b-339: Long range › Demand & forecast and Master schedule & S&OP read with planning.view too.
+      // owr-b-2 (pick E): Finance (5) and Warehouse (7) now come before Planning (8) and Purchasing (9).
+      ['finance', ['finance-reports-page']],
+      // B-W2b-355: Warehouse rules reads with inventory.stock.view too.
+      ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-rules']],
       ['planning', ['planning-mrp', 'planning-leather', 'planning-board', 'planning-capacity', 'planning-allocation', 'planning-exceptions', 'planning-milestones', 'planning-demand', 'planning-mps', 'planning-settings-page']],
       // B-W2a-56: Subcontract orders read with purchasing.view too; B-W2a-63: Returns & claims too; B-W2b-347: RFQs & sourcing too.
       // B-W2b-354: Purchasing settings reads with purchasing.view too.
       ['purchasing', ['purchasing-requests', 'purchasing-orders', 'purchasing-subcontracting', 'purchasing-sourcing', 'purchasing-claims', 'purchasing-settings']],
-      // B-W2b-355: Warehouse rules reads with inventory.stock.view too.
-      ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-rules']],
-      ['finance', ['finance-reports-page']],
     ])
     // The warehouse role reads the orders it receives against (and the parties: Customers and Suppliers), not the plan.
     expect(ids(officeNavFor(permissionCheck(['purchasing.view', 'inventory.stock.view', 'parties.view'])))).toEqual([
       ['sales', ['sales-customers']],
-      ['purchasing', ['purchasing-suppliers', 'purchasing-requests', 'purchasing-orders', 'purchasing-subcontracting', 'purchasing-sourcing', 'purchasing-claims', 'purchasing-settings']],
+      // B-W2a-51: Finance › Reports › Finance reports (the stock valuation) reads inventory.stock.view. owr-b-2 (pick E): Finance 5th.
+      ['finance', ['finance-reports-page']],
       // B-W2b-355: Warehouse rules reads with inventory.stock.view too.
       ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-rules']],
-      // B-W2a-51: Finance › Reports › Finance reports (the stock valuation) reads inventory.stock.view.
-      ['finance', ['finance-reports-page']],
+      ['purchasing', ['purchasing-suppliers', 'purchasing-requests', 'purchasing-orders', 'purchasing-subcontracting', 'purchasing-sourcing', 'purchasing-claims', 'purchasing-settings']],
     ])
   })
 
@@ -124,9 +127,10 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
     expect(ids(officeNavFor(permissionCheck(['inventory.locations.view'])))).toEqual([['warehouse', ['warehouse-locations']]])
     expect(ids(officeNavFor(permissionCheck(['production.settings.view'])))).toEqual([['production', ['production-floor-rules']]])
     expect(ids(officeNavFor(permissionCheck(['privacy.view'])))).toEqual([['admin', ['admin-privacy']]])
+    // owr-b-2 (pick E): Finance (5) before Warehouse (7).
     expect(ids(officeNavFor(permissionCheck(['inventory.stock.view', 'inventory.locations.view', 'shipping.settings.view'])))).toEqual([
-      ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-locations', 'warehouse-shipping', 'warehouse-rules']],
       ['finance', ['finance-reports-page']],
+      ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-locations', 'warehouse-shipping', 'warehouse-rules']],
     ])
   })
 
@@ -143,10 +147,11 @@ describe('labels, crumbs, palette pages and the phone bar come from the same man
   const nav = translateNav(officeNavFor(permissionCheck(OWNER_PERMISSIONS)), en)
 
   it('draws every label in the language (keys never reach the screen)', () => {
-    expect(nav.areas.map((area) => area.label)).toEqual(['Home', 'Sales', 'Purchasing', 'Admin'])
+    // owr-b-2 (pick E): the Home area's word is the design's "Today" (its address stays /home).
+    expect(nav.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Purchasing', 'Admin'])
     expect(nav.areas[3]?.sections?.map((s) => s.label)).toEqual(['Main', 'Organisation', 'Access', 'Platform', 'Data'])
     const it = translateNav(OFFICE_NAV, createScopedTranslator('it', messagesFor('it', ['shell']), 'shell'))
-    expect(it.areas.map((area) => area.label)).toEqual(['Home', 'Vendite', 'Prodotti', 'Pianificazione', 'Acquisti', 'Magazzino', 'Produzione', 'Qualità', 'Conformità', 'Amministrazione', 'Persone', 'Stabilimento', 'Sistema'])
+    expect(it.areas.map((area) => area.label)).toEqual(['Oggi', 'Vendite', 'Prodotti', 'Produzione', 'Amministrazione', 'Persone', 'Magazzino', 'Pianificazione', 'Acquisti', 'Qualità', 'Conformità', 'Stabilimento', 'Sistema'])
     expect(JSON.stringify(nav)).not.toContain('shell:')
   })
 
@@ -185,8 +190,9 @@ describe('labels, crumbs, palette pages and the phone bar come from the same man
 describe('owb-: the order workflow\'s nine rows, declared before their pages, show now that every page is built', () => {
   const FLIPPED: Record<string, [string, string, string]> = {
     'home-design-desk': ['home', 'home-top', 'orders.view.own'],
-    'warehouse-ready-to-ship': ['warehouse', 'warehouse-outbound', 'shipping.view'],
-    'warehouse-our-warehouses': ['warehouse', 'warehouse-outbound', 'shipping.view'],
+    // owr-b-2 (pick E): moved up from Outbound under Warehouse's Shipping heading (the design's Shipping area).
+    'warehouse-ready-to-ship': ['warehouse', 'warehouse-shipping-group', 'shipping.view'],
+    'warehouse-our-warehouses': ['warehouse', 'warehouse-shipping-group', 'shipping.view'],
     'production-baskets': ['production', 'production-main', 'workorders.view'],
     'production-chains': ['production', 'production-main', 'workorders.view'],
     'production-teams': ['production', 'production-main', 'workorders.view'],
@@ -310,6 +316,43 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
       expect(it(row.item.label), `it ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
     }
     expect(declaredRows.map((row) => it(row.item.label))).toEqual(["Di' all'ufficio", 'Prezzi per cliente', 'Prezzi concordati'])
+  })
+})
+// ── end owr- ──
+
+// ── owr-b-2 step 2.3 (the Owner's pick E; plan.md § 1 group 2 "Office menu", § 2 "13 menu areas (E)"; PL-review § 2) ──
+describe('owr-: the office menu, pick E — the 13 areas, the design\'s seven first in its order and words', () => {
+  const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
+  const owner = translateNav(officeNavFor(permissionCheck(templateOf('owner')!.permissions)), en)
+
+  it('the rail: Today · Sales · Products · Production · Finance · People · Warehouse, then Planning … Admin; nothing lost (13 areas)', () => {
+    expect(owner.areas.map((area) => area.label)).toEqual(['Today', 'Sales', 'Products', 'Production', 'Finance', 'People', 'Warehouse', 'Planning', 'Purchasing', 'Quality', 'Compliance', 'Plant', 'Admin'])
+    expect(OFFICE_NAV.areas).toHaveLength(13)
+    // "Today" is the Home area's word; its address stays.
+    expect(OFFICE_NAV.areas[0]).toMatchObject({ id: 'home', href: '/home' })
+  })
+
+  it('Warehouse\'s Shipping heading holds Ready to ship and Our warehouses, right after Main; Warehouse keeps the rest (Shipments in Outbound)', () => {
+    const warehouse = owner.areas.find((area) => area.id === 'warehouse')!
+    expect(warehouse.sections!.map((section) => [section.id, section.label, !!section.hideLabel])).toEqual([
+      ['warehouse-main', 'Main', true],
+      ['warehouse-shipping-group', 'Shipping', false],
+      ['warehouse-inbound', 'Inbound', false],
+      ['warehouse-in-the-warehouse', 'In the warehouse', false],
+      ['warehouse-outbound', 'Outbound', false],
+      ['warehouse-reports', 'Reports', false],
+      ['warehouse-settings', 'Settings', false],
+    ])
+    expect(warehouse.sections![1]!.items.map((item) => item.label)).toEqual(['Ready to ship', 'Our warehouses'])
+    expect(warehouse.sections![4]!.items.map((item) => item.id)).toEqual(['warehouse-shipments'])
+    // The Warehouse address still opens Stock for whoever reads it (Main stays first).
+    expect(firstOfficePage(officeNavFor(permissionCheck(templateOf('warehouse')!.permissions)), { areaId: 'warehouse' })).toBe('/warehouse/stock')
+    const it = createScopedTranslator('it', messagesFor('it', ['shell']), 'shell')
+    expect([it('shell:nav.home.area'), it('shell:nav.warehouse.shippingGroup')]).toEqual(['Oggi', 'Spedizione'])
+  })
+
+  it('Production keeps the design\'s four first (owb-fl-lm9), so the design\'s order holds inside the areas it shares', () => {
+    expect(owner.areas.find((area) => area.id === 'production')!.sections![0]!.items.slice(0, 4).map((item) => item.label)).toEqual(['Baskets board', 'Teams', 'Order structures', 'Chains'])
   })
 })
 // ── end owr- ──

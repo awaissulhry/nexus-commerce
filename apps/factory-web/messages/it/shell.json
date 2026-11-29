@@ -8,7 +8,7 @@
       "signIn": "Accedi di nuovo con l'app di autenticazione per vedere il tuo lavoro"
     },
     "home": {
-      "area": "Home",
+      "area": "Oggi",
       "main": "Principali",
       "today": "Oggi",
       "approvals": "Approvazioni",
@@ -240,6 +240,7 @@
       "inbound": "In entrata",
       "receipts": "Ricevimenti",
       "outbound": "In uscita",
+      "shippingGroup": "Spedizione",
       "shipments": "Spedizioni",
       "settings": "Impostazioni",
       "shipping": "Corrieri e spedizioni",

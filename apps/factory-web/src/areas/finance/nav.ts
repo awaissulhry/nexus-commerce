@@ -11,7 +11,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * messages/<locale>/shell.json); each row's permission is the one its page's API needs.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 10,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 10.
+  order: 5,
   area: {
     id: 'finance',
     label: 'shell:nav.finance.area',
