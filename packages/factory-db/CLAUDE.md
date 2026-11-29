@@ -725,7 +725,15 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    99999, the style's own company or any company for a style of the whole factory; deleted freely) and the partial unique
    `StyleOtherCost_one_name` (a name once per style and company, whatever its case)),
    `…_packaging_garments_per_carton_guards` (owb-pd-f5, between its generated schema and policy folders: the CHECK
-   `PackagingDefault_garments_per_carton_range`, a default's garments per carton null or 1 to 10 000; no function redefined):
+   `PackagingDefault_garments_per_carton_range`, a default's garments per carton null or 1 to 10 000; no function redefined),
+   `…_owr_chat_rest_guards` (order workflow, the rest owr-b-1 half A, between its generated schema and policy folders: the
+   chat side tables ChatGroup, ChatGroupMember, ChatMention, MessageErasure, MessageHide, OrderPortalPerson, the site's
+   FloorRoom, StyleArtwork, CustomerFileAsk, OrderStructureStep, HelpCall's customer ask and the new Thread_chat_record
+   trigger; it REDEFINES, widening only, `factory_message_about_check` of `…_order_apply_guards` (aboutKind 'Bundle' on an
+   office message of the basket's own work order thread) and `factory_style_image_guard` of `…_styles_libraries_w2b_guards`
+   ('view' may still change on a released revision's picture)), `…_owr_book_prices_guards` (owr-b-1 half B: the brand's own
+   customer book (D10: partner grants only, the office none), BrandBookAgreement, OrderDeliverTo, AgreedPrice / Step / Ask,
+   the draft line's leather; no earlier function redefined):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
