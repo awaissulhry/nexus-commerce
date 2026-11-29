@@ -296,3 +296,31 @@ export function bandSlotsOf(band: { readonly [Slot in BandSlot]?: unknown }): re
   })
 }
 // ---- end owb-b5
+
+// ---- owr-b-3 (F1; plan § 3 D12, R2 F1): the design band's doors ---------------------------------------------------------------------
+/**
+ * What the design band (`design`) draws of the band's doors. The page's own ⋯ items and the shell's Print are ACTIONS: the band has a ⋯
+ * only when it holds one — the page's items, then Print INSIDE it, then the frame's ONE Keyboard line; with none there is no ⋯ (the page
+ * reaches the Keyboard window through `useRecordFrame().openKeys`). The shell's live state is a quiet dot after the chips, never a word
+ * chip. A page that places these doors on its own body (`doorsOnPage`: the order and Draft/Sent pages' Overview, BandDoors) gets none of
+ * them in its band. Today's band (no `design`) is not this rule: its ⋯ always (with Keyboard), its Print button, its Live chip.
+ */
+export interface DesignDoors {
+  readonly menu: boolean
+  readonly print: 'menu' | 'none'
+  readonly live: 'dot' | 'none'
+}
+
+export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly more: number; readonly print: boolean; readonly live: boolean }): DesignDoors {
+  if (input.doorsOnPage) return { menu: false, print: 'none', live: 'none' }
+  return { menu: input.more > 0 || input.print, print: input.print ? 'menu' : 'none', live: input.live ? 'dot' : 'none' }
+}
+
+/**
+ * Where the band's Chat opens (owr-b-3, D6): the office's chat panel only when the frame asks for it AND the office shell has its chat
+ * door AND the page names its record (the panel opens AT a record); otherwise the docked thread, as today.
+ */
+export function chatTargetOf(asked: 'dock' | 'panel', can: { readonly door: boolean; readonly record: boolean }): 'dock' | 'panel' {
+  return asked === 'panel' && can.door && can.record ? 'panel' : 'dock'
+}
+// ---- end owr-b-3

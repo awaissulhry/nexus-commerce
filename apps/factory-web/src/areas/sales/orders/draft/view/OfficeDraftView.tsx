@@ -312,7 +312,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: "number · subject" once the order has its number (Sent); a draft keeps its title.
         title: number ? `${number} · ${title ?? ''}` : t('head.title', { title: title ?? '' }),
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
-        ...(model.picture ? { design: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
+        // owr-b-3 (F1, D12): `doorsOnPage` — Print and the Keyboard window sit in Order facts, Live in Where it is now (BandDoors).
+        ...(model.picture ? { design: true, doorsOnPage: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
         ...(model.picture

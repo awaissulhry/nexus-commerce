@@ -20,7 +20,8 @@ const band = {
   people: createElement('button', { type: 'button' }, '4 people'),
   more: [{ id: 'cancel', label: 'Cancel the order…' }],
 }
-const page = (design: boolean) => render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band: { ...band, ...(design ? { design: true } : {}) }, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', children: createElement('p', null, 'The body') }))
+// owr-b-3 (F1, pin moved): the order page passes `doorsOnPage` with `design` — its ⋯ items, Print and Live live on its Overview.
+const page = (design: boolean) => render(createElement(RecordFrame, { recordType: 'SalesOrder', personId: 'u1', band: { ...band, ...(design ? { design: true, doorsOnPage: true } : {}) }, thread: createElement('div', null, 'messages'), threadLabel: 'The order’s thread', children: createElement('p', null, 'The body') }))
 
 describe('owb-of-lm20: the design band', () => {
   it('one row: Back · title · the customer · the chips · Chat · People · the main button LAST', () => {
@@ -31,9 +32,10 @@ describe('owb-of-lm20: the design band', () => {
     expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
-  it('no ⋯ menu, no fold, no shell Live or Print in it; without `design` today\'s band (the ⋯ is there)', () => {
+  it('the order page (`doorsOnPage`): no ⋯ menu, no fold, no shell Live or Print in it; without `design` today\'s band (the ⋯ is there)', () => {
     const html = page(true)
     expect(html).not.toContain('Cancel the order…')
+    expect(html).not.toContain('aria-haspopup="menu"') // owr-b-3 (pin moved): no ⋯ although the page passes `more`
     expect(html).not.toContain('fw-rcf-meta-fold')
     expect(html).not.toContain('fw-rcf-live')
     expect(html).not.toContain('nds-detailhdr')
@@ -57,7 +59,8 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     expect(read('../../sales/orders/record/view/overview/WhereCard.tsx')).toContain('<BandLive />')
   })
   it('the Draft/Sent page: the design band; Print and the Keyboard window in Order facts, Live in Where it is now', () => {
-    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, ref: model.customer?.name }')
+    // owr-b-3 (pin moved): `doorsOnPage` — the design band draws none of those doors itself.
+    expect(read('../../sales/orders/draft/view/OfficeDraftView.tsx')).toContain('...(model.picture ? { design: true, doorsOnPage: true, ref: model.customer?.name }')
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
     expect(overview).toContain('aside={<BandDoorsRow />')
     expect(overview).toContain('aside={<BandLive />')

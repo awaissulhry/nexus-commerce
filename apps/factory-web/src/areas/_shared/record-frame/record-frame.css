@@ -226,6 +226,10 @@
 .fw-rcf-dref { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* owr-b-3 (F1, plan D12): the shell's live state is a quiet dot after the chips, never a word chip — its words stay its name (aria-label)
+   and its tip (title); the dot keeps the live tokens of office-shell.css (.fw-live-dot). */
+.fw-rcf-dlive { display: inline-flex; align-items: center; }
+.fw-rcf-dlive .fw-live-word { display: none; }
 @media (max-width: 719px) {
   .fw-rcf-dref { display: none; }
   .fw-rcf-dacts { width: 100%; margin-left: 0; justify-content: flex-start; }

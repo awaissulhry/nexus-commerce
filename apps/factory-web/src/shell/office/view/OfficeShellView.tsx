@@ -220,15 +220,21 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   ) : undefined
   // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too).
   const query = model.query ?? ''
-  const printAction = model.printKind ? (
+  const printHref = model.printKind ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null
+  const printAction = model.printKind && printHref ? (
     <Button asChild size="sm" variant="quiet">
-      <a className="fw-band-print" href={toHref(printAddressOf(model.path, query, OFFICE_PAGES))} target="_blank" rel="noopener" aria-label={t(model.printKind === 'record' ? 'print.record' : 'print.view')}>
+      <a className="fw-band-print" href={printHref} target="_blank" rel="noopener" aria-label={t(model.printKind === 'record' ? 'print.record' : 'print.view')}>
         <Printer size={14} aria-hidden /> {t('print.print')}
       </a>
     </Button>
   ) : undefined
+  // owr-b-3 (F1, D12): the same Print as a line, for the design band's ⋯ (Print INSIDE it; band-slot.tsx BandPrint).
+  const printLine = useMemo(
+    () => (printHref ? { href: printHref, label: t('print.print'), hint: t(model.printKind === 'record' ? 'print.record' : 'print.view') } : undefined),
+    [printHref, model.printKind, t],
+  )
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; live and Print stay beside it) ----
-  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction })
+  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction, print: printLine })
 
   if (frame === 'print') {
     const company = model.switcher.companies.find((entry) => entry.code === model.switcher.company) ?? null

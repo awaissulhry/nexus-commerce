@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal, Printer } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Kbd } from '@nexus/ui/primitives'
@@ -29,6 +29,13 @@ import { currentAddress, keptScopeOf, withThread, writeSearch } from './address'
 // B-TH-229: "Thread · 2 new".
 import { threadButtonWords } from './model'
 import { bandSlotsOf } from './model' // owb-b5 (w5.2): the design band's slots
+// ---- owr-b-3 (F1; plan D6, D12): the band's Chat target (dock │ panel), the design band's doors, the People faces slot
+import { FRAME_CHAT_TARGET, type FrameChatTarget } from '../../../lib/record-frame/model'
+import { useOfficeChatDoor } from '../../../shell/office/chat/chat-door'
+import { useChatCount } from '../../../shell/office/chat/use-chat-count'
+import { chatTargetOf, designDoorsOf, sameRecord } from './model'
+import { BandPeopleFaces } from './BandPeopleFaces'
+// ---- end owr-b-3
 import './record-frame.css'
 // pp-k1 k1.2: the one notice's rules moved with RecordNotices to the lib; loaded right after the frame's, where they stood in
 // record-frame.css (the same cascade on every office record page; RecordNotices loads them itself where no office frame is).
@@ -80,6 +87,11 @@ export interface RecordBand {
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
+  // ---- owr-b-3 (F1; plan § 3 D12): the design band draws a ⋯ only when it holds an action (the page's `more`, or the shell's Print —
+  // Print INSIDE the ⋯), and the shell's live state as a quiet dot after the chips (model.ts designDoorsOf). `doorsOnPage`: the page
+  // places those doors on its own body instead (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
+  readonly doorsOnPage?: boolean
+  // ---- end owr-b-3
 }
 
 export interface RecordFrameProps {
@@ -127,6 +139,11 @@ export interface RecordFrameProps {
   // it, and only its thread takes it (the page's dock moves its pick there first). Absent: asks name no record (the page's one thread).
   readonly record?: FrameRecord
   // ---- end F-OP-212
+  // ---- owr-b-3 (F1; plan D6, R2 F4): where the band's Chat opens the conversation — `dock` (the docked thread, as today) or `panel`
+  // (the office's ONE chat panel, at this record; no dock is drawn). Absent: FRAME_CHAT_TARGET (`dock`; owr-s1-4 flips it ONCE). The
+  // panel needs the office shell's chat door and the page's `record`; without either the frame keeps the dock (model.ts chatTargetOf).
+  readonly chatTarget?: FrameChatTarget
+  // ---- end owr-b-3
 }
 
 // B-TH-264 follow-up: the body's files in the thread's ONE viewer (the types live in model.ts).
@@ -342,7 +359,7 @@ export function RecordFrame(props: RecordFrameProps) {
   )
 }
 
-function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */ }: RecordFrameProps) {
+function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */ }: RecordFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
   const printing = usePrintMode()
@@ -358,7 +375,13 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   // F-OP-301 (walk #5): the chosen width is one per record type (never per tab); `dockTab` keeps "hidden".
   const sizes = useThreadWidth(recordType, personId, { keys: false, startHidden: closed /* B-TH-269 (R-10) */, rememberHidden: dockTab !== undefined })
   const width = dockWidth({ chosen: sizes.remembered ? sizes.width : null, defaultWidth, viewport: wideViewport ? 1600 : 1440 })
-  const hasThread = thread !== null
+  // ---- owr-b-3 (F1, D6): the person has a conversation on this record (`thread`); it docks beside the body (`hasThread`) unless the
+  // band's Chat opens the office's chat panel at the record instead (`toPanel`: no dock then).
+  const chatDoor = useOfficeChatDoor()
+  const toPanel = chatTargetOf(chatTarget, { door: chatDoor !== null, record: Boolean(record?.type && record?.id) }) === 'panel'
+  const chatHere = thread !== null
+  const hasThread = chatHere && !toPanel
+  // ---- end owr-b-3
   // F-SA-262: a dock scope in the address (`general`, `project:…`, `wo:…`, `all`: the order page's pick) keeps the narrow view open too.
   const viewOpen = viewOpenOf(params?.get(THREAD_PARAM) ?? null)
   const [details, setDetails] = useState(false)
@@ -371,6 +394,31 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const pageRecord = useMemo<FrameRecord | null>(() => (ownType && ownId ? { type: ownType, id: ownId } : null), [ownType, ownId])
   const pageRecordRef = useRef(pageRecord)
   pageRecordRef.current = pageRecord
+  // ---- owr-b-3 (F1, D6): the panel at this record — its new messages ("Chat · 2 new"), open here or not, the Chat button's press.
+  const panelCount = useChatCount(toPanel ? pageRecord : null)
+  const panelHere = toPanel && chatDoor !== null && chatDoor.open && sameRecord(chatDoor.at, pageRecord)
+  const togglePanel = useCallback(() => {
+    if (!chatDoor || !pageRecord) return
+    if (chatDoor.open && sameRecord(chatDoor.at, pageRecord)) chatDoor.close()
+    else chatDoor.openAt(pageRecord)
+  }, [chatDoor, pageRecord])
+  const openPanel = useCallback(() => {
+    if (chatDoor && pageRecord) chatDoor.openAt(pageRecord)
+  }, [chatDoor, pageRecord])
+  const latestPanel = useRef(togglePanel)
+  latestPanel.current = togglePanel
+  // ⌘J opens and closes the panel at this record (the dock's ⌘J below is off: there is no dock).
+  useEffect(() => {
+    if (!toPanel || !chatHere) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!isThreadKey(event)) return
+      event.preventDefault()
+      latestPanel.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toPanel, chatHere])
+  // ---- end owr-b-3
   const [composeAsk, setComposeAsk] = useState<ComposeAsk | null>(null)
   // ---- end F-OP-212
   const [discussAsk, setDiscussAsk] = useState<DiscussAsk | null>(null) // F-SA-265
@@ -601,7 +649,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       clearDoor: () => setDoor(null),
       reportNew: setFresh,
       openDoor /* B-TH-262 */,
-      showThread /* B-TH-265 */,
+      showThread: toPanel ? openPanel : showThread /* B-TH-265 · owr-b-3: with the panel as the chat target, the panel at this record */,
       ...(hasThread ? { setThread } : {}) /* F-OP-209: the dock's pick writes the address here, and only here */,
       ...(hasThread ? { openFiles, filesAsk, clearFiles } : {}) /* B-TH-264 follow-up */,
       ...(hasThread ? { discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow } : {}) /* F-SA-265: only where the page has a conversation */,
@@ -610,11 +658,44 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       ...(hasThread ? { followers, reportFollowers } : {}) /* F-OO-135: only where the page has a conversation */,
       openKeys /* owb-of-lm20 */,
     }),
-    [mode, width, phone, choose, closeView, door, openDoor, showThread, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers, openKeys],
+    [mode, width, phone, choose, closeView, door, openDoor, showThread, toPanel, openPanel, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers, openKeys],
   )
 
   const buttonWords = threadButtonWords(fresh) // B-TH-229
   const slots = bandSlotsOf(band) // owb-b5 (w5.2): the slots the page filled; none: today's band
+  // ---- owr-b-3 (F1): the frame's ONE Keyboard line (today's ⋯ always ends with it; the design band's ⋯ too, when it has one).
+  const keysLine: MenuItemDef = { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }
+  // The design band's doors (model.ts designDoorsOf): a ⋯ only with an action (the page's items, then the shell's Print INSIDE it, then
+  // Keyboard); the live state a quiet dot after the chips; none of them where the page places them on its body (`doorsOnPage`).
+  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, more: band.more?.length ?? 0, print: Boolean(slot.print), live: Boolean(slot.status) })
+  const printLine: MenuItemDef | null = doors.print === 'menu' && slot.print ? { id: 'print', label: slot.print.label, description: slot.print.hint, icon: <Printer size={15} aria-hidden />, href: slot.print.href, target: '_blank' } : null
+  const designMore = doors.menu ? (
+    <Menu
+      label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
+      items={[...(band.more ?? []), ...(printLine ? [printLine] : []), { id: 'sep-keys', separator: true }, keysLine]}
+      align="right"
+      triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
+    />
+  ) : null
+  // The People place: the page's own part; else the People faces slot at the page's record (S1 owr-s1-6; the stub draws nothing).
+  const peoplePart = slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : pageRecord ? <BandPeopleFaces record={pageRecord} /> : null
+  // The Chat button when the band's Chat opens the office's chat panel at this record: "Chat" / "Chat · 2 new" from the panel's count.
+  const panelWords = threadButtonWords(panelCount ?? 0)
+  const panelButton =
+    toPanel && chatHere ? (
+      <Button
+        size="sm"
+        variant={panelHere ? 'tonal' : 'secondary'}
+        aria-pressed={panelHere}
+        aria-keyshortcuts="Meta+J Control+J"
+        aria-label={panelWords.label ? t(panelWords.label.key, { count: panelWords.label.count }) : undefined}
+        onClick={togglePanel}
+        title={t('thread.hintPanel')}
+      >
+        <MessageSquare size={14} aria-hidden /> <span>{t(panelWords.key, panelWords.count === undefined ? undefined : { count: panelWords.count })}</span>
+      </Button>
+    ) : null
+  // ---- end owr-b-3
   const threadButton = hasThread ? (
     // The tonal tint says "open" (aria-pressed for screen readers); not `active`, whose primary hover would darken the tonal words.
     <Button
@@ -631,8 +712,9 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           conversation it holds ("Thread · SO-…"). */}
       <MessageSquare size={14} aria-hidden /> <span>{mode === 'stacked' && namedButton ? namedButton : t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
     </Button>
-  ) : null
+  ) : panelButton /* owr-b-3: the panel as the chat target */
   // owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML): the design band — one row that wraps; the acts at its end, the main button LAST.
+  // owr-b-3 (F1, D12): then the ⋯ only when it holds an action (Print inside it), as the portal's band; Live a quiet dot after the chips.
   const designBand = band.design ? (
     <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
       <span className="fw-rcf-dback">
@@ -649,10 +731,12 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           {band.save}
         </span>
       ) : null}
+      {doors.live === 'dot' ? <span className="fw-rcf-dlive">{slot.status}</span> : null}
       <div className="fw-rcf-dacts">
-        {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton}
-        {slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : null}
+        {chatHere && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton}
+        {peoplePart}
         {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}
+        {designMore}
       </div>
     </div>
   ) : null
@@ -687,11 +771,11 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       actions={
         <span className="fw-rcf-actions">
           {band.primary && <span className="fw-rcf-primary">{band.primary}</span>}
-          {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton /* owb-b5 (w5.2): the Chat door takes the Thread button's place */}
-          {slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : null /* owb-b5 (w5.2) */}
+          {chatHere && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton /* owb-b5 (w5.2): the Chat door takes the Thread button's place */}
+          {peoplePart /* owb-b5 (w5.2) · owr-b-3: the People faces slot where the page passes no People of its own */}
           <Menu
             label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
-            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }]}
+            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), keysLine]}
             align="right"
             triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
           />
