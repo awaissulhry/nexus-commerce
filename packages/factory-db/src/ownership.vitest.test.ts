@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FISCAL_KINDS, FLOOR_DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
-import { checkOwnership, OwnershipError, partnerWalledColumns, PERSONAL_PURPOSES, personalDataOf, policyInputs, type OwnershipFile } from './ownership'
+import { checkOwnership, OwnershipError, PARTY_CONTROLLED_MODELS, PARTY_PERSONAL_PURPOSES, partnerWalledColumns, PERSONAL_PURPOSES, personalDataOf, policyInputs, type OwnershipFile } from './ownership'
 import { TENANT_ID_DEFAULT } from './roles'
 import { parseSchema } from './schema-models'
 import { loadOwnership, loadSchema } from './tools'
@@ -956,6 +956,152 @@ describe('model ownership', () => {
       expect(problems([...loadOwnership(), classify(['name'])], [...loadSchema(), ...workers])).toEqual([])
       expect(problems([...loadOwnership(), classify(['name'], 'Skill')], [...loadSchema(), ...workers])).toEqual([
         'ownership/example-people.json: ExamplePerson: personal.via names Skill, which lists no personal data of its own (its subject is the person)',
+      ])
+    })
+  })
+
+  // owr-b-1 (D10, the Owner's yes of 2026-11-29): the brand's own customer book. The brand is the controller (GDPR art.
+  // 28), the factory the processor: only the partner role reaches these models, scoped by party; the factory reads nothing.
+  describe('the party is the controller (D10, the brand\'s own customer book)', () => {
+    const book = (files: ReturnType<typeof copy>) => files.find((file) => file.file === 'brand-book.json')!.data.models
+    const people = (files: ReturnType<typeof copy>) => files.find((file) => file.file === 'people.json')!.data.models
+
+    it('holds on the real schema: the marked models are exactly PARTY_CONTROLLED_MODELS, partner only, party-scoped', () => {
+      expect(problems(loadOwnership())).toEqual([])
+      const marked = loadOwnership().flatMap(({ data }) => Object.entries((data as { models: Record<string, { controller?: string }> }).models).filter(([, entry]) => entry.controller === 'party').map(([name]) => name))
+      expect(marked.sort()).toEqual([...PARTY_CONTROLLED_MODELS].sort())
+      expect([...PARTY_CONTROLLED_MODELS].sort()).toEqual(['BrandCustomer', 'BrandCustomerAddress', 'BrandCustomerChange', 'BrandCustomerContact', 'BrandCustomerLink', 'BrandCustomerOrder', 'BrandCustomerPayment'])
+      for (const name of PARTY_CONTROLLED_MODELS) {
+        const entry = book(copy())[name]!
+        expect(Object.keys(entry.access)).toEqual(['factory_partner_runtime'])
+        expect(entry.access.factory_partner_runtime.scopedBy).toEqual(['party'])
+        expect(entry.keyColumns.party).toBe('partyId')
+      }
+      // The processor-contract record and the delivery copy are not book models: the office reads them.
+      const agreements = book(copy()).BrandBookAgreement!
+      expect(agreements.controller).toBeUndefined()
+      expect(Object.keys(agreements.access).sort()).toEqual(['factory_partner_runtime', 'factory_runtime'])
+    })
+
+    it('(a) refuses a book model that is not marked, and a marked model the constant does not name', () => {
+      const files = copy()
+      delete book(files).BrandCustomerLink!.controller
+      expect(problems(files)).toEqual([
+        'ownership/brand-book.json: BrandCustomerLink is in PARTY_CONTROLLED_MODELS, so it must be marked "controller": "party"',
+      ])
+      const more = copy()
+      book(more).OrderDeliverTo!.controller = 'party'
+      expect(problems(more)).toEqual(
+        expect.arrayContaining([
+          'ownership/brand-book.json: OrderDeliverTo: "controller": "party" is only for the brand\'s own customer book (PARTY_CONTROLLED_MODELS in src/ownership.ts), and OrderDeliverTo is not one of its models',
+          'ownership/brand-book.json: OrderDeliverTo: factory_runtime: the party is the controller, so only factory_partner_runtime may reach this model (the factory reads nothing of the brand\'s book)',
+        ]),
+      )
+    })
+
+    it('refuses the mark on a worker table, and any controller but "party"', () => {
+      const files = copy()
+      people(files).Employee!.controller = 'party'
+      const found = problems(files)
+      expect(found).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/people\.json: Employee: "controller": "party" is only for the brand's own customer book .*Employee is not one of its models/),
+          'ownership/people.json: Employee: factory_runtime: the party is the controller, so only factory_partner_runtime may reach this model (the factory reads nothing of the brand\'s book)',
+          'ownership/people.json: Employee: factory_floor_runtime: the party is the controller, so only factory_partner_runtime may reach this model (the factory reads nothing of the brand\'s book)',
+        ]),
+      )
+      const other = copy()
+      book(other).BrandCustomer!.controller = 'tenant'
+      // Not "party": the book's personal columns fall back under the worker rule too, so more lines follow.
+      expect(problems(other)).toEqual(expect.arrayContaining(['ownership/brand-book.json: BrandCustomer: controller must be "party" (D10: the brand\'s own customer book), not "tenant"']))
+    })
+
+    it('(b) refuses a book model without a party key', () => {
+      const files = copy()
+      delete book(files).BrandCustomerPayment!.keyColumns.party
+      expect(problems(files)).toEqual(expect.arrayContaining(['ownership/brand-book.json: BrandCustomerPayment: the party is the controller, so the model needs a party key (keyColumns.party)']))
+    })
+
+    it('(c) refuses every role but the partner: the office (factory_runtime), the floor, the platform', () => {
+      for (const [role, grant, extra] of [
+        ['factory_runtime', { privileges: ['select'] }, []],
+        ['factory_floor_runtime', { privileges: ['select'] }, []],
+        ['factory_platform', { privileges: ['select'] }, ['ownership/brand-book.json: BrandCustomer: factory_platform: factory_platform reaches only platform models']],
+      ] as const) {
+        const files = copy()
+        book(files).BrandCustomer!.access[role] = grant
+        expect(problems(files).sort()).toEqual(
+          [...extra, `ownership/brand-book.json: BrandCustomer: ${role}: the party is the controller, so only factory_partner_runtime may reach this model (the factory reads nothing of the brand's book)`].sort(),
+        )
+      }
+      // Select alone is refused too: the office never reads the book.
+      const files = copy()
+      book(files).BrandCustomerChange!.access.factory_runtime = { privileges: ['select'] }
+      expect(problems(files)).toHaveLength(1)
+      const none = copy()
+      delete book(none).BrandCustomer!.access.factory_partner_runtime
+      book(none).BrandCustomer!.access.factory_runtime = { privileges: ['select'] }
+      expect(problems(none)).toEqual(
+        expect.arrayContaining(['ownership/brand-book.json: BrandCustomer: the party is the controller, so access must list factory_partner_runtime']),
+      )
+    })
+
+    it('(d) refuses a partner access that is not scoped by party', () => {
+      const files = copy()
+      book(files).BrandCustomerAddress!.access.factory_partner_runtime.scopedBy = []
+      expect(problems(files)).toEqual(['ownership/brand-book.json: BrandCustomerAddress: factory_partner_runtime: the partner role must be scopedBy party'])
+    })
+
+    it('lets the partner read the book\'s personal columns, with the brand\'s purpose only; personalDataOf leaves the book out', () => {
+      const map = personalDataOf(loadSchema(), loadOwnership())
+      expect(map.filter((entry) => PARTY_CONTROLLED_MODELS.includes(entry.model))).toEqual([])
+      const tagged = loadOwnership().flatMap(({ data }) =>
+        Object.entries((data as { models: Record<string, { controller?: string; personal?: { columns: Record<string, string[]> } }> }).models).filter(([, entry]) => entry.controller === 'party' && entry.personal),
+      )
+      expect(tagged.map(([name]) => name)).toEqual(expect.arrayContaining(['BrandCustomer', 'BrandCustomerContact', 'BrandCustomerAddress']))
+      for (const [, entry] of tagged) expect(new Set(Object.values(entry.personal!.columns).flat())).toEqual(new Set(Object.keys(PARTY_PERSONAL_PURPOSES)))
+      // A worker purpose on a book column is refused: the factory has no purpose of its own here.
+      const files = copy()
+      book(files).BrandCustomer!.personal.columns.name = ['EMPLOYMENT']
+      expect(problems(files)).toEqual(['ownership/brand-book.json: BrandCustomer: personal: name must list one or more purposes of BRAND_CUSTOMERS (the party is the controller)'])
+    })
+
+    it('keeps a worker table\'s personal rule unchanged: worker purposes only, never read by the partner', () => {
+      const files = copy()
+      people(files).Employee!.personal.columns.firstName = ['BRAND_CUSTOMERS']
+      expect(problems(files)).toEqual([
+        expect.stringMatching(/Employee: personal: firstName must list one or more purposes of EMPLOYMENT, ATTENDANCE, PERFORMANCE, PAY, SAFETY, PRODUCTION$/),
+      ])
+      // A worker table's partner access must still hide a personal column (the unmarked twin of the book's rule).
+      const workers = parseSchema([
+        {
+          file: 'example-people.prisma',
+          text: [
+            'model ExamplePerson {',
+            '  id         String @id @db.Uuid',
+            `  tenantId   String @default(dbgenerated(${JSON.stringify(TENANT_ID_DEFAULT)})) @db.Uuid`,
+            '  partyId    String @db.Uuid',
+            '  personId   String @db.Uuid',
+            '  name       String',
+            '}',
+          ].join('\n'),
+        },
+      ])
+      const worker: OwnershipFile = {
+        file: 'example-people.json',
+        data: {
+          models: {
+            ExamplePerson: {
+              kind: 'tenant',
+              keyColumns: { tenant: 'tenantId', party: 'partyId' },
+              access: { factory_partner_runtime: { privileges: ['select'], scopedBy: ['party'] } },
+              personal: { subject: 'personId', columns: { name: ['EMPLOYMENT'] } },
+            },
+          },
+        },
+      }
+      expect(problems([...loadOwnership(), worker], [...loadSchema(), ...workers])).toEqual([
+        'ownership/example-people.json: ExamplePerson: personal: name is personal data; the partner role never reads it (add it to its hiddenColumns)',
       ])
     })
   })
