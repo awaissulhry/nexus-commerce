@@ -2,11 +2,19 @@
   "$comment": "Who may read and write each model of prisma/schema/structures.prisma (rules: src/ownership.ts; roles: src/roles.ts). owb-ssw (order workflow build, S3 schema wave \"structures + units\"; _owb-ss-common L9, L10): the office (factory_runtime) keeps the order structures (production.structures.manage) and the rules that pick them, one order's structure by hand (production.structures.rules), and what each order line kept at its order's first print (production.print.start), through apps/factory-api's modules/production/structures and print-start, always with command(). Nothing is deleted: structures and rules are closed, an order's structure by hand is ended (the …_order_structures_guards triggers refuse DELETE and TRUNCATE for every login), and a kept line is append-only (`@append-only`). The floor and the partner and link sessions read nothing here: the customer never reads a team, a structure or a rule, and the floor sees its team on the order through OrderTeam. No personal or money column. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
   "models": {
     "OrderStructure": {
-      "about": "owb-ssw: the office makes, changes, closes and reopens a company's order structures (the teams that own the work, the office people put on the order, a note) and reads them; nobody deletes one (closed instead).",
+      "about": "owb-ssw: the office makes, changes, closes and reopens a company's order structures (the teams that own the work, the office people put on the order, a note) and reads them; nobody deletes one (closed instead). owr-b-1 (lane owr-, BASE schema wave 1): the office also says where its orders' steps come from (routeKind: as the product says, a ready-made route routeTemplateId, or its own steps).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    },
+    "OrderStructureStep": {
+      "about": "owr-b-1 (lane owr-, BASE schema wave 1; research R6 B6): one step of a structure's own route (routeKind OWN): a department and its minutes, in order, as a ready-made route's steps. The office writes them with the route (adds, changes and removes them: the steps are rewritten) and reads them; the lines that kept the structure keep their snapshot. The floor and the partner role read none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] }
       }
     },
     "OrderStructureRule": {

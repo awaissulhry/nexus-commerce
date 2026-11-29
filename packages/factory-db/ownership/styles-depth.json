@@ -11,7 +11,7 @@
       }
     },
     "StyleImage": {
-      "about": "The office adds, orders, marks as main and removes a style's sketches, photos and image pages with callouts (a picture of a revision that left DRAFT is frozen with it, only its place and main mark change: triggers). The floor reads them (the spec at the station).",
+      "about": "The office adds, orders, marks as main and removes a style's sketches, photos and image pages with callouts (a picture of a revision that left DRAFT is frozen with it, only its place and main mark change: triggers). The floor reads them (the spec at the station). owr-b-1 (lane owr-, BASE schema wave 1): which side a picture shows (view: FRONT, BACK, DETAIL), a mark the office sets like the main mark (it still changes on a picture of a released revision); the floor reads it with the picture.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {
@@ -29,7 +29,7 @@
       }
     },
     "ProductTypeProfile": {
-      "about": "The office keeps the product types with their parent, required attributes and defaults, and archives them. The floor reads none (a style's own columns say what it is).",
+      "about": "The office keeps the product types with their parent, required attributes and defaults, and archives them. The floor reads none (a style's own columns say what it is). owr-b-1 (lane owr-, BASE schema wave 1): the rough standard cost of one piece of the type (roughStandardCost, cost grain, minor units) and whether it is a type of small parts (smallParts: one basket per size cell); office only, as the whole table (no floor, partner or link grant).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {
