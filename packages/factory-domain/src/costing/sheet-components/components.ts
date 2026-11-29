@@ -660,6 +660,18 @@ function lineOf(draft: Draft, size: string | null): ComponentLine {
   }
 }
 
+/**
+ * owb-pd-f5: the garments per carton a size's carton share is counted with — the number typed (under More, or sent with Keep), else
+ * the carton's best packaging default's garmentsPerCarton for the size, else the newest kept sheet's; null: none (CARTON_PIECES).
+ * The same order componentsOf uses; the Cost tab and Keep say (and keep) the base size's.
+ */
+export function cartonPiecesFor(facts: Pick<ComponentFacts, 'piecesPerCarton' | 'keptPiecesPerCarton' | 'packaging' | 'styleId'>, size: string | null): number | null {
+  if (facts.piecesPerCarton !== null) return facts.piecesPerCarton
+  const seq = size === null ? null : (facts.packaging.sizeSeqs.get(size) ?? null)
+  const found = bestDefault(facts.packaging.defaults, 'CARTON', { styleId: facts.styleId, sizeScaleId: facts.packaging.sizeScaleId ?? '', sizeSeq: seq })
+  return found?.garmentsPerCarton ?? facts.keptPiecesPerCarton ?? null
+}
+
 /** Places for the lines (10, 20, 30 …), skipping the places other lines of the sheet keep. */
 export function numbered<Line>(lines: readonly Line[], taken: ReadonlySet<number> = new Set()): (Line & { readonly seq: number })[] {
   let next = 10

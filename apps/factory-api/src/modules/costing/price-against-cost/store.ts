@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import { componentsOf, type ComponentLine, type MissingComponent } from '@nexus/factory-domain/costing/sheet-components/components'
+import { cartonPiecesFor, componentsOf, type ComponentLine, type MissingComponent } from '@nexus/factory-domain/costing/sheet-components/components'
 import { splitBySize } from '@nexus/factory-domain/costing/sheet-components/split'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -34,7 +34,7 @@ export interface CostNow {
   readonly computed: ReturnType<typeof componentsOf>
   readonly on: BusinessDate
   readonly pieceRateSiteId: string | null
-  /** owb-pd-f4: the garments per carton the carton's share was counted with (typed, else the newest kept); null: none. */
+  /** owb-pd-f4/f5: the garments per carton the base size's carton share was counted with (typed, else the packaging default, else the newest kept); null: none. */
   readonly piecesPerCarton: number | null
 }
 
@@ -43,10 +43,13 @@ export interface CostNow {
  * (sheet-components/store keptPiecesPerCarton), so the Cost tab, Keep and price against cost count with the same number.
  */
 export async function costNowOf(db: Reader, style: CostingStyleRow, revision: RevisionRow, company: { readonly id: string; readonly currency: string }, on: BusinessDate, typedPiecesPerCarton?: number): Promise<CostNow> {
-  const piecesPerCarton = typedPiecesPerCarton ?? (await keptPiecesPerCarton(db, style.id, company.id))
-  const loaded = await loadComponentFacts(db, style, revision, company, on, { piecesPerCarton: piecesPerCarton ?? undefined })
+  // owb-pd-f5: typed > the carton's packaging default (read with the live defaults) > the newest kept sheet's (the last fallback).
+  const kept = typedPiecesPerCarton === undefined ? await keptPiecesPerCarton(db, style.id, company.id) : null
+  const loaded = await loadComponentFacts(db, style, revision, company, on, { piecesPerCarton: typedPiecesPerCarton, keptPiecesPerCarton: kept })
   const computed = componentsOf(loaded.facts)
   const baseSize = style.baseSize ?? style.sizes[0] ?? null
+  // The number the base size's carton share was counted with (Keep keeps it).
+  const piecesPerCarton = cartonPiecesFor(loaded.facts, baseSize)
   const split = baseSize === null ? [] : splitBySize(computed.lines, style.sizes, computed.missing)
   const cell = split.find((entry) => entry.size === baseSize)
   return {
