@@ -67,6 +67,9 @@ type Json = Record<string, any>
 /** A day `days` after today (YYYY-MM-DD). */
 const dayAhead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 const columnOf = (code: string) => `cf:${code}`
+/** owb-po-f4b: the portal's Sheet is S2's ONE part (owb-po7b); an office-ticked portal column is its `extraColumns` entry, colId
+ * `extra:<columnId>` (lib/orders-sheet/view/OrdersSheet.tsx), the column id being `cf:<code>`. */
+const portalColumnOf = (code: string) => `extra:${columnOf(code)}`
 
 /** The page shows nothing of `brand` nor the run's own words of it; a screenshot for the record. */
 async function scanned(flow: Flow, page: Page, brand: BrandFixture, extra: readonly string[], where: string): Promise<void> {
@@ -399,7 +402,7 @@ export default defineStage({
       await alpha.go('/orders')
       // pg- (D8): the ticked portal columns join one at a time while the list's room holds them — at this flow's 1440 the room (a
       // 1138 px grid) holds two after the fixed cells, and each customer has ONE of its own: it is on screen, never in a sideways scroll.
-      await reveal(page, columnOf(COLUMN.alpha.code))
+      await reveal(page, portalColumnOf(COLUMN.alpha.code))
       await expect(page.getByRole('columnheader', { name: COLUMN.alpha.labelEn })).toBeVisible({ timeout: 60_000 })
       await seen(page.getByText(VALUE.alphaEdited).first())
       await expect(page.getByRole('columnheader', { name: COLUMN.beta.labelEn })).toHaveCount(0)
@@ -421,7 +424,7 @@ export default defineStage({
     await flow.step('T17 / T00: customer B’s sheet, its file, its order and the address of A’s order hold nothing of customer A', async () => {
       const { page } = beta
       await beta.go('/orders')
-      await reveal(page, columnOf(COLUMN.beta.code))
+      await reveal(page, portalColumnOf(COLUMN.beta.code))
       await expect(page.getByRole('columnheader', { name: COLUMN.beta.labelEn })).toBeVisible({ timeout: 60_000 })
       await seen(page.getByText(VALUE.beta).first())
       await expect(page.getByRole('columnheader', { name: COLUMN.alpha.labelEn })).toHaveCount(0)
