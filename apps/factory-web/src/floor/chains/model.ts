@@ -1,3 +1,5 @@
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { departmentToneOf, type DepartmentTone } from '../../lib/department/model'
 import type { ChainPicture, FloorChain, FloorChainLot, ReportBody } from './api'
 
 /**
@@ -128,3 +130,26 @@ export function chainPlaceOf(chain: Pick<FloorChain, 'steps' | 'lots' | 'order'>
   if (chain.order?.life !== 'IN_PRODUCTION' || pieces <= 0 || chain.steps.length === 0) return null
   return chain.steps.find((step) => step.done < pieces) ?? chain.steps[chain.steps.length - 1]!
 }
+
+// ---- owb-fl-lm14 (look row 31: P/lines.js chainHead `.herocard t-<lifeTone>`, P/ui.js lifeTone) -----------------------------------
+
+/**
+ * The colour of an order's life on the head card (P/ui.js lifeTone; the office's Chains page keeps the same table — a view group never
+ * imports another's files): draft slate, sent blue, confirmed / ready / shipped / delivered emerald, at our warehouse slate, withdrawn
+ * red; in production the step it is at (below), emerald when it names none.
+ */
+export const LIFE_CARD_TONE: Readonly<Record<OrderLife, DepartmentTone>> = Object.freeze({
+  DRAFT: 'slate',
+  SENT: 'blue',
+  CONFIRMED: 'emerald',
+  IN_PRODUCTION: 'emerald',
+  READY_TO_SHIP: 'emerald',
+  SHIPPED: 'emerald',
+  AT_OUR_WAREHOUSE: 'slate',
+  DELIVERED: 'emerald',
+  WITHDRAWN: 'red',
+})
+
+/** The head card's top edge and wash: made on the chain, the step it is at; else its order's life colour; null: the chain names no order. */
+export const chainToneOf = (chain: Pick<FloorChain, 'order'>, place: Pick<FloorChain['steps'][number], 'department'> | null): DepartmentTone | null =>
+  place ? departmentToneOf(place.department?.tone) : chain.order ? LIFE_CARD_TONE[chain.order.life] : null

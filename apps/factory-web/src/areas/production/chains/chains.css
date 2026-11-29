@@ -37,7 +37,7 @@
 .fw-ch-hero {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-16);
+  gap: var(--nds-space-18);
   min-width: 0;
   padding: var(--nds-space-16) var(--nds-space-18);
   border: 1px solid var(--nds-border-subtle);
@@ -74,9 +74,10 @@
 }
 .fw-ch-hero-name {
   margin: 0;
-  font-size: var(--nds-font-size-2xl);
+  font-size: 24px;
   font-weight: var(--nds-font-weight-bold);
   line-height: 1.2;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 .fw-ch-hero-facts {
@@ -87,6 +88,9 @@
    facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
 .fw-ch-hero[data-tone] {
   border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  /* owb-fl-lm14 (look row 30; P v2.css `.herocard`): a soft wash of the same colour under the head, 120 px deep — the order's life
+     colour (Confirmed: emerald), made on the chain the step's (ChainsView `chainToneOf`) */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fw-dept-bg) 55%, var(--nds-surface)) 0, var(--nds-surface) 120px);
 }
 .fw-ch-hero-row {
   display: flex;
@@ -98,6 +102,28 @@
 .fw-ch-life .fw-dept-dot > svg {
   width: 0.85em;
   height: 0.85em;
+}
+/* owb-fl-lm14 (look row 30; P v2.css `.chip`: 12 px, 24 px high): the head's life chip at one size — made on the chain (the step) and
+   not (the office's StateChip, the DS Pill's own default is 11 px) */
+.fw-ch-hero-row > .fw-dept-chip.fw-ch-life,
+.fw-ch-hero-row > .nds-pill.fw-sheet-st {
+  min-height: 24px;
+  font-size: var(--nds-font-size-sm);
+}
+/* owb-fl-lm14 (look row 30; P/lines.js chainHead `orderPics(o, 84)`, v2.css `.hero` + `.pic.lg.tall`): the chain's model pictures in
+   place of the route icon, 84 px wide and 105 high, 8 px apart, at the top of the card */
+.fw-ch-hero[data-pictures] {
+  align-items: flex-start;
+}
+.fw-ch-pics {
+  display: flex;
+  flex: none;
+  gap: var(--nds-space-8);
+}
+.fw-ch-pics .fw-rpic {
+  --fw-rpic-size: 84px;
+  height: calc(var(--fw-rpic-size) * 1.25);
+  border-radius: var(--nds-radius-2xl);
 }
 .fw-ch-hero-bar {
   display: flex;
@@ -230,6 +256,16 @@ thead .fw-ch-lot {
 }
 .fw-ch-model {
   font-weight: var(--nds-font-weight-semibold);
+}
+/* owb-fl-lm14 (look row 30; P/lines.js chainMatrix `.row` + `pic(…, 34)`): a lot's picture first, 34 px, then its words */
+.fw-ch-lotrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-ch-lotrow .fw-rpic {
+  --fw-rpic-size: 34px;
 }
 .fw-ch-size {
   display: inline-block;

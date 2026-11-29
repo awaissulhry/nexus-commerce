@@ -250,7 +250,8 @@ describe('lm12b point 4: "✓ Seen", the "Add a step" tiles and the chosen "why"
   })
 })
 
-describe('lm12b point 2: the chain head\'s life chip — one size in every state (P `.chip`: 12 px, 24 px high)', () => {
+// owb-fl-lm14 (look row 31, P v2.css `.fl .chip`): the floor's chip is 13 px (the office's 12): the size moved, the one size stays.
+describe('lm12b point 2: the chain head\'s life chip — one size in every state (P `.fl .chip`: 13 px, 24 px high)', () => {
   const dept = (number: number, name: string, tone: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone, icon: 'layers' })
   const answer = (life: 'IN_PRODUCTION' | 'CONFIRMED') => ({
     line: { id: 'line-1', name: 'Line 1 (A1)' },
@@ -269,21 +270,21 @@ describe('lm12b point 2: the chain head\'s life chip — one size in every state
     return html.slice(html.indexOf('fw-fc-hero-row'), html.indexOf('fw-fc-hero-facts'))
   }
 
-  it('made on the chain: 12 px semibold, 24 px high, the 18 px disc with the 11 px route icon', () => {
+  it('made on the chain: 13 px semibold, 24 px high, the 18 px disc with the 11 px route icon', () => {
     expect(head('IN_PRODUCTION')).toContain('fw-fc-life')
     const sheet = css('./chains/chain-pictures.css')
     const chip = rule(sheet, '.fw-fc-hero-row > .fw-ld-chip.fw-fc-life')
-    for (const part of ['min-height: 24px;', 'font-size: var(--nds-font-size-sm);', 'font-weight: var(--nds-font-weight-semibold);', 'gap: var(--nds-space-6);']) expect(chip, part).toContain(part)
+    for (const part of ['min-height: 24px;', 'font-size: var(--nds-font-size-base);', 'font-weight: var(--nds-font-weight-semibold);', 'gap: var(--nds-space-6);']) expect(chip, part).toContain(part)
     const disc = rule(sheet, ".fw-fc-hero-row .fw-fc-life > span[aria-hidden='true']")
     expect(disc).toContain('width: 18px;')
     expect(disc).toContain('height: 18px;')
     expect(rule(sheet, '.fw-fc-hero-row .fw-fc-life svg')).toContain('width: 11px;')
   })
 
-  it('not made on the chain: the office\'s StateChip, set to the same 12 px and 24 px in the floor head', () => {
+  it('not made on the chain: the office\'s StateChip, set to the same 13 px and 24 px in the floor head', () => {
     expect(head('CONFIRMED')).toMatch(/class="nds-pill [^"]*fw-sheet-st[^"]*"[^>]*data-life="CONFIRMED"/)
     const pill = rule(css('./chains/chain-pictures.css'), '.fw-fc-hero-row > .nds-pill.fw-sheet-st')
     expect(pill).toContain('min-height: 24px;')
-    expect(pill).toContain('font-size: var(--nds-font-size-sm);')
+    expect(pill).toContain('font-size: var(--nds-font-size-base);')
   })
 })

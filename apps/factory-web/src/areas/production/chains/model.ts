@@ -1,4 +1,6 @@
-import type { Chain, ChainLot, ChainStep } from './api'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
+import type { Chain, ChainLot, ChainPicture, ChainStep } from './api'
 
 /**
  * owb-fl9 step 3 — the office's Chains, pure (design § 4.8; P/lines.js chainMatrix, slowStep): a matrix lots × steps; the slowest
@@ -60,3 +62,28 @@ export const chainCodeLineOf = (chain: Pick<Chain, 'line' | 'order'>): string | 
 
 /** The head card's name: the order's subject (P chainHead `o.subject`), else the line's name. */
 export const chainNameOf = (chain: Pick<Chain, 'line' | 'order'>): string => chain.order?.subject?.trim() || chain.line.name
+
+// ---- owb-fl-lm14 (look row 30: P/lines.js chainHead `orderPics(o, 84)` + `.herocard t-<lifeTone>`, P/ui.js lifeTone) -----------------
+
+/** The chain's model pictures (its orders' pictures the office may see); none when the read names none. */
+export const chainPicturesOf = (chain: Pick<Chain, 'pictures'>): ChainPicture[] => chain.pictures ?? []
+
+/**
+ * The colour of an order's life on the head card (P/ui.js lifeTone): draft slate, sent blue, confirmed / ready / shipped / delivered
+ * emerald, at our warehouse slate, withdrawn red; in production the step it is at (below), emerald when it names none.
+ */
+export const LIFE_CARD_TONE: Readonly<Record<OrderLife, DepartmentTone>> = Object.freeze({
+  DRAFT: 'slate',
+  SENT: 'blue',
+  CONFIRMED: 'emerald',
+  IN_PRODUCTION: 'emerald',
+  READY_TO_SHIP: 'emerald',
+  SHIPPED: 'emerald',
+  AT_OUR_WAREHOUSE: 'slate',
+  DELIVERED: 'emerald',
+  WITHDRAWN: 'red',
+})
+
+/** The head card's top edge and wash: made on the chain, the step it is at; else its order's life colour; null: the chain names no order. */
+export const chainToneOf = (chain: Pick<Chain, 'order'>, place: Pick<ChainStep, 'department'> | null): DepartmentTone | null =>
+  place ? departmentToneOf(place.department?.tone) : chain.order ? LIFE_CARD_TONE[chain.order.life] : null

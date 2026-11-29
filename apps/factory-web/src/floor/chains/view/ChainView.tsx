@@ -10,7 +10,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, chainToneOf, lotAt, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
 import '../../board/board.css'
 import '../chain-pictures.css'
@@ -33,6 +33,10 @@ import '../chain-pictures.css'
  * the step it is at with the route icon in that step's solid disc; else the order's life word ("Confirmed"), the office page's same
  * StateChip (lib/order-cells). A held +n (a full lot) or −n draws the prototype's held look: dashed, grey, not faded.
  * owb-fl-lm12b (P v2.css `.chip`): that chip is ONE size in every state, 12 px and 24 px high (chain-pictures.css).
+ * owb-fl-lm14 (look row 31; P/lines.js chainHead `orderPics(o, 84)` + `.herocard t-<lifeTone>`, chainSteps `pic(…, 72)`; P v2.css `.fl
+ * .small, .fl .chip`): the head's pictures 84 px wide and 105 high, a lot's 72 px; the customer's code, the facts and the life chip
+ * 13 px, the name 24 px; the card's top edge and a soft wash are the order's life colour (made on the chain: the step it is at;
+ * Confirmed: emerald), never the default blue for an order not yet made (chain-pictures.css, board.css).
  */
 
 export interface ChainModel {
@@ -87,9 +91,10 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
   const bundle = chainBundleOf(chain)
   const place = chainPlaceOf(chain)
   const name = chainNameOf(chain)
+  const tone = chainToneOf(chain, place)
   return (
     <div className="fw-floor-stack fw-fb fw-fc">
-      <section className={`fw-fc-hero${place ? ` ${departmentToneClass(toneOf(place))}` : ''}`} data-pictures={pictures.length > 0 || undefined} data-tone={place ? '' : undefined} aria-labelledby="fw-fc-name">
+      <section className={`fw-fc-hero${tone ? ` ${departmentToneClass(tone)}` : ''}`} data-pictures={pictures.length > 0 || undefined} data-tone={tone ? '' : undefined} aria-labelledby="fw-fc-name">
         {pictures.length > 0 ? (
           <span className="fw-fc-pics">
             {pictures.map((picture) => (
