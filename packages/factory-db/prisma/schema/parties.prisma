@@ -201,6 +201,12 @@ model Party {
   // W2b portal-sales.prisma (wave 21/22): its order requests from the portal, its card and SEPA payment intents.
   portalOrderRequests PortalOrderRequest[]
   paymentIntents      PaymentIntent[]
+  // owr-b-1 (lane owr-, BASE wave 1) brand-book.prisma: as a brand, its own customer book (the partner reads it, the factory
+  // nothing: D10), its art. 28 acceptances and its "Deliver directly" copies.
+  brandCustomers       BrandCustomer[]       @relation("BrandCustomerParty")
+  brandCustomerChanges BrandCustomerChange[] @relation("BrandCustomerChangeParty")
+  brandBookAgreements  BrandBookAgreement[]  @relation("BrandBookAgreementParty")
+  orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
   // supply.prisma: as a supplier, its purchase orders and the requirements it is suggested for.
   purchaseOrders       PurchaseOrder[]
   // W2b-5 supply.prisma, buying-depth.prisma (wave 40/44): the purchase orders delivered to it as a third party (a workshop,
