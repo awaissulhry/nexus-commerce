@@ -4,6 +4,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { Building2, ChevronDown, Search } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { useT } from '../../../lib/i18n/provider'
+import type { Translate } from '../../../lib/i18n/messages'
 import { needsCompanySearch } from '../../scope/switcher-search'
 import { CompanyFinder } from '../../scope/view/CompanyFinder'
 import { companySwitchHref, currentCompany, currentSite, type SwitcherState } from '../switcher-model'
@@ -25,6 +26,37 @@ export interface CompanySwitcherViewProps {
   onSiteChange?: (site: string | null) => void
 }
 
+/**
+ * owr-b-3 (R2 A6): the switcher's choices as menu lines — its companies (links; past 7 the current one and "Find a company"), then its
+ * sites (on/off) when there is more than one. The top bar's switcher draws them; on a phone the office person menu draws the SAME lines
+ * as its first rows (the design's phone top bar has no switcher). `onFind` opens the company finder.
+ */
+export function switcherMenuItems(model: CompanySwitcherViewModel, t: Translate, on: { readonly onSiteChange?: (site: string | null) => void; readonly onFind: () => void }): MenuItemDef[] {
+  const allSitesWord = t(model.limited ? 'switcher.allMySites' : 'switcher.allSites')
+  const many = needsCompanySearch(model.companies)
+  const listed = many ? model.companies.filter((option) => option.code === model.company) : model.companies
+  const items: MenuItemDef[] = [
+    { id: 'heading-companies', heading: true, label: t('switcher.companies') },
+    ...listed.map((option) => ({
+      id: `company:${option.code}`,
+      label: option.name,
+      description: option.code,
+      href: companySwitchHref(option.code, model.path),
+    })),
+    ...(many ? [{ id: 'company:find', label: t('switcher.findCompany', { count: model.companies.length }), icon: <Search size={14} aria-hidden />, onSelect: on.onFind }] : []),
+  ]
+  // One site is the site the person works in: the trigger names it, there is nothing to choose here.
+  if (model.sites.length > 1) {
+    items.push(
+      { id: 'sep-sites', separator: true },
+      { id: 'heading-sites', heading: true, label: t('switcher.sites') },
+      { id: 'site:all', label: allSitesWord, checked: model.site === null, onSelect: () => on.onSiteChange?.(null) },
+      ...model.sites.map((option) => ({ id: `site:${option.id}`, label: option.name, checked: model.site === option.id, onSelect: () => on.onSiteChange?.(option.id) })),
+    )
+  }
+  return items
+}
+
 export function CompanySwitcherView({ model, onNavigate, onSiteChange }: CompanySwitcherViewProps) {
   const t = useT('shell')
   const [open, setOpen] = useState(false)
@@ -40,29 +72,8 @@ export function CompanySwitcherView({ model, onNavigate, onSiteChange }: Company
   const siteName = site?.name ?? allSitesWord
   // B-W2b-05 (design: "search when more than 7"): past 7 companies the menu shows the current one and the finder.
   const many = needsCompanySearch(model.companies)
-  const listed = many ? model.companies.filter((option) => option.code === model.company) : model.companies
-
-  const items: MenuItemDef[] = [
-    { id: 'heading-companies', heading: true, label: t('switcher.companies') },
-    ...listed.map((option) => ({
-      id: `company:${option.code}`,
-      label: option.name,
-      description: option.code,
-      href: companySwitchHref(option.code, model.path),
-    })),
-    ...(many
-      ? [{ id: 'company:find', label: t('switcher.findCompany', { count: model.companies.length }), icon: <Search size={14} aria-hidden />, onSelect: () => setFinder(true) }]
-      : []),
-  ]
-  // One site is the site the person works in: the trigger names it, there is nothing to choose here.
-  if (model.sites.length > 1) {
-    items.push(
-      { id: 'sep-sites', separator: true },
-      { id: 'heading-sites', heading: true, label: t('switcher.sites') },
-      { id: 'site:all', label: allSitesWord, checked: model.site === null, onSelect: () => onSiteChange?.(null) },
-      ...model.sites.map((option) => ({ id: `site:${option.id}`, label: option.name, checked: model.site === option.id, onSelect: () => onSiteChange?.(option.id) })),
-    )
-  }
+  // owr-b-3: the lines are switcherMenuItems' (the office person menu draws the same on a phone).
+  const items = switcherMenuItems(model, t, { onSiteChange, onFind: () => setFinder(true) })
 
   return (
     <>

@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, Keyboard, MessageSquare, MoreHorizontal, Printer } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Kbd } from '@nexus/ui/primitives'
@@ -29,6 +29,12 @@ import { currentAddress, keptScopeOf, withThread, writeSearch } from './address'
 // B-TH-229: "Thread · 2 new".
 import { threadButtonWords } from './model'
 import { bandSlotsOf } from './model' // owb-b5 (w5.2): the design band's slots
+// ---- owr-b-3 (F1; plan D6, D12): the band's Chat target (dock │ panel), the design band's doors, the People faces slot
+import { FRAME_CHAT_TARGET, type FrameChatTarget } from '../../../lib/record-frame/model'
+import { useChatPanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
+import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
+import { BandPeopleFaces } from './BandPeopleFaces'
+// ---- end owr-b-3
 import './record-frame.css'
 // pp-k1 k1.2: the one notice's rules moved with RecordNotices to the lib; loaded right after the frame's, where they stood in
 // record-frame.css (the same cascade on every office record page; RecordNotices loads them itself where no office frame is).
@@ -80,6 +86,20 @@ export interface RecordBand {
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
+  // ---- owr-b-3 (F1; plan § 3 D12; the Owner's walk W12): the design band draws a ⋯ only when it holds an action (the page's `more`, or
+  // the shell's Print — Print INSIDE the ⋯; model.ts designDoorsOf), never a Live word or dot (only the shell's "updates paused" notice,
+  // while updates are lost), and Chat only where the design draws it. `doorsOnPage`: the page places its ⋯ items, Print and the paused
+  // notice on its own body (the order and Draft/Sent pages' Overview, BandDoors) — the band draws none of them.
+  readonly doorsOnPage?: boolean
+  /**
+   * W12: the design band draws the frame's Chat — only where the design draws Chat in the band (the order, Draft/Sent and customer
+   * pages). Absent: no Chat in the design band; the record's conversation opens from the top bar's Chat (the chat panel at this record).
+   * While the conversation still lives in the dock (chat target `dock`), the band keeps the dock's one door (model.ts bandChatOf).
+   */
+  readonly chatInBand?: boolean
+  /** W12: the design band draws NO ⋯ at all, whatever actions or Print there are (the product page: its Product sheet (PDF) is its paper). */
+  readonly noMore?: boolean
+  // ---- end owr-b-3
 }
 
 export interface RecordFrameProps {
@@ -127,6 +147,12 @@ export interface RecordFrameProps {
   // it, and only its thread takes it (the page's dock moves its pick there first). Absent: asks name no record (the page's one thread).
   readonly record?: FrameRecord
   // ---- end F-OP-212
+  // ---- owr-b-3 (F1; plan D6, R2 F4; owr-s1-4.md "Needs from BASE" 1–6): where the band's Chat opens the conversation — `dock` (the
+  // docked thread, as today) or `panel` (the office's ONE chat panel, at this record; no dock: the thread is portaled into the panel).
+  // Absent: FRAME_CHAT_TARGET (`dock`; owr-s1-4 flips it ONCE). The panel needs a chat-panel context (lib/record-frame/chat-panel.ts,
+  // provided by S1's panel in the office shell's slot) and the page's `record`; without either the frame keeps the dock, unchanged.
+  readonly chatTarget?: FrameChatTarget
+  // ---- end owr-b-3
 }
 
 // B-TH-264 follow-up: the body's files in the thread's ONE viewer (the types live in model.ts).
@@ -342,7 +368,7 @@ export function RecordFrame(props: RecordFrameProps) {
   )
 }
 
-function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */ }: RecordFrameProps) {
+function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, printThread, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */ }: RecordFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
   const printing = usePrintMode()
@@ -353,14 +379,21 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const docked = useMedia(`(min-width: ${DOCK_FROM}px)`, true)
   const phone = useMedia(`(max-width: ${PHONE_BELOW - 1}px)`, false)
   const wideViewport = useMedia('(min-width: 1600px)', false)
-  const mode: FrameMode = frameMode(docked ? DOCK_FROM : DOCK_FROM - 1)
+  // ---- owr-b-3 (S1's items 1–6): the office's chat panel, and whether this frame's conversation lives in it (`toPanel`) instead of a
+  // dock. With the panel the frame is never "stacked" (no full-width view, no `thread=open` term): its mode stays `docked`.
+  const panel = useChatPanel()
+  const panelRef = useRef(panel)
+  panelRef.current = panel
+  const toPanel = chatTargetOf(chatTarget, { door: panel !== null, record: Boolean(record?.type && record?.id) }) === 'panel'
+  // ---- end owr-b-3
+  const mode: FrameMode = toPanel ? 'docked' : frameMode(docked ? DOCK_FROM : DOCK_FROM - 1)
   // F-SA-263: with `dockTab` "hidden" is kept per record type.
   // F-OP-301 (walk #5): the chosen width is one per record type (never per tab); `dockTab` keeps "hidden".
   const sizes = useThreadWidth(recordType, personId, { keys: false, startHidden: closed /* B-TH-269 (R-10) */, rememberHidden: dockTab !== undefined })
   const width = dockWidth({ chosen: sizes.remembered ? sizes.width : null, defaultWidth, viewport: wideViewport ? 1600 : 1440 })
   const hasThread = thread !== null
   // F-SA-262: a dock scope in the address (`general`, `project:…`, `wo:…`, `all`: the order page's pick) keeps the narrow view open too.
-  const viewOpen = viewOpenOf(params?.get(THREAD_PARAM) ?? null)
+  const viewOpen = !toPanel && viewOpenOf(params?.get(THREAD_PARAM) ?? null) // owr-b-3 (item 1): with the panel, never the full-width view
   const [details, setDetails] = useState(false)
   const [metaRef, folded] = useFoldedPills() // F-OP-302
   const [keys, setKeys] = useState(false)
@@ -371,6 +404,25 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const pageRecord = useMemo<FrameRecord | null>(() => (ownType && ownId ? { type: ownType, id: ownId } : null), [ownType, ownId])
   const pageRecordRef = useRef(pageRecord)
   pageRecordRef.current = pageRecord
+  // ---- owr-b-3 (S1's items 2–4): the record the frame offers the panel (its words: the thread's region name), offered on mount and
+  // released on unmount; open / toggle the panel AT it; whether the panel shows it now (then the thread is portaled into the panel).
+  const panelRecord = useMemo<ChatPanelRecord | null>(() => (toPanel && ownType && ownId ? { type: ownType, id: ownId, label: threadLabel } : null), [toPanel, ownType, ownId, threadLabel])
+  useEffect(() => {
+    if (!panelRecord) return
+    panelRef.current?.offer(panelRecord)
+    return () => panelRef.current?.release(panelRecord)
+  }, [panelRecord])
+  const openPanel = useCallback(() => {
+    if (panelRecord) panelRef.current?.open(panelRecord)
+  }, [panelRecord])
+  const togglePanel = useCallback(() => {
+    if (panelRecord) panelRef.current?.toggle(panelRecord)
+  }, [panelRecord])
+  const panelShowsHere = panelRecord !== null && sameRecord(panel?.showing, panelRecord)
+  // Never a portal on the server render (React's server renderer refuses one): the thread waits in its holder until mounted.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  // ---- end owr-b-3
   const [composeAsk, setComposeAsk] = useState<ComposeAsk | null>(null)
   // ---- end F-OP-212
   const [discussAsk, setDiscussAsk] = useState<DiscussAsk | null>(null) // F-SA-265
@@ -400,12 +452,14 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
     const asked = arrivalOf(window.location.search)
     // F-SA-263: any `?thread=` (a dock scope, the narrow view's `open`) shows a docked thread the person had hidden.
     if (!asked.openThread && showsOnArrival(window.location.search) && window.matchMedia(`(min-width: ${DOCK_FROM}px)`).matches) sizes.show()
+    if (!asked.openThread && toPanel && showsOnArrival(window.location.search)) openPanel() // owr-b-3 (item 3): the panel at the record
     if (!asked.openThread) return
     const next = new URLSearchParams(window.location.search)
     if (next.get('tab') === 'activity') next.delete('tab')
     next.delete('panel')
     if (next.get(THREAD_PARAM) === 'new') next.delete(THREAD_PARAM) // B-TH-230: the New messages cell's door
-    if (!window.matchMedia(`(min-width: ${DOCK_FROM}px)`).matches) next.set(THREAD_PARAM, 'open')
+    if (toPanel) openPanel() // owr-b-3 (items 1, 3): the panel at the record — never the full-width view's `thread=open`
+    else if (!window.matchMedia(`(min-width: ${DOCK_FROM}px)`).matches) next.set(THREAD_PARAM, 'open')
     else sizes.show()
     // F-OP-209: the arrival reads and cleans the address once, through the same history writer (nothing when it is the same).
     writeSearch(`${window.location.pathname}${next.size > 0 ? `?${next.toString()}` : ''}${window.location.hash}`)
@@ -498,8 +552,9 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   }, [mode, sizes, viewOpen, openView, closeView])
 
   // ⌘J the thread (docked: show / hide; narrower: open / close the full-width view); Esc from full width goes back.
-  const latest = useRef({ toggle, width, choose })
-  latest.current = { toggle, width, choose }
+  // owr-b-3 (item 5): with the panel, ⌘J toggles the panel at the record and Esc restores no "full" dock width (no width then).
+  const latest = useRef<{ toggle: () => void; width: DockWidth | null; choose: typeof choose }>({ toggle, width, choose })
+  latest.current = toPanel ? { toggle: togglePanel, width: null, choose } : { toggle, width, choose }
   useEffect(() => {
     if (!hasThread) return
     const onKey = (event: KeyboardEvent) => {
@@ -547,9 +602,10 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
     (asked: FrameDoor, about?: FrameRecord) => {
       if (mode === 'docked') sizes.show()
       else if (!viewOpen) openView()
+      if (toPanel) openPanel() // owr-b-3 (item 3): the panel at the record first, then the ask as today
       setDoor({ door: asked, record: askRecordOf(about, pageRecord) }) // F-OP-212
     },
-    [mode, sizes, viewOpen, openView, pageRecord],
+    [mode, sizes, viewOpen, openView, toPanel, openPanel, pageRecord],
   )
   // B-TH-264 follow-up: the body's files in the thread's viewer (a window over the page: the dock need not be shown for it).
   // F-OP-212: in the viewer of the ask's record's thread (the page's own when the body names none).
@@ -559,7 +615,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const showThread = useCallback(() => {
     if (mode === 'docked') sizes.show()
     else if (!viewOpen) openView()
-  }, [mode, sizes, viewOpen, openView])
+    if (toPanel) openPanel() // owr-b-3 (item 3): with the panel, the panel AT the record (discuss, showInThread and compose come through here)
+  }, [mode, sizes, viewOpen, openView, toPanel, openPanel])
   // ---- end B-TH-265
   // ---- F-SA-265: Discuss and Show in thread — the conversation shows, then reads the ask.
   const discuss = useCallback(
@@ -593,7 +650,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const state = useMemo<RecordFrameState>(
     () => ({
       mode,
-      width: mode === 'docked' ? width : null,
+      width: mode === 'docked' && !toPanel ? width : null /* owr-b-3 (item 1): with the panel, no Width rows */,
       phone,
       choose,
       close: closeView,
@@ -610,12 +667,46 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       ...(hasThread ? { followers, reportFollowers } : {}) /* F-OO-135: only where the page has a conversation */,
       openKeys /* owb-of-lm20 */,
     }),
-    [mode, width, phone, choose, closeView, door, openDoor, showThread, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers, openKeys],
+    [mode, width, toPanel, phone, choose, closeView, door, openDoor, showThread, hasThread, setThread, openFiles, filesAsk, clearFiles, discuss, discussAsk, clearDiscuss, showInThread, showAsk, clearShow, answer, compose, composeAsk, clearCompose, followers, reportFollowers, openKeys],
   )
 
   const buttonWords = threadButtonWords(fresh) // B-TH-229
   const slots = bandSlotsOf(band) // owb-b5 (w5.2): the slots the page filled; none: today's band
-  const threadButton = hasThread ? (
+  // ---- owr-b-3 (F1): the frame's ONE Keyboard line (today's ⋯ always ends with it; the design band's ⋯ too, when it has one).
+  const keysLine: MenuItemDef = { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }
+  // The design band's doors (model.ts designDoorsOf): a ⋯ only with an action (the page's items, then the shell's Print INSIDE it, then
+  // Keyboard); none where the page places them on its body (`doorsOnPage`) or draws no ⋯ (`noMore`).
+  const doors = designDoorsOf({ doorsOnPage: band.doorsOnPage === true, noMore: band.noMore === true, more: band.more?.length ?? 0, print: Boolean(slot.print) })
+  const printLine: MenuItemDef | null = doors.print === 'menu' && slot.print ? { id: 'print', label: slot.print.label, description: slot.print.hint, icon: <Printer size={15} aria-hidden />, href: slot.print.href, target: '_blank' } : null
+  const designMore = doors.menu ? (
+    <Menu
+      label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
+      items={[...(band.more ?? []), ...(printLine ? [printLine] : []), { id: 'sep-keys', separator: true }, keysLine]}
+      align="right"
+      triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
+    />
+  ) : null
+  // The People place: the page's own part; else the People faces slot at the page's record (S1 owr-s1-6; the stub draws nothing).
+  const peoplePart = slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : pageRecord ? <BandPeopleFaces record={pageRecord} /> : null
+  // owr-b-3 (item 3): the band's Chat when the conversation lives in the office's chat panel — it toggles the panel AT this record;
+  // "Chat" / "Chat · 2 new" from the same count as the dock's (the thread, mounted in the panel or in its holder, reports it).
+  const panelButton =
+    toPanel && hasThread ? (
+      <Button
+        size="sm"
+        variant={panelShowsHere ? 'tonal' : 'secondary'}
+        aria-pressed={panelShowsHere}
+        aria-controls={panel?.panelId}
+        aria-keyshortcuts="Meta+J Control+J"
+        aria-label={buttonWords.label ? t(buttonWords.label.key, { count: buttonWords.label.count }) : undefined}
+        onClick={togglePanel}
+        title={t('thread.hintPanel')}
+      >
+        <MessageSquare size={14} aria-hidden /> <span>{t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
+      </Button>
+    ) : null
+  // ---- end owr-b-3
+  const threadButton = hasThread && !toPanel ? (
     // The tonal tint says "open" (aria-pressed for screen readers); not `active`, whose primary hover would darken the tonal words.
     <Button
       size="sm"
@@ -631,8 +722,12 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           conversation it holds ("Thread · SO-…"). */}
       <MessageSquare size={14} aria-hidden /> <span>{mode === 'stacked' && namedButton ? namedButton : t(buttonWords.key, buttonWords.count === undefined ? undefined : { count: buttonWords.count })}</span>
     </Button>
-  ) : null
+  ) : panelButton /* owr-b-3: the panel as the chat target */
+  // W12: Chat in the design band only where the design draws it (or while the conversation's only door is the band: the dock).
+  const designChat = hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : bandChatOf({ chatInBand: band.chatInBand === true, toPanel }) ? threadButton : null
   // owb-of-lm20 (LOOK MATCH; prototype ui.js bandHTML): the design band — one row that wraps; the acts at its end, the main button LAST.
+  // owr-b-3 (F1, D12, W12): then the ⋯ only when it holds an action (Print inside it), as the portal's band; Chat only where the design
+  // draws it; no Live (only the "updates paused" notice after the chips).
   const designBand = band.design ? (
     <div className={viewOpen ? 'fw-rcf-dband is-thread' : 'fw-rcf-dband'}>
       <span className="fw-rcf-dback">
@@ -649,10 +744,13 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           {band.save}
         </span>
       ) : null}
+      {/* W12: no Live word or dot — only the shell's "updates paused" notice, while updates are lost (not where the page places it). */}
+      {!band.doorsOnPage && slot.status ? <span className="fw-rcf-dstatus">{slot.status}</span> : null}
       <div className="fw-rcf-dacts">
-        {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton}
-        {slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : null}
+        {designChat}
+        {peoplePart}
         {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}
+        {designMore}
       </div>
     </div>
   ) : null
@@ -688,10 +786,10 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
         <span className="fw-rcf-actions">
           {band.primary && <span className="fw-rcf-primary">{band.primary}</span>}
           {hasThread && slots.includes('chat') ? <span className="fw-rcf-chat">{band.chat}</span> : threadButton /* owb-b5 (w5.2): the Chat door takes the Thread button's place */}
-          {slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : null /* owb-b5 (w5.2) */}
+          {peoplePart /* owb-b5 (w5.2) · owr-b-3: the People faces slot where the page passes no People of its own */}
           <Menu
             label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t('more')} />}
-            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), { id: 'keys', label: t('keys.line'), icon: <Keyboard size={15} aria-hidden />, description: t('keys.lineHint'), onSelect: () => setKeys(true) }]}
+            items={[...(band.more ?? []), ...(band.more?.length ? [{ id: 'sep-keys', separator: true }] : []), keysLine]}
             align="right"
             triggerProps={{ 'aria-label': band.moreLabel ?? t('more') }}
           />
@@ -718,7 +816,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       {slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}
       <div
         ref={root}
-        className={`fw-rcf${hasThread ? ' has-thread' : ''}${mode === 'docked' && sizes.hidden ? ' is-hidden' : ''}`}
+        className={toPanel ? 'fw-rcf is-panel' /* owr-b-3 (item 1): the body alone; the conversation is in the office's chat panel */ : `fw-rcf${hasThread ? ' has-thread' : ''}${mode === 'docked' && sizes.hidden ? ' is-hidden' : ''}`}
         data-width={width}
         data-view={viewOpen ? 'thread' : 'body'}
         style={{ ['--fw-rcf-cols' as string]: DOCK_COLUMNS[width] }}
@@ -727,7 +825,19 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
           {children}
           {fields /* B-TH-280 */}
         </div>
-        {hasThread && (
+        {/* owr-b-3 (item 4): with the panel, the thread is portaled into the panel while it shows this record (inside this frame's
+            FrameContext: its asks still reach it); otherwise it stays mounted, hidden and inert, so its "Chat · n new", its followers count
+            and a kept draft keep working. Never a portal on the server render. */}
+        {hasThread && toPanel
+          ? mounted && panelShowsHere && panel?.recordHost
+            ? createPortal(thread, panel.recordHost)
+            : (
+                <div className="fw-rcf-held" hidden inert aria-hidden="true">
+                  {thread}
+                </div>
+              )
+          : null}
+        {hasThread && !toPanel && (
           <aside id={dockId} className="fw-rcf-dock" aria-label={threadLabel}>
             {mode === 'stacked' && viewOpen && (
               <div className="fw-rcf-back">
