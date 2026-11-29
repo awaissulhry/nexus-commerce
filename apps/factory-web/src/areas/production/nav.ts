@@ -5,6 +5,8 @@ import { BookOpenCheck } from 'lucide-react'
 import { LayoutDashboard } from 'lucide-react'
 // owb- (order workflow): Baskets board, Chains, Teams, Order structures.
 import { LayoutGrid, Route, Users, Workflow } from 'lucide-react'
+// owr- (order workflow, the rest): Tell the office.
+import { MessageSquareText } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -70,6 +72,10 @@ export const officeArea: OfficeAreaNav = {
           { id: 'production-scrap', label: 'shell:nav.production.scrap', href: '/production/scrap', icon: Recycle, permission: 'production.scrap.view' },
           // B-W2b-58: Help calls (SCR-142, design production.calls): the calls with response and resolve times, who is called.
           { id: 'production-calls', label: 'shell:nav.production.calls', href: '/production/calls', icon: BellRing, permission: 'production.calls.view' },
+          // owr- (plan.md § 1 group 1, § 3 D11 line 4; base settle 7): Tell the office (owr-s5-5) — the floor's ideas, problems and
+          // thanks, read by the Owner and the production manager. DECLARED: shows once its page is built. The design is silent on
+          // its place (design helper D-2 draws the page): here, beside Help calls, the floor's other word to the office.
+          { id: 'production-tell-the-office', label: 'shell:nav.production.tellTheOffice', href: '/production/tell-the-office', icon: MessageSquareText, permission: 'production.floorSuggestions.view' },
           // B-W2b-234: Work instructions (SCR-141, design production.instructions): photo and video instructions per operation.
           { id: 'production-instructions', label: 'shell:nav.production.instructions', href: '/production/instructions', icon: BookOpenCheck, permission: 'production.instructions.view' },
         ],

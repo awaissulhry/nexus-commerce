@@ -157,7 +157,8 @@
       "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",
       "chains": "Catene",
       "teams": "Squadre",
-      "orderStructures": "Strutture d’ordine"
+      "orderStructures": "Strutture d’ordine",
+      "tellTheOffice": "Di' all'ufficio"
     },
     "quality": {
       "area": "Qualità",
@@ -210,7 +211,9 @@
       "close": "Chiusura",
       "accounting": "Esportazione contabile",
       "reportsGroup": "Report",
-      "reports": "Report amministrazione"
+      "reports": "Report amministrazione",
+      "pricesByCustomer": "Prezzi per cliente",
+      "agreedPrices": "Prezzi concordati"
     },
     "planning": {
       "area": "Pianificazione",

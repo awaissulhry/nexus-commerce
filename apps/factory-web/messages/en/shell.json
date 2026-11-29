@@ -157,7 +157,8 @@
       "basketsOnBoard_other": "Baskets board, {count} baskets",
       "chains": "Chains",
       "teams": "Teams",
-      "orderStructures": "Order structures"
+      "orderStructures": "Order structures",
+      "tellTheOffice": "Tell the office"
     },
     "quality": {
       "area": "Quality",
@@ -210,7 +211,9 @@
       "close": "Close",
       "accounting": "Accounting export",
       "reportsGroup": "Reports",
-      "reports": "Finance reports"
+      "reports": "Finance reports",
+      "pricesByCustomer": "Prices by customer",
+      "agreedPrices": "Agreed prices"
     },
     "planning": {
       "area": "Planning",

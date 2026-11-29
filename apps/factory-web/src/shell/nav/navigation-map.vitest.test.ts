@@ -55,6 +55,13 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
   'people.structure': '/people/structure',
   'people.byCustomer': '/people/by-customer',
 }
+// owr-b-2 (order workflow, the rest; base settle 7): the address of each tree page the rest declared (deferred, wave `owr`) before
+// its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
+const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
+  'production.tellTheOffice': '/production/tell-the-office',
+  'finance.pricesByCustomer': '/finance/prices-by-customer',
+  'finance.agreedPrices': '/finance/agreed-prices',
+}
 
 describe('the Office map is the approved tree (rail, overlays, words, order)', () => {
   it('the rail: one area per tree area that has a W0–W2a page, in the tree\'s order and with its order number; Plant right above Admin at the foot', () => {
@@ -86,22 +93,24 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // Every tree page is of a built wave, or says why it ships early.
     // W2b pages join the tree as their screen steps ship (B-W2b-55 People › Employees, B-W2b-58 Production › Help calls, …).
     // owb- (base settle 7): the order workflow's pages are declared with wave `owb` (each deferred until its session builds it).
-    expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
+    // owr-b-2: the rest's pages are declared with wave `owr` (each deferred until its session builds it).
+    expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb', 'owr'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
     expect(rows(OFFICE_NAV).map((row) => row.href).filter((href) => !allowed.has(href))).toEqual([])
     const early = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.early).map((page) => page.id)))
     expect(early).toEqual(['plant.settings', 'admin.overview'])
     const deferred = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.deferred).map((page) => page.id)))
     // B-W2b-362: Sales › Made-to-measure is built (Owner 11-10 Q1 = A). owb- (base settle 7): the order workflow's nine pages
     // were declared and deferred, each until its session's page landed (S2, S3, S5); all nine are built (lead's end PR), each
-    // with its address.
-    expect(deferred).toEqual([])
+    // with its address. owr-b-2: the rest's three office pages are declared and deferred now (S4 ×2, S5), in the tree's order.
+    expect(deferred).toEqual(Object.keys(OWR_DECLARED_BY_ID))
     for (const [id, href] of Object.entries(DECLARED_BY_ID)) {
       expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages)).find((page) => page.id === id)?.href, id).toBe(href)
       expect(OFFICE_PAGES.has(href), href).toBe(true)
     }
     for (const page of OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((entry) => entry.deferred)))) {
       expect(page.href, page.id).toBeNull()
-      expect(page.wave, page.id).toBe('owb')
+      expect(page.wave, page.id).toBe('owr')
+      expect(DECLARED_PAGES.has(OWR_DECLARED_BY_ID[page.id] ?? ''), page.id).toBe(true)
     }
   })
 
@@ -110,7 +119,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // deferred pages shipped — the land of each session only flips its address.
     const declarations = { view: 'office' as const, areas: officeAreaDeclarations().map((declaration) => declaration.area) }
     const flipped = builtRowsOnly(declarations, new Set([...OFFICE_PAGES, ...DECLARED_PAGES]))
-    const hrefOf = (page: TreePage) => page.href ?? DECLARED_BY_ID[page.id] ?? null
+    const hrefOf = (page: TreePage) => page.href ?? DECLARED_BY_ID[page.id] ?? OWR_DECLARED_BY_ID[page.id] ?? null
     for (const tree of OFFICE) {
       const area = flipped.areas.find((entry) => entry.id === tree.id)
       if (!area) continue

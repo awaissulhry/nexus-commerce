@@ -6,6 +6,7 @@ import { permissionCheck } from '../../lib/session/session'
 import { OWNER_PERMISSIONS, SALES_PERMISSIONS } from '../design-data'
 import { navPages, navPermissions, OFFICE_NAV, officeAreaDeclarations, officeCrumbs, officeNavFor, PENDING_PERMISSIONS, translateNav } from './office-nav'
 import { DECLARED_PAGES, navLabelKeys, OFFICE_PAGES } from './office-nav' // owb- (base settle 7)
+import { ALSO_NEEDS, builtRowsOnly } from './office-nav' // owr-b-2
 import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
@@ -197,7 +198,8 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
   const flippedRows = OFFICE_NAV.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.filter((item) => item.id in FLIPPED).map((item) => ({ area: area.id, section: section.id, item }))))
 
   it('none is declared any more: each row is in the manifest once, in its area and section, with a declared permission and a built page', () => {
-    expect([...DECLARED_PAGES]).toEqual([])
+    // owr-b-2: DECLARED_PAGES holds the rest's three pages now (below); none of owb-'s nine is declared.
+    expect(flippedRows.filter((row) => DECLARED_PAGES.has(row.item.href)).map((row) => row.item.id)).toEqual([])
     const declared = new Set<string>(FACTORY_PERMISSIONS.assignable.map((definition) => definition.name))
     expect(flippedRows.filter((row) => !row.item.permission || !declared.has(row.item.permission)).map((row) => row.item.id)).toEqual([])
     expect(flippedRows.map((row) => row.item.id).sort()).toEqual(Object.keys(FLIPPED).sort())
@@ -248,3 +250,66 @@ describe('owb-of-lm15: the designer\'s menu is the prototype\'s — the Design d
     expect(areasOf([...designer, 'purchasing.view'])).toContain('purchasing')
   })
 })
+
+// ── owr- order workflow, the rest (owr-b-2; base settle 7): the rest's declared-not-built rows, and the office price gate ──
+describe('owr-: the rest\'s three office rows are declared, not shown — Prices by customer, Agreed prices (the money gate), Tell the office', () => {
+  const declarations = { view: 'office' as const, areas: officeAreaDeclarations().map((declaration) => declaration.area) }
+  const declaredRows = declarations.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.filter((item) => DECLARED_PAGES.has(item.href)).map((item) => ({ area: area.id, section: section.id, item }))))
+  const flipped = builtRowsOnly(declarations, new Set([...OFFICE_PAGES, ...DECLARED_PAGES]))
+  const sees = (permissions: readonly string[]) => officeNavFor(permissionCheck([...permissions]), flipped).areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id)))
+  const PRICE_ROWS = ['finance-prices-by-customer', 'finance-agreed-prices']
+
+  it('every declared address has exactly one row, in its area and section, with a declared permission', () => {
+    expect([...DECLARED_PAGES].sort()).toEqual(['/finance/agreed-prices', '/finance/prices-by-customer', '/production/tell-the-office'])
+    expect(declaredRows.map((row) => row.item.href).sort()).toEqual([...DECLARED_PAGES].sort())
+    expect(Object.fromEntries(declaredRows.map((row) => [row.item.id, [row.area, row.section, row.item.permission]]))).toEqual({
+      'production-tell-the-office': ['production', 'production-floor-control', 'production.floorSuggestions.view'],
+      'finance-prices-by-customer': ['finance', 'finance-main', 'pricelists.view'],
+      'finance-agreed-prices': ['finance', 'finance-main', 'pricelists.view'],
+    })
+    const declared = new Set<string>(FACTORY_PERMISSIONS.assignable.map((definition) => definition.name))
+    expect(declaredRows.filter((row) => !row.item.permission || !declared.has(row.item.permission)).map((row) => row.item.id)).toEqual([])
+    // The two price rows also need the price grain (D11 line 7: no new right; the nav says AND).
+    expect(Object.fromEntries(PRICE_ROWS.map((id) => [id, ALSO_NEEDS[id]]))).toEqual({ 'finance-prices-by-customer': ['money.price'], 'finance-agreed-prices': ['money.price'] })
+  })
+
+  it('no person sees one today — not the owner with every permission and every grain — and the palette names none', () => {
+    const everything = officeNavFor(permissionCheck([...templateOf('owner')!.permissions, 'money.price', 'money.cost', 'money.margin']))
+    expect(everything.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).filter((href) => DECLARED_PAGES.has(href))).toEqual([])
+    expect(navPages(OFFICE_NAV).map((page) => page.href).filter((href) => DECLARED_PAGES.has(href))).toEqual([])
+    for (const address of DECLARED_PAGES) expect(OFFICE_PAGES.has(address), address).toBe(false)
+  })
+
+  it('built (the land\'s flip): the price rows show only with pricelists.view AND the price grain; Tell the office with its right', () => {
+    // The Owner and Finance hold both; Sales and read_only hold pricelists.view alone; the grain alone opens nothing.
+    expect(sees([...templateOf('owner')!.permissions, 'money.price'])).toEqual(expect.arrayContaining([...PRICE_ROWS, 'production-tell-the-office']))
+    expect(sees([...templateOf('finance')!.permissions, 'money.price'])).toEqual(expect.arrayContaining(PRICE_ROWS))
+    for (const role of ['sales', 'read_only'] as const) {
+      expect(templateOf(role)!.permissions, role).toContain('pricelists.view')
+      for (const id of PRICE_ROWS) expect(sees(templateOf(role)!.permissions), `${role} ${id}`).not.toContain(id)
+    }
+    expect(sees(['pricelists.view']).filter((id) => PRICE_ROWS.includes(id))).toEqual([])
+    expect(sees(['money.price'])).toEqual([])
+    expect(sees(['pricelists.view', 'money.price']).filter((id) => PRICE_ROWS.includes(id))).toEqual(PRICE_ROWS)
+    // Tell the office: the Owner and the production manager (D11 line 4), never read_only or the floor supervisor.
+    expect(sees(templateOf('production_manager')!.permissions)).toContain('production-tell-the-office')
+    for (const role of ['read_only', 'floor_supervisor', 'sales'] as const) expect(sees(templateOf(role)!.permissions), role).not.toContain('production-tell-the-office')
+    // The design's Finance pages come first, in its order; Tell the office sits beside Help calls.
+    const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
+    const finance = translateNav(officeNavFor(permissionCheck(['pricelists.view', 'money.price', 'invoices.view']), flipped), en).areas.find((area) => area.id === 'finance')!
+    expect(finance.sections![0]!.items.map((item) => item.label)).toEqual(['Prices by customer', 'Agreed prices', 'Invoices'])
+    const control = flipped.areas.find((area) => area.id === 'production')!.sections!.find((section) => section.id === 'production-floor-control')!
+    expect(control.items.map((item) => item.id)).toEqual(['production-labour', 'production-scrap', 'production-calls', 'production-tell-the-office', 'production-instructions'])
+  })
+
+  it('their words exist in en and it', () => {
+    const it = createScopedTranslator('it', messagesFor('it', ['shell']), 'shell')
+    const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
+    for (const row of declaredRows) {
+      expect(en(row.item.label), `en ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
+      expect(it(row.item.label), `it ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
+    }
+    expect(declaredRows.map((row) => it(row.item.label))).toEqual(["Di' all'ufficio", 'Prezzi per cliente', 'Prezzi concordati'])
+  })
+})
+// ── end owr- ──

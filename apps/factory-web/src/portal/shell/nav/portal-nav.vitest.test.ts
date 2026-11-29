@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs' // owr-b-2
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -542,3 +543,48 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
   })
 })
 // ── end owb-po4 ──
+
+// ── owr- order workflow, the rest (owr-b-2; base settle 7): the portal pages the five sessions build are declared, not shown ──
+describe('owr-: the portal\'s new pages have their route stubs and rows, hidden until their session lands', () => {
+  const PARTY = join(dirname(fileURLToPath(import.meta.url)), '../../../app/(portal)/p/[party]')
+  const stubOf = (path: string) => join(PARTY, path, 'page.tsx')
+  // row id → [address, the session that replaces the stub]
+  const DECLARED: Record<string, [string, string]> = {
+    'orders.prices': ['/prices', 'owr-s4-4'],
+    'orders.agreedPrices': ['/agreed-prices', 'owr-s4-3'],
+    'customers.list': ['/customers', 'owr-s3-2'],
+    'customers.payments': ['/customers/payments', 'owr-s3-2'],
+  }
+
+  it('each declared row keeps built: false, and its route is a stub that shows NotBuiltYet and names its owner', () => {
+    const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
+    for (const [id, [href, owner]] of Object.entries(DECLARED)) {
+      const page = pages.find((entry) => entry.id === id)!
+      expect([page.href, page.built], id).toEqual([href, false])
+      const file = readFileSync(stubOf(href), 'utf8')
+      expect(file, id).toContain('<NotBuiltYet />')
+      expect(file, id).toContain(owner)
+    }
+    // The Customers area itself waits too (no door while every row is hidden).
+    expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(false)
+  })
+
+  it('the brand customer page (a record page, owr-s3-3) has its stub; no RECORD_PAGES line (the factory never links to the book)', () => {
+    const file = readFileSync(stubOf('/customers/[customerId]'), 'utf8')
+    expect(file).toContain('<NotBuiltYet />')
+    expect(file).toContain('owr-s3-3')
+    expect(RECORD_PAGES.some((page) => /brand/i.test(page.type))).toBe(false)
+  })
+
+  it('Your people is no new address: People › Your people is built already (R5 P17 re-faces it, owr-s1-7)', () => {
+    expect(PORTAL_AREAS.find((area) => area.id === 'people')).toMatchObject({ href: '/people', built: true })
+    expect(existsSync(stubOf('/people'))).toBe(true)
+    expect(readFileSync(stubOf('/people'), 'utf8')).not.toContain('NotBuiltYet')
+  })
+
+  it('no partner sees a declared row today — the buyer with every permission and prices', () => {
+    const rows = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true }).areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
+    for (const id of [...Object.keys(DECLARED), 'customers']) expect(rows, id).not.toContain(id)
+  })
+})
+// ── end owr- ──

@@ -1,4 +1,6 @@
 import { Banknote, FileInput, FileText, FolderArchive, HandCoins, Landmark, PieChart, SlidersHorizontal, Receipt, Scale, TrendingUp } from 'lucide-react'
+// owr- (order workflow, the rest): Agreed prices (the design's `tag`); Prices by customer takes the design's `bank` (Landmark).
+import { Tag } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -23,6 +25,12 @@ export const officeArea: OfficeAreaNav = {
         hideLabel: true,
         noCrumb: true,
         items: [
+          // owr- (plan.md § 1 group 1, § 3 D11 line 7; base settle 7): DECLARED rows — each shows once its page is built (its address
+          // in OFFICE_PAGES). The design's Finance holds these two, first and in this order: Prices by customer (owr-s4-4: every
+          // customer's lines, "the customer's price vs ours") and Agreed prices (owr-s4-3: one price per product, leather and year).
+          // The money gate: pricelists.view AND the price grain (alsoNeeds below) — Sales holds the first without the second.
+          { id: 'finance-prices-by-customer', label: 'shell:nav.finance.pricesByCustomer', href: '/finance/prices-by-customer', icon: Landmark, permission: 'pricelists.view' },
+          { id: 'finance-agreed-prices', label: 'shell:nav.finance.agreedPrices', href: '/finance/agreed-prices', icon: Tag, permission: 'pricelists.view' },
           // SCR-080 / SCR-081: invoices, deposit invoices and credit notes, from shipped goods to SDI (invoices.view).
           { id: 'finance-invoices', label: 'shell:nav.finance.invoices', href: '/finance/invoices', icon: FileText, permission: 'invoices.view' },
           // SCR-082: payments received and where they are placed (payments.view).
@@ -71,5 +79,11 @@ export const officeArea: OfficeAreaNav = {
         ],
       },
     ],
+  },
+  // owr- (plan.md § 3 D11 line 7): the office price pages need the price right — pricelists.view AND the price grain (money.price),
+  // no new right. Holding the row's permission alone (Sales, read_only) shows no row; the pages' reads check the grain too (S4).
+  alsoNeeds: {
+    'finance-prices-by-customer': ['money.price'],
+    'finance-agreed-prices': ['money.price'],
   },
 }

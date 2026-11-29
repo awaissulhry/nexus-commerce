@@ -9,7 +9,7 @@
  *    and pages. `href` is the page's built address; `early` and `deferred` name a page the build ships outside its tree
  *    wave and why. owb- (order workflow, base settle 7): the lane's new office pages are declared here with wave `owb`,
  *    `href: null` and `deferred` naming the session that builds each; that session's land sets the address (one line) and
- *    the row shows (the address joins OFFICE_PAGES).
+ *    the row shows (the address joins OFFICE_PAGES). owr- (order workflow, the rest) declares its own the same way, wave `owr`.
  *  - FLOOR: the W0–W2a floor tasks with their tile (floor/model.ts TILE_KEYS) and the station modes the tree gives them
  *    (My work: see its line).
  *  - LINKS: the W1 link pages with their task (links/_nav/link-types.ts); LINKS_NO_TOKEN the ones a QR or a typed code opens.
@@ -383,6 +383,8 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'production.scrap', title: 'Scrap & rework', titleIt: 'Scarti e rilavorazioni', wave: 'W2a', href: '/production/scrap' },
           // W2b: B-W2b-58 Help calls (SCR-142).
           { id: 'production.calls', title: 'Help calls', titleIt: 'Chiamate di aiuto', wave: 'W2b', href: '/production/calls' },
+          // owr-: Tell the office (/production/tell-the-office); the design is silent on its place, so beside Help calls.
+          { id: 'production.tellTheOffice', title: 'Tell the office', titleIt: "Di' all'ufficio", wave: 'owr', href: null, deferred: 'owr-s5-5 (S5) builds it (order workflow, the rest; base settle 7)' },
           // W2b: B-W2b-234 Work instructions (SCR-141).
           { id: 'production.instructions', title: 'Work instructions', titleIt: 'Istruzioni di lavoro', wave: 'W2b', href: '/production/instructions' },
         ],
@@ -501,6 +503,10 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
+          // owr-: Prices by customer (/finance/prices-by-customer) and Agreed prices (/finance/agreed-prices), the design's Finance
+          // pages, first and in its order; both behind pricelists.view AND the price grain (D11 line 7).
+          { id: 'finance.pricesByCustomer', title: 'Prices by customer', titleIt: 'Prezzi per cliente', wave: 'owr', href: null, deferred: 'owr-s4-4 (S4) builds it (order workflow, the rest; base settle 7)' },
+          { id: 'finance.agreedPrices', title: 'Agreed prices', titleIt: 'Prezzi concordati', wave: 'owr', href: null, deferred: 'owr-s4-3 (S4) builds it (order workflow, the rest; base settle 7)' },
           { id: 'finance.invoices', title: 'Invoices', titleIt: 'Fatture', wave: 'W1', href: '/finance/invoices' },
           { id: 'finance.payments', title: 'Payments', titleIt: 'Incassi', wave: 'W1', href: '/finance/payments' },
           // W2a: B-W2a-81 Receivables & credit (SCR-151).
