@@ -181,9 +181,22 @@ describe('owb-of-lm25: a marked head keeps its whole title and its ⓘ in the to
   it('the rules: the ⓘ in the corner (V1-20) with its room kept; the buttons wrap under the title; the title is never cut; unmarked rules untouched', () => {
     const css = read('lib/record-sections/record-sections.css')
     expect(css).toContain('.fw-pt-head.is-marked:has(> .fw-pt-head-i) { position: relative; padding-right: calc(var(--nds-control-h-md) + var(--nds-space-8)); }')
-    expect(css).toContain('.fw-pt-head-i { position: absolute; top: 0; right: 0; display: inline-flex; }')
+    expect(css).toContain('.fw-pt-head-i { position: absolute; top: 15px; right: 0; translate: 0 -50%; display: inline-flex; }')
     expect(css).toContain('.fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }')
     expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-start; margin-left: 0; }')
+    // a phone or a page column of ≤ 653 px (prototype q-order.css § 13, V2-30): the buttons under the title on every card, the whole
+    // width (under the ⓘ's column too); the ⓘ stays on the title line
+    const phone = css.slice(css.indexOf('@container pt (max-width: 619px) {'))
+    expect(phone.slice(0, phone.indexOf('\n}'))).toBe(
+      [
+        '@container pt (max-width: 619px) {',
+        '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) { padding-right: var(--nds-space-48); }',
+        '  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }',
+        '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }',
+      ].join('\n'),
+    )
+    // …and it comes after the all-width rule it narrows (same weight: the later one wins)
+    expect(css.indexOf('@container pt (max-width: 619px) {')).toBeGreaterThan(css.indexOf('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto;'))
     // never the old squeeze: no nowrap marked head, no ellipsis on its title, no full-row buttons' side for a marked head
     const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(rules).not.toMatch(/\.fw-pt-head\.is-marked \{[^}]*nowrap/)

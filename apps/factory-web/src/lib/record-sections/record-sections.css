@@ -92,7 +92,18 @@
    the ⓘ stays in the head's top right corner at every width, also when the buttons go to the line under the title; the head keeps
    its room (the DS icon button is the md control's square, 30 px, and a gap) */
 .fw-pt-head.is-marked:has(> .fw-pt-head-i) { position: relative; padding-right: calc(var(--nds-control-h-md) + var(--nds-space-8)); }
-.fw-pt-head-i { position: absolute; top: 0; right: 0; display: inline-flex; }
+/* …in the middle of the title line (q-order.css § 13: `top:15px;translate:0 -50%`): the DS ⓘ trigger is a 16 px glyph, so `top: 0`
+   alone would sit it 7 px above the title; 15 px is the middle of the 30 px tile */
+.fw-pt-head-i { position: absolute; top: 15px; right: 0; translate: 0 -50%; display: inline-flex; }
+/* owb-of-lm25 (prototype q-order.css § 13 "the head of a card in one way", V2-30: a phone, or a page column of ≤ 653 px): the ⓘ stays
+   at the right of the title line; the buttons come UNDER the title on every card — left-aligned, the whole width (under the ⓘ's
+   column too), they wrap; a head with no button has no second line (no empty side is drawn). The tab column is the page column less
+   its padding (16 px a side on a phone, 30 px from a tablet up), so ≤ 619 px of the tab = every phone and a page column of ≤ 653 px. */
+@container pt (max-width: 619px) {
+  .fw-pt-head.is-marked:has(> .fw-pt-head-i) { padding-right: var(--nds-space-48); }
+  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }
+  .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }
+}
 .fw-sec-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--nds-radius-lg); background: var(--fw-sec-bg); color: var(--fw-sec-fg); }
 .fw-sec-tile > svg { width: 15px; height: 15px; }
 .fw-sec-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
