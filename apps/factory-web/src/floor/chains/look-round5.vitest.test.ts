@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { floorChainSchema } from './api'
-import { chainPlaceOf, chainToneOf, LIFE_CARD_TONE } from './model'
+import { chainPlaceOf, chainToneOf } from './model'
 import { ChainView } from './view/ChainView'
 
 /**
@@ -53,14 +53,14 @@ const view = (raw: unknown) =>
 const hero = (html: string) => html.slice(html.indexOf('<section class="fw-fc-hero'), html.indexOf('</section>'))
 
 describe('row 31: the floor chain\'s head card wears the order\'s life colour', () => {
-  it('the colour: made on the chain the step it is at; else the life\'s (P lifeTone); no order: none', () => {
+  it('the colour: made on the chain the step it is at; else the life\'s (lib/order-life-tone, P lifeTone); no order: none', () => {
     const chain = floorChainSchema.parse(answer)
     expect(chainToneOf(chain, chainPlaceOf(chain))).toBe('emerald')
     const made = floorChainSchema.parse({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } })
     expect(chainToneOf(made, chainPlaceOf(made))).toBe('pink')
     expect(chainToneOf(floorChainSchema.parse({ ...answer, order: { ...answer.order, life: 'SENT' } }), null)).toBe('blue')
     expect(chainToneOf(floorChainSchema.parse({ ...answer, order: null }), null)).toBeNull()
-    expect(LIFE_CARD_TONE).toEqual({ DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'emerald', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' })
+    // The table itself: lib/order-life-tone (its own test).
   })
 
   it('Confirmed: emerald, not the default blue; in production: the step\'s; no order: the plain card', () => {

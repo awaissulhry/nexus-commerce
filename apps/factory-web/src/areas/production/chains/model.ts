@@ -1,5 +1,5 @@
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
+import type { DepartmentTone } from '../../../lib/department/model'
+import { cardToneOf } from '../../../lib/order-life-tone/order-life-tone'
 import type { Chain, ChainLot, ChainPicture, ChainStep } from './api'
 
 /**
@@ -68,22 +68,6 @@ export const chainNameOf = (chain: Pick<Chain, 'line' | 'order'>): string => cha
 /** The chain's model pictures (its orders' pictures the office may see); none when the read names none. */
 export const chainPicturesOf = (chain: Pick<Chain, 'pictures'>): ChainPicture[] => chain.pictures ?? []
 
-/**
- * The colour of an order's life on the head card (P/ui.js lifeTone): draft slate, sent blue, confirmed / ready / shipped / delivered
- * emerald, at our warehouse slate, withdrawn red; in production the step it is at (below), emerald when it names none.
- */
-export const LIFE_CARD_TONE: Readonly<Record<OrderLife, DepartmentTone>> = Object.freeze({
-  DRAFT: 'slate',
-  SENT: 'blue',
-  CONFIRMED: 'emerald',
-  IN_PRODUCTION: 'emerald',
-  READY_TO_SHIP: 'emerald',
-  SHIPPED: 'emerald',
-  AT_OUR_WAREHOUSE: 'slate',
-  DELIVERED: 'emerald',
-  WITHDRAWN: 'red',
-})
-
-/** The head card's top edge and wash: made on the chain, the step it is at; else its order's life colour; null: the chain names no order. */
-export const chainToneOf = (chain: Pick<Chain, 'order'>, place: Pick<ChainStep, 'department'> | null): DepartmentTone | null =>
-  place ? departmentToneOf(place.department?.tone) : chain.order ? LIFE_CARD_TONE[chain.order.life] : null
+/** The head card's top edge and wash (lib/order-life-tone: the ONE table of both doors): made on the chain, the step it is at;
+ *  else its order's life colour; null: the chain names no order. */
+export const chainToneOf = (chain: Pick<Chain, 'order'>, place: Pick<ChainStep, 'department'> | null): DepartmentTone | null => cardToneOf(chain.order?.life, place)

@@ -42,7 +42,8 @@
   padding: var(--nds-space-16) var(--nds-space-18);
   border: 1px solid var(--nds-border-subtle);
   border-top: 3px solid var(--nds-primary);
-  border-radius: var(--nds-radius-lg);
+  /* owb-fl-lm14 (P v2.css `.card` of `.herocard`: 12 px) */
+  border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
@@ -99,9 +100,24 @@
   gap: var(--nds-space-6) var(--nds-space-10);
   min-width: 0;
 }
+/* owb-fl-lm14 (look row 30; P v2.css `.chip` 2 · 10 · 2 · 3 px, gap 6; `.chip .dotn`: 18 px, the step's SOLID colour, a white 11 px
+   icon): made on the chain, the life chip's route icon sits in the step's solid disc (lib/dept-solid), as the floor's since lm12 */
+.fw-ch-hero-row > .fw-dept-chip.fw-ch-life {
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
+}
+.fw-ch-life .fw-dept-dot {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
+}
 .fw-ch-life .fw-dept-dot > svg {
-  width: 0.85em;
-  height: 0.85em;
+  width: 11px;
+  height: 11px;
 }
 /* owb-fl-lm14 (look row 30; P v2.css `.chip`: 12 px, 24 px high): the head's life chip at one size — made on the chain (the step) and
    not (the office's StateChip, the DS Pill's own default is 11 px) */

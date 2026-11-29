@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { chainSchema } from './api'
-import { chainFacts, chainPicturesOf, chainPlaceOf, chainToneOf, LIFE_CARD_TONE } from './model'
+import { chainFacts, chainPicturesOf, chainPlaceOf, chainToneOf } from './model'
 import { ChainsView } from './view/ChainsView'
 
 /**
@@ -97,14 +97,14 @@ describe('row 30: the office chain draws the pictures the server sends', () => {
 })
 
 describe('row 30: the head card wears the order\'s life colour (edge + wash), the name 24 px, the chip 12 px', () => {
-  it('the colour: made on the chain the step it is at; else the life\'s (P lifeTone); no order: none', () => {
+  it('the colour: made on the chain the step it is at; else the life\'s (lib/order-life-tone, P lifeTone); no order: none', () => {
     const chain = chainSchema.parse(answer)
     expect(chainToneOf(chain, null)).toBe('emerald')
     const made = chainSchema.parse({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } })
     expect(chainToneOf(made, chainPlaceOf(made, chainFacts(made).pieces))).toBe('pink')
     expect(chainToneOf(made, null)).toBe('emerald')
     expect(chainToneOf({ order: null }, null)).toBeNull()
-    expect(LIFE_CARD_TONE).toEqual({ DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'emerald', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' })
+    // The table itself: lib/order-life-tone (its own test).
   })
 
   it('Confirmed: the card in emerald (never the default blue), the life chip still the shared StateChip', () => {
@@ -130,5 +130,17 @@ describe('row 30: the head card wears the order\'s life colour (edge + wash), th
     expect(chips).toContain('min-height: 24px;')
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     expect(readFileSync(new URL('./view/ChainsView.tsx', import.meta.url), 'utf8')).not.toMatch(/#[0-9a-f]{6}\b/i)
+  })
+
+  it('the head card rounded 12 px; made on the chain, the chip\'s route icon in the step\'s SOLID disc (18 px, a white 11 px icon)', () => {
+    expect(rule('.fw-ch-hero')).toContain('border-radius: var(--nds-radius-2xl);')
+    const made = hero(view({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } }))
+    expect(made).toMatch(/fw-dept-chip fw-ch-life fw-dept-tone-pink"><span class="fw-dept-dot" aria-hidden="true"><svg[^>]*lucide-route/)
+    const chip = rule('.fw-ch-hero-row > .fw-dept-chip.fw-ch-life')
+    expect(chip).toContain('gap: var(--nds-space-6);')
+    expect(chip).toContain('padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);')
+    const dot = rule('.fw-ch-life .fw-dept-dot')
+    for (const part of ['width: 18px;', 'height: 18px;', 'border-radius: var(--nds-radius-full);', 'background: var(--fw-dept-solid, var(--fw-dept-fg));', 'color: var(--fw-dept-on, var(--nds-surface));']) expect(dot, part).toContain(part)
+    expect(rule('.fw-ch-life .fw-dept-dot > svg')).toContain('width: 11px;')
   })
 })
