@@ -79,13 +79,18 @@ export default defineStage({
 
     await flow.step('the BOM: leather by size and colour, lining, protectors; the planned hide yield', async () => {
       await manager.go(`/products/styles/${style.id}?tab=bom`)
+      // The list's own section (the check card above it may offer an "Add the first material" of its own).
+      const section = page.locator('#pd-mat-list')
+      const list = section.getByRole('table', { name: 'Material list' })
       const add = async (code: string, fill: (form: ReturnType<typeof dialog>) => Promise<void>) => {
         // owb-pd-f3 (owb-pd-lm7, the Materials tab as the prototype): an empty list offers "Add the first material"; with lines, the
         // list's foot is a quick row (name · quantity · unit) and the whole window (placement, wastage, by size, by colourway) opens with
         // the tab's key "n" (its ⓘ names it) — the same window as before.
-        await page.getByRole('button', { name: /^Add (the first|a) material$/ }).first().waitFor()
-        const first = page.getByRole('button', { name: 'Add the first material' })
-        if (await first.count()) await press(first.first())
+        // owb-pd-f3b (owb-pd-lm15, ONE table): the door follows the list on screen. Each add ends only when its line is in the table,
+        // so the empty list's door is gone before the next add (end run 4 clicked it while the list re-read: the click waited 30 s).
+        const empty = section.getByRole('button', { name: 'Add the first material' })
+        await expect(empty.or(list)).toBeVisible()
+        if (await empty.isVisible()) await press(empty)
         else await page.locator('body').press('n')
         const form = dialog(page)
         await form.getByPlaceholder('Leather, lining, protector, zip…').fill(code)
@@ -94,6 +99,7 @@ export default defineStage({
         await fill(form)
         await answerOf(page, 'POST', /\/bom\/lines$/, () => press(form.getByRole('button', { name: 'Add to the BOM' })))
         await expect(page.getByText('Material added to the BOM.').first()).toBeVisible()
+        await expect(list.locator('tr[data-line]').filter({ hasText: code })).toBeVisible()
       }
       await add('SEED-LEA-100', async (form) => {
         await box(form, 'Placement').fill('Outer shell')
