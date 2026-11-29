@@ -78,7 +78,11 @@ export const basketView = output({
     /** The customer's CODE, never its name (factory-domain production/floor-customer); '' for no customer. */
     customerCode: z.string(),
     due: businessDate().nullable(),
-    /** owb-fl-lm8: `label` says what the basket is — the product's name and the part it carries (factory-domain baskets/label). */
+    /**
+     * owb-fl-lm8: `label` says what the basket is — the product's name and the part it carries (factory-domain baskets/label).
+     * owb-fl-lm11 (look row 4): `leather` what it is made of — its cell's colourway's name, as the order page says a line's Material
+     * (baskets/label basketMaterialOf); null: it names nothing, and the phone shows the open "Not decided yet".
+     */
     words: output({ size: z.string(), colour: z.string(), label: z.string().nullable(), leather: z.string().nullable() }),
     team: output({ id: id(), name: z.string(), picture: output({ kind: z.enum(['LETTERS', 'ICON']), icon: z.string().nullable(), colour: z.string().nullable() }) }).nullable(),
     rush: z.boolean(),

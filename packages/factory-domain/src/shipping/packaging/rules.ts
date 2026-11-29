@@ -112,6 +112,8 @@ export interface LiveDefault {
   readonly sizeScaleId: string | null
   readonly fromSeq: number | null
   readonly toSeq: number | null
+  /** owb-pd-f5: a CARTON default's garments per carton (PackagingDefault.garmentsPerCarton); null or left out: not said. */
+  readonly garmentsPerCarton?: number | null
 }
 
 /** The garment a default is looked for: its style, the style's size scale, its size's position in that scale. */

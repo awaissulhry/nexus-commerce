@@ -68,6 +68,9 @@ describe('the Team part\'s chain card (look row 31; P/floor.js linesCard)', () =
     const order = ['https://files.example.com/hoodie.jpg', '+1', 'SEED-C4 · Team wear', 'Sleeves and finish', '36/96'].map((word) => part.indexOf(word))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // owb-fl-lm10 row 18: the step and its count on ONE line, the step's name cut with "…" (never a second line).
+    expect(part).toContain('fw-ld-chips is-one')
+    expect(part).toContain('<bdi class="fw-ld-chip-cut">Sleeves and finish</bdi>')
     // Without a card (an older answer): the name alone, as before.
     const plain = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board', 'floor-lineview']) }, createElement(LeaderHomeView, { model: { ...model(), part: 'team', chain: 'Team wear' }, onAction: () => undefined })))
     expect(plain).toContain('Team wear')

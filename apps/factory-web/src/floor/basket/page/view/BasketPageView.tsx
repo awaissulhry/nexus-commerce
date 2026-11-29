@@ -30,7 +30,8 @@ import '../../basket.css'
  *   the head          the big picture · the B-number (in <bdi>) · Listen (a round speaker) · the state · Design page
  *   the step bar      "Step 3 / 6 · Change", the route in its colours, "3 Patch & print → 4 Stitching" (number discs)
  *   the facts         ONE card of chips: the customer's CODE (never a name, no price) · the team · label, leather · due (owb-fl-lm6: no size
- *                     and colour chips — the prototype's spec row has none; the label says what it is)
+ *                     and colour chips — the prototype's spec row has none; the label says what it is); owb-fl-lm11 (look row 4): the
+ *                     leather chip always — what it is made of, or the open "Not decided yet" (dashed, warning tone) when it names none
  *   what needs you    a hold's words · the changed design (See the design · Got it) · the ask and the problem (fl8's cards)
  *   the quality check at Quality while it is worked on (the points, the photos, send back)
  *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C)
@@ -230,7 +231,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
       {model.helpReady && help ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
@@ -271,7 +272,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
         </FloorButton>
       ) : null}
       {dock.kind === 'offRoute' && model.dock.canAsk ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('dock.askLeader')}
         </FloorButton>
       ) : null}
@@ -323,12 +324,18 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             <bdi>{words.label}</bdi>
           </li>
         ) : null}
-        {words.leather ? (
+        {/* owb-fl-lm11 (look row 4; P/floor.js floorBasket `spec`: `.sp.open` with "Not decided yet" when no leather is named). */}
+        {words.leather?.trim() ? (
           <li className="fw-bk-fact">
             <Layers aria-hidden="true" />
-            <bdi>{words.leather}</bdi>
+            <bdi>{words.leather.trim()}</bdi>
           </li>
-        ) : null}
+        ) : (
+          <li className="fw-bk-fact" data-open="">
+            <Layers aria-hidden="true" />
+            {tb('facts.notDecided')}
+          </li>
+        )}
         {due ? (
           <li className="fw-bk-fact">
             <Calendar aria-hidden="true" />

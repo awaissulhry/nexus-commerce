@@ -45,6 +45,16 @@ export function listOf(board: FloorBoard, chip: string): FloorBoardCard[] {
 /** The floor names the customer's code, never the name. */
 export const customerCodeOf = (card: FloorBoardCard): string => card.customer?.code ?? card.customerCode ?? ''
 
+/**
+ * owb-fl-lm11 (look row 26; P/ui.js basketCard `.bs`, the floor door; P/core.js leatherWord): the PC card's line under what the basket
+ * is — the customer's CODE, then what it is made of ("SEED-C1 · Black"); `none` ("Leather not decided") when the read says it names
+ * nothing; the code alone when an older read does not say.
+ */
+export function cardSubOf(card: FloorBoardCard, none: string): string {
+  const material = card.material === undefined ? null : card.material?.trim() || none
+  return [customerCodeOf(card), material].filter((part): part is string => Boolean(part)).join(' · ')
+}
+
 /** The basket's page on the phone. */
 export const basketPath = (code: string): string => `/floor/basket/${encodeURIComponent(code)}`
 

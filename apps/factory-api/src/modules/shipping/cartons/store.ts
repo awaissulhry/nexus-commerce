@@ -124,11 +124,11 @@ export async function renumberCartons(tools: Pick<CommandTools, 'tx'>, shipmentI
 
 /** The live packaging defaults of a company, each run as positions of its scale's sizes. */
 export async function liveDefaults(db: CommandTx, companyId: string): Promise<LiveDefault[]> {
-  const rows = await db.packagingDefault.findMany({ where: { companyId, active: true }, select: { id: true, packagingTypeId: true, kind: true, styleId: true, sizeScaleId: true, fromSize: true, toSize: true }, orderBy: { id: 'asc' } })
+  const rows = await db.packagingDefault.findMany({ where: { companyId, active: true }, select: { id: true, packagingTypeId: true, kind: true, styleId: true, sizeScaleId: true, fromSize: true, toSize: true, garmentsPerCarton: true /* owb-pd-f5 */ }, orderBy: { id: 'asc' } })
   const scales = [...new Set(rows.flatMap((row) => (row.sizeScaleId && row.fromSize ? [row.sizeScaleId] : [])))]
   const sizes = scales.length === 0 ? [] : await db.size.findMany({ where: { scaleId: { in: scales } }, select: { scaleId: true, code: true, seq: true } })
   const seqOf = (scaleId: string | null, code: string | null) => (scaleId && code ? (sizes.find((size) => size.scaleId === scaleId && size.code === code)?.seq ?? null) : null)
-  return rows.map((row) => ({ id: row.id, packagingTypeId: row.packagingTypeId, kind: row.kind, styleId: row.styleId, sizeScaleId: row.sizeScaleId, fromSeq: seqOf(row.sizeScaleId, row.fromSize), toSeq: seqOf(row.sizeScaleId, row.toSize) }))
+  return rows.map((row) => ({ id: row.id, packagingTypeId: row.packagingTypeId, kind: row.kind, styleId: row.styleId, sizeScaleId: row.sizeScaleId, fromSeq: seqOf(row.sizeScaleId, row.fromSize), toSeq: seqOf(row.sizeScaleId, row.toSize), garmentsPerCarton: row.garmentsPerCarton }))
 }
 
 /** The default carton type of a line's garments (style and size), or null. */

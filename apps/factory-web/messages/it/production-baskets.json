@@ -20,7 +20,8 @@
     "lateDays_one": "In ritardo di {count} giorno",
     "lateDays_other": "In ritardo di {count} giorni",
     "pieces_one": "{count} pezzo",
-    "pieces_other": "{count} pezzi"
+    "pieces_other": "{count} pezzi",
+    "leatherNone": "Pelle non decisa"
   },
   "state": {
     "WAITING": "In attesa",
@@ -52,7 +53,9 @@
     "itsCard": "La sua scheda",
     "qrOf": "Il QR di {code}",
     "cardDue": "{code} · consegna {date}",
-    "cardRoute": "I reparti del suo percorso"
+    "cardRoute": "I reparti del suo percorso",
+    "leatherNone": "Pelle non ancora decisa",
+    "cardLeatherNone": "Pelle: non ancora decisa"
   },
   "reason": {
     "REDO": "Da rifare",

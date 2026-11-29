@@ -5,7 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
-import { componentsOf, numbered, SHEET_CATEGORIES, type ComponentLine, type MissingComponent, type WarningComponent } from '@nexus/factory-domain/costing/sheet-components/components'
+import { cartonPiecesFor, componentsOf, numbered, SHEET_CATEGORIES, type ComponentLine, type MissingComponent, type WarningComponent } from '@nexus/factory-domain/costing/sheet-components/components'
 import { keptTypedLine } from '@nexus/factory-domain/costing/other-costs/rules' // owb-pd-lm7s
 import type { ComponentsQuery, ComponentsView, WriteComponentsBody } from '@nexus/factory-domain/costing/sheet-components/contracts'
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
@@ -20,7 +20,7 @@ import { serverClock } from '../../../core/time'
 import { contextOf, findRevision } from '../../product/bom/store'
 import { companyFor, readStyleFor, STYLE_COLUMNS, type CostingStyleRow } from '../store'
 import { componentRefusalOf, refused } from './refusals'
-import { loadComponentFacts, type ComponentOptions } from './store'
+import { keptPiecesPerCarton, loadComponentFacts, type ComponentOptions } from './store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 
 /**
@@ -84,8 +84,12 @@ export async function revisionComponents(caller: CommandCaller, styleId: string,
   const on = businessDate(now)
   return caller.withClient(async (db) => {
     const revision = await findRevision(db, styleId, revisionId)
-    const loaded = await loadComponentFacts(db, style, revision, { id: company.id!, currency: company.currency }, on, query)
+    // owb-pd-f4/f5: garments per carton typed under More (a what-if) win; else the carton's packaging default; else the style's
+    // newest kept one (sheet-components/store keptPiecesPerCarton, the last fallback).
+    const kept = query.piecesPerCarton === undefined ? await keptPiecesPerCarton(db, styleId, company.id!) : null
+    const loaded = await loadComponentFacts(db, style, revision, { id: company.id!, currency: company.currency }, on, { ...query, keptPiecesPerCarton: kept })
     const { lines, missing, warnings } = componentsOf(loaded.facts)
+    const piecesPerCarton = cartonPiecesFor(loaded.facts, style.baseSize ?? style.sizes[0] ?? null)
     return {
       style: styleRef(style),
       revision: { id: revision.id, revision: revision.revision, status: revision.status },
@@ -95,7 +99,7 @@ export async function revisionComponents(caller: CommandCaller, styleId: string,
       colourway: loaded.colourway,
       sizes: [...style.sizes],
       pieceRate: { on: loaded.pieceRate.on, siteId: loaded.pieceRate.siteId, words: pieceRateWords(loaded.pieceRate.on, loaded.pieceRate.payingSites) },
-      piecesPerCarton: query.piecesPerCarton ?? null,
+      piecesPerCarton,
       lines: lines.map((line) => lineView(line)),
       split: splitView(lines, style.sizes, missing),
       complete: missing.length === 0 && lines.length > 0,

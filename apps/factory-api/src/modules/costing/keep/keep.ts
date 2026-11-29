@@ -20,7 +20,8 @@ import { keepStandardsInCommand, keptTodayOf } from './standards'
 
 /**
  * owb-pd3 step 3.2 (S4 settle 9; design plan § 5zh "Keep", § 10 R59; plan § 5 I) — POST /costing/styles/:styleId/revisions/:revisionId/
- * keep { reason, expectedTotal }: the cost now kept as the standard cost, in ONE command:
+ * keep { reason, expectedTotal, piecesPerCarton? }: the cost now kept as the standard cost, in ONE command (owb-pd-f4: with the garments
+ * per carton the person read it with, else the style's newest kept number; the version keeps the number used, so the next read has it):
  *   1. the revision's live components (the same computation the Cost tab's cost now reads: price-against-cost/store costNowOf) —
  *      refused when a part is missing (MISSING_PARTS, each part in words), when the cost moved since the person read it (TOTAL_MOVED),
  *      when it is the kept standard already (SAME_AS_KEPT), when a standard of the product was kept today already (KEPT_TODAY);
@@ -62,7 +63,8 @@ export async function keepCost(caller: CommandCaller, styleId: string, revisionI
     const revision = await findRevision(tx, styleId, revisionId)
     const fresh = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const day = businessDate(now)
-    const live = await costNowOf(tx, fresh, revision, { id: companyId, currency: company.currency }, day)
+    // owb-pd-f4: the garments per carton the person read the cost now with (typed under More), else the newest kept number.
+    const live = await costNowOf(tx, fresh, revision, { id: companyId, currency: company.currency }, day, body.piecesPerCarton)
     const kept = await keptOf(tx, styleId, companyId, day, live.baseSize)
     const refusal = keepRefusalOf({ total: live.total, missing: live.missing.length, expectedTotal, kept: kept?.amount ?? null })
     if (refusal) throw keepRefused(refusal, refusal === 'MISSING_PARTS' ? live.missing.map((entry) => ({ path: `missing/${entry.code}`, message: entry.message })) : [])
@@ -83,7 +85,7 @@ export async function keepCost(caller: CommandCaller, styleId: string, revisionI
         sizeCurveId: null,
         note: reason,
         inputs: {
-          components: { writtenAt: toUtcIso(now), on: day, colourwayId: live.colourwayId, siteId: live.pieceRateSiteId, piecesPerCarton: null, leftOut: [], warnings: live.computed.warnings.map((warning) => warning.code) },
+          components: { writtenAt: toUtcIso(now), on: day, colourwayId: live.colourwayId, siteId: live.pieceRateSiteId, piecesPerCarton: live.piecesPerCarton, leftOut: [], warnings: live.computed.warnings.map((warning) => warning.code) },
           keep: { reason, byId: asker, expectedTotal },
         },
         lines: numbered(live.computed.lines, new Set()),

@@ -110,7 +110,9 @@
     },
     "same": "The standard cost is the cost now: {amount}.",
     "sameRead": "The margin of every order with this product reads it.",
-    "differs": "The cost now is {amount}. The margin of every order with this product reads the standard cost."
+    "differs": "The cost now is {amount}. The margin of every order with this product reads the standard cost.",
+    "carton_one": "It counts with {count} garment per carton (typed under More): Keep keeps the number with it.",
+    "carton_other": "It counts with {count} garments per carton (typed under More): Keep keeps the number with it."
   },
   "whatif": {
     "title": "What if",

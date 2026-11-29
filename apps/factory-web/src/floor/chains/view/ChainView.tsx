@@ -9,7 +9,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { FloorChain } from '../api'
-import { chainCustomerOf, chainPicturesOf, chainPieces, lotAt, plusOf, undoOpen, type LastReport } from '../model'
+import { chainBundleOf, chainCustomerOf, chainNameOf, chainPicturesOf, chainPieces, chainPlaceOf, lotAt, plusOf, undoOpen, type LastReport } from '../model'
 import '../../leader/leader.css'
 import '../../board/board.css'
 import '../chain-pictures.css'
@@ -25,6 +25,9 @@ import '../chain-pictures.css'
  * department's; the open step's head adds "Mine" when it is this device's step (the page opens on it).
  * owb-fl-lm8 (look row 31; P/lines.js chainHead): the head card shows the line's model pictures on top (its orders' pictures, as
  * the floor may see them) and its customers' CODE above the name; each lot row its model's picture first.
+ * owb-fl-lm11 (look row 31; P/lines.js chainHead): the head's name is the chain's ORDER's subject · pieces when every lot is one
+ * order's (else the line's name), its life chip sits beside the facts (made on the chain: the step it is at, in that step's colour,
+ * also the card's edge) and the facts end "· bundles of n"; a lot says "done / pieces" and +n / −n with one bundle's pieces.
  */
 
 export interface ChainModel {
@@ -76,9 +79,12 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
   const stepTone = toneOf(step)
   const customer = chainCustomerOf(chain)
   const pictures = chainPicturesOf(chain)
+  const bundle = chainBundleOf(chain)
+  const place = chainPlaceOf(chain)
+  const name = chainNameOf(chain)
   return (
     <div className="fw-floor-stack fw-fb fw-fc">
-      <section className="fw-fc-hero" data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-fc-name">
+      <section className={`fw-fc-hero${place ? ` ${departmentToneClass(toneOf(place))}` : ''}`} data-pictures={pictures.length > 0 || undefined} data-tone={place ? '' : undefined} aria-labelledby="fw-fc-name">
         {pictures.length > 0 ? (
           <span className="fw-fc-pics">
             {pictures.map((picture) => (
@@ -93,9 +99,16 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
         <span className="fw-fc-hero-text">
           {customer ? <bdi className="fw-fc-cust">{customer}</bdi> : null}
           <h2 id="fw-fc-name" className="fw-fc-hero-name">
-            {pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: pieces }) : chain.line.name}
+            {pieces > 0 ? t('chain.namePieces', { name, count: pieces }) : name}
           </h2>
-          <span className="fw-fc-hero-facts">{[t('chain.one'), t('chain.models', { count: models }), t('chain.lots', { count: chain.lots.length })].join(' · ')}</span>
+          <span className="fw-fc-hero-row">
+            {place ? (
+              <ToneChip tone={toneOf(place)} icon={<Route />} className="is-small">
+                <bdi>{place.name}</bdi>
+              </ToneChip>
+            ) : null}
+            <span className="fw-fc-hero-facts">{[t('chain.one'), t('chain.models', { count: models }), t('chain.lots', { count: chain.lots.length }), ...(bundle !== null ? [t('chain.bundles', { count: bundle })] : [])].join(' · ')}</span>
+          </span>
           <span className="fw-fc-hero-bar" aria-hidden="true">
             {chain.steps.map((entry) => (
               <i key={entry.operationId} className={departmentToneClass(toneOf(entry))}>
