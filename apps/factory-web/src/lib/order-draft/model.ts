@@ -46,6 +46,16 @@ export const headerDraftOf = (request: (Pick<DraftRequest, 'customerRef' | 'ship
   note: request?.note ?? '',
 })
 
+/**
+ * owb-po-f4b (S1's golden stop cp-portal-draft: the Subject typed at speed landed as "aeu:18ihlowpiigtear") — the header the page shows
+ * when a draft arrives. OPENED (read on arrival, the newest draft taking an Add from the catalogue or an order, read again): what the
+ * draft holds. MADE by the person's own first input: what they typed — its first save answers with the words of that moment (the
+ * subject so far) while they type on, and taking the answer threw their newer keys away.
+ */
+export function headerOnDraft(typed: HeaderDraft, request: Parameters<typeof headerDraftOf>[0], how: 'opened' | 'made'): HeaderDraft {
+  return how === 'opened' ? headerDraftOf(request) : typed
+}
+
 const blank = (value: string): string | null => (value.trim() === '' ? null : value.trim())
 
 /** The fields typed differently from what the draft holds (what the autosave sends; blank = null). */

@@ -7,7 +7,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftSavedWords, draftViewOf, headerDraftOf, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
 import { DRAFT_NS, draftWordsFor } from './words'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
@@ -15,7 +15,8 @@ import { PiecesBody, piecesOpenOf } from './view/RowWindows'
 import { render, textOf } from '../record-thread/parts/testing'
 import { windowKeyOf } from '../window-shell/model'
 import { lineRowsOfDraft } from '../order-lines/model'
-import { DraftWindowBody, type DraftWindowModel } from './view/DraftWindow'
+import { DraftWindowBody, drawnWindowModel, type DraftWindowModel } from './view/DraftWindow'
+import { heldHold, heldModel, heldRelease, heldStart } from '../order-lines/redraw'
 import { ReviewSendBody, type ReviewSendModel } from './view/ReviewSendWindow'
 import { reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
 
@@ -279,6 +280,50 @@ describe('owb-po3: the New order window', () => {
     ...over,
   })
   const body = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => textOf(render(createElement(DraftWindowBody, { model: windowModel(over), actions: { onClose: () => undefined } }), locale))
+
+  // ---- owb-po-f4b (S1's golden stop cp-portal-draft: the Subject typed at speed landed as "aeu:18ihlowpiigtear") ----------------------
+  const TYPED = 'Made-up: team jackets with the yellow piping on the collar'
+  const typedModel = (subject: string, over: Partial<DraftWindowModel> = {}) => windowModel({ header: { ...headerDraftOf(record.request), subject }, ...over })
+
+  it('owb-po-f4b: type, the first save answers with the older subject → the field keeps what was typed (a draft OPENED shows what it holds)', () => {
+    const typed = { ...headerDraftOf(null), subject: TYPED }
+    // The pause saved "Made-up: team jac…" and made the draft; its answer comes back while the person has typed on.
+    const answer = { ...record.request, subject: 'Made-up: team jac' }
+    expect(headerOnDraft(typed, answer, 'made').subject).toBe(TYPED)
+    expect(headerOnDraft(typed, answer, 'opened').subject).toBe('Made-up: team jac')
+    expect(source('../../portal/customer/neworder/NewOrderPage.tsx')).toContain("if (existing) startFrom(next)\n        else setHeader((typed) => headerOnDraft(typed, next.request, 'made'))")
+  })
+
+  it('owb-po-f4b: type in the Subject, then Tab — a key held keeps the window still, yet every key typed is drawn in the Subject', () => {
+    let held = heldStart(typedModel(''))
+    let given = typedModel('Made-up')
+    held = heldModel(held, given)
+    // Tab goes down (the window holds: nothing moves under it) while the person still types; the host's model has the new keys.
+    held = heldHold(held)
+    given = typedModel('Made-up: team', { saved: 'Saving…' })
+    held = heldModel(held, given)
+    const drawn = drawnWindowModel(held.shown, given)
+    expect(drawn.header.subject).toBe('Made-up: team') // the keys typed are drawn at once (before: 'Made-up', the keys lost)
+    expect(drawn.saved).toBe('Draft saved 10:42') // the rest of the window waits for the key to come up
+    held = heldRelease(held)
+    expect(drawnWindowModel(held.shown, given)).toBe(given)
+  })
+
+  it('owb-po-f4b: type in the Subject, then click Send — the answer that comes back during the press waits, the click lands, the words stay', () => {
+    let held = heldStart(typedModel(''))
+    const typed = typedModel(TYPED, { sendHeld: 'Type a subject or a line first: then there is a draft.' })
+    held = heldModel(held, typed)
+    // The pointer goes down on Send: the Subject is left (its save goes out) and the draft's answer comes back DURING the press.
+    held = heldHold(held)
+    const answered = typedModel(TYPED, { sendHeld: null, saved: 'Draft saved 10:43' })
+    held = heldModel(held, answered)
+    const pressed = drawnWindowModel(held.shown, answered)
+    expect(pressed.sendHeld).toBe('Type a subject or a line first: then there is a draft.') // nothing moved under the pointer
+    expect(pressed.header.subject).toBe(TYPED)
+    held = heldRelease(held)
+    expect(drawnWindowModel(held.shown, answered).sendHeld).toBeNull()
+    expect(drawnWindowModel(held.shown, answered).header.subject).toBe(TYPED)
+  })
 
   it('the window opens as a mail laid out as an order: picture + Subject, Wanted for, Your reference · Lines · Files · Message; beside it one look, Still open, What happens next', () => {
     const html = body()
