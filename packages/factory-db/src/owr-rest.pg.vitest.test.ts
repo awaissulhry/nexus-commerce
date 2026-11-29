@@ -25,19 +25,16 @@ import { seedOwrChatRest, type OwrChatRestFixture } from './testing/owr-chat-res
  *   - OrderStructure route a ready-made route exactly with TEMPLATE, an open one of its company or of the whole factory; the
  *                          default PRODUCT; OrderStructureStep only on an OWN route, its place and minutes, removed with its route;
  *   - ProductTypeProfile   the rough standard cost 0 or more (the CHECK); small parts off by default (the seed's Molded part on);
- *   - FloorSuggestionSeen  once per suggestion, by an active office person, not in the future, of the suggestion's site;
- *                          append-only; the floor reads none;
  *   - HelpCall customer ask  never on a new call, never by the floor, both or neither, once, only while the call is open, after it
  *                          was sent, by an active office person.
  * The refusals are check_violation (23514; a frozen row's restrict_violation), a key's unique_violation, a reference's foreign key
- * violation, a grant's "permission denied". Every name is made up.
+ * violation, a grant's "permission denied". Every name is made up. (The office's "Seen" mark on "Tell the office" was taken out on
+ * 2026-11-30: the Owner builds only what the design shows, and the office list has no design.)
  */
 
 const NS = 'owr-b1-rest'
 const DENIED = /permission denied/
 const UNIQUE = /Unique constraint|duplicate key|unique/i
-const FOREIGN = /foreign key|_fkey/i
-const APPEND_ONLY = (table: string): RegExp => new RegExp(`append-only: (UPDATE|DELETE|TRUNCATE) on "${table}" is refused`)
 const AT = new Date('2026-11-14T11:00:00.000Z')
 
 let db: MigratedDatabase
@@ -53,7 +50,6 @@ const A = {
   companyA: key('company:A'),
   companyB: key('company:B'),
   siteA1: key('site:A1'),
-  siteB1: key('site:B1'),
   memberId: key('user:member'),
   /** The product seed's molded knee slider (product.ts lastId('product:style:KS-01')) and its ready-made routes. */
   slider: `ffffffff${key('product:style:KS-01').slice(8)}`,
@@ -314,27 +310,6 @@ describe('ProductTypeProfile: the rough standard cost and small parts (owr-b-1 a
       { id: A.hoodieType, cost: 0, small: false },
       { id: A.moldedType, cost: 620, small: true },
     ])
-  })
-})
-
-describe('FloorSuggestionSeen: the office\'s "Seen" mark (owr-b-1 a.3)', () => {
-  const seen = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ id: randomUUID(), siteId: A.siteA1, suggestionId: fx.ids.suggestions[1], seenById: fx.ownerId, ...extra })
-
-  it('once per suggestion, by an active office person, not in the future, of the suggestion\'s own site', async () => {
-    expect(await refusalOf(insert(office(), 'FloorSuggestionSeen', seen({ suggestionId: fx.ids.suggestions[0] })))).toMatch(UNIQUE)
-    expect(await refusalOf(insert(office(), 'FloorSuggestionSeen', seen({ seenById: fx.buyerId })))).toMatch(/marked seen by an active office person/)
-    expect(await refusalOf(insert(office(), 'FloorSuggestionSeen', seen({ seenAt: new Date(Date.now() + 86_400_000).toISOString() })))).toMatch(/not in the future/)
-    expect(await refusalOf(insert(office(), 'FloorSuggestionSeen', seen({ siteId: A.siteB1 })))).toMatch(FOREIGN)
-    expect(await insert(office(), 'FloorSuggestionSeen', seen())).toBe(1)
-  })
-
-  it('is append-only, for every login; the floor reads none', async () => {
-    expect(await refusalOf(run(office(), `UPDATE "FloorSuggestionSeen" SET "seenAt" = now() WHERE id = $1::uuid`, fx.ids.seen))).toMatch(DENIED)
-    expect(await refusalOf(db.admin.query(`UPDATE "FloorSuggestionSeen" SET "seenAt" = now() WHERE id = $1::uuid`, [fx.ids.seen]))).toMatch(APPEND_ONLY('FloorSuggestionSeen'))
-    expect(await refusalOf(db.admin.query(`DELETE FROM "FloorSuggestionSeen" WHERE id = $1::uuid`, [fx.ids.seen]))).toMatch(APPEND_ONLY('FloorSuggestionSeen'))
-    expect(await refusalOf(db.admin.query('TRUNCATE "FloorSuggestionSeen"'))).toMatch(APPEND_ONLY('FloorSuggestionSeen'))
-    expect(await refusalOf(sql(floor(), 'SELECT id FROM "FloorSuggestionSeen" LIMIT 1'))).toMatch(DENIED)
-    expect(await refusalOf(sql(partner(), 'SELECT id FROM "FloorSuggestionSeen" LIMIT 1'))).toMatch(DENIED)
   })
 })
 

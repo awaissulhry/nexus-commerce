@@ -182,7 +182,6 @@ describe('model ownership', () => {
       'FloorSession',
       'FloorSettings',
       'FloorSuggestion', // owb-fl0: a worker's word to the office, with or without the name (baskets.json)
-      'FloorSuggestionSeen', // owr-b-1 DB-A: the office's Seen mark (baskets.json)
       'FloorSyncEvent',
       'GarmentDowngrade',
       'GarmentLabelPrint',

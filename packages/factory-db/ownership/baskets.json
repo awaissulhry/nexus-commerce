@@ -51,14 +51,6 @@
       },
       "personal": { "subject": "employeeId", "columns": { "workerId": ["PRODUCTION"] } }
     },
-    "FloorSuggestionSeen": {
-      "about": "owr-b-1 (lane owr-, BASE schema wave 1; research R4 § 4 'Tell the office' list): the office's 'Seen' mark on one suggestion, who in the office and when; one per suggestion. The office marks and reads them (the API: the owner and the production manager, D11). Never changed or removed (`@append-only`, the …_owr_chat_rest_guards triggers, for every login). The floor reads none (a worker never learns who in the office read their words, nor when); the partner reads nothing here. No personal entry: the office person is an actor id, the row names no worker.",
-      "kind": "tenant",
-      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
-      "access": {
-        "factory_runtime": { "privileges": ["select", "insert"] }
-      }
-    },
     "TeamDayMissing": {
       "about": "owb-fl-lm4 (S5 LM round; design prototype teams.js leaderTeamCard): a team leader on the floor says how many of the team are missing today, 0 to 9, a number of the team and never who (floor.lead, the offline kind production.team.missing: insert, then update with each - / +; one row per team and day). The floor reads its own site's numbers (the leader's home); the office reads every number of the tenant (the API scopes it by company and site: the Teams board, in place of the counted number). Never deleted; its team, site, company and day never change (the …_floor_team_day_guards trigger). Personal: the leader who set it (setByWorkerId, only where the site names workers) and their employee (the subject), for production, as BasketFlag; the office person (setByUserId) is an actor id. The partner reads nothing here; no money column.",
       "kind": "tenant",

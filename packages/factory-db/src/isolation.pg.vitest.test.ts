@@ -459,19 +459,6 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     expect(site, 'a site of the company with no floor room (testing/order-workflow.ts)').toBeDefined()
     return { ...copy, siteId: site!.id }
   }
-  // One Seen mark per suggestion (its unique key, of ids only): the copy goes to another suggestion of the same site with none
-  // (testing/owr-chat-rest.ts leaves its second idea unseen).
-  if (model === 'FloorSuggestionSeen') {
-    const [free] = await admin(
-      `SELECT f.id::text AS id FROM "FloorSuggestion" f
-        WHERE f."tenantId" = $1::uuid AND f."siteId" = $2::uuid
-          AND NOT EXISTS (SELECT 1 FROM "FloorSuggestionSeen" x WHERE x."tenantId" = f."tenantId" AND x."suggestionId" = f.id)
-        ORDER BY f.id LIMIT 1`,
-      [copy.tenantId, copy.siteId],
-    )
-    expect(free, 'another suggestion of the site with no Seen mark (testing/owr-chat-rest.ts)').toBeDefined()
-    return { ...copy, suggestionId: free!.id }
-  }
   // ---- end owr-b-1 DB-A
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
@@ -926,8 +913,8 @@ beforeAll(async () => {
   // ---- end owb-pd2w
   // ---- owr-b-1 DB-A (lane owr-, BASE schema wave 1): P1's chat groups, members and a mention, P1's ask for a file on SEED-SO-0001,
   // the plants' floor rooms, two logo rows, the product types' new values (seed/owr-chat-rest.ts), then P1's buyer on SEED-SO-0001,
-  // a message deleted for everyone and two hidden, two ideas at A1 (the first marked seen) and company A's own-route structure with
-  // its two steps, in each tenant (testing/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
+  // a message deleted for everyone and two hidden, and company A's own-route structure with its two steps, in each tenant
+  // (testing/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
   await seedOwrChatRest({ db: factory, namespace: 'iso-a' })
   await seedOwrChatRest({ db: factory, namespace: 'iso-b' })
   // ---- end owr-b-1 DB-A
@@ -1105,7 +1092,6 @@ it('covers every classified table and every runtime role', () => {
     'FloorSession',
     'FloorSettings',
     'FloorSuggestion', // owb-fl0
-    'FloorSuggestionSeen', // owr-b-1
     'FloorSyncEvent',
     'GarmentDowngrade',
     'GarmentLabelPrint',

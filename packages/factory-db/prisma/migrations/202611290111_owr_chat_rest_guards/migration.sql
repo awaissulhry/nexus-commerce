@@ -22,8 +22,8 @@
 --                                                neither (another party's, unknown); active (ACTIVE) and usable (ACTIVE or
 --                                                INVITED).
 --   factory_chat_refuse_change                   the append-only refusal of the chat's ledgers (ChatMention, MessageErasure,
---                                                MessageHide) and of FloorSuggestionSeen: triggers <Table>_append_only (BEFORE
---                                                UPDATE OR DELETE) and <Table>_no_truncate (BEFORE TRUNCATE).
+--                                                MessageHide): triggers <Table>_append_only (BEFORE UPDATE OR DELETE) and
+--                                                <Table>_no_truncate (BEFORE TRUNCATE).
 --   factory_owr_refuse_truncate                  TRUNCATE refused on the other new tables.
 --   factory_chat_group_guard                     + triggers ChatGroup_guard, ChatGroup_no_truncate: a name of 1 to 60 trimmed; the
 --                                                tone and the icon of the design's lists (a CHECK list here, not an enum: a
@@ -100,10 +100,6 @@
 --                                                minutes or none; written only on a structure whose route is OWN; the
 --                                                department of the structure's company or of the whole factory, open when
 --                                                newly named. A step is removed with its route (the office's delete grant).
---   factory_floor_suggestion_seen_check          + triggers FloorSuggestionSeen_check, FloorSuggestionSeen_append_only,
---                                                FloorSuggestionSeen_no_truncate: seen by an active OFFICE person, not in the
---                                                future. (Once per suggestion: its unique key; of the suggestion's site: the
---                                                reference.)
 --   factory_help_call_customer_ask_check         + trigger HelpCall_customer_ask (BEFORE INSERT OR UPDATE OF "customerAskedAt",
 --                                                "customerAskedById" ON "HelpCall"): never on a new call; never by the floor
 --                                                role; when and who both or neither, set once (a call is asked of the customer
@@ -168,7 +164,7 @@ $$;
 REVOKE ALL ON FUNCTION "factory_chat_person"(uuid, uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_chat_person"(uuid, uuid, uuid) TO "factory_partner_runtime", "factory_runtime";
 
--- The chat's ledgers and the Seen mark: never changed or removed (scripts/factory/check-append-only.mjs).
+-- The chat's ledgers: never changed or removed (scripts/factory/check-append-only.mjs).
 CREATE FUNCTION "factory_chat_refuse_change"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'append-only: % on "%" is refused; a mark is never changed or removed', TG_OP, TG_TABLE_NAME
@@ -1055,35 +1051,6 @@ CREATE TRIGGER "OrderStructureStep_check" AFTER INSERT OR UPDATE ON "OrderStruct
   FOR EACH ROW EXECUTE FUNCTION "factory_order_structure_step_check"();
 CREATE TRIGGER "OrderStructureStep_no_truncate" BEFORE TRUNCATE ON "OrderStructureStep"
   FOR EACH STATEMENT EXECUTE FUNCTION "factory_owr_refuse_truncate"();
-
--- =====================================================================================================================
--- FloorSuggestionSeen (baskets.prisma; owr-b-1 a.3, S5): the office's "Seen" mark on a suggestion. Append-only.
---   INSERT     seen by an active OFFICE person, not in the future. (Once per suggestion: the unique key; of the suggestion's
---              site: the reference.)
-CREATE TRIGGER "FloorSuggestionSeen_append_only" BEFORE UPDATE OR DELETE ON "FloorSuggestionSeen"
-  FOR EACH ROW EXECUTE FUNCTION "factory_chat_refuse_change"();
-CREATE TRIGGER "FloorSuggestionSeen_no_truncate" BEFORE TRUNCATE ON "FloorSuggestionSeen"
-  FOR EACH STATEMENT EXECUTE FUNCTION "factory_chat_refuse_change"();
-
-CREATE FUNCTION "factory_floor_suggestion_seen_check"() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  person record;
-BEGIN
-  SELECT p.kind, p.active INTO person FROM "factory_chat_person"(NEW."tenantId", NEW."seenById", NULL) p;
-  IF person.kind IS DISTINCT FROM 'OFFICE' OR NOT person.active THEN
-    RAISE EXCEPTION 'production: a suggestion is marked seen by an active office person'
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW."seenAt" IS NULL OR NOT "factory_recall_not_future"(NEW."seenAt") THEN
-    RAISE EXCEPTION 'production: a suggestion is marked seen at a time not in the future'
-      USING ERRCODE = 'check_violation';
-  END IF;
-  RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER "FloorSuggestionSeen_check" AFTER INSERT ON "FloorSuggestionSeen"
-  FOR EACH ROW EXECUTE FUNCTION "factory_floor_suggestion_seen_check"();
 
 -- =====================================================================================================================
 -- HelpCall (andon.prisma; owr-b-1 a.3b, S2's ask of 23:11; G1 walk 88 "Ask the customer"): the office passed the worker's
