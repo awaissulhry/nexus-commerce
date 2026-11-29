@@ -51,7 +51,7 @@ const templateGrants = (name: string): Grant[] => {
 const SESSIONS: Record<string, SessionContext> = {}
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST' | 'PATCH'
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 const call = (method: Method, url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': 'owner', ...(method === 'GET' ? {} : { 'idempotency-key': key() }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -69,7 +69,10 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: NS })
   await seedCostSheets({ db: database, namespace: NS })
   await seedPricing({ db: database, namespace: NS })
-  SESSIONS.owner = { audience: 'office', tenantId: tenant, actorId: newId(), companyId: companyA, grants: templateGrants('owner') }
+  // The owner, a real office person of the tenant (Keep approves alone in its name).
+  const ownerId = newId()
+  await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up owner', 'ACTIVE')`, [ownerId, tenant, `pd-f5-owner-${run}@example.com`])
+  SESSIONS.owner = { audience: 'office', tenantId: tenant, actorId: ownerId, companyId: companyA, grants: templateGrants('owner') }
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -112,11 +115,18 @@ describe("the carton's garments per carton from its packaging default (owb-pd-f5
     expect(refused.json().error.message).toBe('Only a carton default says how many garments one carton holds.')
   })
 
-  it('Keep and price against cost agree: Keep takes the cost now it read, and its version keeps the carton share', async () => {
+  it('Keep and price against cost agree: Keep takes the cost now it read, keeps it, and its version keeps the carton share', async () => {
+    // The owner keeps costs alone in company A (no second person in this database).
+    await ok('PUT', '/costing/settings', { companyId: companyA, overheadPct: '0', overheadFromTenant: true, oneKeeperAllowed: true, reason: 'The owner keeps the costs alone (made up).' })
     const read = await costNow()
     expect(read).not.toBeNull()
     const kept = await ok('POST', `/costing/styles/${jacket}/revisions/${revision1}/keep`, { reason: 'The carton default is said (made up).', expectedTotal: read })
-    expect(['KEPT', 'SENT_FOR_APPROVAL']).toContain(kept.mode)
+    expect(kept.mode).toBe('KEPT')
+    expect(Number(kept.kept.amount)).toBeCloseTo(Number(read), 6)
+    // Price against cost reads the same kept amount, and the cost now is still the same number.
+    const after = await ok('GET', pacUrl)
+    expect(Number(after.kept.amount)).toBeCloseTo(Number(read), 2)
+    expect(after.costNow).toBe(read)
     const lines = await admin<{ label: string; unitCost: string }>(`SELECT label, "unitCost"::text AS "unitCost" FROM "CostSheetLine" WHERE "costSheetId" = $1 AND category = 'PACKAGING'`, [kept.costSheetId])
     expect(lines.some((line) => line.label.endsWith(": one garment's share") && Number(line.unitCost) === 0.1)).toBe(true)
   })
