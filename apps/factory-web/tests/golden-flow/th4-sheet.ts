@@ -97,6 +97,22 @@ async function ownerDesk(flow: Flow): Promise<Desk> {
  * Scrolls the grid to its right end (the custom columns sit before the ⋯ column; the grid draws only the columns in view) until the
  * column's header is drawn — again while the grid is still drawing its columns.
  */
+/**
+ * owb-po-f4b: a row of the portal Sheet by its text — the grid draws only the rows near its view (the requests written like an e-mail and
+ * the drafts come first now), so it scrolls the grid down until the row is drawn.
+ */
+async function revealText(page: Page, text: string): Promise<void> {
+  const cell = page.getByText(text).first()
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (await cell.isVisible().catch(() => false)) return
+    await page.evaluate(() => {
+      for (const element of Array.from(document.querySelectorAll('.ag-body-viewport, .ag-body-vertical-scroll-viewport'))) element.scrollTop += 300
+    })
+    await page.waitForTimeout(150)
+  }
+  await seen(cell)
+}
+
 async function reveal(page: Page, colId: string): Promise<void> {
   const header = page.locator(`.ag-header-cell[col-id="${colId}"]`)
   await seen(page.locator('.ag-header-cell'), 60_000)
@@ -404,7 +420,7 @@ export default defineStage({
       // 1138 px grid) holds two after the fixed cells, and each customer has ONE of its own: it is on screen, never in a sideways scroll.
       await reveal(page, portalColumnOf(COLUMN.alpha.code))
       await expect(page.getByRole('columnheader', { name: COLUMN.alpha.labelEn })).toBeVisible({ timeout: 60_000 })
-      await seen(page.getByText(VALUE.alphaEdited).first())
+      await revealText(page, VALUE.alphaEdited)
       await expect(page.getByRole('columnheader', { name: COLUMN.beta.labelEn })).toHaveCount(0)
       const shown = await pageWords(page)
       expect(shown).not.toContain(NOTE)
@@ -426,7 +442,7 @@ export default defineStage({
       await beta.go('/orders')
       await reveal(page, portalColumnOf(COLUMN.beta.code))
       await expect(page.getByRole('columnheader', { name: COLUMN.beta.labelEn })).toBeVisible({ timeout: 60_000 })
-      await seen(page.getByText(VALUE.beta).first())
+      await revealText(page, VALUE.beta)
       await expect(page.getByRole('columnheader', { name: COLUMN.alpha.labelEn })).toHaveCount(0)
       await scanned(flow, page, BRAND_ALPHA, ofAlpha, 'beta portal sheet')
       const file = await downloadAll(beta)
