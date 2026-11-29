@@ -24,6 +24,7 @@ import { useUnread } from '../../../lib/last-message-cell/use-unread'
 import { threadOf } from './model'
 // pg-w2 (D4): the customer's own orders' pictures (the walled partner read; one batch per page).
 import { pictureReader } from '../../../lib/record-picture/api'
+import type { ReadPictures } from '../../../lib/record-picture/cache' // owb-po-f4b
 import { NotInAccess } from './view/parts'
 import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
@@ -46,7 +47,8 @@ import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { parseTarget } from '../../../lib/orders-sheet/rows'
 import type { SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
 import { ViewSwitch } from './sheet/view/SheetParts'
 import { addCustomLine, changeCustomLine, changeHeader, createDraft } from '../neworder/api'
 // ---- end owb-po7b
@@ -234,6 +236,11 @@ function ListContainer() {
   // ---- end B-TH-230
   // pg-w2 (D4): one picture reader for the page (the shared picture part batches the rows' asks; a 404 before the route: no picture).
   const pictures = useMemo(() => pictureReader(api), [api])
+  // owb-po-f4b: the Sheet's picture read never asks for a request written like an e-mail (its row has no picture of its own).
+  const sheetPictures = useMemo<ReadPictures>(() => (source, ids) => {
+    const asked = ids.filter((id) => !isInquiryKey(id))
+    return asked.length > 0 ? pictures(source, asked) : Promise.resolve([])
+  }, [pictures])
 
   // ---- owb-po7.2 + po7.3 ---------------------------------------------------------------------------------------------------------
   const ts = useT(SHEET_NS)
@@ -397,6 +404,11 @@ function ListContainer() {
   /** A door of the sheet (`act:key`): the order's page, its chat, the design, the picture, a line to add, the bin, Send…. */
   const openTarget = (target: string) => {
     const { act, key } = parseTarget(target)
+    // owb-po-f4b: every door of a request written like an e-mail (its number, its chip, its picture, Open) opens the request's own page.
+    if (isInquiryKey(key)) {
+      router.push(requestHref(frame.prefix, inquiryIdOfKey(key)))
+      return
+    }
     const row = rows.find((entry) => entry.id === key)
     if (!row) return
     const href = pageHref(pageOf(row))
@@ -528,12 +540,15 @@ function ListContainer() {
   )
   // owb-po7b (po7.1): the Sheet — S2's ONE part, kind `portal`, fed by this page's adapter; no price column for anybody. The office-ticked
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
-  const allSheetOrders = sheetMode ? sheetOrdersOf(rows, { locale: locale === 'it' ? 'it' : 'en', t: ts, ownColumns: read?.ownColumns ?? [] }, showWithdrawn) : []
+  // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
+  // top); the tabs count them with the rest (ONE rule).
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [] }
+  const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   const sheet = (
     <div className="fw-pos-top">
       {above}
-      <SheetPicturesProvider value={{ read: pictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
+      <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
         <OrdersSheet
           kind="portal"
           orders={sheetOrders}

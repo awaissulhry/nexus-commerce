@@ -526,6 +526,7 @@
     "typeDraftOnly": "Only a draft is typed here: after Send, open the order (after Confirm, ask for a change).",
     "typeInWindow": "Change this in the draft's window: open it with its subject.",
     "typePieces": "Pieces: type a whole number from 1, or leave it empty.",
-    "find": "Find an order…"
+    "find": "Find an order…",
+    "request": "Request"
   }
 }
