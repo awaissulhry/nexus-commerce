@@ -75,12 +75,16 @@ const defaultSchema = output({
   sizeScale: named.nullable(),
   fromSize: z.string().nullable(),
   toSize: z.string().nullable(),
+  /** owb-pd-f5: a CARTON default's garments per carton (1 to 10 000; the live cost's carton share); null: not said. */
+  garmentsPerCarton: z.number().int().nullable(),
   active: z.boolean(),
   version: z.number().int(),
   updatedAt: instant(),
 })
 
 const sizeCode = z.string().trim().max(20)
+/** owb-pd-f5: how many garments one carton holds (a CARTON default only). */
+const garmentsPerCarton = z.number().int().min(1).max(10000).nullable().optional()
 
 export const listDefaultsContract = defineContract({
   querystring: input({ companyId: id().optional(), styleId: id().optional(), active: z.enum(['true', 'false']).transform((value) => value === 'true').optional() }),
@@ -96,13 +100,14 @@ export const createDefaultContract = defineContract({
     sizeScaleId: id().nullable().optional(),
     fromSize: sizeCode.nullable().optional(),
     toSize: sizeCode.nullable().optional(),
+    garmentsPerCarton, // owb-pd-f5
   }),
   response: { 201: output({ default: defaultSchema }) },
 })
 
 export const changeDefaultContract = defineContract({
   params: input({ defaultId: id() }),
-  body: input({ version, packagingTypeId: id().optional(), active }),
+  body: input({ version, packagingTypeId: id().optional(), active, garmentsPerCarton /* owb-pd-f5 */ }),
   response: { 200: output({ default: defaultSchema }) },
 })
 

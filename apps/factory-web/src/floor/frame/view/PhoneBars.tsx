@@ -10,6 +10,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import '../../../lib/department/department.css'
+import '../../../lib/dept-solid/dept-solid.css'
 import '../phone.css'
 
 /**

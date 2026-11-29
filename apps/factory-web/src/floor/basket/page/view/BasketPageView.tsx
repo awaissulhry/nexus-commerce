@@ -1,17 +1,18 @@
 'use client'
 
-import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowRight, Calendar, Check, CircleAlert, CloudOff, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
+import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
-import { teamPictureOf, type BasketRead } from '../../api'
+import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
@@ -30,7 +31,11 @@ import '../../basket.css'
  *   the head          the big picture · the B-number (in <bdi>) · Listen (a round speaker) · the state · Design page
  *   the step bar      "Step 3 / 6 · Change", the route in its colours, "3 Patch & print → 4 Stitching" (number discs)
  *   the facts         ONE card of chips: the customer's CODE (never a name, no price) · the team · label, leather · due (owb-fl-lm6: no size
- *                     and colour chips — the prototype's spec row has none; the label says what it is)
+ *                     and colour chips — the prototype's spec row has none; the label says what it is); owb-fl-lm11 (look row 4): the
+ *                     leather chip always — what it is made of, or the open "Not decided yet" (dashed, warning tone) when it names none;
+ *                     owb-fl-lm13 (look row 4; P/oplus.js custSays): the line's own columns — a short fact a chip in the warning tone
+ *                     with a message mark ("Made to measure", "Remake", "Rider number: 19"), a comment ONE line under the chips
+ *                     "The customer says: …" (the page stays short)
  *   what needs you    a hold's words · the changed design (See the design · Got it) · the ask and the problem (fl8's cards)
  *   the quality check at Quality while it is worked on (the points, the photos, send back)
  *   4 tiles           Problem (red) · Ask (purple) · Photo · Notes (fl8; Notes in Chat's place, pick C)
@@ -230,7 +235,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
       ) : null}
       <h1 className="fw-bk-lock-title">{tb(`lock.${restricted}`)}</h1>
       {model.helpReady && help ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('lock.askLeader')}
         </FloorButton>
       ) : null}
@@ -271,7 +276,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
         </FloorButton>
       ) : null}
       {dock.kind === 'offRoute' && model.dock.canAsk ? (
-        <FloorButton size="lg" variant="primary" className="fw-bk-big fw-bk-ask" icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
           {fw('dock.askLeader')}
         </FloorButton>
       ) : null}
@@ -297,6 +302,17 @@ function ElsewhereLine({ view, now, next }: { readonly view: BasketView; readonl
   )
 }
 
+/**
+ * owb-fl-lm13 (look row 4; P/oplus.js custSays): a short own fact as its chip says it — a Yes the column's name ("Remake"), a choice
+ * the choice ("Made to measure"), a number or a day "name: value" (the day in the phone's language; a number as its text, never money).
+ */
+function ownFactWords(fact: BasketOwnFact, locale: Locale, tb: Translate): string {
+  if (fact.kind === 'YES_NO') return fact.name
+  if (fact.kind === 'CHOICE') return fact.value
+  const value = fact.kind === 'DATE' ? formatDate(`${fact.value}T12:00:00Z`, { locale, timeZone: 'UTC' }) : fact.value
+  return tb('facts.own', { name: fact.name, value })
+}
+
 /** The facts as ONE card of chips (P/floor.js floorBasket `spec`): the customer's code, the team, the label, the leather, the day. */
 function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZone?: string | undefined }) {
   const tb = useT(BASKET_NS)
@@ -304,6 +320,9 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
   const { basket } = view
   const words = basket.words
   const due = basket.due ? formatDate(basket.due, { locale, ...(timeZone ? { timeZone } : {}) }) : null
+  // owb-fl-lm13 (look row 4; P/oplus.js custSays): the short facts are chips among the facts; a comment is ONE line under them.
+  const own = basket.ownColumns ?? []
+  const says = own.filter((fact) => fact.kind === 'TEXT')
   return (
     <div className="fw-bk-card">
       <ul className="fw-bk-facts" aria-label={tb('facts.label')}>
@@ -323,12 +342,18 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             <bdi>{words.label}</bdi>
           </li>
         ) : null}
-        {words.leather ? (
+        {/* owb-fl-lm11 (look row 4; P/floor.js floorBasket `spec`: `.sp.open` with "Not decided yet" when no leather is named). */}
+        {words.leather?.trim() ? (
           <li className="fw-bk-fact">
             <Layers aria-hidden="true" />
-            <bdi>{words.leather}</bdi>
+            <bdi>{words.leather.trim()}</bdi>
           </li>
-        ) : null}
+        ) : (
+          <li className="fw-bk-fact" data-open="">
+            <Layers aria-hidden="true" />
+            {tb('facts.notDecided')}
+          </li>
+        )}
         {due ? (
           <li className="fw-bk-fact">
             <Calendar aria-hidden="true" />
@@ -348,7 +373,24 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
             <bdi>{tb('facts.pieces', { count: basket.quantity })}</bdi>
           </li>
         ) : null}
+        {own
+          .filter((fact) => fact.kind !== 'TEXT')
+          .map((fact) => (
+            <li key={fact.columnId} className="fw-bk-fact" data-cust="">
+              <MessageSquare aria-hidden="true" />
+              <span className="nds-vh">{tb('facts.says')} </span>
+              <bdi>{ownFactWords(fact, locale, tb)}</bdi>
+            </li>
+          ))}
       </ul>
+      {says.map((fact) => (
+        <p key={fact.columnId} className="fw-bk-says">
+          <MessageSquare aria-hidden="true" />
+          <span>
+            <b>{tb('facts.says')}</b> <bdi>{fact.value}</bdi>
+          </span>
+        </p>
+      ))}
     </div>
   )
 }

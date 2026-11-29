@@ -74,6 +74,11 @@ export const cardSchema = z.object({
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */
   label: z.string().nullable().optional(),
   pieces: z.number().int().nullable().optional(),
+  /**
+   * owb-fl-lm11 (look row 28): what the basket is made of (its cell's colourway's name, the order page's Material); null: it names
+   * nothing (the card says "Leather not decided"); absent: an older answer (the card names the customer only).
+   */
+  material: z.string().nullable().optional(),
 })
 export type BoardCard = z.infer<typeof cardSchema>
 

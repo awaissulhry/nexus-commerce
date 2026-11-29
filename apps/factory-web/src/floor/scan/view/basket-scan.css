@@ -109,8 +109,13 @@
 .fw-bscan-type > .fw-bscan-open {
   flex: none;
   min-height: 56px;
-  border: 2px solid var(--fw-dept-fg, var(--nds-primary));
+  /* owb-fl-lm12 G1 (P `.fbtn2.inl.tone`): the line in the department's solid step (lib/dept-solid); the words stay its text step */
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
   background: var(--fw-dept-bg, var(--nds-primary-soft));
   color: var(--fw-dept-fg, var(--nds-primary));
   font-weight: var(--nds-font-weight-bold);
+}
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): the arrow in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-bscan-open .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg, var(--nds-primary)));
 }

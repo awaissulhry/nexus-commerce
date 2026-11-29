@@ -155,8 +155,13 @@ export interface ComponentFacts {
     /** size code → its place in the style's scale. */
     readonly sizeSeqs: ReadonlyMap<string, number>
   }
-  /** How many garments an export carton holds (no column keeps it: the person says it). */
+  /**
+   * How many garments an export carton holds, as the person typed it (under More); it wins. owb-pd-f5: none typed → the carton's
+   * best packaging default's `garmentsPerCarton` (PackagingDefault, per size run), then `keptPiecesPerCarton`.
+   */
   readonly piecesPerCarton: number | null
+  /** owb-pd-f5: the number the newest kept cost sheet used (owb-pd-f4 fills it); the last fallback, after the packaging default. */
+  readonly keptPiecesPerCarton?: number | null | undefined
   /** B-W2b-423 (FIN-019, KS4:02): the sub-assembly lines, by BOM line id, costed at their own roll-up (costing/rollup). */
   readonly rolledUp?: ReadonlyMap<string, RolledLine> | undefined
   /** owb-pd-lm7s: the style's other costs of one piece for the company (factory-db StyleOtherCost), in its currency. */
@@ -531,11 +536,15 @@ export function componentsOf(facts: ComponentFacts): Components {
         continue
       }
       if (kind === 'CARTON') {
-        if (facts.piecesPerCarton === null) {
+        // owb-pd-f5: the number typed wins; else the carton default's garments per carton; else the newest kept sheet's.
+        const fromDefault = found?.garmentsPerCarton ?? null
+        const pieces = facts.piecesPerCarton ?? fromDefault ?? facts.keptPiecesPerCarton ?? null
+        if (pieces === null) {
           miss({ key: 'CARTON_PIECES', code: 'CARTON_PIECES', recordType: 'PackagingType', recordId: type.id, message: `How many garments does ${type.name} hold? Say it to cost each garment's share of the carton.` })
           continue
         }
-        drafts.push({ key: `packaging:${kind}:${type.id}`, rank: RANK.PACKAGING, category: 'PACKAGING', source: 'PACKAGING', sourceRecordType: 'PackagingType', sourceRecordId: type.id, itemId: null, workCentreKind: null, label: `${type.name}: one garment's share`.slice(0, 200), quantity: '1', uom: null, unitCost: six(new Decimal(type.costPerUnit).div(facts.piecesPerCarton)), pct: null, note: `The carton's cost ÷ ${facts.piecesPerCarton} garments.` })
+        const whence = facts.piecesPerCarton !== null ? '' : fromDefault !== null ? ' (the packaging default)' : ' (the last kept cost)'
+        drafts.push({ key: `packaging:${kind}:${type.id}`, rank: RANK.PACKAGING, category: 'PACKAGING', source: 'PACKAGING', sourceRecordType: 'PackagingType', sourceRecordId: type.id, itemId: null, workCentreKind: null, label: `${type.name}: one garment's share`.slice(0, 200), quantity: '1', uom: null, unitCost: six(new Decimal(type.costPerUnit).div(pieces)), pct: null, note: `The carton's cost ÷ ${pieces} garments${whence}.` })
       } else {
         drafts.push({ key: `packaging:${kind}:${type.id}`, rank: RANK.PACKAGING, category: 'PACKAGING', source: 'PACKAGING', sourceRecordType: 'PackagingType', sourceRecordId: type.id, itemId: null, workCentreKind: null, label: type.name.slice(0, 200), quantity: '1', uom: null, unitCost: six(new Decimal(type.costPerUnit)), pct: null, note: null })
       }
@@ -649,6 +658,18 @@ function lineOf(draft: Draft, size: string | null): ComponentLine {
     pct: draft.pct,
     note: draft.note,
   }
+}
+
+/**
+ * owb-pd-f5: the garments per carton a size's carton share is counted with — the number typed (under More, or sent with Keep), else
+ * the carton's best packaging default's garmentsPerCarton for the size, else the newest kept sheet's; null: none (CARTON_PIECES).
+ * The same order componentsOf uses; the Cost tab and Keep say (and keep) the base size's.
+ */
+export function cartonPiecesFor(facts: Pick<ComponentFacts, 'piecesPerCarton' | 'keptPiecesPerCarton' | 'packaging' | 'styleId'>, size: string | null): number | null {
+  if (facts.piecesPerCarton !== null) return facts.piecesPerCarton
+  const seq = size === null ? null : (facts.packaging.sizeSeqs.get(size) ?? null)
+  const found = bestDefault(facts.packaging.defaults, 'CARTON', { styleId: facts.styleId, sizeScaleId: facts.packaging.sizeScaleId ?? '', sizeSeq: seq })
+  return found?.garmentsPerCarton ?? facts.keptPiecesPerCarton ?? null
 }
 
 /** Places for the lines (10, 20, 30 …), skipping the places other lines of the sheet keep. */

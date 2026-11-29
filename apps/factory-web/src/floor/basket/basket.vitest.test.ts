@@ -7,7 +7,7 @@ import { Camera, Image as ImageIcon, Layers, Ruler, Shield, ShieldCheck, Sliders
 import { describe, expect, it, vi } from 'vitest'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { LOCALES } from '../../lib/i18n/locales'
-import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
+import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { homeTiles, tilePage, TILE_RULES } from '../model'
 import { readScan } from '../scan/scan-model'
@@ -473,5 +473,112 @@ describe('the basket home at 390 px', () => {
     expect(empty).toContain('No basket here now')
     const none = draw(createElement(BasketHomeView, { model: homeModel({ lists: { forYou: [], here: [], next: [] }, pick: { ...homeModel().pick, current: null } }), onAction: () => undefined }), 'en')
     expect(none).toContain('Pick your department first')
+  })
+})
+
+// owb-fl-lm11 (S5 LM round 3; LF look/S5.md row 4; P/floor.js floorBasket `spec`): the leather chip is always there — what the basket
+// is made of, or the open "Not decided yet" (dashed, in the warning tone: `data-open`) when the read names none.
+describe('the facts\' leather chip (look row 4)', () => {
+  const facts = (html: string) => html.slice(html.indexOf('fw-bk-facts'), html.indexOf('</ul>', html.indexOf('fw-bk-facts')))
+  const withLeather = (leather: string | null) => {
+    const read = basketRead()
+    const basket = read.basket!
+    return { ...read, basket: { ...basket, words: { ...basket.words, leather } } }
+  }
+
+  it('names the material when the read names it; no open chip then', () => {
+    const html = facts(draw(createElement(BasketPageView, { model: pageModel(withLeather('Black')), onAction: () => undefined }), 'en'))
+    expect(html).toContain('<bdi>Black</bdi>')
+    expect(html).not.toContain('data-open')
+  })
+
+  for (const locale of LOCALES) {
+    it(`says "${CATALOGUE[locale]['floor-basket']?.['facts.notDecided'] ?? 'Not decided yet'}" in an open chip when it names none (${locale})`, () => {
+      for (const leather of [null, '  ']) {
+        const html = facts(draw(createElement(BasketPageView, { model: pageModel(withLeather(leather)), onAction: () => undefined }), locale))
+        expect(html).toContain('data-open')
+        expect(html).toContain(CATALOGUE[locale]['floor-basket']?.['facts.notDecided'] ?? CATALOGUE.en['floor-basket']!['facts.notDecided']!)
+      }
+    })
+  }
+
+  it('the words in en and it', () => {
+    expect(CATALOGUE.en['floor-basket']!['facts.notDecided']).toBe('Not decided yet')
+    expect(CATALOGUE.it['floor-basket']!['facts.notDecided']).toBe('Non ancora deciso')
+  })
+})
+
+// owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 4; design plan.md § 5zi C; P/oplus.js custSays): the line's own columns on the worker's
+// basket — a short fact a chip in the warning tone with a message mark (`data-cust`), a comment ONE line "The customer says: …" under the
+// chips. Made-up columns.
+describe('the facts\' own columns (look row 4)', () => {
+  const OWN = [
+    { columnId: 'c-sizing', name: 'Sizing', kind: 'CHOICE', value: 'Made to measure' },
+    { columnId: 'c-remake', name: 'Remake', kind: 'YES_NO', value: 'yes' },
+    { columnId: 'c-rider', name: 'Rider number', kind: 'NUMBER', value: '19.5' },
+    { columnId: 'c-needed', name: 'Needed by', kind: 'DATE', value: '2026-12-04' },
+    { columnId: 'c-comment', name: 'Comment', kind: 'TEXT', value: 'Rider 19 wants the collar 1 cm lower.' },
+  ] as const
+  const withOwn = (ownColumns: readonly (typeof OWN)[number][] | undefined) => {
+    const read = basketRead()
+    return basketReadSchema.parse({ ...read, basket: { ...read.basket!, ownColumns } })
+  }
+  /** The facts card from its chips to its end (the line "The customer says" sits after the chips' list, inside the card). */
+  const card = (html: string) => {
+    const from = html.indexOf('fw-bk-facts')
+    return html.slice(from, html.indexOf('</div>', html.indexOf('</ul>', from)))
+  }
+  const chips = (html: string) => card(html).slice(0, card(html).indexOf('</ul>'))
+
+  it('a choice says its value, a Yes the column\'s name, a number "name: value" (its text), a day "name: day" — chips in the warning tone', () => {
+    const html = draw(createElement(BasketPageView, { model: pageModel(withOwn(OWN)), onAction: () => undefined }), 'en')
+    const row = chips(html)
+    expect(row.match(/data-cust/g)?.length).toBe(4)
+    for (const words of ['Made to measure', 'Remake', 'Rider number: 19.5', 'Needed by: 04/12/2026']) expect(row).toContain(`<bdi>${words}</bdi>`)
+    // The comment is no chip: ONE line under the chips.
+    expect(row).not.toContain('Rider 19 wants')
+    expect(card(html)).toContain('fw-bk-says')
+    expect(card(html)).toMatch(/<b>The customer says:<\/b> <bdi>Rider 19 wants the collar 1 cm lower\.<\/bdi>/)
+    expect(html).not.toMatch(LEFT_KEY)
+  })
+
+  it('the chips come after the basket\'s own facts, in the order the read gives', () => {
+    const row = chips(draw(createElement(BasketPageView, { model: pageModel(withOwn(OWN)), onAction: () => undefined }), 'en'))
+    const at = (words: string) => row.indexOf(`<bdi>${words}</bdi>`)
+    expect(at('Made to measure')).toBeLessThan(at('Remake'))
+    expect(at('Remake')).toBeLessThan(at('Rider number: 19.5'))
+    // After the basket's own facts (its label, its leather), as P custSays' chips close the spec row.
+    expect(at('Made to measure')).toBeGreaterThan(at(basketRead().basket!.words.label!))
+    expect(at('Made to measure')).toBeGreaterThan(at(basketRead().basket!.words.leather!))
+  })
+
+  it('none (an older server sends no field, or the line holds none): no chip, no line', () => {
+    for (const ownColumns of [undefined, []]) {
+      const html = draw(createElement(BasketPageView, { model: pageModel(withOwn(ownColumns)), onAction: () => undefined }), 'en')
+      expect(html).not.toContain('data-cust')
+      expect(html).not.toContain('fw-bk-says')
+    }
+  })
+
+  // Urdu (the floor only) is its drafts over the English words (messagesFor('ur', …)), under the English provider as the floor draws it.
+  for (const locale of ['it', 'en', 'ur'] as const) {
+    it(`"The customer says" in the reader's words (${locale})`, () => {
+      const messages = messagesFor(locale, ['floor', 'floor-basket'])
+      const html = renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages }, createElement(BasketPageView, { model: pageModel(withOwn(OWN)), onAction: () => undefined })))
+      expect(html).toContain(`<b>${messages['floor-basket']!['facts.says']}</b>`)
+    })
+  }
+
+  it('the words in en, it and ur; a fact is "name: value" in every language', () => {
+    expect(CATALOGUE.en['floor-basket']!['facts.says']).toBe('The customer says:')
+    expect(CATALOGUE.it['floor-basket']!['facts.says']).toBe('Il cliente dice:')
+    expect(URDU['floor-basket']!['facts.says']).toBe('گاہک کہتا ہے')
+    for (const words of [CATALOGUE.en, CATALOGUE.it, URDU]) expect(words['floor-basket']?.['facts.own']).toBe('{name}: {value}')
+  })
+
+  it('the schema keeps every kind and refuses a kind it does not know', () => {
+    expect(withOwn(OWN).basket?.ownColumns?.map((fact) => fact.kind)).toEqual(['CHOICE', 'YES_NO', 'NUMBER', 'DATE', 'TEXT'])
+    const read = basketRead()
+    expect(basketReadSchema.safeParse({ ...read, basket: { ...read.basket!, ownColumns: [{ columnId: 'c', name: 'Price', kind: 'MONEY', value: '10' }] } }).success).toBe(false)
   })
 })

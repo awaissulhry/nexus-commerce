@@ -1,0 +1,54 @@
+/*
+ * owb-fl-lm1, owb-fl-lm6, owb-fl-lm10 G1 (P css v2 `--t-solid`) — a department's SOLID step: the tone's strong step, the same in light
+ * and dark. ONE table for both doors: the floor (the phone's head, the pill's number, Scan, Start, the step bar, discs, card edges)
+ * and the office (the basket window's current step, the Baskets board's column heads and card edges, the Chains page). Every part
+ * draws `var(--fw-dept-solid, var(--fw-dept-fg))`, so where this file is not loaded it keeps the tone's text step.
+ *
+ * packages/ui is frozen and has no solid step in light mode — differs: DS freeze. Dark: the DS tone's rule, which IS the prototype's
+ * solid (all ten tones exact). Light: the DS palette step of that hue — orange, cyan, violet, yellow exact; emerald, blue, purple, red
+ * the nearest step that stays apart from its neighbours (red: the DS strong danger, not the red-700 that equals orange); slate its own
+ * text and rule; pink (no DS pink step) the DS red and purple. Set on every tone class (lib/department sets `--fw-dept-bg|fg|rule` on
+ * the same class), so a part in another department's colour draws ITS solid. The words on it: white in both themes (`--fw-dept-on`).
+ * owb-fl-lm12b: `--fw-dept-icon`, the icon on a coloured tile — solid in light, the tone's text step in dark.
+ * DS tokens only, no raw colour. Used by S5 (floor/frame/view/PhoneBars.tsx, areas/production/baskets, areas/production/chains).
+ */
+.fw-dept-tone-slate {
+  --fw-dept-solid: color-mix(in oklab, var(--nds-grid-tone-slate-fg) 85%, var(--nds-grid-tone-slate-rule));
+}
+.fw-dept-tone-purple {
+  --fw-dept-solid: var(--nds-purple-600);
+}
+.fw-dept-tone-emerald {
+  --fw-dept-solid: var(--nds-green-700);
+}
+.fw-dept-tone-pink {
+  --fw-dept-solid: color-mix(in oklab, var(--nds-signal-red) 70%, var(--nds-purple-600));
+}
+.fw-dept-tone-orange {
+  --fw-dept-solid: var(--nds-amber-700);
+}
+.fw-dept-tone-blue {
+  --fw-dept-solid: var(--nds-blue-700);
+}
+.fw-dept-tone-yellow {
+  --fw-dept-solid: var(--nds-signal-yellow-edge);
+}
+.fw-dept-tone-red {
+  --fw-dept-solid: var(--nds-danger-strong);
+}
+.fw-dept-tone-violet {
+  --fw-dept-solid: var(--nds-purple-700);
+}
+.fw-dept-tone-cyan {
+  --fw-dept-solid: var(--nds-cyan-700);
+}
+:root.dark [class*='fw-dept-tone-'] {
+  --fw-dept-solid: var(--fw-dept-rule);
+  --fw-dept-icon: var(--fw-dept-fg);
+}
+/* the words on the solid step: white in both themes, as the prototype. owb-fl-lm12b (P `.fbtn2.tone .ic{color:var(--t-solid)}`, dark
+   `--t-fg`): the ICON on a coloured tile (`--fw-dept-icon`) — the solid step in light, the tone's text step in dark (above) */
+[class*='fw-dept-tone-'] {
+  --fw-dept-on: var(--nds-white);
+  --fw-dept-icon: var(--fw-dept-solid);
+}

@@ -13,7 +13,7 @@ import { portalArrivalOf } from '../../shell/record/model'
 import { DEFAULT_PORTAL_DOCK_WIDTH, isPortalThreadKey, PORTAL_DOCK_COLUMNS, PORTAL_DOCK_COLUMNS_OF, PORTAL_DOCK_WIDTHS, portalFirstWidth, portalHiddenKey, portalWidthKey, readPortalDock, writePortalDock } from '../../shell/record/model'
 import type { OrderRecord } from './api'
 import { orderBandOf, orderTabsOf, type OrderBandFacts } from './band'
-import { documentsRead, orderRecord, orderWords, progressRead, requestsOf, shellOf, shipmentsRead, words } from './design-data'
+import { orderRecord, orderWords, progressRead, requestsOf, shellOf, shipmentsRead, words } from './design-data'
 import { orderNameOf, orderRefOf, orderThreadHref, RECORD_TABS, recordHref, stateLineKey, tabOf, threadHref, type RecordTab } from './model'
 import { CustomerCase, type CustomerCaseBuilder } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -31,7 +31,7 @@ import { WithMessages } from '../../../record-panels/i18n' // pp-w1 (w1.4)
 
 const PREFIX_BETA = `/p/${BRAND_BETA.code}`
 const t = (locale: Locale) => words(locale)
-const FACTS: OrderBandFacts = { ask: { held: null }, cancelHeld: null, reconfirm: null, confirmation: true, pay: null }
+const FACTS: OrderBandFacts = { ask: { held: null } }
 
 describe('tabs 5 → 4: the conversation docks, never a Messages tab', () => {
   // owb-po5.2 (plan § 5h, on purpose): five tabs — Money (only for who sees prices) after Lines.
@@ -124,7 +124,6 @@ function betaModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,

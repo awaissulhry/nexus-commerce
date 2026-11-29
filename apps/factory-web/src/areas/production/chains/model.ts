@@ -41,3 +41,22 @@ export function chainFacts(chain: Pick<Chain, 'lots'>): { readonly pieces: numbe
 
 /** A step's share done of all the chain's pieces, 0..100 (the head card's bar). */
 export const stepShare = (step: Pick<ChainStep, 'done'>, pieces: number): number => (pieces > 0 ? Math.min(100, Math.round((step.done / pieces) * 100)) : 0)
+
+// ---- owb-fl-lm11 (look row 30: P/lines.js chainHead, P/ui.js lifeChip0 + lifeTone, P/core.js whereOf `chain`) --------------------
+
+/**
+ * Where the chain is (the life chip of an order made on a chain, and the head card's colour): the first step not done for every
+ * piece, else the last; null when the chain has no step or names no pieces.
+ */
+export function chainPlaceOf(chain: Pick<Chain, 'steps'>, pieces: number): ChainStep | null {
+  if (pieces <= 0 || chain.steps.length === 0) return null
+  return chain.steps.find((step) => step.done < pieces) ?? chain.steps[chain.steps.length - 1]!
+}
+
+/** The head card's small line (P chainHead, the office door): "SEED-SO-0105 · Northline Track Days" — the order's number and its
+ * customer's NAME (owb-fl-lm13, look row 30: the read's `customerName`; its CODE when the read names none) — else the line's code. */
+export const chainCodeLineOf = (chain: Pick<Chain, 'line' | 'order'>): string | null =>
+  chain.order ? [chain.order.number, chain.order.customerName?.trim() || chain.order.customerCode].filter((part): part is string => Boolean(part)).join(' · ') : (chain.line.code ?? null)
+
+/** The head card's name: the order's subject (P chainHead `o.subject`), else the line's name. */
+export const chainNameOf = (chain: Pick<Chain, 'line' | 'order'>): string => chain.order?.subject?.trim() || chain.line.name

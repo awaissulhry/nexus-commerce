@@ -25,19 +25,24 @@
   overflow-wrap: anywhere;
   font-size: var(--nds-font-size-md);
 }
-/* Problem: outlined red, red words (P `.fbtn2.red`) */
+/* Problem: outlined red, red words (P `.fbtn2.red`: the red's solid step, `#b91c1c`) */
 .fw-h2-tile[data-tone='danger'].nds-floor-btn {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
   color: var(--nds-danger-text);
 }
 .fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
-/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) */
+/* Ask: filled in its purple (P `.fbtn2.tone.t-purple`) — owb-fl-lm12 G1: the tile carries the purple tone class, so its line takes
+   purple's solid step (lib/dept-solid); the words stay its text step */
 .fw-h2-tile[data-tone='ask'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-fg);
-  background: var(--nds-grid-tone-purple-bg);
-  color: var(--nds-grid-tone-purple-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): its icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-h2-tile[data-tone='ask'] .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-h2-tile-count {
   margin-inline-start: var(--nds-space-4);
@@ -356,7 +361,7 @@
 
 /* The tile's icon repeats its meaning in colour (the word says it): a problem red, an ask blue. */
 .fw-h2-tile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
 
 /* ── owb-fl-lm2b: the Problem and Ask windows (P/floor.js floorModal: `.acts2.c2 .fbtn2`, `.fbtn2.red`) ─────────────────────────── */
@@ -405,31 +410,27 @@
   hyphens: manual;
 }
 .fw-h2-wtile[data-tone='danger'].nds-floor-btn {
-  border-color: var(--nds-danger);
+  border-color: var(--nds-danger-strong);
   color: var(--nds-danger-text);
 }
 .fw-h2-wtile[data-tone='danger'] .nds-floor-icon {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
 }
-/* Whom do you ask? the designer (violet) and the team leader (purple), the chosen one ringed with a tick (P `.fbtn2.tone`) */
+/* Whom do you ask? the designer (violet) and the team leader (purple), the chosen one ringed with a tick (P `.fbtn2.tone`).
+   owb-fl-lm12 G1 (P `.fbtn2.tone`, `.fbtn2.tone[aria-pressed]`, `::after`): each tile carries its tone class (violet · purple), so its
+   line — chosen or not — its ring and its ✓ disc take the tone's solid step (lib/dept-solid) with a white tick; the words stay its text step */
 .fw-h2-whom.nds-floor-btn {
   position: relative;
-  border-color: var(--nds-grid-tone-violet-rule);
-  background: var(--nds-grid-tone-violet-bg);
-  color: var(--nds-grid-tone-violet-fg);
-}
-.fw-h2-whom[data-to='TEAM_LEADER'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-rule);
-  background: var(--nds-grid-tone-purple-bg);
-  color: var(--nds-grid-tone-purple-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
 }
 .fw-h2-whom[aria-pressed='true'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-violet-fg);
-  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-violet-fg);
+  box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
 }
-.fw-h2-whom[data-to='TEAM_LEADER'][aria-pressed='true'].nds-floor-btn {
-  border-color: var(--nds-grid-tone-purple-fg);
-  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-purple-fg);
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): the icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-h2-whom .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-h2-whom[aria-pressed='true']::after {
   content: '✓';
@@ -439,15 +440,12 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: var(--nds-radius-full);
-  background: var(--nds-grid-tone-violet-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: 0.75rem;
   font-weight: var(--nds-font-weight-extrabold);
   line-height: 1.25rem;
   text-align: center;
-}
-.fw-h2-whom[data-to='TEAM_LEADER'][aria-pressed='true']::after {
-  background: var(--nds-grid-tone-purple-fg);
 }
 
 /* ── owb-fl-lm2b: the red card of a problem (P `.fprob2`) ──────────────────────────────────────────────────────────────────── */
@@ -455,7 +453,7 @@
   display: grid;
   gap: var(--nds-space-12);
   padding: var(--nds-space-14);
-  border: 2px solid var(--nds-danger);
+  border: 2px solid var(--nds-danger-strong);
   border-radius: var(--nds-radius-3xl);
   background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
@@ -516,4 +514,8 @@
   border-color: var(--nds-success);
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
+}
+/* owb-fl-lm10 row 12: inside the red card they stand on the card's white with their tone's line and words (P `.fprob2 .fbtn2`) */
+.fw-h2-prob .fw-h2-inl[data-tone].nds-floor-btn {
+  background: var(--nds-surface);
 }

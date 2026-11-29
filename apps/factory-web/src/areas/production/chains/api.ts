@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import type { ApiClient } from '../../../lib/api/client'
 import { departmentSchema } from '../baskets/api'
 
@@ -7,8 +8,9 @@ import { departmentSchema } from '../baskets/api'
  * lots × steps, with the slowest step. This web's own zod: what the page draws is required, the rest optional.
  *
  *   GET /production/chains                   → { lines: [{ id, code, name, workOrders }] }
- *   GET /production/chains/:lineId?operationId= → { line, steps: [{ operationId, name, department, waiting, done, slowest }],
- *                                                lots: [{ workOrderSizeId, model, size, perStep: [{ operationId, done, waiting }] }] }
+ *   GET /production/chains/:lineId?operationId= → { line, order, steps: [{ operationId, name, department, waiting, done, slowest }],
+ *                                                lots: [{ workOrderSizeId, model, size, quantity, bundleSize, perStep: [{ operationId, done,
+ *                                                waiting }] }] } (owb-fl-lm11: `order`, `quantity`, `bundleSize`)
  */
 
 export const linesSchema = z.object({ lines: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), workOrders: z.number().optional() })) })
@@ -16,6 +18,15 @@ export type ChainLine = z.infer<typeof linesSchema>['lines'][number]
 
 export const chainSchema = z.object({
   line: z.object({ id: z.string(), code: z.string().optional(), name: z.string() }),
+  /**
+   * owb-fl-lm11 (look row 30; P/lines.js chainHead): the ONE order every lot belongs to — its office number, its customer's CODE, its
+   * subject and its life word; null: none or several (the head says the line's name); absent: an older answer. owb-fl-lm13 (look row
+   * 30): `customerName` — the customer's NAME, for the office only and only for a customer the reader reaches (null otherwise).
+   */
+  order: z
+    .object({ salesOrderId: z.string(), number: z.string(), customerCode: z.string().nullable(), customerName: z.string().nullable().optional(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) })
+    .nullable()
+    .optional(),
   steps: z.array(z.object({ operationId: z.string(), name: z.string(), department: departmentSchema.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
   lots: z.array(
     z.object({
@@ -24,8 +35,8 @@ export const chainSchema = z.object({
       size: z.string(),
       /** The lot's pieces (when the server gives them: "done of all"). */
       quantity: z.number().optional(),
-      /** One bundle's pieces (the "+12"), when the server gives it. */
-      bundleSize: z.number().optional(),
+      /** One bundle's pieces (the "+12"), when the server gives it; owb-fl-lm11: null when the lot has no bundle yet. */
+      bundleSize: z.number().nullable().optional(),
       perStep: z.array(z.object({ operationId: z.string(), done: z.number(), waiting: z.number() })),
     }),
   ),

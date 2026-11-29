@@ -8,7 +8,6 @@ import {
   approvalPage,
   at,
   dayAt,
-  documentsRead,
   mtmRecord,
   NO_WITHDRAWAL_WORDS,
   orderRecord,
@@ -79,7 +78,6 @@ function recordModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = 
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,
@@ -109,10 +107,6 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
     const model = built.dialog && 'number' in built.dialog.model ? { ...built, dialog: { ...built.dialog, model: { ...built.dialog.model, number: orderNameOf(record.order, locale, orderWords(locale).t) } } as OrderDialog } : built
     const facts: OrderBandFacts = {
       ask: { held: null }, // pp-w1 (w1.2): the ONE "Ask for a change…"
-      cancelHeld: null,
-      reconfirm: model.revision.page?.content.revisedOrder && record.order.reconfirmNeeded ? { revision: model.revision.page.content.revisedOrder.revision, held: model.reconfirmHeld } : null,
-      confirmation: true,
-      pay: Object.values(model.pay)[0] ?? null,
       production: bandProductionOf(model.production?.read ?? null, model.production?.state === 'ready'), // pp-w2: the band's chips
       ...(input.facts?.(locale) ?? {}),
     }
@@ -426,7 +420,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     {
       id: 'office-preview',
       label: 'An office preview',
-      model: recordCase({ preview: true, model: (locale) => ({ changeHeld: words(locale)('held.preview'), withdrawHeld: words(locale)('held.preview'), fileHeld: words(locale)('held.previewFiles') }), facts: (locale) => ({ ask: { held: words(locale)('held.preview') }, cancelHeld: words(locale)('held.preview') }) }),
+      model: recordCase({ preview: true, model: (locale) => ({ changeHeld: words(locale)('held.preview'), withdrawHeld: words(locale)('held.preview'), fileHeld: words(locale)('held.previewFiles') }), facts: (locale) => ({ ask: { held: words(locale)('held.preview') } }) }),
       note: 'Every sending verb is held with the reason.',
     },
     { id: 'offline', label: 'No connection', model: recordCase({ model: () => ({ offlineSince: at(-1) }) }) },

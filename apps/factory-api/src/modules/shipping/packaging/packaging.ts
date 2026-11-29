@@ -51,6 +51,7 @@ const DEFAULT_SELECT = {
   sizeScaleId: true,
   fromSize: true,
   toSize: true,
+  garmentsPerCarton: true, // owb-pd-f5
   active: true,
   version: true,
   updatedAt: true,
@@ -103,10 +104,14 @@ const defaultView = (row: DefaultRow) => ({
   sizeScale: row.sizeScale,
   fromSize: row.fromSize,
   toSize: row.toSize,
+  garmentsPerCarton: row.garmentsPerCarton, // owb-pd-f5
   active: row.active,
   version: row.version,
   updatedAt: toUtcIso(row.updatedAt),
 })
+
+/** owb-pd-f5: only a carton default says how many garments it holds (the live cost's carton share). */
+const CARTON_ONLY = 'Only a carton default says how many garments one carton holds.'
 
 const templateView = (row: TemplateRow) => ({
   id: row.id,
@@ -291,6 +296,8 @@ export interface DefaultInput {
   readonly sizeScaleId?: string | null | undefined
   readonly fromSize?: string | null | undefined
   readonly toSize?: string | null | undefined
+  /** owb-pd-f5: a CARTON default's garments per carton. */
+  readonly garmentsPerCarton?: number | null | undefined
 }
 
 /** shipping.packaging.manage: a new default (its kind is its type's); one live per company, kind and scope. */
@@ -305,9 +312,12 @@ export async function createDefault(caller: CommandCaller, body: DefaultInput, i
       command(caller, { name: 'shipping.createPackagingDefault', idempotencyKey, input: body }, async (tools) => {
         const type = await liveTypeOf(tools.tx, body.companyId, body.packagingTypeId)
         const problems = await scopeProblems(tools.tx, body.companyId, scope, actorOf(officeContextOf(caller)))
+        // owb-pd-f5: garments per carton only on a carton default.
+        if (body.garmentsPerCarton != null && type.kind !== 'CARTON') problems.push({ path: 'body/garmentsPerCarton', message: CARTON_ONLY })
         if (problems.length > 0) invalid(problems, 'default')
-        const row = await tools.tx.packagingDefault.create({ data: { id, companyId: body.companyId, packagingTypeId: type.id, kind: type.kind, ...scope, createdById: officeContextOf(caller).actorId }, select: DEFAULT_SELECT })
-        tools.audit({ action: 'shipping.createPackagingDefault', recordType: 'PackagingDefault', recordId: id, companyId: body.companyId, after: { packagingTypeId: type.id, kind: type.kind, ...scope } })
+        const garmentsPerCarton = body.garmentsPerCarton ?? null
+        const row = await tools.tx.packagingDefault.create({ data: { id, companyId: body.companyId, packagingTypeId: type.id, kind: type.kind, ...scope, ...(garmentsPerCarton === null ? {} : { garmentsPerCarton }), createdById: officeContextOf(caller).actorId }, select: DEFAULT_SELECT })
+        tools.audit({ action: 'shipping.createPackagingDefault', recordType: 'PackagingDefault', recordId: id, companyId: body.companyId, after: { packagingTypeId: type.id, kind: type.kind, ...scope, garmentsPerCarton } })
         return { default: defaultView(row) }
       }),
     'A default of this kind is live for this style or size run already: switch it off first, or change its packaging.',
@@ -316,7 +326,7 @@ export async function createDefault(caller: CommandCaller, body: DefaultInput, i
 }
 
 /** shipping.packaging.manage: another type of the same kind for a default, or switched off or on. */
-export async function changeDefault(caller: CommandCaller, defaultId: string, body: { version?: number | undefined; packagingTypeId?: string | undefined; active?: boolean | undefined }, idempotencyKey?: string) {
+export async function changeDefault(caller: CommandCaller, defaultId: string, body: { version?: number | undefined; packagingTypeId?: string | undefined; active?: boolean | undefined; garmentsPerCarton?: number | null | undefined }, idempotencyKey?: string) {
   // op-fx10: a default of a style the person does not reach (another customer's private label) is not found, as an unknown one.
   const wall = optionalStyleWall(actorOf(officeContextOf(caller)), SHIPPING_SETTINGS_VIEW) as Prisma.PackagingDefaultWhereInput
   const before = isUuid(defaultId) ? await caller.withClient((client) => client.packagingDefault.findFirst({ where: { AND: [{ id: defaultId }, wall] }, select: DEFAULT_SELECT })) : null
@@ -331,8 +341,14 @@ export async function changeDefault(caller: CommandCaller, defaultId: string, bo
           const type = await liveTypeOf(tools.tx, before.companyId, typeId)
           if (type.kind !== before.kind) throw new ValidationError('Not a packaging type of this kind.', [{ path: 'body/packagingTypeId', message: `A ${before.kind.toLowerCase()} default gives a ${before.kind.toLowerCase()}.` }])
         }
-        const row = await tools.tx.packagingDefault.update({ where: { id: before.id }, data: { packagingTypeId: typeId, ...(body.active === undefined ? {} : { active: body.active }) }, select: DEFAULT_SELECT })
-        tools.audit({ action: 'shipping.changePackagingDefault', recordType: 'PackagingDefault', recordId: before.id, companyId: before.companyId, before: { packagingTypeId: before.packagingTypeId, active: before.active }, after: { packagingTypeId: row.packagingTypeId, active: row.active } })
+        // owb-pd-f5: garments per carton only on a carton default (null clears it).
+        if (body.garmentsPerCarton != null && before.kind !== 'CARTON') throw new ValidationError(CARTON_ONLY, [{ path: 'body/garmentsPerCarton', message: CARTON_ONLY }])
+        const row = await tools.tx.packagingDefault.update({
+          where: { id: before.id },
+          data: { packagingTypeId: typeId, ...(body.active === undefined ? {} : { active: body.active }), ...(body.garmentsPerCarton === undefined ? {} : { garmentsPerCarton: body.garmentsPerCarton }) },
+          select: DEFAULT_SELECT,
+        })
+        tools.audit({ action: 'shipping.changePackagingDefault', recordType: 'PackagingDefault', recordId: before.id, companyId: before.companyId, before: { packagingTypeId: before.packagingTypeId, active: before.active, garmentsPerCarton: before.garmentsPerCarton }, after: { packagingTypeId: row.packagingTypeId, active: row.active, garmentsPerCarton: row.garmentsPerCarton } })
         return { default: defaultView(row) }
       }),
     'A default of this kind is live for this style or size run already: switch it off first.',

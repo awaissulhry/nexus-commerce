@@ -67,6 +67,8 @@ const SESSIONS: Record<string, SessionContext> = {
   lead: floorAt(A.leadTablet, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route']),
   otherSite: floorAt(A.otherSiteTablet, A.operator, ['floor.work', 'production.scan'], A.siteB1, A.companyB),
   manager: office(['production.bundles.view', 'production.baskets.move', 'production.baskets.route']),
+  // owb-fl-lm13: an office person limited to another customer (the brand wall of the basket's own columns).
+  otherCustomer: { audience: 'office', tenantId: A.tenant, actorId: idOf('actor:other-customer'), grants: [{ permissions: ['production.bundles.view'], companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] } as unknown as SessionContext,
   clerk: office(['workorders.view']),
 }
 
@@ -98,8 +100,8 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 
 /** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. */
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
-// owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6).
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker'].sort()
+// owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4).
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -414,5 +416,141 @@ describe('owb-fl-lm8 — what a basket is, its order number, who holds it, a cha
     expect((after.here as Json[]).find((entry) => entry.bundleId === A.bundle1)?.flags.newDesign).toBe(true)
     // The START made by hand above goes again (the suite's other files never see it).
     if (startId) await replica('DELETE FROM "OperationScan" WHERE id = $1', [startId])
+  })
+})
+
+describe('owb-fl-lm11 — what a basket is made of (look row 4)', () => {
+  /** What the read should say: the name of the colourway its cell is made in, trimmed (blank: nothing). */
+  const colourwayOf = async (bundleId: string) =>
+    (
+      await admin<{ name: string; colourwayId: string }>(
+        `SELECT cw.name, cw.id::text AS "colourwayId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "Colourway" cw ON cw.id = c."colourwayId" WHERE b.id = $1`,
+        [bundleId],
+      )
+    )[0]!
+
+  it('words.leather is its cell’s colourway’s name, as the order page says a line’s Material — the floor and the office alike', async () => {
+    const want = await colourwayOf(A.bundle1)
+    expect(want.name.trim()).not.toBe('')
+    expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket.words.leather).toBe(want.name.trim())
+    expect((await ok('manager', 'GET', `/production/baskets/${A.bundle1}`)).basket.words.leather).toBe(want.name.trim())
+  })
+
+  it('a colourway that names nothing: words.leather null (the phone’s open "Not decided yet"); no price key', async () => {
+    const want = await colourwayOf(A.bundle1)
+    await replica('UPDATE "Colourway" SET name = $2 WHERE id = $1', [want.colourwayId, '   '])
+    try {
+      const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.basket.words.leather).toBeNull()
+      expect(JSON.stringify(read)).not.toMatch(PRICE_KEY)
+    } finally {
+      await replica('UPDATE "Colourway" SET name = $2 WHERE id = $1', [want.colourwayId, want.name])
+    }
+  })
+})
+
+describe('owb-fl-lm13 — the line\'s own columns on the basket (look row 4)', () => {
+  // Made-up columns of the basket's customer, on its order and its line (the G8 guards check every shape: plain inserts).
+  const tag = run.slice(0, 6)
+  const names = { sizing: `Sizing ${tag}`, remake: `Remake ${tag}`, comment: `Comment ${tag}`, rider: `Rider number ${tag}`, logo: `Logo ready ${tag}` }
+  const ids = { sizing: newId(), remake: newId(), comment: newId(), rider: newId(), logo: newId() }
+  const uses: Record<keyof typeof ids, string> = { sizing: newId(), remake: newId(), comment: newId(), rider: newId(), logo: newId() }
+  const words = 'Made-up: the collar 1 cm lower.'
+  /** The basket's order, its line, its company and customer, and the customer's names (never on a floor read). */
+  const lineOf = async () =>
+    (
+      await admin<{ orderId: string; lineId: string; companyId: string; partyId: string; legalName: string; tradeName: string | null }>(
+        `SELECT o.id::text AS "orderId", l.id::text AS "lineId", o."companyId"::text AS "companyId", o."partyId"::text AS "partyId", p."legalName", p."tradeName"
+           FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId"
+           JOIN "SalesOrder" o ON o.id = l."orderId" JOIN "Party" p ON p.id = o."partyId"
+          WHERE b.id = $1`,
+        [A.bundle1],
+      )
+    )[0]!
+  const mine = (read: Json): Json[] => (read.basket.ownColumns as Json[]).filter((fact) => (Object.values(ids) as string[]).includes(fact.columnId))
+  const WANT = () => [
+    { columnId: ids.sizing, name: names.sizing, kind: 'CHOICE', value: 'Made to measure' },
+    { columnId: ids.remake, name: names.remake, kind: 'YES_NO', value: 'yes' },
+    { columnId: ids.comment, name: names.comment, kind: 'TEXT', value: words },
+    { columnId: ids.rider, name: names.rider, kind: 'NUMBER', value: '19.5' },
+  ]
+
+  beforeAll(async () => {
+    const line = await lineOf()
+    expect(line, "WO-0001's cell names its order line (seed/production.ts)").toBeDefined()
+    const column = (id: string, name: string, kind: string, choices: string[], seq: number) =>
+      admin(`INSERT INTO "PartyLineColumn" (id, "tenantId", "partyId", name, kind, choices, seq) VALUES ($1, $2, $3, $4, $5::"OrderLineColumnKind", $6::text[], $7)`, [id, A.tenant, line.partyId, name, kind, choices, seq])
+    await column(ids.sizing, names.sizing, 'CHOICE', ['Standard size', 'Made to measure'], 901)
+    await column(ids.remake, names.remake, 'YES_NO', [], 902)
+    await column(ids.comment, names.comment, 'TEXT', [], 903)
+    await column(ids.rider, names.rider, 'NUMBER', [], 904)
+    await column(ids.logo, names.logo, 'YES_NO', [], 905)
+    let seq = 900
+    for (const key of ['sizing', 'remake', 'comment', 'rider', 'logo'] as const) {
+      await admin(`INSERT INTO "OrderLineColumnUse" (id, "tenantId", "companyId", "partyId", "salesOrderId", "columnId", seq) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [uses[key], A.tenant, line.companyId, line.partyId, line.orderId, ids[key], ++seq])
+    }
+    const value = (columnId: string, fields: { text?: string; number?: string; bool?: boolean }) =>
+      admin(`INSERT INTO "OrderLineOwnValue" (id, "tenantId", "partyId", "columnId", "salesOrderLineId", "valueText", "valueNumber", "valueBool") VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8)`, [
+        newId(),
+        A.tenant,
+        line.partyId,
+        columnId,
+        line.lineId,
+        fields.text ?? null,
+        fields.number ?? null,
+        fields.bool ?? null,
+      ])
+    await value(ids.sizing, { text: 'Made to measure' })
+    await value(ids.remake, { bool: true })
+    await value(ids.comment, { text: words })
+    await value(ids.rider, { number: '19.5000' })
+    // A "No" is said, but it is no fact on the basket (P lcHas).
+    await value(ids.logo, { bool: false })
+  })
+
+  afterAll(async () => {
+    // Switched off (a use is never deleted): the suite's other reads see none of them.
+    await admin('UPDATE "OrderLineColumnUse" SET seq = seq + 1000, version = version + 1 WHERE id = ANY($1::uuid[]) AND seq < 1001', [Object.values(uses)])
+  })
+
+  it('the worker reads the line\'s facts in the order\'s column order: a choice, a Yes, the comment, a number as its text — never a No', async () => {
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(mine(read)).toEqual(WANT())
+    for (const fact of read.basket.ownColumns as Json[]) expect(Object.keys(fact).sort()).toEqual(['columnId', 'kind', 'name', 'value'])
+    expect(mine(read).some((fact) => fact.columnId === ids.logo)).toBe(false)
+  })
+
+  it('the floor face: no customer name, no price key; the office reads the same facts', async () => {
+    const line = await lineOf()
+    const body = (await call('worker', 'GET', `/production/baskets/${A.bundle1}`)).body
+    for (const name of [line.legalName, line.tradeName].filter((word): word is string => Boolean(word))) expect(body).not.toContain(name)
+    expect(body).not.toMatch(PRICE_KEY)
+    expect(mine(await ok('manager', 'GET', `/production/baskets/${A.bundle1}`))).toEqual(WANT())
+  })
+
+  it('the brand wall: an office person limited to another customer does not reach the basket (404), nor its facts', async () => {
+    const response = await call('otherCustomer', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(response.statusCode).toBe(404)
+    for (const name of Object.values(names)) expect(response.body).not.toContain(name)
+    expect(response.body).not.toContain(words)
+  })
+
+  it('a restricted order: none for a worker not given the basket; the team leader reads them', async () => {
+    const line = await lineOf()
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [line.orderId])
+    try {
+      const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+      expect(read.restricted).toBe('RESTRICTED')
+      expect(read.basket.ownColumns).toEqual([])
+      expect(mine(await ok('lead', 'GET', `/production/baskets/${A.bundle1}`))).toEqual(WANT())
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [line.orderId])
+    }
+  })
+
+  it('a column switched off on the order keeps its row and value, and leaves the basket (S1\'s reader skips it)', async () => {
+    await admin('UPDATE "OrderLineColumnUse" SET seq = seq + 1000, version = version + 1 WHERE id = $1', [uses.comment])
+    const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
+    expect(mine(read).map((fact) => fact.columnId)).toEqual([ids.sizing, ids.remake, ids.rider])
   })
 })

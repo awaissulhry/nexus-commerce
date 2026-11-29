@@ -90,6 +90,15 @@ export type QualityStep = z.infer<typeof qualityStepSchema>
 const workerSchema = z.object({ name: z.string(), mine: z.boolean().optional().default(false) })
 export type BasketWorker = z.infer<typeof workerSchema>
 
+/**
+ * owb-fl-lm13 (look row 4; design plan.md § 5zi C; P/oplus.js custSays): one of the customer's own columns on the basket's order line,
+ * as the server shapes it for the floor — a TEXT its words (the line "The customer says: …"), a YES_NO only a Yes ('yes': the chip reads
+ * the column's name), a CHOICE the choice, a NUMBER its text (never money), a DATE its day 'YYYY-MM-DD'. No customer name, no price.
+ */
+const OWN_FACT_KINDS = ['TEXT', 'YES_NO', 'CHOICE', 'NUMBER', 'DATE'] as const
+const ownFactSchema = z.object({ columnId: z.string(), name: z.string(), kind: z.enum(OWN_FACT_KINDS), value: z.string() })
+export type BasketOwnFact = z.infer<typeof ownFactSchema>
+
 const basketSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -106,6 +115,8 @@ const basketSchema = z.object({
   rush: z.boolean(),
   /** owb-fl-lm8 (G6): who holds it now (the facts' person chip). */
   worker: workerSchema.nullable().optional(),
+  /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order. Optional (no default), as `worker`. */
+  ownColumns: z.array(ownFactSchema).optional(),
 })
 
 /** `GET /production/baskets/:code` (floor: production.scan at the device's site). A refusal comes with no basket. */

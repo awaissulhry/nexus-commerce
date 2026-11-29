@@ -44,7 +44,8 @@ const office = { writer: newId(), other: newId() }
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 const sessions = (): Record<string, SessionContext> => {
-  const grants: readonly Grant[] = [{ permissions: ['threads.read', 'threads.post', 'files.read'], companies: 'all', sites: 'all', parties: 'all' }]
+  // owb-po-f3: the strict order-thread rule of #2209 (owb-po2.4) — an office person posts on an order's thread with orders.view over it.
+  const grants: readonly Grant[] = [{ permissions: ['threads.read', 'threads.post', 'files.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }]
   return { writer: { audience: 'office', tenantId: world.tenantId, actorId: office.writer, grants }, other: { audience: 'office', tenantId: world.tenantId, actorId: office.other, grants } }
 }
 const call = async (who: keyof typeof office, method: 'GET' | 'PUT' | 'DELETE' | 'POST', url: string, payload?: Json) => {

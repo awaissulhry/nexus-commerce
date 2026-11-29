@@ -11,7 +11,7 @@ import { productionOrderSchema, type ProductionGates, type ProductionOrder } fro
 import { holdsOf, stageNoteOf, waitingHrefOf } from '../production/model'
 import { gatesEmpty, gatesWaitOnYou, piecesOf, productionOwnsProgress } from '../production/model' // F-PR-12b
 import type { ChangeRequest, OrderRecord } from './api'
-import { at, dayAt, documentsRead, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { at, dayAt, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from status-production onto the Overview
 import { bandChipsOf, bandProductionOf } from './band'
@@ -73,7 +73,6 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
     changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
-    documents: { state: 'ready', read: documentsRead() },
     fileHeld: null,
     openLine: null,
     copied: null,

@@ -2,15 +2,18 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { NOTHING_LEFT, nextToReport, slowestStep } from '@nexus/factory-domain/production/baskets/board'
+import { NOTHING_LEFT, bundleSizeOf, nextToReport, slowestStep } from '@nexus/factory-domain/production/baskets/board'
 import { departmentOfStep } from '@nexus/factory-domain/production/baskets/steps'
 import { previousStep, standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { orderPictures } from '../baskets/board'
 import { departmentsOf } from '../baskets/board-store'
+import { orderHeadsOf } from '../baskets/team'
 import { refuse } from '../calls/access'
 import { customerCodesOf } from '../dispatch/world'
 import { wipFor } from '../scans/progress'
@@ -43,6 +46,17 @@ import { workOrderWhere } from '../work-orders/scope'
  * work orders' customers by CODE (never a name: dispatch/world customerCodesOf, the floor's label) and its orders' pictures — the
  * head card's models (at most CHAIN_PICTURES) and each lot's — as the reader may see them (board orderPictures: the floor only a
  * picture shared with its site's floor; the office the order's chosen picture).
+ *
+ * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 30, 31; P/lines.js chainHead, chainMatrix "0 / 12", chainSteps "+12"): each lot
+ * also carries its pieces (the cell's WorkOrderSize.quantity) and one bundle's pieces (factory-domain baskets/board bundleSizeOf over
+ * the cell's ACTIVE bundles); the chain its order when every lot shown belongs to the same one — the office number, the customer's
+ * CODE (the floor never a name; the office's name: owb-fl-lm13 below), the subject (baskets/team orderHeadsOf: its first order request's) and its life word
+ * (factory-domain sales/order-life orderLifeOf). No money, no person.
+ *
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 30; P/lines.js chainHead: the office says "SEED-SO-0105 · Northline Track Days"):
+ * the chain's order also carries its customer's NAME — the office only (its trade name, else its legal name, as the office board's
+ * card says it), and only when the reader reaches that customer (core/permissions can() on the order's company, the line's site and
+ * the order's customer: a person limited to some customers reads only theirs). The floor keeps the CODE: its `customerName` is null.
  */
 
 /** The most pictures the chain's head card carries. */
@@ -93,7 +107,7 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const departments = await departmentsOf(db, [line.companyId])
     const styles = new Map((workOrders.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.styleId))] } }, select: { id: true, code: true } })).map((style) => [style.id, style.code]))
     const steps: { operationId: string; workOrderId: string; name: string; department: (typeof departments)[number] | null; waiting: number; done: number }[] = []
-    const lots: { workOrderSizeId: string; workOrderId: string; model: string; size: string; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
+    const lots: { workOrderSizeId: string; workOrderId: string; model: string; size: string; quantity: number; bundleSize: number | null; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
     // owb-fl-lm8: each cell's order (its line's), for the lot's picture.
     const orderOfCell = new Map(
       workOrders.length === 0
@@ -112,12 +126,16 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
         const look = departmentOfStep({ routingDepartmentId: fact?.routingOperation?.departmentId ?? null, operationDepartmentId: fact?.libraryOperation?.departmentId ?? null, workCentreKind: kind }, departments)
         steps.push({ operationId: operation.operationId, workOrderId: workOrder.id, name: operation.name, department: look ? (departments.find((department) => department.id === look.id) ?? null) : null, waiting: operation.waiting, done: operation.good })
       }
+      // owb-fl-lm11: the cells' ACTIVE bundles (one bundle's pieces of each lot).
+      const bundles = await db.bundle.findMany({ where: { workOrderId: workOrder.id, status: 'ACTIVE' }, select: { workOrderSizeId: true, quantity: true, status: true } })
       for (const cell of await readCells(db, workOrder.id)) {
         lots.push({
           workOrderSizeId: cell.id,
           workOrderId: workOrder.id,
           model: [styles.get(workOrder.styleId), cell.colourwayCode].filter((part) => part).join(' '),
           size: cell.size,
+          quantity: cell.quantity,
+          bundleSize: bundleSizeOf(bundles.filter((bundle) => bundle.workOrderSizeId === cell.id)),
           perStep: shown.map((operation) => {
             const flow = operation.cells.find((entry) => entry.workOrderSizeId === cell.id)
             return { operationId: operation.operationId, done: flow?.good ?? 0, waiting: flow?.waiting ?? 0 }
@@ -133,9 +151,32 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const customerCodes = [...new Set(shownOrders.flatMap((workOrderId) => (codes.get(workOrderId) ? [codes.get(workOrderId)!] : [])))]
     const orders = [...new Set(lots.flatMap((lot) => (lot.salesOrderId ? [lot.salesOrderId] : [])))]
     const pictures = await orderPictures(caller, db, orders.map((salesOrderId) => ({ salesOrderId, siteId: line.siteId })), context.audience)
+    // owb-fl-lm11: the chain's order — only when every lot shown belongs to the same one (none, or several: null).
+    const only = orders.length === 1 && lots.every((lot) => lot.salesOrderId === orders[0]) ? orders[0]! : null
+    const head = only ? (await orderHeadsOf(db, [only])).get(only) : undefined
+    const sold = only ? await db.salesOrder.findUnique({ where: { id: only }, select: { status: true, companyId: true, partyId: true } }) : null
+    const status = sold?.status
+    // owb-fl-lm13 (look row 30; P/lines.js chainHead `door === 'office'`): the customer's NAME for the office only, and only when
+    // the reader reaches that customer (the work orders above are already walled; asked again on the order's own customer).
+    const customerName =
+      context.audience === 'office' && sold && can(actor, right, { companyId: sold.companyId, siteId: line.siteId, partyId: sold.partyId })
+        ? await db.party.findUnique({ where: { id: sold.partyId }, select: { legalName: true, tradeName: true } }).then((party) => (party ? (party.tradeName ?? party.legalName) : null))
+        : null
+    const order =
+      only && head && status
+        ? {
+            salesOrderId: only,
+            number: head.number,
+            customerCode: codes.get(lots.find((lot) => lot.salesOrderId === only)!.workOrderId) ?? null,
+            customerName,
+            subject: head.subject,
+            life: orderLifeOf({ order: { status: status as SalesOrderStatus } }).life,
+          }
+        : null
     return {
       line: { id: line.id, code: line.code, name: line.name },
       customerCodes,
+      order,
       pictures: [...new Map(orders.flatMap((salesOrderId) => (pictures.get(salesOrderId) ? [pictures.get(salesOrderId)!] : [])).map((picture) => [picture.fileId, picture])).values()].slice(0, CHAIN_PICTURES),
       steps: steps.map((step) => ({ ...step, department: step.department ? { id: step.department.id, number: step.department.number, name: step.department.name, shortName: step.department.shortName, tone: step.department.tone, icon: step.department.icon, nameI18n: step.department.nameI18n } : null, slowest: step.operationId === slowest })),
       lots: lots.map(({ salesOrderId, ...lot }) => ({ ...lot, picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null })),

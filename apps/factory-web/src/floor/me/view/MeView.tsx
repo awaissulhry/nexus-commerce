@@ -1,11 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CheckCheck, CircleAlert, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { CheckCheck, CircleCheck, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
-import { DeptChip } from '../../../lib/department/view/DeptChip'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
@@ -71,11 +70,12 @@ export interface MeModel {
   readonly day?: MyDayCounts | null
 }
 
-/** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`). */
+/** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`; owb-fl-lm10 row 14: Problems wears the
+ *  triangle, P `alert`, as the basket's Problem tile). */
 const DAY_LOOK: Readonly<Record<DayTile, { readonly icon: ReactNode; readonly word: string }>> = {
   started: { icon: <Play aria-hidden />, word: 'me.started' },
   done: { icon: <CircleCheck aria-hidden />, word: 'me.done' },
-  problems: { icon: <CircleAlert aria-hidden />, word: 'me.problems' },
+  problems: { icon: <TriangleAlert aria-hidden />, word: 'me.problems' },
 }
 
 /** A settings tile: the icon, the word, its value under it (On / Off, a language). */
@@ -88,6 +88,21 @@ function SetTile({ icon, label, value, pressed, onPress, popup }: { icon: ReactN
   )
 }
 
+/**
+ * owb-fl-lm12 row 14 (P/floor.js floorMe `.fstate t-<tone>`): a department as the Me card draws it — its icon and its ONE short name in
+ * its tone, no number disc; the long name is the hint. ONE chip for this phone's department (beside Worker) and for "I can work in".
+ */
+function MeDeptChip({ dept }: { readonly dept: Department }) {
+  const Icon = departmentIconOf(dept.icon)
+  const long = dept.name.trim() !== '' && dept.name !== dept.shortName
+  return (
+    <span className={`fw-me-chip ${departmentToneClass(dept.tone)}`} data-dept="true" title={long ? dept.name : undefined}>
+      {Icon ? <Icon aria-hidden /> : null}
+      {dept.shortName}
+    </span>
+  )
+}
+
 export function MeView({ model, onAction }: { model: MeModel; onAction: (action: MeAction) => void }) {
   const t = useT('floor-help2')
   const tf = useT('floor')
@@ -95,7 +110,6 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
   const { profile } = model
   const team = profile?.team ?? null
   const leaderName = profile?.leader?.name ?? null
-  const DeptIcon = model.department ? departmentIconOf(model.department.icon) : null
 
   return (
     <div className="fw-floor-stack fw-me">
@@ -113,12 +127,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
                 {model.role === 'LEADER' ? <UserCheck aria-hidden /> : <UserRound aria-hidden />}
                 {t(model.role === 'LEADER' ? 'me.leaderRole' : 'me.workerRole')}
               </span>
-              {model.department ? (
-                <span className={`fw-me-chip ${departmentToneClass(model.department.tone)}`} data-dept="true">
-                  {DeptIcon ? <DeptIcon aria-hidden /> : null}
-                  {model.department.shortName}
-                </span>
-              ) : null}
+              {model.department ? <MeDeptChip dept={model.department} /> : null}
             </div>
           </div>
         </div>
@@ -147,7 +156,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
             <h3 className="fw-me-can-head">{t('me.canWork')}</h3>
             <div className="fw-me-depts">
               {model.departments.map((dept) => (
-                <DeptChip key={dept.id ?? dept.no} dept={dept} />
+                <MeDeptChip key={dept.id ?? dept.no} dept={dept} />
               ))}
             </div>
           </div>

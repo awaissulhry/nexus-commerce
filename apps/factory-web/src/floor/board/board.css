@@ -87,9 +87,9 @@
   scroll-snap-align: center;
 }
 .nds-floor-btn.fw-fb-dchip[aria-pressed='true'] {
-  border-color: var(--fw-dept-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
-  box-shadow: inset 0 0 0 1px var(--fw-dept-fg);
+  box-shadow: inset 0 0 0 1px var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-fb-dchip > .nds-floor-btn-label {
   display: inline-flex;
@@ -145,7 +145,7 @@
   gap: var(--nds-space-8);
   margin: 0;
   padding: var(--nds-space-12) var(--nds-space-10);
-  border-bottom: 2px solid var(--fw-dept-fg);
+  border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-xl) var(--nds-radius-xl) 0 0;
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
@@ -186,7 +186,7 @@
   min-height: 4.75rem;
   padding: var(--nds-space-8);
   border: 1px solid var(--nds-border-subtle);
-  border-inline-start: 3px solid var(--fw-dept-fg);
+  border-inline-start: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
@@ -194,7 +194,7 @@
   text-align: start;
 }
 .nds-floor-btn.fw-fb-bcard[data-problem] {
-  border-inline-start-color: var(--nds-danger);
+  border-inline-start-color: var(--nds-danger-strong);
 }
 .fw-fb-bcard > .nds-floor-btn-label {
   display: flex;
@@ -213,9 +213,11 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-bold);
 }
+/* owb-fl-lm10 row 26 (P/ui.js basketCard `.bs`): the customer's line 0.9em of the card's words, grey */
 .fw-fb-bcard-sub {
   overflow: hidden;
   color: var(--nds-text-2);
+  font-size: 0.9em;
   font-weight: var(--nds-font-weight-normal);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -287,7 +289,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--fw-dept-fg);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-fc-steps {
   display: flex;
@@ -317,14 +319,14 @@
   min-width: 0;
   padding: var(--nds-space-14);
   border: 2px solid var(--nds-border);
-  border-inline-start: 8px solid var(--fw-dept-fg);
+  border-inline-start: 8px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
 }
 .fw-fc-lot[data-full] {
   border-color: var(--fw-dept-rule);
-  border-inline-start-color: var(--fw-dept-fg);
+  border-inline-start-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
 }
 .fw-fc-lottext {
@@ -388,7 +390,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--fw-dept-fg);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-fc-acts {
   display: grid;
@@ -401,11 +403,19 @@
   border-radius: var(--nds-radius-xl);
 }
 .nds-floor-btn.fw-fc-plus {
-  border-color: var(--fw-dept-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
-.nds-floor-btn.fw-fc-minus[aria-disabled='true'] {
+/* owb-fl-lm12 row 31 (P q-floor.css `.lotacts .fbtn2:disabled`): a held +12 (a full lot) or −12 (not the worker's own last count) —
+   grey words on the sunken surface with a dashed line, not faded and not in the step's tone */
+.fw-fc-acts > .nds-floor-btn[aria-disabled='true'] {
+  opacity: 1;
   border-style: dashed;
+  border-color: var(--nds-border-strong);
   background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-fc-acts > .nds-floor-btn[aria-disabled='true'] .nds-floor-icon {
+  color: var(--nds-text-2);
 }

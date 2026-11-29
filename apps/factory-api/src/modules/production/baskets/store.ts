@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-print'
-import { basketWordsOf, type BasketWords } from '@nexus/factory-domain/production/baskets/label'
+import { basketMaterialOf, basketWordsOf, type BasketWords } from '@nexus/factory-domain/production/baskets/label'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
@@ -171,6 +171,8 @@ export interface OrderFacts {
   readonly salesOrderId: string | null
   /** owb-fl-lm8 (look row 29): the order's office number (SalesOrder.number); null: no order. */
   readonly salesOrderNumber: string | null
+  /** owb-fl-lm13 (look row 4): the order line its cell makes (WorkOrderSize.salesOrderLineId); null: no order line. */
+  readonly salesOrderLineId: string | null
   readonly customerCode: string | null
   readonly floorRestricted: boolean
   readonly picture: { readonly fileId: string; readonly contentType: string } | null
@@ -187,7 +189,7 @@ export async function orderFactsOf(db: Reader, input: { readonly workOrderId: st
   const customerCode = (await customerCodesOf(db, [input.workOrderId])).get(input.workOrderId) ?? null
   const picture = salesOrderId ? await floorOrderPicture(db, { salesOrderId, siteId: input.siteId }) : null
   const teams = salesOrderId ? await db.orderTeam.findMany({ where: { salesOrderId, endedAt: null }, select: { teamId: true, inCharge: true, bundleIds: true } }) : []
-  return { salesOrderId, salesOrderNumber: order?.number ?? null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
+  return { salesOrderId, salesOrderNumber: order?.number ?? null, salesOrderLineId: line ? (cell?.salesOrderLineId ?? null) : null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
 }
 
 /** The team a worker is in today (its employee's open TeamMember row), or null. */
@@ -222,6 +224,20 @@ export async function basketWordsFor(db: Reader, bundles: readonly { readonly id
       return [bundle.id, basketWordsOf({ styleName: style?.name ?? null, part: bundle.part, quantity: bundle.quantity, smallParts: isSmallPartsType(style?.productType ?? null) })]
     }),
   )
+}
+
+/**
+ * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 26, 28): each basket's material (factory-domain baskets/label basketMaterialOf) — the
+ * name of the colourway its cell is made in, as the order page says a line's Material; null when it names nothing. Read as the caller
+ * (the floor reads its site's cells and the colourways).
+ */
+export async function basketMaterialsFor(db: Reader, bundles: readonly { readonly id: string; readonly workOrderSizeId: string }[]): Promise<Map<string, string | null>> {
+  if (bundles.length === 0) return new Map()
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(bundles.map((bundle) => bundle.workOrderSizeId))] } }, select: { id: true, colourwayId: true } })
+  const colourwayIds = [...new Set(cells.map((cell) => cell.colourwayId))]
+  const names = new Map((colourwayIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
+  const colourwayOf = new Map(cells.map((cell) => [cell.id, cell.colourwayId]))
+  return new Map(bundles.map((bundle) => [bundle.id, basketMaterialOf(names.get(colourwayOf.get(bundle.workOrderSizeId) ?? '') ?? null)]))
 }
 
 /** The words S3's "Print again → A small change" writes on the work order's floor note (owb-ss2's fixed wording). */

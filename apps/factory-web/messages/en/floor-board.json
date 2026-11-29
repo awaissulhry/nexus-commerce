@@ -24,7 +24,8 @@
     "ready": "Ready to ship",
     "WORKING": "Working",
     "PAUSED": "Paused",
-    "WAITING": "Waiting"
+    "WAITING": "Waiting",
+    "leatherNone": "Leather not decided"
   },
   "chain": {
     "noLine": "This device belongs to no chain. Ask your team leader.",
@@ -51,7 +52,8 @@
     "lots_one": "{count} size lot",
     "lots_other": "{count} size lots",
     "undoOnly": "Only your last count can be taken back, for two minutes.",
-    "minusBundle": "− a bundle"
+    "minusBundle": "− a bundle",
+    "bundles": "bundles of {count}"
   },
   "leader": {
     "baskets": "Baskets",

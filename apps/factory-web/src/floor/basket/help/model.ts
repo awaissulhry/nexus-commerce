@@ -31,6 +31,10 @@ export const isAskCode = (code: string): code is AskCode => (ASK_CODES as readon
 
 export type AskTo = 'DESIGNER' | 'TEAM_LEADER'
 
+/** owb-fl-lm12 G1 (P/core.js `ASK_TO` tones): the colour of whom an ask goes to — the designer violet (the prototype's indigo is not in
+ *  the DS set), the team leader purple; the Ask window's whom tiles carry it as their tone class (its solid step: lib/dept-solid). */
+export const ASK_TO_TONE: Readonly<Record<AskTo, 'violet' | 'purple'>> = { DESIGNER: 'violet', TEAM_LEADER: 'purple' }
+
 /** Who answers an ask, fixed by its code (settle 5): logo, patch and an unclear design → the designer; the rest → the team leader. */
 export function askTo(code: AskCode): AskTo {
   switch (code) {

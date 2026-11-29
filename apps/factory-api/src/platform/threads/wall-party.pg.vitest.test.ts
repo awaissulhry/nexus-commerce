@@ -75,6 +75,9 @@ const PERMISSIONS: Permission[] = [
   'quality.inspections.view',
   'production.cutting.view',
   'purchasing.view',
+  // owb-po-f3: the strict order-thread rule of #2209 (owb-po2.4): an order's thread needs orders.view over it — each person in its OWN
+  // party scope (all · A · B, below), so the wall lines keep their meaning (B's person still reaches nothing of Alpha's).
+  'orders.view',
 ]
 /** The office people of the wall (real users: a note's author, a mention, an owner and a bell need one). */
 const PEOPLE = { all: newId(), p1: newId(), p2: newId() } as const

@@ -5,6 +5,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { basketPlace, effectiveMoves, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
+import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
@@ -30,6 +31,7 @@ import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import type { BasketView, HISTORY_KINDS } from './contract'
+import { lineOwnFactsOf } from './own-facts'
 import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
 
 /**
@@ -59,6 +61,14 @@ import { asUnknownBasket, basketWordsFor, departmentLooks, hereOfDevice, NOT_A_B
  * office number (the office window shows it, not the work order's); `basket.worker` who holds it now — a name only where the
  * site names workers (the floor: scanSubject WORKER; the office: the people worker gate, as the Board's card), `mine` for the
  * reader's own.
+ *
+ * owb-fl-lm11 (S5 LM round 3; LF look/S5.md row 4): `basket.words.leather` says what the basket is made of — its cell's colourway's
+ * name, as the order page says a line's Material (factory-domain baskets/label basketMaterialOf); null when it names nothing.
+ *
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 4; design plan.md § 5zi C; P/oplus.js custSays): `basket.ownColumns` carries the
+ * customer's own columns of the basket's order line ("Made to measure", "Remake", "The customer says: …") — read only through S1's
+ * reader (./own-facts lineOwnFactsOf), in the same scope as the order facts; a Yes only, a number as its text, no money, no name;
+ * none on a restricted basket.
  */
 
 const IN_CALLS = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
@@ -181,7 +191,11 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   })
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
-  const order = await (floor ? systemView(caller) : caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId, siteId: card.workOrder.siteId }))
+  // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
+  const { order, ownFacts } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
+    const orderFacts = await orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId, siteId: card.workOrder.siteId })
+    return { order: orderFacts, ownFacts: await lineOwnFactsOf(db, orderFacts) }
+  })
   // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
   const holderName = !facts.holderId
     ? null
@@ -256,11 +270,14 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       customerCode: order.customerCode ?? '',
       due: facts.header?.dueDate ? facts.header.dueDate.toISOString().slice(0, 10) : null,
       // The cell's size and colour; the label says what the basket is (owb-fl-lm8: the product's name and the part it carries,
-      // as every basket row says it). The leather is not on the card (null).
-      words: { size: label.size, colour: label.colourwayName, label: facts.label, leather: null },
+      // as every basket row says it); owb-fl-lm11 (look row 4): the leather what it is made of — the cell's colourway's name, as the
+      // order page says a line's Material (null: it names nothing, the phone's open "Not decided yet").
+      words: { size: label.size, colour: label.colourwayName, label: facts.label, leather: basketMaterialOf(label.colourwayName) },
       team: team ? { id: team.id, name: team.name, picture: { kind: team.picture.kind, icon: team.picture.icon, colour: team.picture.colour } } : null,
       rush: card.workOrder.rush,
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
+      // owb-fl-lm13 (look row 4): the line's own columns (the customer's facts and words); none on a restricted basket.
+      ownColumns: hidden ? [] : ownFacts,
     },
     picture,
     route: {

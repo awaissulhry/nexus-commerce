@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
+import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
 
@@ -54,6 +55,13 @@ const callView = output({
  */
 export const basketWorkerView = output({ name: z.string(), mine: z.boolean() })
 
+/**
+ * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 4; design plan.md § 5zi C; P/oplus.js custSays): one of the customer's own columns
+ * on the basket's order line (factory-domain baskets/own-facts): a TEXT its words (the phone's "The customer says: …" line); a
+ * YES_NO only a Yes ('yes': the chip reads the column's name); a CHOICE the choice; a NUMBER its text, never money; a DATE its day.
+ */
+export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string() })
+
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
 export const RESTRICTIONS = ['RESTRICTED', 'OTHER_TEAM'] as const
@@ -78,12 +86,18 @@ export const basketView = output({
     /** The customer's CODE, never its name (factory-domain production/floor-customer); '' for no customer. */
     customerCode: z.string(),
     due: businessDate().nullable(),
-    /** owb-fl-lm8: `label` says what the basket is — the product's name and the part it carries (factory-domain baskets/label). */
+    /**
+     * owb-fl-lm8: `label` says what the basket is — the product's name and the part it carries (factory-domain baskets/label).
+     * owb-fl-lm11 (look row 4): `leather` what it is made of — its cell's colourway's name, as the order page says a line's Material
+     * (baskets/label basketMaterialOf); null: it names nothing, and the phone shows the open "Not decided yet".
+     */
     words: output({ size: z.string(), colour: z.string(), label: z.string().nullable(), leather: z.string().nullable() }),
     team: output({ id: id(), name: z.string(), picture: output({ kind: z.enum(['LETTERS', 'ICON']), icon: z.string().nullable(), colour: z.string().nullable() }) }).nullable(),
     rush: z.boolean(),
     /** owb-fl-lm8 (G6): who holds it now (basketWorkerView: a name only where the site allows it); null on a restricted basket. */
     worker: basketWorkerView.nullable(),
+    /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
+    ownColumns: z.array(basketOwnFactView),
   }),
   picture: pictureView.nullable(),
   route: output({

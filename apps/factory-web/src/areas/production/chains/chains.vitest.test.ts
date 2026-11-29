@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/production-chains.json'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Chain } from './api'
-import { cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from './model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from './model'
+import { ChainsView } from './view/ChainsView'
 
 const chain: Chain = {
   line: { id: 'line-1', code: 'L1', name: 'Chain 1' },
@@ -34,5 +40,18 @@ describe('owb-fl9 — Chains (office)', () => {
     expect(stepShare(chain.steps[1]!, 48)).toBe(50)
     expect(stepShare(chain.steps[1]!, 0)).toBe(0)
     expect(en.chain.matrix).toBe('Every model and size, at every step')
+  })
+
+  it('owb-fl-lm10 row 30: the page loads the department tones, and a column head names the STEP, never its department', () => {
+    const quality = { id: 'dept-5', number: 5, name: 'Quality control', shortName: 'Quality', nameI18n: null, tone: 'violet', icon: 'shield' }
+    const withDept: Chain = { ...chain, steps: [{ ...chain.steps[1]!, name: 'Final inspection', department: quality }] }
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [CHAINS_NAMESPACE]) }, createElement(ChainsView, { model: { lines: [{ id: 'line-1', code: 'L1', name: 'Chain 1' }], lineId: 'line-1', chain: withDept, state: 'ready', problem: null }, onLine: () => undefined, onRetry: () => undefined })))
+    const head = html.slice(html.indexOf('fw-ch-stepname'), html.indexOf('fw-ch-total'))
+    expect(head).toContain('Final inspection')
+    expect(head).not.toContain('Quality')
+    expect(html).toContain('fw-dept-tone-violet')
+    const view = readFileSync(new URL('./view/ChainsView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("import '../../../../lib/department/department.css'")
+    expect(view).toContain("import '../../../../lib/dept-solid/dept-solid.css'")
   })
 })

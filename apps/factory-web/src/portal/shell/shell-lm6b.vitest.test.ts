@@ -107,10 +107,20 @@ describe('item 5 — the Lines card head on ONE line; no "Notes on the order" li
   })
 })
 
-describe('item 6 — the Home band has no ⋯ when it holds nothing of the Home', () => {
-  it('Home: no ⋯ (its Ask a question alone is the top bar’s Chat); a page of Orders keeps it', () => {
+describe('item 6 (+ owb-po-lm6d) — no ⋯ on the Home, Orders or the order page when it holds nothing of the page', () => {
+  it('Home: no ⋯ (its Ask a question alone is the top bar’s Chat); another page keeps it', () => {
     expect(draw('customer')).not.toContain('fw-pmore')
     expect(draw('po4-sub-sidebar')).toContain('fw-pmore')
-    expect(read('./view/PortalShellView.tsx')).toContain("const showMore = !(place?.area.id === 'home' && !place.card) || (band.more?.length ?? 0) > 0 || Boolean(band.ask)")
+  })
+
+  it('"Ask a question" is left out beside the band’s own Chat at the same record, and on the Home and Orders (the top bar’s Chat)', () => {
+    const shell = read('./view/PortalShellView.tsx')
+    expect(shell).toContain('? Boolean(bandChatWords && band.chat && band.chat.type === asked.type && band.chat.id === asked.id)')
+    expect(shell).toContain(": (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list'")
+    expect(shell).toContain('const showMore = moreItems.length > 0')
+    // The order page: its Chat opens the order's chat, nothing else is in the ⋯ (no problem to report here) — so no ⋯.
+    const order = drawRecord('overview')
+    expect(order).toContain('fw-pband-thread')
+    expect(order).not.toContain('fw-pmore')
   })
 })

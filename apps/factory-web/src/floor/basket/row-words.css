@@ -30,9 +30,10 @@
   gap: var(--nds-space-6);
   font-weight: var(--nds-font-weight-bold);
 }
-/* The PC Board's card (P/ui.js basketCard `.bt`): what the basket is, in the text's colour, bold. */
+/* The PC Board's card (P/ui.js basketCard `.bt`; v2.css `.fl .board .bb .bcard{font-size:15px}`): what the basket is, in the text's
+   colour, semibold at the card's 15 px (owb-fl-lm10 row 26: it was 12 px, smaller than the customer's line). */
 .fw-rw-sub.fw-fb-bcard-what {
   color: var(--nds-text);
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-bold);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
 }

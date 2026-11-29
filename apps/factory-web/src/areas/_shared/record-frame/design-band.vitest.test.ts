@@ -70,6 +70,7 @@ describe('owb-of-lm20: a section title is never cut either', () => {
     expect(css).toContain('.fw-pt-head.is-marked { align-items: center; flex-wrap: wrap; }')
     expect(css).toContain('.fw-pt-head-t.is-marked .fw-pt-h2 { min-width: 0; overflow-wrap: anywhere; }')
     expect(css).not.toMatch(/\.fw-pt-head-t\.is-marked \.fw-pt-h2 \{[^}]*ellipsis/)
-    expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }')
+    // owb-of-lm25 (pin moved): the buttons' side stays at the title's right while it fits and wraps under it from the left (prototype .s2h); the ⓘ is the head's own corner part (lib/record-sections pins it)
+    expect(css).toContain('.fw-pt-head.is-marked .fw-pt-head-r { flex: 0 1 auto; justify-content: flex-start; margin-left: 0; }')
   })
 })
