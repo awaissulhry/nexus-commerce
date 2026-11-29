@@ -441,7 +441,6 @@ import { PORTAL_PAYMENT_NOTICES_DEFINITIONS, PORTAL_PAYMENT_NOTICES_PERMISSIONS 
 // groups and the old text of a deleted message (office), the chat groups and an order's people (portal), the brand's own customer
 // book (portal; the factory reads nothing of it).
 import { PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS } from '../../production/baskets/permissions'
-import { PRODUCTION_FLOOR_SUGGESTIONS_DEFINITIONS, PRODUCTION_FLOOR_SUGGESTIONS_PERMISSIONS } from '../../production/floornotes/permissions'
 import { PORTAL_CHAT_DEFINITIONS, PORTAL_CHAT_PERMISSIONS, THREADS_CHAT_DEFINITIONS, THREADS_CHAT_PERMISSIONS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_DEFINITIONS, BRAND_BOOK_PERMISSIONS } from '../../brand-book/permissions'
 // ---- end owr-
@@ -1194,7 +1193,6 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   // ---- end owb-
   // ---- owr- order workflow, the rest (areas `production`, `threads`; the portal's in `portal`, flagged partner; all declared above).
   PRODUCTION_BASKETS_TAKE_BACK_DEFINITIONS,
-  PRODUCTION_FLOOR_SUGGESTIONS_DEFINITIONS,
   THREADS_CHAT_DEFINITIONS,
   PORTAL_CHAT_DEFINITIONS,
   BRAND_BOOK_DEFINITIONS,
@@ -1632,7 +1630,7 @@ for (const name of [...PRODUCTION_DEPARTMENTS_PERMISSIONS, ...PRODUCTION_PRINT_S
 for (const name of PORTAL_PAYMENT_NOTICES_PERMISSIONS) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owb-
 // ---- owr- order workflow, the rest; the portal's flagged partner (production.baskets.takeBackOwn is checked with the basket rights above).
-for (const name of [...PRODUCTION_FLOOR_SUGGESTIONS_PERMISSIONS, ...THREADS_CHAT_PERMISSIONS]) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+for (const name of THREADS_CHAT_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owr-
 for (const name of LINK_SESSION_NAMES) {

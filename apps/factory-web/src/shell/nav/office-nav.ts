@@ -589,10 +589,9 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
 export const DECLARED_PAGES: ReadonlySet<string> = new Set<string>([
   // owb- lead end PR (2026-11-28): all nine declared pages are built and flipped to OFFICE_PAGES; none is declared now.
   // owr- (order workflow, the rest; owr-b-2): Finance › Prices by customer (owr-s4-4) and Agreed prices (owr-s4-3), both behind
-  // pricelists.view AND the price grain; Production › Tell the office (owr-s5-5). Each land moves its line to OFFICE_PAGES.
+  // pricelists.view AND the price grain. Each land moves its line to OFFICE_PAGES.
   '/finance/prices-by-customer',
   '/finance/agreed-prices',
-  '/production/tell-the-office',
 ])
 
 /**

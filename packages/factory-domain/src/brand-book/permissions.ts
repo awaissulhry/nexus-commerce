@@ -45,7 +45,7 @@ export const BRAND_BOOK_TEMPLATES: readonly string[] = Object.freeze(['customer-
 
 /** The partner templates (template key → permissions; the customer Admin follows by itself). */
 export const BRAND_BOOK_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze(
-  Object.fromEntries(BRAND_BOOK_TEMPLATES.map((key) => [key, [PORTAL_BRAND_CUSTOMERS_VIEW, PORTAL_BRAND_CUSTOMERS_MANAGE]])),
+  Object.fromEntries(BRAND_BOOK_TEMPLATES.map((key): [string, readonly Permission[]] => [key, [PORTAL_BRAND_CUSTOMERS_VIEW, PORTAL_BRAND_CUSTOMERS_MANAGE]])),
 )
 
 /** The partner reads an office preview of a portal never takes (settle 5: the book is invisible to the factory). */

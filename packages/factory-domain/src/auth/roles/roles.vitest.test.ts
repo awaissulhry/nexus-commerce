@@ -422,14 +422,12 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
   const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
   const partnerHolders = (name: string) => PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key).sort()
   const anyHolders = (name: string) => SYSTEM_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
-  const OFFICE_NEW = ['production.baskets.takeBackOwn', 'production.floorSuggestions.view', 'threads.groups.manage', 'threads.groups.manageOwn', 'threads.erased.read']
+  const OFFICE_NEW = ['production.baskets.takeBackOwn', 'threads.groups.manage', 'threads.groups.manageOwn', 'threads.erased.read']
   const PORTAL_NEW = ['portal.chatGroups.manage', 'portal.orderPeople.manage', 'portal.brandCustomers.view', 'portal.brandCustomers.manage']
 
   it('declares each new right once, in its area, with its risk; only the take-back is shared with the floor', () => {
     expect(OFFICE_NEW.map((name) => [name, FACTORY_PERMISSIONS.get(name)?.area, FACTORY_PERMISSIONS.get(name)?.risk, FACTORY_PERMISSIONS.get(name)?.partner ?? false])).toEqual([
       ['production.baskets.takeBackOwn', 'production', 'write', false],
-      // It writes the Seen mark and touches words workers send: write, so read_only never holds it (D11: the Owner + the production manager).
-      ['production.floorSuggestions.view', 'production', 'write', false],
       ['threads.groups.manage', 'threads', 'write', false],
       ['threads.groups.manageOwn', 'threads', 'write', false],
       // Every reading is written down: write, so read_only never holds it (D1 a: the Owner alone).
@@ -464,10 +462,8 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
     for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'technician', 'production_manager', 'floor_supervisor', 'read_only']) expect(templateOf(key)?.permissions ?? [], key).not.toContain('production.baskets.takeBackOwn')
   })
 
-  it('line 4: "Tell the office" is read by the Owner and the production manager only — never read_only, the floor supervisor or a floor role', () => {
-    expect(holders('production.floorSuggestions.view')).toEqual(['owner', 'production_manager'])
-    expect(anyHolders('production.floorSuggestions.view')).toEqual(['owner', 'production_manager'])
-  })
+  // line 4 ("Tell the office" read) is NOT built: the Owner (2026-11-30, lead 68) builds only what the original design shows, and
+  // the office's list has no design. No right, no page.
 
   it('line 5: Your customers — the customer Buyer, Finance, Designer and Admin; money only with the price grain, so the Designer sees no amount', () => {
     for (const name of ['portal.brandCustomers.view', 'portal.brandCustomers.manage']) {

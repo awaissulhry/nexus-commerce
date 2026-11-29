@@ -232,8 +232,6 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'production.scrap', title: 'Scrap & rework', titleIt: 'Scarti e rilavorazioni', wave: 'W2a', href: '/production/scrap' },
           // W2b: B-W2b-58 Help calls (SCR-142).
           { id: 'production.calls', title: 'Help calls', titleIt: 'Chiamate di aiuto', wave: 'W2b', href: '/production/calls' },
-          // owr-: Tell the office (/production/tell-the-office); the design is silent on its place, so beside Help calls.
-          { id: 'production.tellTheOffice', title: 'Tell the office', titleIt: "Di' all'ufficio", wave: 'owr', href: null, deferred: 'owr-s5-5 (S5) builds it (order workflow, the rest; base settle 7)' },
           // W2b: B-W2b-234 Work instructions (SCR-141).
           { id: 'production.instructions', title: 'Work instructions', titleIt: 'Istruzioni di lavoro', wave: 'W2b', href: '/production/instructions' },
         ],

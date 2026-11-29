@@ -2183,7 +2183,6 @@
     "portal_orderDrafts_edit": "Iniziare e completare bozze d'ordine con i colleghi (articoli, file, date, note, messaggi) e scartare una bozza iniziata da voi; la invia un collega che può ordinare",
     "portal_payments_notify": "Comunicare alla fabbrica che avete pagato un ordine (quanto, quando, come, con la ricevuta); la fabbrica lo verifica",
     "production_baskets_takeBackOwn": "Annullare l'assegnazione appena fatta da questo dispositivo di reparto (un cesto dato a una persona che non ne aveva), entro il tempo per annullare e finché nessuno l'ha cambiata",
-    "production_floorSuggestions_view": "Leggere l'elenco «Di' all'ufficio» del reparto dei siti (uno inviato senza nome mostra solo il giorno) e segnarne uno come visto",
     "threads_groups_manage": "Creare, rinominare, cambiare l'immagine ed eliminare qualsiasi gruppo di chat dei clienti che la persona raggiunge, aggiungere o togliere persone e leggere ogni gruppo",
     "threads_groups_manageOwn": "Creare un gruppo di chat con le persone di un cliente; rinominare, cambiare l'immagine e aggiungere o togliere persone in un gruppo creato dalla persona, mai eliminarlo; leggere ogni gruppo dei clienti che raggiunge",
     "threads_erased_read": "Leggere il vecchio testo di un messaggio eliminato per tutti; ogni lettura viene registrata",

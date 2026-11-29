@@ -58,7 +58,6 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
 // owr-b-2 (order workflow, the rest; base settle 7): the address of each tree page the rest declared (deferred, wave `owr`) before
 // its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
 const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
-  'production.tellTheOffice': '/production/tell-the-office',
   'finance.pricesByCustomer': '/finance/prices-by-customer',
   'finance.agreedPrices': '/finance/agreed-prices',
 }

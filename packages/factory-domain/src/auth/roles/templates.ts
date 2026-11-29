@@ -223,11 +223,9 @@ import { SHIPPING_MANAGE, SHIPPING_PLAN_ADDS } from '../../shipping/permissions'
 import { WORKORDERS_VIEW } from '../../production/work-orders/permissions'
 import { PORTAL_PAYMENT_NOTICES_ADDS } from '../../sales/portal-orders/permissions'
 // ---- end owb-
-// ---- owr- order workflow, the rest (plan.md § 3 D1 a, D2 a, D11; the Owner's yes 2026-11-29): "Tell the office" read to the
-// production manager; the chat's own groups to Sales (R25); the portal's chat groups and an order's people to the customer Buyer;
+// ---- owr- order workflow, the rest (plan.md § 3 D1 a, D2 a, D11; the Owner's yes 2026-11-29): the chat's own groups to Sales (R25); the portal's chat groups and an order's people to the customer Buyer;
 // the brand's own customer book to the customer Buyer, Finance and Designer (each Admin follows). The designer's product
 // Compliance tab rides PRODUCT_COMPLIANCE_ADDS, the floor's take-back PRODUCTION_BASKETS_FLOOR_ADDS (both above).
-import { PRODUCTION_FLOOR_SUGGESTIONS_ADDS } from '../../production/floornotes/permissions'
 import { PORTAL_CHAT_ADDS, THREADS_CHAT_ADDS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_ADDS } from '../../brand-book/permissions'
 // ---- end owr-
@@ -1023,7 +1021,6 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (PEOPLE_STRUCTURE_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PRODUCT_COMPLIANCE_ADDS[key] ?? []) : []), // owb-b-f1d; owr- D11: + the designer
   // owr- order workflow, the rest (plan.md § 3 D11, R25)
-  ...(audience === 'office' ? (PRODUCTION_FLOOR_SUGGESTIONS_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (THREADS_CHAT_ADDS[key] ?? []) : []),
   // B-W2b-171
   ...(audience === 'office' ? (MEASURE_LINK_ADDS[key] ?? []) : []),
