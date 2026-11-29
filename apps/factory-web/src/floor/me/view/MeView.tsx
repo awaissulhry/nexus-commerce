@@ -30,8 +30,8 @@ import '../my-day.css'
  *               the lead's settle 2026-11-28); ONE tap opens My day, behind the PIN (its money is never on this page)
  *   Settings    half tiles, two a row: Language (the frame's language: one tap) · Large words · Sound and vibration — the
  *               prototype's "Test: no network" is its own test switch, left out
- *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out and Report
- *               an incident — the prototype's Me has neither)
+ *   then        Tell the office · Change person; the phone's own jobs Me.tsx hands over (owb-fl-lm6: not Clock in & out — the
+ *               prototype's Me has none; owb-fl-safety: Call for help and Report an incident, safety first)
  *   My record   what waits on this phone for the office (one tick here, two at the office) → the queue's page; none yet:
  *               "Nothing yet. Your scans show here."
  */
@@ -64,7 +64,7 @@ export interface MeModel {
   readonly waiting: number
   /** This person's actions on this phone's record (the queue's page). */
   readonly recorded: number
-  /** The phone's own jobs of today (Clock in & out, Report an incident, the leader's Line view). */
+  /** The phone's own jobs of today (Call for help, Report an incident, the leader's Line view). */
   readonly jobs: readonly TileKey[]
   /** owb-fl-lm8 (look row 14): My day's numbers (GET /floor/me/day: counts only, no money, no PIN); null: not known (yet, or a site of stations). */
   readonly day?: MyDayCounts | null

@@ -121,8 +121,10 @@ export const TILE_RULES: readonly TileRule[] = [
   // instructions, and not on a line tablet: every tablet's first page of tiles stays as it is today (the tile is on the More page).
   { key: 'baskets', permission: 'production.scan', modes: ['sewing', 'cutting', 'packing', 'inspection'], built: true, takesScans: false },
   // SCR-172 (B-W2b-70): Call for help at every station mode (design floor.help); floor.work sends, and a call always goes out
-  // (never held by the worker notice). The frame's Help button opens it from any screen too.
-  { key: 'help', permission: 'floor.work', modes: ['sewing', 'cutting', 'warehouse', 'packing', 'inspection'], built: true, takesScans: false },
+  // (never held by the worker notice). The frame's Help button opens it from any screen too. owb-fl-safety (walk fix, the Owner's
+  // "Put them back now" 2026-11-29): also a line tablet and a phone with no station's mode, as Report an incident — a phone has no frame
+  // Help button, so its Me carries the tile; its call goes to the department pick's station (A/modules/production/calls/station.ts).
+  { key: 'help', permission: 'floor.work', modes: ['sewing', 'cutting', 'warehouse', 'packing', 'inspection'], devices: ['LINE', 'PHONE'], built: true, takesScans: false },
   // SCR-230 (B-W2b-137): Report an incident at every station mode, a line tablet and a phone (design floor.incident Modes); floor.work
   // reports (anyone at the station, as a help call). Never held by the worker notice; kept on the first page (KEPT_FIRST).
   { key: 'incident', permission: 'floor.work', modes: ['sewing', 'cutting', 'warehouse', 'packing', 'inspection'], devices: ['LINE', 'PHONE'], built: true, takesScans: false },
