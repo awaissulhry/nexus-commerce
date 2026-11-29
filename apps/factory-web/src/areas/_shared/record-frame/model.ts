@@ -317,8 +317,9 @@ export function designDoorsOf(input: { readonly doorsOnPage: boolean; readonly m
 }
 
 /**
- * Where the band's Chat opens (owr-b-3, D6): the office's chat panel only when the frame asks for it AND the office shell has its chat
- * door AND the page names its record (the panel opens AT a record); otherwise the docked thread, as today.
+ * Where the band's Chat opens (owr-b-3, D6): the office's chat panel only when the frame asks for it AND a chat panel provides its context
+ * (lib/record-frame/chat-panel.ts; the office shell's slot stub provides none) AND the page names its record (the panel opens AT a
+ * record); otherwise the docked thread, as today.
  */
 export function chatTargetOf(asked: 'dock' | 'panel', can: { readonly door: boolean; readonly record: boolean }): 'dock' | 'panel' {
   return asked === 'panel' && can.door && can.record ? 'panel' : 'dock'
