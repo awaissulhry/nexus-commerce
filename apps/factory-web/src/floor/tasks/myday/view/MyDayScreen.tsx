@@ -388,7 +388,7 @@ function RecordRow({ row, when, locale, send, t }: { row: MyRow; when: string; l
   const status = row.dispute ? t(`dispute.status.${row.dispute.status}`) : row.report?.state === 'CORRECTED' ? t('records.corrected') : row.report?.state === 'UNDONE' ? t('records.undone') : undefined
   if (row.report) {
     const { report } = row
-    const facts = [when, report.counts.scrap > 0 ? t('records.scrap', { count: report.counts.scrap }) : null, report.counts.rework > 0 ? t('records.rework', { count: report.counts.rework }) : null, report.minutes ? t('records.minutes', { minutes: formatNumber(Number(report.minutes), locale, { maximumFractionDigits: 1 }) }) : null, report.enteredByLead ? t('records.byLead') : null].filter(Boolean).join(' · ')
+    const facts = [when, report.counts.scrap > 0 ? t('records.scrap', { count: report.counts.scrap }) : null, report.counts.rework > 0 ? t('records.rework', { count: report.counts.rework }) : null, report.minutes ? t('records.minutes', { minutes: formatNumber(Number(report.minutes), locale, { maximumFractionDigits: 1 }) }) : null, report.enteredByLead ? t('records.byLead') : null, report.enteredInOffice ? t('records.byOffice') : null].filter(Boolean).join(' · ')
     return <FloorListRow icon={<Layers />} tone={rowTone(row)} title={`${report.bundle.code} · ${t('records.operation', { seq: report.operation?.seq ?? '', name: report.operation?.name ?? '' })}`} meta={facts} status={status} count={report.counts.good} countLabel={t('records.pieces')} onPress={held ? undefined : () => send({ type: 'row', row })} heldReason={held ? t(`held.row.${held}`) : null} />
   }
   const block = row.block!

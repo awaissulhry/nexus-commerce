@@ -104,6 +104,7 @@
     "rework_other": "{count} rework",
     "minutes": "{minutes} min",
     "byLead": "entered by your team leader",
+    "byOffice": "entered in the office",
     "corrected": "Corrected",
     "undone": "Undone",
     "block": {

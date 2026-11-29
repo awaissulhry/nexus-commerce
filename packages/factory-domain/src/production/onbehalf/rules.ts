@@ -106,8 +106,20 @@ export const OFFICE_CHAIN_REASON = Object.freeze({
 /** The scan's `reason` of an office count on a chain (the English words, as every entry on behalf keeps them). */
 export const officeChainReasonText = (): string => OFFICE_CHAIN_REASON.label.en
 
-/** An office count on a chain (its record's `reason`). */
-export const isOfficeChainEntry = (reason: string | null): boolean => reason === OFFICE_CHAIN_REASON.label.en
+/** Who entered a report for the person it names, the record's mark wherever it shows (the labour record, the worker's My day). */
+export type EnteredBy = 'LEAD' | 'OFFICE'
+
+/**
+ * owb-fl-lm16: who entered this REPORT for its person, read from the record itself. 'OFFICE': no device sent it and no subcontract
+ * receipt line brought it — only the office's count on a chain writes such a report (apps/factory-api scans reportFromOffice: the
+ * office's sender), so its sender says it, never its words. 'LEAD': the team leader entered it on a tablet (B-W2b-47: the mark its
+ * reason starts with). null: the person's own scan (and anything not a REPORT).
+ */
+export function enteredByOf(report: { readonly kind: string; readonly reason: string | null; readonly deviceId: string | null; readonly subcontractReceiptLineId: string | null }): EnteredBy | null {
+  if (report.kind !== 'REPORT') return null
+  if (report.deviceId === null && report.subcontractReceiptLineId === null) return 'OFFICE'
+  return isOnBehalfEntry(report.reason) ? 'LEAD' : null
+}
 
 export interface OfficeChainFacts {
   readonly scanSubject: ScanSubject

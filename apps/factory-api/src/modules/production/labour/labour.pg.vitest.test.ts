@@ -66,6 +66,8 @@ const SESSIONS: Record<string, SessionContext> = {
   companyB: office([grant(LABOUR, [companyB])]),
   noRight: office([grant(['workorders.view'])]),
   operatorUser: office([grant(['production.labour.view', 'production.labour.answer'])], actors.operatorUser),
+  // owb-fl-lm16: an office person who counts on a chain for someone (the floor's right for an entry on behalf).
+  counter: office([grant(['workorders.view', 'production.scan.behalf'])]),
 }
 
 type Json = Record<string, any>
@@ -413,6 +415,21 @@ describe("the operator's daily sheet, one person inside one record (MES-202; Sta
     const mine = (await tablet.get(`/production/labour/floor/mine?from=${seedDay('2026-11-17')}&to=${seedDay('2026-11-17')}`)).body as Json
     expect(mine).toMatchObject({ minutesShown: true, words: [] })
     expect(mine.records.find((row: Json) => row.scanId === labour.production.scanIds[2]).minutes).toBe('193.000')
+  })
+
+  it('owb-fl-lm16: a report the office counted on a chain for the operator is marked "entered in the office" on the record and on My day, never the team leader\'s mark', async () => {
+    const wo = (await admin<{ id: string }>('SELECT id FROM "WorkOrder" WHERE "tenantId" = $1 AND number = $2', [T, 'SEED-WO-0001']))[0]!.id
+    const cut = (await admin<{ id: string }>('SELECT id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND seq = 10', [wo]))[0]!.id
+    const cell = (await admin<{ id: string }>('SELECT s.id FROM "WorkOrderSize" s WHERE s."workOrderId" = $1 AND NOT EXISTS (SELECT 1 FROM "Bundle" b WHERE b."workOrderSizeId" = s.id) ORDER BY s.id LIMIT 1', [wo]))[0]!.id
+    await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 5, now(), now())`, [newId(), T, siteA1, wo, cell, `LM16-BN-${run}`])
+    await admin('UPDATE "WorkOrder" SET "lineId" = $2 WHERE id = $1', [wo, lineL1])
+    const counted = await ok('counter', 'POST', '/production/chains/report-on-behalf', { lineId: lineL1, operationId: cut, workOrderSizeId: cell, workerId: operator, clientEventId: `lm16-${run}-labour` }, 201)
+    const scanId = counted.reports[0].scan.id as string
+    expect((await ok('viewer', 'GET', `/production/labour/records/${scanId}`)).record).toMatchObject({ enteredInOffice: true, enteredByLead: false })
+    const mine = (await tablet.get('/production/labour/floor/mine')).body as Json
+    expect(mine.records.find((row: Json) => row.scanId === scanId)).toMatchObject({ enteredInOffice: true, enteredByLead: false })
+    // The operator's own reports carry neither mark.
+    expect(mine.records.filter((row: Json) => row.scanId !== scanId).every((row: Json) => row.enteredInOffice === false)).toBe(true)
   })
 
   it('asks the PIN again on the tablet once the step-up window has passed (My day)', async () => {

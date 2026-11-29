@@ -207,7 +207,7 @@ describe('scan on behalf (MES-099)', () => {
     expect(refusalOf(await no('lead', 'POST', '/production/on-behalf/report', { ...body, workerId: secondLead }, 409))).toBe('refusal/CLIENT_ID_REUSED')
     // The event names the work, never the person (Statuto art. 4); who entered it stays in the audit log.
     // The labour record says who entered it (c.c. art. 2101); a report the worker took themself does not.
-    expect((await ok('office', 'GET', `/production/labour/records/${answer.scan.id}`)).record.enteredByLead).toBe(true)
+    expect((await ok('office', 'GET', `/production/labour/records/${answer.scan.id}`)).record).toMatchObject({ enteredByLead: true, enteredInOffice: false })
     const own = await ok('op', 'POST', '/production/scans', { clientScanId: cid('own'), bundleId: await bundle(), good: 20, workOrderOperationId: ops.sew }, 201)
     expect((await ok('office', 'GET', `/production/labour/records/${own.scan.id}`)).record.enteredByLead).toBe(false)
     const events = await outbox('production.scan_entered_on_behalf', wo)

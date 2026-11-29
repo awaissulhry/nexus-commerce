@@ -167,6 +167,7 @@ function CorrectionBody({ model, request, record, around }: { model: LabourModel
     <div className="fw-lb-detail">
       {record && <WhoNote record={record} />}
       {record?.enteredByLead && <Tag tone="info">{t('detail.enteredByLead')}</Tag>}
+      {record?.enteredInOffice && <Tag tone="info">{t('detail.enteredInOffice')}</Tag>}
       {!model.can.correct && <Banner tone="info" title={t('held.noCorrect')} />}
       <div className="fw-lb-detail-grid">
         <section className="fw-lb-section" aria-label={t('detail.original')}>

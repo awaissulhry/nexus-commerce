@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FLOOR_SHARED_PERMISSIONS, FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { templateOf } from '../../auth/roles/templates'
-import { isOfficeChainEntry, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, undoViewer, type OfficeChainFacts, type OnBehalfFacts } from './rules'
+import { enteredByOf, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, undoViewer, type OfficeChainFacts, type OnBehalfFacts } from './rules'
 
 const facts: OnBehalfFacts = { scanSubject: 'WORKER', leadId: 'lead', workerId: 'person', personHere: true, acknowledged: true, stationHere: true, reasonCode: 'BADGE_MISSING', note: null }
 
@@ -81,9 +81,20 @@ describe('owb-fl-lm16 — the office counts at a chain\'s cell on someone\'s beh
   it('marks the record with the office\'s one reason (en on the record, it beside it); never the team leader\'s mark', () => {
     expect(officeChainReasonText()).toBe('Entered in the office: counted on the chain')
     expect(OFFICE_CHAIN_REASON).toMatchObject({ code: 'OTHER', label: { it: 'Inserito in ufficio: contato sulla catena' } })
-    expect(isOfficeChainEntry(officeChainReasonText())).toBe(true)
-    expect(isOfficeChainEntry(onBehalfReasonText('FORGOT_TO_SCAN', null))).toBe(false)
     expect(isOnBehalfEntry(officeChainReasonText())).toBe(false)
+  })
+
+  it('knows who entered a report by its sender, never by its words: the office (no device, no subcontract line), the team leader, nobody', () => {
+    const report = { kind: 'REPORT', reason: null, deviceId: 'tablet-1', subcontractReceiptLineId: null }
+    expect(enteredByOf({ ...report, deviceId: null, reason: officeChainReasonText() })).toBe('OFFICE')
+    // the sender decides, not the words: an office count whose reason says something else is still the office's
+    expect(enteredByOf({ ...report, deviceId: null, reason: 'Any words' })).toBe('OFFICE')
+    expect(enteredByOf({ ...report, reason: officeChainReasonText() })).toBeNull()
+    expect(enteredByOf({ ...report, reason: onBehalfReasonText('FORGOT_TO_SCAN', null) })).toBe('LEAD')
+    expect(enteredByOf(report)).toBeNull()
+    // an outside operation's report (the workshop did it) and anything not a REPORT are nobody's entry
+    expect(enteredByOf({ ...report, deviceId: null, subcontractReceiptLineId: 'line-1' })).toBeNull()
+    expect(enteredByOf({ ...report, kind: 'CORRECTION', deviceId: null })).toBeNull()
   })
 })
 

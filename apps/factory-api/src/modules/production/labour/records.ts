@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import { readDisputeMessage, reportOf, type LabourRecord } from '@nexus/factory-domain/production/labour/rules'
-import { isOnBehalfEntry } from '@nexus/factory-domain/production/onbehalf/rules'
+import { enteredByOf } from '@nexus/factory-domain/production/onbehalf/rules'
 import type { CommandCaller } from '../../../core/command'
 import type { GateReader } from '../../people/privacy/gate'
 import { workerGateFor } from '../../people/privacy/worker-gate'
@@ -85,8 +85,10 @@ export async function recordOf(caller: CommandCaller, scanId: string) {
         worker: shown ? someone(record.workerId) : null,
         employeeId: shown && record.workerId ? (employees.get(record.workerId) ?? null) : null,
         workerHidden: record.workerId !== null && !shown,
-        // B-W2b-47 (MES-099): the team leader entered it for someone who could not scan (the reason is on the scan).
-        enteredByLead: isOnBehalfEntry(root.reason),
+        // B-W2b-47 (MES-099): the team leader entered it for someone who could not scan (the reason is on the scan); owb-fl-lm16:
+        // the office counted it on a chain for them (its sender: no device). Each with its own words, so the record never hides it.
+        enteredByLead: enteredByOf(root) === 'LEAD',
+        enteredInOffice: enteredByOf(root) === 'OFFICE',
         disputes: disputes.map((row) => ({ id: row.id, status: row.status, reason: readDisputeMessage(row.message).reason, raisedAt: toUtcIso(row.createdAt) })),
         correctionsWaiting,
       },

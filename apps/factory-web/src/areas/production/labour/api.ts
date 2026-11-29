@@ -161,6 +161,8 @@ const recordSchema = z.object({
   employeeId: z.string().nullable(),
   workerHidden: z.boolean(),
   enteredByLead: z.boolean(),
+  /** owb-fl-lm16: the office counted it on a chain for the person it names; absent: an older answer. */
+  enteredInOffice: z.boolean().optional(),
   disputes: z.array(z.object({ id: z.string(), status: z.string(), reason: z.enum(DISPUTE_REASONS).nullable(), raisedAt: z.string() })),
   correctionsWaiting: z.number(),
 })

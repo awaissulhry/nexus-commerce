@@ -214,6 +214,8 @@ const recordView = output({
   workerHidden: z.boolean(),
   /** B-W2b-47: a team leader entered it for someone who could not scan. */
   enteredByLead: z.boolean(),
+  /** owb-fl-lm16: the office counted it on a chain for the person it names (no device sent it). */
+  enteredInOffice: z.boolean(),
   disputes: z.array(output({ id: id(), status: disputeStatus, reason: z.enum(DISPUTE_REASONS).nullable(), raisedAt: instant() })),
   correctionsWaiting: z.number().int().min(0),
 })
@@ -367,6 +369,8 @@ export const mineContract = defineContract({
           minutes: minutes.nullable(),
           /** B-W2b-47: my team leader entered it for me. */
           enteredByLead: z.boolean(),
+          /** owb-fl-lm16: the office counted it for me on a chain. */
+          enteredInOffice: z.boolean(),
           disputable: z.boolean(),
           dispute: disputeRef.nullable(),
         }),
