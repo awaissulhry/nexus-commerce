@@ -208,3 +208,25 @@ describe('step 4.4 — the Sizes tab', () => {
     expect(sizesPart(owner)).not.toContain('disabled=""')
   })
 })
+
+// owb-b-wf1 (walk fix, WALK.md "Known not done yet" 11-29): a reader of the product WITHOUT the Compliance tab's right (the designer: no
+// compliance.certificates.view, no product.compliance.view) opens the tab and reads WHY — never "Reading compliance…" forever. The page
+// starts the tab's read only with `complianceTab` (StyleRecord.tsx), so the part stays 'idle' for this reader; the view must not wait on it.
+// The read is never widened: the designer's Compliance stays shut here (owr- D11 gives the designer the right later, in owr-b-2).
+describe('walk fix wf1 — the Compliance tab without its right says why, it never spins', () => {
+  it('the designer: the tab shows, its body is the held words, no spinner and no busy card', () => {
+    const can = abilitiesOf(DESIGNER)
+    expect(can.complianceTab).toBe(false)
+    expect(tabsFor(can, grainsOf(DESIGNER))).toContain('compliance')
+    const html = renderView(StyleDesign, recordModel('designer', { tab: 'compliance', compliance: { status: 'idle' } }), 'en')
+    const text = textOf(html)
+    expect(text).toContain('Your role does not read the certificates yet.')
+    expect(text).not.toContain('Reading compliance')
+    expect(html).not.toContain('aria-busy="true"')
+  })
+  it('Sales (product.compliance.view) still gets the tab body: it waits for its read, then draws it', () => {
+    const loading = textOf(renderView(StyleDesign, recordModel('sales', { tab: 'compliance', compliance: { status: 'loading' } }), 'en'))
+    expect(loading).toContain('Reading compliance')
+    expect(loading).not.toContain('Your role does not read the certificates yet.')
+  })
+})
