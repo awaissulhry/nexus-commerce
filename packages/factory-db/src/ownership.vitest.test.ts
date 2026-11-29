@@ -90,6 +90,9 @@ describe('model ownership', () => {
       'ChangeOrder',
       'ChangeOrderItem',
       'ChangeRequest',
+      'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
+      'ChatGroupMember', // owr-b-1 DB-A (chat.json)
+      'ChatMention', // owr-b-1 DB-A (chat.json)
       'Chemical',
       'ClaimUse',
       'ClickingDie',
@@ -117,6 +120,7 @@ describe('model ownership', () => {
       'Currency',
       'CustomField',
       'CustomFieldValue',
+      'CustomerFileAsk', // owr-b-1 DB-A: a file the customer is asked for (customer-file-asks.json)
       'CustomerMaterial',
       'CustomerRequirement',
       'CustomerStatementFigures',
@@ -173,10 +177,12 @@ describe('model ownership', () => {
       'FittingResult',
       'FloorLateWarning', // owb-b1: "Will be late" from the floor (baskets.json)
       'FloorRefusedAction',
+      'FloorRoom', // owr-b-1 DB-A: "Floor · everybody" of a site (chat.json)
       'FloorScanRefusal',
       'FloorSession',
       'FloorSettings',
       'FloorSuggestion', // owb-fl0: a worker's word to the office, with or without the name (baskets.json)
+      'FloorSuggestionSeen', // owr-b-1 DB-A: the office's Seen mark (baskets.json)
       'FloorSyncEvent',
       'GarmentDowngrade',
       'GarmentLabelPrint',
@@ -292,6 +298,8 @@ describe('model ownership', () => {
       'MeasurementSpecValue',
       'MeasurementTemplate',
       'Message',
+      'MessageErasure', // owr-b-1 DB-A: a message deleted for everyone (chat.json)
+      'MessageHide', // owr-b-1 DB-A: a message deleted for me (chat.json)
       'MessageMention',
       'MessageTemplate',
       'MoqRule',
@@ -334,11 +342,13 @@ describe('model ownership', () => {
       'OrderLineColumnUse', // owb-b1: a customer's own column used on a record (order-columns.json)
       'OrderLineOwnValue', // owb-b1: a customer's own column value on a line (order-columns.json)
       'OrderLineStructureKept', // owb-ssw: what an order line kept at its first print (structures.json)
+      'OrderPortalPerson', // owr-b-1 DB-A: the portal people of an order (chat.json)
       'OrderPriceAcceptance', // B-OM-019: a price difference accepted by hand (sales-brand-prices.json)
       'OrderPrint', // owb-b1: a print of an order's work papers (production.json)
       'OrderStructure', // owb-ssw: an order structure (structures.json)
       'OrderStructureOverride', // owb-ssw: one order's structure by hand (structures.json)
       'OrderStructureRule', // owb-ssw: a rule that gives an order line its structure (structures.json)
+      'OrderStructureStep', // owr-b-1 DB-A: a step of a structure's own route (structures.json)
       'OrderTeam', // owb-b1: a team that owns an order's work (brand-production.json)
       'OrgArea',
       'OutboxEvent',
@@ -591,6 +601,7 @@ describe('model ownership', () => {
       'StockValuation',
       'StoredFile',
       'Style',
+      'StyleArtwork', // owr-b-1 DB-A: a logo or artwork of a style (techpack.json)
       'StyleCuttingLoss',
       'StyleImage',
       'StyleOptionGroup',
