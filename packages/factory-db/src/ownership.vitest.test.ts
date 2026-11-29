@@ -1010,10 +1010,20 @@ describe('model ownership', () => {
 
     it('(a) refuses a book model that is not marked, and a marked model the constant does not name', () => {
       const files = copy()
-      delete book(files).BrandCustomerLink!.controller
+      delete book(files).BrandCustomerOrder!.controller
+      // BrandCustomerOrder tags no personal column, so the missing mark is the only problem (an unmarked model with the brand's
+      // purpose would also fail the worker purposes).
       expect(problems(files)).toEqual([
-        'ownership/brand-book.json: BrandCustomerLink is in PARTY_CONTROLLED_MODELS, so it must be marked "controller": "party"',
+        'ownership/brand-book.json: BrandCustomerOrder is in PARTY_CONTROLLED_MODELS, so it must be marked "controller": "party"',
       ])
+      const tagged = copy()
+      delete book(tagged).BrandCustomerLink!.controller
+      expect(problems(tagged)).toEqual(
+        expect.arrayContaining([
+          'ownership/brand-book.json: BrandCustomerLink is in PARTY_CONTROLLED_MODELS, so it must be marked "controller": "party"',
+          expect.stringMatching(/BrandCustomerLink: personal: label must list one or more purposes of EMPLOYMENT, ATTENDANCE, PERFORMANCE, PAY, SAFETY, PRODUCTION$/),
+        ]),
+      )
       const more = copy()
       book(more).OrderDeliverTo!.controller = 'party'
       expect(problems(more)).toEqual(
