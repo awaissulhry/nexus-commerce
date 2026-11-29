@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { bandChatButton, chatPanel, openBandChat } from './_harness/portal-chat' // owb-po-f4b: a portal order's conversation
+import { homeHeading } from './_harness/portal-home' // owb-po-f4b: the Home's heading is the band's greeting
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
@@ -16,10 +18,10 @@ import { startsWith, words } from './_harness/words'
  *   S   the sales office makes the seeded P1 into Brand Alpha (customer A) and P3 into Brand Beta (customer B), each with its portal
  *       buyer; set-up: an order for A (the seeded jacket) and a quote for A; the buyer opens the seeded supplier P2's portal with an
  *       order desk of this stage; every portal person signs in through the portal's screens;
- *   1   customer A's buyer opens its order in the portal: at 1440 px the order's ONE conversation is DOCKED beside the tabs
- *       (`#messages`, the portal record frame), no Messages tab; the band names the order by A's own reference ("Your order
- *       ALPHA-PO-0042"), never the office's SO- series; at 1024 px the "Messages" button opens the conversation full width and Back
- *       returns; A writes in the docked conversation;
+ *   1   customer A's buyer opens its order in the portal: the band names the order by A's own reference ("Your order
+ *       ALPHA-PO-0042"), never the office's SO- series; no Messages tab and no docked conversation — owb-po-f4b (owb-po6.4, design
+ *       § 5d): the band's Chat opens the order's ONE conversation in the top bar's Chat panel, named as A knows the order, at 1440 px
+ *       and at 1024 px alike; A writes there;
  *   2   the same buyer reports a quality problem on the order (Returns & claims' start, the claim's type): the case page docks its
  *       conversation the same way and A writes there;
  *   3   the office (sales) opens the order on the record frame: the thread docked (`.fw-rcf-dock`), A's message in it; the reply to
@@ -27,7 +29,7 @@ import { startsWith, words } from './_harness/words'
  *       holds Activity's doors (R-ACT): "Ask a partner to approve" opens the Ask dialog to Brand Alpha only (cancelled: every kind an
  *       order takes needs a file — TH-7 proves the files), "Share with a partner" offers A's contacts only and invites A's contact;
  *       the quote opens on the record frame with its thread docked, the box offering Brand Alpha only, and takes an office note;
- *   4   customer A reads the office's portal message in its order's docked conversation;
+ *   4   customer A reads the office's portal message in its order's conversation (the band's Chat → the Chat panel);
  *   T00 customer B (Home, Orders & requests, Returns & claims, the addresses of A's order, case and quote, and the generic `/open/`
  *       addresses of A's records) and the supplier's order desk (Home and the generic `/open/` addresses of A's order, quote and case):
  *       every page passes the DOM name scan — no name, code, contact, reference, number or id of Brand Alpha, nor the run's numbers,
@@ -42,7 +44,6 @@ import { startsWith, words } from './_harness/words'
 const PO = words('portal-orders')
 const RET = words('portal-returns')
 const PORTAL = words('portal')
-const HOME = words('portal-customer-home')
 const SUPPLIER = words('portal-supplier-orders')
 const BOX = words('record-thread-composer')
 const CHECK = words('record-thread-send')
@@ -102,17 +103,16 @@ async function ensureDesk(flow: Flow, buyer: Desk, supplierId: string): Promise<
   await flow.write(page, 'POST', `/partners/${supplierId}/people`, { email: DESK.email, displayName: DESK.name, locale: 'en', kind: 'SUPPLIER', roleKey: 'supplier-orders', capabilities: ['comment'], companyId: flow.companyId })
 }
 
-/** The portal record frame's docked conversation (B-TH-273): `#messages` beside the body, from 1280 px. */
+/** The portal record frame's docked conversation (B-TH-273): `#messages` beside the body, from 1280 px — a claim's page still docks it. */
 function portalDock(page: Page): Locator {
   return page.locator('.fw-prf[data-mode="docked"] > aside#messages')
 }
 
-/** Writes in a portal page's docked conversation (the partner face's box) and waits for the message in it. */
-async function writeInDock(page: Page, text: string): Promise<void> {
-  const dock = portalDock(page)
-  await dock.getByRole('textbox', { name: RTP('box'), exact: true }).fill(text)
-  await dock.getByRole('button', { name: RTP('send'), exact: true }).click()
-  await seen(dock.getByText(text), 60_000)
+/** Writes in a portal conversation (the partner face's box: the claim's dock, an order's Chat panel) and waits for the message in it. */
+async function writeIn(thread: Locator, text: string): Promise<void> {
+  await thread.getByRole('textbox', { name: RTP('box'), exact: true }).fill(text)
+  await thread.getByRole('button', { name: RTP('send'), exact: true }).click()
+  await seen(thread.getByText(text), 60_000)
 }
 
 /** The office record frame's docked thread (B-TH-213): the dock beside the body at 1440 px, with its Head. */
@@ -133,7 +133,7 @@ async function openDoor(page: Page, record: string, door: 'act.approve' | 'act.s
 
 export default defineStage({
   proves:
-    'customer A writes in its order’s and its claim’s docked conversation in the portal (its own reference, never the SO- series; the Messages button below 1280 px); the office reads it on the order’s record frame, replies through the send check (A’s contact only), posts in the portal, and the Head’s ⋯ asks and shares with Brand Alpha only; the quote’s thread is docked too; A reads the answer; customer B’s and the supplier’s pages pass the DOM name scan and A’s records answer the neutral refusal',
+    'customer A writes in its order’s conversation (the band’s Chat → the Chat panel, at every width) and its claim’s docked conversation in the portal (its own reference, never the SO- series); the office reads it on the order’s record frame, replies through the send check (A’s contact only), posts in the portal, and the Head’s ⋯ asks and shares with Brand Alpha only; the quote’s thread is docked too; A reads the answer; customer B’s and the supplier’s pages pass the DOM name scan and A’s records answer the neutral refusal',
   async run(flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -184,36 +184,27 @@ export default defineStage({
       }
     })
 
-    await flow.step('customer A opens its order: the conversation docked at 1440 px, its own reference only, the Messages button at 1024 px; A writes', async () => {
+    await flow.step('customer A opens its order: its own reference only, the band’s Chat opens its ONE conversation (1440 and 1024 px); A writes', async () => {
       const { page } = alpha
       await alpha.go(`/orders/${run.order.id}`)
       // The band names the order as A knows it: its own number ("Your order 3") or, without one, its own reference.
       await seen(page.locator('.fw-pband').getByText(ownOrderName()), 60_000)
-      // ONE conversation, docked beside the four tabs (B-TH-275): no Messages tab, no "Messages" button at this width.
-      const dock = portalDock(page)
-      await seen(dock, 60_000)
-      await expect(dock).toHaveAttribute('aria-label', new RegExp(`^${escape(PO('messages.label', { name: '§' })).replace('§', ownOrderName().source.slice(1, -1))}$`))
+      // owb-po-f4b (owb-po6.4): ONE conversation and no Messages tab — it docks no more; the band's Chat opens it in the top bar's panel.
       await expect(page.getByRole('tab', { name: startsWith(PO('row.messages')) })).toHaveCount(0)
-      await expect(page.locator('.fw-pband-thread')).toHaveCount(0) // pp-w1 (w1.1): the band's "Messages" only while it is off screen
+      await expect(portalDock(page), 'the order page docks no conversation (owb-po6.4)').toHaveCount(0)
       // The customer's own number only (plan §0.5): never the office's SO- series, never its id in words.
       expect(await pageWords(page), 'A’s order page names the office number').not.toContain(run.order.number)
-      await flow.shot(page, 'alpha-order-docked')
+      await flow.shot(page, 'alpha-order-band')
 
-      // Below 1280 px: the body leads, the band's "Messages" (pp-w1 w1.1) opens the conversation full width, Back returns to the same tab.
+      // Narrower than 1280 px the same door: the band's Chat is there at 1024 px too (one way to the conversation at every width).
       await page.setViewportSize({ width: 1024, height: 900 })
-      await seen(page.locator('.fw-prf[data-mode="stacked"]'), 30_000)
-      const open = page.locator('.fw-pband').getByRole('button', { name: startsWith(PORTAL('record.frame.messages')) })
-      await seen(open)
-      await open.click()
-      await page.waitForURL(/[?&]thread=open/, { timeout: 30_000 })
-      await seen(page.locator('.fw-prf[data-mode="stacked"][data-view="thread"]'))
-      await flow.shot(page, 'alpha-order-narrow-thread')
-      await page.locator('.fw-prf-back').getByRole('button', { name: PORTAL('record.frame.back'), exact: true }).click()
-      await seen(page.locator('.fw-prf[data-mode="stacked"][data-view="body"]'))
+      await seen(bandChatButton(page), 30_000)
       await page.setViewportSize({ width: 1440, height: 900 })
-      await seen(portalDock(page), 30_000)
 
-      await writeInDock(page, FROM_ALPHA)
+      const thread = await openBandChat(page)
+      // The panel names the conversation by the order's own name, never the office's series.
+      await seen(chatPanel(page).getByText(ownOrderName()), 60_000)
+      await writeIn(thread, FROM_ALPHA)
       await flow.settle()
       await flow.shot(page, 'alpha-order-wrote')
     })
@@ -242,7 +233,7 @@ export default defineStage({
       const dock = portalDock(page)
       await seen(dock, 60_000)
       await expect(dock).toHaveAttribute('aria-label', RET('messages.labelComplaint', { number: number! }))
-      await writeInDock(page, CASE_MORE)
+      await writeIn(dock, CASE_MORE)
       await flow.settle()
       await flow.shot(page, 'alpha-claim-docked')
       return { id: id!, number: number! }
@@ -372,13 +363,12 @@ export default defineStage({
       await flow.shot(page, 'office-quote-docked')
     })
 
-    await flow.step('customer A reads the office’s portal message in its order’s docked conversation', async () => {
+    await flow.step('customer A reads the office’s portal message in its order’s conversation (the band’s Chat → the Chat panel)', async () => {
       const { page } = alpha
       await alpha.go(`/orders/${run.order.id}`)
-      const dock = portalDock(page)
-      await seen(dock, 60_000)
-      await seen(dock.getByText(TO_ALPHA).first(), 60_000)
-      await seen(dock.getByText(FROM_ALPHA).first())
+      const thread = await openBandChat(page)
+      await seen(thread.getByText(TO_ALPHA).first(), 60_000)
+      await seen(thread.getByText(FROM_ALPHA).first())
       // An office note never reaches the portal (PR-15: the portal thread has two sides only).
       expect(await pageWords(page)).not.toContain(NOTE)
       await flow.shot(page, 'alpha-order-answered')
@@ -397,17 +387,21 @@ export default defineStage({
 
       // Customer B: its own pages, then every address of A's records (its own page and the generic /open/ one).
       await beta.go('')
-      await seen(beta.page.getByRole('heading', { name: HOME('title'), exact: true }), 60_000)
+      await seen(homeHeading(beta.page), 60_000) // owb-po-f4b: the Home's heading is the band's greeting
       await scanned(flow, beta.page, BRAND_ALPHA, ofAlpha, 'beta home')
       await beta.go('/orders')
-      // The band's title (the rail names the same page: the band is the page's own).
-      await seen(beta.page.locator('.fw-pband').getByText(PO('list.title')), 60_000)
+      // The band's title (the rail names the same page: the band is the page's own) — owb-po-f4b: "Orders" (owb-po-lm2), the heading of the
+      // band the DS WorkspaceSubheader carries (owb-po-lm6c).
+      await seen(beta.page.locator('.fw-pband').getByRole('heading', { name: PO('list.bandTitle'), exact: true }), 60_000)
       await scanned(flow, beta.page, BRAND_ALPHA, ofAlpha, 'beta orders and requests')
       await beta.go('/returns')
-      await seen(beta.page.locator('.fw-pband').getByText(RET('list.title')), 60_000)
+      await seen(beta.page.locator('.fw-pband').getByRole('heading', { name: RET('list.title'), exact: true }), 60_000)
       await scanned(flow, beta.page, BRAND_ALPHA, ofAlpha, 'beta returns and claims')
       await refused(beta, `/orders/${run.order.id}`, PO('record.missing'), PO('record.missingBody'), 'beta address of A order')
       await expect(portalDock(beta.page), 'no conversation for an order that is not theirs').toHaveCount(0)
+      // owb-po-f4b: nor a Chat door to it (the band's Chat is the order's only way to its conversation now).
+      await expect(bandChatButton(beta.page), 'no Chat for an order that is not theirs').toHaveCount(0)
+      await expect(chatPanel(beta.page).locator('.fw-pchat-thread')).toHaveCount(0)
       await refused(beta, `/returns/complaints/${run.claim.id}`, RET('record.missing'), RET('record.missingBody'), 'beta address of A claim')
       await expect(portalDock(beta.page)).toHaveCount(0)
       await refused(beta, `/open/SalesOrder/${run.order.id}`, PO('record.missing'), PO('record.missingBody'), 'beta open A order')

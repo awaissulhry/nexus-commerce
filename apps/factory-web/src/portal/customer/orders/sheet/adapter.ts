@@ -5,6 +5,10 @@ import { lifeOf, pageOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } 
 import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetDepartmentStep } from '../../../../lib/orders-sheet/model'
 import { lifeOfStatus, type OrderStatusCode } from '../../../../lib/order-cells/model'
 import type { OwnColumn } from '../../../../lib/order-lines/schema'
+import type { RequestRow, RequestStateCode } from '../../requests/api' // owb-po-f4b: a request written like an e-mail, a row of the Sheet
+import { matchesSearch, requestOrder, stateTone } from '../../requests/model'
+import { requestsOf } from '../list-view-model'
+import type { CustomerGroup } from '../../../../lib/order-groups/groups'
 
 /**
  * owb-po7.1 — the portal sheet read → the sheet's rows: ONE P row per order (an ORDER, a sent REQUEST or a DRAFT) and ONE C row per line
@@ -201,3 +205,49 @@ const DEPARTMENT_STATE: Readonly<Record<'DONE' | 'NOW' | 'TO_COME', SheetDepartm
 /** Every row of the read as the part's orders (withdrawn ones only when their chip is on). */
 export const sheetOrdersOf = (items: readonly OrderRow[], ctx: SheetOrdersContext, showWithdrawn: boolean): OrdersSheetOrder[] =>
   items.filter((order) => showWithdrawn || order.life !== 'WITHDRAWN').map((order) => sheetOrderOf(order, ctx))
+
+// ---- owb-po-f4b (F3 browser stop th1b/th7: a door lost by po7b): a request written like an e-mail (GET /portal/inquiries) is a row of
+// the Sheet as it is of the List — a P row with no lines: "Your request 7" (never the office's INQ- number), its subject, the date wanted,
+// its pieces, its state's words as the news chip (amber when it needs the customer) whose door — like Open — is the request's page. It
+// is never typed (no `may`), and its picture is never read (its key and record id carry `inquiry:`; the page's picture read skips them).
+
+/** The key (and the record id) of a request row: never an order's or a draft's. */
+export const INQUIRY_KEY = 'inquiry:'
+export const isInquiryKey = (key: string): boolean => key.startsWith(INQUIRY_KEY)
+export const inquiryIdOfKey = (key: string): string => key.slice(INQUIRY_KEY.length)
+
+/** The request's state as a life word: open ones are with the factory (Sent), an order made is Confirmed, the rest are closed. */
+export function inquiryLifeOf(code: RequestStateCode): OrderLife {
+  if (code === 'ORDER_CONFIRMED') return 'CONFIRMED'
+  if (code === 'DECLINED' || code === 'CLOSED' || code === 'WITHDRAWN') return 'WITHDRAWN'
+  return 'SENT'
+}
+
+export function sheetOrderOfInquiry(request: RequestRow, ctx: Pick<SheetOrdersContext, 'locale' | 't'>): OrdersSheetOrder {
+  const key = `${INQUIRY_KEY}${request.id}`
+  return {
+    key,
+    record: { kind: 'REQUEST', id: key, version: 0 },
+    number: request.yourNumber ? request.yourNumber.words[ctx.locale] : ctx.t('ordersSheet.request'),
+    subject: request.subject.trim() === '' ? null : request.subject,
+    customer: null,
+    life: inquiryLifeOf(request.state.code),
+    wantedFor: request.wantedDate,
+    promised: null,
+    daysLate: null,
+    where: null,
+    picture: null,
+    departments: [],
+    chips: [{ tone: request.state.open ? (request.state.needsYou ? 'warning' : stateTone(request.state.code)) : 'neutral', icon: request.state.needsYou ? 'hourglass' : 'mail', words: request.state.words[ctx.locale], door: { kind: 'page', target: `open:${key}` } }],
+    pieces: request.pieces,
+    may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null },
+    lines: [],
+  }
+}
+
+/** The requests the List shows for the group and the search (the one that needs you on top), as the Sheet's rows. */
+export const sheetOrdersOfInquiries = (group: CustomerGroup | null, q: string, requests: readonly RequestRow[], ctx: Pick<SheetOrdersContext, 'locale' | 't'>, showWithdrawn: boolean): OrdersSheetOrder[] =>
+  requestOrder(requestsOf(group, requests).filter((row) => matchesSearch(row, q, ctx.locale)))
+    .map((request) => sheetOrderOfInquiry(request, ctx))
+    .filter((order) => showWithdrawn || order.life !== 'WITHDRAWN')
+// ---- end owb-po-f4b

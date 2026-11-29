@@ -3,7 +3,8 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
-import { isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrdersOf, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
+import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
+import { requestRowSchema, type RequestRow } from '../../requests/api'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
@@ -309,3 +310,66 @@ describe('owb-po-lm7 — the sheet gets each order\u2019s departments and each l
   })
 })
 // ── end owb-po-lm7
+
+// ── owb-po-f4b (F3 browser stops th1b / th7): a request written like an e-mail is a row of the Sheet, as of the List ──────────────────
+describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (the door po7b lost)', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t }
+  const inquiry = (over: Record<string, unknown> = {}): RequestRow =>
+    requestRowSchema.parse({
+      id: 'inq-7',
+      number: 'INQ-2026-0007',
+      yourNumber: { seq: 7, words: { it: 'La vostra richiesta 7', en: 'Your request 7' } },
+      customerRef: 'PO-EX-9',
+      subject: 'Twelve rain jackets',
+      state: { code: 'BEING_REVIEWED', words: { it: 'In esame', en: 'Being reviewed' }, open: true, needsYou: false },
+      wantedDate: '2027-03-01',
+      receivedAt: '2026-11-20T09:00:00.000Z',
+      updatedAt: '2026-11-21T09:00:00.000Z',
+      pieces: 12,
+      ...over,
+    })
+
+  it('a P row with no lines: "Your request 7" (never INQ-), its subject, the date wanted, its pieces, Sent, never typed', () => {
+    const row = sheetOrderOfInquiry(inquiry(), ctx)
+    expect(row).toMatchObject({ key: 'inquiry:inq-7', record: { kind: 'REQUEST', id: 'inquiry:inq-7' }, number: 'Your request 7', subject: 'Twelve rain jackets', wantedFor: '2027-03-01', pieces: 12, life: 'SENT', lines: [], departments: [], picture: null })
+    expect(row.may).toEqual({ open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null })
+    expect(JSON.stringify(row)).not.toMatch(/INQ-/)
+    expect(sheetOrderOfInquiry(inquiry({ yourNumber: null }), ctx).number).toBe('Request')
+    expect(isInquiryKey(row.key) && inquiryIdOfKey(row.key)).toBe('inq-7')
+    expect(isInquiryKey('order-1')).toBe(false)
+  })
+
+  it('its state is the news chip (amber when it needs you) whose door is the request\u2019s page; closed states are closed', () => {
+    expect(sheetOrderOfInquiry(inquiry(), ctx).chips).toEqual([{ tone: 'neutral', icon: 'mail', words: 'Being reviewed', door: { kind: 'page', target: 'open:inquiry:inq-7' } }])
+    const needs = sheetOrderOfInquiry(inquiry({ state: { code: 'NEED_INFO', words: { it: 'Serve una risposta', en: 'We need something from you' }, open: true, needsYou: true } }), ctx)
+    expect(needs.chips[0]).toMatchObject({ tone: 'warning', icon: 'hourglass', words: 'We need something from you' })
+    expect(['SENT', 'NEED_INFO', 'QUOTE_SENT', 'ORDER_WAITING'].map((code) => inquiryLifeOf(code as never))).toEqual(['SENT', 'SENT', 'SENT', 'SENT'])
+    expect(inquiryLifeOf('ORDER_CONFIRMED')).toBe('CONFIRMED')
+    expect(['DECLINED', 'CLOSED', 'WITHDRAWN'].map((code) => inquiryLifeOf(code as never))).toEqual(['WITHDRAWN', 'WITHDRAWN', 'WITHDRAWN'])
+  })
+
+  it('the Sheet shows the requests the List shows: the group, the search, the one that needs you on top; the tabs count them', () => {
+    const rows = [
+      inquiry(),
+      inquiry({ id: 'inq-8', yourNumber: { seq: 8, words: { it: 'La vostra richiesta 8', en: 'Your request 8' } }, subject: 'Gloves', state: { code: 'NEED_INFO', words: { it: 'Serve', en: 'Needs you' }, open: true, needsYou: true } }),
+      inquiry({ id: 'inq-9', subject: 'Old one', state: { code: 'CLOSED', words: { it: 'Chiusa', en: 'Closed' }, open: false, needsYou: false } }),
+    ]
+    expect(sheetOrdersOfInquiries(null, '', rows, ctx, false).map((row) => row.key)).toEqual(['inquiry:inq-8', 'inquiry:inq-7'])
+    expect(sheetOrdersOfInquiries(null, 'rain', rows, ctx, false).map((row) => row.key)).toEqual(['inquiry:inq-7'])
+    expect(sheetOrdersOfInquiries('CLOSED_REQUESTS', '', rows, ctx, true).map((row) => row.key)).toEqual(['inquiry:inq-9'])
+    expect(sheetOrdersOfInquiries('IN_PRODUCTION', '', rows, ctx, false)).toEqual([])
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("const allSheetOrders = sheetMode ? [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)] : []")
+    expect(page).toContain('count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length')
+  })
+
+  it('every door of such a row opens the request\u2019s page; typing refuses; its picture is never read', () => {
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\)\)\)\s*return\s*\}/)
+    expect(page).toContain("if (!order) return { kind: 'REFUSED', words: ts('ordersSheet.typeDraftOnly') }")
+    expect(page).toContain('const asked = ids.filter((id) => !isInquiryKey(id))')
+    expect(page).toContain('<SheetPicturesProvider value={{ read: sheetPictures,')
+  })
+})
+// ── end owb-po-f4b

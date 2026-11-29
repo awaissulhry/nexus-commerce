@@ -5,6 +5,8 @@ import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { words } from './_harness/words'
+import { homeHeading } from './_harness/portal-home'
+import { sheetRequestRow } from './_harness/portal-sheet'
 
 /**
  * B-TH-227 — UI golden flow TH-1b (threads plan; P-CUS-NEW.send, X-P-CUS-REQ.state, O-SAL-INQ-LIST.pane-actions; wall W00, W02,
@@ -198,11 +200,11 @@ export default defineStage({
       const { page } = beta
       await scanned(flow, page, BRAND_ALPHA, extra, 'beta receipt')
       await beta.go('')
-      await seen(page.getByRole('heading', { name: words('portal-customer-home')('title'), exact: true }), 60_000)
+      await seen(homeHeading(page), 60_000) // owb-po-f4b: the Home's heading is the band's greeting
       await scanned(flow, page, BRAND_ALPHA, extra, 'beta home')
       await beta.go('/orders')
-      // pg- (H1): a request's subject is the quiet second line of its Number cell (grid) or of its card (phone).
-      await seen(page.locator('.fw-ocl-sub', { hasText: 'Made-up: a size chart question' }).first(), 60_000)
+      // owb-po-f4b: the page opens on the Sheet; the request is one of its rows, found by its subject.
+      await seen(sheetRequestRow(page, 'Made-up: a size chart question'), 60_000)
       await scanned(flow, page, BRAND_ALPHA, extra, 'beta orders and requests')
       await beta.go(`/orders/requests/${own.id}`)
       await seen(page.getByRole('heading', { name: REQUEST('title', { seq: own.seq }) }), 60_000)

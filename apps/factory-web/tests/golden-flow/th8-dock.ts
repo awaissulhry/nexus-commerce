@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openDockedChat } from './_harness/ui' // owb-of-lm22
+import { openBandChat } from './_harness/portal-chat' // owb-po-f4b: the ONE helper for a portal record's band Chat
 import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
 import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
@@ -36,22 +37,6 @@ const HEAD = words('record-thread-head')
 const CARD = words('record-thread-card') // tw- T.3: a bubble's menu (Answer in its thread)
 const DS = words('ds-words')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
-const PORTAL = words('portal') // owb-po-f1f: the band's Chat button
-
-/**
- * owb-po-f1f (F1, S2 → S1 15:39): the customer's order page docks no conversation since owb-po6.4 / f1d (lead decision, design § 5d) —
- * the band's Chat opens the top bar's Chat panel at the order (a DS Drawer, `portal/shell/chat/view/ChatPanelView.tsx`) with the SAME
- * thread (PortalThread, the partner face) inside. Answers that thread, its box ready.
- */
-async function orderChat(portal: Page): Promise<Locator> {
-  // owb-po-f4: by its role and name in the band ("Chat", "Chat, 2 new messages"; the top bar's Chat is outside the band).
-  await portal.locator('.fw-pband').getByRole('button', { name: startsWith(PORTAL('record.frame.messages')) }).first().click()
-  const panel = portal.locator('.nds-drawer.fw-pchat')
-  await seen(panel, 60_000)
-  const thread = panel.locator('.fw-pchat-thread')
-  await seen(thread.getByRole('textbox', { name: RTP('box'), exact: true }), 60_000)
-  return thread
-}
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (pass the key's raw text: `words(ns)(key)` keeps its placeholders). */
@@ -174,7 +159,7 @@ export default defineStage({
     await flow.step('customer A writes in its order’s conversation (the band’s Chat → the Chat panel)', async () => {
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${order.id}`)
-      const dock = await orderChat(alpha.page)
+      const dock = await openBandChat(alpha.page) // owb-po-f1f / f4b: the band's Chat → the top bar's Chat panel at the order
       await dock.getByRole('textbox', { name: RTP('box'), exact: true }).fill(FROM_ALPHA)
       await dock.getByRole('button', { name: RTP('send'), exact: true }).click()
       await seen(dock.getByText(FROM_ALPHA), 60_000)
@@ -361,7 +346,7 @@ export default defineStage({
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.page.setViewportSize({ width: 1440, height: 900 })
       await alpha.go(`/orders/${order.id}`)
-      const dock = await orderChat(alpha.page)
+      const dock = await openBandChat(alpha.page) // owb-po-f1f / f4b: the band's Chat → the top bar's Chat panel at the order
       // Our message, its ONE menu (the arrow on hover) › Reply: the reply bar names it, the box takes the focus.
       const ours = dock.locator('article.fw-rt-msg').filter({ hasText: FROM_OFFICE })
       await seen(ours, 60_000)

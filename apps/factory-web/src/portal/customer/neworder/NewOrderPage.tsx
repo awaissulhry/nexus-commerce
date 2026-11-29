@@ -80,7 +80,7 @@ import { ACCEPT, type UploadRow } from '../../../lib/order-draft/view/files'
 import { changeCustomLine, type CustomLineFields, type DraftChoice } from './api'
 import { customLinesOf, draftFilesOf, ownPriceWriteOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, optionHeld, productRowsOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, choicesTyped, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, optionHeld, productRowsOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { SavedBy } from '../../../lib/order-draft/schema'
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -413,7 +413,9 @@ function NewOrderContainer() {
         const existing = arrived ? (await fetchDrafts(api).catch(() => []))[0] : undefined
         const next = existing ? await port.read(existing.id) : await createDraft(api, { source: 'PICKER', ...first }, keyFor('create', { first, at: Date.now() }))
         apply(next)
-        startFrom(next)
+        // owb-po-f4b: a draft OPENED shows what it holds; a draft MADE from the first input keeps what was typed since (`headerOnDraft`).
+        if (existing) startFrom(next)
+        else setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
         setLoad('ready')
         router.replace(newOrderHref(frame.prefix, { draft: next.request.id, way }), { scroll: false })
         return next

@@ -4,6 +4,7 @@ import { expectNothingOf } from './_harness/brand-scan'
 import { COMPANY, seen, TENANT, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
+import { openBandChat } from './_harness/portal-chat' // owb-po-f4b: the draft's own page → its band's Chat → the top bar's Chat panel
 import { words } from './_harness/words'
 
 /**
@@ -11,24 +12,28 @@ import { words } from './_harness/words'
  * picture 22; money wall M-CP-2; brand wall W-CP-1). Runs right after th9-order-page (stages.ts AFTER_STAGES '16-close') or alone on a
  * fresh stack (`--stages cp-portal-draft`): it makes the world it needs — the seeded P1 as Brand Alpha with its portal buyer
  * (two-brands.ts), the brand's Designer invited by the office, Sara Sales named the brand's factory designer (Who looks after). Then,
- * KEYBOARD ONLY (focus and Enter / Space; no pointer on the screens the stage proves):
- *   1  the Designer starts a new draft — od-fx5, THE SIMPLE ORDER START (R1): a mail and ONE products table, no Start button and no
- *      ways; below the brand's drafts to continue (the seed's own among them). "Add a product", reached by Tab, draws an empty row
- *      and starts NOTHING (no draft on a click); the row's Product in its own words, Enter, is the first input that makes the draft
- *      (the address keeps it). It reads no price anywhere (no Price card, no Your price field, no amount, no currency), and finds
- *      Send held in words (a colleague who may order sends it; nothing required, so no missing cell holds it);
- *   2  the Designer asks the factory designer in the draft's own conversation (the box "Ask <name>, factory designer"): "We asked
- *      <name>." — the office's thread of the draft carries the office-only note that mentions the designer (never shown in the portal);
- *   3  the Buyer opens the same draft (the address keeps it), reads its Your price part, and sends it to the factory: the office reads
- *      the request SENT;
+ * KEYBOARD ONLY (focus and Enter / Space; no pointer on the screens the stage proves; a line's model is the native select's own choice):
+ *   1  the Designer starts a new draft — owb-po3 / lm2 (owb-po-f4b): THE NEW ORDER WINDOW over Orders, ONE window like a mail (the
+ *      Subject, the ONE lines table, Send to the factory), "Drafts n" in its head (the brand's drafts to continue, the seed's own among
+ *      them). "Add a line", reached by Tab, draws an empty row ("Choose the model…") and starts NOTHING (no draft on a click); the
+ *      Subject in the Designer's own words is the first input that makes the draft (the address keeps it, `?draft=`); a model on the
+ *      row adds the draft's line. It reads no price anywhere (no Your price column, no amount, no currency), and finds Send held in
+ *      words (a colleague who may order sends it; nothing required, so no missing cell holds it);
+ *   2  the Designer asks the factory designer in the draft's own conversation — its own page `/orders/requests/<id>`, the band's Chat,
+ *      the top bar's Chat panel (owb-po6.4), the box "Ask <name>, factory designer": "We asked <name>." — the office's thread of the
+ *      draft carries the office-only note that mentions the designer (never shown in the portal);
+ *   3  the Buyer opens the same draft in the window (the address keeps it), reads its Your price column, and sends it to the factory:
+ *      the office reads the request SENT;
  *   4  every page of the stage shows nothing of Brand Beta (the DOM name scan, brand-scan.ts).
  * Every name and word is made up.
  */
 
 const OR = words('portal-ordering')
-const DW = words('order-draft') // od-fx5: the ONE draft order's shared part (the mail, the products table, Send, Your price)
+const DW = words('order-draft') // owb-po3: the New order window's words (the Subject, Send to the factory, Drafts n, the sent line)
+const OL = words('order-lines') // owb-po-f4b: the ONE lines table's words (Add a line, the Model cell, the Your price column)
 const PT = words('portal')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const SIGN_IN = words('portal-signin')
 
 /** Brand Alpha's Designer (made up): starts and fills drafts, sees no price, never sends. */
@@ -105,8 +110,10 @@ async function signInAs(flow: Flow, partyId: string, member: { name: string; ema
   return { brand: BRAND_ALPHA, partyId, code: BRAND_ALPHA.code, context, page, go: async (path) => void (await page.goto(`/p/${BRAND_ALPHA.code}${path}`)) }
 }
 
-/** The portal record frame's docked conversation of the page. */
-const dockOf = (page: Page): Locator => page.locator('.fw-prf[data-mode="docked"] > aside#messages')
+/** The New order window (the DS Modal of the window shell) that holds the Subject. */
+const windowOf = (page: Page): Locator => page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: DW('mail.subject'), exact: true }) })
+/** The window's ONE act: "Send to the factory". */
+const sendOf = (page: Page): Locator => windowOf(page).getByRole('button', { name: DW('window.send'), exact: true })
 
 export default defineStage({
   proves:
@@ -134,40 +141,44 @@ export default defineStage({
     const draftsOfAlpha = async () => ((await flow.read(sales.page, `/sales/order-requests?status=DRAFT&partyId=${alphaId}`)).requests as { id: string }[]).map((row) => row.id)
     const draftId = await flow.step('1 · the Designer starts the draft in its own words (keyboard only) and reads no price; Send held in words', async () => {
       const { page } = designer
-      // od-fx5 (R1): the start is the mail and ONE products table — no ways, no Start button — below the brand's drafts to continue
-      // (the seed's own draft among them, never deleted). Nothing is saved until the first input: a keyboard user Tabs to "Add a
-      // product", Enter draws an empty row (its Product focused) and starts NO draft; the row's words, then Enter, make a NEW draft.
+      // owb-po-f4b (owb-po3 / lm2): the New order WINDOW over Orders — the Subject, the ONE lines table, Send. Nothing is saved until the
+      // first input (NewOrderPage od-w1.2 R1): a keyboard user Tabs to "Add a line", Enter draws an empty row ("Choose the model…") and
+      // starts NO draft; the Subject's words make a NEW draft (they save after a short pause: the address keeps it).
       const before = await draftsOfAlpha()
       await designer.go('/orders/new')
-      if (before.length > 0) await seen(page.getByRole('heading', { name: DW('start.continue'), exact: true }), 60_000)
-      await seen(page.getByRole('heading', { name: DW('tbl.title'), exact: true }), 60_000)
-      const add = page.getByRole('button', { name: DW('add.product'), exact: true })
+      const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
+      await seen(subject, 60_000)
+      const win = windowOf(page)
+      // The brand's drafts to continue: "Drafts n" in the window's head (the seed's own among them, never deleted).
+      if (before.length > 0) await seen(win.getByRole('button', { name: new RegExp(`^${escape(DW('window.drafts', { n: '§' })).replace('§', '\\d+')}$`) }), 60_000)
+      const add = win.getByRole('button', { name: OL('add'), exact: true })
       await tabTo(add)
       await page.keyboard.press('Enter')
-      const product = page.getByLabel(DW('col.product'), { exact: true })
-      await expect(product, '"Add a product" draws one empty row, its Product focused').toHaveCount(1, { timeout: 60_000 })
-      await expect(product).toBeFocused()
+      const model = win.getByLabel(OL('model.aria', { seq: 1 }), { exact: true })
+      await expect(model, '"Add a line" draws one empty row').toHaveCount(1, { timeout: 60_000 })
       await page.waitForTimeout(1_500) // a draft made on the click would be there by now
-      expect(page.url(), '"Add a product" alone starts no draft').not.toMatch(/[?&]draft=/)
-      expect(await draftsOfAlpha(), '"Add a product" alone starts no draft').toEqual(before)
-      await page.keyboard.type(DRAFT_WORDS)
-      await page.keyboard.press('Enter') // the row's first input: it makes the draft and the row
+      expect(page.url(), '"Add a line" alone starts no draft').not.toMatch(/[?&]draft=/)
+      expect(await draftsOfAlpha(), '"Add a line" alone starts no draft').toEqual(before)
+      await tabTo(subject)
+      await page.keyboard.type(DRAFT_WORDS) // the first input: it makes the draft
       await expect(page).toHaveURL(/[?&]draft=[0-9a-f-]{36}/, { timeout: 60_000 })
       const id = new URL(page.url()).searchParams.get('draft')!
-      await expect(page.getByLabel(DW('col.product'), { exact: true }).first()).toHaveValue(DRAFT_WORDS, { timeout: 60_000 })
+      await expect(subject).toHaveValue(DRAFT_WORDS)
       // F-CP-158 follow-up (cp-fx10): a new draft beside the ones there were; those stay.
       expect(before, 'the first input starts a new draft').not.toContain(id)
       await expect.poll(draftsOfAlpha, { timeout: 60_000 }).toEqual(expect.arrayContaining([...before, id]))
-      // M-CP-2: no price anywhere — no Price card, no Your price field, no amount, no currency on the page.
-      const send = page.getByRole('button', { name: DW('send.title'), exact: true }).first()
+      // The draft's line: a model on the empty row (the native select's own choice, no pointer) writes it.
+      await model.selectOption({ index: 1 })
+      await expect(win.locator('.fw-ol-row[id^="line-"]:not(#line-new)'), 'the row became the draft’s line').toHaveCount(1, { timeout: 60_000 })
+      // M-CP-2: no price anywhere — no Your price column, no amount, no currency in the window.
+      const send = sendOf(page)
       await seen(send, 60_000)
-      await expect(page.getByRole('heading', { name: DW('price.title'), exact: true })).toHaveCount(0)
-      await expect(page.getByText(DW('price.col'), { exact: true })).toHaveCount(0) // od-fx8 W-17: the price column's own word
-      expect(await page.locator('body').innerText(), 'no money on the Designer’s draft').not.toMatch(/€|\bEUR\b/)
+      await expect(win.getByRole('columnheader', { name: OL('col.price'), exact: true })).toHaveCount(0)
+      expect(await win.innerText(), 'no money on the Designer’s draft').not.toMatch(/€|\bEUR\b/)
       // Send held for one who may not order, said in words (the colleagues who may send it, or "ask your admin") — never by a cell.
       await expect(send).toHaveAttribute('aria-disabled', 'true')
       const heldPrefix = OR('draftPage.sendHeldNone').split(':')[0]!
-      await expect(send).toHaveAttribute('aria-description', new RegExp(`^${heldPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+      await expect(send).toHaveAttribute('aria-description', new RegExp(`^${escape(heldPrefix)}`), { timeout: 60_000 })
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Designer: the draft')
       await flow.shot(page, 'cp-draft-designer')
       return id
@@ -175,39 +186,42 @@ export default defineStage({
 
     await flow.step('2 · the Designer asks the factory designer in the draft’s conversation: "We asked <name>." — the office-only note mentions the designer', async () => {
       const { page } = designer
-      const dock = dockOf(page)
-      await seen(dock, 60_000)
-      await typeInto(dock.getByRole('textbox', { name: RTP('box'), exact: true }), ASK_WORDS)
-      const ask = page.getByRole('checkbox', { name: PT('thread.designer.ask', { name: set.designerName }) })
+      // owb-po-f4b: the draft's own page; its band's Chat opens the draft's conversation in the top bar's Chat panel (owb-po6.4).
+      await designer.go(`/orders/requests/${draftId}`)
+      const thread = await openBandChat(page, 'keyboard')
+      await typeInto(thread.getByRole('textbox', { name: RTP('box'), exact: true }), ASK_WORDS)
+      const ask = thread.getByRole('checkbox', { name: PT('thread.designer.ask', { name: set.designerName }) })
       await keyOn(ask, 'Space')
       await expect(ask).toBeChecked()
-      await keyOn(dock.getByRole('button', { name: RTP('send'), exact: true }))
+      await keyOn(thread.getByRole('button', { name: RTP('send'), exact: true }))
       await seen(page.getByText(PT('thread.designer.asked', { name: set.designerName })).first(), 60_000)
-      await seen(dock.getByText(ASK_WORDS).first(), 60_000)
+      await seen(thread.getByText(ASK_WORDS).first(), 60_000)
       await flow.settle()
       // The office reads the office-only note that mentions its designer; the portal never shows it.
-      const thread = JSON.stringify(await flow.read(sales.page, `/threads/PortalOrderRequest/${draftId}`))
-      expect(thread).toContain('asks the factory designer')
+      const office = JSON.stringify(await flow.read(sales.page, `/threads/PortalOrderRequest/${draftId}`))
+      expect(office).toContain('asks the factory designer')
       expect(await page.locator('body').innerText()).not.toContain('asks the factory designer')
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Designer: the draft’s conversation')
       await flow.shot(page, 'cp-draft-designer-asked')
     })
 
-    await flow.step('3 · the Buyer opens the same draft (keyboard only), reads its Your price part, and sends it to the factory', async () => {
+    await flow.step('3 · the Buyer opens the same draft (keyboard only), reads its Your price column, and sends it to the factory', async () => {
       const buyer = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       const { page } = buyer
       await buyer.go(`/orders/new?draft=${draftId}`)
-      // F-CP-158 follow-up (cp-fx10): a row in its own words names the draft, cut at 60 characters (od- R2: the band's "Draft order ·
-      // <title>"): the start of the Designer's words names the same draft; od-fx5 (R1): its Product cell holds them whole.
-      await seen(page.getByText(DRAFT_START).first(), 60_000)
-      await expect(page.getByLabel(DW('col.product'), { exact: true }).first()).toHaveValue(DRAFT_WORDS, { timeout: 60_000 })
-      // od-fx5 (R1): the Buyer's own card "Your price" (a price holder's, one row per product).
-      await seen(page.getByRole('heading', { name: DW('price.title'), exact: true }), 60_000)
+      // owb-po-f4b: the same window on the same draft — its Subject holds the Designer's words whole.
+      const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
+      await expect(subject).toHaveValue(DRAFT_WORDS, { timeout: 60_000 })
+      const win = windowOf(page)
+      // The Buyer's own "Your price" (a price holder's): the lines table's column.
+      await seen(win.getByRole('columnheader', { name: OL('col.price'), exact: true }), 60_000)
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Buyer: the draft')
-      await keyOn(page.getByRole('button', { name: DW('send.title'), exact: true }).first())
+      const send = sendOf(page)
+      await expect(send, 'the Buyer may send it').not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
+      await keyOn(send)
       await expect.poll(async () => ((await flow.read(sales.page, `/sales/order-requests/${draftId}`)).request as { status: string }).status, { timeout: 60_000 }).toBe('SENT')
-      const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      await seen(page.getByText(new RegExp(`${escape(OR('band.sentTitle'))}|${escape(OR('draftPage.sentThread'))}`)).first(), 60_000)
+      // The window stays and says so: "Your order · <subject> is with the factory."
+      await seen(page.getByText(new RegExp(`^${escape(DW('window.sentLine', { subject: '§' }).split('§')[0]!)}`)).first(), 60_000)
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Buyer: the sent draft')
       await flow.shot(page, 'cp-draft-sent')
       await flow.settle()
