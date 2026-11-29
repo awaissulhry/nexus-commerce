@@ -27,7 +27,8 @@ import {
 } from '@nexus/factory-domain/production/scans/rules'
 import type { ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
+import type { FloorContext, OfficeContext } from '../../../core/context'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { serverClock } from '../../../core/time'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { bundleFlowOf } from '../bundles/flow'
@@ -42,7 +43,7 @@ import { startOnFirstWork } from '../work-orders/moves'
 import { stationBlock } from '../../plant/checks'
 import { holdOnScan } from '../../quality/holds/checks'
 import { firstPieceRefusalAt } from '../terminal/first-piece'
-import { floorOf, mayScan, ScanRefusedError, refuse, systemView } from './access'
+import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from './access'
 import { insertCorrectionRequest, readCorrectionRequests, type CorrectionRequest } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
 import { readReasons } from './reasons-store'
@@ -159,7 +160,8 @@ const UNDO_NOTE = 'Undone on the floor right after the report.'
 
 const at = (value: Date | null) => (value ? toUtcIso(value) : null)
 const deviceTimeOf = (occurredAt: string | undefined) => (occurredAt ? parseInstant(occurredAt) : null)
-const keyOf = (context: FloorContext, clientScanId: string) => `${context.deviceId}.${clientScanId}`
+// owb-fl-lm16: the office has no device; its own send id is unique per office send (`office.<id>`), the command's receipt answers a resend.
+const keyOf = (sender: { readonly deviceId: string | null }, clientScanId: string) => `${sender.deviceId ?? 'office'}.${clientScanId}`
 
 // ---- views ----------------------------------------------------------------------------------------------------------------------
 
@@ -253,9 +255,30 @@ const refused = (refusal: ScanRefusal): Outcome => ({ status: 'refused', refusal
 /** Online, a missing bundle or scan is a 404 (and a bad label a 400); in a batch it is a refusal kept for the queue. */
 type Mode = 'online' | 'batch'
 
-/** What one request reads once for all its actions: the device's station, the site's rules, the reasons, the gate. */
-interface Session {
-  readonly context: FloorContext
+/**
+ * owb-fl-lm16 (S5; LF look/S5.md row 30; P/lines.js chainSelBar; lead 88's yes of 2026-11-29): who sends a REPORT. A floor device
+ * (its own session: its site, its device, its signed-in worker; production.scan), or the office counting at a chain's cell on
+ * someone's behalf (modules/production/chains; always with `onBehalf`): the chain's site, no device (the command's key
+ * `office.<send id>`; the row keeps the send id as its client scan id), the office person as who entered it, production.scan.behalf,
+ * the scan's event posted by the OFFICE. Everything else of the report is the same code. Undo, ask and the batch stay the floor's.
+ */
+interface Sender {
+  /** Who reaches the work order (mayScan): the floor's context (its own site only), or the office's (within its grants). */
+  readonly reach: FloorContext | OfficeContext
+  readonly tenantId: string
+  readonly actorId: string
+  readonly siteId: string
+  /** null: the office. */
+  readonly deviceId: string | null
+  readonly right: Permission
+  readonly postedBy: 'FLOOR' | 'OFFICE'
+}
+
+const floorSender = (context: FloorContext): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId: context.siteId, deviceId: context.deviceId, right: PRODUCTION_SCAN, postedBy: 'FLOOR' })
+
+/** What one request reads once for all its reports: the device's station, the site's rules, the reasons, the gate. */
+interface ReportSession {
+  readonly sender: Sender
   readonly mode: Mode
   stationId?: string | null
   subject?: ScanSubject
@@ -264,28 +287,35 @@ interface Session {
   timeZone?: string
 }
 
-function sessionOf(caller: CommandCaller, mode: Mode): Session {
-  return { context: floorOf(caller), mode }
+/** A floor request: its reports, undos, asks and the batch. */
+interface Session extends ReportSession {
+  readonly context: FloorContext
 }
 
-async function stationOf(caller: CommandCaller, session: Session): Promise<string | null> {
-  if (session.stationId === undefined) session.stationId = await caller.withClient((client) => deviceStationOf(client, session.context.deviceId))
+function sessionOf(caller: CommandCaller, mode: Mode): Session {
+  const context = floorOf(caller)
+  return { context, sender: floorSender(context), mode }
+}
+
+async function stationOf(caller: CommandCaller, session: ReportSession): Promise<string | null> {
+  const deviceId = session.sender.deviceId
+  if (session.stationId === undefined) session.stationId = deviceId ? await caller.withClient((client) => deviceStationOf(client, deviceId)) : null
   return session.stationId
 }
 
-async function subjectOf(caller: CommandCaller, session: Session): Promise<ScanSubject> {
-  if (session.subject === undefined) session.subject = await caller.withClient((client) => scanSubjectFor(client, session.context.siteId))
+async function subjectOf(caller: CommandCaller, session: ReportSession): Promise<ScanSubject> {
+  if (session.subject === undefined) session.subject = await caller.withClient((client) => scanSubjectFor(client, session.sender.siteId))
   return session.subject
 }
 
-async function reasonsOf(caller: CommandCaller, session: Session): Promise<ScanReason[]> {
+async function reasonsOf(caller: CommandCaller, session: ReportSession): Promise<ScanReason[]> {
   if (session.reasons === undefined) session.reasons = await caller.withClient((client) => readReasons(client))
   return session.reasons
 }
 
 /** The site's floor is ready (B-W1-36, B-W1-37), or the refusal in the gate's words; read once as the tenant's system caller. */
-async function readyOf(caller: CommandCaller, session: Session): Promise<ScanRefusal | null> {
-  if (session.ready === undefined) session.ready = scansReadyRefusal(await systemView(caller).withClient((client) => floorReadinessFor(client, session.context.siteId, serverClock.now())))
+async function readyOf(caller: CommandCaller, session: ReportSession): Promise<ScanRefusal | null> {
+  if (session.ready === undefined) session.ready = scansReadyRefusal(await systemView(caller).withClient((client) => floorReadinessFor(client, session.sender.siteId, serverClock.now())))
   return session.ready
 }
 
@@ -295,8 +325,8 @@ const linesOf = (input: { readonly scrap?: readonly DefectInput[] | undefined; r
 ]
 
 /** The bundle a report names (its ticket's code, current or replaced, or its id) at the device's site. */
-async function resolveBundle(caller: CommandCaller, session: Session, input: Pick<ReportInput, 'code' | 'bundleId'>): Promise<{ readonly bundle: BundleRow; readonly scanned: string } | (ScanRefusal & { readonly label: boolean })> {
-  const { context } = session
+async function resolveBundle(caller: CommandCaller, session: ReportSession, input: Pick<ReportInput, 'code' | 'bundleId'>): Promise<{ readonly bundle: BundleRow; readonly scanned: string } | (ScanRefusal & { readonly label: boolean })> {
+  const context = session.sender
   let scanned: string | null = null
   const bundle = await caller.withClient(async (client) => {
     if (input.code !== undefined) {
@@ -315,9 +345,9 @@ async function resolveBundle(caller: CommandCaller, session: Session, input: Pic
 }
 
 /** The work order of a bundle or scan, reachable by the device (else null). */
-async function workOrderOf(caller: CommandCaller, session: Session, workOrderId: string): Promise<ScanHeader | null> {
+async function workOrderOf(caller: CommandCaller, session: ReportSession, workOrderId: string): Promise<ScanHeader | null> {
   const workOrder = await caller.withClient((client) => readHeader(client, workOrderId))
-  return workOrder && mayScan(session.context, PRODUCTION_SCAN, workOrder) ? workOrder : null
+  return workOrder && mayScan(session.sender.reach, session.sender.right, workOrder) ? workOrder : null
 }
 
 /** Runs one action's command; a rule's refusal, a resent id and a race with a resend become outcomes. */
@@ -356,9 +386,9 @@ export async function refuseIfHeld(tools: CommandTools, bundleId: string, workOr
 
 // ---- report ----------------------------------------------------------------------------------------------------------------------
 
-async function reportedBefore(caller: CommandCaller, session: Session, input: ReportInput): Promise<Outcome | null> {
+async function reportedBefore(caller: CommandCaller, session: ReportSession, input: ReportInput): Promise<Outcome | null> {
   const found = await caller.withClient(async (client) => {
-    const scan = await readScanByClient(client, session.context.deviceId, input.clientScanId)
+    const scan = await readScanByClient(client, session.sender.deviceId, input.clientScanId)
     if (!scan) return null
     const bundle = await readBundle(client, scan.bundleId)
     return { scan, bundle, operations: await readOperations(client, scan.workOrderId) }
@@ -377,8 +407,8 @@ async function reportedBefore(caller: CommandCaller, session: Session, input: Re
   return { status: 'duplicate', scan: scanView(found.scan, found.operations, found.bundle?.code ?? '', defects) }
 }
 
-async function report(caller: CommandCaller, session: Session, input: ReportInput): Promise<Outcome> {
-  const { context } = session
+async function report(caller: CommandCaller, session: ReportSession, input: ReportInput): Promise<Outcome> {
+  const context = session.sender
   const before = await reportedBefore(caller, session, input)
   if (before) return before
   const resolved = await resolveBundle(caller, session, input)
@@ -413,7 +443,7 @@ async function report(caller: CommandCaller, session: Session, input: ReportInpu
           input: { ...input, bundleId: bundle.id, lines: normal.lines },
           ...(deviceTime ? { deviceTime } : {}),
         },
-        (tools) => reportInCommand(tools, { bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone }),
+        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone }),
       )
       // owb-fl2: a second Done answers the move, not a scan.
       if ('moved' in result) return { status: replayed ? 'duplicate' : 'accepted', moved: result } as Outcome
@@ -427,6 +457,8 @@ async function report(caller: CommandCaller, session: Session, input: ReportInpu
 }
 
 interface ReportWork {
+  /** owb-fl-lm16: who sends it (the floor device, or the office on someone's behalf): the session's sender. */
+  readonly sender: Sender
   readonly bundle: BundleRow
   readonly scanned: string
   readonly input: ReportInput
@@ -439,7 +471,8 @@ interface ReportWork {
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
 async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<ScanView | MovedOn> {
-  const context = floorOf({ factoryContext: tools.context })
+  // owb-fl-lm16: the session's sender (a floor device's own context, or the office's on someone's behalf).
+  const context = work.sender
   const { tx } = tools
   await scanWorkOrderLock(tx, context.tenantId, work.bundle.workOrderId)
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
@@ -480,7 +513,8 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // the basket back here → a FORWARD move to the next step of its route; no second scan, no pay, no cost (both triggers stay).
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
   if (isOpen(workOrder.status) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
-    return secondDone(tools, { context, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
+    return secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
   }
 
   const decision = reportDecision({
@@ -540,7 +574,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   })
   await writeDefects(tools, { scanId: id, siteId: workOrder.siteId, createdById: subject.workerId ? context.actorId : null }, work.lines)
   // A refused send of this action that the device's queue sent again under the same id is resolved by it.
-  await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: work.input.clientScanId, scanId: id })
+  if (context.deviceId) await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: work.input.clientScanId, scanId: id })
   // W2b B-W2b-29 hook (offstandard/writes.ts; MES-156): scanning a bundle returns to standard work — the subject's running off-standard block ends at the scan.
   if (!onBehalf) await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: believedTime(work.deviceTime, tools.now), endedBy: 'SCAN' })
   // B-W2b-40 hook (hooks/timing.ts; MES-094, F3): the report ends the running stretch (the database's rule); its team is named on it.
@@ -549,7 +583,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const after = { workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: decision.operation.id, operationSeq: decision.operation.seq, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, cap: guard.cap, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId }
   tools.audit({ action: 'production.reportScan', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
   tools.audit({ action: 'production.reportScan', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { scanId: id, bundleId: locked.bundle.id, operationId: decision.operation.id, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity } })
-  tools.emit(scanEvent(workOrder, row, decision.operation.seq, 'FLOOR'))
+  tools.emit(scanEvent(workOrder, row, decision.operation.seq, context.postedBy))
   // B-W2b-46 hook: what the checks found, the override and the lots, kept and told.
   recordGuardsInCommand(tools, guard, { scan: row, workOrder, bundleId: locked.bundle.id, operation: decision.operation })
   // B-W2b-47 hook: the entry on behalf, kept and told.
@@ -805,7 +839,21 @@ function scanAnswer(outcome: Outcome): { scan: ScanView; replayed: boolean } {
 }
 
 export async function reportScan(caller: CommandCaller, input: ReportInput) {
-  const outcome = await report(caller, sessionOf(caller, 'online'), input)
+  return reportAnswer(await report(caller, sessionOf(caller, 'online'), input))
+}
+
+/**
+ * owb-fl-lm16 (S5; LF look/S5.md row 30; P/lines.js chainSelBar): the office counts at a chain's cell on someone's behalf through
+ * THIS report (modules/production/chains reportOnChainFor checks the right at the chain's site, the person or station, and picks
+ * the bundle). The sender is the office: the chain's site, no device, production.scan.behalf (see Sender).
+ */
+export async function reportFromOffice(caller: CommandCaller, siteId: string, input: ReportInput & { readonly onBehalf: OnBehalf }) {
+  const context = officeOf(caller)
+  const sender: Sender = { reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' }
+  return reportAnswer(await report(caller, { sender, mode: 'online' }, input))
+}
+
+function reportAnswer(outcome: Outcome) {
   // owb-fl2: a second Done moved the basket on (200/201 with no scan; `to`: the next step, null for Ready to ship). `movedGroupId`
   // names the move for a caller that answers it (the floor queue's on-behalf entry); the route's answer has no such field.
   if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId }

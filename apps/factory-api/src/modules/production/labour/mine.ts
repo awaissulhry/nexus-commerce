@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addDays, changesOf, DISPUTE_REASONS_FOR, LABOUR_LIMITS, rangeProblems, STATION_SITE } from '@nexus/factory-domain/production/labour/rules'
-import { isOnBehalfEntry } from '@nexus/factory-domain/production/onbehalf/rules'
+import { enteredByOf } from '@nexus/factory-domain/production/onbehalf/rules'
 import { minutesOf } from '@nexus/factory-domain/production/offstandard/rules'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -66,6 +66,11 @@ export async function mine(caller: CommandCaller, query: MineQuery) {
       select: { id: true, recordType: true, recordId: true, before: true, after: true, reason: true, disputeId: true, createdAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
+    // owb-fl-lm16: who entered each report for me (factory-domain onbehalf/rules enteredByOf: the team leader, the office, nobody).
+    const enteredOf = (scanId: string) => {
+      const scan = set.scans.get(scanId)
+      return scan ? enteredByOf(scan) : null
+    }
     return {
       subject,
       from,
@@ -83,8 +88,9 @@ export async function mine(caller: CommandCaller, query: MineQuery) {
         counts: record.counts,
         state: record.state,
         minutes: minutesShown ? record.earnedMinutes : null,
-        // B-W2b-47 (MES-099): my team leader entered it for me.
-        enteredByLead: isOnBehalfEntry(set.scans.get(record.scanId)?.reason ?? null),
+        // B-W2b-47 (MES-099): my team leader entered it for me; owb-fl-lm16: the office counted it for me on a chain (its sender).
+        enteredByLead: enteredOf(record.scanId) === 'LEAD',
+        enteredInOffice: enteredOf(record.scanId) === 'OFFICE',
         disputable: record.state !== 'UNDONE',
         dispute: latestDispute.get(record.scanId) ?? null,
       })),

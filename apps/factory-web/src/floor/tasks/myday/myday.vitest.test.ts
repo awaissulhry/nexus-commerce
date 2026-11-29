@@ -124,6 +124,19 @@ describe('records and disputes', () => {
   })
 })
 
+describe('owb-fl-lm16 — someone else counted it for me', () => {
+  it('a report the office counted for me on a chain says so on its row, in its own words; the team leader\'s mark stays its own', () => {
+    const base = caseOf('records-period')
+    const data = base.data!
+    const marked = { ...base, data: { ...data, mine: { ...data.mine, records: data.mine.records.map((row, index) => (index === 0 ? { ...row, enteredInOffice: true } : row)) } } }
+    const html = text(draw(marked))
+    expect(html.match(/entered in the office/g)).toHaveLength(1)
+    expect(html.match(/entered by your team leader/g)).toHaveLength(1)
+    expect(text(draw(marked, 'it'))).toContain('inserita in ufficio')
+    expect(text(draw(base))).not.toContain('entered in the office')
+  })
+})
+
 describe('the statement', () => {
   it('prints only what is approved, on a known printer', () => {
     const day = caseOf('statement').data!.statement

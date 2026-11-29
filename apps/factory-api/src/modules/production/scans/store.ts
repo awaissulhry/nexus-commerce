@@ -110,7 +110,8 @@ export async function readScan(db: Reader, scanId: string): Promise<ScanRow | nu
 }
 
 /** The scan a device recorded under its client scan id (the unique key), or null. */
-export async function readScanByClient(db: Reader, deviceId: string, clientScanId: string): Promise<ScanRow | null> {
+/** owb-fl-lm16: a null device is the office (its rows keep the office's own send id as their client scan id). */
+export async function readScanByClient(db: Reader, deviceId: string | null, clientScanId: string): Promise<ScanRow | null> {
   return (await db.operationScan.findFirst({ where: { deviceId, clientScanId }, select: SCAN_COLUMNS })) as ScanRow | null
 }
 

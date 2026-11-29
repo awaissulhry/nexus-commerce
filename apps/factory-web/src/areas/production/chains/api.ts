@@ -13,6 +13,10 @@ import { departmentSchema } from '../baskets/api'
  *                                                waiting }] }] } (owb-fl-lm11: `order`, `quantity`, `bundleSize`)
  *   owb-fl-lm14 (look row 30): `pictures` (the head card's models) and each lot's `picture` — the server's owb-fl-lm8 fields (the office
  *   reads the order's chosen picture); one with no address yet (`src` null) is no picture.
+ *   owb-fl-lm16 (look row 30; P/lines.js chainSelBar): the office counts at a cell on someone's behalf —
+ *     GET  /production/chains/:lineId/on-behalf   → { subject, who: [{ id, name }] } (403: the reader may not count here: no tap)
+ *     POST /production/chains/report-on-behalf    { lineId, operationId, workOrderSizeId, workerId? | stationId?, all?, clientEventId }
+ *                                                  → { reports: [{ scan, bundle }], pieces, replayed, stopped }
  */
 
 /** owb-fl-lm14 (P/lines.js chainHead `orderPics(o, 84)`, chainMatrix `pic(…, 34)`): an order's picture as the office may see it. */
@@ -63,3 +67,34 @@ export const readLines = (api: ApiClient, signal?: AbortSignal) => api.get('/pro
 
 export const readChain = (api: ApiClient, lineId: string, operationId?: string | null, signal?: AbortSignal) =>
   api.get(`/production/chains/${encodeURIComponent(lineId)}`, { query: { operationId: operationId ?? undefined }, schema: chainSchema, signal })
+
+// ---- owb-fl-lm16 (look row 30; P/lines.js chainSelBar): the office counts at a cell on someone's behalf ---------------------------------
+
+/** Who a count may name: the site's people who may be named (a WORKER site), the chain's stations (a STATION site). */
+export const behalfSchema = z.object({ subject: z.enum(['WORKER', 'STATION']), who: z.array(z.object({ id: z.string(), name: z.string() })) })
+export type ChainBehalf = z.infer<typeof behalfSchema>
+
+/** What a count answered: the bundles counted (a resend: those counted first), their pieces, and why "All done" stopped (null: it did not). */
+export const countSchema = z.object({
+  reports: z.array(z.object({ scan: z.object({ id: z.string() }).nullable(), bundle: z.object({ id: z.string(), code: z.string(), quantity: z.number() }) })),
+  pieces: z.number(),
+  replayed: z.boolean(),
+  stopped: z.object({ code: z.string(), message: z.string(), fix: z.string() }).nullable(),
+})
+export type ChainCounted = z.infer<typeof countSchema>
+
+export interface CountBody {
+  readonly lineId: string
+  readonly operationId: string
+  readonly workOrderSizeId: string
+  readonly workerId?: string
+  readonly stationId?: string
+  readonly all?: true
+  /** One send's own id (a resend counts nothing again). */
+  readonly clientEventId: string
+}
+
+export const readBehalf = (api: ApiClient, lineId: string, signal?: AbortSignal) => api.get(`/production/chains/${encodeURIComponent(lineId)}/on-behalf`, { schema: behalfSchema, signal })
+
+/** "+12 (a bundle)" or "All done" for the person or station picked: one send, its own idempotency key. */
+export const countOnBehalf = (api: ApiClient, body: CountBody) => api.post('/production/chains/report-on-behalf', { body, schema: countSchema, idempotencyKey: body.clientEventId })

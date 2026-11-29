@@ -12,7 +12,8 @@ import type { CommandTools } from '../../../../core/command'
 export interface OnBehalf {
   /** The person the report names; null where the site records the station. */
   readonly workerId: string | null
-  readonly stationId: string
+  /** Where it was done: the station picked on the floor; owb-fl-lm16: the office's count names one only where the site records the station. */
+  readonly stationId: string | null
   readonly reasonCode: OnBehalfReasonCode
   /** The scan's `reason`: the mark, the tile's words, the note (onBehalfReasonText). */
   readonly reason: string

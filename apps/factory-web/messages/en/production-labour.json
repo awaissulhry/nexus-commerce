@@ -313,6 +313,7 @@
     "openDay": "Open this person's day",
     "recordOf": "{bundle} · {operation}",
     "enteredByLead": "Entered by the team leader",
+    "enteredInOffice": "Entered in the office",
     "original": "The original entry (unchanged)",
     "proposed": "The proposed correcting entry",
     "when": "When",

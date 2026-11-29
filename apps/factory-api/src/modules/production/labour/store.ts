@@ -31,6 +31,9 @@ export const SCAN = {
   deviceId: true,
   approvedById: true,
   reason: true,
+  // owb-fl-lm16: with deviceId, who entered a report for its person (factory-domain onbehalf/rules enteredByOf): an outside
+  // operation's report is no office entry.
+  subcontractReceiptLineId: true,
 } as const satisfies Prisma.OperationScanSelect
 export type ScanRow = Prisma.OperationScanGetPayload<{ select: typeof SCAN }>
 

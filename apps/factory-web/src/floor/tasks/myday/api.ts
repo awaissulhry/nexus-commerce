@@ -88,6 +88,8 @@ export const mineSchema = z.object({
       state: z.string(),
       minutes: z.string().nullable(),
       enteredByLead: z.boolean(),
+      /** owb-fl-lm16: the office counted it for me on a chain; absent: an older answer. */
+      enteredInOffice: z.boolean().optional(),
       disputable: z.boolean(),
       dispute: disputeRef,
     }),

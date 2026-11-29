@@ -33,5 +33,53 @@
   "error": {
     "read": "The chain could not be read now.",
     "forbidden": "You may not see the chains."
+  },
+  "sel": {
+    "hint": "Tap a cell to count pieces at a step.",
+    "cell": "{model} {size}, {step}: {done} of {quantity}",
+    "name": "{model} · size {size} · {step}",
+    "done": "{done} of {quantity} done",
+    "wait": "{n} wait from the step before",
+    "who": "For whom",
+    "whoPick": "Pick who did the work",
+    "whoPickStation": "Pick the station",
+    "whoFirst": "Pick for whom first.",
+    "whoNone": "Nobody at this site may be named yet: a person is named once they acknowledge the information notice.",
+    "whoNoneStation": "This chain has no station to name.",
+    "full": "Every piece of this size is done here.",
+    "busy": "Counting…",
+    "bundle": "+{count} (a bundle)",
+    "bundleWord": "+ a bundle",
+    "all": "All done"
+  },
+  "count": {
+    "done_one": "{count} piece counted.",
+    "done_other": "{count} pieces counted.",
+    "stopped_one": "{count} piece counted, then it stopped:",
+    "stopped_other": "{count} pieces counted, then it stopped:"
+  },
+  "refusal": {
+    "NOTHING_LEFT": "Every bundle of this size is done here.",
+    "ON_HOLD": "This lot is on hold: nothing is counted until it is released.",
+    "FLOOR_NOT_READY": "This site does not record work yet: its floor is not ready.",
+    "WORK_ORDER_NOT_OPEN": "This work order is not open for counts.",
+    "PREVIOUS_NOT_REPORTED": "The step before is not counted yet for the next bundle.",
+    "MORE_THAN_PASSED": "More pieces than the step before gave.",
+    "CHECKLIST_OPEN": "The steps inside this operation are not all ticked yet.",
+    "FIRST_PIECE": "The run waits for its first piece to be checked.",
+    "MACHINE_UNSAFE": "Every machine at this station is marked do-not-use.",
+    "BEHALF_PERSON_NEEDED": "Pick the person who did the work.",
+    "BEHALF_PERSON_UNKNOWN": "This person is not an active worker of this site.",
+    "BEHALF_SELF": "Your own work is your own scan, not a count for someone.",
+    "BEHALF_NO_NOTICE": "This person has not acknowledged the information notice yet: no record names them before that.",
+    "BEHALF_STATION_UNKNOWN": "Pick a station of this chain.",
+    "BEHALF_NAMES_NOBODY": "This site records the station, not the person.",
+    "OTHER_KIND": "This station does another kind of work: pick a station of this step’s kind.",
+    "other": "This count was not taken. Ask the team leader to look at the bundle."
+  },
+  "problem": {
+    "forbidden": "You may not count for someone on this chain.",
+    "gone": "This step or size is no longer on the chain.",
+    "write": "The count could not be sent now. Try again."
   }
 }

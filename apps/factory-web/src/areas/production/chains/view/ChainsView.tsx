@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, Hourglass, Route, RotateCcw } from 'lucide-react'
+import { Check, Hourglass, Plus, Route, RotateCcw } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
@@ -9,8 +9,8 @@ import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
-import type { Chain, ChainLine, ChainPicture } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, slowestOf, stepShare } from '../model'
+import type { Chain, ChainBehalf, ChainLine, ChainPicture } from '../api'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countHeld, mayCount, selectionOf, slowestOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -34,6 +34,12 @@ import '../chains.css'
  * card draws the chain's model pictures (the office picture part, 84 px wide and 105 high: P `.pic.lg.tall`) in place of the route
  * icon, and a lot row its picture first (34 px); the card's top edge and a soft wash are the order's life colour (made on the chain: the
  * step it is at; Confirmed: emerald); the name 24 px, the life chip 12 px (chains.css).
+ * owb-fl-lm16 (look row 30; P/lines.js chainMatrix `.lc` buttons, chainSelBar; lead 88's yes of 2026-11-29): an office person who may
+ * count for someone at the chain's site (the read of who a count may name answered) taps a cell (a lot at a step: a button, pressed
+ * while selected) and, under the table, "Tap a cell to count pieces at a step." becomes the cell's bar in the step's colour: its
+ * picture, "model · size S · step", "n of N done · m wait from the step before", For whom (the person, or the chain's station) and
+ * "+12 (a bundle)" · "All done" — each bundle one report on that person's behalf (the server's). −12, −1 and +1 are not drawn: a count
+ * is one report per bundle and step, and its take-back is the floor's own Undo. Anyone else reads the cells as before, with no hint.
  */
 
 /** One order picture through the office picture part (the read holds its small address; nothing else is read). */
@@ -48,10 +54,27 @@ export interface ChainsModel {
   readonly chain: Chain | null
   readonly state: 'loading' | 'ready' | 'failed'
   readonly problem: string | null
+  /** owb-fl-lm16: who a count may name; null or absent: the reader may not count here (the cells stay read-only). */
+  readonly behalf?: ChainBehalf | null
+  /** owb-fl-lm16: the cell tapped. */
+  readonly sel?: ChainSel | null
+  /** owb-fl-lm16: the person or station picked for the count. */
+  readonly who?: string | null
+  readonly busy?: boolean
+  /** owb-fl-lm16: what the last count said (it went; it stopped; it was refused), in words. */
+  readonly note?: { readonly tone: 'success' | 'warning' | 'danger'; readonly said: Phrase; readonly why: Phrase | null } | null
 }
 
-export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onLine: (lineId: string) => void; onRetry: () => void }) {
+export interface ChainsCountActions {
+  readonly onCell: (sel: ChainSel) => void
+  readonly onWho: (id: string) => void
+  readonly onCount: (all: boolean) => void
+}
+
+export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsModel; onLine: (lineId: string) => void; onRetry: () => void; count?: ChainsCountActions }) {
   const t = useT(CHAINS_NAMESPACE)
+  const behalf = model.behalf ?? null
+  const counting = mayCount(behalf) && count !== undefined ? { behalf, actions: count } : null
   const chain = model.chain
   const slow = chain ? slowestOf(chain) : null
   const facts = chain ? chainFacts(chain) : null
@@ -186,15 +209,32 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
                         {chain.steps.map((step) => {
                           const cell = cellOf(lot, step.operationId)
                           const full = cellFull(lot, cell.done)
+                          const inner = (
+                            <>
+                              {full ? <Check aria-hidden className="fw-ch-tick" /> : null}
+                              <b>{cell.done}</b>
+                              {lot.quantity !== undefined ? <span className="fw-ch-of">/ {lot.quantity}</span> : null}
+                              {cell.waiting > 0 ? <span className="nds-vh">{t('chain.waiting', { count: cell.waiting })}</span> : null}
+                              <i style={{ inlineSize: `${cellShare(lot, cell.done)}%` }} aria-hidden />
+                            </>
+                          )
+                          const look = { className: `fw-ch-cell ${departmentToneClass(toneOf(step))}`, 'data-full': full || undefined, 'data-part': (!full && cell.done > 0) || undefined }
+                          const on = model.sel?.workOrderSizeId === lot.workOrderSizeId && model.sel?.operationId === step.operationId
                           return (
                             <td key={step.operationId}>
-                              <span className={`fw-ch-cell ${departmentToneClass(toneOf(step))}`} data-full={full || undefined} data-part={(!full && cell.done > 0) || undefined}>
-                                {full ? <Check aria-hidden className="fw-ch-tick" /> : null}
-                                <b>{cell.done}</b>
-                                {lot.quantity !== undefined ? <span className="fw-ch-of">/ {lot.quantity}</span> : null}
-                                {cell.waiting > 0 ? <span className="nds-vh">{t('chain.waiting', { count: cell.waiting })}</span> : null}
-                                <i style={{ inlineSize: `${cellShare(lot, cell.done)}%` }} aria-hidden />
-                              </span>
+                              {counting ? (
+                                <button
+                                  type="button"
+                                  {...look}
+                                  aria-pressed={on}
+                                  aria-label={t('sel.cell', { model: lot.model, size: lot.size, step: step.name, done: cell.done, quantity: lot.quantity ?? '—' })}
+                                  onClick={() => counting.actions.onCell({ workOrderSizeId: lot.workOrderSizeId, operationId: step.operationId })}
+                                >
+                                  {inner}
+                                </button>
+                              ) : (
+                                <span {...look}>{inner}</span>
+                              )}
                             </td>
                           )
                         })}
@@ -203,6 +243,7 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
                   </tbody>
                 </table>
               </div>
+              {counting ? <SelBar chain={chain} model={model} behalf={counting.behalf} actions={counting.actions} /> : null}
               {slow ? (
                 <p className="fw-ch-muted">
                   <Hourglass aria-hidden className="fw-ch-icon" /> {t('chain.slowest', { no: slow.index + 1, step: slow.step.name, count: slow.step.waiting })}
@@ -213,5 +254,67 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
         </>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * owb-fl-lm16 (P/lines.js chainSelBar): under the table, the hint until a cell is tapped; then the cell's bar in the step's colour —
+ * its picture, "model · size S · step", "n of N done · m wait from the step before", For whom, "+12 (a bundle)" and "All done" (held,
+ * with the reason said, while nobody is picked, the cell is full or a count is on its way); then what the last count said.
+ */
+function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; readonly model: ChainsModel; readonly behalf: ChainBehalf; readonly actions: ChainsCountActions }) {
+  const t = useT(CHAINS_NAMESPACE)
+  const selected = selectionOf(chain, model.sel ?? null)
+  const note = model.note ? (
+    <p className={`fw-ch-note fw-ch-note-${model.note.tone}`} role="status">
+      {[t(model.note.said.key, model.note.said.values), ...(model.note.why ? [t(model.note.why.key, model.note.why.values)] : [])].join(' ')}
+    </p>
+  ) : null
+  if (!selected) {
+    return (
+      <>
+        <p className="fw-ch-muted fw-ch-hint">{t('sel.hint')}</p>
+        {note}
+      </>
+    )
+  }
+  const who = whoOf(behalf, model.who ?? null)
+  const held = countHeld(behalf, who, selected, model.busy === true)
+  const heldReason = held ? t(held) : null
+  const tone = departmentToneClass(departmentToneOf(selected.step.department?.tone))
+  const facts = [t('sel.done', { done: selected.done, quantity: selected.quantity ?? '—' }), ...(selected.waiting !== null ? [t('sel.wait', { n: selected.waiting })] : [])].join(' · ')
+  return (
+    <>
+      <div className={`fw-ch-sel ${tone}`} role="group" aria-labelledby="fw-ch-sel-name">
+        {selected.lot.picture ? <OrderPic id={selected.lot.workOrderSizeId} number={selected.lot.model} picture={selected.lot.picture} size="line" /> : null}
+        <div className="fw-ch-sel-text">
+          <span id="fw-ch-sel-name" className="fw-ch-sel-name">
+            {t('sel.name', { model: selected.lot.model, size: selected.lot.size, step: selected.step.name })}
+          </span>
+          <span className="fw-ch-sel-facts">{facts}</span>
+        </div>
+        <Field label={t('sel.who')} htmlFor="fw-ch-who">
+          <Select id="fw-ch-who" value={who ?? ''} onChange={(event) => actions.onWho(event.target.value)}>
+            <option value="" disabled>
+              {t(behalf.subject === 'STATION' ? 'sel.whoPickStation' : 'sel.whoPick')}
+            </option>
+            {behalf.who.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <span className="fw-ch-sel-acts">
+          <Button className="fw-ch-tone" heldReason={heldReason} onClick={() => actions.onCount(false)}>
+            <Plus aria-hidden /> {selected.bundle ? t('sel.bundle', { count: selected.bundle }) : t('sel.bundleWord')}
+          </Button>
+          <Button heldReason={heldReason} onClick={() => actions.onCount(true)}>
+            <Check aria-hidden /> {t('sel.all')}
+          </Button>
+        </span>
+      </div>
+      {note}
+    </>
   )
 }

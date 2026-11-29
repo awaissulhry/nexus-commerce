@@ -4,7 +4,9 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { NOTHING_LEFT, bundleSizeOf, nextToReport, slowestStep } from '@nexus/factory-domain/production/baskets/board'
 import { departmentOfStep } from '@nexus/factory-domain/production/baskets/steps'
-import { previousStep, standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal } from '@nexus/factory-domain/production/onbehalf/rules'
+import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
+import { clientIdReusedRefusal, previousStep, standingScans, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
@@ -17,10 +19,13 @@ import { orderHeadsOf } from '../baskets/team'
 import { refuse } from '../calls/access'
 import { customerCodesOf } from '../dispatch/world'
 import { wipFor } from '../scans/progress'
-import { floorOf, systemView } from '../scans/access'
-import { reportScan } from '../scans/scans'
+import { peopleWhoMayBeNamed } from '../onbehalf/report'
+import { floorOf, officeOf, refuse as refuseScan, ScanRefusedError, systemView } from '../scans/access'
+import type { OnBehalf } from '../scans/hooks/onbehalf'
+import { reportFromOffice, reportScan } from '../scans/scans'
 import { readCells, readOperations, readScanByClient, readWorkOrderScans, type Reader } from '../scans/store'
-import { workOrderWhere } from '../work-orders/scope'
+import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
+import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
 
 /**
  * Chains (owb- order workflow, S5 fl4 step 3; `_owb-fl-common.md` § 3 "fl4", settle 10; design P/lines.js chainHead, chainMatrix
@@ -57,10 +62,29 @@ import { workOrderWhere } from '../work-orders/scope'
  * the chain's order also carries its customer's NAME — the office only (its trade name, else its legal name, as the office board's
  * card says it), and only when the reader reaches that customer (core/permissions can() on the order's company, the line's site and
  * the order's customer: a person limited to some customers reads only theirs). The floor keeps the CODE: its `customerName` is null.
+ *
+ * owb-fl-lm16 (S5; LF look/S5.md row 30; P/lines.js chainSelBar "Tap a cell to count pieces at a step.", "+12 (a bundle)", "All done";
+ * lead 88's yes of 2026-11-29): the office counts at a cell ON BEHALF of the person who did the work (where the site names workers)
+ * or the chain's station (where it records the station):
+ *
+ *   GET  /production/chains/:lineId/on-behalf     who a count may name (the floor's on-behalf picker's people; the chain's stations)
+ *   POST /production/chains/report-on-behalf      "+12 (a bundle)": the cell's next bundle, as "+12" picks it; "All done": every
+ *                                                 bundle left, one after another (at most CHAIN_ALL_MOST a send), stopping at the
+ *                                                 first refusal (the ones before it stand; the answer says why it stopped)
+ *
+ * Who: an office person holding production.scan.behalf at the chain's site (the floor's own right for an entry on behalf; a work
+ * order of a customer their grant does not reach is not found: the brand wall). Each bundle is TODAY's REPORT sent by the office
+ * (modules/production/scans reportFromOffice): every check, hold and guard of "+12" stands, and the row names the person or station
+ * counted for, the office person as who entered it (createdById where it names a worker; the audit row's actor always), with the
+ * office's one reason (factory-domain onbehalf/rules OFFICE_CHAIN_REASON). No take-back here: a count is one report per bundle and
+ * step, and its take-back is the floor's own Undo (or a correction).
  */
 
 /** The most pictures the chain's head card carries. */
 export const CHAIN_PICTURES = 4
+
+/** owb-fl-lm16: the most bundles one "All done" counts (the rest: another tap). */
+export const CHAIN_ALL_MOST = 100
 
 const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 type ChainContext = OfficeContext | FloorContext
@@ -191,6 +215,14 @@ export interface ChainReportBody {
   readonly clientEventId: string
 }
 
+/** The cell's next bundle "+12" reports at the step (factory-domain baskets/board nextToReport), or null: nothing left. */
+async function nextBundleAt(db: Reader, operation: { readonly id: string; readonly workOrderId: string }, workOrderSizeId: string) {
+  const operations = await readOperations(db, operation.workOrderId)
+  const standing = standingScans(await readWorkOrderScans(db, operation.workOrderId))
+  const bundles = await db.bundle.findMany({ where: { workOrderId: operation.workOrderId, workOrderSizeId }, select: { id: true, code: true, quantity: true, workOrderSizeId: true, status: true, createdAt: true } })
+  return nextToReport(bundles, { workOrderSizeId, operationId: operation.id, previousOperationIds: previousStep(operations, operation.id).map((step) => step.id), standing: new Set(standing.keys()) })
+}
+
 /** POST /production/chains/report: "+12" (see the file's head). */
 export async function reportOnChain(caller: CommandCaller, body: ChainReportBody) {
   const context = floorOf(caller)
@@ -206,10 +238,7 @@ export async function reportOnChain(caller: CommandCaller, body: ChainReportBody
     if (!operation || operation.workOrder.siteId !== context.siteId || operation.workOrder.lineId !== body.lineId || !can(actor, PRODUCTION_SCAN, { companyId: operation.workOrder.companyId, siteId: operation.workOrder.siteId })) throw new NotFoundError('Step not found on this line.')
     const cell = await db.workOrderSize.findFirst({ where: { id: body.workOrderSizeId, workOrderId: operation.workOrderId }, select: { id: true } })
     if (!cell) throw new NotFoundError('Size not found on this work order.')
-    const operations = await readOperations(db, operation.workOrderId)
-    const standing = standingScans(await readWorkOrderScans(db, operation.workOrderId))
-    const bundles = await db.bundle.findMany({ where: { workOrderId: operation.workOrderId, workOrderSizeId: cell.id }, select: { id: true, code: true, quantity: true, workOrderSizeId: true, status: true, createdAt: true } })
-    const next = nextToReport(bundles, { workOrderSizeId: cell.id, operationId: operation.id, previousOperationIds: previousStep(operations, operation.id).map((step) => step.id), standing: new Set(standing.keys()) })
+    const next = await nextBundleAt(db, operation, cell.id)
     if (!next) refuse(NOTHING_LEFT)
     return { replay: null, bundle: next! }
   })
@@ -218,4 +247,105 @@ export async function reportOnChain(caller: CommandCaller, body: ChainReportBody
   const answer = await reportScan(caller, { clientScanId: body.clientEventId, bundleId: picked.bundle.id, workOrderOperationId: body.operationId, good: picked.bundle.quantity })
   // owb-fl2: a basket moved back to this step by hand and reported again moves on (the second Done): no scan, nothing to undo.
   return { scan: answer.scan === null ? null : { id: answer.scan.id }, bundle: { id: picked.bundle.id, code: picked.bundle.code, quantity: picked.bundle.quantity }, operationId: body.operationId, replayed: answer.replayed }
+}
+
+// ---- owb-fl-lm16: the office counts at a chain's cell on someone's behalf (see the file's head) ---------------------------------------
+
+const BEHALF_HERE = 'Counting for someone on this chain needs the right to enter a report on their behalf at its site.'
+
+/** GET /production/chains/:lineId/on-behalf: who a count may name. */
+export async function chainBehalfOf(caller: CommandCaller, lineId: string) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  return systemView(caller).withClient(async (db) => {
+    const line = isUuid(lineId) ? await db.line.findUnique({ where: { id: lineId }, select: { id: true, siteId: true, companyId: true } }) : null
+    if (!line) throw new NotFoundError('Line not found.')
+    if (!can(actor, PRODUCTION_SCAN_BEHALF, { companyId: line.companyId, siteId: line.siteId })) throw new ForbiddenError(BEHALF_HERE)
+    const subject = await scanSubjectFor(db, line.siteId)
+    if (subject === 'STATION') {
+      const stations = await db.station.findMany({ where: { siteId: line.siteId, lineId: line.id, status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+      return { subject, who: stations }
+    }
+    const self = await db.worker.findFirst({ where: { siteId: line.siteId, userId: context.actorId }, select: { id: true } })
+    return { subject, who: await peopleWhoMayBeNamed(db, line.siteId, self?.id ?? null) }
+  })
+}
+
+export interface ChainReportForBody extends ChainReportBody {
+  readonly workerId?: string | undefined
+  readonly stationId?: string | undefined
+  readonly all?: boolean | undefined
+}
+
+type Counted = { readonly scan: { readonly id: string } | null; readonly bundle: { readonly id: string; readonly code: string; readonly quantity: number } }
+
+/** POST /production/chains/report-on-behalf: "+12 (a bundle)" or "All done", for the person or station picked (see the file's head). */
+export async function reportOnChainFor(caller: CommandCaller, body: ChainReportForBody) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const keyOf = (n: number) => (body.all ? `${body.clientEventId}.${n}` : body.clientEventId)
+  const facts = await systemView(caller).withClient(async (db) => {
+    const operation = isUuid(body.operationId) ? await db.workOrderOperation.findUnique({ where: { id: body.operationId }, select: { id: true, workOrderId: true, workOrder: { select: { siteId: true, companyId: true, partyId: true, lineId: true } } } }) : null
+    // A step of another line, or of a work order the grant does not reach (another customer's: the brand wall), is not found.
+    if (!operation || operation.workOrder.lineId !== body.lineId || !reachesWorkOrder(actor, PRODUCTION_SCAN_BEHALF, operation.workOrder)) throw new NotFoundError('Step not found on this line.')
+    const cell = await db.workOrderSize.findFirst({ where: { id: body.workOrderSizeId, workOrderId: operation.workOrderId }, select: { id: true } })
+    if (!cell) throw new NotFoundError('Size not found on this work order.')
+    const siteId = operation.workOrder.siteId
+    const person = body.workerId ? await db.worker.findFirst({ where: { id: body.workerId, siteId, status: 'ACTIVE' }, select: { id: true } }) : null
+    const station = body.stationId ? await db.station.findFirst({ where: { id: body.stationId, siteId, lineId: body.lineId, status: 'ACTIVE' }, select: { id: true } }) : null
+    const self = await db.worker.findFirst({ where: { siteId, userId: context.actorId }, select: { id: true } })
+    return {
+      operation: { id: operation.id, workOrderId: operation.workOrderId },
+      siteId,
+      // A resend answers what was counted first, whatever changed since (as the floor's entry on behalf).
+      sent: (await readScanByClient(db, null, keyOf(1))) !== null,
+      refusal: officeChainRefusal({
+        scanSubject: await scanSubjectFor(db, siteId),
+        selfWorkerId: self?.id ?? null,
+        workerId: body.workerId ?? null,
+        personHere: person !== null,
+        acknowledged: person ? await hasAcknowledgedNotice(db, siteId, person.id) : false,
+        stationId: body.stationId ?? null,
+        stationHere: station !== null,
+      }),
+    }
+  })
+  if (!facts.sent && facts.refusal) refuseScan(facts.refusal)
+  const onBehalf: OnBehalf = { workerId: body.workerId ?? null, stationId: body.stationId ?? null, reasonCode: OFFICE_CHAIN_REASON.code, reason: officeChainReasonText() }
+  const reports: Counted[] = []
+  let replayed = true
+  let stopped: Pick<ScanRefusal, 'code' | 'message' | 'fix'> | null = null
+  for (let n = 1; n <= (body.all ? CHAIN_ALL_MOST : 1); n++) {
+    const clientScanId = keyOf(n)
+    const picked = await systemView(caller).withClient(async (db) => {
+      const before = await readScanByClient(db, null, clientScanId)
+      if (before) {
+        if (before.kind !== 'REPORT' || before.workOrderOperationId !== body.operationId) refuseScan(clientIdReusedRefusal(clientScanId))
+        return { replay: before, bundle: (await db.bundle.findUnique({ where: { id: before.bundleId }, select: { id: true, code: true, quantity: true } }))! }
+      }
+      return { replay: null, bundle: await nextBundleAt(db, facts.operation, body.workOrderSizeId) }
+    })
+    if (picked.replay) {
+      reports.push({ scan: { id: picked.replay.id }, bundle: { id: picked.bundle.id, code: picked.bundle.code, quantity: picked.bundle.quantity } })
+      continue
+    }
+    if (!picked.bundle) {
+      if (reports.length === 0) refuse(NOTHING_LEFT)
+      break
+    }
+    const bundle = { id: picked.bundle.id, code: picked.bundle.code, quantity: picked.bundle.quantity }
+    try {
+      // Today's REPORT, sent by the office for the person or station picked (every check, hold and guard of "+12").
+      const answer = await reportFromOffice(caller, facts.siteId, { clientScanId, bundleId: bundle.id, workOrderOperationId: body.operationId, good: bundle.quantity, onBehalf })
+      replayed = replayed && answer.replayed
+      reports.push({ scan: answer.scan === null ? null : { id: answer.scan.id }, bundle })
+    } catch (error) {
+      // "All done": the bundles before stand and the answer says why it stopped. The first bundle's refusal is the 409.
+      if (!(error instanceof ScanRefusedError) || reports.length === 0) throw error
+      stopped = { code: error.refusal.code, message: error.refusal.message, fix: error.refusal.fix }
+      replayed = false
+      break
+    }
+  }
+  return { reports, pieces: reports.reduce((sum, report) => sum + report.bundle.quantity, 0), replayed: replayed && reports.length > 0, stopped }
 }

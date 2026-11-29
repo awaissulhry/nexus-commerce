@@ -300,6 +300,20 @@ describe('the page, drawn', () => {
     expect(html).toContain('A person is on this record.')
   })
 
+  it('owb-fl-lm16: a report the office counted on a chain for the person says "Entered in the office", never the team leader\'s mark', () => {
+    const named = designScreen.cases.find((entry) => entry.id === 'correction')!.model
+    const item = (named.model.detail!.loaded as { value: ItemRecord }).value as Extract<ItemRecord, { kind: 'CORRECTION' }>
+    const office: ItemRecord = { ...item, record: { ...item.record!, enteredByLead: false, enteredInOffice: true } }
+    const html = render(createElement(ItemDetailBody, { model: named.model, record: office }))
+    expect(html).toContain('Entered in the office')
+    expect(html).not.toContain('Entered by the team leader')
+    const italian = renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', [...LABOUR_NAMESPACES, 'shell']) }, createElement(ItemDetailBody, { model: named.model, record: office })))
+    expect(italian).toContain('Inserito in ufficio')
+    // the person's own scan (and an older answer without the field) carries no mark
+    expect(render(createElement(ItemDetailBody, { model: named.model, record: { ...item, record: { ...item.record!, enteredByLead: false, enteredInOffice: false } } }))).not.toMatch(/Entered (in the office|by the team leader)/)
+    expect(render(createElement(ItemDetailBody, { model: named.model, record: item }))).not.toContain('Entered in the office')
+  })
+
   it('B-W2b-73: a decider the gate keeps back says "a person", with no key and no name; a name the API served stays', () => {
     const body = (id: string) => {
       const entry = offStandardScreen.cases.find((item) => item.id === id)!.model

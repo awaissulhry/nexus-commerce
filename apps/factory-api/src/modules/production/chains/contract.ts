@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
 import { departmentLook } from '../baskets/board-contract'
 
 /**
@@ -11,6 +12,8 @@ import { departmentLook } from '../baskets/board-contract'
  * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 30, 31; P/lines.js chainHead, chainMatrix, chainSteps): each lot's pieces and one
  * bundle's pieces, and the chain's order (its office number, its customer's CODE, its subject, its life word) — additive.
  * owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 30): the chain's order's customer NAME for the office (null on the floor) — additive.
+ * owb-fl-lm16 (S5; LF look/S5.md row 30; P/lines.js chainSelBar): the office counts at a cell on someone's behalf — who it may count
+ * for, and the count (one bundle, or every bundle left) — two office routes of their own, additive.
  */
 
 const pictureRef = output({ fileId: id(), src: z.string().nullable() })
@@ -88,4 +91,56 @@ export const chainReportContract = defineContract({
     201: output({ scan: output({ id: id() }).nullable(), bundle: output({ id: id(), code: z.string(), quantity: z.number().int() }), operationId: id(), replayed: z.boolean() }),
     200: output({ scan: output({ id: id() }).nullable(), bundle: output({ id: id(), code: z.string(), quantity: z.number().int() }), operationId: id(), replayed: z.boolean() }),
   },
+})
+
+// ---- owb-fl-lm16: the office counts at a chain's cell on someone's behalf ----------------------------------------------------------
+
+/**
+ * GET /production/chains/:lineId/on-behalf (office; production.scan.behalf at the chain's site): who a count may name — the site's
+ * people who may be named (their notice in force acknowledged; the reader's own worker left out) where the site names workers, the
+ * chain's ACTIVE stations where it records the station. Names only for the holder of the right (as the floor's own picker). A 403
+ * says the reader may not count here: the page then draws the cells read-only.
+ */
+export const chainBehalfContract = defineContract({
+  params: input({ lineId: id() }),
+  response: {
+    200: output({
+      subject: z.enum(SCAN_SUBJECTS),
+      who: z.array(output({ id: id(), name: z.string() })),
+    }),
+  },
+})
+
+const reportedBundle = output({ scan: output({ id: id() }).nullable(), bundle: output({ id: id(), code: z.string(), quantity: z.number().int() }) })
+const countAnswer = output({
+  /** The bundles counted, in the order counted (a resend: the ones counted first). */
+  reports: z.array(reportedBundle),
+  /** Their pieces together. */
+  pieces: z.number().int(),
+  replayed: z.boolean(),
+  /** "All done" stopped at a bundle the floor's checks refused (the ones before it stand): its code, words and fix; null: none. */
+  stopped: output({ code: z.string(), message: z.string(), fix: z.string() }).nullable(),
+})
+
+/**
+ * POST /production/chains/report-on-behalf (office; production.scan.behalf at the chain's site): "+12 (a bundle)" — the cell's next
+ * bundle not yet reported at the step, reported in full — or "All done" — every bundle left, one report each, stopping at the first
+ * refusal — through TODAY's REPORT (modules/production/scans reportFromOffice), naming the person (or the station) counted for, the
+ * office person as who entered it. A first refusal is the scans' 409 (`refusal/<CODE>`); nothing left: `refusal/NOTHING_LEFT`.
+ */
+export const chainReportForContract = defineContract({
+  body: input({
+    lineId: id(),
+    operationId: id(),
+    workOrderSizeId: id(),
+    /** The person counted for, where the site names workers. */
+    workerId: id().optional(),
+    /** The chain's station counted for, where the site records the station. */
+    stationId: id().optional(),
+    /** true: "All done" (every bundle left); absent: one bundle. */
+    all: z.boolean().optional(),
+    /** The office's id for this send: a resend counts nothing again (each bundle of "All done" is `<id>.<n>`). */
+    clientEventId: z.string().regex(CLIENT_SCAN_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'),
+  }),
+  response: { 201: countAnswer, 200: countAnswer },
 })
