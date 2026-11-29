@@ -62,6 +62,8 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   // B-CQ-030 (cq W3): + the portal orders' and drafts' one (`/sales/order-requests/pictures`, Quotes & incoming's "Customer is writing").
   { path: /^\/(sales\/(orders|quotes|inquiries|order-requests)|production\/work-orders)\/pictures$/, why: 'the small pictures of a page of records (a read in a POST, its record ids in the body): it answers, it writes nothing' },
   // ---- end fx-6
+  // ---- owb-pd-f6: the product list's batch look read (its picture column reads it in every view since owb-pd4, StylesPage.tsx)
+  { path: /^\/product\/pictures\/looks$/, why: "each product's main picture, picture count and colourways (modules/product/images/gallery.ts galleryLooks, a read in a POST, ≤ 60 style ids in the body): it answers, it writes nothing" },
   // ---- op-fx4: the order page's questions (th9-order-page runs them in the full flow for the first time)
   { path: /^\/sales\/orders\/[0-9a-f-]+\/amendments\/preview$/, why: "what an amendment would change and what each work order would do (modules/sales/orders/amend.ts previewAmendment): it answers, it writes nothing" },
   { path: /^\/shipping\/shipments\/elsewhere\/preview$/, why: 'what recording a shipment made elsewhere would say now (modules/shipping/elsewhere/elsewhere.ts previewElsewhere): nothing written' },
@@ -120,7 +122,7 @@ export const endChecks = {
       // A repeat of a write (same Idempotency-Key) answers from the first one's receipt: its audit rows are the first's.
       const auditedKeys = new Set(counted.filter((capture) => capture.idempotencyKey && capture.requestId && audited.has(capture.requestId)).map((capture) => capture.idempotencyKey))
       const unaudited = counted.filter((capture) => !(capture.requestId && audited.has(capture.requestId)) && !(capture.idempotencyKey && auditedKeys.has(capture.idempotencyKey))).map(describe)
-      test.info().annotations.push({ type: 'audit', description: `${counted.length} writes through the screens, ${counted.length - unaudited.length} audited; ${writes.length - counted.length} that write nothing by design (uploads to the file store, the sign-in’s password step, the DDT preview, the gate’s lapse check, the duplicate check, the threads’ unread counts, the tablets’ state reports) not counted` })
+      test.info().annotations.push({ type: 'audit', description: `${counted.length} writes through the screens, ${counted.length - unaudited.length} audited; ${writes.length - counted.length} that write nothing by design (uploads to the file store, the sign-in’s password step, the DDT preview, the gate’s lapse check, the duplicate check, the threads’ unread counts, the tablets’ state reports, the product list’s picture looks) not counted` })
       expect(writes.length, 'the screens made writes').toBeGreaterThan(0)
       expect(unaudited, 'writes without an audit row').toEqual([])
     })
