@@ -37,7 +37,7 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
  * does not: the address (company and page), client-side navigation, the remembered site and company (per person,
  * scope-memory.ts), signing out, and the page language on `<html>` (the person's own, PLT-127).
  * B-W2b-05: the scope every page reads (company and site, `useOfficeScope`), the tab's one live connection, the frame
- * (the Office, a window page, the print view of any page) and the last page per area for the phone's tabs.
+ * (the Office, a window page, the print view of any page) and the last page per area for the phone person menu's area rows.
  */
 export function OfficeShell({ session, company, site: initialSite = null, children }: { session: OfficeSession; company: string; site?: string | null; children?: ReactNode }) {
   const router = useRouter()
@@ -95,7 +95,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
     [session.company, session.sites, session.allSites, site],
   )
 
-  // B-W2b-05 (PLT-162): the page of each area this person used last (the phone's tabs open there).
+  // B-W2b-05 (PLT-162): the page of each area this person used last (owr-b-3: the phone person menu's area rows open there).
   const personKey = `${person.tenantId}:${person.userId}`
   const [lastPages, setLastPages] = useState<LastPages>({})
   useEffect(() => setLastPages(readLastPages(personKey)), [personKey])

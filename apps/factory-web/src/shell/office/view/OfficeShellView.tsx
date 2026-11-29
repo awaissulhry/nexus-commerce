@@ -22,7 +22,7 @@ import { PrintFrameView } from '../../print/view/PrintFrameView'
 import { scopeChip, scopeOf } from '../../scope/scope-model'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import { MFA_HINT_ID } from '../mfa-hint'
-import { areaTabHref, phoneNav, type LastPages } from '../phone-bar'
+import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import '../office-shell.css'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
 import { BandSlotContext, useBandSlotHost } from '../band-slot'
@@ -57,8 +57,9 @@ import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
  *    owb-of-lm23 — the Owner, 2026-11-28 22:14 (as on 2026-10-28): "it isn't supposed to be a vertical bar along the left side of
  *    the page. It's supposed to be a button just next to the heading, like it's on nexus-commerce": never docked, at any size
  *    (owb-of-lm18's PC column is undone; heading-button.vitest holds it);
- *  - on a phone (under 720 px) no rail: the DS `BottomBar` — B-W2b-05 (PLT-162): the person's own 4 tabs
- *    (phone-bar.ts), each opening the area's page used last, and More (the DS sheet) with every other area.
+ *  - on a phone (under 720 px) no rail: the DS `BottomBar` — owr-b-3 (plan § 1 group 2, R2 B; was B-W2b-05's area tabs + More):
+ *    four fixed PAGE tabs, Today · Orders · Baskets · Shipping, the ones the person may open (phone-bar.ts), and NO More; every other
+ *    area is a row of the person menu on a phone, opening the area's page used last.
  * B-W2b-05 also: the band says the tab's live state and holds Print (the page's print view in a new tab, PLT-171); a
  * WINDOW page (office-nav WINDOW_PAGES) is drawn in window mode — no rail, no Pages, no bottom bar: a slim bar with
  * Back to Office, the page's name, the company and site, the live state and Close — and its navigation row opens it
@@ -95,7 +96,7 @@ export interface OfficeShellViewModel {
   printedAt?: string
   /** B-W2b-05 (COL-077): the tab's live connection, said in the band (absent: not said, as in most design cases). */
   live?: LiveState
-  /** B-W2b-05 (PLT-162): the page of each area the person used last (the phone's tabs open there). */
+  /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
   lastPages?: LastPages
   switcher: CompanySwitcherViewModel
   user: { displayName: string; email: string }
@@ -183,9 +184,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const frame = model.frame ?? 'office'
-  // B-W2b-05 (PLT-162): the person's own phone tabs; a tab opens the area's page used last.
-  const phone = useMemo(() => phoneNav(nav), [nav])
-  const tabHref = (address: string) => toHref(areaTabHref(nav, model.lastPages ?? {}, address))
+  // owr-b-3 (R2 B): the phone's four fixed page tabs (the ones the person may open) and the areas they leave to the person menu.
+  const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])
   const companyFree = (href: string) => (href.startsWith(`${prefix}/`) ? href.slice(prefix.length) : href === prefix ? '/' : href)
   // A window may close itself only when it is the tab's first page (opened from a row, or by ⌘-click).
   const [closable, setClosable] = useState(false)
@@ -310,6 +310,12 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         { id: 'sep-switcher', separator: true },
         { id: 'search', label: t('topbar.searchPlaceholder'), icon: <Search size={15} aria-hidden />, onSelect: () => setPaletteOpen(true) },
         { id: 'sep-search', separator: true },
+        // owr-b-3 (R2 B): the areas the phone bar does not hold (no More), each opening its page used last.
+        ...phone.places.map((place) => {
+          const Icon = place.icon
+          return { id: `place-${place.id}`, label: place.label, icon: <Icon size={15} aria-hidden />, href: toHref(areaTabHref(nav, model.lastPages ?? {}, place.href)) }
+        }),
+        ...(phone.places.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
       ]
     : []
   const personItems: MenuItemDef[] = [
@@ -446,10 +452,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       </div>
 
       <BottomBar
-        nav={phone}
+        /* owr-b-3 (prototype ui.js:177): Today · Orders · Baskets · Shipping — each tab its own page, no More. */
+        nav={phone.bar}
         pathname={model.path}
         LinkComponent={ShellLink}
-        href={tabHref}
+        href={toHref}
         count={count}
         labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), count: (n) => t('bottomBar.count', { count: n }), currentInside: t('bottomBar.currentInside') }}
       />

@@ -311,6 +311,10 @@
     "count_other": "{count} waiting",
     "currentInside": "current page is here"
   },
+  "phoneBar": {
+    "baskets": "Baskets",
+    "shipping": "Shipping"
+  },
   "switcher": {
     "noCompany": "No company",
     "allSites": "All sites",

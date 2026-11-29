@@ -311,6 +311,10 @@
     "count_other": "{count} in attesa",
     "currentInside": "qui c'è la pagina attuale"
   },
+  "phoneBar": {
+    "baskets": "Cesti",
+    "shipping": "Spedizioni"
+  },
   "switcher": {
     "noCompany": "Nessuna società",
     "allSites": "Tutte le sedi",
