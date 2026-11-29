@@ -111,7 +111,7 @@ async function signInAs(flow: Flow, partyId: string, member: { name: string; ema
 }
 
 /** The New order window (the DS Modal of the window shell) that holds the Subject. */
-const windowOf = (page: Page): Locator => page.getByRole('dialog').filter({ has: page.getByLabel(DW('mail.subject'), { exact: true }) })
+const windowOf = (page: Page): Locator => page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: DW('mail.subject'), exact: true }) })
 /** The window's ONE act: "Send to the factory". */
 const sendOf = (page: Page): Locator => windowOf(page).getByRole('button', { name: DW('window.send'), exact: true })
 
@@ -146,7 +146,7 @@ export default defineStage({
       // starts NO draft; the Subject's words make a NEW draft (they save after a short pause: the address keeps it).
       const before = await draftsOfAlpha()
       await designer.go('/orders/new')
-      const subject = page.getByLabel(DW('mail.subject'), { exact: true })
+      const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
       await seen(subject, 60_000)
       const win = windowOf(page)
       // The brand's drafts to continue: "Drafts n" in the window's head (the seed's own among them, never deleted).
@@ -210,7 +210,7 @@ export default defineStage({
       const { page } = buyer
       await buyer.go(`/orders/new?draft=${draftId}`)
       // owb-po-f4b: the same window on the same draft — its Subject holds the Designer's words whole.
-      const subject = page.getByLabel(DW('mail.subject'), { exact: true })
+      const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
       await expect(subject).toHaveValue(DRAFT_WORDS, { timeout: 60_000 })
       const win = windowOf(page)
       // The Buyer's own "Your price" (a price holder's): the lines table's column.
