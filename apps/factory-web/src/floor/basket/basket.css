@@ -610,6 +610,10 @@ button.fw-bk-stepbar:focus-visible {
   box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-fg);
 }
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): its icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+.fw-bk-tile[data-tone='first'] .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
+}
 /* outlined red with red words (P `.fbtn2.red`): Will be late, Not good: send back, Skip — the red's solid step (P `#b91c1c`) */
 .fw-bk-red.nds-floor-btn {
   border-width: 2px;
@@ -1358,14 +1362,16 @@ button.fw-bk-srow[aria-disabled='true'] {
   font-size: var(--nds-font-size-md);
   text-align: start;
 }
+/* owb-fl-lm12b (P `.fbtn2.inl.tone.t-orange[aria-pressed]`): the chosen chip carries orange's tone class — its line and ring orange's
+   solid step, its icon solid in light / the text step in dark (lib/dept-solid); the words stay the text step */
 .fw-bk-whychip[data-on].nds-floor-btn {
-  border-color: var(--nds-grid-tone-orange-fg);
-  background: var(--nds-grid-tone-orange-bg);
-  box-shadow: inset 0 0 0 2px var(--nds-grid-tone-orange-fg);
-  color: var(--nds-grid-tone-orange-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-fg);
 }
 .fw-bk-whychip[data-on] .nds-floor-icon {
-  color: var(--nds-grid-tone-orange-fg);
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-bk-tiles3 {
   display: grid;
@@ -1451,11 +1457,16 @@ button.fw-bk-srow[aria-disabled='true'] {
   display: grid;
   gap: var(--nds-space-8);
 }
+/* owb-fl-lm12b (P `.fbtn2.tone.t-<tone>`): an "Add a step" tile — its line its department's solid step, its icon solid in light / the
+   text step in dark (lib/dept-solid); the words stay the text step */
 .fw-bk-dtile.nds-floor-btn {
   min-height: 4.25rem;
-  border-color: var(--fw-dept-fg);
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
+}
+.fw-bk-dtile .nds-floor-icon {
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 /* the foot: ONE button, or a short Back and a wide Save the route (P `.fs-f2`) */
 .fw-bk-foot {

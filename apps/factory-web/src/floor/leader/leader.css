@@ -707,8 +707,9 @@
   color: var(--fw-dept-fg);
   font-weight: var(--nds-font-weight-bold);
 }
+/* owb-fl-lm12b (P `.fbtn2.tone .ic`): the icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
 .fw-ld-ask .nds-floor-icon {
-  color: var(--fw-dept-fg);
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 /* the team's ask is open: "The office is told", yellow, as high as the button it stands for — owb-fl-lm12 row 18 (P `.fstate.t-yellow`,
    min-height 56 px): a borderless pill, 15 px bold words, the 18 px hourglass */
@@ -766,8 +767,9 @@
   line-height: 1.2;
   text-align: center;
 }
+/* owb-fl-lm12b (P teamNeedModal `.fbtn2.tone.t-purple` `.ic`): the icon in the solid step in light, the text step in dark */
 .fw-ld-need-tile .nds-floor-icon {
-  color: var(--fw-dept-fg);
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-ld-need-tile .nds-floor-icon svg {
   width: 1.75rem;

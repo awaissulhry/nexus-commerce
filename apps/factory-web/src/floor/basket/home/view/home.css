@@ -139,12 +139,14 @@ button.fw-fy {
   justify-content: flex-end;
   max-width: 100%;
 }
+/* owb-fl-lm12b (P `.fbtn2.inl.tone.t-emerald`): "✓ Seen" — its line emerald's solid step, its icon solid in light / the text step in dark
+   (lib/dept-solid); the words stay the text step. The card's own line stays the tone's rule, as P `.fnews` */
 .nds-floor-btn.fw-fy-seen {
   flex: 1 1 auto;
   gap: var(--nds-space-8);
   min-height: 3.5rem;
   padding-inline: var(--nds-space-16);
-  border: 2px solid var(--fw-dept-fg);
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-xl);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
@@ -152,7 +154,7 @@ button.fw-fy {
   white-space: nowrap;
 }
 .fw-fy-seen .nds-floor-icon {
-  color: var(--fw-dept-fg);
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 
 /* ── a basket of this department: the card in its department's colour ───────────────────────────────────────────────── */
@@ -385,6 +387,8 @@ button.fw-fy {
 .fw-dpick-icon {
   width: 28px;
   height: 28px;
+  /* owb-fl-lm12b (P `.fbtn2.tone .ic`): the icon in the solid step in light, the text step in dark (lib/dept-solid `--fw-dept-icon`) */
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-dpick-name {
   line-height: 1.2;

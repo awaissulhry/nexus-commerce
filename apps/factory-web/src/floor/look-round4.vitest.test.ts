@@ -195,3 +195,95 @@ describe('row 31: the floor chain — the life chip always, its disc solid; a he
     expect(rule(sheet, ".fw-fc-acts > .nds-floor-btn[aria-disabled='true'] .nds-floor-icon")).toContain('color: var(--nds-text-2);')
   })
 })
+
+/**
+ * owb-fl-lm12b (lm12's open points 1, 2, 4): the icon on every coloured tile draws the solid step in light and the text step in dark
+ * (ONE variable in lib/dept-solid, `--fw-dept-icon`); the chain head's life chip is ONE size in every state (P `.chip`: 12 px, 24 px
+ * high); "✓ Seen" on a For you card, the route editor's "Add a step" tiles and its chosen "why" chip take the solid step.
+ */
+describe('lm12b point 1: a coloured tile\'s icon — solid in light, the text step in dark', () => {
+  const ICON = 'color: var(--fw-dept-icon, var(--fw-dept-fg'
+
+  it('ONE variable on every tone class: the solid step in light, the tone\'s text step in dark; no raw colour', () => {
+    const table = css('../lib/dept-solid/dept-solid.css')
+    expect(table).toContain("[class*='fw-dept-tone-'] {\n  --fw-dept-on: var(--nds-white);\n  --fw-dept-icon: var(--fw-dept-solid);\n}")
+    expect(table).toContain(":root.dark [class*='fw-dept-tone-'] {\n  --fw-dept-solid: var(--fw-dept-rule);\n  --fw-dept-icon: var(--fw-dept-fg);\n}")
+    expect(table).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d|hsla?\(/i)
+  })
+
+  it('every coloured tile\'s icon reads it (the text step where no tone is set)', () => {
+    const icons: ReadonlyArray<readonly [string, string]> = [
+      ['./basket/home/view/home.css', '.fw-dpick-icon'],
+      ['./basket/home/view/home.css', '.fw-fy-seen .nds-floor-icon'],
+      ['./basket/help/help2.css', ".fw-h2-tile[data-tone='ask'] .nds-floor-icon"],
+      ['./basket/help/help2.css', '.fw-h2-whom .nds-floor-icon'],
+      ['./basket/basket.css', ".fw-bk-tile[data-tone='first'] .nds-floor-icon"],
+      ['./basket/basket.css', '.fw-bk-whychip[data-on] .nds-floor-icon'],
+      ['./basket/basket.css', '.fw-bk-dtile .nds-floor-icon'],
+      ['./leader/leader.css', '.fw-ld-ask .nds-floor-icon'],
+      ['./leader/leader.css', '.fw-ld-need-tile .nds-floor-icon'],
+    ]
+    for (const [file, selector] of icons) expect(rule(css(file), selector), selector).toContain(`${ICON}));`)
+    expect(rule(css('./scan/view/basket-scan.css'), '.fw-bscan-open .nds-floor-icon')).toContain(`${ICON}, var(--nds-primary)));`)
+  })
+})
+
+describe('lm12b point 4: "✓ Seen", the "Add a step" tiles and the chosen "why" chip on the solid step', () => {
+  it('"✓ Seen": its line solid; the For you card\'s own line stays the tone\'s rule (P `.fnews`)', () => {
+    const sheet = css('./basket/home/view/home.css')
+    expect(rule(sheet, '.nds-floor-btn.fw-fy-seen')).toContain(`border: 2px solid ${SOLID}));`)
+    expect(rule(sheet, '.fw-fy')).toContain('border: 1.5px solid var(--fw-dept-rule);')
+  })
+
+  it('an "Add a step" tile: its department\'s solid line, the words its text step', () => {
+    const tile = rule(css('./basket/basket.css'), '.fw-bk-dtile.nds-floor-btn')
+    expect(tile).toContain(`border-color: ${SOLID}));`)
+    expect(tile).toContain('color: var(--fw-dept-fg);')
+  })
+
+  it('the chosen "why" chip carries orange\'s tone class; its line and ring solid, no raw tone token left', () => {
+    expect(src('./basket/route/view/RouteEditorView.tsx')).toContain("className={model.draft.why === why ? `fw-bk-inl fw-bk-whychip ${departmentToneClass('orange')}` : 'fw-bk-inl fw-bk-whychip'}")
+    const chip = rule(css('./basket/basket.css'), ".fw-bk-whychip[data-on].nds-floor-btn")
+    expect(chip).toContain(`border-color: ${SOLID}));`)
+    expect(chip).toContain(`box-shadow: inset 0 0 0 2px ${SOLID}));`)
+    expect(chip).not.toContain('--nds-grid-tone-orange')
+  })
+})
+
+describe('lm12b point 2: the chain head\'s life chip — one size in every state (P `.chip`: 12 px, 24 px high)', () => {
+  const dept = (number: number, name: string, tone: string) => ({ id: `dept-${number}`, number, name, shortName: name, nameI18n: null, tone, icon: 'layers' })
+  const answer = (life: 'IN_PRODUCTION' | 'CONFIRMED') => ({
+    line: { id: 'line-1', name: 'Line 1 (A1)' },
+    order: { salesOrderId: 'order-105', number: 'SEED-SO-0105', customerCode: 'SEED-C4', subject: 'Team wear', life },
+    steps: [{ operationId: 'op-print', name: 'Print the logo', department: dept(3, 'Patch & print', 'pink'), waiting: 12, done: 0, slowest: false }],
+    lots: [{ workOrderSizeId: 'cell-s', model: 'HOODIE', size: 'S', quantity: 12, bundleSize: 12, perStep: [{ operationId: 'op-print', done: 0, waiting: 12 }] }],
+  })
+  const head = (life: 'IN_PRODUCTION' | 'CONFIRMED') => {
+    const html = renderToString(
+      createElement(
+        I18nProvider,
+        { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board']) },
+        createElement(ChainView, { model: { lineId: 'line-1', chain: floorChainSchema.parse(answer(life)), step: 'op-print', state: 'ready', online: true, last: null, now: 0, busy: null, problem: null }, onAction: () => undefined }),
+      ),
+    )
+    return html.slice(html.indexOf('fw-fc-hero-row'), html.indexOf('fw-fc-hero-facts'))
+  }
+
+  it('made on the chain: 12 px semibold, 24 px high, the 18 px disc with the 11 px route icon', () => {
+    expect(head('IN_PRODUCTION')).toContain('fw-fc-life')
+    const sheet = css('./chains/chain-pictures.css')
+    const chip = rule(sheet, '.fw-fc-hero-row > .fw-ld-chip.fw-fc-life')
+    for (const part of ['min-height: 24px;', 'font-size: var(--nds-font-size-sm);', 'font-weight: var(--nds-font-weight-semibold);', 'gap: var(--nds-space-6);']) expect(chip, part).toContain(part)
+    const disc = rule(sheet, ".fw-fc-hero-row .fw-fc-life > span[aria-hidden='true']")
+    expect(disc).toContain('width: 18px;')
+    expect(disc).toContain('height: 18px;')
+    expect(rule(sheet, '.fw-fc-hero-row .fw-fc-life svg')).toContain('width: 11px;')
+  })
+
+  it('not made on the chain: the office\'s StateChip, set to the same 12 px and 24 px in the floor head', () => {
+    expect(head('CONFIRMED')).toMatch(/class="nds-pill [^"]*fw-sheet-st[^"]*"[^>]*data-life="CONFIRMED"/)
+    const pill = rule(css('./chains/chain-pictures.css'), '.fw-fc-hero-row > .nds-pill.fw-sheet-st')
+    expect(pill).toContain('min-height: 24px;')
+    expect(pill).toContain('font-size: var(--nds-font-size-sm);')
+  })
+})

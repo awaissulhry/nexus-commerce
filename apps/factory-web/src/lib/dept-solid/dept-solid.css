@@ -9,6 +9,7 @@
  * the nearest step that stays apart from its neighbours (red: the DS strong danger, not the red-700 that equals orange); slate its own
  * text and rule; pink (no DS pink step) the DS red and purple. Set on every tone class (lib/department sets `--fw-dept-bg|fg|rule` on
  * the same class), so a part in another department's colour draws ITS solid. The words on it: white in both themes (`--fw-dept-on`).
+ * owb-fl-lm12b: `--fw-dept-icon`, the icon on a coloured tile — solid in light, the tone's text step in dark.
  * DS tokens only, no raw colour. Used by S5 (floor/frame/view/PhoneBars.tsx, areas/production/baskets, areas/production/chains).
  */
 .fw-dept-tone-slate {
@@ -43,8 +44,11 @@
 }
 :root.dark [class*='fw-dept-tone-'] {
   --fw-dept-solid: var(--fw-dept-rule);
+  --fw-dept-icon: var(--fw-dept-fg);
 }
-/* the words on the solid step: white in both themes, as the prototype */
+/* the words on the solid step: white in both themes, as the prototype. owb-fl-lm12b (P `.fbtn2.tone .ic{color:var(--t-solid)}`, dark
+   `--t-fg`): the ICON on a coloured tile (`--fw-dept-icon`) — the solid step in light, the tone's text step in dark (above) */
 [class*='fw-dept-tone-'] {
   --fw-dept-on: var(--nds-white);
+  --fw-dept-icon: var(--fw-dept-solid);
 }

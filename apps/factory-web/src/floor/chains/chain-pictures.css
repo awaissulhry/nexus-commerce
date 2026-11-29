@@ -56,21 +56,32 @@
   min-width: 0;
 }
 /* owb-fl-lm12 row 31 (P v2.css `.chip .dotn`): made on the chain, the life chip's route icon sits in the step's solid disc with a white
-   icon, the chip's start close to it (lib/dept-solid) */
+   icon (lib/dept-solid). owb-fl-lm12b (P v2.css `.chip`: 12 px semibold, 24 px high, 2 · 10 · 2 · 3 px, gap 6; `.dotn` 18 px, its icon
+   11 px): the head's life chip is ONE size in every state — this chip and the office's StateChip (the DS Pill) below */
 .fw-fc-hero-row > .fw-ld-chip.fw-fc-life {
-  padding-inline-start: var(--nds-space-2);
+  gap: var(--nds-space-6);
+  min-height: 24px;
+  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.2;
 }
 .fw-fc-hero-row .fw-fc-life > span[aria-hidden='true'] {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1.5em;
-  height: 1.5em;
+  width: 18px;
+  height: 18px;
   border-radius: var(--nds-radius-full);
   background: var(--fw-dept-solid, var(--fw-dept-fg));
   color: var(--fw-dept-on, var(--nds-surface));
 }
 .fw-fc-hero-row .fw-fc-life svg {
-  width: 0.9em;
-  height: 0.9em;
+  width: 11px;
+  height: 11px;
+}
+/* not made on the chain: the office's StateChip at the same 12 px and 24 px (the DS Pill's own default is 11 px) */
+.fw-fc-hero-row > .nds-pill.fw-sheet-st {
+  min-height: 24px;
+  font-size: var(--nds-font-size-sm);
 }
