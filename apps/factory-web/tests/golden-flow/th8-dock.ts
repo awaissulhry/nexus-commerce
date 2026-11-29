@@ -44,7 +44,8 @@ const PORTAL = words('portal') // owb-po-f1f: the band's Chat button
  * thread (PortalThread, the partner face) inside. Answers that thread, its box ready.
  */
 async function orderChat(portal: Page): Promise<Locator> {
-  await portal.locator('.fw-pband button.fw-pband-thread').filter({ hasText: PORTAL('record.frame.messages') }).first().click()
+  // owb-po-f4: by its role and name in the band ("Chat", "Chat, 2 new messages"; the top bar's Chat is outside the band).
+  await portal.locator('.fw-pband').getByRole('button', { name: startsWith(PORTAL('record.frame.messages')) }).first().click()
   const panel = portal.locator('.nds-drawer.fw-pchat')
   await seen(panel, 60_000)
   const thread = panel.locator('.fw-pchat-thread')

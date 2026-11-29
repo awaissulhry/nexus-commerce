@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import type { TabItem } from '@nexus/ui/components'
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
@@ -224,11 +224,28 @@ export function usePortalBand(band: PortalBand | null): void {
   const set = useContext(BandContext)
   const latest = useRef(band)
   latest.current = band
-  const key = JSON.stringify(band, (name, value) => (typeof value === 'function' ? `fn:${name}` : value))
+  const key = bandKeyOf(band)
   useEffect(() => {
     set?.(bandCalling(latest))
   }, [set, key])
   useEffect(() => () => set?.(null), [set])
+}
+
+/**
+ * owb-po-f4 (S4's browser golden run, th8-dock): the band's data as a key. A band holds React elements — a tab's dot or tinted count
+ * (owb-po-lm3), a button's icon (owb-po-lm5) — and in the browser's development build an element carries its owner (a fiber, a
+ * circular object): `JSON.stringify` threw "Converting circular structure to JSON" and the order page could not load. An element
+ * counts by what it draws (its type's name, key and props), a callback by its name.
+ */
+export function bandKeyOf(band: PortalBand | null): string {
+  return JSON.stringify(band, (name, value: unknown) => {
+    if (typeof value === 'function') return `fn:${name}`
+    if (isValidElement(value)) {
+      const type = value.type as string | { displayName?: string; name?: string }
+      return { el: typeof type === 'string' ? type : (type.displayName ?? type.name ?? '?'), key: value.key, props: value.props }
+    }
+    return value
+  })
 }
 
 /** The band with each callback calling the page's latest one, found by its id. */
