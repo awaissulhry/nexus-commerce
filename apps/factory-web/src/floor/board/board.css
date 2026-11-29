@@ -263,16 +263,18 @@
   gap: var(--nds-space-6);
   min-width: 0;
 }
+/* owb-fl-lm14 (look row 31; P v2.css `.hero h2`, `.fl .small`): the name 24 px on a 1.45 line, the facts 13 px (one line at 390 px) */
 .fw-fc-hero-name {
   margin: 0;
-  font-size: calc(var(--nds-density-font-body) * 1.25);
+  font-size: 24px;
   font-weight: var(--nds-font-weight-bold);
-  line-height: 1.25;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 .fw-fc-hero-facts {
   color: var(--nds-text-2);
-  font-size: var(--nds-density-font-label);
+  font-size: var(--nds-font-size-base);
 }
 .fw-fc-hero-bar {
   display: flex;
@@ -291,16 +293,17 @@
   border-radius: inherit;
   background: var(--fw-dept-solid, var(--fw-dept-fg));
 }
-.fw-fc-steps {
+/* owb-fl-lm15: renamed from .fw-fc-chainsteps, which floor/tasks/fabriccut/fabriccut.css also defines (a grid) — both load in the one floor app */
+.fw-fc-chainsteps {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-fc-steps > .nds-floor-btn.fw-fb-dchip {
+.fw-fc-chainsteps > .nds-floor-btn.fw-fb-dchip {
   max-width: 100%;
 }
-.fw-fc-steps .fw-fb-dchip-name {
+.fw-fc-chainsteps .fw-fb-dchip-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

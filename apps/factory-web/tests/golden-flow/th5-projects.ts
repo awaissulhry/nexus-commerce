@@ -6,6 +6,7 @@ import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { chooseFromMenu, day, pickDate, audienceChip, chooseAudience } from './_harness/ui'
 import { words } from './_harness/words'
+import { homeHeading } from './_harness/portal-home'
 
 /**
  * B-TH-254 — UI golden flow TH-5 (threads plan; PROJ.record, PROJ.portal; wall W38, T00 at the screen level — the screens' twin of
@@ -252,7 +253,7 @@ export default defineStage({
       await flow.shot(page, 'alpha-project')
       // Its Home lists the project by name, never by the office's number.
       await alpha.go('')
-      await seen(page.getByRole('heading', { name: words('portal-customer-home')('title'), exact: true }), 60_000)
+      await seen(homeHeading(page), 60_000) // owb-po-f4b: the Home's heading is the band's greeting
       expect(await pageWords(page)).not.toContain(run.number)
       // The office reads the answer.
       await sales.go(`/products/projects/${run.id}`)
@@ -309,7 +310,7 @@ export default defineStage({
       }
 
       await beta.go('')
-      await seen(beta.page.getByRole('heading', { name: words('portal-customer-home')('title'), exact: true }), 60_000)
+      await seen(homeHeading(beta.page), 60_000) // owb-po-f4b: the band's greeting
       await scanned(flow, beta.page, BRAND_ALPHA, forBeta, 'beta home')
       await beta.go('/samples')
       await seen(beta.page.getByText(SAMPLES('title')).first(), 60_000)

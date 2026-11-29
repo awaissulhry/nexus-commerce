@@ -11,7 +11,14 @@ import { departmentSchema } from '../baskets/api'
  *   GET /production/chains/:lineId?operationId= → { line, order, steps: [{ operationId, name, department, waiting, done, slowest }],
  *                                                lots: [{ workOrderSizeId, model, size, quantity, bundleSize, perStep: [{ operationId, done,
  *                                                waiting }] }] } (owb-fl-lm11: `order`, `quantity`, `bundleSize`)
+ *   owb-fl-lm14 (look row 30): `pictures` (the head card's models) and each lot's `picture` — the server's owb-fl-lm8 fields (the office
+ *   reads the order's chosen picture); one with no address yet (`src` null) is no picture.
  */
+
+/** owb-fl-lm14 (P/lines.js chainHead `orderPics(o, 84)`, chainMatrix `pic(…, 34)`): an order's picture as the office may see it. */
+const chainPicture = z.object({ fileId: z.string(), src: z.string().nullable() })
+const pictureOrNull = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), z.object({ fileId: z.string(), src: z.string() }).nullable())
+export type ChainPicture = { readonly fileId: string; readonly src: string }
 
 export const linesSchema = z.object({ lines: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), workOrders: z.number().optional() })) })
 export type ChainLine = z.infer<typeof linesSchema>['lines'][number]
@@ -27,6 +34,11 @@ export const chainSchema = z.object({
     .object({ salesOrderId: z.string(), number: z.string(), customerCode: z.string().nullable(), customerName: z.string().nullable().optional(), subject: z.string().nullable(), life: z.enum(ORDER_LIFE) })
     .nullable()
     .optional(),
+  /** owb-fl-lm14: the pictures of the line's orders (distinct, at most a few), as the office may see them; absent: an older answer. */
+  pictures: z
+    .array(chainPicture)
+    .transform((list) => list.flatMap((picture): ChainPicture[] => (picture.src ? [{ fileId: picture.fileId, src: picture.src }] : [])))
+    .optional(),
   steps: z.array(z.object({ operationId: z.string(), name: z.string(), department: departmentSchema.nullable().optional(), waiting: z.number(), done: z.number(), slowest: z.boolean() })),
   lots: z.array(
     z.object({
@@ -38,6 +50,8 @@ export const chainSchema = z.object({
       /** One bundle's pieces (the "+12"), when the server gives it; owb-fl-lm11: null when the lot has no bundle yet. */
       bundleSize: z.number().nullable().optional(),
       perStep: z.array(z.object({ operationId: z.string(), done: z.number(), waiting: z.number() })),
+      /** owb-fl-lm14: the lot's picture (its order's); null: none. */
+      picture: pictureOrNull.optional(),
     }),
   ),
 })
