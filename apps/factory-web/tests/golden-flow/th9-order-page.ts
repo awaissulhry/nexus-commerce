@@ -36,7 +36,8 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      (set-up: 10-work-order's flow);
  *   3  Lines changed in place (Sales, F-OL-05): Review and save says what each work order does — the released one waits for
  *      production, the new pieces follow now as a new DRAFT; Save changes; the planner decides the waiting change on the order page;
- *   4  tracking typed, corrected and cleared on SEED-SO-0003's shipment (a carrier booked by hand): "No live tracking";
+ *   4  tracking typed, corrected and cleared on SEED-SO-0003's shipment (a carrier booked by hand): "No live tracking" (owb-ss-f4: on
+ *      the shipment's page › Carrier & tracking, one click from the order's line, as every act of the old row ⋯ — owb-ss-lm1d);
  *   5  a shipment made elsewhere: the dialog on SEED-SO-0002 — its released garments, the paper DDT, no Nexus DDT number; the live
  *      rules said under the fields;
  *   6  a combined shipment of two orders (B-OP-047: N6 on) made in place on SEED-SO-0003 with SEED-SO-0002 added, "Also carries" on
@@ -193,8 +194,34 @@ async function orderOf(flow: Flow, page: Page, number: string): Promise<Made> {
 }
 const statusOf = async (flow: Flow, page: Page, orderId: string): Promise<string> => ((await flow.read(page, `/sales/orders/${orderId}`)).order.status as string)
 const tabs = (page: Page): Locator => page.getByRole('navigation', { name: OD('record.tabsLabel'), exact: true })
-/** A Shipments row of the order page by its shipment number. */
-const shipmentRow = (page: Page, number: string): Locator => page.getByRole('row').filter({ hasText: number })
+/**
+ * owb-ss-f4 (the truth of owb-ss-lm1d #2154, the Owner's LOOK MATCH): the order's Shipments tab draws ONE line per shipment — its
+ * number, pieces, parcels, "To … · carrier · Also carries … · Left / Expected / Delivered … · DDT · Split from / Merged into" and the
+ * tracking, its state, its ONE next step and its open link "Open shipment SH-…" (its page in Warehouse, where the old row's ⋯ acts are).
+ */
+const shipmentLine = (page: Page, number: string): Locator => page.locator('#shipments .fw-os-line-wrap').filter({ has: page.getByRole('link', { name: OS('line.open', { number }), exact: true }) })
+/** owb-ss-f4: the line's open link → the shipment's page in Warehouse (one click), then one of its sections when asked. */
+async function openShipment(desk: Desk, orderId: string, number: string, section?: 'lines' | 'carrier'): Promise<void> {
+  const { page } = desk
+  await desk.go(`/sales/orders/${orderId}?tab=shipments`)
+  const open = shipmentLine(page, number).getByRole('link', { name: OS('line.open', { number }), exact: true })
+  await seen(open, 60_000)
+  await press(open)
+  await page.waitForURL(/\/warehouse\/shipments\/[^/?]+/, { timeout: 60_000 })
+  if (section) await press(page.getByRole('navigation', { name: SHIP('record.tabsLabel'), exact: true }).getByRole('link', { name: startsWith(SHIP(`tab.${section}`)) }).first())
+  await seen(section === 'carrier' ? page.getByRole('heading', { name: DEPTH('transport.title'), exact: true }) : page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), 60_000)
+}
+/** owb-ss-f4: an act of the shipment page's ⋯ (Split…, Move garments to…, Merge into…, travels without a DDT…), its window in place. */
+async function shipmentAct(desk: Desk, orderId: string, number: string, item: string): Promise<Locator> {
+  const { page } = desk
+  await openShipment(desk, orderId, number)
+  await chooseFromMenu(page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), page.getByRole('menuitem', { name: item, exact: true }))
+  const box = dialog(page)
+  await seen(box, 60_000)
+  return box
+}
+/** The tab's Create shipment… — "Create shipment · 12 pieces…" while pieces are ready (owb-ss-lm1c: in the tab's answer line). */
+const CREATE_SHIPMENT = new RegExp(`^(${escape(OD('step.createShipment'))}|${escape(lead(OS('ships.create.withCount')))})`)
 
 /**
  * The waiting order's yes in place by the first of `desks` it is allowed to (the Owner first; a request addressed to Finance may be
@@ -221,14 +248,15 @@ async function yesInPlace(flow: Flow, desks: readonly Desk[], orderId: string): 
 }
 
 /**
- * The tracking dialog of a Shipments row: the number and its typed link (F-OP-135), saved or cleared. F-OS-301: the row's button is
- * "Tracking numbers…"; a shipment with parcels names its number "Consignment number (tracking, AWB or B/L)" and saves with "Save the
- * numbers" (one without parcels keeps "Tracking number" and Save).
+ * The tracking dialog of a shipment: the number and its typed link (F-OP-135), saved or cleared. F-OS-301: a shipment with parcels
+ * names its number "Consignment number (tracking, AWB or B/L)" and saves with "Save the numbers" (one without parcels keeps "Tracking
+ * number" and Save). owb-ss-f4 (owb-ss-lm1d): the row's "Tracking numbers…" left the order's tab — the same window opens from the
+ * shipment's page › Carrier & tracking › How it travels: "Type the tracking number…" (or "Change the tracking number…").
  */
-async function typeTracking(page: Page, number: string, tracking: string | null, link: string | null): Promise<void> {
-  const row = shipmentRow(page, number)
-  await seen(row, 60_000)
-  await press(row.getByRole('button', { name: OS('ships.act.tracking'), exact: true }))
+async function typeTracking(desk: Desk, orderId: string, number: string, tracking: string | null, link: string | null): Promise<void> {
+  const { page } = desk
+  await openShipment(desk, orderId, number, 'carrier')
+  await press(page.getByRole('button', { name: new RegExp(`^(${escape(DEPTH('transport.typeTracking'))}|${escape(DEPTH('transport.changeTracking'))})$`) }).first())
   const box = dialog(page)
   await seen(box)
   await box.getByRole('textbox', { name: OS('door.tracking.consignment'), exact: true }).or(box.getByRole('textbox', { name: DEPTH('transport.trackingNumber'), exact: true })).fill(tracking ?? '')
@@ -511,21 +539,32 @@ export default defineStage({
         notHere('a packed shipment of SEED-SO-0003 or SEED-SO-0002 whose number may be typed here (its carrier booked by hand): none in this world')
         return
       }
+      // owb-ss-f4 (owb-ss-lm1d): typed on the shipment's page (one click from the order's line); the order's line shows the number.
+      // The line draws no "No live tracking" and no "Track ›" any more: the order's read says both (tracking.live, tracking.url).
+      const trackingOf = async (): Promise<Json | null> => ((((await flow.read(page, `/sales/orders/${typedOrder}`)).order.chain.shipments ?? []) as Json[]).find((row) => row.id === typed!.id)?.tracking ?? null) as Json | null
+      const howItTravels = page.locator('.fw-sh-cards, .fw-sh-stack').filter({ has: page.getByRole('heading', { name: DEPTH('transport.title'), exact: true }) }).last()
+      await typeTracking(warehouse, typedOrder, typed.number, TRACKING[0], null)
+      await seen(howItTravels.getByText(TRACKING[0], { exact: true }).first(), 60_000)
+      await expect.poll(async () => (await trackingOf())?.number ?? null, { timeout: 60_000 }).toBe(TRACKING[0])
+      expect(await trackingOf(), 'typed by hand: no live tracking').toMatchObject({ source: 'TYPED', live: false })
       await warehouse.go(`/sales/orders/${typedOrder}?tab=shipments`)
-      await typeTracking(page, typed.number, TRACKING[0], null)
-      await seen(shipmentRow(page, typed.number).getByText(TRACKING[0]), 60_000)
-      await seen(shipmentRow(page, typed.number).getByText(OD('ship.noLive')))
+      await seen(shipmentLine(page, typed.number).getByText(TRACKING[0]), 60_000)
       await flow.shot(page, 'tracking-typed')
-      await typeTracking(page, typed.number, TRACKING[1], TRACK_LINK)
-      await seen(shipmentRow(page, typed.number).getByText(TRACKING[1]), 60_000)
-      await expect(shipmentRow(page, typed.number).getByText(TRACKING[0])).toHaveCount(0)
-      // The typed link beside the number: Track ›, the carrier's page in a new tab (op-fx4: named by its label, "Track shipment <n> on
-      // the carrier's site" — the screen reader's words; "Track ›" is what it shows).
-      const track = shipmentRow(page, typed.number).getByRole('link', { name: OD('ship.trackLink', { number: typed.number }), exact: true }).first()
-      await expect(track).toHaveAttribute('href', TRACK_LINK)
-      await expect(track).toHaveText(OD('ship.track'))
-      await typeTracking(page, typed.number, null, null)
-      await expect(shipmentRow(page, typed.number).getByText(TRACKING[1])).toHaveCount(0, { timeout: 60_000 })
+      await typeTracking(warehouse, typedOrder, typed.number, TRACKING[1], TRACK_LINK)
+      await seen(howItTravels.getByText(TRACKING[1], { exact: true }).first(), 60_000)
+      await expect(howItTravels.getByText(TRACKING[0], { exact: true })).toHaveCount(0)
+      // The typed link beside the number (the customer's Track ›, the carrier's page): kept with the number.
+      await expect.poll(async () => (await trackingOf())?.url ?? null, { timeout: 60_000 }).toBe(TRACK_LINK)
+      expect(await trackingOf()).toMatchObject({ number: TRACKING[1], live: false })
+      await warehouse.go(`/sales/orders/${typedOrder}?tab=shipments`)
+      await seen(shipmentLine(page, typed.number).getByText(TRACKING[1]), 60_000)
+      await expect(shipmentLine(page, typed.number).getByText(TRACKING[0])).toHaveCount(0)
+      await typeTracking(warehouse, typedOrder, typed.number, null, null)
+      await seen(howItTravels.getByText(DEPTH('transport.noTracking'), { exact: true }).first(), 60_000)
+      await expect.poll(async () => (await trackingOf())?.number ?? null, { timeout: 60_000 }).toBeNull()
+      await warehouse.go(`/sales/orders/${typedOrder}?tab=shipments`)
+      await seen(shipmentLine(page, typed.number), 60_000)
+      await expect(shipmentLine(page, typed.number).getByText(TRACKING[1])).toHaveCount(0, { timeout: 60_000 })
       await flow.settle()
     })
 
@@ -573,7 +612,8 @@ export default defineStage({
       const warehouse = await flow.desk('warehouse')
       const { page } = warehouse
       await warehouse.go(`/sales/orders/${world.so3.id}?tab=shipments`)
-      await press(page.getByRole('button', { name: OD('step.createShipment'), exact: true }).first())
+      // owb-ss-f4 (owb-ss-lm1c/d): "Create shipment · 12 pieces…" in the tab's answer line (its plain words while nothing is counted).
+      await press(page.getByRole('button', { name: CREATE_SHIPMENT }).first())
       const box = dialog(page)
       const others = box.getByRole('group', { name: SHIP('new.together.add', { customer: BRAND_ALPHA.legalName }) })
       await seen(others, 60_000)
@@ -594,8 +634,8 @@ export default defineStage({
       await flow.settle()
       for (const [orderId, otherNumber] of [[world.so3.id, world.so2.number], [world.so2.id, world.so3.number]] as const) {
         await warehouse.go(`/sales/orders/${orderId}?tab=shipments`)
-        await seen(shipmentRow(page, shipment.number as string), 60_000)
-        await seen(shipmentRow(page, shipment.number as string).getByText(OD('ship.alsoCarries', { number: otherNumber })))
+        await seen(shipmentLine(page, shipment.number as string), 60_000)
+        await seen(shipmentLine(page, shipment.number as string).getByText(OS('line.alsoCarries', { orders: otherNumber })))
       }
       await flow.shot(page, 'shared-on-both')
     })
@@ -1332,21 +1372,25 @@ export default defineStage({
       const warehouse = await flow.desk('warehouse')
       const { page } = warehouse
       const rowsOf = async (orderId: string): Promise<Json[]> => ((await flow.read(page, `/sales/orders/${orderId}`)).order.chain.shipments ?? []) as Json[]
-      const ownersOf = async (shipmentId: string): Promise<string | null> => {
-        for (const order of [world.so3, world.so2]) if ((await rowsOf(order.id)).some((row) => row.id === shipmentId)) return order.id
-        return null
-      }
-      /** A row's ⋯ on the order's Shipments tab, then one of its items (Warehouse's own window opens in place). */
-      const rowAct = async (orderId: string, number: string, item: string) => {
+      // owb-ss-f4: the order's deliveries read — what the old row's "Set by hand" tag drew (the expected day typed, a delivery over labels).
+      const deliveryOf = async (orderId: string, shipmentId: string): Promise<Json | null> => ((((await flow.read(page, `/sales/orders/${orderId}/deliveries`)).shipments ?? []) as Json[]).find((row) => row.id === shipmentId) ?? null) as Json | null
+      /** owb-ss-f4: Mark delivered… — the line's ONE next step on the order's tab (on its way to the customer), Warehouse's window in place. */
+      const markDelivered = async (orderId: string, number: string): Promise<Locator> => {
         await warehouse.go(`/sales/orders/${orderId}?tab=shipments`)
-        const target = shipmentRow(page, number)
-        await seen(target, 60_000)
-        await press(target.getByRole('button', { name: OS('ships.row.more', { number }), exact: true }))
-        await press(page.getByRole('menuitem', { name: item, exact: true }))
+        await press(shipmentLine(page, number).getByRole('button', { name: OS('ships.act.delivered'), exact: true }))
         const box = dialog(page)
         await seen(box, 60_000)
         return box
       }
+      const ownersOf = async (shipmentId: string): Promise<string | null> => {
+        for (const order of [world.so3, world.so2]) if ((await rowsOf(order.id)).some((row) => row.id === shipmentId)) return order.id
+        return null
+      }
+      // owb-ss-f4 (owb-ss-lm1d): the row's ⋯ left the order's tab — Split…, Move garments to…, Merge into… and travels without a DDT
+      // are the shipment page's ⋯ (shipmentAct: the line's open link, then the act; the SAME Warehouse windows); Take its garments off
+      // is on its Lines & cartons; the expected arrival and the tracking numbers on Carrier & tracking; Mark delivered… is the line's
+      // next step on the order's tab (Warehouse's window in place). The line's small words say Split from / Merged into / no DDT.
+      const rowAct = (orderId: string, number: string, item: string) => shipmentAct(warehouse, orderId, number, item)
 
       // ── D3: split into several, move, merge — on step 6's draft (SEED-SO-0003 first, SEED-SO-0002 beside it) ──
       const shared = (await rowsOf(world.so3.id)).find((row) => row.status === 'DRAFT' && ((row.orders ?? []) as Json[]).length > 1 && row.orders[0]?.id === world.so3.id)
@@ -1376,7 +1420,7 @@ export default defineStage({
           const made = (await rowsOf(owner!)).find((row) => row.id === id)!
           expect(made.splitFrom, 'split from the shared draft').toMatchObject({ id: shared.id })
           await warehouse.go(`/sales/orders/${owner}?tab=shipments`)
-          await seen(shipmentRow(page, made.number as string).getByText(OS('ships.chip.splitFrom', { number: shared.number as string })), 60_000)
+          await seen(shipmentLine(page, made.number as string).getByText(OS('ships.chip.splitFrom', { number: shared.number as string })), 60_000)
         }
       }
 
@@ -1414,7 +1458,7 @@ export default defineStage({
         if ((await rowsOf(secondOwner)).some((row) => row.id === second)) {
           await warehouse.go(`/sales/orders/${secondOwner}?tab=shipments`)
           await press(page.locator('#shipments').getByRole('button', { name: startsWith(lead(OD('ship.showCancelled', { count: 2 }))) }).first())
-          await seen(shipmentRow(page, secondRow.number as string).getByText(OS('ships.chip.mergedInto', { number: firstRow.number as string })), 60_000)
+          await seen(shipmentLine(page, secondRow.number as string).getByText(OS('ships.chip.mergedInto', { number: firstRow.number as string })), 60_000)
         }
         await flow.shot(page, 'shipments-merged')
       }
@@ -1423,7 +1467,11 @@ export default defineStage({
       const onSo2 = shared ? (await rowsOf(world.so2.id)).find((row) => row.id === shared.id) : undefined
       if (!shared || !onSo2) notHere('take this order off…: SEED-SO-0002 has no garment left on step 6’s draft')
       else {
-        const box = await rowAct(world.so2.id, shared.number as string, OS('ships.act.takeOff'))
+        // owb-ss-f4: the shipment page › Lines & cartons — SEED-SO-0002's group (its number heads it) → Take its garments off.
+        await openShipment(warehouse, world.so2.id, shared.number as string, 'lines')
+        await press(page.getByRole('region', { name: startsWith(world.so2.number) }).getByRole('button', { name: DEPTH('shipOrders.takeOff'), exact: true }))
+        const box = dialog(page)
+        await seen(box, 60_000)
         await box.getByRole('textbox', { name: startsWith(OS('door.why')) }).fill(SHIP_WORDS.takeOff)
         await answerOf(page, 'POST', /^\/shipping\/shipments\/[^/]+\/orders\/[^/]+\/take-off$/, () => press(box.getByRole('button', { name: DEPTH('shipOrders.takeOffGo'), exact: true })))
         await flow.settle()
@@ -1440,13 +1488,16 @@ export default defineStage({
         await box.getByRole('textbox', { name: startsWith(OS('door.why')) }).fill(SHIP_WORDS.noDdt)
         await answerOf(page, 'PUT', /^\/shipping\/shipments\/[^/]+\/ddt-required$/, () => press(box.getByRole('button', { name: OS('door.ddt.go'), exact: true })))
         await flow.settle()
-        await seen(shipmentRow(page, draft.number as string).getByText(OS('ships.chip.noDdt')), 60_000)
+        await warehouse.go(`/sales/orders/${world.so3.id}?tab=shipments`)
+        await seen(shipmentLine(page, draft.number as string).getByText(OS('ships.chip.noDdt')), 60_000)
         await flow.shot(page, 'shipments-without-ddt')
         const back = await rowAct(world.so3.id, draft.number as string, OS('ships.act.ddtBack'))
         await back.getByRole('textbox', { name: startsWith(OS('door.why')) }).fill(SHIP_WORDS.ddtBack)
         await answerOf(page, 'PUT', /^\/shipping\/shipments\/[^/]+\/ddt-required$/, () => press(back.getByRole('button', { name: OS('door.ddt.backGo'), exact: true })))
         await flow.settle()
-        await expect(shipmentRow(page, draft.number as string).getByText(OS('ships.chip.noDdt'))).toHaveCount(0, { timeout: 60_000 })
+        await warehouse.go(`/sales/orders/${world.so3.id}?tab=shipments`)
+        await seen(shipmentLine(page, draft.number as string), 60_000)
+        await expect(shipmentLine(page, draft.number as string).getByText(OS('ships.chip.noDdt'))).toHaveCount(0, { timeout: 60_000 })
       }
 
       // ── D4 (B-OS-022): Tracking numbers… per parcel, where a parcel without a label may take one (PACKED or left) ──
@@ -1462,8 +1513,9 @@ export default defineStage({
       }
       if (!typedOn) notHere('tracking numbers per parcel: no packed or left shipment of A carried by a carrier booked by hand with a parcel no label tracks')
       else {
-        await warehouse.go(`/sales/orders/${typedOn.orderId}?tab=shipments`)
-        await press(shipmentRow(page, typedOn.number).getByRole('button', { name: OS('ships.act.tracking'), exact: true }))
+        // owb-ss-f4: the shipment page › Carrier & tracking › How it travels → Type the tracking number… (the same window, per parcel).
+        await openShipment(warehouse, typedOn.orderId, typedOn.number, 'carrier')
+        await press(page.getByRole('button', { name: new RegExp(`^(${escape(DEPTH('transport.typeTracking'))}|${escape(DEPTH('transport.changeTracking'))})$`) }).first())
         const box = dialog(page)
         await seen(box.getByText(startsWith(lead(OS('door.tracking.parcels')))).first(), 60_000)
         for (const seq of typedOn.seqs) await box.getByRole('textbox', { name: OS('door.tracking.parcelNumber', { seq }), exact: true }).fill(SHIP_WORDS.parcel(seq))
@@ -1483,14 +1535,20 @@ export default defineStage({
         // later of today and its departure (the seeds date this departure in the story's days ahead), never a fixed calendar day.
         const leftAt = Date.parse(String(van.shippedAt ?? ''))
         const etaDay = new Date(Math.max(Date.now(), Number.isFinite(leftAt) ? leftAt : 0) + 2 * 86_400_000).toISOString().slice(0, 10)
-        const eta = await rowAct(so0101.id, van.number as string, OS('ships.act.eta'))
+        // owb-ss-f4: the shipment page › Carrier & tracking › How it travels → Set expected arrival… (the same window).
+        await openShipment(warehouse, so0101.id, van.number as string, 'carrier')
+        await press(page.getByRole('button', { name: OS('ships.act.eta'), exact: true }).first())
+        const eta = dialog(page)
+        await seen(eta, 60_000)
         await pickDate(eta, OS('door.eta.day'), etaDay)
         // Why: required when it moves a day the customer already reads (F-OS-306), optional else — always said here.
         await eta.getByRole('textbox').last().fill(SHIP_WORDS.eta)
         await answerOf(page, 'PUT', /^\/shipping\/shipments\/[^/]+\/eta$/, () => press(eta.getByRole('button', { name: OS('door.eta.go'), exact: true })))
         await flow.settle()
+        // Set by hand (the old row's tag): the deliveries read says the day was typed; the order's line says Expected <day>.
+        await expect.poll(async () => (await deliveryOf(so0101.id, van.id as string))?.etaByHand ?? null, { timeout: 60_000 }).toBe(true)
         await warehouse.go(`/sales/orders/${so0101.id}?tab=shipments`)
-        await seen(shipmentRow(page, van.number as string).getByText(OS('ships.dates.setByHand')).first(), 60_000)
+        await seen(shipmentLine(page, van.number as string).getByText(OS('line.expected', { day: dayWords(etaDay) })), 60_000)
         await flow.shot(page, 'shipments-van-expected')
       }
       // A delivery is typed at a time not before the goods left and not in the future: a departure dated ahead takes none yet.
@@ -1498,7 +1556,7 @@ export default defineStage({
       if (van && !(Number.isFinite(vanLeft) && vanLeft <= Date.now())) notHere('Mark delivered… on our van: the seeds date SEED-SO-0101’s departure in the story’s days ahead (a delivery is never before it left)')
       else if (van) {
         const before = await statusOf(flow, page, so0101.id)
-        const delivered = await rowAct(so0101.id, van.number as string, OS('ships.act.delivered'))
+        const delivered = await markDelivered(so0101.id, van.number as string)
         // Our van: why is not asked (no carrier's tracking to know better than). os-fx7 (W-05): the D6 window — one act, no five
         // typed statuses to choose from; Delivered stays final (its payment steps start that day).
         await expect(delivered.getByRole('textbox', { name: startsWith(OS('door.why')) })).toHaveCount(0)
@@ -1511,7 +1569,7 @@ export default defineStage({
         if (before === 'SHIPPED') await expect.poll(() => statusOf(flow, page, so0101.id), { timeout: 60_000 }).toBe('DELIVERED')
         else notHere(`the order following its delivered shipment: SEED-SO-0101 is ${before} in this world, not Shipped`)
         await warehouse.go(`/sales/orders/${so0101.id}?tab=shipments`)
-        await seen(shipmentRow(page, van.number as string).getByText(OD('shipStatus.DELIVERED')).first(), 60_000)
+        await seen(shipmentLine(page, van.number as string).getByText(new RegExp(`${escape(lead(OS('line.delivered')))} \\d{2}/\\d{2}/\\d{4}`)), 60_000)
         await flow.shot(page, 'shipments-van-delivered')
       }
 
@@ -1521,16 +1579,18 @@ export default defineStage({
       if (!labelled) notHere('over carrier labels: no shipment of SEED-SO-0002 on its way with a carrier label in this world')
       else if (!(Number.isFinite(labelledLeft) && labelledLeft <= Date.now())) notHere(`Mark delivered… over carrier labels: the seeds date ${labelled.number as string}’s departure in the story’s days ahead (a delivery is never before it left)`)
       else {
-        const box = await rowAct(world.so2.id, labelled.number as string, OS('ships.act.delivered'))
+        const box = await markDelivered(world.so2.id, labelled.number as string)
         await seen(box.getByText(OS('door.status.labelled')), 60_000)
         await box.getByRole('textbox', { name: startsWith(OS('door.why')) }).fill(SHIP_WORDS.labelled)
         await expect(box.getByRole('radio')).toHaveCount(0) // os-fx7 (W-05): Mark delivered only — never a hand "In transit" over labels
         await answerOf(page, 'POST', /^\/shipping\/shipments\/[^/]+\/own-transport\/events$/, () => press(box.getByRole('button', { name: OS('door.mark.go.DELIVERED'), exact: true })))
         await flow.settle()
         await expect.poll(async () => (await rowsOf(world.so2.id)).find((row) => row.id === labelled.id)?.status, { timeout: 60_000 }).toBe('DELIVERED')
+        // "Set by hand" over a carrier's own labels (a TEST label is never tracked: then it reads as typed by the office) — the old row's
+        // tag; owb-ss-f4: the deliveries read says it (overrode, with the reason), the order's line says Delivered <day>.
+        if (((labelled.parcels ?? []) as Json[]).some((parcel) => parcel.source === 'LABEL')) expect((await deliveryOf(world.so2.id, labelled.id as string))?.byHand, 'set by hand over the carrier').toMatchObject({ overrode: true, reason: SHIP_WORDS.labelled })
         await warehouse.go(`/sales/orders/${world.so2.id}?tab=shipments`)
-        // "Set by hand" over a carrier's own labels (a TEST label is never tracked: then it reads as typed by the office).
-        if (((labelled.parcels ?? []) as Json[]).some((parcel) => parcel.source === 'LABEL')) await seen(shipmentRow(page, labelled.number as string).getByText(OS('ships.dates.setByHand')).first(), 60_000)
+        await seen(shipmentLine(page, labelled.number as string).getByText(new RegExp(`${escape(lead(OS('line.delivered')))} \\d{2}/\\d{2}/\\d{4}`)), 60_000)
         await flow.shot(page, 'shipments-labelled-by-hand')
       }
 
@@ -1540,7 +1600,15 @@ export default defineStage({
         await desk.go(`/sales/orders/${world.so3.id}?tab=shipments`)
         const tab = desk.page.locator('#shipments')
         await seen(tab, 60_000)
-        for (const name of [OS('ships.act.tracking'), OD('step.createShipment'), OD('elsewhere.title')]) await expect(tab.getByRole('button', { name, exact: true }), `${key}: ${name}`).toHaveCount(0)
+        // owb-ss-f4 (owb-ss-lm1c/d): Create shipment… and "Add to SH-…" stand in the tab's answer line; a line's door is its next step
+        // (Pack it… · Mark delivered…) — the open link stays (reading the shipment's page is not a door). Tracking numbers… left the tab.
+        // Sales plans how an order travels (plan.md § 5 D, owb-ss1: shipping.plan), so its Create shipment… is the plan's door; Read-only has none.
+        const answer = desk.page.locator('#ship-answer')
+        await seen(answer, 60_000)
+        if (key === 'reader') await expect(answer.getByRole('button', { name: CREATE_SHIPMENT }), `${key}: Create shipment…`).toHaveCount(0)
+        await expect(answer.getByRole('button', { name: startsWith(lead(OS('ships.addTo'))) }), `${key}: Add to …`).toHaveCount(0)
+        for (const name of [OD('elsewhere.title'), OS('ships.act.delivered')]) await expect(tab.getByRole('button', { name, exact: true }), `${key}: ${name}`).toHaveCount(0)
+        await expect(tab.getByRole('link', { name: startsWith(OS('line.pack')) }), `${key}: Pack it…`).toHaveCount(0)
         await expectNothingOf(desk.page, BRAND_BETA, world.betaNumbers, `A's Shipments tab (${key})`)
         await flow.shot(desk.page, `shipments-${key}`)
       }
