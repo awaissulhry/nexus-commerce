@@ -367,7 +367,8 @@ button.fw-fy {
   min-width: 0;
   min-height: 76px;
   padding: var(--nds-space-8);
-  border: 2px solid var(--fw-dept-fg);
+  /* owb-fl-lm12 G1 (P `.fbtn2.tone`): the line in the department's solid step (lib/dept-solid); the words stay its text step */
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-2xl);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
@@ -389,8 +390,9 @@ button.fw-fy {
   line-height: 1.2;
   text-align: center;
 }
+/* owb-fl-lm12 G1 (P `.fbtn2.tone[aria-pressed]`, `::after`): the chosen tile's ring and its ✓ disc in the solid step, a white tick */
 .nds-floor-btn.fw-dpick-tile[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px var(--fw-dept-fg);
+  box-shadow: inset 0 0 0 2px var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-dpick-on {
   position: absolute;
@@ -402,8 +404,8 @@ button.fw-fy {
   width: 20px;
   height: 20px;
   border-radius: var(--nds-radius-full);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
 }
 .fw-dpick-on > svg {
   width: 13px;

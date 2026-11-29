@@ -407,7 +407,15 @@
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
-.nds-floor-btn.fw-fc-minus[aria-disabled='true'] {
+/* owb-fl-lm12 row 31 (P q-floor.css `.lotacts .fbtn2:disabled`): a held +12 (a full lot) or −12 (not the worker's own last count) —
+   grey words on the sunken surface with a dashed line, not faded and not in the step's tone */
+.fw-fc-acts > .nds-floor-btn[aria-disabled='true'] {
+  opacity: 1;
   border-style: dashed;
+  border-color: var(--nds-border-strong);
   background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-fc-acts > .nds-floor-btn[aria-disabled='true'] .nds-floor-icon {
+  color: var(--nds-text-2);
 }

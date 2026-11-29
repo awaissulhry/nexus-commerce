@@ -4,6 +4,7 @@ import { Check, CircleAlert, Hourglass, Plus, RotateCcw, Route, User, WifiOff } 
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
 import { useT } from '../../../lib/i18n/provider'
+import { StateChip } from '../../../lib/order-cells/view/StateChip'
 import { BasketPic } from '../../basket/parts'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorEmpty, ToneChip } from '../../leader/view/parts'
@@ -28,6 +29,9 @@ import '../chain-pictures.css'
  * owb-fl-lm11 (look row 31; P/lines.js chainHead): the head's name is the chain's ORDER's subject · pieces when every lot is one
  * order's (else the line's name), its life chip sits beside the facts (made on the chain: the step it is at, in that step's colour,
  * also the card's edge) and the facts end "· bundles of n"; a lot says "done / pieces" and +n / −n with one bundle's pieces.
+ * owb-fl-lm12 (look row 31; P/ui.js lifeChip0): the head's life chip always shows when the chain names its order — made on the chain,
+ * the step it is at with the route icon in that step's solid disc; else the order's life word ("Confirmed"), the office page's same
+ * StateChip (lib/order-cells). A held +n (a full lot) or −n draws the prototype's held look: dashed, grey, not faded.
  */
 
 export interface ChainModel {
@@ -103,9 +107,11 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
           </h2>
           <span className="fw-fc-hero-row">
             {place ? (
-              <ToneChip tone={toneOf(place)} icon={<Route />} className="is-small">
+              <ToneChip tone={toneOf(place)} icon={<Route />} className="is-small fw-fc-life">
                 <bdi>{place.name}</bdi>
               </ToneChip>
+            ) : chain.order ? (
+              <StateChip life={chain.order.life} />
             ) : null}
             <span className="fw-fc-hero-facts">{[t('chain.one'), t('chain.models', { count: models }), t('chain.lots', { count: chain.lots.length }), ...(bundle !== null ? [t('chain.bundles', { count: bundle })] : [])].join(' · ')}</span>
           </span>

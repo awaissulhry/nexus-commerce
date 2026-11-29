@@ -109,7 +109,8 @@
 .fw-bscan-type > .fw-bscan-open {
   flex: none;
   min-height: 56px;
-  border: 2px solid var(--fw-dept-fg, var(--nds-primary));
+  /* owb-fl-lm12 G1 (P `.fbtn2.inl.tone`): the line in the department's solid step (lib/dept-solid); the words stay its text step */
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg, var(--nds-primary)));
   background: var(--fw-dept-bg, var(--nds-primary-soft));
   color: var(--fw-dept-fg, var(--nds-primary));
   font-weight: var(--nds-font-weight-bold);
