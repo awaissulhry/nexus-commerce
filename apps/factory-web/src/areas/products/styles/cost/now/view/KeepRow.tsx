@@ -20,6 +20,8 @@ export interface KeepRowModel {
   /** "The factory counts with …" (the kept standard cost) or the rough standard of its kind. */
   readonly counts: Words
   readonly costNow: string
+  /** owb-pd-f4w: the garments per carton typed under More that Keep sends and keeps with the version; null: none typed. */
+  readonly carton?: number | null
   /** The cost now is the standard cost already (the green row, no field, no button). */
   readonly same: boolean
   readonly reason: string
@@ -47,7 +49,7 @@ export function KeepRow({ model, onReason, onKeep }: { model: KeepRowModel; onRe
       <div className="fw-ct-keep" data-tone="differs">
         <AlertTriangle size={16} aria-hidden />
         <p className="fw-ct-keep-words">
-          <b>{say(model.counts)}</b> {t('keep.differs', { amount: model.costNow })} {t(model.alone ? 'keep.alone' : 'keep.fourEyes')}
+          <b>{say(model.counts)}</b> {t('keep.differs', { amount: model.costNow })} {model.carton ? `${t('keep.carton', { count: model.carton })} ` : ''}{t(model.alone ? 'keep.alone' : 'keep.fourEyes')}
         </p>
         <Input value={model.reason} maxLength={KEEP_REASON_MAX} placeholder={t('keep.reasonPlaceholder')} aria-label={t('keep.reason')} onChange={(event) => onReason(event.target.value)} />
         <Button size="sm" heldReason={model.held ? say(model.held) : null} onClick={onKeep}>

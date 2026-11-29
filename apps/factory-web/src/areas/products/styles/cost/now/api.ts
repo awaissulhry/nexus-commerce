@@ -44,8 +44,12 @@ export function readPriceAgainstCost(api: ApiClient, styleId: string, revisionId
 export const keepAnswer = z.object({ mode: z.enum(['KEPT', 'SENT_FOR_APPROVAL']), costSheetId: z.string(), kept: kept.nullable() })
 export type KeepAnswer = z.infer<typeof keepAnswer>
 
-/** `POST /costing/styles/:styleId/revisions/:revisionId/keep { reason, expectedTotal }` — the cost now as the standard cost. */
-export function keepCost(api: ApiClient, styleId: string, revisionId: string, body: { reason: string; expectedTotal: string }): Promise<KeepAnswer> {
+/**
+ * `POST /costing/styles/:styleId/revisions/:revisionId/keep { reason, expectedTotal, piecesPerCarton? }` — the cost now as the standard
+ * cost. owb-pd-f4w (server owb-pd-f4): with the garments per carton typed under More, Keep sends them; the version keeps the number and
+ * the live cost reuses it after.
+ */
+export function keepCost(api: ApiClient, styleId: string, revisionId: string, body: { reason: string; expectedTotal: string; piecesPerCarton?: number }): Promise<KeepAnswer> {
   return api.post(`/costing/styles/${enc(styleId)}/revisions/${enc(revisionId)}/keep`, { body, schema: keepAnswer, idempotencyKey: newIdempotencyKey() })
 }
 

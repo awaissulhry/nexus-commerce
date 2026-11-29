@@ -110,7 +110,9 @@
     },
     "same": "Il costo standard è il costo attuale: {amount}.",
     "sameRead": "Il margine di ogni ordine con questo prodotto lo legge.",
-    "differs": "Il costo attuale è {amount}. Il margine di ogni ordine con questo prodotto legge il costo standard."
+    "differs": "Il costo attuale è {amount}. Il margine di ogni ordine con questo prodotto legge il costo standard.",
+    "carton_one": "Conta con {count} capo per cartone (scritto sotto Altro): Tieni conserva il numero con il costo.",
+    "carton_other": "Conta con {count} capi per cartone (scritti sotto Altro): Tieni conserva il numero con il costo."
   },
   "whatif": {
     "title": "E se",
