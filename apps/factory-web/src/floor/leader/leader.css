@@ -758,7 +758,8 @@
   min-width: 0;
   min-height: 4.75rem;
   padding: var(--nds-space-12) var(--nds-space-8) var(--nds-space-8);
-  border: 2px solid var(--fw-dept-rule);
+  /* owb-fl-lm12b (P teamNeedModal `.fbtn2.tone`): the border on the solid step, as the prototype */
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-3xl);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
