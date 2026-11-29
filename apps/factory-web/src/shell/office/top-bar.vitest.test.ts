@@ -44,7 +44,7 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
     count.value = null
     expect(topBar(draw('owner'))).not.toContain('fw-topbar-chat')
     expect(renderToStaticMarkup(createElement(OfficeChatPanel))).toBe('')
-    expect(renderToStaticMarkup(createElement(OfficeChatPanelHost, { prefix: '/w/DEMO' }, createElement('p', null, 'the office')))).toBe('<p>the office</p>')
+    expect(renderToStaticMarkup(createElement(OfficeChatPanelHost, { prefix: '/w/DEMO', children: createElement('p', null, 'the office') }))).toBe('<p>the office</p>')
   })
 
   it('with S1\'s panel: Chat first in the utility row, its word, pressed while open, naming the panel; no count read yet = no number', () => {
