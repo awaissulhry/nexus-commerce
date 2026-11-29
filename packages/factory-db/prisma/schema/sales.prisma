@@ -849,6 +849,18 @@ model SalesOrderLine {
   /// @grain price
   /// @internal
   priceSteps           Json?
+  // ── owr-b-1 (lane owr- "the order workflow, the rest", BASE wave 1; R3 § 3 B, agreed-prices.prisma): which price the line took.
+  /// Where unitPrice came from: AGREED (the customer's agreed price, S4's agreedOrListPrice) or HAND (typed by a factory
+  /// price holder: "by hand" / "special"); null: priced before agreed prices (every line before this wave). Partner-readable
+  /// (the portal's "agreed" / "by hand" tag). Changes while the line may change (the line guard, unchanged).
+  /// @not-money where the price came from, not a price
+  priceSource          LinePriceSource?
+  /// The agreed unit price of the line (above 0): the price taken with AGREED, kept beside a HAND price so "Back to the
+  /// agreed price" works; null without a source (or HAND with no agreed price). The CHECK
+  /// "SalesOrderLine_price_source_check" of …_owr_book_prices_guards holds the pair.
+  /// @grain price
+  agreedUnitPrice      Decimal?      @db.Decimal(18, 6)
+  // ── end owr-b-1
   /// @grain price
   netAmount            Int
   vatRatePct           Decimal       @db.Decimal(5, 2)

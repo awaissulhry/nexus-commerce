@@ -202,11 +202,18 @@ model Party {
   portalOrderRequests PortalOrderRequest[]
   paymentIntents      PaymentIntent[]
   // owr-b-1 (lane owr-, BASE wave 1) brand-book.prisma: as a brand, its own customer book (the partner reads it, the factory
-  // nothing: D10), its art. 28 acceptances and its "Deliver directly" copies.
+  // nothing: D10), its art. 28 acceptances and its "Deliver directly" copies; agreed-prices.prisma: its agreed prices, their
+  // quantity steps and its price asks.
   brandCustomers       BrandCustomer[]       @relation("BrandCustomerParty")
   brandCustomerChanges BrandCustomerChange[] @relation("BrandCustomerChangeParty")
   brandBookAgreements  BrandBookAgreement[]  @relation("BrandBookAgreementParty")
   orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
+  /// @not-money the relation to its agreed prices (the rows carry the grain)
+  agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
+  /// @not-money the relation to its agreed price steps (quantities)
+  agreedPriceSteps     AgreedPriceStep[]     @relation("AgreedPriceStepParty")
+  /// @not-money the relation to its price asks (the rows carry the grain)
+  agreedPriceAsks      AgreedPriceAsk[]      @relation("AgreedPriceAskParty")
   // supply.prisma: as a supplier, its purchase orders and the requirements it is suggested for.
   purchaseOrders       PurchaseOrder[]
   // W2b-5 supply.prisma, buying-depth.prisma (wave 40/44): the purchase orders delivered to it as a third party (a workshop,

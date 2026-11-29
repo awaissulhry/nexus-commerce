@@ -194,6 +194,13 @@ model OptionValue {
   // W2b-5 sales-pricing.prisma (wave 38/44): the quote and order lines it was chosen on.
   quoteLineOptions      QuoteLineOption[]      @relation("QuoteLineOptionValue")
   salesOrderLineOptions SalesOrderLineOption[] @relation("SalesOrderLineOptionValue")
+  // owr-b-1 (lane owr-, BASE wave 1) agreed-prices.prisma, portal-sales.prisma: as a leather (a value of a MATERIAL group),
+  // the agreed prices and price asks in it, and the portal draft lines that picked it.
+  /// @not-money the relation to the agreed prices in this leather (the rows carry the grain)
+  agreedPrices          AgreedPrice[]            @relation("AgreedPriceMaterial")
+  /// @not-money the relation to the price asks in this leather (the rows carry the grain)
+  agreedPriceAsks       AgreedPriceAsk[]         @relation("AgreedPriceAskMaterial")
+  portalRequestLines    PortalOrderRequestLine[] @relation("PortalOrderRequestLineMaterial")
   // W2b-6 config.prisma (wave 56/57): the quote template lines that start with it.
   quoteTemplateLineOptions QuoteTemplateLineOption[] @relation("QuoteTemplateLineOptionValue")
   // product.prisma: the BOM lines only for it.
