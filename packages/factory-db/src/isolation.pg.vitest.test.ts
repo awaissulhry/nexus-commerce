@@ -125,6 +125,7 @@ import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
+import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -376,6 +377,102 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, salesOrderId: free!.order, salesOrderLineId: free!.line }
   }
   // ---- end owb-pd2w
+  // ---- owr-b-1 DB-A (lane owr-, BASE schema wave 1, …_owr_chat_rest_guards): what a unique key of ids or a partial unique keeps
+  // once moves in the copy (testing/owr-chat-rest.ts and seed/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
+  // One open row per group and person (ChatGroupMember_one_open): the copy names another person who may be in the group (an office
+  // person, or a person of the group's customer; active or invited) and is not in it.
+  if (model === 'ChatGroupMember') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND (u.audience::text = 'OFFICE' OR (u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid))
+          AND NOT EXISTS (SELECT 1 FROM "ChatGroupMember" m WHERE m."tenantId" = u."tenantId" AND m."groupId" = $3::uuid AND m."userId" = u.id AND m."endedAt" IS NULL)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.groupId],
+    )
+    expect(person, 'another person who is not in the group (testing/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // A person is named once per message (its unique key, of ids only): the copy names another person the message may name (an office
+  // person, or a person of the message's customer).
+  if (model === 'ChatMention') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND (u.audience::text = 'OFFICE' OR (u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid))
+          AND NOT EXISTS (SELECT 1 FROM "ChatMention" c WHERE c."tenantId" = u."tenantId" AND c."messageId" = $3::uuid AND c."userId" = u.id)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.messageId],
+    )
+    expect(person, 'another person the message does not name yet (seed/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // A message is deleted for everyone once (its unique key): the copy goes to another message its customer posted or sent (the
+  // portal-frame seed's post), shared with it, not held, not deleted yet.
+  if (model === 'MessageErasure') {
+    const [message] = await admin(
+      `SELECT m.id::text AS id, m."threadId"::text AS thread FROM "Message" m
+        WHERE m."tenantId" = $1::uuid AND m."partyId" = $2::uuid AND m.direction::text = 'INBOUND' AND m."authorKind"::text = 'PARTY' AND NOT m.held
+          AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m.id)
+        ORDER BY m.id LIMIT 1`,
+      [copy.tenantId, copy.partyId],
+    )
+    expect(message, 'another message of the customer not deleted yet (seed/portal-frame.ts)').toBeDefined()
+    return { ...copy, messageId: message!.id, threadId: message!.thread }
+  }
+  // A person hides a message once (its unique key): the copy goes to another message shared with the hider's customer (or, for an
+  // office person, any message) that the person has not hidden.
+  if (model === 'MessageHide') {
+    const [message] = await admin(
+      `SELECT m.id::text AS id, m."threadId"::text AS thread FROM "Message" m
+        WHERE m."tenantId" = $1::uuid AND ($2::uuid IS NULL OR m."partyId" = $2::uuid) AND NOT m.held
+          AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m.id AND h."userId" = $3::uuid)
+        ORDER BY m.id LIMIT 1`,
+      [copy.tenantId, copy.partyId ?? null, copy.userId],
+    )
+    expect(message, 'another message the person has not hidden (testing/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, messageId: message!.id, threadId: message!.thread }
+  }
+  // One open row per order and person (OrderPortalPerson_one_open): the copy names another person of the order's customer (active
+  // or invited: the viewer) who is not on it.
+  if (model === 'OrderPortalPerson') {
+    const [person] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.audience::text = 'PARTNER' AND u."partyId" = $2::uuid AND u.status::text IN ('ACTIVE', 'INVITED')
+          AND NOT EXISTS (SELECT 1 FROM "OrderPortalPerson" o WHERE o."tenantId" = u."tenantId" AND o."recordType" = $3 AND o."recordId" = $4::uuid AND o."userId" = u.id AND o."endedAt" IS NULL)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.recordType, copy.recordId],
+    )
+    expect(person, 'another person of the customer not on the order (seed/portal-auth.ts: the viewer)').toBeDefined()
+    return { ...copy, userId: person!.id }
+  }
+  // One room per site (its unique key, of ids only): the copy goes to a site of the same company with no room (testing/
+  // order-workflow.ts's warehouse A-WH: the CLI seed makes rooms for the plants only).
+  if (model === 'FloorRoom') {
+    const [site] = await admin(
+      `SELECT s.id::text AS id FROM "Site" s
+        WHERE s."tenantId" = $1::uuid AND s."companyId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "FloorRoom" r WHERE r."tenantId" = s."tenantId" AND r."siteId" = s.id)
+        ORDER BY s.id LIMIT 1`,
+      [copy.tenantId, copy.companyId],
+    )
+    expect(site, 'a site of the company with no floor room (testing/order-workflow.ts)').toBeDefined()
+    return { ...copy, siteId: site!.id }
+  }
+  // One Seen mark per suggestion (its unique key, of ids only): the copy goes to another suggestion of the same site with none
+  // (testing/owr-chat-rest.ts leaves its second idea unseen).
+  if (model === 'FloorSuggestionSeen') {
+    const [free] = await admin(
+      `SELECT f.id::text AS id FROM "FloorSuggestion" f
+        WHERE f."tenantId" = $1::uuid AND f."siteId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "FloorSuggestionSeen" x WHERE x."tenantId" = f."tenantId" AND x."suggestionId" = f.id)
+        ORDER BY f.id LIMIT 1`,
+      [copy.tenantId, copy.siteId],
+    )
+    expect(free, 'another suggestion of the site with no Seen mark (testing/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, suggestionId: free!.id }
+  }
+  // ---- end owr-b-1 DB-A
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -827,6 +924,13 @@ beforeAll(async () => {
   await seedProductRoutes({ db: factory, namespace: 'iso-a' })
   await seedProductRoutes({ db: factory, namespace: 'iso-b' })
   // ---- end owb-pd2w
+  // ---- owr-b-1 DB-A (lane owr-, BASE schema wave 1): P1's chat groups, members and a mention, P1's ask for a file on SEED-SO-0001,
+  // the plants' floor rooms, two logo rows, the product types' new values (seed/owr-chat-rest.ts), then P1's buyer on SEED-SO-0001,
+  // a message deleted for everyone and two hidden, two ideas at A1 (the first marked seen) and company A's own-route structure with
+  // its two steps, in each tenant (testing/owr-chat-rest.ts; the first rows the plain ones a copy may repeat).
+  await seedOwrChatRest({ db: factory, namespace: 'iso-a' })
+  await seedOwrChatRest({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-b-1 DB-A
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -909,6 +1013,9 @@ it('covers every classified table and every runtime role', () => {
     'ChangeOrder',
     'ChangeOrderItem',
     'ChangeRequest',
+    'ChatGroup', // owr-b-1
+    'ChatGroupMember', // owr-b-1
+    'ChatMention', // owr-b-1
     'Chemical',
     'ClaimUse',
     'ClickingDie',
@@ -936,6 +1043,7 @@ it('covers every classified table and every runtime role', () => {
     'Currency',
     'CustomField',
     'CustomFieldValue',
+    'CustomerFileAsk', // owr-b-1
     'CustomerMaterial',
     'CustomerRequirement',
     'CustomerStatementFigures',
@@ -992,10 +1100,12 @@ it('covers every classified table and every runtime role', () => {
     'FittingResult',
     'FloorLateWarning', // owb-b1
     'FloorRefusedAction',
+    'FloorRoom', // owr-b-1
     'FloorScanRefusal',
     'FloorSession',
     'FloorSettings',
     'FloorSuggestion', // owb-fl0
+    'FloorSuggestionSeen', // owr-b-1
     'FloorSyncEvent',
     'GarmentDowngrade',
     'GarmentLabelPrint',
@@ -1111,6 +1221,8 @@ it('covers every classified table and every runtime role', () => {
     'MeasurementSpecValue',
     'MeasurementTemplate',
     'Message',
+    'MessageErasure', // owr-b-1
+    'MessageHide', // owr-b-1
     'MessageMention',
     'MessageTemplate',
     'MoqRule',
@@ -1153,11 +1265,13 @@ it('covers every classified table and every runtime role', () => {
     'OrderLineColumnUse', // owb-b1
     'OrderLineOwnValue', // owb-b1
     'OrderLineStructureKept', // owb-ssw
+    'OrderPortalPerson', // owr-b-1
     'OrderPriceAcceptance', // B-OM-019
     'OrderPrint', // owb-b1
     'OrderStructure', // owb-ssw
     'OrderStructureOverride', // owb-ssw
     'OrderStructureRule', // owb-ssw
+    'OrderStructureStep', // owr-b-1
     'OrderTeam', // owb-b1
     'OrgArea',
     'OutboxEvent',
@@ -1409,6 +1523,7 @@ it('covers every classified table and every runtime role', () => {
     'StockValuation',
     'StoredFile',
     'Style',
+    'StyleArtwork', // owr-b-1
     'StyleCuttingLoss',
     'StyleImage',
     'StyleOptionGroup',
