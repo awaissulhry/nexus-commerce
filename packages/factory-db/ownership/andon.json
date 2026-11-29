@@ -11,7 +11,7 @@
       }
     },
     "HelpCall": {
-      "about": "Help calls: the station's tablet sends one, the team leader on the floor or a responder in the office marks it seen, on the way, solved or cancelled; the escalation job marks it escalated; owb-fl0: the floor shows the place on the basket's picture (spot 0-8) while it is open; owb-fl-lm4: a team leader's \"Ask the office for help\" names its team (teamId, set when sent, never changed). Never deleted. Personal: the caller (workerId and employeeId, only where the site records workers); the takers (seenById, onTheWayById, solvedById, cancelledById) are actor ids as everywhere.",
+      "about": "Help calls: the station's tablet sends one, the team leader on the floor or a responder in the office marks it seen, on the way, solved or cancelled; the escalation job marks it escalated; owb-fl0: the floor shows the place on the basket's picture (spot 0-8) while it is open; owb-fl-lm4: a team leader's \"Ask the office for help\" names its team (teamId, set when sent, never changed). Never deleted. Personal: the caller (workerId and employeeId, only where the site records workers); the takers (seenById, onTheWayById, solvedById, cancelledById) are actor ids as everywhere. owr-b-1 (lane owr-, BASE schema wave 1; G1, walk 88): the office passes the worker's question to the customer (customerAskedAt, customerAskedById: an office person; both or neither, set once while the call is open, never by the floor role: the HelpCall_customer_ask trigger); the floor reads both, as it reads the call's other times and takers, to show that the ask waits 'with the customer'. The asker is an actor id as the takers.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {

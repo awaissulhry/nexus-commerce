@@ -153,7 +153,9 @@ export const MIRRORS: readonly Mirror[] = Object.freeze([
   mirror('MasterStatus', MasterStatus, 'product/materials/rules MATERIAL_STATUSES', MATERIAL_STATUSES, true),
   mirror('MasterStatus', MasterStatus, 'product/routing/operations OPERATION_STATUSES', OPERATION_STATUSES, true),
   mirror('WorkCentreKind', WorkCentreKind, 'product/routing/operations WORK_CENTRE_KINDS', WORK_CENTRE_KINDS, true),
-  mirror('PeoplePurpose', PeoplePurpose, 'people/privacy/purposes GATE_PURPOSES', GATE_PURPOSES, true),
+  // owr-b-1 (wave 1): the schema has FLOOR_CHAT (the floor chat's legal gate, OFF per site) before the domain list; S5's owr-s5-1
+  // adds it to GATE_PURPOSES with its law and words, then this line goes back to `true` (domain-mirrors.vitest is red until then).
+  mirror('PeoplePurpose', PeoplePurpose, 'people/privacy/purposes GATE_PURPOSES', GATE_PURPOSES, { schemaOnly: 'FLOOR_CHAT', domainOnly: undefined as never }),
   mirror('MonitoringBasis', MonitoringBasis, 'production/settings/monitoring MONITORING_BASES', MONITORING_BASES, true),
   mirror('ScanSubject', ScanSubject, 'production/settings/monitoring SCAN_SUBJECTS', SCAN_SUBJECTS, true),
   mirror('SkillKind', SkillKind, 'people/skills/rules SKILL_KINDS', SKILL_KINDS, true),

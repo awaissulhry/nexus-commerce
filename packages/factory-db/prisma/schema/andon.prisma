@@ -91,6 +91,13 @@ model HelpCall {
   /// for help" is for (a call of a team ask type: TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK), on the call's site; set when it is
   /// sent, never changed (the …_floor_team_day_guards trigger); null: any other call.
   teamId            String?        @db.Uuid
+  /// owr-b-1 (lane owr-, BASE schema wave 1; S2's ask of 2026-11-29 23:11; G1, walk 88 "Ask the customer"): the office passed the
+  /// worker's question to the customer — when (not before the call was sent) and the office person who did (active, of the
+  /// OFFICE audience): both or neither, set once while the call is open, never changed or cleared after; never by the floor
+  /// role (HelpCall_customer_ask). The floor shows only that the ask waits "with the customer"; the answer goes back to the floor
+  /// as a message ("Give the answer to the floor…"), not a column.
+  customerAskedAt   DateTime?      @db.Timestamptz(3)
+  customerAskedById String?        @db.Uuid
   status            HelpCallStatus @default(SENT)
   sentAt            DateTime       @db.Timestamptz(3)
   /// Each step's time and who took it (a team leader, a responder; an office user or a floor worker), set once.
@@ -131,6 +138,8 @@ model HelpCall {
   device    Device?            @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   // owb-fl-lm4: the team of a team leader's ask (Restrict, not SetNull: that would also clear tenantId and siteId).
   team      Team?              @relation("HelpCallTeam", fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // owr-b-1: the office person who asked the customer (Restrict, not SetNull: that would also clear tenantId).
+  customerAskedBy User?        @relation("HelpCallCustomerAskedBy", fields: [tenantId, customerAskedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // labour.prisma: the waiting time booked while it was open (MES-148).
   waiting   OffStandardEntry[]
 

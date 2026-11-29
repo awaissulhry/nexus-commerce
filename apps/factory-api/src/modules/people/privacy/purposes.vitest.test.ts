@@ -8,16 +8,21 @@ import { FLOOR_PURPOSES, PERSONAL_PURPOSES, readOwnershipFolder } from '../../..
  * The purpose tags the API checks (factory-domain people/privacy/purposes, B-W2b-27; PLT-209, PLT-207) are the purposes
  * the ownership files tag the personal columns with (packages/factory-db ownership/*.json `personal.columns`, B-W2b-06):
  * the same six, the same floor purposes, and no column tagged with a purpose the API does not know. A schema step that
- * tags a column with a new purpose fails here until the API knows the purpose and the gate it needs.
+ * tags a column with a new purpose fails here until the API knows the purpose and the gate it needs. A model the party
+ * controls (D10, the brand's own customer book, `"controller": "party"`) is not worker data: its columns carry the brand's
+ * purpose (PARTY_PERSONAL_PURPOSES), never one of these, and the factory reads none of it (ownership.vitest.test.ts).
  */
 
 const OWNERSHIP = fileURLToPath(new URL('../../../../../../packages/factory-db/ownership', import.meta.url))
 
 type Personal = { readonly subject: string; readonly columns: Readonly<Record<string, readonly string[]>> }
 
+/** The worker data: every personal entry but the brand's own customer book (D10). */
 function personalEntries(): { file: string; model: string; personal: Personal }[] {
   return readOwnershipFolder(OWNERSHIP).flatMap(({ file, data }) =>
-    Object.entries((data as { models?: Record<string, { personal?: Personal }> }).models ?? {}).flatMap(([model, entry]) => (entry.personal ? [{ file, model, personal: entry.personal }] : [])),
+    Object.entries((data as { models?: Record<string, { controller?: string; personal?: Personal }> }).models ?? {}).flatMap(([model, entry]) =>
+      entry.personal && entry.controller !== 'party' ? [{ file, model, personal: entry.personal }] : [],
+    ),
   )
 }
 

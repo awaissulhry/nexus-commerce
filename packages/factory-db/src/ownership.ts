@@ -31,6 +31,18 @@ import type { SchemaModel } from './schema-models'
  * `columns`, each personal column with the purposes it may be used for (PERSONAL_PURPOSES). The privacy export and
  * erasure read the map (`personalDataOf`), and the tags drive field security: the partner role never reads a personal
  * column, and the floor reads one only for a purpose its tools serve (production, attendance, safety); hide the others.
+ *
+ * The party is the controller (owr- plan D10, the Owner's yes of 2026-11-29; GDPR art. 28): the brand's OWN customer book
+ * (portal Customers › Your customers · Payments) holds the brand's customers, not the factory's. The brand is the
+ * controller, the factory only the processor that runs the software, and the factory reads nothing of it. Such a model is
+ * marked `"controller": "party"` and named in PARTY_CONTROLLED_MODELS (the checker fails when the two differ). It has a
+ * party key, its access lists the partner role only, scoped by party (no office `factory_runtime`, no floor, no platform
+ * grant), so its `personal` columns are the partner's own to read (the "partner never reads it" rule is skipped for these
+ * models, and only for them) and carry the brand's purpose (PARTY_PERSONAL_PURPOSES), never a worker purpose.
+ * `personalDataOf` leaves them out: they are not the factory's personal data. The brand exports and erases its own
+ * customers through the book's portal routes, which read the same `personal` tags (`classifiedModels`, controller
+ * "party") and run as the partner role; erasure blanks those columns once (the book's guards). Worker data (every other
+ * `personal` entry) keeps the rule above untouched.
  */
 
 /** The doc tags that put a column behind the partner wall, with why. */
@@ -82,18 +94,48 @@ export type PersonalPurpose = keyof typeof PERSONAL_PURPOSES
 /** The purposes of the floor's tools: a personal column the floor role reads carries one of them. */
 export const FLOOR_PURPOSES: readonly PersonalPurpose[] = ['PRODUCTION', 'ATTENDANCE', 'SAFETY']
 
+/**
+ * D10: the models of the brand's own customer book, the only ones an ownership entry may mark `"controller": "party"`.
+ * The marked set and this list must be the same (checkOwnership). BrandBookAgreement (the brand's logged art. 28
+ * acceptance, the office reads it) and OrderDeliverTo (one order's delivery copy, the office ships with it) are not here.
+ */
+export const PARTY_CONTROLLED_MODELS: readonly string[] = [
+  'BrandCustomer',
+  'BrandCustomerContact',
+  'BrandCustomerAddress',
+  'BrandCustomerLink',
+  'BrandCustomerOrder',
+  'BrandCustomerPayment',
+  'BrandCustomerChange',
+]
+
+/**
+ * The purposes of personal data whose controller is the party (D10). Not the factory's purposes: the brand decides them,
+ * the factory processes on its instructions (GDPR art. 28(3)(a)). None of PERSONAL_PURPOSES fits a brand's customers
+ * (each rests on labour law), and a quiet reuse is refused, so the book's columns carry this one; a worker table never
+ * does. Not in the factory's people-privacy purposes (factory-domain people/privacy/purposes), which are the worker ones.
+ */
+export const PARTY_PERSONAL_PURPOSES = {
+  /** The brand's own customers: who they are, how to reach them, where to deliver, what they bought and paid the brand. */
+  BRAND_CUSTOMERS: 'brand-customers',
+} as const
+export type PartyPersonalPurpose = keyof typeof PARTY_PERSONAL_PURPOSES
+
 /** Which person a model's rows are about, and its personal columns with their purposes. */
 export interface PersonalData {
   /** The column that names the person: the model's id (Employee), or a reference such as employeeId. */
   readonly subject: string
   /** The model `subject` references, when the person is that model's subject (a leaver step's case). */
   readonly via?: string
-  readonly columns: Readonly<Record<string, readonly PersonalPurpose[]>>
+  /** Worker purposes; a model the party controls (D10) lists PARTY_PERSONAL_PURPOSES instead. */
+  readonly columns: Readonly<Record<string, readonly (PersonalPurpose | PartyPersonalPurpose)[]>>
 }
 
 export interface ModelOwnership {
   readonly about?: string
   readonly kind: ModelKind
+  /** D10: "party" on a model of PARTY_CONTROLLED_MODELS only (the brand's own customer book). */
+  readonly controller?: 'party'
   readonly keyColumns?: Readonly<Record<string, string>>
   readonly access: Readonly<Record<string, RoleAccess>>
   readonly personal?: PersonalData
@@ -126,7 +168,7 @@ export class OwnershipError extends Error {
   }
 }
 
-const MODEL_KEYS = new Set(['about', 'kind', 'keyColumns', 'access', 'personal'])
+const MODEL_KEYS = new Set(['about', 'kind', 'controller', 'keyColumns', 'access', 'personal'])
 const PERSONAL_KEYS = new Set(['subject', 'via', 'columns'])
 const ACCESS_KEYS = new Set(['privileges', 'scopedBy', 'hiddenColumns', 'onlyValues', 'writeOnlyColumns'])
 const PRIVILEGES: readonly Privilege[] = ['select', 'insert', 'update', 'delete']
@@ -177,9 +219,14 @@ export interface PersonalDataEntry extends PersonalData {
   readonly table: string
 }
 
-/** Every model that holds personal data, with its subject and tagged columns. Throws like `policyInputs`. */
+/**
+ * Every model that holds the factory's personal data, with its subject and tagged columns. Throws like `policyInputs`.
+ * A model the party controls (D10, the brand's own customer book) is left out: the brand exports and erases it.
+ */
 export function personalDataOf(models: readonly SchemaModel[], files: readonly OwnershipFile[]): PersonalDataEntry[] {
-  return classifiedModels(models, files).flatMap(({ model, ownership }) => (ownership.personal ? [{ model: model.name, table: model.table, ...ownership.personal }] : []))
+  return classifiedModels(models, files).flatMap(({ model, ownership }) =>
+    ownership.personal && ownership.controller !== 'party' ? [{ model: model.name, table: model.table, ...ownership.personal }] : [],
+  )
 }
 
 /** Every model with its checked classification (the generated isolation tests use it). Throws like `policyInputs`. */
@@ -226,6 +273,26 @@ function validate(models: readonly SchemaModel[], files: readonly OwnershipFile[
       problems.push(...found)
       if (found.length === 0) entries.set(name, entry as unknown as ModelOwnership)
     }
+  }
+  // D10: the models marked "the party is the controller" are exactly PARTY_CONTROLLED_MODELS.
+  const marked = new Set<string>()
+  for (const file of files) {
+    const raw = file.data
+    const listed: Record<string, unknown> = isObject(raw) && isObject(raw.models) ? raw.models : {}
+    for (const [name, entry] of Object.entries(listed)) if (isObject(entry) && entry.controller !== undefined) marked.add(name)
+  }
+  for (const name of marked) {
+    if (!PARTY_CONTROLLED_MODELS.includes(name)) {
+      problems.push(`ownership/${classifiedIn.get(name)}: ${name}: "controller": "party" is only for the brand's own customer book (PARTY_CONTROLLED_MODELS in src/ownership.ts), and ${name} is not one of its models`)
+    }
+  }
+  for (const name of PARTY_CONTROLLED_MODELS) {
+    if (marked.has(name)) continue
+    problems.push(
+      classifiedIn.has(name)
+        ? `ownership/${classifiedIn.get(name)}: ${name} is in PARTY_CONTROLLED_MODELS, so it must be marked "controller": "party"`
+        : `src/ownership.ts: PARTY_CONTROLLED_MODELS names ${name}, which no ownership file marks "controller": "party"`,
+    )
   }
   // A subject reached through another model needs that model's own subject.
   for (const [name, entry] of entries) {
@@ -340,6 +407,23 @@ function checkModel(at: string, model: SchemaModel, entry: unknown): string[] {
     }
   }
   if (kind === 'platform' && !Object.hasOwn(access, PLATFORM_ROLE)) problems.push(`${at}: a platform model is for factory_platform; list it in access`)
+  if (entry.controller !== undefined) problems.push(...checkController(at, entry.controller, keyColumns, access))
+  return problems
+}
+
+/**
+ * D10, a model the party controls: the controller is "party", the model has a party key, and only the partner role
+ * reaches it (the office, the floor and the platform get no grant: the factory reads nothing of the brand's book). That
+ * the partner role is scoped by party is the rule of every partner access (checkModel), so it holds here too.
+ */
+function checkController(at: string, controller: unknown, keyColumns: Record<string, unknown>, access: Record<string, unknown>): string[] {
+  const problems: string[] = []
+  if (controller !== 'party') problems.push(`${at}: controller must be "party" (D10: the brand's own customer book), not ${JSON.stringify(controller)}`)
+  if (keyColumns.party === undefined) problems.push(`${at}: the party is the controller, so the model needs a party key (keyColumns.party)`)
+  if (!Object.hasOwn(access, PARTNER_ROLE)) problems.push(`${at}: the party is the controller, so access must list ${PARTNER_ROLE}`)
+  for (const role of Object.keys(access)) {
+    if (role !== PARTNER_ROLE) problems.push(`${at}: ${role}: the party is the controller, so only ${PARTNER_ROLE} may reach this model (the factory reads nothing of the brand's book)`)
+  }
   return problems
 }
 
@@ -362,7 +446,10 @@ function checkPersonal(at: string, model: SchemaModel, entry: unknown): string[]
     if (!isObject(grant)) return undefined
     return new Set(Array.isArray(grant.hiddenColumns) ? (grant.hiddenColumns as string[]) : [])
   }
-  const partnerHidden = hiddenFrom(PARTNER_ROLE)
+  // D10: on a model the party controls the data is the brand's: the partner reads it, and its purposes are the brand's.
+  const partyControlled = entry.controller === 'party'
+  const allowedPurposes: Readonly<Record<string, string>> = partyControlled ? PARTY_PERSONAL_PURPOSES : PERSONAL_PURPOSES
+  const partnerHidden = partyControlled ? undefined : hiddenFrom(PARTNER_ROLE)
   const floorHidden = hiddenFrom(FLOOR_ROLE)
   for (const [column, purposes] of Object.entries(columns)) {
     if (!model.columns.includes(column)) {
@@ -370,8 +457,8 @@ function checkPersonal(at: string, model: SchemaModel, entry: unknown): string[]
       continue
     }
     if (column === personal.subject) problems.push(`${where}: ${column} is the subject; tag the other columns`)
-    if (!Array.isArray(purposes) || purposes.length === 0 || purposes.some((purpose) => !Object.hasOwn(PERSONAL_PURPOSES, purpose as string))) {
-      problems.push(`${where}: ${column} must list one or more purposes of ${Object.keys(PERSONAL_PURPOSES).join(', ')}`)
+    if (!Array.isArray(purposes) || purposes.length === 0 || purposes.some((purpose) => !Object.hasOwn(allowedPurposes, purpose as string))) {
+      problems.push(`${where}: ${column} must list one or more purposes of ${Object.keys(allowedPurposes).join(', ')}${partyControlled ? ' (the party is the controller)' : ''}`)
       continue
     }
     if (new Set(purposes).size !== purposes.length) problems.push(`${where}: ${column} lists a purpose twice`)
