@@ -27,7 +27,8 @@ describe('the station\'s mode (design floor.home: from the work centre)', () => 
 
 describe('the home tiles: mode AND permission, fail closed, only built pages open', () => {
   it('Clock is on every tablet, a phone too; the worker notice does not hold it', () => {
-    expect(homeTiles(null, ['floor.work'], false, 'PHONE').map((tile) => tile.key)).toEqual(['clock', 'myday', 'incident', 'scan'])
+    // owb-fl-safety (walk fix, the Owner 2026-11-29): Call for help on a phone with no station's mode too.
+    expect(homeTiles(null, ['floor.work'], false, 'PHONE').map((tile) => tile.key)).toEqual(['clock', 'myday', 'help', 'incident', 'scan'])
     expect(homeTiles('sewing', ['floor.work'], true)).toEqual([
       { key: 'mywork', held: null },
       { key: 'clock', held: null },
@@ -39,8 +40,10 @@ describe('the home tiles: mode AND permission, fail closed, only built pages ope
     ])
     // A line tablet's Home: no station's tiles, no warehouse tile; My day (design Modes: sewing, phone) stays in the operator's menu.
     expect(modeOf(null, 'LINE')).toBeNull()
-    expect(homeTiles(null, ['floor.work', 'floor.lead'], false, 'LINE').map((tile) => tile.key)).toEqual(['clock', 'training', 'incident', 'lineview', 'scan'])
-    expect(homeTiles(null, ['floor.work', 'floor.lead'], false, 'PHONE').map((tile) => tile.key)).toEqual(['clock', 'myday', 'incident', 'lineview', 'scan'])
+    expect(homeTiles(null, ['floor.work', 'floor.lead'], false, 'LINE').map((tile) => tile.key)).toEqual(['clock', 'training', 'help', 'incident', 'lineview', 'scan'])
+    expect(homeTiles(null, ['floor.work', 'floor.lead'], false, 'PHONE').map((tile) => tile.key)).toEqual(['clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
+    // owb-fl-safety: a line tablet's Home stays ONE page (six tiles, no More) with Call for help on it.
+    expect(tilePage(homeTiles(null, ['floor.work', 'floor.lead'], false, 'LINE'), 0)).toMatchObject({ pages: 1, more: 0 })
     for (const device of ['LINE', 'PHONE']) for (const tile of homeTiles(null, [...OPERATOR, 'inventory.receive', 'sales.returns.receive', 'purchasing.subcontract.kit'], false, device)) expect(['receive', /* B-W2b-308 */ 'move', 'pick', 'returnsin', 'kits']).not.toContain(tile.key)
   })
 
@@ -138,6 +141,16 @@ describe('the home tiles: mode AND permission, fail closed, only built pages ope
       expect(taskForScan('packing', readScan(formatScanId({ type: 'SERIAL', tenantTag: tag, ref: 77 }), tag), bench), role).toBe('pack')
       expect(taskForScan('packing', readScan('SH-0012', tag), bench), role).toBe('pack')
     }
+  })
+
+  it('owb-fl-safety (walk fix, the Owner\'s "Put them back now" 2026-11-29; B-W2b-137, D.Lgs. 81/2008): every device reaches Call for help and Report an incident, a phone with no station too; neither is held by the worker notice', () => {
+    for (const device of ['LINE', 'PHONE']) {
+      const tiles = homeTiles(null, ['floor.work'], true, device)
+      expect(tiles.find((tile) => tile.key === 'help'), device).toEqual({ key: 'help', held: null })
+      expect(tiles.find((tile) => tile.key === 'incident'), device).toEqual({ key: 'incident', held: null })
+    }
+    // without floor.work: nothing to do here, no tile at all (fail closed, unchanged)
+    expect(homeTiles(null, [], false, 'PHONE')).toEqual([])
   })
 
   it('a tile asks the permission its page\'s API needs (fail closed)', () => {
