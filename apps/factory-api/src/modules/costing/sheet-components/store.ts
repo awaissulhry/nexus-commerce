@@ -44,6 +44,11 @@ export interface ComponentOptions {
   readonly colourwayId?: string | undefined
   readonly siteId?: string | undefined
   readonly piecesPerCarton?: number | undefined
+  /**
+   * owb-pd-f5: the garments per carton the newest kept cost sheet used (owb-pd-f4's default) — the last fallback, after the
+   * carton's packaging default (PackagingDefault.garmentsPerCarton, read with the live defaults); a typed piecesPerCarton wins.
+   */
+  readonly keptPiecesPerCarton?: number | null | undefined
   /** B-W2b-423: keep the BOM lines and routing steps only for an option (an option's own cost puts them back per value). */
   readonly withOptionParts?: boolean | undefined
   /** B-W2b-423: the level and the revisions above, when a sub-assembly is costed for its parent's roll-up. */
@@ -322,6 +327,7 @@ export async function loadComponentFacts(db: Reader, style: CostingStyleRow, rev
       pieceRate: { on: pieceRateOn, siteId: site.siteId, problem: site.problem, candidates },
       packaging: { defaults, types, sizeScaleId: scale?.sizeScaleId ?? null, sizeSeqs: new Map(sizes.map((size) => [size.code, size.seq])) },
       piecesPerCarton: options.piecesPerCarton ?? null,
+      keptPiecesPerCarton: options.keptPiecesPerCarton ?? null, // owb-pd-f5
       rolledUp,
       otherCosts, // owb-pd-lm7s
     },

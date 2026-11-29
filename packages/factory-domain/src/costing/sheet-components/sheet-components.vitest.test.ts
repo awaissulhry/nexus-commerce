@@ -368,3 +368,26 @@ describe("the style's other costs of one piece (owb-pd-lm7s)", () => {
     expect(overheadOf(facts({ ...settings, otherCosts: [{ id: ID(903), name: 'Polybag and hanger', category: 'PACKAGING', amount: '1.2' }] }))).toEqual(overheadOf(facts(settings)))
   })
 })
+
+// ---- owb-pd-f5: the carton's garments per carton from its packaging default --------------------------------------------------
+describe("the carton's share of one garment (owb-pd-f5)", () => {
+  const cartonLine = (given: ComponentFacts) => componentsOf(given).lines.find((line) => line.label === "Export carton: one garment's share")
+  const withDefault = (garmentsPerCarton: number | null): ComponentFacts['packaging'] => {
+    const base = facts().packaging
+    return { ...base, defaults: base.defaults.map((entry) => (entry.kind === 'CARTON' ? { ...entry, garmentsPerCarton } : entry)) }
+  }
+
+  it('none typed: the packaging default\'s garments per carton; typed: the typed number wins; neither: missing, never 0', () => {
+    // 1.20 ÷ 10 from the default, said in the note.
+    const fromDefault = cartonLine(facts({ piecesPerCarton: null, packaging: withDefault(10) }))
+    expect([fromDefault?.unitCost, fromDefault?.note]).toEqual(['0.12', "The carton's cost ÷ 10 garments (the packaging default)."])
+    // The number typed under More wins over the default.
+    expect(cartonLine(facts({ piecesPerCarton: 12, packaging: withDefault(10) }))?.unitCost).toBe('0.1')
+    // The default wins over the newest kept sheet's number; the kept one is the last fallback.
+    expect(cartonLine(facts({ piecesPerCarton: null, keptPiecesPerCarton: 24, packaging: withDefault(10) }))?.unitCost).toBe('0.12')
+    expect(cartonLine(facts({ piecesPerCarton: null, keptPiecesPerCarton: 24, packaging: withDefault(null) }))?.note).toBe("The carton's cost ÷ 24 garments (the last kept cost).")
+    const none = componentsOf(facts({ piecesPerCarton: null, packaging: withDefault(null) }))
+    expect(none.lines.some((line) => line.label === "Export carton: one garment's share")).toBe(false)
+    expect(none.missing.map((entry) => entry.code)).toContain('CARTON_PIECES')
+  })
+})
