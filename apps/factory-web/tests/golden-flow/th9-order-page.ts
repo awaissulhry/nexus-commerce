@@ -560,7 +560,7 @@ export default defineStage({
       await seen(shipmentLine(page, typed.number).getByText(TRACKING[1]), 60_000)
       await expect(shipmentLine(page, typed.number).getByText(TRACKING[0])).toHaveCount(0)
       await typeTracking(warehouse, typedOrder, typed.number, null, null)
-      await seen(howItTravels.getByText(DEPTH('transport.noTracking'), { exact: true }).first(), 60_000)
+      await expect(howItTravels.getByText(TRACKING[1], { exact: true })).toHaveCount(0, { timeout: 60_000 })
       await expect.poll(async () => (await trackingOf())?.number ?? null, { timeout: 60_000 }).toBeNull()
       await warehouse.go(`/sales/orders/${typedOrder}?tab=shipments`)
       await seen(shipmentLine(page, typed.number), 60_000)
@@ -1399,7 +1399,8 @@ export default defineStage({
       const units = movable.flatMap((line) => Array.from({ length: line.movable as number }, () => line))
       const total = ((preview?.lines ?? []) as Json[]).reduce((sum, line) => sum + (line.quantity as number), 0)
       let children: string[] = []
-      if (!shared || units.length < 2 || total < 3) notHere('split into several: step 6’s shared draft carries fewer than three garments that may move (cartons and serials stay)')
+      // owb-ss-f4: the figures said, so a "not here" never hides a read that went wrong (step 6's draft = every released garment of both orders).
+      if (!shared || units.length < 2 || total < 3) notHere(`split into several: step 6’s shared draft ${shared ? `${shared.number as string} carries ${total} garment(s), ${units.length} that may move` : 'was not found on SEED-SO-0003'} — three garments, two of them movable, are needed (cartons and serials stay)`)
       else {
         const box = await rowAct(world.so3.id, shared.number as string, DEPTH('split.menu'))
         await box.getByRole('spinbutton', { name: OS('door.split.into'), exact: true }).fill('3')
@@ -1503,12 +1504,15 @@ export default defineStage({
       // ── D4 (B-OS-022): Tracking numbers… per parcel, where a parcel without a label may take one (PACKED or left) ──
       const so0101 = await orderOf(flow, page, 'SEED-SO-0101')
       const candidates = [world.so3.id, world.so2.id, so0101.id]
-      let typedOn: { orderId: string; number: string; seqs: number[] } | null = null
-      for (const orderId of candidates) {
-        for (const row of await rowsOf(orderId)) {
-          const free = ((row.parcels ?? []) as Json[]).filter((parcel) => parcel.source === null && parcel.number === null)
-          if (typedOn || row.mayTypeTracking?.allowed !== true || !['PACKED', 'SHIPPED'].includes(row.status as string) || free.length === 0) continue
-          typedOn = { orderId, number: row.number as string, seqs: free.map((parcel) => parcel.seq as number) }
+      // owb-ss-f4: a shipment that left first (the customer reads its numbers in the portal, S1's owb-po6.3), else a packed one.
+      let typedOn: { orderId: string; number: string; seqs: number[]; left: boolean } | null = null
+      for (const left of [true, false]) {
+        for (const orderId of candidates) {
+          for (const row of await rowsOf(orderId)) {
+            const free = ((row.parcels ?? []) as Json[]).filter((parcel) => parcel.source === null && parcel.number === null)
+            if (typedOn || row.mayTypeTracking?.allowed !== true || row.status !== (left ? 'SHIPPED' : 'PACKED') || free.length === 0) continue
+            typedOn = { orderId, number: row.number as string, seqs: free.map((parcel) => parcel.seq as number), left }
+          }
         }
       }
       if (!typedOn) notHere('tracking numbers per parcel: no packed or left shipment of A carried by a carrier booked by hand with a parcel no label tracks')
@@ -1553,7 +1557,15 @@ export default defineStage({
       }
       // A delivery is typed at a time not before the goods left and not in the future: a departure dated ahead takes none yet.
       const vanLeft = van ? Date.parse(String(van.shippedAt ?? '')) : Number.NaN
-      if (van && !(Number.isFinite(vanLeft) && vanLeft <= Date.now())) notHere('Mark delivered… on our van: the seeds date SEED-SO-0101’s departure in the story’s days ahead (a delivery is never before it left)')
+      // owb-ss-f4: the door's place is read even when the write cannot run — the line's next step on the order's tab.
+      const doorOnLine = async (orderId: string, number: string) => {
+        await warehouse.go(`/sales/orders/${orderId}?tab=shipments`)
+        await seen(shipmentLine(page, number).getByRole('button', { name: OS('ships.act.delivered'), exact: true }), 60_000)
+      }
+      if (van && !(Number.isFinite(vanLeft) && vanLeft <= Date.now())) {
+        await doorOnLine(so0101.id, van.number as string)
+        notHere('Mark delivered… on our van (its door, the line’s next step, is drawn): the seeds date SEED-SO-0101’s departure in the story’s days ahead (a delivery is never before it left)')
+      }
       else if (van) {
         const before = await statusOf(flow, page, so0101.id)
         const delivered = await markDelivered(so0101.id, van.number as string)
@@ -1577,7 +1589,10 @@ export default defineStage({
       const labelled = (await rowsOf(world.so2.id)).find((row) => row.status === 'SHIPPED' && row.transportBy === 'CARRIER' && (((row.parcels ?? []) as Json[]).some((parcel) => parcel.source === 'LABEL') || row.mayTypeTracking?.code === 'LABELLED'))
       const labelledLeft = labelled ? Date.parse(String(labelled.shippedAt ?? '')) : Number.NaN
       if (!labelled) notHere('over carrier labels: no shipment of SEED-SO-0002 on its way with a carrier label in this world')
-      else if (!(Number.isFinite(labelledLeft) && labelledLeft <= Date.now())) notHere(`Mark delivered… over carrier labels: the seeds date ${labelled.number as string}’s departure in the story’s days ahead (a delivery is never before it left)`)
+      else if (!(Number.isFinite(labelledLeft) && labelledLeft <= Date.now())) {
+        await doorOnLine(world.so2.id, labelled.number as string)
+        notHere(`Mark delivered… over carrier labels (its door, the line’s next step, is drawn): the seeds date ${labelled.number as string}’s departure in the story’s days ahead (a delivery is never before it left)`)
+      }
       else {
         const box = await markDelivered(world.so2.id, labelled.number as string)
         await seen(box.getByText(OS('door.status.labelled')), 60_000)
@@ -1619,7 +1634,14 @@ export default defineStage({
         const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
         // os-fx5: a parcel's number is on the portal order's Shipments tab.
         await alpha.go(`/orders/${typedOn.orderId}?tab=shipments`)
-        await seen(alpha.page.getByText(SHIP_WORDS.parcel(typedOn.seqs[0]!)).first(), 60_000)
+        // owb-ss-f4 (S1's owb-po6.3 / owb-po-lm4): the portal lists a shipment once it LEFT (or waits at our warehouse) — a packed one and
+        // its typed numbers are not the customer's to read yet: none of them shows.
+        if (typedOn.left) await seen(alpha.page.getByText(SHIP_WORDS.parcel(typedOn.seqs[0]!)).first(), 60_000)
+        else {
+          await seen(alpha.page.locator('#shipments'), 60_000)
+          for (const seq of typedOn.seqs) await expect(alpha.page.getByText(SHIP_WORDS.parcel(seq))).toHaveCount(0)
+          notHere(`the typed parcel numbers read in A’s portal: ${typedOn.number} is packed, not left — the portal lists a shipment once it left (owb-po6.3); none of its numbers shows`)
+        }
         await expectNothingOf(alpha.page, BRAND_BETA, world.betaNumbers, 'alpha portal: typed parcel numbers')
       }
     })
