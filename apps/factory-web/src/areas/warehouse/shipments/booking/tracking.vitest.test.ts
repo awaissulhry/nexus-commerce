@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PARCEL_TRACKING_LIMITS } from '@nexus/factory-domain/shipping/own-transport/rules'
 import type { Transport, TransportParcel } from './api'
 import { awbCheck, noticeOffered, parcelChangesOf, parcelProblem, trackingBody, trackingDialogOf, trackingProblem, trackingReasonNeeded } from './model'
+import { trackingDoorOf } from './model' // owb-ss-f4
 
 /**
  * F-OS-301 (order SHIPMENTS tab; Owner D4; 10-design §7 D5; 18-lead-settles L2, L4; 13-backend B-OS-022) — Tracking numbers…, Warehouse's
@@ -157,3 +158,33 @@ describe('F-OS-305: a seen consignment number, the parcel\'s weight and the day 
   })
 })
 // ---- end F-OS-305
+
+// ---- owb-ss-f4 (os-fx7 W-01): the order row's "Tracking numbers…" left the tab (owb-ss-lm1d); How it travels draws it wherever the row did ----
+describe('owb-ss-f4 How it travels offers the tracking number wherever the order row did, on the server\'s own answer', () => {
+  const refused = <C extends string>(code: C) => ({ allowed: false, refusal: { code } })
+  const aggregator = (over: Partial<Transport> = {}, parcels: TransportParcel[] | null = [parcel(1)]): Transport => ({ ...transport({ carrierName: 'Seed Express' }, parcels), arrangement: 'CARRIER', ...over })
+
+  it('a carrier through the aggregator, packed, a parcel without a label (the server lets it take a number): the door is drawn', () => {
+    expect(trackingDoorOf(aggregator())).toBe(true)
+    expect(trackingDoorOf(aggregator({}, [parcel(1, { label: null, may: refused('PARCEL_LABELLED') }), parcel(2)]))).toBe(true)
+  })
+
+  it('a labelled parcel draws no door: the server refuses the shipment (LABELLED) and the labelled parcel; a draft (NOT_PACKED) neither', () => {
+    expect(trackingDoorOf(aggregator({ may: { arrange: may, track: refused('LABELLED'), status: may } }, [parcel(1, { label: { number: 'SEED-EXP-0001', test: false, url: null }, may: refused('PARCEL_LABELLED') }), parcel(2, { may: refused('LABELLED') })]))).toBe(false)
+    expect(trackingDoorOf(aggregator({ shipment: { ...transport().shipment, status: 'DRAFT' } }, [parcel(1, { may: refused('NOT_PACKED') })]))).toBe(false)
+    expect(trackingDoorOf(aggregator({}, null)), 'an older answer without parcels').toBe(false)
+  })
+
+  it('a carrier booked by hand keeps its door as before; our van and the customer collecting have none', () => {
+    expect(trackingDoorOf(transport())).toBe(true)
+    expect(trackingDoorOf({ ...transport({}, [parcel(1, { may: refused('NOT_PACKED') })]) })).toBe(true)
+    expect(trackingDoorOf({ ...transport(), arrangement: 'OWN_VAN' })).toBe(false)
+    expect(trackingDoorOf({ ...transport(), arrangement: 'CUSTOMER_COLLECTS' })).toBe(false)
+  })
+
+  it('the card draws the button from trackingDoorOf (the old MANUAL_CARRIER-only test is gone) and saves through the same write', () => {
+    const view = readFileSync(new URL('./view/TransportView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('{trackingDoorOf(transport) && (')
+    expect(view).not.toContain("{arrangement === 'MANUAL_CARRIER' && (")
+  })
+})

@@ -18,6 +18,7 @@ import { allProblems, arrangeDialogOf, arrangeProblem, checkProblemWords, MANUAL
 import { etaDialogOf, etaHeld, etaProblem, overridesLabels } from '../model' // F-OS-203 (B-OS-015, B-OS-016)
 import { etaMinDayOf, etaReasonNeeded } from '../model' // F-OS-306 (os-fx6): the server's ETA rule in the dialog
 import { awbCheck, noticeOffered, parcelChangesOf, parcelLabelled, trackingDialogOf, trackingReasonNeeded } from '../model' // F-OS-301 (B-OS-022)
+import { trackingDoorOf } from '../model' // owb-ss-f4: an aggregator's parcel without a label takes a number here too
 import { PARCEL_TRACKING_LIMITS } from '@nexus/factory-domain/shipping/own-transport/rules' // F-OS-301
 import { OVERRIDE_REASON } from '@nexus/factory-domain/shipping/own-transport/rules' // F-OS-203
 import '../../shipments.css'
@@ -92,7 +93,8 @@ function TransportCard({ model, actions }: { model: TransportModel; actions?: Tr
             {arrangement === 'CARRIER' ? t('transport.arrange') : t('transport.change')}
           </Button>
         )}
-        {arrangement === 'MANUAL_CARRIER' && (
+        {/* owb-ss-f4: a carrier booked by hand as before; a carrier through the aggregator where the server lets a parcel take a number. */}
+        {trackingDoorOf(transport) && (
           <Button size="sm" heldReason={trackBlocked} onClick={() => actions?.onDialog?.(trackingDialogOf(transport) /* F-OP-135 → F-OS-301: its parcels too */)}>
             {shipment.manualTrackingNumber ? t('transport.changeTracking') : t('transport.typeTracking')}
           </Button>
