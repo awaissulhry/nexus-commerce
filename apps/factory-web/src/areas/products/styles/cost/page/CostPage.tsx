@@ -16,7 +16,7 @@ import { readVersion, type VersionRecord } from '../versions/api'
 import { keptAnswerOf, keptRowsOf, keptVersionsOf, waitingOf } from '../kept/model'
 import { addOtherCost, changeOtherCost, keepCost, readOtherCosts, readPriceAgainstCost, removeOtherCost, type OtherCostRow, type PriceAgainstCost } from '../now/api'
 import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
-import { costOfOne, costSizeOf, howOf, keepDoneOf, keepHeldOf, keepsAlone, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, topLineOf, type Kept, type Words } from '../now/model'
+import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, linesOfPart, priceAgainstCostOpen, problemKeyOf, refusalOf, topLineOf, type Kept, type Words } from '../now/model'
 import { readSettings } from '../rates/api'
 import { settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
@@ -228,12 +228,15 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   }
   const recordHref = (tab: string) => `${model.prefix}/products/styles/${style.id}?tab=${tab}${model.revisionId ? `&rev=${model.revisionId}` : ''}`
 
+  // owb-pd-f4w: the garments per carton typed under More go with Keep (the table counts with them); else the server's cost now.
+  const carton = sheets.model.steps?.cartonPieces ?? null
+  const keepNow = keepCostNowOf({ serverCostNow: pac?.costNow ?? null, table: cost, baseSize: style.baseSize, carton })
   const keep = async () => {
-    if (!revisionId || !pac || keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason, busy: keeping })) return
+    if (!revisionId || !pac || keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason, busy: keeping })) return
     setKeeping(true)
     setKeepProblem(null)
     try {
-      const answer = await keepCost(api, style.id, revisionId, { reason: reason.trim(), expectedTotal: pac.costNow! })
+      const answer = await keepCost(api, style.id, revisionId, { reason: reason.trim(), expectedTotal: keepNow.costNow!, ...(keepNow.piecesPerCarton !== undefined ? { piecesPerCarton: keepNow.piecesPerCarton } : {}) })
       setNotice(keepDoneOf(answer, money))
       setReason('')
       again()
@@ -270,20 +273,21 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
       money,
       tabs: { materials: recordHref('bom'), route: recordHref('routing') },
-      keepHeld: pac ? keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
+      keepHeld: pac ? keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason: '·', busy: keeping }) : !pricesOpen ? { key: 'keep.held.noGrains' } : price.status === 'reading' ? { key: 'keep.held.reading' } : { key: 'keep.held.noPrices' },
     },
     price: { state: price.status, problem: price.status === 'failed' ? price.problem : null, targetPct: target, rows: pac?.rows ?? [], lowest: pac?.lowestPriceForTarget ?? null, money },
     whatIf: cost ? { input, answer: whatIf(whatIfBaseOf(cost), input, Number(target)), targetPct: Number(target), partial: !cost.complete, money } : null,
     // owb-pd-lm5: the inline Keep row (prototype `ckeep`), whenever the cost now is known.
     keep:
-      pac && pac.costNow !== null
+      pac && keepNow.costNow !== null
         ? {
             counts: pac.kept ? { key: 'keep.counts', params: { amount: money(pac.kept.amount) } } : { key: 'keep.countsRough' },
-            costNow: money(pac.costNow),
-            same: pac.kept !== null && Math.abs(Number(pac.kept.amount) - Number(pac.costNow)) < 0.005,
+            costNow: money(keepNow.costNow),
+            same: pac.kept !== null && Math.abs(Number(pac.kept.amount) - Number(keepNow.costNow)) < 0.005,
+            carton: keepNow.piecesPerCarton ?? null,
             reason,
             alone,
-            held: keepHeldOf({ costNow: pac.costNow, kept: pac.kept, reason, busy: keeping }),
+            held: keepHeldOf({ costNow: keepNow.costNow, kept: pac.kept, reason, busy: keeping }),
             busy: keeping,
             problem: keepProblem,
           }
