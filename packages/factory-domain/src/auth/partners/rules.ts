@@ -4,6 +4,7 @@ import { FACTORY_PERMISSIONS } from '../permissions/catalogue'
 import { PARTNER_ROLE_TEMPLATES, partnerTemplateOf } from '../roles/templates'
 import type { PartnerRoleTemplate } from '../roles/partner-templates'
 import { CAPABILITIES, CAPABILITY_ROLE_KEYS, capabilityOfKey, sortedCapabilities, type Capability, type PartnerKind } from './kinds'
+import { NEVER_PREVIEWED } from '../../brand-book/permissions' // owr- (base settle 5)
 
 /**
  * Partner people within the factory's limits (B-W2b-162; PLT-006, PLT-021, PLT-022, SAL-060, SCM-092). Pure: the API
@@ -119,11 +120,12 @@ export function accessEndsSoon(accessUntil: Date | null, now: Date): boolean {
 /**
  * What an office preview of a party's portal may read: the read permissions every main role of the party's kinds holds
  * (what its people could read), never a write and never money (a preview is support: prices stay on the office's own
- * screens). The authenticator gives them over the session's company and the party.
+ * screens). The authenticator gives them over the session's company and the party. owr- (base settle 5, plan.md § 3 D10): never
+ * the brand's own customer book either (NEVER_PREVIEWED): the factory reads nothing of it, not even in a preview.
  */
 export function previewPermissions(kinds: readonly PartnerKind[]): Permission[] {
   const names = PARTNER_ROLE_TEMPLATES.filter((template) => template.kind !== null && kinds.includes(template.kind)).flatMap((template) => template.permissions)
-  return [...new Set(names)].filter((name) => FACTORY_PERMISSIONS.get(name)?.risk === 'read').sort()
+  return [...new Set(names)].filter((name) => FACTORY_PERMISSIONS.get(name)?.risk === 'read' && !NEVER_PREVIEWED.includes(name)).sort()
 }
 
 const KIND_WORDS: Readonly<Record<PartnerKind, string>> = { CUSTOMER: 'customer', SUPPLIER: 'supplier', SUBCONTRACTOR: 'workshop', GUEST: 'adviser' }

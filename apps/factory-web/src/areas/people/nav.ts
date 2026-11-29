@@ -12,7 +12,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * a row confirms it (the navigation test's PAGE_PERMISSION).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 11,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 11.
+  order: 6,
   // B-W2b-73: Attendance opens for whoever `seesThePage` lets in (attendance/model.ts): a floor supervisor has the roll call, an
   // emergency tool, and their teams' timesheets, without people.attendance.view; the row gives them nothing more than those.
   alsoOpens: {

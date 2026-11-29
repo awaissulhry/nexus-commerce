@@ -30,8 +30,9 @@ export type PortalKind = (typeof PORTAL_KINDS)[number]
 export const isPortalKind = (value: unknown): value is PortalKind => typeof value === 'string' && (PORTAL_KINDS as readonly string[]).includes(value)
 
 /** Permissions a page names before the step that builds it declares them: nobody holds them, so the page stays hidden. */
-// B-W2b-201 declared portal.accounting.view. owb-po4: Your customers + Payments (plan § 6: a later session) name theirs.
-export const PORTAL_PENDING_PERMISSIONS: ReadonlySet<string> = new Set(['portal.quotes.view', 'portal.auditRoom.view', 'portal.brandCustomers.view'])
+// B-W2b-201 declared portal.accounting.view. owb-po4: Your customers + Payments (plan § 6: a later session) named theirs; owr-b-2
+// declared it (portal.brandCustomers.view, factory-domain brand-book/permissions), so it left this list.
+export const PORTAL_PENDING_PERMISSIONS: ReadonlySet<string> = new Set(['portal.quotes.view', 'portal.auditRoom.view'])
 
 /** owb-po4.4: the task-list areas one rail row counts, joined (`orders+production+returns`). */
 export const BADGE_JOIN = '+'
@@ -134,7 +135,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // B-W2b-191: the customer's Orders & tracking (SCR-184). owb-po4.1: the design's one name, "Orders".
       // owb-po-lm6 (design: the sub-sidebar's rows carry their counts): the Orders row shows what waits there (the area's own count).
       { id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true },
-      // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only.
+      // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only. owr-b-2: their route stubs
+      // (`/prices`, `/agreed-prices`) are placed; owr-s4-4 and owr-s4-3 build the pages, lead 68 flips `built` at their land.
       { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Landmark, permission: 'portal.salesOrders.view', money: true, built: false },
       { id: 'orders.agreedPrices', label: 'nav.agreedPrices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, built: false },
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an
@@ -149,6 +151,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     ],
   },
   // owb-po4.1 (plan § 6, R31 a): Your customers and Payments are a later session's: the area is hidden while both rows are.
+  // owr-b-2: their route stubs (`/customers`, `/customers/payments`, and the record `/customers/[customerId]`) are placed and
+  // portal.brandCustomers.view is declared; owr-s3-2 / owr-s3-3 build the pages, lead 68 flips `built` at their land.
   {
     id: 'customers',
     label: 'nav.customers',

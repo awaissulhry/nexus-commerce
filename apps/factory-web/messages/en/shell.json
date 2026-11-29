@@ -8,7 +8,7 @@
       "signIn": "Sign in again with your authenticator app to see your work"
     },
     "home": {
-      "area": "Home",
+      "area": "Today",
       "main": "Main",
       "today": "Today",
       "approvals": "Approvals",
@@ -210,7 +210,9 @@
       "close": "Close",
       "accounting": "Accounting export",
       "reportsGroup": "Reports",
-      "reports": "Finance reports"
+      "reports": "Finance reports",
+      "pricesByCustomer": "Prices by customer",
+      "agreedPrices": "Agreed prices"
     },
     "planning": {
       "area": "Planning",
@@ -237,6 +239,7 @@
       "inbound": "Inbound",
       "receipts": "Receipts",
       "outbound": "Outbound",
+      "shippingGroup": "Shipping",
       "shipments": "Shipments",
       "settings": "Settings",
       "shipping": "Carriers & shipping",

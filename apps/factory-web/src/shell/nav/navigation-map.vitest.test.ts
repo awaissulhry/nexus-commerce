@@ -55,13 +55,21 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
   'people.structure': '/people/structure',
   'people.byCustomer': '/people/by-customer',
 }
+// owr-b-2 (order workflow, the rest; base settle 7): the address of each tree page the rest declared (deferred, wave `owr`) before
+// its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
+const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
+  'finance.pricesByCustomer': '/finance/prices-by-customer',
+  'finance.agreedPrices': '/finance/agreed-prices',
+}
 
 describe('the Office map is the approved tree (rail, overlays, words, order)', () => {
   it('the rail: one area per tree area that has a W0–W2a page, in the tree\'s order and with its order number; Plant right above Admin at the foot', () => {
     expect(officeAreaDeclarations().map((d) => [d.order, d.area.id])).toEqual(OFFICE.map((area) => [area.order, area.id]))
     expect(OFFICE_NAV.areas.slice(-2).map((area) => area.id)).toEqual(['plant', 'admin'])
-    // People (the tree's 11) is W2b: B-W2b-55 ships its first page (Employees); its other rows show once their pages are built.
-    expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['people', 'plant', 'admin'])
+    // People is W2b: B-W2b-55 ships its first page (Employees); its other rows show once their pages are built. owr-b-2 (the Owner's
+    // pick E): the order workflow design's seven come first (People 6th), so Compliance sits right above Plant and Admin.
+    expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['compliance', 'plant', 'admin'])
+    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 7)).toEqual(['home', 'sales', 'products', 'production', 'finance', 'people', 'warehouse'])
   })
 
   for (const locale of LOCALES) {
@@ -86,22 +94,24 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // Every tree page is of a built wave, or says why it ships early.
     // W2b pages join the tree as their screen steps ship (B-W2b-55 People › Employees, B-W2b-58 Production › Help calls, …).
     // owb- (base settle 7): the order workflow's pages are declared with wave `owb` (each deferred until its session builds it).
-    expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
+    // owr-b-2: the rest's pages are declared with wave `owr` (each deferred until its session builds it).
+    expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => !['W0', 'W1', 'W2a', 'W2b', 'owb', 'owr'].includes(page.wave) && !page.early).map((page) => page.id)))).toEqual([])
     expect(rows(OFFICE_NAV).map((row) => row.href).filter((href) => !allowed.has(href))).toEqual([])
     const early = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.early).map((page) => page.id)))
     expect(early).toEqual(['plant.settings', 'admin.overview'])
     const deferred = OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((page) => page.deferred).map((page) => page.id)))
     // B-W2b-362: Sales › Made-to-measure is built (Owner 11-10 Q1 = A). owb- (base settle 7): the order workflow's nine pages
     // were declared and deferred, each until its session's page landed (S2, S3, S5); all nine are built (lead's end PR), each
-    // with its address.
-    expect(deferred).toEqual([])
+    // with its address. owr-b-2: the rest's three office pages are declared and deferred now (S4 ×2, S5), in the tree's order.
+    expect(deferred).toEqual(Object.keys(OWR_DECLARED_BY_ID))
     for (const [id, href] of Object.entries(DECLARED_BY_ID)) {
       expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages)).find((page) => page.id === id)?.href, id).toBe(href)
       expect(OFFICE_PAGES.has(href), href).toBe(true)
     }
     for (const page of OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((entry) => entry.deferred)))) {
       expect(page.href, page.id).toBeNull()
-      expect(page.wave, page.id).toBe('owb')
+      expect(page.wave, page.id).toBe('owr')
+      expect(DECLARED_PAGES.has(OWR_DECLARED_BY_ID[page.id] ?? ''), page.id).toBe(true)
     }
   })
 
@@ -110,7 +120,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // deferred pages shipped — the land of each session only flips its address.
     const declarations = { view: 'office' as const, areas: officeAreaDeclarations().map((declaration) => declaration.area) }
     const flipped = builtRowsOnly(declarations, new Set([...OFFICE_PAGES, ...DECLARED_PAGES]))
-    const hrefOf = (page: TreePage) => page.href ?? DECLARED_BY_ID[page.id] ?? null
+    const hrefOf = (page: TreePage) => page.href ?? DECLARED_BY_ID[page.id] ?? OWR_DECLARED_BY_ID[page.id] ?? null
     for (const tree of OFFICE) {
       const area = flipped.areas.find((entry) => entry.id === tree.id)
       if (!area) continue
@@ -315,7 +325,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const warehouse = officeNavFor(permissionCheck(templateOf('warehouse')!.permissions))
     // B-W2a-67 + B-W2a-68: of Quality, Holds (quality.holds.view) and Nonconformances (the warehouse raises NCRs from lots,
     // hides and receipts).
-    expect(warehouse.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'purchasing', 'warehouse', 'production', 'quality', 'compliance', 'finance', 'admin'])
+    // owr-b-2 (pick E): the design's seven first (Production, Finance, Warehouse), then Purchasing, Quality, Compliance, Admin.
+    expect(warehouse.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'production', 'finance', 'warehouse', 'purchasing', 'quality', 'compliance', 'admin'])
     expect(rows(warehouse).filter((row) => row.href.startsWith('/quality/')).map((row) => row.href)).toEqual(['/quality/holds', '/quality/ncr'])
     expect(rows(warehouse).filter((row) => row.href.startsWith('/finance/')).map((row) => row.href)).toEqual(['/finance/reports'])
     expect(rows(warehouse).filter((row) => row.href.startsWith('/warehouse/') || row.href.startsWith('/admin')).map((row) => row.href)).toEqual([
@@ -323,15 +334,15 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/warehouse/hides',
       '/warehouse/lots',
       '/warehouse/moves',
+      // owb- (ss3): Ready to ship and Our warehouses (shipping.view); owr-b-2 (pick E): under the Shipping heading, right after Main.
+      '/warehouse/ready-to-ship',
+      '/warehouse/our-warehouses',
       '/warehouse/receipts',
       '/warehouse/picking',
       // B-W2b-361: Transfers before Counts (the tree's order).
       '/warehouse/transfers',
       '/warehouse/counts',
       '/warehouse/shipments',
-      // owb- (ss3): Outbound › Ready to ship and Our warehouses (shipping.view), after Shipments.
-      '/warehouse/ready-to-ship',
-      '/warehouse/our-warehouses',
       '/warehouse/reports',
       '/warehouse/locations',
       '/warehouse/shipping',
@@ -346,7 +357,8 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // planning.promise.view, sales asks "when?" on every quote).
     const sales = officeNavFor(permissionCheck(templateOf('sales')!.permissions))
     // owb-b7 (R49, the Owner's yes 2026-11-28): People › Factory structure (people.structure.view).
-    expect(sales.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'planning', 'purchasing', 'warehouse', 'production', 'quality', 'finance', 'people', 'admin'])
+    // owr-b-2 (pick E): the design's seven first (Production, Finance, People, Warehouse), then Planning, Purchasing, Quality, Admin.
+    expect(sales.areas.map((area) => area.id)).toEqual(['home', 'sales', 'products', 'production', 'finance', 'people', 'warehouse', 'planning', 'purchasing', 'quality', 'admin'])
     expect(rows(sales).filter((row) => row.href.startsWith('/planning/')).map((row) => row.href)).toEqual(['/planning/promise'])
     expect(rows(sales).filter((row) => row.href.startsWith('/quality/')).map((row) => row.href)).toEqual(['/quality/ncr', '/quality/capa', '/quality/complaints'])
     expect(rows(sales).filter((row) => row.href.startsWith('/sales/') || row.href.startsWith('/home/')).map((row) => row.href)).toEqual([
@@ -424,9 +436,10 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     const allSales = ['orders', /* B-TH-216 */ 'incoming', 'quotes', 'customers', /* B-W2b-362 */ 'made-to-measure', 'returns', 'service', 'price-lists', 'reports', 'settings']
     const allPlanning = ['mrp', 'leather', 'board', 'capacity', 'allocation', 'exceptions', 'promise', 'milestones', 'demand', 'mps', 'reports', 'settings']
     const allPurchasing = ['suppliers', 'requests', 'orders', 'subcontracting', 'sourcing', 'claims', 'reports', 'settings']
-    // owb- (ss3): Ready to ship and Our warehouses read shipping.view, as Shipments does: whoever has one has the three.
-    const allWarehouse = ['stock', 'hides', 'lots', 'moves', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'ready-to-ship', 'our-warehouses', 'reports', 'locations', 'shipping', 'settings']
-    const outbound = ['shipments', 'ready-to-ship', 'our-warehouses']
+    // owb- (ss3): Ready to ship and Our warehouses read shipping.view, as Shipments does: whoever has one has the three. owr-b-2
+    // (pick E): the two sit under the Shipping heading right after Main; Outbound keeps Shipments.
+    const allWarehouse = ['stock', 'hides', 'lots', 'moves', 'ready-to-ship', 'our-warehouses', 'receipts', 'picking', 'transfers', 'counts', 'shipments', 'reports', 'locations', 'shipping', 'settings']
+    const outbound = ['ready-to-ship', 'our-warehouses', 'shipments']
     const without = (all: string[], ...gone: string[]) => all.filter((page) => !gone.includes(page))
     const expected: Record<string, { sales: string[]; planning: string[]; purchasing: string[]; warehouse: string[]; approvals: boolean; rules: boolean }> = {
       owner: { sales: allSales, planning: allPlanning, purchasing: allPurchasing, warehouse: allWarehouse, approvals: true, rules: true },

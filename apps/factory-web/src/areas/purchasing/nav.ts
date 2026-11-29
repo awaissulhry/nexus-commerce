@@ -11,7 +11,9 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * record as Customers, parties.view); the purchase-order steps add their rows here when their pages are built.
  */
 export const officeArea: OfficeAreaNav = {
-  order: 5,
+  // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
+  // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 5.
+  order: 9,
   // B-W2b-332: a person who asks to buy (purchasing.requests.ask) opens Requests to buy too, and sees their own requests there.
   alsoOpens: { 'purchasing-requests': ['purchasing.requests.ask'] },
   area: {

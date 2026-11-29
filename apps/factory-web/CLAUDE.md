@@ -827,7 +827,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   data); `/design` finds it by itself. A view's labels from a manifest are message keys; the view translates them.
 - Navigation: `src/areas/<area>/nav.ts` exports `officeArea = { order, area }` (the DS `AreaNavArea`; labels are
   `shell:`-style message keys; each row's `permission` is the one its page's API needs; a page more rights open names them in
-  `alsoOpens`, by row id, B-W2b-73: it gives no right). The rail, sub-sidebar, crumbs,
+  `alsoOpens`, by row id, B-W2b-73: it gives no right; a row that needs a second right AS WELL names it in `alsoNeeds`, owr-b-2:
+  the Finance price pages need pricelists.view AND `money.price`). The rail, sub-sidebar, crumbs,
   phone bottom bar and palette all read it; `officeNavFor(can)` filters it per person. A permission not yet declared in
   factory-domain must be in `PENDING_PERMISSIONS` (shell/nav/office-nav.ts) until its step declares it. `order` and the
   words are the approved tree's (`shell/nav/approved-tree.ts`, its W0–W2a part, checked whole by B-W2a-83: Admin is
