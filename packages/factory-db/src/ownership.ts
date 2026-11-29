@@ -275,9 +275,12 @@ function validate(models: readonly SchemaModel[], files: readonly OwnershipFile[
     }
   }
   // D10: the models marked "the party is the controller" are exactly PARTY_CONTROLLED_MODELS.
-  const marked = new Set(
-    files.flatMap((file) => (isObject(file.data) && isObject(file.data.models) ? Object.entries(file.data.models) : []).filter(([, entry]) => isObject(entry) && entry.controller !== undefined).map(([name]) => name)),
-  )
+  const marked = new Set<string>()
+  for (const file of files) {
+    const raw = file.data
+    const listed: Record<string, unknown> = isObject(raw) && isObject(raw.models) ? raw.models : {}
+    for (const [name, entry] of Object.entries(listed)) if (isObject(entry) && entry.controller !== undefined) marked.add(name)
+  }
   for (const name of marked) {
     if (!PARTY_CONTROLLED_MODELS.includes(name)) {
       problems.push(`ownership/${classifiedIn.get(name)}: ${name}: "controller": "party" is only for the brand's own customer book (PARTY_CONTROLLED_MODELS in src/ownership.ts), and ${name} is not one of its models`)
