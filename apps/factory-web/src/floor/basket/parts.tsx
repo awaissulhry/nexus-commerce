@@ -46,14 +46,23 @@ export function Flag({ tone, icon, children }: { readonly tone: FloorTone; reado
 const STATE_TONE: Readonly<Record<WorkState | 'READY', DepartmentTone>> = { WAITING: 'slate', WORKING: 'cyan', PAUSED: 'yellow', READY: 'emerald' }
 const STATE_ICON: Readonly<Record<WorkState | 'READY', ReactNode>> = { WAITING: <Hourglass />, WORKING: <Play />, PAUSED: <Pause />, READY: <Package /> }
 
+/** owb-fl-lm10: a flag in one of the ten group tones (P `.fstate.t-<tone>`), as the leader's ToneChip draws it, at a flag's size. */
+export function ToneFlag({ tone, icon, children }: { readonly tone: DepartmentTone; readonly icon: ReactNode; readonly children: ReactNode }) {
+  return (
+    <span className={`fw-bk-flag fw-bk-flag-tone ${departmentToneClass(tone)}`}>
+      <span aria-hidden="true">{icon}</span>
+      {children}
+    </span>
+  )
+}
+
 /** Waiting · Working · Paused · Ready to ship. */
 export function StateFlag({ state }: { readonly state: WorkState | 'READY' }) {
   const tb = useT(BASKET_NS)
   return (
-    <span className={`fw-bk-flag fw-bk-flag-tone ${departmentToneClass(STATE_TONE[state])}`}>
-      <span aria-hidden="true">{STATE_ICON[state]}</span>
+    <ToneFlag tone={STATE_TONE[state]} icon={STATE_ICON[state]}>
       {tb(`state.${state}`)}
-    </span>
+    </ToneFlag>
   )
 }
 

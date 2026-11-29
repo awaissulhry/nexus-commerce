@@ -83,6 +83,22 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* owb-fl-lm11 (look row 30; P chainHead `.herocard t-<life tone>` + `.row wrap` lifeChip · facts): the order's life chip beside the
+   facts; an order made on the chain wears the colour of the step it is at on the card's edge (the solid step where the tokens give one). */
+.fw-ch-hero[data-tone] {
+  border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));
+}
+.fw-ch-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+}
+.fw-ch-life .fw-dept-dot > svg {
+  width: 0.85em;
+  height: 0.85em;
+}
 .fw-ch-hero-bar {
   display: flex;
   gap: var(--nds-space-4);
@@ -99,7 +115,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--fw-dept-fg);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
 }
 
 /* ── the matrix: a tinted head a step, a cell a lot at a step ─────────────────────────────────────────────────────── */
@@ -143,15 +159,15 @@
   min-width: 7rem;
   padding: var(--nds-space-10);
   border: 1px solid var(--fw-dept-rule);
-  border-bottom: 3px solid var(--fw-dept-fg);
+  border-bottom: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-md);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
   vertical-align: top;
 }
 .fw-ch-table thead th[data-slowest] {
-  border-color: var(--nds-danger);
-  box-shadow: inset 0 0 0 1px var(--nds-danger);
+  border-color: var(--nds-danger-strong);
+  box-shadow: inset 0 0 0 1px var(--nds-danger-strong);
 }
 .fw-ch-lot {
   min-width: 12rem;
@@ -180,8 +196,8 @@ thead .fw-ch-lot {
   width: 1.25rem;
   height: 1.25rem;
   border-radius: var(--nds-radius-full);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-extrabold);
 }
@@ -268,5 +284,5 @@ thead .fw-ch-lot {
   inset-block-end: 0;
   inset-inline-start: 0;
   height: 4px;
-  background: var(--fw-dept-fg);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
 }

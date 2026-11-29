@@ -7,7 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BoardCard } from '../api'
-import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, customerWords, hasProblem, isLate, type CardState } from '../model'
+import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, cardWhoOf, hasProblem, isLate, type CardState } from '../model'
 
 /**
  * owb-fl9 step 1, owb-fl-lm3b (look match: P/ui.js basketCard, the office door; P/css/q-office.css `.office .board .bb .bcard`) — one
@@ -15,6 +15,7 @@ import { BASKETS_NAMESPACE, cardPictureOf, cardStateOf, cardWhatOf, customerWord
  * customer's NAME (only for people allowed that customer; else its code), its team's picture, its state, a problem, late, the person
  * who has it (only where the site names workers). A button: it opens the basket window. Never a price.
  * owb-fl-lm8 (look G6; P/ui.js basketCard `.bt`): under the number what the basket is ("Race suit No. 19 · 20 pieces"), bold.
+ * owb-fl-lm11 (look row 28; P/ui.js basketCard `.bs`): then the customer and what the basket is made of ("Seed Racing · Black").
  */
 
 const STATE_LOOK: Readonly<Record<CardState, { readonly tone: DepartmentTone; readonly icon: ReactNode }>> = {
@@ -46,7 +47,7 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
       <RecordPicture source="basket" recordId={card.bundleId} number={card.code} picture={picture?.picture ?? null} held={picture?.held ?? null} size="line" />
       <bdi className="fw-bb-code">{card.code}</bdi>
       {what ? <bdi className="fw-bb-what">{what}</bdi> : null}
-      <span className="fw-bb-who">{customerWords(card, 'office')}</span>
+      <span className="fw-bb-who">{cardWhoOf(card, t('card.leatherNone'))}</span>
       <span className="fw-bb-chips">
         {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
         {card.flags?.first ? (

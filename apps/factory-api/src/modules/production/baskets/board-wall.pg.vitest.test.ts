@@ -268,3 +268,85 @@ describe('owb-fl-lm8 — the look\'s fields on the board, the team home and the 
     }
   })
 })
+
+describe('owb-fl-lm11 — the board card\'s material, the chain\'s quantities and order (look rows 26, 28, 30, 31)', () => {
+  /** WO-0001's facts as SQL reads them: bundle 1's cell's colourway, its order (office number, customer code and name, status). */
+  const facts = async () =>
+    (
+      await admin<{ material: string; orderId: string; number: string; code: string; legalName: string; status: string }>(
+        `SELECT cw.name AS material, o.id::text AS "orderId", o.number, p.code, p."legalName", o.status::text AS status
+           FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "Colourway" cw ON cw.id = c."colourwayId"
+           JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" JOIN "Party" p ON p.id = o."partyId"
+          WHERE b.id = $1`,
+        [A.bundle1],
+      )
+    )[0]!
+
+  it('every board card says what the basket is made of (its cell\'s colourway\'s name) — the office and the floor alike; no price key', async () => {
+    const want = await facts()
+    for (const session of ['everyCustomer', 'lead']) {
+      const board = await ok(session, 'GET', `/production/baskets/board${session === 'lead' ? '?scope=floor' : ''}`)
+      const ours = cardsOf(board).find((card) => card.bundleId === A.bundle1)
+      expect(ours, `${session} sees bundle 1`).toBeDefined()
+      expect(ours!.material).toBe(want.material.trim())
+      for (const card of cardsOf(board)) expect(card.material === null || typeof card.material === 'string').toBe(true)
+      expect(pathsOf(board).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!) && !STEP_COUNT.test(path))).toEqual([])
+    }
+  })
+
+  it('the chain: each lot\'s pieces and one bundle\'s pieces as SQL counts them; the order\'s number, customer CODE, subject, life — never a name', async () => {
+    const want = await facts()
+    const cells = await admin<{ id: string; quantity: number }>('SELECT id::text AS id, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1', [A.wo1])
+    const sizes = await admin<{ cell: string; quantity: number; n: number }>(
+      `SELECT "workOrderSizeId"::text AS cell, quantity, count(*)::int AS n FROM "Bundle" WHERE "workOrderId" = $1 AND status = 'ACTIVE' GROUP BY 1, 2`,
+      [A.wo1],
+    )
+    // One bundle's pieces: the most common ACTIVE size of the cell, a tie the larger (factory-domain bundleSizeOf).
+    const usual = (cell: string): number | null => sizes.filter((row) => row.cell === cell).sort((a, b) => b.n - a.n || b.quantity - a.quantity)[0]?.quantity ?? null
+    const lines = await admin<{ n: number }>(`SELECT count(DISTINCT coalesce(l."orderId"::text, 'none'))::int AS n FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id LEFT JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE w."lineId" = $1 AND w.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')`, [A.lineL1])
+    for (const session of ['lead', 'everyCustomer']) {
+      const chain = await ok(session, 'GET', `/production/chains/${A.lineL1}`)
+      const ours = (chain.lots as Json[]).filter((lot) => lot.workOrderId === A.wo1)
+      expect(ours.length).toBeGreaterThan(0)
+      for (const lot of ours) {
+        expect(lot.quantity).toBe(cells.find((cell) => cell.id === lot.workOrderSizeId)!.quantity)
+        expect(lot.bundleSize).toBe(usual(lot.workOrderSizeId))
+      }
+      expect(lines[0]!.n, 'every cell of WO-0001 is a line of SEED-SO-0002 (seed/production.ts)').toBe(1)
+      expect(chain.order).toMatchObject({ salesOrderId: want.orderId, number: want.number, customerCode: want.code })
+      expect(chain.order.subject === null || typeof chain.order.subject === 'string').toBe(true)
+      expect(['CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'SENT', 'WITHDRAWN']).toContain(chain.order.life)
+      if (want.status === 'IN_PRODUCTION') expect(chain.order.life).toBe('IN_PRODUCTION')
+      expect(JSON.stringify(chain)).not.toContain(want.legalName)
+      expect(pathsOf(chain).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!))).toEqual([])
+    }
+  })
+
+  it('a chain whose lots do not all belong to one order names no order (the head says the line\'s name)', async () => {
+    const want = await facts()
+    // A second live work order of another order on L1 is many facts to seed; instead one lot's cell leaves its order line for a while.
+    const [cell] = await admin<{ id: string; line: string }>('SELECT id::text AS id, "salesOrderLineId"::text AS line FROM "WorkOrderSize" WHERE "workOrderId" = $1 AND "salesOrderLineId" IS NOT NULL LIMIT 1', [A.wo1])
+    const count = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "WorkOrderSize" WHERE "workOrderId" = $1', [A.wo1]))[0]!.n
+    expect(Boolean(cell) && count >= 2, 'WO-0001 has several cells of SEED-SO-0002 (seed/production.ts)').toBe(true)
+    if (!cell) return
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('UPDATE "WorkOrderSize" SET "salesOrderLineId" = NULL WHERE id = $1', [cell.id])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    try {
+      expect((await ok('everyCustomer', 'GET', `/production/chains/${A.lineL1}`)).order).toBeNull()
+    } finally {
+      await admin('BEGIN')
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('UPDATE "WorkOrderSize" SET "salesOrderLineId" = $2 WHERE id = $1', [cell.id, cell.line])
+      await admin('COMMIT')
+    }
+    // Back on its line: the chain names its order again.
+    expect((await ok('everyCustomer', 'GET', `/production/chains/${A.lineL1}`)).order?.salesOrderId).toBe(want.orderId)
+  })
+})

@@ -188,6 +188,9 @@ describe('ONE Undo bar', () => {
     const one = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: 'B-0405', count: 1, from: deptOf(QUALITY, 'en'), to: null, toReady: true, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
     expect(one.indexOf('fw-bk-undo-pic')).toBeGreaterThan(0)
     expect(one.indexOf('fw-bk-undo-pic')).toBeLessThan(one.indexOf('B-0405'))
+    // owb-fl-lm10 row 24: Undo wears ↻ (P rotate-ccw, the Steps window's Back), not ↩.
+    expect(one).toContain('lucide-rotate-ccw')
+    expect(one).not.toContain('lucide-undo-2')
     const give = draw(createElement(UndoBar, { model: { entry: { kind: 'give', code: 'B-0405', from: 'Person 1', to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: 'p1', pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
     expect(give).toContain('fw-bk-undo-pic')
     const many = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: null, count: 3, from: null, to: deptOf(QUALITY, 'en'), toReady: false, pic }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))

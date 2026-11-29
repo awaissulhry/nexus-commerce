@@ -475,3 +475,35 @@ describe('the basket home at 390 px', () => {
     expect(none).toContain('Pick your department first')
   })
 })
+
+// owb-fl-lm11 (S5 LM round 3; LF look/S5.md row 4; P/floor.js floorBasket `spec`): the leather chip is always there — what the basket
+// is made of, or the open "Not decided yet" (dashed, in the warning tone: `data-open`) when the read names none.
+describe('the facts\' leather chip (look row 4)', () => {
+  const facts = (html: string) => html.slice(html.indexOf('fw-bk-facts'), html.indexOf('</ul>', html.indexOf('fw-bk-facts')))
+  const withLeather = (leather: string | null) => {
+    const read = basketRead()
+    const basket = read.basket!
+    return { ...read, basket: { ...basket, words: { ...basket.words, leather } } }
+  }
+
+  it('names the material when the read names it; no open chip then', () => {
+    const html = facts(draw(createElement(BasketPageView, { model: pageModel(withLeather('Black')), onAction: () => undefined }), 'en'))
+    expect(html).toContain('<bdi>Black</bdi>')
+    expect(html).not.toContain('data-open')
+  })
+
+  for (const locale of LOCALES) {
+    it(`says "${CATALOGUE[locale]['floor-basket']?.['facts.notDecided'] ?? 'Not decided yet'}" in an open chip when it names none (${locale})`, () => {
+      for (const leather of [null, '  ']) {
+        const html = facts(draw(createElement(BasketPageView, { model: pageModel(withLeather(leather)), onAction: () => undefined }), locale))
+        expect(html).toContain('data-open')
+        expect(html).toContain(CATALOGUE[locale]['floor-basket']?.['facts.notDecided'] ?? CATALOGUE.en['floor-basket']!['facts.notDecided']!)
+      }
+    })
+  }
+
+  it('the words in en and it', () => {
+    expect(CATALOGUE.en['floor-basket']!['facts.notDecided']).toBe('Not decided yet')
+    expect(CATALOGUE.it['floor-basket']!['facts.notDecided']).toBe('Non ancora deciso')
+  })
+})

@@ -67,7 +67,8 @@
     "customer": "گاہک {code}",
     "pieces_one": "{count} پیس",
     "pieces_other": "{count} پیس",
-    "due": "تاریخ {date}"
+    "due": "تاریخ {date}",
+    "notDecided": "ابھی طے نہیں"
   },
   "needs": {
     "hold": {

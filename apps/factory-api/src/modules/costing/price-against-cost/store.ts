@@ -6,13 +6,14 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 import { rulesInForce, settingsRowsFor } from '../../sales/quotes/rules'
-import { loadComponentFacts } from '../sheet-components/store'
+import { keptPiecesPerCarton, loadComponentFacts } from '../sheet-components/store'
 import type { CostingStyleRow, RevisionRow } from '../store'
 
 /**
  * owb-pd3 (S4) — the reads price against cost and Keep share, so both count with ONE number:
  *   costNowOf   the cost of one piece now, in the style's base size (else its first size), for one company: the revision's live
- *               components (B-W2b-418's computation, the same one Keep writes as a cost sheet version); a part missing → no total
+ *               components (B-W2b-418's computation, the same one Keep writes as a cost sheet version); a part missing → no total;
+ *               owb-pd-f4: the carton's share with the garments per carton typed, else the style's newest kept number
  *   keptOf      the kept standard cost: the FROZEN StandardCost in force today of the style's finished items for the company, in
  *               EUR — of the base size (the size the cost now is counted in, so the two compare: owb-pd-f1a), else the dearest —
  *               with its number and the day it was kept
@@ -33,10 +34,17 @@ export interface CostNow {
   readonly computed: ReturnType<typeof componentsOf>
   readonly on: BusinessDate
   readonly pieceRateSiteId: string | null
+  /** owb-pd-f4: the garments per carton the carton's share was counted with (typed, else the newest kept); null: none. */
+  readonly piecesPerCarton: number | null
 }
 
-export async function costNowOf(db: Reader, style: CostingStyleRow, revision: RevisionRow, company: { readonly id: string; readonly currency: string }, on: BusinessDate): Promise<CostNow> {
-  const loaded = await loadComponentFacts(db, style, revision, company, on, {})
+/**
+ * owb-pd-f4: `piecesPerCarton` typed (Keep's body: what the person read under More) wins; else the style's newest kept one
+ * (sheet-components/store keptPiecesPerCarton), so the Cost tab, Keep and price against cost count with the same number.
+ */
+export async function costNowOf(db: Reader, style: CostingStyleRow, revision: RevisionRow, company: { readonly id: string; readonly currency: string }, on: BusinessDate, typedPiecesPerCarton?: number): Promise<CostNow> {
+  const piecesPerCarton = typedPiecesPerCarton ?? (await keptPiecesPerCarton(db, style.id, company.id))
+  const loaded = await loadComponentFacts(db, style, revision, company, on, { piecesPerCarton: piecesPerCarton ?? undefined })
   const computed = componentsOf(loaded.facts)
   const baseSize = style.baseSize ?? style.sizes[0] ?? null
   const split = baseSize === null ? [] : splitBySize(computed.lines, style.sizes, computed.missing)
@@ -51,6 +59,7 @@ export async function costNowOf(db: Reader, style: CostingStyleRow, revision: Re
     computed,
     on,
     pieceRateSiteId: loaded.pieceRate.siteId,
+    piecesPerCarton,
   }
 }
 

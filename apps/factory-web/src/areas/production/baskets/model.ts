@@ -123,9 +123,10 @@ export function cardPictureOf(code: string, id: string, picture: { readonly file
   return { picture: { styleId: id, styleCode: code, styleName: '', fileId: picture.fileId ?? id, small: true }, held: { url: picture.src, expiresAt: new Date(Date.now() + 60_000).toISOString() } }
 }
 
-/** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). */
-export const basketWordsOf = (words: { readonly label?: string | null; readonly size?: string | null; readonly leather?: string | null } | null | undefined): string =>
-  [words?.label ?? null, words?.size ? words.size : null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')
+/** The basket's words as the prototype's card says them: "label · leather" (each only when the read names it). owb-fl-lm10 row 29: never
+ *  the size (P/ui.js basketWin title and basketCardPrint: the label, then "· leather"). */
+export const basketWordsOf = (words: { readonly label?: string | null; readonly leather?: string | null } | null | undefined): string =>
+  [words?.label ?? null, words?.leather ?? null].filter((part): part is string => Boolean(part && part.trim())).join(' · ')
 
 /** owb-fl-lm8 (look G6; P/ui.js basketCard `.bt`): what the basket is under its number — "Race suit No. 19", "Knee slider, molded · 20
  * pieces" (`piecesWord` says the pieces in the page's language); '' when the read names nothing. */
@@ -135,3 +136,14 @@ export const cardWhatOf = (card: Pick<BoardCard, 'label' | 'pieces'>, piecesWord
 /** owb-fl-lm8 (look row 29): the number the window's facts line starts with — the order's office number, else the work order's. */
 export const windowNumberOf = (read: { readonly basket: { readonly salesOrderNumber?: string | null; readonly workOrderNumber?: string } } | null): string | null =>
   read?.basket.salesOrderNumber ?? read?.basket.workOrderNumber ?? null
+
+// ---- owb-fl-lm11 (look rows 28, 29; P/core.js leatherWord, P/ui.js basketCard `.bs` + basketCardPrint `.cl`, P/office.js the basket window) --
+
+/**
+ * The basket's material in words (P/core.js leatherWord): the read's, trimmed; `none` (the prototype's "Leather not decided") when the
+ * read says it names nothing (null or blank); null when the read does not say (an older answer: nothing is drawn).
+ */
+export const leatherWordOf = (material: string | null | undefined, none: string): string | null => (material === undefined ? null : material?.trim() || none)
+
+/** The office card's line under what the basket is (P/ui.js basketCard `.bs`): "customer · leather" — "Seed Racing · Black". */
+export const cardWhoOf = (card: BoardCard, none: string): string => [customerWords(card, 'office'), leatherWordOf(card.material, none)].filter((part): part is string => Boolean(part)).join(' · ')

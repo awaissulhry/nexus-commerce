@@ -116,9 +116,15 @@ describe('owb-fl-lm6 — the frame as the prototype draws it (G1, G3, G7, row 3)
   const css = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
   it('G1: the head is the department\'s SOLID step with white words — every tone has one in light, the DS rule in dark; no raw colour', () => {
+    // owb-fl-lm10: ONE table for the floor and the office (lib/dept-solid), loaded with the phone's frame
+    const solid = css('../../lib/dept-solid/dept-solid.css')
+    for (const tone of DEPARTMENT_TONES) expect(solid, tone).toMatch(new RegExp(`\\n\\.fw-dept-tone-${tone} \\{\\n  --fw-dept-solid: `))
+    expect(solid).toContain(":root.dark [class*='fw-dept-tone-'] {\n  --fw-dept-solid: var(--fw-dept-rule);")
+    expect(solid).toContain("[class*='fw-dept-tone-'] {\n  --fw-dept-on: var(--nds-white);")
+    expect(solid).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d|hsla?\(/i)
+    expect(css('./view/PhoneBars.tsx')).toContain("import '../../../lib/dept-solid/dept-solid.css'")
     const phone = css('./phone.css')
-    for (const tone of DEPARTMENT_TONES) expect(phone, tone).toMatch(new RegExp(`\\.fw-floor-phone\\.fw-dept-tone-${tone},\\n\\.fw-floor-phone \\.fw-dept-tone-${tone} \\{\\n  --fw-dept-solid: `))
-    expect(phone).toContain("--fw-dept-solid: var(--fw-dept-rule);")
+    expect(phone).not.toContain('--fw-dept-solid:')
     expect(phone).toContain('background: var(--fw-dept-solid, var(--nds-primary));\n  color: var(--nds-white);')
     expect(phone).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d|hsla?\(/i)
   })

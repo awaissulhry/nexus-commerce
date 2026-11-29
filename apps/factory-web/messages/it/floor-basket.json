@@ -67,7 +67,8 @@
     "customer": "Cliente {code}",
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",
-    "due": "Consegna {date}"
+    "due": "Consegna {date}",
+    "notDecided": "Non ancora deciso"
   },
   "needs": {
     "hold": {
