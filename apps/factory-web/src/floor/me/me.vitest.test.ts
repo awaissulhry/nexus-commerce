@@ -117,12 +117,18 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
     expect(html).not.toContain('My day is for your eyes only')
   })
 
-  it('owb-fl-lm6 row 14: the phone\'s Me leaves out Clock in & out and Report an incident (the prototype has neither) and My day\'s job', () => {
-    expect(meJobsOf(['clock', 'myday', 'incident', 'lineview'])).toEqual(['lineview'])
-    expect(meJobsOf(['clock', 'myday', 'incident'])).toEqual([])
-    const html = draw(createElement(MeView, { model: { ...model, jobs: meJobsOf(['clock', 'myday', 'incident']) }, onAction: () => undefined }))
+  it('owb-fl-lm6 row 14 + owb-fl-safety: the phone\'s Me leaves out Clock in & out and My day\'s job, and keeps Call for help and Report an incident (safety, the Owner 2026-11-29)', () => {
+    expect(meJobsOf(['clock', 'myday', 'help', 'incident', 'lineview'])).toEqual(['help', 'incident', 'lineview'])
+    expect(meJobsOf(['clock', 'myday', 'help', 'incident'])).toEqual(['help', 'incident'])
+    expect(meJobsOf(['clock', 'myday'])).toEqual([])
+    const html = draw(createElement(MeView, { model: { ...model, jobs: meJobsOf(['clock', 'myday', 'help', 'incident']) }, onAction: () => undefined }))
     expect(html).not.toContain('Clock in')
-    expect(html).not.toContain('Report an incident')
+    expect(html).toContain('Call for help')
+    expect(html).toContain('Report an incident')
+    // the jobs stand after Tell the office · Change person, before My record (the page's order)
+    expect(html.indexOf('Change person')).toBeLessThan(html.indexOf('Call for help'))
+    expect(html.indexOf('Call for help')).toBeLessThan(html.indexOf('Report an incident'))
+    expect(html.indexOf('Report an incident')).toBeLessThan(html.indexOf('My record'))
   })
 
   it('owb-fl-lm6 row 14: the tiles are half tiles, two a row — an odd last one (Sound and vibration) does not take the whole row', () => {
