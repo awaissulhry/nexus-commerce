@@ -12,7 +12,7 @@ import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/ro
 import { DeptDisc, DeptIconDisc, FloorEmpty, LeadRow, rowToneOf, ToneChip, WorkChip } from '../../leader/view/parts'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { BoardScope, FloorBoard, FloorBoardCard } from '../api'
-import { chipsOf, columnsOf, customerCodeOf, listOf, lookOf, READY_CHIP, boardDeptOf } from '../model'
+import { cardSubOf, chipsOf, columnsOf, listOf, lookOf, READY_CHIP, boardDeptOf } from '../model'
 import '../../leader/leader.css'
 import '../board.css'
 
@@ -53,8 +53,10 @@ export type FloorBoardAction =
 /**
  * A basket card of a PC column (P/ui.js basketCard, the floor door): the customer's CODE, never the name. owb-fl-lm8 (G6): under the
  * number what the basket is (`.bt`: its label and pieces), then the customer's code (`.bs`); the person who holds it ("Mine").
+ * owb-fl-lm11 (look row 26): the `.bs` line goes on with what the basket is made of ("SEED-C1 · Black").
  */
 function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorBoardCard; readonly ready: boolean; readonly now: number; readonly locale: string; readonly onOpen: () => void }) {
+  const t = useT('floor-board')
   const tb = useT(BASKET_NS)
   const look = lookOf(card, ready, locale)
   const what = subLineOf({ label: look.label ?? null, pieces: look.pieces ?? null }, usePiecesWord())
@@ -64,7 +66,7 @@ function BoardCard({ card, ready, now, locale, onOpen }: { readonly card: FloorB
       <span className="fw-fb-bcard-text">
         <bdi className="fw-fb-bcard-id">{card.code}</bdi>
         {what ? <BasketSub sub={what} className="fw-fb-bcard-what" /> : null}
-        <bdi className="fw-fb-bcard-sub">{customerCodeOf(card)}</bdi>
+        <bdi className="fw-fb-bcard-sub">{cardSubOf(card, t('row.leatherNone'))}</bdi>
         <span className="fw-ld-chips fw-fb-bcard-meta">
           {card.team ? <PeoplePicture source={{ name: card.team.name, who: 'team', kind: card.team.pictureKind ?? null, icon: card.team.pictureIcon ?? null, colour: card.team.pictureColour ?? null }} size="sm" /> : null}
           {ready ? null : <WorkChip state={look.state} />}

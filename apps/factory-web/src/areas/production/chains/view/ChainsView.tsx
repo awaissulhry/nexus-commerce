@@ -5,9 +5,10 @@ import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
+import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainLine } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainFacts, slowestOf, stepShare } from '../model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPlaceOf, slowestOf, stepShare } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -21,6 +22,10 @@ import '../chains.css'
  * several chains. The table scrolls inside its frame on a narrow window, never the page. The view fetches nothing.
  * owb-fl-lm10 row 30 (P/lines.js chainMatrix `.lmx th`): the page loads the department tones (heads, discs, bar and cells in their
  * step's colour; the solid step: lib/dept-solid) and a column head names the STEP ("Final inspection"), never its department.
+ * owb-fl-lm11 (look row 30; P/lines.js chainHead, P/ui.js lifeChip0): the head card says the chain's ORDER when every lot is one
+ * order's — "SEED-SO-… · SEED-C1" (number · customer CODE), its subject · pieces, its life chip beside the facts (made on the chain:
+ * the step it is at, in that step's colour, which is also the card's edge; else the order's life word) — else the line as before;
+ * a cell says "done / pieces" and the facts "bundles of n" (the read's quantities).
  */
 
 export interface ChainsModel {
@@ -37,6 +42,9 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
   const slow = chain ? slowestOf(chain) : null
   const facts = chain ? chainFacts(chain) : null
   const toneOf = (step: Chain['steps'][number]) => departmentToneOf(step.department?.tone)
+  // owb-fl-lm11: an order made on the chain is where the chain is (P whereOf `chain`); its life chip and the card's edge say it.
+  const place = chain && facts && chain.order?.life === 'IN_PRODUCTION' ? chainPlaceOf(chain, facts.pieces) : null
+  const codeLine = chain ? chainCodeLineOf(chain) : null
   return (
     <div className="fw-ch-page">
       <PageBand title={t('chain.title')} line={t('chain.line')} />
@@ -68,17 +76,29 @@ export function ChainsView({ model, onLine, onRetry }: { model: ChainsModel; onL
       {model.state === 'ready' && model.lines.length === 0 ? <EmptyState icon={<Route aria-hidden />} title={t('chain.noLines')} description={t('chain.noLinesHint')} /> : null}
       {model.state === 'ready' && chain && facts ? (
         <>
-          <section className="fw-ch-hero" aria-labelledby="fw-ch-name">
+          <section className={`fw-ch-hero${place ? ` ${departmentToneClass(toneOf(place))}` : ''}`} data-tone={place ? '' : undefined} aria-labelledby="fw-ch-name">
             <span className="fw-ch-hero-icon" aria-hidden>
               <Route />
             </span>
             <div className="fw-ch-hero-text">
-              {chain.line.code ? <span className="fw-ch-hero-code">{chain.line.code}</span> : null}
+              {codeLine ? <span className="fw-ch-hero-code">{codeLine}</span> : null}
               <h2 id="fw-ch-name" className="fw-ch-hero-name">
-                {facts.pieces > 0 ? t('chain.namePieces', { name: chain.line.name, count: facts.pieces }) : chain.line.name}
+                {facts.pieces > 0 ? t('chain.namePieces', { name: chainNameOf(chain), count: facts.pieces }) : chainNameOf(chain)}
               </h2>
-              <span className="fw-ch-hero-facts">
-                {[t('chain.one'), t('chain.models', { count: facts.models }), t('chain.lots', { count: facts.lots }), ...(facts.bundle ? [t('chain.bundles', { count: facts.bundle })] : [])].join(' · ')}
+              <span className="fw-ch-hero-row">
+                {place ? (
+                  <span className={`fw-dept-chip fw-ch-life ${departmentToneClass(toneOf(place))}`}>
+                    <span className="fw-dept-dot" aria-hidden>
+                      <Route />
+                    </span>
+                    <span className="fw-dept-name">{place.name}</span>
+                  </span>
+                ) : chain.order ? (
+                  <StateChip life={chain.order.life} />
+                ) : null}
+                <span className="fw-ch-hero-facts">
+                  {[t('chain.one'), t('chain.models', { count: facts.models }), t('chain.lots', { count: facts.lots }), ...(facts.bundle ? [t('chain.bundles', { count: facts.bundle })] : [])].join(' · ')}
+                </span>
               </span>
               {chain.steps.length > 0 ? (
                 <span className="fw-ch-hero-bar" aria-hidden>

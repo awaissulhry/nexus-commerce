@@ -57,6 +57,26 @@ export interface ComponentOptions {
   readonly priceOverrides?: ReadonlyMap<string, string> | undefined
 }
 
+/** The most cost sheets of a style read for its kept garments per carton (the newest first). */
+const KEPT_CARTON_SHEETS = 50
+
+/**
+ * owb-pd-f4: how many garments the export carton holds, as the style's newest cost sheet of the company keeps it
+ * (inputs.components.piecesPerCarton: a version written from the components, or a Keep). No column keeps the number (a person says
+ * it, components.ts CARTON_PIECES), so the live cost, Keep and price against cost take this one when nothing is typed; null: none
+ * kept (the cost now stays "not known yet" for a product with a default carton, honestly).
+ */
+export async function keptPiecesPerCarton(db: Reader, styleId: string, companyId: string): Promise<number | null> {
+  const sheets = await db.costSheet.findMany({ where: { styleId, companyId }, select: { inputs: true }, orderBy: [{ createdAt: 'desc' }, { sheetVersion: 'desc' }], take: KEPT_CARTON_SHEETS })
+  for (const sheet of sheets) {
+    const inputs = sheet.inputs && typeof sheet.inputs === 'object' && !Array.isArray(sheet.inputs) ? (sheet.inputs as Record<string, unknown>) : null
+    const components = inputs?.components && typeof inputs.components === 'object' && !Array.isArray(inputs.components) ? (inputs.components as Record<string, unknown>) : null
+    const pieces = components?.piecesPerCarton
+    if (typeof pieces === 'number' && Number.isInteger(pieces) && pieces >= 1 && pieces <= 10_000) return pieces
+  }
+  return null
+}
+
 export interface LoadedComponents {
   readonly facts: ComponentFacts
   readonly colourway: { readonly id: string; readonly code: string; readonly name: string }

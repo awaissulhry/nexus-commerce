@@ -24,7 +24,8 @@
     "ready": "Pronto da spedire",
     "WORKING": "In lavorazione",
     "PAUSED": "In pausa",
-    "WAITING": "In attesa"
+    "WAITING": "In attesa",
+    "leatherNone": "Pelle non decisa"
   },
   "chain": {
     "noLine": "Questo dispositivo non appartiene a nessuna catena. Chiedi al tuo caposquadra.",
@@ -51,7 +52,8 @@
     "lots_one": "{count} lotto di taglia",
     "lots_other": "{count} lotti di taglia",
     "undoOnly": "Si può togliere solo il tuo ultimo conteggio, per due minuti.",
-    "minusBundle": "− un fascio"
+    "minusBundle": "− un fascio",
+    "bundles": "fasci da {count}"
   },
   "leader": {
     "baskets": "Cesti",

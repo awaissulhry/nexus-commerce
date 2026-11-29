@@ -444,6 +444,16 @@ button.fw-bk-stepbar:focus-visible {
   background: none;
   font: inherit;
 }
+/* owb-fl-lm11 (look row 4; P `.spec .sp.open`): no leather named yet — dashed, in the warning tone; the words say it (never colour alone) */
+.fw-bk-fact[data-open] {
+  border-style: dashed;
+  border-color: var(--nds-warning);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.fw-bk-fact[data-open] > svg {
+  color: inherit;
+}
 
 /* ── what needs you (a hold, a handover note): a card with a stripe in its tone ───────────────────────────────────────────── */
 .fw-bk-needs {
