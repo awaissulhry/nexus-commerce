@@ -454,6 +454,36 @@ button.fw-bk-stepbar:focus-visible {
 .fw-bk-fact[data-open] > svg {
   color: inherit;
 }
+/* owb-fl-lm13 (look row 4; P `.spec .sp.cust`, `.fcust-t`): the customer's own facts — a chip in the warning tone with a message
+   mark; a comment as ONE line under the chips ("The customer says: …"), on the warning tint, its words in their own direction */
+.fw-bk-fact[data-cust] {
+  border-color: var(--nds-warning);
+  background: var(--nds-warning-soft);
+}
+.fw-bk-says {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: var(--nds-space-6) var(--nds-space-12);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-warning-soft);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-md);
+  line-height: 1.35;
+}
+.fw-bk-says > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 1px;
+  color: var(--nds-warning-text);
+}
+.fw-bk-says > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
 
 /* ── what needs you (a hold, a handover note): a card with a stripe in its tone ───────────────────────────────────────────── */
 .fw-bk-needs {

@@ -103,3 +103,31 @@ describe('the office chain\'s head says its order (look row 30)', () => {
     expect(older).not.toContain('bundles of')
   })
 })
+
+// owb-fl-lm13 (S5 LM round 4; LF look/S5.md row 30; P/lines.js chainHead `door === 'office'`): the office head says the customer's NAME
+// ("SEED-SO-0105 · Northline Track Days") when the read names it (office only, a customer the reader reaches); else its code.
+describe('the office chain\'s head says the customer\'s name (look row 30)', () => {
+  const answer = {
+    line: { id: 'line-1', code: 'L1', name: 'Line 1 (A1)' },
+    order: { salesOrderId: 'order-105', number: 'SEED-SO-0105', customerCode: 'SEED-C4', customerName: 'Northline Track Days Example', subject: 'Team wear — hoodies and T-shirts', life: 'CONFIRMED' },
+    steps: [],
+    lots: [],
+  }
+
+  it('"number · customer NAME"; its code when the name is null, blank or absent (an older answer, or a customer out of reach)', () => {
+    const chain = chainSchema.parse(answer)
+    expect(chain.order?.customerName).toBe('Northline Track Days Example')
+    expect(chainCodeLineOf(chain)).toBe('SEED-SO-0105 · Northline Track Days Example')
+    for (const customerName of [null, '  ', undefined]) expect(chainCodeLineOf({ ...chain, order: { ...chain.order!, customerName } })).toBe('SEED-SO-0105 · SEED-C4')
+    expect(chainCodeLineOf(chainSchema.parse({ ...answer, order: { ...answer.order, customerName: undefined } }))).toBe('SEED-SO-0105 · SEED-C4')
+  })
+
+  it('draws the name on the head card, never the code beside it', () => {
+    const html = drawOffice(
+      createElement(ChainsView, { model: { lines: [answer.line], lineId: 'line-1', chain: chainSchema.parse(answer), state: 'ready', problem: null }, onLine: () => undefined, onRetry: () => undefined }),
+      ['production-chains'],
+    )
+    expect(html).toContain('SEED-SO-0105 · Northline Track Days Example')
+    expect(html).not.toContain('SEED-C4')
+  })
+})
