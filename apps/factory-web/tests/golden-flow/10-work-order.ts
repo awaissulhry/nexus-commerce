@@ -57,6 +57,7 @@ export default defineStage({
       else test.info().annotations.push({ type: 'not here', description: 'no order thread the planner may read beside the work order: its head names the record, no pick' })
       const sales = await flow.desk('sales')
       await sales.go(`/sales/orders/${order.id}`)
+      await openDockedChat(sales.page) // owb-of-f3: the order page's chat is closed on arrival too (owb-of-lm16)
       const pick = card(sales.page).locator('.fw-rth-title button.fw-thread-pick-title')
       await expect(pick).toHaveCount(1, { timeout: 60_000 })
       await pick.click()
