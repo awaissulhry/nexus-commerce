@@ -620,9 +620,9 @@ describe('F-OP-302 — the band’s pills fold whole behind "+N", never cut; no 
     expect(frame).not.toContain("t('details.open')")
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-rcf-meta > \.fw-rcf-meta-more \{\s*flex: 0 1 auto;\s*flex-wrap: wrap;\s*align-content: flex-start;\s*row-gap: var\(--nds-space-24\);\s*height: var\(--nds-space-24\);/)
-    // On a phone the pills stay (folded behind "+N"): only the live state gives way. owb-of-lm16: the button draws no keys hint any more
-    // (the prototype's "Chat · 2 new"; ⌘J stays its key and its hint).
-    expect(css).toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-live \{\s*display: none;/)
+    // On a phone the pills stay (folded behind "+N"). owr-b-3 W12 (pin moved): the shell's status is only the rare "updates paused" notice
+    // now, and it stays on a phone too (was: the Live chip gave way). owb-of-lm16: the button draws no keys hint any more.
+    expect(css).not.toMatch(/@media \(max-width: 719px\) \{[^}]*\.fw-rcf-live \{\s*display: none;/)
     expect(css).not.toContain('.fw-rcf-keys')
     // The project page's own Details button keeps the frame's word (record-frame details.open).
     for (const locale of ['it', 'en'] as const) expect(CATALOGUE[locale]['record-frame']?.['details.open'], locale).toBeTruthy()

@@ -7,7 +7,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { permissionCheck } from '../../lib/session/session'
 import { rolePermissions } from '../design-data'
 import { officeNavFor } from '../nav/office-nav'
-import { phoneNav } from './phone-bar'
+import { phoneBarOf } from './phone-bar'
 import { designScreen } from './fixtures'
 import { MFA_HINT_HREF, MFA_HINT_ID, mfaWaits, navWithMfaHint } from './mfa-hint'
 import { NO_TEST_MODES, testModeBanner } from './test-mode'
@@ -35,7 +35,9 @@ describe('the navigation while the role waits for two-factor (mfa-hint.ts)', () 
     expect(MFA_HINT_HREF).toBe('/me#authenticator')
     // Once: applied twice, still one row. On a phone it is the one tab.
     expect(navWithMfaHint(waiting, WAITS).areas).toHaveLength(1)
-    expect(phoneNav(waiting).areas.map((area) => [area.id, area.phone])).toEqual([[MFA_HINT_ID, 'tab']])
+    // owr-b-3 (pin moved): the phone bar's four page tabs are none of hers, so her own `tab` area — this row — is the one tab, no place.
+    expect(phoneBarOf(waiting).bar.areas.map((area) => [area.id, area.phone])).toEqual([[MFA_HINT_ID, 'tab']])
+    expect(phoneBarOf(waiting).places).toEqual([])
     // Proved (after the set-up, the session reloads): the person's areas, no row.
     const owner = officeNavFor(permissionCheck(rolePermissions('owner')))
     expect(navWithMfaHint(owner, { ...WAITS, enabled: true, satisfied: true })).toBe(owner)

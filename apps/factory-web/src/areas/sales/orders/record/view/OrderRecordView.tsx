@@ -521,7 +521,9 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
           // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items, the
           // shell's Live and Print move to the Overview (BandDoors: Order facts' Print + More ▾, Where it is now's Live).
-          ...(model.flow ? { design: true, ref: order.party?.legalName } : {}),
+          // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
+          // `chatInBand` — the design draws Chat in the order's band.
+          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName } : {}),
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
