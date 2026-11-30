@@ -6,8 +6,9 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { deskSchema, type DeskRead } from './api'
-import { DESK_SECTIONS, deskHrefOf, deskTilesOf, mayAnswerFloor, mayPlaceCode, placedOf } from './model'
+import { DESK_SECTIONS, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorListsOf, floorSubOf, mayAnswerFloor, mayPlaceCode, placedOf } from './model'
 import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
+import { ChatPanelContext, type ChatPanel } from '../../../lib/record-frame/chat-panel'
 
 /**
  * owb-of7 step 1 — the Design desk (design plan § 5f; prototype office.js designDesk): four sections in the kit — Asked · Waits for
@@ -22,7 +23,8 @@ const MINE: DeskRead = {
   asked: [{ kind: 'ORDER', id: 'o-1', number: 'SO-2026-0042', subject: 'Team jackets', party: { code: 'SEED', name: 'Seed Racing' }, why: 'HELP_ASKED', since: '2026-11-27T09:00:00Z', picture: null }],
   approvals: [{ approvalId: 'a-1', orderId: 'o-1', number: 'SO-2026-0042', subject: 'Team jackets', kind: 'ARTWORK', sentAt: '2026-11-27T10:00:00Z', state: 'OPEN' }],
   codes: [{ orderId: 'o-1', number: 'SO-2026-0042', subject: 'Team jackets', placed: 1, pages: 3 }],
-  floor: [{ callId: 'c-1', orderNumber: 'SO-2026-0042', what: 'The logo is not clear', since: '2026-11-28T08:00:00Z', state: 'ASKED' }],
+  // owr-s2-5 (pin moved): a floor ask is its CODE (S5's openDesignerAsks) with its order's id and its basket; the page words it.
+  floor: [{ callId: 'c-1', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0405', what: 'ASK_LOGO', since: '2026-11-28T08:00:00Z', state: 'ASKED' }],
 }
 const model = (value: DeskRead, over: Partial<DesignDeskModel> = {}): DesignDeskModel => ({ prefix: '/w/demo', companyId: 'company-1', read: { status: 'ready', value }, pictures: null, mayPlace: true, mayAnswer: true, answer: null, taking: null, problem: null, place: null, ...over })
 
@@ -32,7 +34,8 @@ describe('owb-of7 step 1: the designer\'s page lists only his orders (what the r
     expect(drawn).toContain('SO-2026-0042 · Team jackets')
     expect(drawn).toContain('help is asked')
     expect(drawn).toContain('1 of 3 placed')
-    expect(drawn).toContain('The logo is not clear')
+    expect(drawn).toContain('Logo missing')
+    expect(drawn).not.toContain('ASK_LOGO')
     expect(drawn).toContain('I take it')
     // owb-of-f1c: the page's intro is the design's own sentence "… You see no price." (prototype office.js designDesk) — the ONE place
     // the word stands, saying the wall. Everything else the page draws (every row of the read) holds no price word; no euro sign at all.
@@ -100,5 +103,67 @@ describe('owb-of7 step 1: empty lists = one quiet line each', () => {
     expect(api).toContain("resolutionCode: 'ANSWERED'")
     const en = CATALOGUE.en[DESK_NS] ?? {}
     for (const locale of LOCALES) for (const key of Object.keys(en)) expect(CATALOGUE[locale][DESK_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (prototype office.js:73-91); the floor\'s "Design not clear" card', () => {
+  const panel = (opened: unknown[]): ChatPanel => ({ open: (record) => opened.push(record), offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'chat-panel' })
+  const withPanel = (node: ReactElement, opened: unknown[] = []): string => html(createElement(ChatPanelContext.Provider, { value: panel(opened) }, node))
+  const count = (drawn: string, words: string) => drawn.split(words).length - 1
+
+  it('Mockup on every card (asked, the floor ask, waits for approval, the scan code); Chat only once S1\'s panel is there (no dead button)', () => {
+    const calm = html(createElement(DesignDeskView, { model: model(MINE) }))
+    expect(count(calm, '>Mockup<') + count(calm, ' Mockup<')).toBeGreaterThanOrEqual(4)
+    expect(calm).not.toContain('aria-controls="chat-panel"')
+    const talking = withPanel(createElement(DesignDeskView, { model: model(MINE) }))
+    expect(count(talking, 'aria-controls="chat-panel"')).toBe(4)
+    // the order of a card's buttons: Chat, then Mockup, then its act (the asked card: Send the design for approval)
+    const card = talking.slice(talking.indexOf('id="desk-asked"'))
+    expect(card.indexOf('aria-controls="chat-panel"')).toBeLessThan(card.indexOf('Mockup'))
+    expect(card.indexOf('Mockup')).toBeLessThan(card.indexOf('Send the design for approval'))
+  })
+
+  it('the floor card words each ask with its icon (never the code), its basket in mono, its order and time; "Design not clear" comes after the asks with "It is clear now"', () => {
+    const unclear = { callId: 'c-2', orderId: 'o-1', orderNumber: 'SO-2026-0042', basketCode: 'B-0406', what: 'ASK_UNCLEAR', since: '2026-11-28T09:00:00Z', state: 'ASKED' as const }
+    const drawn = html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [unclear, ...MINE.floor] }) }))
+    const floor = drawn.slice(drawn.indexOf('id="desk-floor"'), drawn.indexOf('id="desk-asked"'))
+    expect(floor).toContain('Logo missing')
+    expect(floor).toContain('<span class="fw-desk-code">B-0405</span>')
+    expect(floor.indexOf('Logo missing')).toBeLessThan(floor.indexOf('Design not clear'))
+    expect(floor).toContain('It is clear now')
+    expect(floor).not.toMatch(/ASK_[A-Z_]+/)
+    // the unclear card: no "I take it" of its own, no state chip (the prototype's red card)
+    const card = floor.slice(floor.indexOf('Design not clear'))
+    expect(card).not.toContain('I take it')
+    expect(card).not.toContain('Asked<')
+    // the floor tile counts both (prototype: asks + unclear)
+    expect(deskTilesOf({ ...MINE, floor: [unclear, ...MINE.floor] })[0]!.count).toBe(2)
+    // who may not answer: no It is clear now
+    expect(html(createElement(DesignDeskView, { model: model({ ...MINE, floor: [unclear] }, { mayAnswer: false }) }))).not.toContain('It is clear now')
+  })
+
+  it('the rules, pure: the lists, the line, the asks\' words, the Mockup and the Chat of a row', () => {
+    const rows = [
+      { callId: 'a', orderId: 'o-1', orderNumber: 'SO-1', basketCode: 'B-1', what: 'ASK_UNCLEAR', since: 's', state: 'ASKED' as const },
+      { callId: 'b', orderId: null, orderNumber: null, basketCode: null, what: 'ASK_PATCH', since: 's', state: 'TAKEN' as const },
+    ]
+    expect(floorListsOf({ floor: rows })).toEqual({ asks: [rows[1]], unclear: [rows[0]] })
+    expect(floorSubOf(rows[0]!, '28/11/2026, 09:00')).toBe('B-1 · SO-1 · 28/11/2026, 09:00')
+    expect(floorSubOf(rows[0]!, null)).toBe('B-1 · SO-1')
+    expect(floorSubOf(rows[1]!, null)).toBe('')
+    expect(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER', 'SOMETHING'].map(deskAskOf)).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'ASK_UNCLEAR', 'ASK_OTHER', null])
+    expect(deskMockupOf('/w/demo', { kind: 'ORDER', id: 'o-1' }, 'SO-1')).toEqual({ source: 'order', id: 'o-1', number: 'SO-1', href: '/w/demo/sales/orders/o-1' })
+    expect(deskMockupOf('/w/demo', { kind: 'REQUEST', id: 'r-1' }, 'New order')).toEqual({ source: 'portalOrder', id: 'r-1', number: 'New order', href: '/w/demo/sales/orders/new?draft=r-1' })
+    expect(deskChatOf({ kind: 'ORDER', id: 'o-1' }, 'SO-1')).toEqual({ type: 'SalesOrder', id: 'o-1', label: 'SO-1' })
+    expect(deskChatOf({ kind: 'REQUEST', id: 'r-1' }, 'New order')).toEqual({ type: 'PortalOrderRequest', id: 'r-1', label: 'New order' })
+  })
+
+  it('a press on Chat opens the panel AT the order; Mockup is the ONE picture viewer; It is clear now answers the ask with no words (today\'s solve)', () => {
+    const view = read('./view/DesignDeskView.tsx')
+    expect(view).toContain('<PictureViewer')
+    expect(read('./view/DeskChat.tsx')).toContain('panel.open(record)')
+    expect(read('./DesignDeskPage.tsx')).toContain("answerAsk(api, callId, '')")
+    // an older answer without the new fields still parses (zod: absent = null)
+    expect(deskSchema.parse({ ...EMPTY, floor: [{ callId: 'c', orderNumber: null, what: 'ASK_LOGO', since: 's', state: 'ASKED' }] }).floor[0]).toMatchObject({ orderId: null, basketCode: null })
   })
 })
