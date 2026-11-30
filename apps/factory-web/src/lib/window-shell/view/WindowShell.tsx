@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { Info, Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
-import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone } from '../model'
+import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone, type WindowWidth } from '../model'
 import { useWindowWords } from '../words'
 import '../room.css'
 import '../window-shell.css'
@@ -53,6 +53,12 @@ export interface WindowShellProps {
    */
   readonly size?: 'md' | 'lg' | 'xl' | 'full'
   /**
+   * owr-b-18 (18.1): one of the design's widths on a PC instead of the size's (model WINDOW_WIDTHS: 520 · 760 · 780 · 860 · 880 · 980 ·
+   * 1180 — e.g. the shipment window's 760, prototype `.sendmodal`); the factory Modal draws it, a phone keeps the bottom sheet; `full`
+   * keeps its own room (window-width.css leaves it out). Absent: `size` as before.
+   */
+  readonly width?: WindowWidth
+  /**
    * owb-of-lm6, owr-b-10 (prototype ui.js:285 modalShell + M_ICON): the head's icon tile, left of the name, in its tone (one of the DS
    * group tones) — drawn by the factory Modal (lib/i18n/ds-parts, view/WindowTitle). Absent: the design's own default, `Info` in
    * slate (every window of the design has a tile); null: none.
@@ -69,7 +75,7 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', width, closeHeld = null, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
@@ -125,7 +131,7 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
     </Button>
   ) : undefined
   return (
-    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
+    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

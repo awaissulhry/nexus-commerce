@@ -45,6 +45,28 @@ export function windowFootOf(input: { readonly acts: boolean; readonly more: boo
   return { leave, parts }
 }
 
+// ── owr-b-18 (18.1) the design's window widths (window-width.css holds the same numbers; a test pins them equal) ──────────────────
+
+/**
+ * The widths the design draws an office or portal window at (prototype `css/base.css:219` `.modal{width:min(var(--mw,560px),…)}`, each
+ * window's `--mw`) that the DS sizes (sm 440 · md 560 · lg 660 · xl 920) do not have: 520 `.paymodal` (v2.css:852) · 760 `.sendmodal`
+ * (v2.css:869, after `.wide`) · 780 `.tmmodal` (v2.css:1115) · 860 `.wide` (v2.css:408) · 880 `.oemodal` (v2.css:1120) · 980 `.rbmodal`
+ * (v2.css:993) · 1180 `.mkmodal` (v2.css:733). The design's default 560 is the DS `md`; the floor's 640 (v2.css:413) is floor.css's own.
+ */
+export const WINDOW_WIDTHS = [520, 760, 780, 860, 880, 980, 1180] as const
+export type WindowWidth = (typeof WINDOW_WIDTHS)[number]
+
+/** The class a design width puts on the window (window-width.css: from 720 px; under it every window is the phone's bottom sheet). */
+export function windowWidthClass(width: WindowWidth): string {
+  return `fw-win-w${width}`
+}
+
+/** The window's own class with its design width's class after it; without a width, the window's own class untouched. */
+export function classWithWidth(className: string | undefined, width: WindowWidth | undefined): string | undefined {
+  if (width === undefined) return className
+  return className ? `${className} ${windowWidthClass(width)}` : windowWidthClass(width)
+}
+
 /** What a key does in a window: the act, the way out, or nothing. */
 export type WindowKey = 'act' | 'leave' | null
 
