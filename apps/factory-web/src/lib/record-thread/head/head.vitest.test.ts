@@ -774,6 +774,7 @@ describe('owr-s1-4: outside the chat panel the head is unchanged', () => {
     expect(html).not.toContain('fw-cp-head')
     expect(html).not.toContain('Back to the chats')
     const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('if (place && !model.search?.open) {')
+    // owr-s1-10b: the head names its panel place `panelPlace` (`place` is its date place), since owr-s1-4 itself.
+    expect(source).toContain('if (panelPlace && !model.search?.open) {')
   })
 })
