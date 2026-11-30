@@ -18,12 +18,7 @@ export interface BandSlot {
    * notice while live updates are lost (nothing while live).
    */
   readonly status?: ReactNode
-  /**
-   * owr-b-21: no print; the owner lane removes the prop. It held the shell's Print button; the Owner (2026-11-30) took Print out of every
-   * band (the design draws none), so the shell never fills it — kept only so the pages that still read `slot.actions` (S2's order and
-   * Draft pages, S4's ProjectFrame and Products list) compile until their owners take the read out.
-   */
-  readonly actions?: undefined
+  // owr-b-27: the shell's Print part of the band went (owr-b-21: no Print in any band, as the design; no page reads it any more).
   /** Claims the band row for a record band (the crumbs give way); returns the release. A no-op where the shell has no band row. */
   readonly claim: () => () => void
 }

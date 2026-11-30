@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from 'react'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { permissionCheck } from '../../lib/session/session'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
@@ -10,9 +11,11 @@ import { OfficeShellView, type OfficeShellViewModel } from './view/OfficeShellVi
 
 /** B-TH-213 — the record band slot: a record page draws its band in the shell's area band row (no packages/ui change). */
 
+// owr-b-27 (pin moved; was `slot.actions ?? 'no shell actions'`): the slot has no `actions` part at all — the reader says so when the key is
+// absent from what the shell hands out, in every place below.
 function Reader(): ReactNode {
   const slot = useBandSlot()
-  return createElement('p', { 'data-slot': slot.element ? 'element' : 'none', 'data-claim': typeof slot.claim }, slot.actions ?? 'no shell actions', slot.status ?? null)
+  return createElement('p', { 'data-slot': slot.element ? 'element' : 'none', 'data-claim': typeof slot.claim }, 'actions' in slot ? 'shell actions' : 'no shell actions', slot.status ?? null)
 }
 
 const shell = (path: string, frame: OfficeShellViewModel['frame'] = 'office'): OfficeShellViewModel => ({
@@ -64,6 +67,26 @@ describe('the band slot', () => {
     const source = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
     expect(source).toContain('band.claimed ? <div ref={band.ref} className="fw-band-slot" />')
     expect(source).toContain('<BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>')
+  })
+
+  it('owr-b-27: the slot has no `actions` part — the type names none and no page reads one', () => {
+    // Code, not the comments that say the part went.
+    const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    expect(code(readFileSync(new URL('./band-slot.tsx', import.meta.url), 'utf8'))).not.toMatch(/\bactions\b/)
+    // Every page that takes the slot (`const <name> = useBandSlot()`) reads no `<name>.actions`.
+    const src = new URL('../../', import.meta.url).pathname
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((path) => /\.tsx?$/.test(path) && !/\.vitest\.test\.tsx?$/.test(path))
+    let readers = 0
+    for (const path of files) {
+      const text = readFileSync(join(src, path), 'utf8')
+      if (!text.includes('useBandSlot()')) continue
+      const source = code(text)
+      for (const found of source.matchAll(/const (\w+) = useBandSlot\(\)/g)) {
+        readers += 1
+        expect(source, path).not.toMatch(new RegExp(`\\b${found[1]}\\??\\.actions\\b`))
+      }
+    }
+    expect(readers).toBeGreaterThan(5)
   })
 })
 
