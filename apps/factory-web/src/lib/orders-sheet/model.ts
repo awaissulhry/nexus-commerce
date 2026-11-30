@@ -107,8 +107,8 @@ export interface OrdersSheetOrder {
   lines: OrdersSheetLine[]
   /**
    * owb-of-lm24 (S1's ask, additive): the departments of the order's route in order, each done, here now or to come — drawn as the small
-   * dot strip after the order's number in its P row and on its phone card (prototype ui.js deptBar, sheet.js sheetIdentity). Absent: as
-   * before (the office's department chip while in production); an empty list: no strip.
+   * dot strip after the order's number in its P row and on its phone card (prototype ui.js deptBar, sheet.js sheetIdentity). Absent or an
+   * empty list: no strip (owb-of-wf2: both doors pass it now; the office's old department chip went).
    */
   departments?: SheetDepartmentStep[]
 }
@@ -138,6 +138,8 @@ export interface OrdersSheetProps {
   toolbar?: ReactNode
   /** In the toolbar row, after the autosave words (the office: New row, Export). */
   toolbarEnd?: ReactNode
+  /** owb-of-wf2 (additive): in the toolbar row's right side, before the autosave words (the office: the Withdrawn chip, prototype sheetbar). */
+  toolbarAside?: ReactNode
   /** At the right end of the filter tabs (the prototype's "Sheet · List" switch). */
   filtersEnd?: ReactNode
   /** Columns of the door's own after Details: each P row's cell is its value, a door to the order (`open:<orderKey>`). */

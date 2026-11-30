@@ -107,6 +107,7 @@ export function portalQuoteOf(link: PartnerLinkRead): PortalQuote {
     excerpt: link.excerpt,
     at: link.at,
     ...(link.erased ? { erased: true } : {}),
+    ...(link.deleted ? { deleted: true } : {}), // owr-s1-5
     ...(link.mine ? { mine: true } : {}),
     ...(link.fileCount !== undefined ? { fileCount: link.fileCount } : {}),
     ...(link.firstFile !== undefined ? { firstFile: link.firstFile } : {}),
@@ -135,6 +136,8 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     correctedBy: message.correctedBy ?? null,
     erased: message.erased === true,
     event: message.event ?? null, // owb-po6.4: a quiet line
+    ...(message.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4): "This message was deleted"
+    ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}), // owr-s1-5 (r19, r20)
   }
 }
 

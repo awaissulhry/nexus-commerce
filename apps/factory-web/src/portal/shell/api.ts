@@ -134,6 +134,7 @@ const partnerLink = z.object({
   at: z.string(),
   authorKind: z.string().optional(),
   erased: z.boolean().optional(),
+  deleted: z.boolean().optional().catch(undefined), // owr-s1-5 (S1-contract § 1): the quoted message was deleted for everyone
   mine: z.boolean().optional(),
   fileCount: z.number().int().optional(),
   firstFile: z.object({ id: z.string(), kind: z.string(), contentType: z.string() }).nullable().optional(),
@@ -167,7 +168,10 @@ const partnerMessage = z.object({
   correctedBy: z.object({ id: z.string(), at: z.string() }).nullable().optional().catch(undefined),
   at: z.string(),
   // owb-po6.4 (server po2.3): a quiet line — a SYSTEM line of the factory's or your team's change, drawn from its key and args (no bubble).
-  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) }).nullable().optional().catch(undefined),
+  event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face (never args.whom on the portal) */ }).nullable().optional().catch(undefined),
+  // owr-s1-5 (S1-contract § 3; owr-s1-2): deleted for everyone (`deleted: { at }`; never its old text on the portal) and the writer's profile key.
+  deleted: z.object({ at: z.string() }).nullable().optional().catch(undefined),
+  authorFaceKey: z.string().nullable().optional().catch(undefined),
 })
 export type PartnerMessageRead = z.infer<typeof partnerMessage>
 export const partnerThreadSchema = z.object({

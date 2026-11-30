@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { TILE_LOOK } from './tile-look'
 import { FILTER_TONE, TILES, filtersOf } from './map'
+import { COUNTS } from './fixtures'
 
 /**
  * owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders + sheet.js) — Sales › Orders as the prototype draws it: the six counter
@@ -18,13 +19,15 @@ describe('owb-of-lm1 — the Orders sheet is the prototype’s', () => {
     expect(page.indexOf('<OfficeTiles')).toBeLessThan(page.indexOf('<OrdersSheet'))
     expect(page).not.toContain('fw-osp-title')
   })
-  it('each tab’s count chip carries the prototype’s tone (Incoming blue · Confirmed emerald · In production orange · Ready emerald)', () => {
-    const tabs = filtersOf({ incoming: 1, waitingForPrint: 1, inProduction: 4, problems: 0, late: 1, readyToShip: 2 }, (key) => key)
-    expect(tabs.filter((tab) => tab.count !== undefined).map((tab) => [tab.id, tab.tone])).toEqual([['incoming', 'blue'], ['confirmed', 'emerald'], ['production', 'orange'], ['ready', 'emerald']])
+  // owb-of-wf2 (W2): every tab has its count now, each chip in the prototype's tone (O_FILTERS); All's chip has none.
+  it('each tab’s count chip carries the prototype’s tone (Drafts slate · Incoming blue · Confirmed emerald · In production orange · Ready emerald · Shipped slate · Delivered emerald)', () => {
+    const tabs = filtersOf(COUNTS, (key) => key)
+    expect(tabs.map((tab) => [tab.id, tab.tone ?? null])).toEqual([['all', null], ['drafts', 'slate'], ['incoming', 'blue'], ['confirmed', 'emerald'], ['production', 'orange'], ['ready', 'emerald'], ['shipped', 'slate'], ['delivered', 'emerald']])
+    expect(tabs.every((tab) => typeof tab.count === 'number')).toBe(true)
     expect(FILTER_TONE.all).toBeUndefined()
   })
   it('the view switch at the tabs’ right; search after the count; New row and Export after the autosave', () => {
-    expect(page).toContain('filtersEnd={')
+    expect(page).toContain('filtersEnd={viewSwitch}')
     expect(page).toContain('toolbar={')
     expect(page).toContain('toolbarEnd={')
     expect(page).toContain("t('office.newRow')")
@@ -35,7 +38,7 @@ describe('owb-of-lm1 — the Orders sheet is the prototype’s', () => {
     expect(part).toContain('props.filtersEnd')
     expect(part).toContain('props.extraColumns')
     const front = readFileSync(new URL('../../../../../lib/orders-sheet/index.ts', import.meta.url), 'utf8')
-    expect(front).toContain("export { OrdersSheet } from './view/OrdersSheet'")
+    expect(front).toContain("export { OrdersSheet, SheetFilterTabs } from './view/OrdersSheet'") // owb-of-wf2: + the tab row, for the List
     expect(front).toContain('SheetExtraColumn')
   })
 })

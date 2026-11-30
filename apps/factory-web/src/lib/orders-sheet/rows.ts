@@ -56,9 +56,12 @@ export const TYPEABLE: Readonly<Record<TypingMode, { readonly P: readonly SheetC
   AMEND: { P: [], C: ['sizes'] },
 })
 
-/** The "New order" row: the office types a subject (it asks the customer first); the customer starts a draft from any of these cells. */
+/**
+ * The "New order" row: the customer starts a draft from any of these cells. owb-of-wf2 (walk fix W4, prototype sheet.js sheetCell: the
+ * office's N row is "Pick a customer…" only): the office types nothing there — its customer cell opens the pick (a door, not typing).
+ */
 export const NEW_ROW_TYPEABLE: Readonly<Record<SheetKind, readonly SheetColumnId[]>> = Object.freeze({
-  office: ['what'],
+  office: [],
   portal: ['what', 'wanted', 'material', 'sizes', 'pieces'],
 })
 
@@ -323,6 +326,19 @@ export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly 
   return { act: 'open', primary: false }
 }
 
+/**
+ * owb-of-wf2 (walk fix W5; prototype sheet.js sheetIdentity + core.js canEditOrder): the P row's "+" (Add a piece). The customer: on
+ * its draft (as before). The office: on a draft and on a confirmed order it may change (`editLines` DRAFT / AMEND: the draft page, the
+ * order's Lines tab); on a Sent order it may confirm the "+" stands HELD with its reason — the office adds a piece after Confirm
+ * (the server takes no office line on a Sent request: od-s s.2). Else none.
+ */
+export function addLineOf(order: Pick<OrdersSheetOrder, 'life' | 'may'>, kind: SheetKind): 'go' | 'held' | null {
+  if (order.life === 'WITHDRAWN') return null
+  if (kind === 'portal') return order.may.editLines === 'DRAFT' ? 'go' : null
+  if (order.may.editLines === 'DRAFT' || order.may.editLines === 'AMEND') return 'go'
+  return order.life === 'SENT' && order.may.confirm ? 'held' : null
+}
+
 /** The customer's second button: Withdraw a draft or a sent order; ask to cancel after Confirm (once). The office has none. */
 export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | null {
   if (kind !== 'portal') return null
@@ -332,7 +348,7 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
   return null
 }
 
-// ---- the office's department of an order (its production stage) ---------------------------------------------------------------
+// ---- the department of an order in production (its stage): Today's pieces by department (areas/home/today/orders-now) -------------
 
 /** Today's production stages (the order read's `where.stage`) and the fixed department each one is in. */
 const STAGE_DEPARTMENT: Readonly<Record<string, number>> = Object.freeze({ PREPARING: 1, CUTTING: 2, SEWING: 4, QUALITY: 5, READY: 6 })

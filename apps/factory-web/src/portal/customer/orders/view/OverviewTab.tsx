@@ -1,23 +1,23 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ImageIcon } from 'lucide-react'
+import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
 import { orderNameOf, recordHref, shownLinesOf } from '../model'
-import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, type OrderLife } from '../overview/look'
-import { overviewOf } from '../overview/model'
+import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
+import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
-import { AsksLook, DatesLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, type SectionTone } from './sections'
 
 /**
  * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal', o)` › overview; LM.md "exactly like the prototype") — Order › Overview in
- * the prototype's order: ONE notice line (the factory changed your order: Review and confirm) · Where your order is (wide: the design
+ * the prototype's order: ONE notice line (the factory changed your order: See the lines · Accept the new order) · Where your order is (wide: the design
  * of a line with every line's picture · the five steps · NEXT STEP with Pieces / Promised / Open points · PROGRESS BY LINE) · in
  * production its own Progress by line · then the sections FLOW in two columns: Asks & changes · Next dates · What you pay · Quality and
  * photos · Order facts · and, before the work starts, "Need help with the graphics?". Built from the page's own reads (overview/model.ts
@@ -46,18 +46,13 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm') ?? null
-  const approvals = production?.gates?.approvals.filter((answer) => answer.state === 'WAITING_YOU') ?? []
   const designWaits = order.design === 'WAITING_YOU' // owb-po-lm3: the read asked of the S1 lead (absent today: nothing drawn)
-  const you: WaitRow[] = [
-    ...(designWaits ? [{ id: 'design', mark: 'approval' as const, text: t('look.asks.design'), door: model.waitingHref ? { kind: 'waiting' as const, href: model.waitingHref } : null }] : []),
-    ...strips.filter((strip) => strip.id === 'waiting' || strip.id === 'deposit').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'deposit' ? 'deposit' : 'waiting', text: strip.title, lines: strip.lines, door: strip.door })),
-    ...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })),
-  ]
-  const factory: WaitRow[] = strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door }))
+  const { you, factory } = waitRowsOf(model, cards.where.strips, words) // owr-s2-6 (walk 7): the same rows in "Asks & changes"
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
   const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
-  const answer = whereAnswerOf({ life, stage, partly }, words)
+  // owr-s2-6 (walk 47): "In production · <stage>. 1 piece in work, 0 ready." — the figures only where the level shares the pieces.
+  const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
   const where: WhereLookModel = {
     life,
     tone: LIFE_TONE[life],
@@ -93,16 +88,25 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
       {reconfirm && reconfirm.door?.kind === 'reconfirm' ? (
+        // owr-s2-6 (G2, walks 44 + 50; P/rec.js:89): "The factory changed your order. Please accept the new order." · See the lines ·
+        // Accept the new order — its window KEEPS the typed name (D14: her proof that she accepted a changed order).
         <AnswerLine
           icon={<ArrowLeftRight size={16} aria-hidden />}
           tone="yellow"
           doors={
-            <Button size="sm" variant="secondary" heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
-              {t('reconfirm.review')}
-            </Button>
+            <>
+              <Button asChild size="sm" variant="secondary">
+                <a href={linesHref}>
+                  <List size={14} aria-hidden /> {t('look.notice.seeLines')}
+                </a>
+              </Button>
+              <Button size="sm" variant="secondary" heldReason={reconfirm.door.held} onClick={() => actions?.onReconfirm?.()}>
+                <Check size={14} aria-hidden /> {t('reconfirm.review')}
+              </Button>
+            </>
           }
         >
-          <strong>{t('look.notice.changed')}</strong> {reconfirm.title}
+          <strong>{t('look.notice.changed')}</strong> {t('look.notice.accept')}
         </AnswerLine>
       ) : reconfirm ? (
         <AnswerLine icon={<ArrowLeftRight size={16} aria-hidden />} tone="yellow">
@@ -150,6 +154,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         </div>
       </Flow>
       {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
+      {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}
+      {order.design === 'HELP' ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
     </div>
   )
 }
@@ -200,3 +206,27 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
   return [step('confirmed', 1), step('printed', 2), step('production', 2), step('quality', 3), step('packed', 3), step('shipped', 5)]
 }
 
+/**
+ * owr-s2-6 (walk 7 + 119: the "Asks & changes" window holds the same Waiting as the Overview) — what waits, and on whom: ON YOU the
+ * design approval, our wait for you, a deposit, each approval of the plan; ON THE FACTORY a hold, a problem you reported. ONE rule for
+ * the Overview and the window.
+ */
+export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+  const { t, locale } = words
+  const production = model.production?.state === 'ready' ? model.production.read : null
+  const approvals = production?.gates?.approvals.filter((answer) => answer.state === 'WAITING_YOU') ?? []
+  const designWaits = model.record?.order.design === 'WAITING_YOU'
+  const you: WaitRow[] = [
+    ...(designWaits ? [{ id: 'design', mark: 'approval' as const, text: t('look.asks.design'), door: model.waitingHref ? { kind: 'waiting' as const, href: model.waitingHref } : null }] : []),
+    ...strips.filter((strip) => strip.id === 'waiting' || strip.id === 'deposit').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'deposit' ? 'deposit' : 'waiting', text: strip.title, lines: strip.lines, door: strip.door })),
+    ...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })),
+  ]
+  const factory: WaitRow[] = strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door }))
+  return { you, factory }
+}
+
+/** owr-s2-6 (walk 7): the Overview's reads the "Asks & changes" window draws (its Waiting: the same rows, the change requests). */
+export function asksOf(model: OrderRecordViewModel, record: OrderRecord, words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[]; readonly requests: RequestsModel | null } {
+  const cards = overviewOf({ ...model, record, words })
+  return { ...waitRowsOf(model, cards.where.strips, words), requests: cards.requests }
+}
