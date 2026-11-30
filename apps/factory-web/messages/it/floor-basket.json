@@ -287,5 +287,19 @@
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
     "example": "B-0412",
     "open": "Apri"
+  },
+  "design": {
+    "front": "Davanti",
+    "back": "Dietro",
+    "measures": "Misure (cm)",
+    "details": "Dettagli",
+    "product": "Prodotto",
+    "material": "Materiale",
+    "size": "Taglia",
+    "pieces": "Pezzi",
+    "noMeasures": "Ancora nessuna misura per questa taglia.",
+    "reading": "Lettura del disegno…",
+    "offline": "Niente rete: il disegno si vede quando torna.",
+    "failed": "Il disegno non si è letto. Riprova."
   }
 }

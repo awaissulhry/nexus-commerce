@@ -18,7 +18,9 @@
       "UNCLEAR": "Disegno non chiaro",
       "MACHINE": "Problema alla macchina",
       "PAPER": "Pagina persa o rovinata"
-    }
+    },
+    "told": "Il caposquadra e l'ufficio sono avvisati.",
+    "toldOffice": "L'ufficio è avvisato."
   },
   "ask": {
     "title": "Chiedi aiuto · {code}",

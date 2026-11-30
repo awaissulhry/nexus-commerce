@@ -39,6 +39,8 @@ export const floorChainSchema = z.object({
     z.object({
       workOrderSizeId: z.string(),
       model: z.string(),
+      /** owr-s5-20 step 11 (look W-8 (2b)): the model's name ("Hoodie"); null or absent (a server before it): the item label `model`. */
+      modelName: z.string().nullable().optional(),
       size: z.string(),
       quantity: z.number().optional(),
       /** One bundle's pieces (the "+12"); owb-fl-lm11: null when the lot has no bundle yet ("+ a bundle"). */

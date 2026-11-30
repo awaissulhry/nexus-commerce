@@ -87,8 +87,8 @@ const DESIGN_PAGE = '/floor/instructions'
 type History = BasketView['history'][number]
 type HistoryKind = (typeof HISTORY_KINDS)[number]
 
-/** The right this caller reads a basket with, or a 403 in words. */
-function readingRight(context: FloorContext | OfficeContext) {
+/** The right this caller reads a basket with, or a 403 in words. owr-s5-20 step 7: the design sheet's read asks the same (./design.ts). */
+export function readingRight(context: FloorContext | OfficeContext) {
   const actor = actorOf(context)
   if (context.audience === 'floor') {
     if (holds(actor, PRODUCTION_SCAN)) return PRODUCTION_SCAN
@@ -115,9 +115,9 @@ const refOfCode = (code: string): string | null => code.split('-')[2] || null
  * The code the request names: a basket's id (read at the caller's site) or its ticket's code. owr-s5-19 step 7: or the basket's NAME
  * ("B-0001J2"), read as the card code of the ONE basket in the reader's own scope (row-level security; the floor: its own site) whose
  * code it names; none or more than one: the name as it is (not found). The brand wall stays the card's (bundleCard): another site's or
- * customer's basket answers not found, by its name as by its code.
+ * customer's basket answers not found, by its name as by its code. owr-s5-20 step 7: the design sheet's read takes it too (./design.ts).
  */
-async function codeOf(caller: CommandCaller, value: string, siteId: string | null = null): Promise<string> {
+export async function codeOf(caller: CommandCaller, value: string, siteId: string | null = null): Promise<string> {
   if (!isUuid(value)) {
     const ref = nameRefOf(value)
     if (ref === null) return value

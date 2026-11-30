@@ -179,6 +179,19 @@ describe('the Me page (GET /floor/me/profile)', () => {
     const after = await ok('worker', 'GET', '/floor/me/profile')
     expect(typeof after.doneToday).toBe('number')
   })
+
+  // owr-s5-20 step 8 (look F7; P/floor.js floorMe `T.lead !== UI.person`): the leader carries `self` — by identity (the same employee),
+  // never by role and name; nothing else of the leader goes back (no id).
+  it('owr-s5-20 step 8: `self` says whether the team\'s leader is the reader herself; the leader carries a name and that only', async () => {
+    const isLead = async (workerId: string): Promise<boolean> =>
+      (await admin<{ yes: boolean }>(`SELECT EXISTS (SELECT 1 FROM "Worker" w JOIN "TeamMember" m ON m."employeeId" = w."employeeId" WHERE w.id = $1 AND m."isLead" AND m."until" IS NULL) AS yes`, [workerId]))[0]!.yes
+    for (const [session, workerId] of [['worker', A.operator], ['lead', A.lead]] as const) {
+      const profile = await ok(session, 'GET', '/floor/me/profile')
+      if (!profile.leader) continue
+      expect(Object.keys(profile.leader).sort(), session).toEqual(['name', 'self'])
+      expect(profile.leader.self, session).toBe(await isLead(workerId))
+    }
+  })
 })
 
 describe('owb-fl-lm8 — My day\'s numbers (GET /floor/me/day; look row 14: counts only, no money, no PIN)', () => {

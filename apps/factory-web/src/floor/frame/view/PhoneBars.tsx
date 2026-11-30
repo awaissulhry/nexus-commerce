@@ -19,7 +19,8 @@ import '../phone.css'
  *
  *   PhoneHead     ONE bar in the department's colour: "‹ Back" (a page outside the bar) · the department pill (white number disc, icon,
  *                 short name, ▾: opens the department window) · the person's letters with their team's badge · the language button
- *   PhoneTabs     a frame 760 px wide or more: the tab row under the head (Baskets · Baskets board · Scan · Chains · Me)
+ *   PhoneTabs     a frame 760 px wide or more: the tab row under the head (Baskets · Baskets board · Scan · Chains · Me) — owr-s5-20
+ *                 step 6: ONE row on a tablet (834), never wrapped (phone.css `.fw-ftabs`)
  *   PhoneBar      a phone-wide frame: the bottom bar (Baskets · Board · Scan · Me), Scan in the department's colour, the page open
  *                 tinted
  * No Help and no title in the head (the prototype has neither; the page's name stays the content's name). owr-s5-3: Chat (with the

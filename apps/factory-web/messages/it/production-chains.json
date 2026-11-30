@@ -50,7 +50,12 @@
     "bundleWord": "+ un fascio",
     "all": "Tutto fatto",
     "takeBack": "−{count}",
-    "takeBackLabel": "Riprendi {count}: il tuo ultimo conteggio"
+    "takeBackLabel": "Riprendi {count}: il tuo ultimo conteggio",
+    "plus": "+{count}",
+    "takeBackNone": "Niente di tuo da riprendere qui: l’ufficio riprende solo il proprio ultimo conteggio, entro 2 minuti.",
+    "minusOneHeld": "Il tuo ultimo conteggio qui era di {count} pezzi: riprendilo con −{count}.",
+    "plusOneHeld": "Un conteggio è un fascio intero di {count} pezzi: usa +{count} (un fascio).",
+    "plusOneNoBundle": "Un conteggio è un fascio intero: usa + un fascio."
   },
   "count": {
     "done_one": "{count} pezzo contato.",

@@ -121,13 +121,15 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
   }
-  .fw-fc-acts,
+  /* owr-s5-20 step 11 (look W-8 (2a)): one class above board.css's side-by-side pair (`.fw-fc-acts`, loaded with any board page, in any
+     order), so on a tablet or a PC "+12" stands over "↺ −12" at the lot's right whatever the order the sheets came in */
+  .fw-fc-lot > .fw-fc-acts,
   .fw-fc-lot[data-picture] > .fw-fc-acts {
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--nds-space-8);
   }
-  .fw-fc-acts > .nds-floor-btn {
+  .fw-fc-lot > .fw-fc-acts > .nds-floor-btn {
     min-width: 5.75rem;
   }
 }

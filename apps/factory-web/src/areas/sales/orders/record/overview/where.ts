@@ -631,7 +631,8 @@ export function whereMovesOf(
   const more: WhereMove[] = []
   if (order.status === 'IN_PRODUCTION') shown.push({ id: 'ready', label: phrase('action.ready'), held: readyHeld(order, input.can) })
   // F-OO-108: "Hold the whole order…" — while there is work it may stop (confirmed to partly shipped), on the domain's plan.
-  const hold = holdOrderMoveOf(order, input.work, input.acts ?? null)
+  // owr-s2-27 (M-46): only for who holds work (workorders.hold) — the design draws no hold for Sales, never a pale one.
+  const hold = input.can.holdWork ? holdOrderMoveOf(order, input.work, input.acts ?? null) : null
   if (hold) shown.push(hold)
   if (input.elsewhere && ELSEWHERE_FROM.includes(order.status)) more.push({ id: 'elsewhere', label: phrase('elsewhere.title'), held: input.elsewhere.held })
   if (CANCEL_STATUSES.includes(order.status)) more.push({ id: 'cancel', label: phrase('action.cancel'), held: cancelHeld(order, input.can) })
@@ -666,6 +667,23 @@ export function holdOrderMoveOf(order: Pick<Order, 'status'>, work: Pick<Work, '
   return { id: 'hold', label, held: plan.held.words, hold }
 }
 // ---- end F-OO-108
+
+// ---- owr-s2-27 (look round 3 M-46; prototype rec.js:461 `run && started`): Production › Problems & holds' head door -----------------
+/**
+ * The head's "Put on hold…" as the design draws it: only for who holds work (`mayHold` = workorders.hold — the design draws no hold for
+ * Sales), pressable while the plan holds work (the ONE Hold dialog opens on it). NOT drawn while nothing can be held: no work order is
+ * made yet (the plan's NONE_YET, no made-to-measure unit either — Production now's "Make work orders" comes first) or every open one is
+ * on hold already (the hold strip's own Lift… is the door) — never a pale door that opens nothing. The plan's other refusals (a work
+ * order not reached, every one completed, none from here) keep their own words: they say who does it, or what instead.
+ */
+export function holdHeadOf(move: WhereMove | null, mayHold: boolean | undefined): WhereMove | null {
+  if (!move || !mayHold) return null
+  const held = move.hold?.plan.held?.code ?? null
+  if (held === 'ALL_ON_HOLD') return null
+  if (held === 'NONE_YET' && (move.hold?.units ?? 0) === 0) return null
+  return move
+}
+// ---- end owr-s2-27
 
 // ---- F-OO-106 (order overview §1.3, §1.4; review F8, F16; B-OO-004): the order's own credit hold, decided from its strip ----------
 /**

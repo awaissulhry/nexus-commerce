@@ -68,6 +68,9 @@ function FloorVoiceWords({ t, children }: { t: Translate; children: ReactNode })
  * The rest (prototype :140, 2 taps): the microphone starts S1's recording strip in the row's place — the red dot · "Recording…" · the
  * bars · × "Stop and delete the recording" · Send "Send the voice message" — on the app's ONE recorder (lib/voice) at the chat's 120 s.
  * The microphone with no network says why (a voice message needs the network); a refused microphone says so in the line.
+ * owr-s5-20 step 4 (look S5-5 (1), S5-3 (3); P chat.js chatComposer `.rbtn.atb aria-pressed`, `<input class="cd-in">`): the @ is drawn
+ * pressed while its choice is open or one is picked (`aria-pressed`, chat.css: the DS's pressed look); "Write a message" stays on ONE
+ * line (chat.css `.fw-fchat-in::placeholder`), the box as wide as the prototype's (the chat page's 8 px on a phone).
  */
 export function Composer({ model, t, onAction }: { model: ComposerModel; t: Translate; onAction: (action: ComposerAction) => void }) {
   const boxRef = useRef<HTMLDivElement>(null)

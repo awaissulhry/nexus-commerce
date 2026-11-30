@@ -1,0 +1,98 @@
+/*
+ * owr-s5-20 step 7 (look W-82 (3) c; P v2.css `.dsheet`, `.dsheet .view`, `.meas`, `.openlist`): the design sheet in the floor's window —
+ * Front · Back side by side, each on the picture ground with its word under it, then "Measurements (cm)" and "Details" as tables (the
+ * value bold at the end). DS tokens only, logical properties only (Urdu reads right to left).
+ */
+.fw-fd {
+  display: grid;
+  gap: 16px;
+}
+
+.fw-fd-views {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.fw-fd-view {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.fw-fd-view img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 300px;
+  object-fit: contain;
+}
+
+.fw-fd-view .fw-fd-none {
+  inline-size: 96px;
+  block-size: 96px;
+  margin-block: 40px;
+  color: var(--nds-text-muted);
+}
+
+.fw-fd-sec {
+  display: grid;
+  gap: 6px;
+}
+
+.fw-fd-h {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.fw-fd-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.fw-fd-table td {
+  padding: 5px 8px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  unicode-bidi: plaintext;
+}
+
+.fw-fd-table td:last-child {
+  text-align: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-fd-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-weight: 600;
+}
+
+.fw-fd-open svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.fw-fd-state {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: 0;
+}
