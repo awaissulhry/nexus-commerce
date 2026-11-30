@@ -9,6 +9,9 @@ the web app, which this change does not edit.
   (`patterns/navBadgeTone.ts`). The same Tag with one more class, `nds-nav-count-<tone>`: the tone's ground and text
   (`--nds-grid-tone-<tone>-bg|fg`, light and dark; `patterns.css`). No tone: today's neutral Tag, the same markup (a test holds
   it). The main sidebar's count is not touched.
+- **`OrderedList.renderTrailing(item, index)`**: a slot at the end of each row, after ↑ ↓ — the design's × that takes a route
+  step out (the caller passes its own `ToolbarButton`). Drawn on every row, a list of one item and the keyboard grip included;
+  a button in it never starts a live drag (`useSortableDrag` skips the row's own buttons). Absent: the same markup as before.
 
 ## MetricStrip: a compact size and a tile's tip in words — `size?: 'sm'`, `Metric.title?` (cq-band) — 2026-11-23
 
