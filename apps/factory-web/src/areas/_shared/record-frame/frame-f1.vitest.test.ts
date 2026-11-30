@@ -298,14 +298,16 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
 })
 
 describe('owr-b-3 F1: the band\'s People faces slot (S1 owr-s1-6)', () => {
-  it('the stub draws nothing; the frame draws it only where the page passes no People and names its record', () => {
+  it('without the office chat panel the slot draws nothing; the frame draws it only where the page passes no People and names its record', () => {
     expect(render(createElement(BandPeopleFaces, { record: ORDER }))).toBe('')
     const html = frame(baseBand, { props: { record: ORDER } })
     expect(html).not.toContain('fw-rcf-people')
     expect(frame({ ...baseBand, people: createElement('button', { type: 'button' }, '3 people') }, { props: { record: ORDER } })).toContain('fw-rcf-people')
     expect(source).toContain(': pageRecord ? <BandPeopleFaces record={pageRecord} /> : null')
-    const stub = readFileSync(new URL('./BandPeopleFaces.tsx', import.meta.url), 'utf8')
-    expect(stub).toContain('Owner: S1 owr-s1-6')
-    expect(stub).toContain('export function BandPeopleFaces(_props: BandPeopleFacesProps): ReactElement | null')
+    // owr-s1-6 filled the slot (this pin moved to the new truth in that PR): S1's ONE people read; nothing without the panel or a people read.
+    const slot = readFileSync(new URL('./BandPeopleFaces.tsx', import.meta.url), 'utf8')
+    expect(slot).toContain('filled by S1 owr-s1-6')
+    expect(slot).toContain('export function BandPeopleFaces({ record }: BandPeopleFacesProps): ReactElement | null')
+    expect(slot).toContain('if (!panel || !api || !chat) return null')
   })
 })

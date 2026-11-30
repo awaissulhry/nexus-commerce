@@ -24,6 +24,11 @@ import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.
 // owb-po-lms4: each C row's small picture (the order record's and the draft record's rule).
 import { systemCallerOf } from '../../../platform/files/files'
 import { linePicturesFor, type LinePicture } from './line-pictures'
+// owr-s2-1 (owr- "orders, both doors", step 1 + 4): open asks per line (P14), remake + designer (P15), the front + back pair (P11 c).
+import { asksOfLines, type OpenChange, type SheetAskColumn } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { designerHelpsOf, type DesignerRecord } from '../orders/designer-helps'
+import { linePairsFor, type LinePair } from './line-pictures'
+import { remakesOf, type RemakeOf } from './remakes'
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -59,6 +64,20 @@ export interface SheetLine {
   readonly ownValues: Record<string, OwnValueView>
   /** owb-po-lms4: the line's small picture (lms1/lms2's shape and rule); null: none. */
   readonly picture: LinePicture
+  /** owr-s2-1 P11 c: the line's front + back pair in its colour; null: none marked. */
+  readonly pictures: LinePair
+  /** owr-s2-1 P14: an ORDER line's open change / cancel asks, oldest first; a Draft or Sent line: none. */
+  readonly asks: SheetLineAsk[]
+}
+
+/** owr-s2-1 P14: one open ask on a line and column, who asked said from the reader's side (never a factory name). */
+export interface SheetLineAsk {
+  readonly askId: string
+  readonly column: SheetAskColumn
+  readonly from: string
+  readonly to: string
+  readonly countered: boolean
+  readonly by: { readonly who: 'YOU' | 'COLLEAGUE' | 'FACTORY'; readonly name: string | null }
 }
 
 export interface SheetFacts {
@@ -69,6 +88,10 @@ export interface SheetFacts {
   readonly ownColumnIds: string[]
   readonly waits: { kind: SheetWait; count: number | null }[]
   readonly may: { readonly edit: boolean; readonly send: boolean; readonly delete: boolean; readonly takeBack: boolean; readonly picture: boolean }
+  /** owr-s2-1 P15: the past order the row remakes (./remakes.ts, the order record's rule); null: none. */
+  readonly remakeOf: RemakeOf | null
+  /** owr-s2-1 P15: the customer's Factory designer helps (../orders/designer-helps.ts, the office sheet's rule): a yes/no only. */
+  readonly designerHelps: boolean
 }
 
 /** What the draft rows say beside their row (from the portal-ordering read). */
@@ -137,11 +160,22 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     columns: await ownColumnsOf(client, { requestIds, orderIds }),
     designs: seesDesigns && orderIds.length > 0 ? await client.approvalRequest.findMany({ where: { recordType: 'SalesOrder', recordId: { in: orderIds }, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] } }, select: { recordId: true } }) : [],
     asks: orderIds.length > 0 ? await client.orderChangeRequest.findMany({ where: { orderId: { in: orderIds }, status: { in: ['OPEN', 'COUNTERED'] } }, select: { orderId: true } }) : [],
+    // owr-s2-1 P14: the open CHANGE and CANCEL asks with their cells (the partner's own rows: who asked is its own person id).
+    lineAsks: orderIds.length > 0
+      ? await client.orderChangeRequest.findMany({
+          where: { orderId: { in: orderIds }, status: { in: ['OPEN', 'COUNTERED'] }, kind: { in: ['CHANGE', 'CANCEL'] } },
+          select: { id: true, orderId: true, kind: true, status: true, createdById: true, lines: { select: { orderLineId: true, size: true, quantityBefore: true, quantity: true, styleId: true, colourwayId: true } } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+      : [],
     // owb- po2.6: the page's orders' shipments (a shared one is on every order it carries), for "Send the shipping label".
     shipments: await readShipments(client, orderIds),
   }))
-  const styleIds = [...new Set([...own.orderLines.map((line) => line.styleId), ...own.requestLines.flatMap((line) => (line.styleId ? [line.styleId] : []))])]
-  const colourwayIds = [...new Set([...own.orderLines.map((line) => line.colourwayId), ...own.requestLines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : []))])]
+  // owr-s2-1 P14: + the styles and colourways an ask names (named through the same brand wall as the lines').
+  const askedCells = own.lineAsks.flatMap((ask) => ask.lines)
+  const styleIds = [...new Set([...own.orderLines.map((line) => line.styleId), ...own.requestLines.flatMap((line) => (line.styleId ? [line.styleId] : [])), ...askedCells.flatMap((cell) => (cell.styleId ? [cell.styleId] : []))])]
+  const colourwayIds = [...new Set([...own.orderLines.map((line) => line.colourwayId), ...own.requestLines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])), ...askedCells.flatMap((cell) => (cell.colourwayId ? [cell.colourwayId] : []))])]
+  const askerIds = [...new Set(own.lineAsks.flatMap((ask) => (ask.createdById ? [ask.createdById] : [])))]
   // The tenant's names of the customer's own label and our own collection only (the brand wall), and whether the factory works on
   // a Sent order's design (a yes/no: never a style id reaches the portal).
   const tenant = await reader.inTenant(async (client) => {
@@ -151,7 +185,19 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     const started = sentIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: sentIds }, partyId }, select: { id: true, styleIds: true } }) : []
     // owb- po2.6 (S3's seam): which of those shipments wait at the factory's warehouse for the customer's label (arrived, not sent on).
     const legs = await atWarehouseOf(client, { partyId, shipmentIds: own.shipments.map((row) => row.id) })
-    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs }
+    // ---- owr-s2-1: who asked (the party's own people by name; any other person is the factory, never named), the past order each
+    // row remakes and whether the customer's Factory designer helps — this party's rows only.
+    const askers = askerIds.length > 0 ? await client.user.findMany({ where: { id: { in: askerIds } }, select: { id: true, displayName: true, audience: true, partyId: true } }) : []
+    const remakes = await remakesOf(client, partyId, { orderIds, requestIds })
+    const fromRequests = orderIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, partyId }, select: { id: true, salesOrderId: true } }) : []
+    const designerRecords: DesignerRecord[] = items.map((item) =>
+      item.kind === 'ORDER'
+        ? { id: item.id, partyId, orderId: item.id, requestIds: fromRequests.filter((row) => row.salesOrderId === item.id).map((row) => row.id) }
+        : { id: item.id, partyId, orderId: null, requestIds: [item.id] },
+    )
+    const helps = await designerHelpsOf(client, designerRecords)
+    // ---- end owr-s2-1
+    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps }
   })
   const unread = new Map(
     (
@@ -174,6 +220,15 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const orders = can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, scope) && !reader.session.preview
   // owb-po-lms4: the page's C rows' small pictures, in one read (the party's own lines only: the reads above).
   const pictures = await linePicturesFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), partyId, [...own.orderLines.filter((line) => line.kind !== 'FEE'), ...own.requestLines])
+  // owr-s2-1 P11 c: and their front + back pairs (the same walls).
+  const pairs = await linePairsFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), partyId, [...own.orderLines.filter((line) => line.kind !== 'FEE'), ...own.requestLines])
+  // owr-s2-1 P14: who asked, from the reader's side — YOU, a COLLEAGUE of this customer (by name), else FACTORY (never a name).
+  const byOf = (userId: string | null): SheetLineAsk['by'] => {
+    const user = userId ? tenant.askers.get(userId) : undefined
+    if (!user || user.audience !== 'PARTNER' || user.partyId !== partyId) return { who: 'FACTORY', name: null }
+    return { who: userId === reader.session.userId ? 'YOU' : 'COLLEAGUE', name: user.displayName }
+  }
+  const askOf = new Map(own.lineAsks.map((ask) => [ask.id, ask]))
   const facts = new Map<string, SheetFacts>()
   for (const item of items) {
     const columns = own.columns.get(item.id) ?? NO_OWN_COLUMNS
@@ -181,8 +236,22 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     let answer: { life: OrderLife; note: LifeNote | null }
     let may: SheetFacts['may']
     if (item.kind === 'ORDER') {
-      lines = own.orderLines
-        .filter((line) => line.orderId === item.id && line.kind !== 'FEE')
+      // owr-s2-1 P14: the order's open asks per line and column (the office sheet's ONE rule, factory-domain asksOfLines).
+      const goods = own.orderLines.filter((line) => line.orderId === item.id && line.kind !== 'FEE')
+      const changes: OpenChange[] = own.lineAsks
+        .filter((ask) => ask.orderId === item.id)
+        .map((ask) => ({
+          id: ask.id,
+          kind: ask.kind as 'CHANGE' | 'CANCEL',
+          lines: ask.lines.map((cell) => ({ ...cell, styleCode: cell.styleId ? (tenant.styles.get(cell.styleId)?.code ?? null) : null, colourName: cell.colourwayId ? (tenant.colourways.get(cell.colourwayId) ?? null) : null })),
+        }))
+      const asked = asksOfLines(
+        goods.map((line) => ({ id: line.id, styleId: line.styleId, styleCode: tenant.styles.get(line.styleId)?.code ?? '', colourwayId: line.colourwayId, colourName: tenant.colourways.get(line.colourwayId) ?? '', pieces: line.quantity })),
+        changes,
+      )
+      const asksOf = (lineId: string): SheetLineAsk[] =>
+        (asked.get(lineId) ?? []).map((ask) => ({ askId: ask.requestId, column: ask.column, from: ask.from, to: ask.to, countered: askOf.get(ask.requestId)?.status === 'COUNTERED', by: byOf(askOf.get(ask.requestId)?.createdById ?? null) }))
+      lines = goods
         .map((line) => ({
           id: line.id,
           seq: line.seq,
@@ -192,6 +261,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           pieces: line.quantity,
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
+          pictures: pairs.get(line.id) ?? null, // owr-s2-1 P11 c
+          asks: asksOf(line.id), // owr-s2-1 P14
         }))
       const raw = statusOf.get(item.id) ?? 'CONFIRMED'
       answer = orderLifeOf({ order: { status: raw, pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
@@ -208,6 +279,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
+          pictures: pairs.get(line.id) ?? null, // owr-s2-1 P11 c
+          asks: [], // owr-s2-1 P14: a Draft or Sent line is typed, not asked
         }))
       const draft = item.kind === 'DRAFT' ? drafts.get(item.id) : undefined
       answer = orderLifeOf({ request: { status: item.kind === 'DRAFT' ? 'DRAFT' : 'SENT' } })
@@ -233,6 +306,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
         LATE: isLate(item.status, item.promiseDate, today),
       }),
       may,
+      remakeOf: tenant.remakes.get(item.id) ?? null, // owr-s2-1 P15
+      designerHelps: tenant.helps.has(item.id), // owr-s2-1 P15
     })
   }
   return { facts, ownColumns: columnsUsedBy(own.columns.values()) }

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ChatPanelApi } from './index'
-import { chatCountOf, mergeRows, unreadMessagesOf, type ChatCount, type ChatTab, type ChatTarget, type ListState } from './model'
+import { chatCountOf, mergeRows, sameTarget, unreadMessagesOf, type ChatCount, type ChatTab, type ChatTarget, type ListState } from './model'
 import type { ChatNav } from './nav'
 import type { ChatDoor } from './door'
+import { onChatInfoAsk } from './profile/bus'
 import { chatOfView, chatReducer, CLOSED, isOpenView, type ChatView } from './state'
 import { CHAT_DEFAULT, CHAT_MAX, clampWidth, deviceStorage, keepWidth, layoutOf, readWidth, roomOf, type ChatLayout } from './width'
 
@@ -34,6 +35,8 @@ export interface ChatPanelCore {
   readonly close: () => void
   readonly setTab: (tab: ChatTab) => void
   readonly refresh: () => void
+  /** owr-s1-6: how many times the panel read again (a live change, a reconnect, a change made in the panel): the chat info reads again. */
+  readonly refreshSeq: number
   readonly readMore: () => void
   readonly onWidth: (width: number, keep: boolean) => void
   readonly relabel: (chat: ChatTarget) => void
@@ -89,9 +92,11 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
       // The count stays as it was (null: no number).
     }
   }, [api, enabled])
+  const [refreshSeq, setRefreshSeq] = useState(0)
   const refresh = useCallback(() => {
     void readCount()
     void readList()
+    setRefreshSeq((n) => n + 1)
   }, [readCount, readList])
   useEffect(() => {
     void readCount()
@@ -167,6 +172,22 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
   }, [])
   const relabel = useCallback((chat: ChatTarget) => dispatch({ type: 'relabel', chat }), [])
 
+  // owr-s1-6: the band's People faces ask for a chat's info (cp/profile/bus.ts; prototype app.js:119 `chatPeople`). The office band has
+  // opened the panel at its record already (the frame's showThread, with the frame's label): only the info. The portal band: the panel
+  // opens at that chat first (its words kept when it shows it already; else the list's row names it once read), then the info.
+  useEffect(
+    () =>
+      onChatInfoAsk(({ chat, opened }) => {
+        if (!opened) {
+          const target: ChatTarget = { type: chat.recordType, id: chat.recordId, label: '' }
+          const shown = chatOfView(viewRef.current)
+          openAt(shown && sameTarget(shown, target) ? shown : target)
+        }
+        dispatch({ type: 'info' })
+      }),
+    [openAt],
+  )
+
   const nav = useMemo<ChatNav>(
     () => ({
       view,
@@ -204,6 +225,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     close,
     setTab,
     refresh,
+    refreshSeq,
     readMore,
     onWidth,
     relabel,
