@@ -339,7 +339,9 @@
     "group": {
       "order": "Order & thread",
       "lines": "Lines & mockups",
-      "production": "Production"
+      "production": "Production",
+      "quality": "Quality",
+      "shipments": "Shipments"
     },
     "whichLine": "Which line",
     "whichWorkOrder": "Which work order",
@@ -354,7 +356,9 @@
     "priced": "This file has prices",
     "go": "Add the file",
     "goAsk": "Upload",
-    "needFile": "Choose a file first."
+    "needFile": "Choose a file first.",
+    "whichInspection": "Which inspection",
+    "whichShipment": "Which shipment"
   },
   "details": {
     "title": "Versions and details",
@@ -368,6 +372,8 @@
     "deleteWhy": "Delete this file: why?",
     "deletePh": "For example: the wrong file",
     "delete": "Delete the file",
-    "preview": "Preview"
+    "preview": "Preview",
+    "earlierRow": "Version {n} · {day}",
+    "restoreHint": "Restore an earlier version"
   }
 }

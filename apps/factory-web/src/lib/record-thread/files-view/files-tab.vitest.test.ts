@@ -231,7 +231,8 @@ describe('F-OF-101: the tab\'s layout — the Production kit in place, one answe
     const tab = source('../../../areas/sales/orders/record/view/FilesTab.tsx')
     expect(tab).toContain("import { Section } from '../../../../../lib/record-sections/Kit'") // owb-b5 (w5.1): the kit moved to lib, unchanged
     expect(tab).toContain('<div className="fw-pt fw-of">')
-    expect(tab).toContain('<OrderFilesBody model={files}')
+    // owr-s2-16 (pin moved to owr-s2-13's truth, #2329): the body gets the order's subject too (the Add a file window's second line).
+    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }}')
     expect(tab).toContain("t('info.keys')")
     expect(source('../../record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, children }: { id: string /* owb-b5 (w5.1)')
     expect(() => source('../../../areas/sales/orders/record/view/production/Kit.tsx')).toThrow()
@@ -363,11 +364,12 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
   // owr-s2-13 (M-59 / M-62; prototype files.js `fadd`) — moved on purpose: the window was "Add files" 560 × 732 (drop zone, Where it goes /
   // What it is selects, two ticks, Who sees it cards, What happens); the design's is "Add a file" 520 × 460.
   it('Add a file on an order: "<number> · <subject>", The file, Its name, Where it belongs (chips), Who can see it (chips), Prices, Add the file', () => {
-    const drawn = (over: Partial<UploadAsk> = {}, seesPrices = true) => render(createElement(AddFileWindow, { ask: ask({ byFile: true, name: '', ...over }), party: { name: 'Seed Customer One' }, busy: false, number: 'SEED-SO-0002', subject: 'Race suits 2027', seesPrices }))
+    // owr-s2-16 (the S2 lead's red from #2329): the window is drawn in the language its words are read in (it was always drawn in en).
+    const drawn = (over: Partial<UploadAsk> = {}, seesPrices = true, locale: (typeof LOCALES)[number] = 'en') => render(createElement(AddFileWindow, { ask: ask({ byFile: true, name: '', ...over }), party: { name: 'Seed Customer One' }, busy: false, number: 'SEED-SO-0002', subject: 'Race suits 2027', seesPrices }), locale)
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
       const f = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
-      const html = drawn({}, true)
+      const html = drawn({}, true, locale)
       const text = textOf(html)
       for (const words of [t('add.title'), 'SEED-SO-0002 · Race suits 2027', t('add.file'), t('add.name'), t('add.where'), t('add.group.order'), t('add.group.lines'), t('add.who'), t('add.audience.OFFICE'), 'Seed Customer One', t('add.prices'), t('add.priced'), t('add.go')]) expect(text, `${locale}: ${words}`).toContain(words)
       expect(html).toContain('type="file"')
@@ -376,9 +378,9 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
       for (const gone of [t('upload.kind'), t('upload.sheet'), t('upload.who'), t('acts.happens'), f('kind.FISCAL_ARCHIVE')]) expect(text, `${locale}: ${gone}`).not.toContain(gone)
       // No file yet: Add the file is held with its words; without the price grain no Prices.
       expect(html).toContain(t('add.needFile'))
-      expect(textOf(drawn({}, false))).not.toContain(t('add.priced'))
+      expect(textOf(drawn({}, false, locale))).not.toContain(t('add.priced'))
       // Who may not share: one quiet line instead of the chips.
-      expect(textOf(drawn({ audiences: ['OFFICE'] }))).toContain(t('add.ownerShares'))
+      expect(textOf(drawn({ audiences: ['OFFICE'] }, true, locale))).toContain(t('add.ownerShares'))
     }
     // Another record's upload (the dock's, no places): as before — What it is, the ticks, Who sees it.
     const t = createTranslator('en', messagesFor('en', ['record-thread-files-view'])['record-thread-files-view']!)

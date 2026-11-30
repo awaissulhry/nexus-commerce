@@ -19,6 +19,7 @@ import { TEAM_WORDS, type ApplyTeam } from '@nexus/factory-domain/sales/change-r
 import { useSearchParams } from 'next/navigation'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
+import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-CO-K2: the groups and their rows are the kit's parts (their look comes with them: the card has no stylesheet of its own) ----
 import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'
@@ -80,11 +81,14 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
         : {})}
       aside={
         model.flow ? (
-          <Button size="sm" variant="secondary" asChild>
-            <TabLink href={changes}>
-              <Clock size={14} aria-hidden /> {f('lm.asks.all')}
-            </TabLink>
-          </Button>
+          <>
+            <Button size="sm" variant="secondary" asChild>
+              <TabLink href={changes}>
+                <Clock size={14} aria-hidden /> {f('lm.asks.all')}
+              </TabLink>
+            </Button>
+            <CardInfo title={t('overview.requests.title')}>{f('owr.info.asks')}</CardInfo>
+          </>
         ) : (
           <TabLink className="fw-so-link fw-so-hint" href={changes}>
             {t('requests.changesCount', { count: changesBadgeOf(card) })}

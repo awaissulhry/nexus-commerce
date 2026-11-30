@@ -5,6 +5,8 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { readPlacements, type Placements } from '../print/api'
 import { useDrawnPages, type Drawn } from '../print/use-drawn-pages'
 import { mockPagesOf, type MockPage } from './mockup'
+import { openOrderFile } from '../../../../_shared/record-thread/api' // owr-s2-16: Download in the big window (the order files' route)
+import { storeUrl } from '../../../../../record-panels/store'
 
 /**
  * owr-s2-4 step 1 (O7), moved by owr-s2-7 (check-view-boundaries: a view fetches nothing) — the reads of the Overview's mockup viewer,
@@ -21,6 +23,8 @@ export interface MockupPagesRead {
   readonly drawn: ReadonlyMap<string, Drawn>
   /** A code place was saved: read the placements again. */
   readonly again: () => void
+  /** owr-s2-16 (prototype ui.js mockModal "Download"): download a design page's file through the order files' own route; false: refused. */
+  readonly download?: (fileId: string, name: string) => Promise<boolean>
 }
 
 type OrderOfPages = { readonly id: string; readonly lines: Parameters<typeof mockPagesOf>[1] }
@@ -48,5 +52,24 @@ export function useMockupPages(api: ApiClient, order: OrderOfPages | null, enabl
   const pages = useMemo(() => (answer && answer !== 'none' && lines ? mockPagesOf(answer, lines) : []), [answer, lines])
   const drawn = useDrawnPages(api, useMemo(() => pages.map((page) => ({ fileId: page.fileId, contentType: page.contentType, page: 1 })), [pages]))
   const again = useCallback(() => setRound((n) => n + 1), [])
-  return { answer, pages, drawn, again }
+  const download = useCallback(
+    async (fileId: string, name: string): Promise<boolean> => {
+      if (!orderId) return false
+      try {
+        const answer = await openOrderFile(api, orderId, fileId, 'download')
+        const anchor = document.createElement('a')
+        anchor.href = storeUrl(answer.url)
+        anchor.rel = 'noopener'
+        anchor.download = name
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        return true
+      } catch {
+        return false
+      }
+    },
+    [api, orderId],
+  )
+  return { answer, pages, drawn, again, download }
 }

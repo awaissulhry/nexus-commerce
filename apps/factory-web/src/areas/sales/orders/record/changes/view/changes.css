@@ -103,3 +103,21 @@
 @container sec (min-width: 1000px) {
   .fw-oc-fz { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
 }
+
+/* owr-s2-16 (look round 2 M-48; prototype rec.js waitingGroups, v2.css .fg-h / .reqrow): Waiting on the real page — each group's head in
+   capitals with its count chip, each row a soft box on one line (its words, "your turn" in blue on the row that is ours, ONE door); the
+   detail lines and the age stay out of the row (the window behind the door says them). Tokens only, light and dark. */
+.fw-oc-groups.is-flow .fw-oc-grp-h { border-bottom: 0; padding: 0; }
+.fw-oc-groups.is-flow .fw-oc-grp-t { display: inline-flex; align-items: center; gap: var(--nds-space-8); font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--nds-text-2); }
+.fw-oc-groups.is-flow .fw-oc-grp { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-oc-groups.is-flow .fw-oc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); }
+.fw-oc-groups.is-flow .fw-oc-row:last-child { border-bottom: 1px solid var(--nds-border-subtle); }
+.fw-oc-groups.is-flow .fw-oc-row.is-mine { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-oc-groups.is-flow .fw-oc-row-h { flex: 1 1 240px; }
+.fw-oc-groups.is-flow .fw-oc-row-h b { font-weight: var(--nds-font-weight-medium); }
+.fw-oc-groups.is-flow .fw-oc-row-x { display: none; }
+.fw-oc-groups.is-flow .fw-oc-row-m { margin: 0; flex-direction: row; }
+.fw-oc-groups.is-flow .fw-oc-row-m > :not(.fw-oc-turn) { display: none; }
+.fw-oc-groups.is-flow .fw-oc-row-d { margin: 0; flex-wrap: nowrap; }
+.fw-oc-groups.is-flow .fw-oc-row-d > .nds-btn { min-height: 0; flex: none; }
+.fw-oc-turn { display: inline-flex; align-items: center; padding: 1px var(--nds-space-8); border-radius: var(--nds-radius-pill); background: var(--nds-primary-soft); color: var(--nds-primary); border: 1px solid var(--nds-primary); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
