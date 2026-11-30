@@ -123,7 +123,8 @@ describe('B-TH-078 in the Lines summary (owr-b-22a: out of the band): where the 
     expect(customerSeesOf(quote({ madeFrom: null }))).toBeNull()
     expect(customerSeesOf(quote())).toBeNull()
     expect(textOf(draw('th-257-customer-sees-sent'))).toContain(`Customer sees: ${REQUEST_STATE_WORDS.QUOTE_SENT.en}`)
-    expect(textOf(draw('owner-lines'))).not.toContain('Customer sees')
+    // no request → no "Customer sees: …" line anywhere on the page (the thread composer's own "Customer sees it" chip, owr-s1-5, is another thing)
+    expect(textOf(draw('owner-lines'))).not.toMatch(/Customer sees:/)
   })
 
   it('without the requests right the number stays, without a link', () => {
