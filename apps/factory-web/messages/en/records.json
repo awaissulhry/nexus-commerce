@@ -125,12 +125,5 @@
       "added": "Added: they follow this record now.",
       "refused": "This colleague may not see this record, so they cannot follow it."
     }
-  },
-  "print": {
-    "title": "Thread of {title}",
-    "conversation": "Conversation",
-    "files": "Files ({count})",
-    "filesNone": "No files on this record.",
-    "notes": "Contains office notes: keep this paper in the office."
   }
 }

@@ -3,8 +3,8 @@
  * print view (`?print=1`) went — the shell draws no print frame and ignores the term. What stays here is kept ONLY so other lanes' files
  * compile until their owners take them out ("owr-b-21: no print; the owner lane removes the prop"):
  *  - `printHref`: the record pages still hand it to the docked thread's head ("Print or save as PDF", S1's A6); it now opens the plain
- *    page in a new tab;
- *  - `PrintKind`: the type of the kept `view/PrintFrameView` (S1's design screen SCR-006-print draws it).
+ *    page in a new tab.
+ * owr-b-25: `PrintKind` and `view/PrintFrameView` (+ print.css, shell.json `print.*`) went with the thread print's design screen.
  */
 
 const PRINT_PARAM = 'print'
@@ -15,6 +15,3 @@ export function printHref(fullPath: string, search: string): string {
   terms.set(PRINT_PARAM, '1')
   return `${fullPath}?${terms.toString()}`
 }
-
-/** owr-b-21: kept only for the kept `view/PrintFrameView` (S1's design screen). */
-export type PrintKind = 'record' | 'view'

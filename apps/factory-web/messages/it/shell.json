@@ -546,19 +546,6 @@
     "back": "Torna all'ufficio",
     "close": "Chiudi questa finestra"
   },
-  "print": {
-    "print": "Stampa",
-    "toolbar": "Vista di stampa",
-    "back": "Torna alla vista",
-    "hint": {
-      "record": "Il record come viene stampato: l'intestazione e ogni pannello. I numeri di pagina sono in fondo a ogni foglio.",
-      "view": "Questa vista come viene stampata: i filtri come li mostra la pagina e ogni riga caricata. I numeri di pagina sono in fondo a ogni foglio."
-    },
-    "site": "Sede: {site}",
-    "allSites": "Tutte le sedi",
-    "allMySites": "Tutte le mie sedi",
-    "printedBy": "Stampato da {name} il {when}"
-  },
   "scope": {
     "chip": {
       "allSites": "Tutte le sedi",
