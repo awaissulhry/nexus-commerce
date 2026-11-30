@@ -290,6 +290,7 @@ describe('model ownership', () => {
       'MaterialCostUplift',
       'MaterialRequirement',
       'MaterialSubstitution',
+      'MeasurementPagePlacement', // owr-s3-6: the scan code's place on a measurement page (production.json; this list: owr-s3-11)
       'MeasurementPoint',
       'MeasurementProfile',
       'MeasurementRule',
