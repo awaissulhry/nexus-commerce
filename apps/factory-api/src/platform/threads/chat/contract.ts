@@ -129,3 +129,32 @@ export const chatPeopleContract = defineContract({
     }),
   },
 })
+
+// ---- owr-s1-2 (S1-contract § 3): groups, the pick list ---------------------------------------------------------------------------
+const groupAnswer = output({ group: output({ key: chatKeyView, version: z.number().int() }), row: conversationRowView.nullable() })
+const groupFields = {
+  /** 1–60 characters once trimmed (400 refusal/GROUP_NAME). */
+  name: z.string().max(200),
+  tone: z.enum(GROUP_TONES).optional(),
+  icon: z.enum(GROUP_ICONS).optional(),
+  /** From the pick list only (400 refusal/NOT_IN_PICK_LIST); the maker is in the group anyway. */
+  people: z.array(id()).max(50).optional(),
+}
+const groupParams = input({ groupId: id() })
+
+/** GET /chat/pick-list?partyId= (office) · GET /portal/chat/pick-list (portal): the customer's active portal people + the owner's pool. */
+export const officePickListContract = defineContract({ querystring: input({ partyId: id() }), response: { 200: output({ people: z.array(faceView) }) } })
+export const portalPickListContract = defineContract({ response: { 200: output({ people: z.array(faceView) }) } })
+/** POST /chat/groups (office). */
+export const createOfficeGroupContract = defineContract({ body: input({ partyId: id(), ...groupFields }), response: { 201: groupAnswer } })
+/** POST /portal/chat/groups (portal: its own party). */
+export const createPortalGroupContract = defineContract({ body: input(groupFields), response: { 201: groupAnswer } })
+/** PATCH /chat/groups/:groupId · PATCH /portal/chat/groups/:groupId: at least one field; a photo = a PHOTO of this group, available. */
+export const changeGroupContract = defineContract({
+  params: groupParams,
+  body: input({ version: z.number().int().min(1), name: z.string().max(200).optional(), tone: z.enum(GROUP_TONES).optional(), icon: z.enum(GROUP_ICONS).optional(), photoFileId: id().nullable().optional() }),
+  response: { 200: groupAnswer },
+})
+/** DELETE /chat/groups/:groupId?version= · DELETE /portal/chat/groups/:groupId?version= → 204 (a mark: the thread and messages stay). */
+export const deleteGroupContract = defineContract({ params: groupParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 204: z.null() } })
+// ---- end owr-s1-2

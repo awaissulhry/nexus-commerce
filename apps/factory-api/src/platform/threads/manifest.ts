@@ -61,4 +61,16 @@ export const manifest = defineManifest({
   'GET /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   'GET /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-1
+  // ---- owr-s1-2 (S1 THE CHAT, server A; LF2 plan/S1-contract.md § 3): groups (R25, D2 a) — the pick list, New group, change, delete
+  // (a mark); each handler asks the group wall and the rights of factory-domain threads/chat/rules over the group's own scope.
+  'GET /chat/pick-list': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'GET /portal/chat/pick-list': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  'POST /chat/groups': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /portal/chat/groups': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  'PATCH /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'PATCH /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // The owner alone deletes (threads.groups.manage, asked by the handler): sales is refused in words (403 refusal/NOT_YOUR_GROUP).
+  'DELETE /chat/groups/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'DELETE /portal/chat/groups/:groupId': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  // ---- end owr-s1-2
 })

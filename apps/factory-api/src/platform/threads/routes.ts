@@ -33,6 +33,9 @@ import { setThreadDone } from './work-state'
 // owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
 import { chatCountContract, chatPeopleContract, conversationsContract } from './chat/contract'
 import { officeChatPeople, portalChatPeople } from './chat/people'
+// owr-s1-2 (S1 THE CHAT): groups.
+import { changeGroupContract, createOfficeGroupContract, createPortalGroupContract, deleteGroupContract, officePickListContract, portalPickListContract } from './chat/contract'
+import { changeOfficeGroup, changePortalGroup, createOfficeGroup, createPortalGroup, deleteOfficeGroup, deletePortalGroup, officePickList, portalPickList } from './chat/groups'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
@@ -131,4 +134,21 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.get('/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => officeChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
   app.get('/portal/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => portalChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
   // ---- end owr-s1-1
+
+  // ---- owr-s1-2 (S1 THE CHAT, server A)
+  app.get('/chat/pick-list', { schema: officePickListContract }, async (request) => officePickList(request, request.query.partyId))
+  app.get('/portal/chat/pick-list', { schema: portalPickListContract }, async (request) => portalPickList(request))
+  app.post('/chat/groups', { schema: createOfficeGroupContract }, async (request, reply) => reply.code(201).send(await createOfficeGroup(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/portal/chat/groups', { schema: createPortalGroupContract }, async (request, reply) => reply.code(201).send(await createPortalGroup(request, request.body, idempotencyKeyFrom(request))))
+  app.patch('/chat/groups/:groupId', { schema: changeGroupContract }, async (request) => changeOfficeGroup(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.patch('/portal/chat/groups/:groupId', { schema: changeGroupContract }, async (request) => changePortalGroup(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.delete('/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
+    await deleteOfficeGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
+    return reply.code(204).send()
+  })
+  app.delete('/portal/chat/groups/:groupId', { schema: deleteGroupContract }, async (request, reply) => {
+    await deletePortalGroup(request, request.params.groupId, request.query.version, idempotencyKeyFrom(request))
+    return reply.code(204).send()
+  })
+  // ---- end owr-s1-2
 })
