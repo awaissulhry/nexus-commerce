@@ -1,0 +1,116 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { WithMessages } from '../../../record-panels/i18n'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { companyPrefix } from '../../../lib/session/session'
+import { useT } from '../../../lib/i18n/provider'
+import { useLiveBus } from '../../../shell/live/use-live'
+import { NS as AGREED_NS } from '../../../lib/agreed-grid/model'
+import { CustomerChips, type CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
+import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
+import { NS, isPriceTab, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../lib/prices-sheet/model'
+import { usePricesRead } from '../../../lib/prices-sheet/use-prices-read'
+import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
+import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
+import { officeDoorOf } from '../agreed-prices/model'
+import { readOfficePrices, runOfficePricesAct } from './api'
+import { AGREED_PATH, customersOf, officeOrderHref } from './model'
+
+/**
+ * owr-s4-4 step 4.3 — Finance › Prices by customer (`/w/<company>/finance/prices-by-customer?tab=`; design § 5c; prototype sheet.js
+ * `pricesPage('office')`, office.js:112): the customer chips, the five KPI tiles ("The customer's own total"), the note with "Agreed
+ * prices 2027", the card with the tabs and the sheet with "Customer" ("The customer's prices" = "Our prices"). Our price is typed on an
+ * ORDER line (it becomes "by hand"; the undo arrow puts the agreed price back). Only a person with the price right opens it (pricelists.view
+ * AND the price grain — Agreed prices' door): anybody else gets the shut page and NOTHING is read. Live as the portal's page.
+ */
+export function PricesByCustomerPage() {
+  return (
+    <WithMessages namespaces={[NS, AGREED_NS, 'lists']}>
+      <Door />
+    </WithMessages>
+  )
+}
+
+function Door() {
+  const session = useOfficeSession()
+  const door = useMemo(() => officeDoorOf(session.permissions), [session.permissions])
+  if (!door.open) {
+    return (
+      <div className="fw-prs-page">
+        <PricesShut door="office" />
+      </div>
+    )
+  }
+  return <Open mayPrice={door.may.price} />
+}
+
+function Open({ mayPrice }: { mayPrice: boolean }) {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const t = useT(NS)
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const asked = params.get('tab')
+  const tab: PriceTab = isPriceTab(asked) ? asked : 'all'
+  const [query, setQuery] = useState('')
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [customers, setCustomers] = useState<readonly CustomerChoice[]>([])
+  const chosenRef = useRef(chosen)
+  chosenRef.current = chosen
+
+  const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readOfficePrices(api, { ...terms, partyId: chosenRef.current }, signal), [api])
+  const prices = usePricesRead(readOf, tab, query, chosen ?? '')
+  useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })
+
+  // The chips: the customers of a read over every customer (a chosen customer's read keeps the chips as they were).
+  useEffect(() => {
+    if (chosen === null && prices.read) setCustomers(customersOf(prices.read))
+  }, [chosen, prices.read])
+
+  const onTab = useCallback((next: PriceTab) => router.replace(next === 'all' ? pathname : `${pathname}?tab=${next}`, { scroll: false }), [pathname, router])
+
+  const load = prices.load
+  const onAct = useCallback(
+    async (act: PricesAct): Promise<PricesAnswer> => {
+      try {
+        const count = await runOfficePricesAct(api, act)
+        load(false)
+        return { ok: true, count }
+      } catch (error) {
+        const why = refusalWhyOf(error)
+        if (why === 'stale' || why === 'gone') load(false)
+        return { ok: false, why }
+      }
+    },
+    [api, load],
+  )
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const hrefOf = useCallback((order: Parameters<typeof officeOrderHref>[1]) => officeOrderHref(prefix, order), [prefix])
+
+  return (
+    <div className="fw-prs-page">
+      {customers.length > 0 && <CustomerChips customers={customers} chosen={chosen} onChoose={setChosen} />}
+      <PricesSheet
+        door="office"
+        read={prices.read}
+        loading={prices.state === 'loading'}
+        reloading={prices.reloading}
+        error={prices.state === 'failed' ? t('page.failed') : null}
+        onRetry={prices.retry}
+        tab={tab}
+        onTab={onTab}
+        query={query}
+        onQuery={setQuery}
+        mayPrice={mayPrice}
+        mayTake={false}
+        flashKeys={prices.flashKeys}
+        note={<PricesNote door="office" agreedHref={`${prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
+        hrefOf={hrefOf}
+        onAct={onAct}
+      />
+    </div>
+  )
+}
