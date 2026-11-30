@@ -528,3 +528,14 @@
   outline: none;
   outline-offset: 1px;
 }
+
+/* ── owr-s2-9w G3 (walk 42; prototype v2.css:905 `.chgadd`, :659 `.pin2`) — Lines › Charges "Add a charge": what it is for · the currency
+   mark beside the amount (96 px) · + Add a charge, on one row; in a narrow card (a phone) the words take their own row above the amount
+   and the button. The row's own check in the danger text under it. Tokens only, light and dark. */
+.fw-lt-chgadd { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--nds-space-8); align-items: center; margin-top: var(--nds-space-4); min-width: 0; }
+.fw-lt-chgadd .fw-lt-chgadd-amt { width: 96px; }
+.fw-lt-chgadd-problem { margin: var(--nds-space-4) 0 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+@container sec (max-width: 440px) {
+  .fw-lt-chgadd { grid-template-columns: minmax(0, 1fr) auto; }
+  .fw-lt-chgadd > :first-child { grid-column: 1 / -1; }
+}

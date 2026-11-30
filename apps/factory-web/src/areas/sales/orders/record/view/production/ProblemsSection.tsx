@@ -24,6 +24,8 @@ import { gatesOf } from '../../links/model' // F-SC-W4
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { isFinal } from '../../../model' // owb-of6
 import { FloorFact } from '../overview/FlowParts' // owb-of6 step 1: Restrict on the floor (design § 5k Problems & holds)
+import { FloorAnswerWindow, FloorAskRows } from './FloorAsks' // owr-s2-9w G1: the floor's asks, Ask the customer, the answer window
+import { useFlowWords } from '../../flow-words' // owr-s2-9w G1
 
 const NCR_NS = 'ncr'
 
@@ -38,6 +40,9 @@ const NCR_NS = 'ncr'
  *                    day and "late", how far it escalated, who answers; Reply in the thread (a customer's report) / Open the note
  *   Quality          the final checks, the verdict first, each its own inspection (B28) with its defects; the NCRs with severity,
  *                    stage and title — withheld in one line of words without the quality rights
+ * owr-s2-9w G1 (walk 88; prototype rec.js:463): Needs an answer starts with the floor's open asks of this order (FloorAsks.tsx) — "Ask
+ *                    the customer", then "Give the answer to the floor…" (its window); counted in the answer line ("1 question from the
+ *                    floor waits.") as the design's `F.fasks`
  * A failed read says so with its own Try again (B27); the rest of the tab still draws.
  */
 export function ProblemsSection(props: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
@@ -51,6 +56,7 @@ export function ProblemsSection(props: { order: Order; model: OrderRecordModel; 
 function Problems({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const n = useT(NCR_NS)
+  const f = useFlowWords() // owr-s2-9w G1
   const locale = useLocale()
   const frame = useRecordFrame()
   const state = model.production ?? null
@@ -66,6 +72,9 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const notes = read?.headline?.holdNotes ?? null
   const asks = model.asks ?? null
   const answers = asks?.value ? waitingAnswersOf(asks.value.issues, model.today) : null
+  // owr-s2-9w G1: the floor's open asks of this order (use-floor-asks; null: not read here).
+  const floor = model.floorAsks ?? null
+  const floorCount = floor?.asks.value?.length ?? 0
   const withheld = new Set(read?.withheld ?? [])
   const finals = finalChecksOf(read?.quality?.final)
   const verdict = qualityVerdictOf(finals)
@@ -80,7 +89,8 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
 
   const answer = [
     stops > 0 ? t('productionTab.problems.stops', { count: stops }) : t('productionTab.problems.stopsNothing'),
-    answers ? (answers.length > 0 ? t('productionTab.now.questions', { count: answers.length }) : t('productionTab.problems.noQuestions')) : null,
+    floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : null, // owr-s2-9w G1 (prototype rec.js:461)
+    answers ? (answers.length > 0 ? t('productionTab.now.questions', { count: answers.length }) : floorCount > 0 ? null : t('productionTab.problems.noQuestions')) : null,
     verdict ? t(`productionTab.problems.final.${verdict}`) : finals ? t('productionTab.problems.final.none') : null,
   ]
     .filter(Boolean)
@@ -120,10 +130,14 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
             </ul>
           ) : null}
 
-          {asks ? <h3 className="fw-pt-h3">{t('productionTab.problems.answersTitle')}</h3> : null}
+          {asks || floor ? <h3 className="fw-pt-h3">{t('productionTab.problems.answersTitle')}</h3> : null}
+          {/* owr-s2-9w G1 (walk 88): the floor's asks first (the design's rows), then the order's issues. */}
+          {floor && !floor.asks.value && !floor.asks.problem ? <PartReading rows={1} height={22} /> : null}
+          {floor?.asks.problem ? <PartFailed part={f('owr.floorAsk.title')} problem={floor.asks.problem} onRetry={() => actions?.floorAsks?.onRetry()} /> : null}
+          {floor ? <FloorAskRows model={floor} actions={actions?.floorAsks} /> : null}
           {asks && !asks.value && !asks.problem ? <PartReading rows={1} height={22} /> : null}
           {asks?.problem ? <PartFailed part={t('productionTab.partAsks')} problem={asks.problem} onRetry={() => actions?.onRetryAsks?.()} /> : null}
-          {answers && answers.length === 0 ? <Quiet>{t('productionTab.problems.noQuestions')}</Quiet> : null}
+          {answers && answers.length === 0 && floorCount === 0 ? <Quiet>{t('productionTab.problems.noQuestions')}</Quiet> : null}
           {answers && answers.length > 0 ? (
             <ul className="fw-pt-moves">
               {answers.map((entry) => (
@@ -212,6 +226,8 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
       {body}
       {/* owb-of6 step 1: Restrict on the floor, as on Overview's Order facts (orders.manage; never the designer). */}
       {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}
+      {/* owr-s2-9w G1: "The customer's answer" while it is open. */}
+      {floor ? <FloorAnswerWindow model={floor} actions={actions?.floorAsks} /> : null}
     </Section>
   )
 }
