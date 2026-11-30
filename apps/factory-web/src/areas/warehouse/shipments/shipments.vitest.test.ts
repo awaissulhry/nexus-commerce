@@ -52,6 +52,7 @@ import { designScreen as recordScreen } from './record/fixtures'
 import { ShipmentRecordView } from './record/view/ShipmentRecordView'
 // B-TH-264: the shipment on RecordFrame.
 import { renderView, textOf } from '../../../lib/record-thread/parts/testing'
+import { inOrder } from '../../_shared/record-frame/band-testing' // owr-b-22b: the ONE band test kit
 // B-TH-264 follow-up: the Documents' files in the thread's viewer.
 import { travelFiles } from './record/view/DocumentsTab'
 
@@ -404,12 +405,17 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
   const drawCase = (id: string, locale: 'it' | 'en' = 'en') => textOf(renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === id)!.model, locale))
   const htmlOf = (id: string, locale: 'it' | 'en' = 'en') => renderView(recordScreen.view as ComponentType<{ model: unknown }>, recordScreen.cases.find((item) => item.id === id)!.model, locale)
 
-  it('a shared DRAFT: a chip per order (each a link to it), its lines under each order and PO, Take its garments off for the second only', () => {
+  it('a shared DRAFT: every order in the band\'s words (each a link to it), its lines under each order and PO, Take its garments off for the second only', () => {
     const html = htmlOf('shared-draft')
     const text = textOf(html)
     expect(text).toContain('Order SO-2026-0088 · Customer PO PO-MD-7731')
     expect(text).toContain('Order SO-2026-0090 · Customer PO PO-MD-7740')
     expect(html).toContain(`/sales/orders/${SECOND_ORDER.id}?tab=shipments`)
+    // owr-b-22b (B2/B4; the work order's band): the orders are the band's words (`ref`: who · code · place), no chip of their own.
+    const ref = html.slice(html.indexOf('class="fw-rcf-dref"'), html.indexOf('class="fw-rcf-dchips"'))
+    expect(inOrder(textOf(ref), ['Order SO-2026-0088 · Customer PO PO-MD-7731', ',', 'Order SO-2026-0090 · Customer PO PO-MD-7740'])).toBe(true)
+    expect(html.slice(html.indexOf('class="fw-rcf-dchips"'), html.indexOf('class="fw-rcf-dacts"'))).not.toContain('Order SO-')
+    expect(ref).toContain(`/sales/orders/${SECOND_ORDER.id}?tab=shipments`)
     expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740 3 garments in 1 lines')
     expect(text.match(/Take its garments off/g)?.length).toBe(1)
     expect(text).toContain("Add an order's garments…")

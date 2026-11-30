@@ -1,6 +1,6 @@
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { Locale } from '../../../lib/i18n/locales'
-import { at, orderingWords, PAST_ORDERS, shellOf, styleDetail, TODAY } from './design-data'
+import { orderingWords, PAST_ORDERS, shellOf, TODAY } from './design-data'
 
 import { OrderingCase, type OrderingCaseBuilder } from './view/OrderingCase'
 import type { ReorderModel } from './view/ReorderPanel' // owb-po-f1c: the reorder panel's model (the window draws it)
@@ -166,12 +166,6 @@ export const designScreen = defineDesignScreen<OrderingCaseBuilder>({
   view: OrderingCase,
   cases: [
     ...REQUEST_CASES,
-    {
-      id: 'style-sheet',
-      label: 'tab:style-sheet — the style sheet in its own tab',
-      model: (locale) => ({ shell: shellOf(locale, { title: orderingWords(locale).t('sheet.title', { code: 'JKT-100' }) }, '/catalogue'), body: { kind: 'sheet', model: { state: 'ready', detail: styleDetail(), partyName: 'Brand Alpha S.r.l.', printedAt: at(0) } } }),
-      note: 'To read beside the draft, or Print or save as PDF.',
-    },
     {
       id: 'no-access',
       label: 'Not part of the person’s access',

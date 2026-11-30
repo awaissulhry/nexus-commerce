@@ -112,8 +112,8 @@ const DEPTH_TABS: ReadonlySet<RecordTab> = new Set(['aql', 'measurements'])
 
 /**
  * SCR-076 the inspection record (design quality.inspections "Inspection" record, 00 §2.2): the DESIGN band of the shared record frame
- * (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Inspections · "Final inspection <label>" · ONE pill — its state — · the chips:
- * overridden, amended, plan version, the work order, batch, style, assigned, due and overdue · ONE main by state — Sign result while
+ * (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Inspections · "Final inspection <label>" · ONE pill — its state — · at most 2
+ * flags (owr-b-22b: amended, overdue) · ONE main by state — Sign result while
  * open, Release to ship once passed — · ⋯ Assign, Place hold, Create NCR, Evidence trail, Amend, the report and its share link,
  * Cancel, Copy, the shell's Print, the Keyboard line with the record's own keys first), the link tabs Checks & results (the plan, the 12 checks answered per row with their save
  * state, the defects, and "Result now" with the rule in words and the maker check) and Decision & signature (the
@@ -216,11 +216,12 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
     { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(inspection.label) },
     // owr-b-6b (R10): the page's own "Keyboard shortcuts" line left — its keys are the band's `keys`, first in the frame's ONE Keyboard line.
   ]
-  const style = model.style?.value ?? null
   const due = inspection.dueAt && (inspection.status === 'OPEN' || inspection.overdue) ? dueState(inspection) : null
-  const assigned = assignedWords(inspection.assigned, model.me, true)
-  // owr-b-6b (D12, R3, R4): ONE pill — the state —; the overridden / amended / plan version Tags and today's facts (the work order, batch,
-  // style, who is assigned, by when it is due) are the design's chips, in that order, each outlined in its own tone (band-chip.ts).
+  // owr-b-6b (D12, R3, R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill — the state ("Passed (override)" says an
+  // override) — and at most 2 STATE flags, each only while it is true, outlined in its own tone (band-chip.ts), in the list row's order
+  // (InspectionsView StatusCell, DueCell): Amended (the version word) and Overdue. The overridden mark, the plan version, the work order,
+  // batch, style, who is assigned and the due time left the band: the Checks tab says them (ChecksTab — the plan version in "Sampling
+  // plan"; the rest added to "Result now").
   const statusPill = (
     <Pill tone={status.tone} dot className={chipClassOf(status.tone)}>
       {t(status.key)}
@@ -228,43 +229,9 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
   )
   const meta = (
     <>
-      {inspection.overridden && (
-        <Tag tone="warning" className={chipClassOf('warning')}>
-          {t('record.overridden')}
-        </Tag>
-      )}
       {amended && (
         <Tag tone="info" className={chipClassOf('info')}>
           {td('status.AMENDED')}
-        </Tag>
-      )}
-      {inspection.planVersion && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {td('plan.version', { code: inspection.planVersion.code, number: inspection.planVersion.number })}
-        </Tag>
-      )}
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {read.workOrder.number}
-      </Tag>
-      {read.workOrder.batchNumber && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t('record.batch', { batch: read.workOrder.batchNumber })}
-        </Tag>
-      )}
-      {style && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {style.code} {style.name}
-        </Tag>
-      )}
-      {inspection.status === 'OPEN' && (
-        <Tag tone="neutral" className={chipClassOf('neutral')}>
-          {t(assigned.key, assigned.params)}
-        </Tag>
-      )}
-      {/* B-W2b-17: by when it is due (overdue in words and in the danger tone). */}
-      {due && inspection.dueAt && (
-        <Tag tone={due.tone === 'danger' ? 'danger' : 'neutral'} className={chipClassOf(due.tone === 'danger' ? 'danger' : 'neutral')}>
-          {t(due.key, { at: formatDateTime(inspection.dueAt, { locale }) })}
         </Tag>
       )}
       {due?.tone === 'danger' && (
@@ -415,7 +382,13 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
 function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model: InspectionRecordModel; actions?: InspectionRecordActions; recordHeld: string | null; signHeld: string | null; planHolds: readonly string[] }) {
   const t = useT('quality')
   const td = useDepthT()
-  const inspection = model.read.inspection
+  const locale = useLocale()
+  const read = model.read
+  const inspection = read.inspection
+  // owr-b-22b (B3): the facts that left the band, read as the band read them.
+  const style = model.style?.value ?? null
+  const assigned = assignedWords(inspection.assigned, model.me, true)
+  const due = inspection.dueAt && (inspection.status === 'OPEN' || inspection.overdue) ? dueState(inspection) : null
   // B-W2b-127: on a plan the checks are the plan version's (B-W2b-97's sheet); W1's twelve rows stay for W1 inspections.
   const onPlan = inspection.planVersion !== null
   const sheet = model.depth?.final.sheet ?? null
@@ -564,6 +537,17 @@ function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model:
         <IdentitySection sheet={onPlan ? sheet : null} workOrderHref={model.can.workOrdersView ? `${model.prefix}/production/work-orders/${encodeURIComponent(inspection.workOrderId)}?tab=cutting` : null} />
       </div>
       <Section id="now" title={t('result.heading')}>
+        {/* owr-b-22b (B3): the inspection's facts that left the band (only the state and its flags stay there): what is inspected, who
+            inspects it and by when; an overridden result in words. */}
+        <Facts
+          items={[
+            { label: t('col.workOrder'), value: read.workOrder.batchNumber ? `${read.workOrder.number} · ${t('record.batch', { batch: read.workOrder.batchNumber })}` : read.workOrder.number },
+            ...(style ? [{ label: t('evidence.style'), value: `${style.code} ${style.name}` }] : []),
+            ...(inspection.status === 'OPEN' ? [{ label: t('col.assigned'), value: t(assigned.key, assigned.params) }] : []),
+            ...(due && inspection.dueAt ? [{ label: t('col.due'), value: t(due.key, { at: formatDateTime(inspection.dueAt, { locale }) }) }] : []),
+          ]}
+        />
+        {inspection.overridden && <p className="fw-q-hint">{t('record.overridden')}</p>}
         {onPlan && sheet?.value && inspection.status === 'OPEN' ? (
           <Banner tone={sheet.value.result.resultNow === 'FAIL' ? 'danger' : planHolds.length > 0 ? 'info' : 'success'} title={td(`result.plan.${sheet.value.result.resultNow}`)}>
             <ul className="fw-q-lines">

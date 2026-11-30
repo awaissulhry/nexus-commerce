@@ -897,7 +897,6 @@
       "sessions": "Sessions & sign-ins"
     },
     "giveRole": "Give role",
-    "mfaOn": "Two-factor on",
     "mfaOff": "Two-factor off",
     "who": "Who",
     "invitedUntil": "Invite valid until",
@@ -1234,7 +1233,6 @@
       "rules": "Scope rules",
       "users": "Users"
     },
-    "copyOf": "Custom copy of {key}",
     "readOnlySystem": "Ready-made role: read-only. It stays equal to its template.",
     "plain": "What this role can do",
     "areaLine": "{area}: {count} of {total} actions",

@@ -317,8 +317,6 @@
     "back": "Certificati",
     "backToList": "Torna ai certificati",
     "more": "Altre azioni",
-    "bodyMeta": "organismo notificato {number} {name}",
-    "modelMeta": "modello {model}",
     "name": "Certificato",
     "dockLabel": "Conversazione del certificato",
     "tabsLabel": "Sezioni del certificato"

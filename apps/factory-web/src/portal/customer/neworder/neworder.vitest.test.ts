@@ -221,7 +221,8 @@ describe('the catalogue', () => {
     const filters = filtersOf(search)
     expect(filters).toEqual({ q: 'jkt', category: 'JACKET', season: null, ppe: 'CATEGORY_II', range: 'OWN_LABEL' })
     expect(filterCount(filters)).toBe(3)
-    expect(catalogueHref('/p/X', filters, { view: 'list', style: 's1' })).toBe('/p/X/catalogue?q=jkt&category=JACKET&ppe=CATEGORY_II&range=OWN_LABEL&view=list&style=s1')
+    // owr-s4-19 (S4, S2's yes): no `style=` term any more — the style window went (a card opens the product page).
+    expect(catalogueHref('/p/X', filters, { view: 'list' })).toBe('/p/X/catalogue?q=jkt&category=JACKET&ppe=CATEGORY_II&range=OWN_LABEL&view=list')
     expect(catalogueHref('/p/X', NO_FILTERS)).toBe('/p/X/catalogue')
     expect(filtersOf(new URLSearchParams('range=EVERYTHING')).range).toBe('ALL')
   })
@@ -269,7 +270,8 @@ describe('SCR-185 and SCR-226 design cases', () => {
 
   it('a role without prices sees no amount anywhere', () => {
     for (const [screen, ids] of [
-      [catalogueScreen, ['no-prices', 'may-not-order', 'detail-no-prices']],
+      // owr-s4-19 (S4, S2's yes): the style window's case `detail-no-prices` went with the window; every price-less case left is here.
+      [catalogueScreen, ['no-prices', 'may-not-order']],
     ] as const) {
       for (const id of ids) {
         const entry = (screen as unknown as DesignScreen<unknown>).cases.find((item) => item.id === id)!

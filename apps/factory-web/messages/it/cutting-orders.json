@@ -261,7 +261,10 @@
     "more": "Altre azioni",
     "copyNumber": "Copia il numero",
     "due": "consegna {date}",
-    "workOrders": "Ordini di lavoro {list} · modelli {styles}",
+    "facts": {
+      "plan": "Piano",
+      "customers": "Clienti"
+    },
     "sheet": "Foglio materasso / PDF buono",
     "release": "Rilascia",
     "reconcile": "Riconcilia taglio",

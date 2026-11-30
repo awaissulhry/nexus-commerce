@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Shipment } from '../../api'
-import { actsOnShipments, carrierWords, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, TRACKING_TONE, type RecordTab, type StepKind } from '../../model'
+import { actsOnShipments, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, TRACKING_TONE, type RecordTab, type StepKind } from '../../model'
 // F-OP-130 (order page N6, R-5): every order the shipment carries.
 import { orderWords, shipmentOrders } from '../../model'
 import { DEPTH_NS } from '../../queue/shared/depth'
@@ -217,7 +217,6 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
   ]
 
   const place = placeOf(shipment.shipTo)
-  const carrier = carrierWords(shipment)
   const trackingProblem = model.tracking?.value?.problem
   const latest = model.tracking?.value?.parcels.map((parcel) => parcel.status).find((value) => value !== null) ?? null
 
@@ -233,34 +232,24 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
         record={thread ? { type: 'Shipment', id: shipment.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={`${model.prefix}/warehouse/shipments`}>{t('record.back')}</Link>,
-          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Shipments · the number · "customer · city CC" in plain words · ONE
-          // pill · the chips (outlined in their own tone) · ONE main (the next step) · ⋯ (today's lines, the shell's Print INSIDE it, the
-          // Keyboard line). No Chat, no picture (the design draws them for no shipment), no Live word.
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Shipments · the number · the plain words · ONE pill · the chips
+          // (outlined in their own tone) · ONE main (the next step) · ⋯ (today's lines, the shell's Print INSIDE it, the Keyboard line). No
+          // Chat, no picture (the design draws them for no shipment), no Live word.
+          // owr-b-22b (B2/B3/B4; the work order's band, owr-b-14 14.1): `ref` = who · code · place — the customer, the order(s) it carries
+          // with their PO (a link with the right, as before) and the city; the chips = ONE status + its state flag only: the carrier's
+          // tracking once it left, the open checks before. Left the band: the "made elsewhere" tag (the body's notice says it, the
+          // ELSEWHERE banner below, and the Documents tab's tag) and the carrier · service (Carrier & tracking: CarrierTab's facts).
           title: <span className="fw-sh-title">{shipment.number}</span>,
-          ref: [shipment.party.legalName, place].filter(Boolean).join(' · '),
-          status: <Pill tone={STATUS_TONE[shipment.status]} className={chipClassOf(STATUS_TONE[shipment.status])}>{t(`status.${shipment.status}`)}</Pill>,
-          meta: (
-            <>
-              {latest && hasLeft(shipment.status) && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'} className={chipClassOf(TRACKING_TONE[latest] ?? 'neutral')}>{t(`trackingStatus.${latest}`)}</Tag>}
-              {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning" className={chipClassOf('warning')}>{t('record.checksOpen', { count: open })}</Tag>}
-              {shipment.origin === 'ELSEWHERE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{shipment.externalDdt ? d('elsewhere.tag', { ddt: shipment.externalDdt.number }) : d('elsewhere.tagInvoice')}</Tag> /* F-OP-123 */}
-              {/* F-OP-130 (order page N6, R-5): one order as before; several: a chip per order (its number and PO), each a link. */}
-              {orders.length === 1 ? (
+          ref: (
+            <span>
+              {shipment.party.legalName}
+              {orders.length > 0 ? (
                 <>
-                  {model.can.viewOrders ? (
-                    <Link className="fw-sh-link fw-sh-hint" href={orderHref(orders[0]!.id)}>
-                      {t('record.order', { number: orders[0]!.number })}
-                    </Link>
-                  ) : (
-                    <span className="fw-sh-hint">{t('record.order', { number: orders[0]!.number })}</span>
-                  )}
-                  {orders[0]!.customerRef && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('record.customerRef', { ref: orders[0]!.customerRef })}</Tag>}
-                </>
-              ) : (
-                <span className="fw-sh-inline" role="list" aria-label={d('shipOrders.of')}>
-                  {orders.map((order) => (
-                    <span key={order.id} role="listitem">
-                      <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {' · '}
+                  <span role="list" aria-label={d('shipOrders.of')}>
+                    {orders.map((order, index) => (
+                      <span key={order.id} role="listitem">
+                        {index > 0 ? ', ' : null}
                         {model.can.viewOrders ? (
                           <Link className="fw-sh-link" href={orderHref(order.id)}>
                             {t('record.order', { number: orderWords(order, (ref) => t('record.customerRef', { ref })) })}
@@ -268,15 +257,20 @@ function ReadyRecord({ shipment, model, actions, thread, printThread, trackingLi
                         ) : (
                           t('record.order', { number: orderWords(order, (ref) => t('record.customerRef', { ref })) })
                         )}
-                      </Tag>
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span className="fw-sh-hint">
-                {t(carrier.key, carrier.params)}
-                {shipment.serviceCode ? ` · ${shipment.serviceCode}` : ''}
-              </span>
+                      </span>
+                    ))}
+                  </span>
+                </>
+              ) : null}
+              {place ? ` · ${place}` : null}
+            </span>
+          ),
+          status: <Pill tone={STATUS_TONE[shipment.status]} className={chipClassOf(STATUS_TONE[shipment.status])}>{t(`status.${shipment.status}`)}</Pill>,
+          meta: (
+            <>
+              {/* owr-b-22b (B6): the tracking only while it says more than the status — a delivered shipment says "Delivered" once. */}
+              {latest && hasLeft(shipment.status) && latest !== shipment.status && <Tag tone={TRACKING_TONE[latest] ?? 'neutral'} className={chipClassOf(TRACKING_TONE[latest] ?? 'neutral')}>{t(`trackingStatus.${latest}`)}</Tag>}
+              {!isFinal(shipment.status) && !hasLeft(shipment.status) && open > 0 && <Tag tone="warning" className={chipClassOf('warning')}>{t('record.checksOpen', { count: open })}</Tag>}
             </>
           ),
           primary,

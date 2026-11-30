@@ -38,13 +38,9 @@ export function StatusPill({ status, flag = false }: { status: ReportStatus; fla
   )
 }
 
-export function SourceTag({ source, flag = false }: { source: SafetySource; flag?: boolean }) {
+export function SourceTag({ source }: { source: SafetySource }) {
   const { t } = useWords()
-  return (
-    <Tag tone="neutral" className={flag ? chipClassOf('neutral') : undefined}>
-      {t(`source.${source}`)}
-    </Tag>
-  )
+  return <Tag tone="neutral">{t(`source.${source}`)}</Tag>
 }
 
 const OUTCOME_TONE: Readonly<Record<AccidentOutcome, Tone>> = { NO_HARM: 'success', MINOR_HARM: 'warning', SERIOUS_HARM: 'danger', DEATH: 'danger', NOT_KNOWN: 'neutral' }

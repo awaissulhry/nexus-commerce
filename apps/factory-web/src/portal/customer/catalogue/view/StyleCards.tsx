@@ -11,27 +11,29 @@ import '../catalogue.css'
 
 /**
  * One style as a card (design portal.customer.catalogue sec:styles "Card: image · name · code · colour swatches · size range
- * · certificate class pill · your price"; the style picker's cards): shared by the Catalogue and New order's "Add styles".
+ * · certificate class pill · your price"; the style picker's cards): New order's "Add styles".
  * COMPOSED from the DS Card, Pill and Button: the DS MediaCard names its controls in English ("Inspect", "Select", "No
  * preview available") and needs a picture, and the portal has none yet (no style photo is partner-readable — a gap).
+ * owr-s4-19 (A13; prototype prod.js:146-150 — a card opens the product page, no sheet door): no sheet link any more; with `productHref`
+ * the name opens the product's page (a new tab: the picker stays as it is).
  */
 
 export interface StyleCardProps {
   style: StyleCard
   currency: string
   seesPrices: boolean
-  /** The card's name opens the style (the detail, or its own address). */
+  /** The card's name opens the product (its page). */
   onOpen?: () => void
   /** "Add to order" (held with its reason). */
   add?: { heldReason: string | null; onAdd?: () => void } | null
   /** The picker: the card is chosen with its box or Space. */
   select?: { selected: boolean; onToggle: () => void } | null
-  /** The style sheet in a new tab (tab:style-sheet). */
-  sheetHref?: string | null
+  /** owr-s4-19: the product's page (design prod.js:146-150: the card's name opens it), in a new tab. */
+  productHref?: string | null
   extra?: ReactNode
 }
 
-export function StyleCardView({ style, currency, seesPrices, onOpen, add, select, sheetHref, extra }: StyleCardProps) {
+export function StyleCardView({ style, currency, seesPrices, onOpen, add, select, productHref, extra }: StyleCardProps) {
   const words = useOrderingWords()
   const { t, locale } = words
   const name = styleName(style, locale)
@@ -53,7 +55,11 @@ export function StyleCardView({ style, currency, seesPrices, onOpen, add, select
         <div className="fw-pcat-head">
           {select ? <Checkbox checked={select.selected} onChange={() => select.onToggle()} aria-label={t('picker.choose', { code: style.code })} /> : null}
           <div className="fw-pcat-title">
-            {onOpen ? (
+            {productHref ? (
+              <a className="fw-pcat-name" href={productHref} target="_blank" rel="noopener">
+                {name}
+              </a>
+            ) : onOpen ? (
               <button type="button" className="fw-pcat-name" onClick={onOpen}>
                 {name}
               </button>
@@ -83,20 +89,11 @@ export function StyleCardView({ style, currency, seesPrices, onOpen, add, select
         </dl>
         {price ? <p className="fw-pcat-price">{t('card.from', { price })}</p> : null}
         {extra}
-        {add || sheetHref ? (
+        {add ? (
           <div className="fw-pcat-actions">
-            {sheetHref ? (
-              <Button size="sm" variant="quiet" asChild>
-                <a href={sheetHref} target="_blank" rel="noopener">
-                  {t('card.sheet')}
-                </a>
-              </Button>
-            ) : null}
-            {add ? (
-              <Button size="sm" variant="secondary" heldReason={add.heldReason} onClick={() => add.onAdd?.()}>
-                {t('card.add')}
-              </Button>
-            ) : null}
+            <Button size="sm" variant="secondary" heldReason={add.heldReason} onClick={() => add.onAdd?.()}>
+              {t('card.add')}
+            </Button>
           </div>
         ) : null}
       </div>

@@ -172,7 +172,8 @@ describe('no tab without the cost grain', () => {
     expect(keepsAlone(true, (permission) => permission === 'costing.sheets.approve')).toBe(true)
     expect(keepsAlone(true, () => false)).toBe(false)
     expect(keepsAlone(false, () => true)).toBe(false)
-    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('setAlone(keepsAlone(settingsInForce(settings).oneKeeper, can))')
+    // owr-s4-19 (S4-folder run on main cdd76efa8d): the settings read's callback names its value `read` since owr-s4-15c (one overhead read).
+    expect(readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')).toContain('(read) => setAlone(keepsAlone(settingsInForce(read).oneKeeper, can))')
   })
 
   it('owb-pd8b: price against cost only with the price, the cost AND the margin grain; without one the page does not ask and says why', () => {
@@ -441,7 +442,10 @@ describe('owr-s4-14c — the Cost tab as the design (look round 2)', () => {
       expect(source, file).toContain(`icon={${icon}}`)
       expect(source, file).toContain(tone)
       expect(source, file).toMatch(/info=\{/)
-      expect(source, file).not.toContain('description={')
+      // owr-s4-19: no subtitle on the card's head — `description=` only on the DS EmptyState (its body words: By size's "no version" /
+      // "could not read", design cost.js), never on <Section> or any other part: the tag that owns each `description={` is EmptyState.
+      const owners = [...source.matchAll(/description=\{/g)].map((match) => source.slice(0, match.index).match(/<([A-Z][A-Za-z]*)\b[^<]*$/)?.[1] ?? '?')
+      expect(owners.filter((owner) => owner !== 'EmptyState'), file).toEqual([])
       expect(source, file).not.toContain('<Card header=')
     }
     // the rendered card: the slate tile, the title, its three doors on ONE row in the head (no Card description)

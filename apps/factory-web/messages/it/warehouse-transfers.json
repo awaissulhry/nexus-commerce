@@ -278,8 +278,6 @@
     "failedTitle": "Impossibile caricare il trasferimento",
     "title": "Trasferimento {number}",
     "route": "{from} → {to}",
-    "companies": "{from} → {to}",
-    "ddtMeta": "DDT {number}",
     "tabs": "Le parti del trasferimento",
     "more": "Altro",
     "copyNumber": "Copia numero",

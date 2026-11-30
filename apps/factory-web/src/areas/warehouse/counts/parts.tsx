@@ -50,15 +50,11 @@ export function StatusPill({ status, flag = false }: { status: CountStatus; flag
   )
 }
 
-/** The kind in words; `short` in a list's narrow column ("Cycle", "Year-end"). owr-b-6a: `flag`, the record band's chip (flag look). */
-export function KindTag({ kind, short = false, flag = false }: { kind: CountKind; short?: boolean; flag?: boolean }) {
+/** The kind in words; `short` in a list's narrow column ("Cycle", "Year-end"). owr-b-22b (B3): no band chip any more (the record's
+ *  Lines facts show it), so its `flag` (owr-b-6a) went. */
+export function KindTag({ kind, short = false }: { kind: CountKind; short?: boolean }) {
   const t = useWords()
-  const tone = kind === 'YEAR_END' ? 'info' : 'neutral'
-  return (
-    <Tag tone={tone} className={flag ? chipClassOf(tone) : undefined}>
-      {t(`${short ? 'kindShort' : 'kind'}.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={kind === 'YEAR_END' ? 'info' : 'neutral'}>{t(`${short ? 'kindShort' : 'kind'}.${kind}`)}</Tag>
 }
 
 /** What the count counts, in words ("N-MAG · Magazzino pelli and under it · Leather"). */
