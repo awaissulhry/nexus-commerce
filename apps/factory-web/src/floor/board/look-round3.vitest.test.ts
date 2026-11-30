@@ -81,7 +81,9 @@ describe('a chain carries its quantities and its order (look row 31)', () => {
     // 36 pieces: Cut the panels has all 36, Print the logo 24 → the chain is at Print the logo.
     expect(chainPlaceOf(chain)?.operationId).toBe('op-print')
     expect(chainPlaceOf({ ...chain, steps: chain.steps.map((entry) => ({ ...entry, done: 36 })) })?.operationId).toBe('op-sew')
-    expect(chainPlaceOf({ ...chain, order: { ...chain.order!, life: 'CONFIRMED' } })).toBeNull()
+    // owr-s5-17 (look row W-8 (1)): Confirmed with its work on the chain is made on it too; past the chain (Ready to ship): none.
+    expect(chainPlaceOf({ ...chain, order: { ...chain.order!, life: 'CONFIRMED' } })?.operationId).toBe('op-print')
+    expect(chainPlaceOf({ ...chain, order: { ...chain.order!, life: 'READY_TO_SHIP' } })).toBeNull()
     expect(chainPlaceOf({ ...chain, order: null })).toBeNull()
     expect(chainPlaceOf({ ...chain, lots: [] })).toBeNull()
   })

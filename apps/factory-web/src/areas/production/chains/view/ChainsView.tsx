@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, Hourglass, Plus, Route, RotateCcw } from 'lucide-react'
+import { Check, Hourglass, Plus, Route, RotateCcw, Shirt } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
@@ -10,7 +10,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainBehalf, ChainLine, ChainPicture } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countHeld, mayCount, selectionOf, slowestOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countHeld, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -42,6 +42,11 @@ import '../chains.css'
  * chainSelBar `−b` with the undo icon ↻): "−12" stands first, only on the cell of this person's last count and only inside its Undo time
  * (the page says when: `takeBack`); −1 and +1 are not drawn (KEEP: a count is one report per bundle and step; piece pay comes from
  * them; a worker's count is taken back with the floor's own Undo). Anyone else reads the cells as before, with no hint.
+ * owr-s5-17 (look row W-8 (1), (3); P/lines.js chainHead, chainMatrix, chainSelBar; the S5 lead's pick of 2026-11-30): an order still
+ * Confirmed while its work stands on the chain is made on it too (model madeOnChain): the head wears the step it is at; with no picture
+ * the garment sign. The card ends with the prototype's hint "Tap a cell to count pieces at a step." for a person who may count (KEEP:
+ * only who may count reads the promise; a tap does nothing for anyone else) — never the "Slowest step: …" line the prototype has not
+ * (the column head's red "n wait" flag says the slowest step).
  */
 
 /** One order picture through the office picture part (the read holds its small address; nothing else is read). */
@@ -82,11 +87,11 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
   const behalf = model.behalf ?? null
   const counting = mayCount(behalf) && count !== undefined ? { behalf, actions: count } : null
   const chain = model.chain
-  const slow = chain ? slowestOf(chain) : null
   const facts = chain ? chainFacts(chain) : null
   const toneOf = (step: Chain['steps'][number]) => departmentToneOf(step.department?.tone)
   // owb-fl-lm11: an order made on the chain is where the chain is (P whereOf `chain`); its life chip and the card's edge say it.
-  const place = chain && facts && chain.order?.life === 'IN_PRODUCTION' ? chainPlaceOf(chain, facts.pieces) : null
+  // owr-s5-17 (look row W-8 (1)): still Confirmed while its work stands on the line is made on it too (model madeOnChain).
+  const place = chain && facts && madeOnChain(chain.order?.life) ? chainPlaceOf(chain, facts.pieces) : null
   const codeLine = chain ? chainCodeLineOf(chain) : null
   const pictures = chain ? chainPicturesOf(chain) : []
   const tone = chain ? chainToneOf(chain, place) : null
@@ -129,8 +134,9 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                 ))}
               </span>
             ) : (
+              // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: the order's garment pictures): no picture, the garment sign
               <span className="fw-ch-hero-icon" aria-hidden>
-                <Route />
+                <Shirt />
               </span>
             )}
             <div className="fw-ch-hero-text">
@@ -250,11 +256,6 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                 </table>
               </div>
               {counting ? <SelBar chain={chain} model={model} behalf={counting.behalf} actions={counting.actions} /> : null}
-              {slow ? (
-                <p className="fw-ch-muted">
-                  <Hourglass aria-hidden className="fw-ch-icon" /> {t('chain.slowest', { no: slow.index + 1, step: slow.step.name, count: slow.step.waiting })}
-                </p>
-              ) : null}
             </section>
           )}
         </>
