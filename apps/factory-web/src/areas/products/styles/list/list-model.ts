@@ -3,10 +3,8 @@ import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
 import type { PpeValue, RangeValue } from '../forms'
 import { moneyText, type Grains, type StyleAbilities, type StyleListView } from '../model'
-// B-W2b-237 (SCR-343): the release column's completeness and Set season.
-import type { ListGate, SeasonResult } from './depth/model'
-// B-TH-251: "Add to project" (the bulk bar's button and its dialog).
-import type { AddToListPart, AddToProjectActions, AddToRecord } from '../../projects/add-to/model'
+// B-W2b-237 (SCR-343): the release column's completeness.
+import type { ListGate } from './depth/model'
 
 export interface StyleFilters {
   view: StyleListView
@@ -166,8 +164,11 @@ export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>)
   row.marginPct == null ? null : row.marginFrom === 'ROUGH' ? 'list.margin.fromRough' : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
 
 /** "S–XXL, base L" / its one size / "Made to measure" / "—" (owb-pd-lm1: one line, as the prototype's Sizes column). */
+/** owr-s4-11 (look SP-1; prototype prodList "One size"): the codes a one-size scale names its only size with. */
+const ONE_SIZE = /^(one|one ?size|os)$/i
+
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
-  if (row.sizes.length === 1) return { text: row.sizes[0]! }
+  if (row.sizes.length === 1) return ONE_SIZE.test(row.sizes[0]!.trim()) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
   if (row.sizes.length > 1) {
     const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
     return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }
@@ -254,10 +255,6 @@ export interface StylesListViewModel {
   phone?: boolean
   /** B-W2b-237 (SCR-343): the release gate summed up per row (absent: W1's readiness only). */
   gate?: ListGate
-  /** B-W2b-237: Set season's outcome (the pop-up says it), and the design cases' pop-up already open. */
-  season?: { result: SeasonResult | null; open?: boolean }
-  /** B-TH-251: "Add to project" on the selected styles (absent: no button). */
-  addToProject?: AddToListPart
 }
 
 export interface StylesListActions {
@@ -272,10 +269,4 @@ export interface StylesListActions {
   onNewDraft?: (draft: NewStyleDraft) => void
   onCreate?: () => void
   onDismissNotice?: () => void
-  /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
-  onSetSeason?: (ids: string[], season: string | null) => Promise<void>
-  onSeasonClosed?: () => void
-  /** B-TH-251: "Add to project" on the selected styles (each by its code), and its dialog. */
-  onAddToProject?: (records: AddToRecord[]) => void
-  addToProject?: AddToProjectActions
 }

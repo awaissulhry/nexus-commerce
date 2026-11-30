@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -14,26 +15,31 @@ import type { StylesListViewModel } from './list-model'
 import { StylesListView } from './view/StylesListView'
 
 /**
- * B-TH-251 (X-PRD-STY-LIST.grid) — "Add to project" on Products › Styles: the bulk bar's button held with why without
- * projects.manage (and past 200 rows, offline), ONE body for every style picked (recordType Style, each id once), the answer said in
- * words with each skipped style by its code and its reason from its code (another outside company's style: words that name neither
- * company), the open projects to pick.
+ * B-TH-251 (X-PRD-STY-LIST.grid) — "Add to project" with styles: the button held with why without projects.manage (and past 200
+ * rows, offline), ONE body for every style picked (recordType Style, each id once), the answer said in words with each skipped style
+ * by its code and its reason from its code (another outside company's style: words that name neither company), the open projects to
+ * pick. owr-s4-11 (look SP-2; prototype prodList bulkBar): the Products list's bar carries only "Export the list" and "Archive" —
+ * Add to project left it (the shared parts stay for Samples).
  */
 
 const render = (model: StylesListViewModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(StylesListView, { model })))
 const selectedCase = designScreen.cases.find((item) => item.id === 'selected')!.model
 
-describe('the bulk bar’s Add to project', () => {
-  it('shows on the selection bar with the count of styles picked', () => {
-    const html = render({ ...selectedCase, addToProject: { manage: true, offline: false, dialog: null } })
-    expect(html).toContain('Add 2 to project')
+describe('the Products list’s bar as the design (owr-s4-11)', () => {
+  it('ticked rows bring Export the list and Archive — no Add to project, no Set season, Archive not red and without a count', () => {
+    const html = render(selectedCase)
+    expect(html).toContain('Export the list')
+    expect(html).toContain('>Archive<')
+    expect(html).not.toContain('Add 2 to project')
+    expect(html).not.toContain('Set season')
+    expect(html).not.toContain('Archive 2')
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('danger-outline')
+    expect(view).not.toContain('AddToProject')
+    expect(view).not.toContain('SetSeasonDialog')
   })
 
-  it('is absent where the page gives no Add to project (every other caller unchanged)', () => {
-    expect(render(selectedCase)).not.toContain('Add 2 to project')
-  })
-
-  it('is held with the right in words without projects.manage; past 200 rows; offline', () => {
+  it('the shared button is held with the right in words without projects.manage; past 200 rows; offline', () => {
     expect(addToHeld({ manage: false, count: 2, offline: false })?.key).toBe('held.noManage')
     expect(addToHeld({ manage: true, count: ADD_TO_LIMIT + 1, offline: false })).toEqual({ key: 'addTo.held.tooMany', params: { count: 200 } })
     expect(addToHeld({ manage: true, count: 2, offline: true })).toEqual({ key: 'held.offline' })

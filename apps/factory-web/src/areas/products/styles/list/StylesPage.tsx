@@ -6,19 +6,17 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
-import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision, updateStyle } from '../api'
+import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision } from '../api'
 import { abilitiesOf, grainsOf, stylesCsv, viewOf, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, isFamily, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel } from './list-model'
 import { StylesListView } from './view/StylesListView'
 // owb-pd4 (step 4.1): the picture column's looks.
 import { useGalleryLooks } from '../gallery/use-gallery-looks'
-// B-W2b-237 (SCR-343): the release column's completeness and Set season.
+// B-W2b-237 (SCR-343): the release column's completeness.
 import { readGateSummaries } from '../record/overview/api'
 import { depthProblem } from '../record/overview/model'
-import { NO_GATE, unreadIds, type ListGate, type SeasonResult } from './depth/model'
-// B-TH-251: "Add to project" on the selected styles.
-import { useAddToProject } from '../../projects/add-to/use-add-to-project'
+import { NO_GATE, unreadIds, type ListGate } from './depth/model'
 
 const PRODUCT_TYPES = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
 const PPE_CATEGORIES = ['NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
@@ -98,8 +96,6 @@ function StylesContainer() {
   // B-W2b-237: the gate summed up for the rows on screen (25 per call), read again when the rows are read again.
   const [gate, setGate] = useState<ListGate>(NO_GATE)
   const gateRef = useRef<ListGate>(NO_GATE)
-  const [season, setSeason] = useState<{ result: SeasonResult | null }>({ result: null })
-  const addToProject = useAddToProject('Style', false) // B-TH-251
 
   const query = useCallback(
     (from: StyleFilters, at: string | null) => ({ ...viewQuery(from.view), q: from.q, productType: from.type || undefined, ppeCategory: from.ppe || undefined, ...whoQuery(from), cursor: at }),
@@ -162,24 +158,6 @@ function StylesContainer() {
     return () => controller.abort()
   }, [api, rows.items])
 
-  /** B-W2b-237: Set season — each style at its own version, one after another; the refused ones said by code. */
-  const setSeasonMany = async (ids: string[], value: string | null): Promise<void> => {
-    setBusy(true)
-    const result: SeasonResult = { done: 0, refused: [] }
-    for (const id of ids) {
-      const row = (rows.items ?? []).find((entry) => entry.id === id)
-      if (!row) continue
-      try {
-        await updateStyle(api, row, { season: value })
-        result.done++
-      } catch (error) {
-        result.refused.push({ id: row.id, code: row.code, key: depthProblem(error, 'type').key })
-      }
-    }
-    setSeason({ result })
-    setBusy(false)
-    void load()
-  }
   useEffect(() => {
     loadTiles()
   }, [loadTiles])
@@ -325,9 +303,6 @@ function StylesContainer() {
     notice,
     // B-W2b-237
     gate,
-    season,
-    // B-TH-251
-    addToProject: { manage: addToProject.manage, offline: false, dialog: addToProject.model },
   }
 
   return (
@@ -348,12 +323,6 @@ function StylesContainer() {
         onNewDraft: (draft) => setNewStyle((current) => (current ? { ...current, draft, refused: [] } : current)),
         onCreate: () => void create(),
         onDismissNotice: () => setNotice(null),
-        // B-W2b-237
-        onSetSeason: setSeasonMany,
-        onSeasonClosed: () => setSeason({ result: null }),
-        // B-TH-251
-        onAddToProject: addToProject.open,
-        addToProject: addToProject.actions,
       }}
     />
   )

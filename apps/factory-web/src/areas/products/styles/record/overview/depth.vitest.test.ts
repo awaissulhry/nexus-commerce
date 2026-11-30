@@ -12,7 +12,7 @@ import { I18nProvider } from '../../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { demoStyle, ROWS } from '../../demo/fixtures'
 import { designScreen as listScreen } from '../../list/depth/fixtures'
-import { NO_GATE, seasonPlan, seasonProblem, seasonsInUse, unreadIds } from '../../list/depth/model'
+import { NO_GATE, unreadIds } from '../../list/depth/model'
 import { demoAssign, demoGate, demoPrivateLabel, demoTexts, demoWhereUsed, depthModel } from './demo/fixtures'
 import { designScreen } from './fixtures'
 import {
@@ -157,24 +157,17 @@ describe('a refused write in our words', () => {
   })
 })
 
-describe('Set season (the list)', () => {
-  it('archived styles are left out, the ones in that season already are not sent; empty clears; at most 20 characters', () => {
-    const rows = ROWS.filter((row) => ['DEMO-JKT-03', 'DEMO-JKT-90', 'DEMO-VST-01', 'DEMO-JKT-01'].includes(row.code))
-    const plan = seasonPlan(rows, ' SS28 ')
-    expect(plan.change.map((row) => row.code)).toEqual(['DEMO-JKT-01'])
-    expect(plan.same.map((row) => row.code).sort()).toEqual(['DEMO-JKT-03', 'DEMO-VST-01'])
-    expect(plan.archived.map((row) => row.code)).toEqual(['DEMO-JKT-90'])
-    expect(seasonPlan(rows, '').change.map((row) => row.code).sort()).toEqual(['DEMO-JKT-01', 'DEMO-JKT-03', 'DEMO-VST-01'])
-    expect(seasonProblem('x'.repeat(21))).toBe('season.problem.long')
-    expect(seasonProblem('SS28')).toBeNull()
-    expect(seasonsInUse(ROWS).slice(0, 2)).toEqual(['FW27', 'SS28'])
+// owr-s4-11 (look SP-2; prototype prodList bulkBar): Set season left the list's bar (the design's bar = Export the list + Archive);
+// the release column's read stays.
+describe('the release column (the list)', () => {
+  it('reads only the rows it has not summed up yet', () => {
     expect(unreadIds(ROWS.slice(0, 2), { ...NO_GATE, byStyle: { [ROWS[0]!.id]: demoGate() } })).toEqual([ROWS[1]!.id])
   })
 })
 
 // ---- words ------------------------------------------------------------------------------------------------------------------
 
-const PREFIXES = ['base', 'hold', 'fault', 'refusal', 'lifecycle', 'move', 'replacement', 'type', 'attr', 'names', 'text', 'label', 'score', 'whereUsed', 'cells', 'gtin', 'column', 'season']
+const PREFIXES = ['base', 'hold', 'fault', 'refusal', 'lifecycle', 'move', 'replacement', 'type', 'attr', 'names', 'text', 'label', 'score', 'whereUsed', 'cells', 'gtin', 'column']
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sources(join(dir, entry.name)) : /\.(ts|tsx)$/.test(entry.name) && !/(vitest|fixtures|demo)/.test(entry.name) ? [join(dir, entry.name)] : []))
 const literalKeys = (): string[] => [
@@ -185,8 +178,8 @@ const literalKeys = (): string[] => [
     }),
   ),
 ]
-// The list's own words in StylesListView (td): its column and the bulk action.
-const LIST_KEYS = ['column.release.column', 'season.bulk', 'season.held.allArchived']
+// The list's own words (its release column).
+const LIST_KEYS = ['column.release.column']
 
 describe('every key the depth names exists in it and en', () => {
   for (const locale of LOCALES) {

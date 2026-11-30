@@ -464,38 +464,5 @@
       "firstOpen_one": "{count} open · {item}",
       "firstOpen_other": "{count} open · first {item}"
     }
-  },
-  "season": {
-    "bulk": "Set season ({count})",
-    "title_one": "Set the season of {count} product",
-    "title_other": "Set the season of {count} products",
-    "intro": "The season text of each product (at most 20 characters). Empty clears it.",
-    "field": "Season",
-    "hint": "As \"SS27\" or \"FW26\"; at most {max} characters.",
-    "inUse": "Used in this list:",
-    "none": "no season",
-    "apply_one": "Set for {count} product",
-    "apply_other": "Set for {count} products",
-    "clear_one": "Clear for {count} product",
-    "clear_other": "Clear for {count} products",
-    "same_one": "{count} product is in this season already.",
-    "same_other": "{count} products are in this season already.",
-    "archived_one": "{count} archived product is left out (reactivate it first):",
-    "archived_other": "{count} archived products are left out (reactivate them first):",
-    "done_one": "The season was set for {count} product.",
-    "done_other": "The season was set for {count} products.",
-    "refused_one": "{count} product was not changed:",
-    "refused_other": "{count} products were not changed:",
-    "held": {
-      "nothing": "Nothing changes: every product chosen is in this season already, or archived.",
-      "allArchived": "Every product chosen is archived.",
-      "empty": "Write the season, or choose to clear it."
-    },
-    "problem": {
-      "long": "At most {max} characters.",
-      "oneLine": "One line, without tabs."
-    },
-    "clearHint": "Removes the season from the products chosen.",
-    "clearToggle": "Clear the season"
   }
 }

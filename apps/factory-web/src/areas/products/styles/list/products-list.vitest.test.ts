@@ -51,9 +51,11 @@ describe('the family and the type in words', () => {
   })
   it('sizes, protection, the agreed range and where the margin comes from', () => {
     expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: null }))).toEqual({ text: 'S–XL' })
-    // owb-pd-lm1 (A1): one line with the base, as the prototype ("S–XXL, base L"); one size is just its name.
+    // owb-pd-lm1 (A1): one line with the base, as the prototype ("S–XXL, base L"). owr-s4-11 (look SP-1): a one-size scale's only code
+    // says "One size", as the design; any other single size stays its code.
     expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }))).toEqual({ key: 'list.sizesBase', params: { range: 'S–XL', base: 'L' } })
-    expect(sizesWords(row({ sizes: ['ONE'], baseSize: 'ONE' }))).toEqual({ text: 'ONE' })
+    expect(sizesWords(row({ sizes: ['ONE'], baseSize: 'ONE' }))).toEqual({ key: 'list.oneSize' })
+    expect(sizesWords(row({ sizes: ['52'], baseSize: '52' }))).toEqual({ text: '52' })
     expect(sizesWords(row({ sizes: [], mtmAllowed: true }))).toEqual({ key: 'list.mtm' })
     expect(protectionWords(row({ ppeCategory: 'NOT_PPE' }))).toBeNull()
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: 'AA' }))).toEqual({ key: 'list.protection.ce', params: { class: 'AA' } })
