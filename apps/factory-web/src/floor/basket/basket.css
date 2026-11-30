@@ -1357,6 +1357,33 @@ button.fw-bk-srow[aria-disabled='true'] {
   min-width: 0;
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-s5-12 (look rows W-6 (3), W-93 (2); P/fsteps.js:59 `.fnews.t-yellow`, v2.css `.fnews`, `.t-yellow`, `.chip.lg`, `.chip .dotn`): "Why
+   does it go back?" — the DS yellow tone (light: a yellow fill and edge; dark: a brown fill and an orange edge), the words 17 px and bold
+   in the page's text colour, the icon in the tone's solid step; the step a LARGE department chip (32 px high, 14 px words, its number in a
+   24 px filled circle). */
+.fw-bk-news[data-tone='yellow'] {
+  border-color: var(--nds-grid-tone-yellow-rule);
+  background: var(--nds-grid-tone-yellow-bg);
+  color: var(--nds-text);
+  font-size: 1.0625rem;
+}
+.fw-bk-news[data-tone='yellow'] > svg {
+  color: var(--nds-grid-tone-yellow-solid);
+}
+.fw-bk-news .fw-dept-chip {
+  min-height: 2rem;
+  padding-inline: 0.3125rem 0.875rem;
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-bk-news .fw-dept-dot {
+  min-width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+}
+.fw-bk-news .fw-dept-dot > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
 /* a low button with its icon beside its word (P `.fbtn2.inl`); chosen = light blue with a blue line */
 .fw-bk-inl.nds-floor-btn {
   min-width: 0;
