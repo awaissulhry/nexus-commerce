@@ -49,6 +49,8 @@ export const manifest = defineManifest({
   'GET /portal/reorder/orders': { audiences: ['partner'], permission: 'portal.orderRequests.manage', scope: 'party' },
   'GET /portal/reorder/orders/:orderId': { audiences: ['partner'], permission: 'portal.orderRequests.manage', scope: 'party' },
   'POST /portal/order-requests/:requestId/reorder': { audiences: ['partner'], permission: 'portal.orderRequests.manage', scope: 'party' },
+  // owr-s2-2 P4: "Remake of order N" — the reorder's own right (the customer's own order by its own number, copied the same way).
+  'POST /portal/order-requests/:requestId/remake': { audiences: ['partner'], permission: 'portal.orderRequests.manage', scope: 'party' },
   // Upload (SAL-073): filling a draft from a sheet (B-CP-070: portal.orderDrafts.edit).
   'GET /portal/order-template': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/upload': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },

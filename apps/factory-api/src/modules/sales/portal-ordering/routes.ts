@@ -35,6 +35,7 @@ import {
   refuseContract,
   removeLineContract,
   reorderContract,
+  remakeContract, // owr-s2-2 P4
   sendContract,
   templateContract,
   uploadContract,
@@ -64,6 +65,7 @@ import { officeAddCustomLine, officeAddPeople, officeAnnounceFile, officeChangeC
 import { styleDraftOfRequest } from './style-draft'
 import { acceptRequest, confirmRequest, listOfficeRequests, officeRequestView, refuseRequest } from './office'
 import { pastOrder, pastOrders, reorderInto } from './reorder'
+import { remakeInto } from './reorder' // owr-s2-2 P4: "Remake of order N"
 import { addLines, changeHeader, changeLine, createDraft, getRequest, listRequests, sendRequest, takeTodaysPrices, withdrawRequest } from './requests'
 import { takeBackRequest } from './requests' // owb- po1.2
 import { copyLine, putBackLine, removeLine } from './requests' // owb- po1.3
@@ -135,6 +137,8 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.get('/portal/reorder/orders', { schema: pastOrdersContract }, async (request) => pastOrders(app, request, request.query))
   app.get('/portal/reorder/orders/:orderId', { schema: pastOrderContract }, async (request) => pastOrder(app, request, request.params.orderId))
   app.post('/portal/order-requests/:requestId/reorder', { schema: reorderContract }, async (request) => reorderInto(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
+  // owr-s2-2 P4: "Remake of order N" — the customer's own order by its own number, copied with today's past-order copy.
+  app.post('/portal/order-requests/:requestId/remake', { schema: remakeContract }, async (request) => remakeInto(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
 
   // Upload.
   app.get('/portal/order-template', { schema: templateContract }, async (request, reply) => {
