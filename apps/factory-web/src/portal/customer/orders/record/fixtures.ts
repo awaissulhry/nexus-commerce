@@ -355,8 +355,22 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'lm4-shipments-phone', label: 'Shipments: phone width (the table stacks, the filters grow to 44 px)', model: recordCase({ tab: 'shipments', model: () => ({ frame: { mode: 'stacked' } }) }) },
     { id: 'shipments-error', label: 'Shipments could not be read', model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'error', read: null } }) }) },
     // ── Files (owb-po-lm4: answer line, Waiting for files, Files with its doors; the ONE files body in its customer face) ──
-    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; no “Ask the factory…”: not built); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
+    { id: 'files', label: 'Files: 3 files, 2 asks (one late), the doors', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“1 late · 3 files. 2 files still wait.”; Waiting for files (the factory’s asks; “Ask the factory…” waits for the read’s may.ask: owr12-files-ask); Files with “The picture of the order…”, “Download all”, “Add a file…”; groups Your order · Lines & mockups · Shipments.' },
     { id: 'files-empty', label: 'Files: no files yet, nothing asked', model: recordCase({ tab: 'files', model: () => ({ files: FILES({ groups: [], total: 0, asks: [] }), filesActs: FILES_ACTS() }), actions: FILES_DOORS }), note: '“No files yet, and nothing is asked.”; Waiting “Nothing is asked.”; Files “No files yet: ask someone for one, or add it.” (no Download all).' },
+    // owr-s2-12 P10: your own ask to the factory (Cancel this ask) and "Ask the factory for a file…" (the read's may.ask).
+    {
+      id: 'owr12-files-ask',
+      label: 'Files: you asked the factory for a file (P10)',
+      model: recordCase({
+        tab: 'files',
+        model: () => ({
+          files: FILES({ asks: [{ id: 'ask-you', from: 'YOU', words: { en: 'Photos of the finished suit', it: 'Foto della tuta finita' }, dueOn: '2026-12-10', lateDays: 0, state: 'OPEN', version: 1, askedBy: { who: 'YOU', name: null }, file: null, mayWithdraw: true }] }),
+          filesActs: FILES_ACTS({ may: { add: true, zip: true, ask: true } }),
+        }),
+        actions: { ...FILES_DOORS, onAskFile: () => undefined, onWithdrawAsk: () => undefined },
+      }),
+      note: 'Waiting for files: “+ Ask the factory for a file…”; the row “Uploads it: the factory · due … · asked by you”, Not here yet, Cancel this ask.',
+    },
     { id: 'lm4-files-add', label: 'Files: Add a file (the window)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: null, group: 'ORDER', lineId: null, busy: false, problem: null, failed: false } }) }), actions: FILES_DOORS }) },
     { id: 'lm4-files-add-line', label: 'Files: Add a file on a line (the window: Lines & mockups, no line chosen yet)', model: recordCase({ tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ window: { fileName: 'Giacca-city-retro.pdf', group: 'LINES', lineId: null, busy: false, problem: 'needLine', failed: false } }) }), actions: FILES_DOORS }) },
     { id: 'lm4-files-no-prices', label: 'Files: a colleague without prices (no door they may not use; the prices line once)', model: recordCase({ record: withoutPrices(RECORD), tab: 'files', model: () => ({ files: FILES(), filesActs: FILES_ACTS({ may: { add: false, zip: true } }) }), actions: { onDownloadAll: () => undefined } }) },

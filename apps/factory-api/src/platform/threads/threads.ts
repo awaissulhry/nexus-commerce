@@ -66,6 +66,8 @@ import { doneOf, reopenOnSharedMessage, type DoneView } from './work-state'
 import { contentWalledFor, walledForOutside } from '../files/content-wall'
 // ---- B-SA-061: what a message is about (a part of its order), checked in words before the database's own guard.
 import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, OFFICE_ONLY_ABOUT_KINDS, ABOUT_THREAD_TYPE, type About } from './about'
+// owr-s5-1 (the floor chat): a basket's message on its work order's thread.
+import { BASKET_ABOUT_KIND, BASKET_ABOUT_THREAD_TYPE, type BasketAbout } from './about'
 // owb- po2.3 (order workflow): quiet lines in the feed — their event, grouped at read time.
 import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
 import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-2: the person a quiet line names
@@ -920,6 +922,12 @@ export interface MessageInput {
   // message of a sales order's thread only; a message shared with the customer never about a work order (office only).
   readonly about?: About | null | undefined
   // ---- end B-SA-061
+  // ---- owr-s5-1 (the floor chat; platform/threads/floor only): a basket's message on its work order's thread (`about` a BasketAbout,
+  // office only), and the role it calls on ("@ Designer" · "@ Team leader": Message.floorMention, the database's
+  // Message_floor_mention: an office note of a floor room's thread, or of a work order's thread for the floor).
+  readonly basket?: BasketAbout | null | undefined
+  readonly floorMention?: 'DESIGNER' | 'TEAM_LEADER' | null | undefined
+  // ---- end owr-s5-1
 }
 
 // ---- B-SA-051: a change note is a SYSTEM internal note on a sales order's thread (of that order) or on a work order's thread.
@@ -956,6 +964,11 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   if (changeNoteProblem(thread, input)) throw new ApiError('internal_error', CHANGE_NOTE_REFUSAL) // B-SA-051
   // ---- B-SA-061: an about only on a sales order's thread, and never an office-only kind on a shared message (the routes say it first).
   if (input.about && (thread.recordType !== ABOUT_THREAD_TYPE || (audience === 'PARTNER' && OFFICE_ONLY_ABOUT_KINDS.has(input.about.kind)))) throw new ApiError('internal_error', 'A message is about a part of its own sales order, and a message to the customer never about a work order.')
+  // ---- owr-s5-1: a basket only on an office message of its work order's thread (the database checks the basket is of that work order);
+  // the floor's @ only on an office note of a floor room's thread or of a work order's thread for the floor.
+  if (input.basket && (input.about || input.basket.kind !== BASKET_ABOUT_KIND || thread.recordType !== BASKET_ABOUT_THREAD_TYPE || audience !== 'OFFICE')) throw new ApiError('internal_error', "A message is about a basket only in its work order's office notes.")
+  if (input.floorMention && (input.direction !== 'INTERNAL_NOTE' || !(thread.recordType === 'FloorRoom' || (thread.recordType === BASKET_ABOUT_THREAD_TYPE && forFloor)))) throw new ApiError('internal_error', 'Only a floor chat message calls on a floor role.')
+  // ---- end owr-s5-1
   const id = newId()
   const at = input.at ?? tools.now
   const row = await tools.tx.message.create({
@@ -982,6 +995,8 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}), // B-TH-050
       ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}), // B-TH-050
       ...(input.about ? { aboutKind: input.about.kind, aboutId: input.about.id } : {}), // B-SA-061
+      ...(input.basket ? { aboutKind: input.basket.kind, aboutId: input.basket.id } : {}), // owr-s5-1
+      ...(input.floorMention ? { floorMention: input.floorMention } : {}), // owr-s5-1
     },
     select: MESSAGE_OFFICE,
   })
@@ -1013,6 +1028,9 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
       ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}),
       // B-SA-061: what it is about.
       ...(input.about ? { about: { kind: input.about.kind, id: input.about.id } } : {}),
+      // owr-s5-1: the basket of a floor chat message, and the floor role it calls on.
+      ...(input.basket ? { about: { kind: input.basket.kind, id: input.basket.id } } : {}),
+      ...(input.floorMention ? { floorMention: input.floorMention } : {}),
     },
   })
   // B-TH-045: the batch rides on both events (absent for a message of its own).

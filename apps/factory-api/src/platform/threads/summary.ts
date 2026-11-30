@@ -277,6 +277,11 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     return row ? facts(row.deletedAt ? 'DELETED' : 'OPEN', ref('Party', row.partyId)) : null
   },
   // ---- end owr-s1-1
+  // owr-s5-1 (the floor chat): "Floor · everybody" has no state; its site.
+  FloorRoom: async (client, id) => {
+    const row = await client.floorRoom.findUnique({ where: { id }, select: { siteId: true } })
+    return row ? facts(null, ref('Site', row.siteId)) : null
+  },
 })
 
 /** The record types with a summary reader (every thread type: record-summary.pg.vitest.test.ts holds it). */

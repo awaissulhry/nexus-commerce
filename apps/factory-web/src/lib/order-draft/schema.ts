@@ -258,6 +258,9 @@ export const requestSchema = z.object({
   removedLines: z.array(removedLineSchema).optional().catch(undefined),
   picture: z.object({ fileId: z.string().nullable(), setAt: z.string().nullable().default(null), contentType: z.string().nullable().default(null) }).optional().catch(undefined),
   // ---- end owb-po3
+  /** owr-s2-2 P4 (the server's contract, portal-ordering contract.ts `remakeOf`): the customer's own past order this draft remakes, by its
+   * own number ("Your order 13"); null: none; absent: an older answer. */
+  remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }) }).nullable().optional().catch(undefined),
   // ---- end F-CP-154
 })
 export type DraftRequest = z.infer<typeof requestSchema>

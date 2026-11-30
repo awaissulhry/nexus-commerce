@@ -83,6 +83,11 @@ const lineView = output({
   styleRevision: output({ revision: z.number().int(), status: z.string() }).nullable(),
   colourwayId: id(),
   colourway: output({ code: z.string(), name: z.string() }).nullable(),
+  /**
+   * owr-s2-2 (web B's ask, Order facts › Material; prototype rec.js:118 leatherWord): the line's material — its chosen option of a
+   * MATERIAL group (S4's ONE reader, pricing/agreed-or-list orderLineLeathers): the value's id and name; null: not decided yet.
+   */
+  material: output({ valueId: id(), name: z.string() }).nullable().optional(),
   measurementProfileId: id().nullable(),
   baseSize: z.string().nullable(),
   description: z.string().nullable(),

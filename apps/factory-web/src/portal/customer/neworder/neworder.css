@@ -306,26 +306,4 @@
 
 /* ---- end F-CP-154 */
 
-/* od-w1.2 (THE SIMPLE ORDER START R1): "Add from: catalogue · a past order · a sheet" beside "Add a product". */
-.fw-pno-addfrom {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-
-.fw-pno-addway {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  color: var(--nds-text-2);
-}
-
-/* od-fx10 W-19: "catalogue · a past order · a sheet" stay together (the label "Add from:" may go above them, never one alone). */
-.fw-pno-addways {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-}
+/* owr-s2-12 P4: the "Add from: catalogue · a past order · a sheet" row went ("Remake of order N" in the Subject links that order). */

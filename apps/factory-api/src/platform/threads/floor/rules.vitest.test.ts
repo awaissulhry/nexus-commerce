@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { ASK_TO } from '@nexus/factory-domain/production/baskets/signals'
+import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf } from './rules'
+
+/**
+ * owr-s5-1 — the floor chat's pure rules (written, not run: Owner rule, checks at the end). The list order is the prototype's
+ * floorThreads; the faces are the ONE allow-list ("You" / "Office" / a name only where the site names workers / nameless).
+ */
+
+const reader = { actorId: '00000000-0000-4000-8000-000000000001', namesWorkers: true }
+
+describe('keys', () => {
+  it('"everybody" is the room; a uuid is a basket; anything else is no chat', () => {
+    expect(floorChatKeyOf(EVERYBODY_KEY)).toEqual({ kind: 'EVERYBODY' })
+    expect(floorChatKeyOf('00000000-0000-4000-8000-0000000000aa')).toEqual({ kind: 'BASKET', bundleId: '00000000-0000-4000-8000-0000000000aa' })
+    for (const raw of ['', 'Everybody', 'B-0405', 'everybody ', '../x']) expect(floorChatKeyOf(raw), raw).toBeNull()
+    expect(keyTextOf({ kind: 'EVERYBODY' })).toBe('everybody')
+    expect(keyTextOf({ kind: 'BASKET', bundleId: 'b1' })).toBe('b1')
+  })
+})
+
+describe('faces — the floor allow-list', () => {
+  it('the reader\'s own is "You", without a name', () => {
+    expect(floorFaceOf({ authorKind: 'WORKER', authorId: reader.actorId, authorName: 'Made-up Omar' }, reader)).toEqual({ face: 'YOU', name: null })
+  })
+
+  it('an office person and the system\'s own note are "Office", never a name', () => {
+    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Made-up Sam Sales' }, reader)).toEqual({ face: 'OFFICE', name: null })
+    expect(floorFaceOf({ authorKind: 'SYSTEM', authorId: null, authorName: null }, reader)).toEqual({ face: 'OFFICE', name: null })
+  })
+
+  it('another worker: the name only where the site names workers; else nameless', () => {
+    expect(floorFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: 'Made-up Tilde' }, reader)).toEqual({ face: 'WORKER', name: 'Made-up Tilde' })
+    expect(floorFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: 'Made-up Tilde' }, { ...reader, namesWorkers: false })).toEqual({ face: 'FLOOR', name: null })
+    expect(floorFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: null }, reader)).toEqual({ face: 'FLOOR', name: null })
+  })
+
+  it('a station\'s message is nameless: never its code', () => {
+    expect(floorFaceOf({ authorKind: 'SYSTEM', authorId: null, authorName: 'SEW-01' }, reader)).toEqual({ face: 'FLOOR', name: null })
+  })
+
+  it('no face ever carries an id', () => {
+    for (const author of [
+      { authorKind: 'WORKER', authorId: reader.actorId, authorName: 'x' },
+      { authorKind: 'WORKER', authorId: 'w2', authorName: 'y' },
+      { authorKind: 'USER', authorId: 'u1', authorName: 'z' },
+      { authorKind: 'SYSTEM', authorId: null, authorName: 'SEW-01' },
+    ]) expect(Object.keys(floorFaceOf(author, reader)).sort()).toEqual(['face', 'name'])
+  })
+})
+
+describe('the list order (prototype floorThreads)', () => {
+  it('"Floor · everybody" first, then the newest talk; a chat with no message after every chat with one; equal ones keep their order', () => {
+    const rows = [
+      { key: 'b-quiet-1', kind: 'BASKET' as const, lastAt: null },
+      { key: 'b-old', kind: 'BASKET' as const, lastAt: '2026-11-30T08:00:00.000Z' },
+      { key: 'everybody', kind: 'EVERYBODY' as const, lastAt: null },
+      { key: 'b-new', kind: 'BASKET' as const, lastAt: '2026-11-30T09:30:00.000Z' },
+      { key: 'b-quiet-2', kind: 'BASKET' as const, lastAt: null },
+    ]
+    expect(floorChatOrder(rows).map((row) => row.key)).toEqual(['everybody', 'b-new', 'b-old', 'b-quiet-1', 'b-quiet-2'])
+  })
+
+  it('"Floor · everybody" stays first even when a basket talked later', () => {
+    const rows = [
+      { key: 'b1', kind: 'BASKET' as const, lastAt: '2026-11-30T10:00:00.000Z' },
+      { key: 'everybody', kind: 'EVERYBODY' as const, lastAt: '2026-11-29T10:00:00.000Z' },
+    ]
+    expect(floorChatOrder(rows)[0]!.key).toBe('everybody')
+  })
+})
+
+describe('what a message is', () => {
+  it('voice before photo before words', () => {
+    expect(messageKindOf(['PHOTO', 'AUDIO'])).toBe('VOICE')
+    expect(messageKindOf(['PHOTO'])).toBe('PHOTO')
+    expect(messageKindOf([])).toBe('TEXT')
+  })
+
+  it('the chat takes a picture or a sound, nothing else', () => {
+    expect(chatFileKindOf('image/jpeg')).toBe('PHOTO')
+    expect(chatFileKindOf(' Audio/WebM ')).toBe('AUDIO')
+    for (const type of ['application/pdf', 'video/mp4', 'text/plain']) expect(chatFileKindOf(type), type).toBeNull()
+  })
+
+  it('an excerpt is one line, cut with "…" at its length', () => {
+    expect(excerptOf('a\n b   c')).toBe('a b c')
+    const long = 'x'.repeat(FLOOR_CHAT_LIMITS.excerpt + 10)
+    expect(excerptOf(long)).toHaveLength(FLOOR_CHAT_LIMITS.excerpt)
+    expect(excerptOf(long).endsWith('…')).toBe(true)
+  })
+})
+
+describe('the @ — two roles, each sends an ask its role answers', () => {
+  it('Designer · Team leader, never a person; the ask code is answered by that role (signals ASK_TO)', () => {
+    expect([...FLOOR_MENTIONS]).toEqual(['DESIGNER', 'TEAM_LEADER'])
+    for (const role of FLOOR_MENTIONS) expect(ASK_TO[CHAT_ASK_CODE[role]], role).toBe(role)
+  })
+
+  it('a voice message runs at most two minutes (the floor call rule)', () => {
+    expect(FLOOR_CHAT_LIMITS.voiceSeconds).toBe(120)
+  })
+})

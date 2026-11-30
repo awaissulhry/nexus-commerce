@@ -435,7 +435,8 @@
         "ARRIVED": "Arrived — check it"
       },
       "late_one": "{count} day late",
-      "late_other": "{count} days late"
+      "late_other": "{count} days late",
+      "byName": "asked by {name}"
     },
     "files": {
       "title": "Files",
@@ -464,7 +465,23 @@
       "pickLine": "Choose a line…"
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
-    "zipping": "Making the zip file…"
+    "zipping": "Making the zip file…",
+    "ask": {
+      "door": "Ask the factory for a file…",
+      "title": "Ask the factory for a file",
+      "what": "Which file?",
+      "whatPh": "For example: photos of the finished suit",
+      "needWhat": "Say which file you want.",
+      "due": "Due day (if you want)",
+      "note": "The factory sees this ask on the order. The work can go on without the file.",
+      "act": "Ask",
+      "failed": "The ask did not go. Try again in a moment.",
+      "done": "Asked. The factory sees it on the order.",
+      "cancel": "Cancel this ask",
+      "cancelling": "Cancelling the ask…",
+      "cancelled": "The ask is cancelled.",
+      "cancelFailed": "The ask was not cancelled. Try again in a moment."
+    }
   },
   "look": {
     "columnsFailed": "The columns could not be saved. Try again in a moment."
@@ -502,5 +519,30 @@
     },
     "refused": "The factory could not take it like this: check the piece and try again.",
     "failed": "It was not sent. Try again in a moment."
+  },
+  "review": {
+    "title": "Review and ask the factory",
+    "changes_one": "{count} change",
+    "changes_other": "{count} changes",
+    "colWhat": "Line · what",
+    "colBefore": "Before",
+    "colAfter": "After",
+    "colKind": "What it is",
+    "what": "{name} {seq} · Pieces",
+    "line": "Line {seq}",
+    "anAsk": "an ask",
+    "why": "Why (if you want)",
+    "whyPh": "For example: the customer added a rider",
+    "noteLead": "The factory confirmed this order.",
+    "note": "Pieces, sizes and material change when the factory says yes. Your own price, your notes and your own columns are saved now.",
+    "send": "Ask the factory",
+    "discard": "Discard",
+    "undo": "Undo last edit",
+    "busy": "Asking the factory…",
+    "reading": "Still reading what this order allows…",
+    "rulesFailed": "What this order allows could not be read. Close and try again.",
+    "barLabel": "Changes not asked yet",
+    "notSaved_one": "{count} change not saved",
+    "notSaved_other": "{count} changes not saved"
   }
 }

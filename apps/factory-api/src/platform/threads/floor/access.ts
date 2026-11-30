@@ -1,0 +1,162 @@
+import type { Prisma } from '@nexus/factory-db'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { holds } from '@nexus/factory-domain/core/permissions'
+import type { CommandCaller, CommandTools } from '../../../core/command'
+import { actorOf, type FloorContext } from '../../../core/context'
+import { legalGateFor, legalGateReader, requireLegalGate } from '../../../modules/people/privacy/gate'
+import { orderFactsOf } from '../../../modules/production/baskets/store'
+import { floorOf, systemView } from '../../../modules/production/scans/access'
+import type { Reader } from '../../../modules/production/scans/store'
+import type { FloorChatKey } from './rules'
+
+/**
+ * Who reaches which floor chat (owr-s5-1; lane owr- plan.md § 1 "Floor chat", D13; `_owr-s5-common.md` walls):
+ *
+ *   the gate     every floor chat route asks the site's legal gate FLOOR_CHAT (PeopleLegalGate, OFF until the site's worker notice
+ *                and impact assessment are on record and the Owner switches it on): closed → 409 `gate/FLOOR_CHAT` in today's
+ *                words (gateClosedError). The floor role reads no gate, so it is read as the tenant's system caller
+ *                (legalGateReader), which reads nothing else with it
+ *   everybody    the room of the device's own site (FloorRoom: one per site, made by the office; ensureFloorRoom)
+ *   a basket     a basket of the device's own site (another site's, another tenant's or an unknown id reads as an unknown chat:
+ *                404 "Chat not found."); a basket of a `floorRestricted` order only for the team leader (floor.lead) and the
+ *                people given it (a DispatchAssignment naming it) — "need to know", the basket read's rule
+ *                (modules/production/baskets/read.ts `restricted`)
+ * The floor role reads neither threads nor messages nor the order: those reads go through the tenant's system view AFTER these
+ * checks (the floor notes' pattern), and nothing of them goes back but what the floor may see.
+ */
+
+export const CHAT_NOT_FOUND = 'Chat not found.'
+const FLOOR_LEAD = 'floor.lead'
+
+/** The floor chat route's caller: a floor device, its gate open at its site (else the refusal, before anything is read). */
+export async function floorChatCaller(caller: CommandCaller): Promise<FloorContext> {
+  const context = floorOf(caller)
+  await legalGateReader(caller, (db) => requireLegalGate(db, context.siteId, 'FLOOR_CHAT'))
+  return context
+}
+
+/** GET /floor/chat/state: is the floor chat on at the device's site (the web hides the tab and the basket's Chat when off)? */
+export async function floorChatOn(caller: CommandCaller): Promise<boolean> {
+  const context = floorOf(caller)
+  return legalGateReader(caller, async (db) => (await legalGateFor(db, context.siteId, 'FLOOR_CHAT')).open)
+}
+
+export const isLead = (context: FloorContext): boolean => holds(actorOf(context), FLOOR_LEAD)
+
+// ---- the room ----------------------------------------------------------------------------------------------------------------------
+
+export interface RoomRow {
+  readonly id: string
+  readonly companyId: string
+  readonly siteId: string
+}
+
+const ROOM = { id: true, companyId: true, siteId: true } as const satisfies Prisma.FloorRoomSelect
+
+/** The site's room, or null (not made yet). */
+export async function roomOf(db: Pick<Reader, 'floorRoom'>, siteId: string): Promise<RoomRow | null> {
+  return db.floorRoom.findFirst({ where: { siteId }, select: ROOM })
+}
+
+/**
+ * The site's room inside a command, made when it has none (one per site: the unique key; two that race both insert with ON CONFLICT DO
+ * NOTHING and go on with the one that won). The office makes it: switching the site's FLOOR_CHAT gate on (people/privacy switchOn,
+ * the person who switches it), or the first floor chat message of the site (the tenant's system caller, no person). Never changed or
+ * removed (FloorRoom_guard).
+ */
+export async function ensureFloorRoom(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, site: { readonly companyId: string; readonly siteId: string }, createdById: string | null): Promise<RoomRow> {
+  const found = await roomOf(tools.tx, site.siteId)
+  if (found) return found
+  const id = newId()
+  await tools.tx.floorRoom.createMany({ data: [{ id, companyId: site.companyId, siteId: site.siteId, createdAt: tools.now, createdById }], skipDuplicates: true })
+  const room = await roomOf(tools.tx, site.siteId)
+  if (!room) throw new NotFoundError('Site not found.')
+  if (room.id === id) tools.audit({ action: 'threads.floorRoom.open', recordType: 'FloorRoom', recordId: id, companyId: room.companyId, siteId: room.siteId, after: { siteId: room.siteId } })
+  return room
+}
+
+// ---- a basket ----------------------------------------------------------------------------------------------------------------------
+
+export interface ChatBasket {
+  readonly id: string
+  readonly code: string
+  readonly siteId: string
+  readonly companyId: string
+  readonly workOrderId: string
+  readonly workOrderSizeId: string
+  readonly status: string
+  readonly quantity: number
+  readonly part: string | null
+  /** The customer's CODE (never the name). */
+  readonly customerCode: string | null
+  readonly floorRestricted: boolean
+}
+
+const BUNDLE = { id: true, code: true, siteId: true, workOrderId: true, workOrderSizeId: true, status: true, quantity: true, part: true, workOrder: { select: { companyId: true } } } as const satisfies Prisma.BundleSelect
+
+/** Is the basket given to this worker (a DispatchAssignment naming it)? Read as the floor (its own site). */
+export async function givenTo(db: Pick<Reader, 'dispatchAssignment'>, workerId: string, bundleIds: readonly string[]): Promise<Set<string>> {
+  if (bundleIds.length === 0) return new Set()
+  const rows = await db.dispatchAssignment.findMany({ where: { workerId, bundleIds: { hasSome: [...bundleIds] } }, select: { bundleIds: true } })
+  const wanted = new Set(bundleIds)
+  return new Set(rows.flatMap((row) => row.bundleIds.filter((id) => wanted.has(id))))
+}
+
+/**
+ * The basket of a chat key, as this device may reach it: its own site, and a restricted order's basket only for the team leader and
+ * the people given it; else 404 "Chat not found." (never a word that it exists).
+ */
+export async function chatBasketOf(caller: CommandCaller, context: FloorContext, bundleId: string): Promise<ChatBasket> {
+  const bundle = await caller.withClient((db) => db.bundle.findUnique({ where: { id: bundleId }, select: BUNDLE }))
+  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(CHAT_NOT_FOUND)
+  const facts = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: bundle.siteId }))
+  if (facts.floorRestricted && !isLead(context)) {
+    const given = await caller.withClient((db) => givenTo(db, context.actorId, [bundle.id]))
+    if (!given.has(bundle.id)) throw new NotFoundError(CHAT_NOT_FOUND)
+  }
+  return {
+    id: bundle.id,
+    code: bundle.code,
+    siteId: bundle.siteId,
+    companyId: bundle.workOrder.companyId,
+    workOrderId: bundle.workOrderId,
+    workOrderSizeId: bundle.workOrderSizeId,
+    status: bundle.status,
+    quantity: bundle.quantity,
+    part: bundle.part,
+    customerCode: facts.customerCode,
+    floorRestricted: facts.floorRestricted,
+  }
+}
+
+// ---- the thread of a chat ------------------------------------------------------------------------------------------------------------
+
+export type ChatPlace = { readonly key: Extract<FloorChatKey, { kind: 'EVERYBODY' }>; readonly room: RoomRow | null } | { readonly key: Extract<FloorChatKey, { kind: 'BASKET' }>; readonly basket: ChatBasket }
+
+/** Where a key's messages live, after the floor's checks. */
+export async function chatPlaceOf(caller: CommandCaller, context: FloorContext, key: FloorChatKey): Promise<ChatPlace> {
+  if (key.kind === 'EVERYBODY') return { key, room: await systemView(caller).withClient((db: Reader) => roomOf(db, context.siteId)) }
+  return { key, basket: await chatBasketOf(caller, context, key.bundleId) }
+}
+
+/** The thread of a place, read through the system view (null: nobody wrote there yet). */
+export async function threadOfPlace(db: Pick<Reader, 'thread'>, place: ChatPlace): Promise<{ readonly id: string; readonly status: string } | null> {
+  if ('room' in place) return place.room ? db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: place.room.id }, select: { id: true, status: true } }) : null
+  return db.thread.findFirst({ where: { recordType: 'WorkOrder', recordId: place.basket.workOrderId }, select: { id: true, status: true } })
+}
+
+/**
+ * Which messages of a thread belong to a chat (Prisma where): the room's every office note in the app; a basket's — its work order's
+ * notes for the floor that are about this basket or about no basket (the work order's own floor notes; the prototype's floorMsgs
+ * `!m.basket || m.basket === b.id`). Never a note with a typed amount (the price grain stays in the office), never a mail.
+ */
+export const roomMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, direction: 'INTERNAL_NOTE', channel: 'APP', amount: null })
+
+export const basketMessagesWhere = (threadId: string, bundleId: string): Prisma.MessageWhereInput => ({
+  ...roomMessagesWhere(threadId),
+  forFloor: true,
+  OR: [{ aboutKind: null }, { aboutKind: 'Bundle', aboutId: bundleId }],
+})
+
+export const chatMessagesWhere = (place: ChatPlace, threadId: string): Prisma.MessageWhereInput => ('room' in place ? roomMessagesWhere(threadId) : basketMessagesWhere(threadId, place.basket.id))
