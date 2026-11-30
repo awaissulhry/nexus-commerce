@@ -251,6 +251,13 @@ export const priceOrderView = output({
    * its customer). Optional: an answer built before owr-s4-20d sends none.
    */
   departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(),
+  /**
+   * owr-s4-23 (S2's yes 2026-12-01; prototype js/sheet.js:127 the draft's bin `maySell()`): at the OFFICE door, on a DRAFT row only — whether
+   * this person may delete the draft by S2's office discard rule (factory-api sales/portal-ordering requests.ts `mayOn`): orders.manage on
+   * its customer AND an office person started it (`officeStartedIds`; Owner yes 1a: a draft the customer started is the customer's to
+   * delete). Absent: the portal door, a SENT or ORDER row, an answer built before owr-s4-23.
+   */
+  mayDiscard: z.boolean().optional(),
   lines: z.array(priceLineView),
   totals: notMoney(
     output({

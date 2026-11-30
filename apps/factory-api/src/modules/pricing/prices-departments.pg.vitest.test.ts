@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules' // owr-s4-23: the office discard's held words
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedFiles } from '../../../../../packages/factory-db/seed/files'
@@ -35,6 +36,9 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
  *         customer reads only that customer's rows and bars
  *   DP-4  the production wall at the office: orders.view OR workorders.view on the customer reads the bars; a price reader without
  *         either (pricelists.view + the price grain only) reads the same rows with no department
+ *   DS    owr-s4-23 (S2's yes 2026-12-01): the office read's `mayDiscard` on each DRAFT row = S2's office discard rule (orders.manage on
+ *         the customer AND an office person started it): a draft the office started → true; the customer's own draft → false; no
+ *         orders.manage → false; only DRAFT rows; the portal none — and S2's own DELETE agrees (the customer's draft held, the office's gone)
  *
  * Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/prices-departments`. Written, not run (Owner rule: checks at the end).
  */
@@ -286,5 +290,50 @@ describe('DP-4 the production wall at the office', { timeout: SLOW_TEST_TIMEOUT_
     expect(JSON.stringify((priced.orders as Json[]).map((row) => row.departments))).not.toMatch(/NOW|DONE|TO_COME/)
     // The prices themselves are the same (the bar is the only difference).
     expect(priced.kpis).toEqual(works.kpis)
+  })
+})
+
+// owr-s4-23 (S2's yes 2026-12-01; prototype js/sheet.js:127 the draft's bin `maySell()`; lead af: honest UI) — the office read says, on each
+// DRAFT row, whether this person may delete it: S2's office discard rule (sales/portal-ordering requests.ts `mayOn`: orders.manage on the
+// customer AND `officeStartedIds`). Last in the file: it adds two drafts for P1.
+describe('DS owr-s4-23 — who may delete each office DRAFT row (mayDiscard)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a draft the office started → true; the customer’s own → false; without orders.manage → false; only DRAFT rows; the portal none; S2’s DELETE agrees', async () => {
+    // the customer's own draft (P1's buyer, at the portal)
+    const theirs = await browsers.buyer.post('/portal/order-requests', {})
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(201)
+    const customerDraft = { id: theirs.body.request.id as string, version: theirs.body.request.version as number }
+    // a draft the office started for the same customer ("works": orders.manage, an OFFICE user row)
+    const started = await officeApp.inject({ method: 'POST', url: '/sales/order-requests', headers: { 'x-test-session': 'works', 'idempotency-key': newId() }, payload: { companyId: companyA, partyId: P1, subject: 'Made-up: rain covers for the team' } })
+    expect(started.statusCode, started.body.slice(0, 300)).toBe(201)
+    const officeDraft = { id: (started.json() as Json).request.id as string, version: (started.json() as Json).request.version as number }
+
+    // orders.manage on P1: the office's draft may go, the customer's may not
+    const works = rowsById(await office('works', `/pricing/prices?partyId=${P1}`))
+    expect(works.get(officeDraft.id)?.kind).toBe('DRAFT')
+    expect(works.get(officeDraft.id)?.mayDiscard).toBe(true)
+    expect(works.get(customerDraft.id)?.kind).toBe('DRAFT')
+    expect(works.get(customerDraft.id)?.mayDiscard).toBe(false)
+    // only a DRAFT row carries it
+    for (const row of works.values()) if (row.kind !== 'DRAFT') expect(row, row.id).not.toHaveProperty('mayDiscard')
+
+    // no orders.manage (pricelists.view + the price grain only): false on both, the office's own draft too
+    const priced = rowsById(await office('pricesOnly', `/pricing/prices?partyId=${P1}`))
+    expect(priced.get(officeDraft.id)?.mayDiscard).toBe(false)
+    expect(priced.get(customerDraft.id)?.mayDiscard).toBe(false)
+
+    // the portal door sends none, on any row
+    const portal = await ok(browsers.buyer, '/portal/pricing/prices')
+    for (const row of portal.orders as Json[]) expect(row, row.id).not.toHaveProperty('mayDiscard')
+
+    // S2's own office DELETE agrees with the read: the customer's draft is held with its words, the office's goes (and leaves the read)
+    const held = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${customerDraft.id}?version=${customerDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
+    expect(held.statusCode, held.body.slice(0, 300)).toBe(403)
+    expect((held.json() as Json).error.message).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
+    const gone = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${officeDraft.id}?version=${officeDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
+    expect(gone.statusCode, gone.body.slice(0, 300)).toBe(200)
+    expect(gone.json()).toEqual({ discarded: true, withdrawn: false })
+    const after = rowsById(await office('works', `/pricing/prices?partyId=${P1}`))
+    expect(after.has(officeDraft.id)).toBe(false)
+    expect(after.get(customerDraft.id)?.mayDiscard).toBe(false)
   })
 })
