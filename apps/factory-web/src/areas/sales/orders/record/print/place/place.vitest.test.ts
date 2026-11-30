@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { PrintPreview } from '../api'
 import { againFormOnlyOf, againPagesOf, againPagesWith } from '../model'
 import {
   clampPlace,
+  fileOfKind,
+  kindFor,
+  kindsOf,
+  placePiecesOf,
+  startPlaceOf,
+  usualPlaceOf,
   dragged,
   isPdfBytes,
   keyed,
@@ -151,5 +158,46 @@ describe('"Print this page again…": only that page ticked', () => {
     expect(form.reason).toBeNull()
     expect(againPagesWith(againPagesOf(pieces), pieces, null).map((page) => page.key)).toEqual(['line-1:1', 'line-2:1'])
     expect([...againFormOnlyOf(pages, { salesOrderLineId: 'line-9', page: 1 }).pages]).toEqual([])
+  })
+})
+
+describe('owr-s3-6 (COVERAGE O2; prototype ui.js qrModal): the measurement page in Place the scan code', () => {
+  const design = [
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', contentType: 'application/pdf' },
+    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', contentType: 'image/png' },
+  ]
+  const sheets = [
+    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'sheet-1', contentType: 'image/jpeg' },
+    { salesOrderLineId: 'line-3', label: 'Made to measure', fileId: 'sheet-3', contentType: 'application/pdf' },
+  ]
+  it('the pieces: each line with its design page and its measurement page; a line with only a measurement sheet joins last', () => {
+    const pieces = placePiecesOf(design, sheets)
+    expect(pieces.map((piece) => [piece.salesOrderLineId, kindsOf(piece)])).toEqual([
+      ['line-1', ['DESIGN', 'MEASUREMENTS']],
+      ['line-2', ['DESIGN']],
+      ['line-3', ['MEASUREMENTS']],
+    ])
+    expect(fileOfKind(pieces[0]!, 'MEASUREMENTS')).toEqual({ fileId: 'sheet-1', contentType: 'image/jpeg' })
+    expect(fileOfKind(pieces[1]!, 'MEASUREMENTS')).toBeNull()
+    // the switch asks a page the piece has not: its first page
+    expect(kindFor(pieces[1]!, 'MEASUREMENTS')).toBe('DESIGN')
+    expect(kindFor(pieces[2]!, 'DESIGN')).toBe('MEASUREMENTS')
+    expect(placePiecesOf(design, [])).toHaveLength(2) // a reader without the measurements right: design pages only
+  })
+
+  it('the usual place on a measurement page is bottom right (at the top it lay over the numbers); a saved place stays', () => {
+    const a4 = { widthMm: 210, heightMm: 297 }
+    expect(usualPlaceOf(a4, 'MEASUREMENTS')).toEqual({ xMm: 180, yMm: 267, sizeMm: 20 })
+    expect(usualPlaceOf(a4)).toEqual({ xMm: 180, yMm: 10, sizeMm: 20 })
+    expect(startPlaceOf(null, a4, 'MEASUREMENTS')).toEqual({ xMm: 180, yMm: 267, sizeMm: 20 })
+    expect(startPlaceOf({ xMm: 20, yMm: 30, sizeMm: 25 }, a4, 'MEASUREMENTS')).toEqual({ xMm: 20, yMm: 30, sizeMm: 25 })
+  })
+
+  it('the window saves a measurement page through its own route and offers the switch', () => {
+    const container = readFileSync(new URL('../PlaceScanCodeWindow.tsx', import.meta.url), 'utf8')
+    for (const part of ['saveMeasurementPlacement(api', 'measurementPlacements', 'onPageKind', "kind === 'MEASUREMENTS' ? measurePlacements : placements"]) expect(container, part).toContain(part)
+    const view = readFileSync(new URL('./view/PlaceScanCodeView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('SegmentedControl')
+    expect(view).toContain("t('place.whichPage')")
   })
 })
