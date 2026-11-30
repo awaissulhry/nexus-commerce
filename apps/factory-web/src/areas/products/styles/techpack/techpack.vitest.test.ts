@@ -540,3 +540,37 @@ describe('owr-s4-14c — the parts as the design draws them (look round 2)', () 
     expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8').match(/className="fw-tf-w"/g)?.length).toBe(6)
   })
 })
+
+// owr-s4-18 (A11; Owner 2026-11-30 "remove every Print the design does not draw"; prototype techpack.js:157, :162, :218 — "Make the tech
+// pack PDF…" and "Download" on each PDF, never Print): the PDF window page stays (the Owner's answer: a scanned code must open something),
+// its Print button goes. "Make new version" stays; the viewer's own Download saves the PDF. Moved from the window's "…, Print" note.
+describe('owr-s4-18 — the PDF window draws no Print', () => {
+  it('no Print button, no printer icon, no window.print — in it and en, with a PDF open and without; Make new version stays', () => {
+    for (const id of ['workshop', 'customer', 'reader', 'none', 'scan-newer-version']) {
+      const item = windowScreen.cases.find((entry) => entry.id === id)!
+      for (const locale of LOCALES) {
+        const html = render(windowScreen as DesignScreen<unknown>, item.model, locale)
+        expect(html, `${id} ${locale}`).not.toContain('lucide-printer')
+        expect(textOf(html), `${id} ${locale}`).not.toMatch(locale === 'en' ? /\bPrint\b/ : /\bStampa\b/)
+      }
+    }
+    const workshop = render(windowScreen as DesignScreen<unknown>, windowScreen.cases.find((entry) => entry.id === 'workshop')!.model, 'en')
+    expect(textOf(workshop)).toContain('Make new version')
+    const view = readFileSync(join(SRC, 'window', 'view', 'TechPackWindowView.tsx'), 'utf8')
+    expect(view).not.toContain('window.print')
+    expect(view).not.toContain('Printer')
+    expect(view).not.toContain('fw-tp-noprint')
+  })
+
+  it('the words and the CSS only the Print used are gone (it and en)', () => {
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['products-techpack'] ?? {}
+      expect('techpack.window.print' in words, locale).toBe(false)
+      expect('techpack.window.printHeld' in words, locale).toBe(false)
+      expect(words['techpack.window.make'], locale).toBeTruthy()
+    }
+    const css = readFileSync(join(SRC, 'techpack.css'), 'utf8')
+    expect(css).not.toContain('@media print')
+    expect(css).not.toContain('.fw-tp-noprint')
+  })
+})

@@ -21,7 +21,7 @@ import { useSay } from '../../release/words'
 import { gateItemKey } from '../overview/model'
 import { isMainLine } from '../../bom/materials-model'
 import { productSheetOf } from '../../sheet/sheet-model'
-import { SheetPage } from '../../sheet/view/ProductSheetView'
+import { SheetPage } from '../../sheet/view/SheetPage'
 import { boldFirst, SizedChips } from './SizedChips'
 import { customsDraftOf, customsErrors, customsPatch, hsCodeText, refusedCustoms, type CustomsDraft, type CustomsField } from '../customs'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
@@ -157,7 +157,7 @@ function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordV
 }
 
 /**
- * Design (owb-pd-lm2, A4): the A4 product sheet itself on a paper — the same page the print view draws. owr-s4-6 (C4; prototype
+ * Design (owb-pd-lm2, A4): the A4 product sheet itself on a paper — the same page the PDF prints. owr-s4-6 (C4; prototype
  * prod.js:86, 180): "Download the sheet" downloads the PDF at once, as the band's "Product sheet (PDF)".
  */
 function DesignSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
@@ -183,7 +183,7 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
         <PartReading rows={1} height={220} />
       ) : (
         <div className="fw-pd-paper">
-          <SheetPage model={sheet} heading="h3" />
+          <SheetPage model={sheet} />
         </div>
       )}
     </Section>

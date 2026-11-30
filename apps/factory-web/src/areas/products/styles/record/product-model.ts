@@ -9,7 +9,7 @@ import type { StyleAbilities } from '../model'
 
 /**
  * owb-pd4 (steps 4.2–4.4; design § 5q, § 5r, prototype prod.js prodBand / prodBody / prodSizesTab) — the product page's own rules,
- * pure: the band's picture and "made for", the Product sheet's address, which Overview sections a person gets, "How it is made" as
+ * pure: the band's picture and "made for", the Product sheet's file name, which Overview sections a person gets, "How it is made" as
  * departments (never a minute), Where it is used, the riders' measurement sheets and How to measure. The views draw these; the tests
  * hold them.
  */
@@ -47,12 +47,10 @@ export const madeForOf = (style: Pick<StyleView, 'brand'>): { key: string; param
 
 /**
  * owr-s4-6 (C4; design prod.js:180): "Product sheet (PDF)" and Overview › Design "Download the sheet" download the API's PDF at once,
- * saved as "<Name>-product-sheet.pdf" — the same name the API gives it (ONE rule, the domain's). The print view below stays.
+ * saved as "<Name>-product-sheet.pdf" — the same name the API gives it (ONE rule, the domain's). owr-s4-18 (A7): the sheet's print view
+ * (`?sheet=1&print=1`) is gone — the design has no print view; the sheet is the PDF.
  */
 export { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
-
-/** The address asks for the Product sheet's print view (`?sheet=1&print=1`; an old link keeps working). */
-export const isSheet = (search: { get(name: string): string | null } | null | undefined): boolean => search?.get('sheet') === '1'
 
 // ---- the Overview (step 4.3) ----------------------------------------------------------------------------------------------------
 

@@ -33,14 +33,16 @@ export interface ProductPageModel {
   tabHrefs: Record<ProductTab, string>
   /** owr-s4-14b (item 10; design prod.js:82): the portal's Agreed prices page for a person who may open it; null: no button. */
   agreedHref: string | null
-  /** The product's sheet (today's tab:style-sheet), a new tab. */
-  sheetHref: string
   /** owr-s4-7: the card "Tech pack" — only on the customer's OWN design; null (or absent): no card (the range, a 404). */
   techPacks?: TechPackCardModel | null
 }
 
-/** owr-s4-7: what the card "Tech pack" asks of its container. owr-s4-14b: "Ask for the change" goes to its address (New order's request). */
+/**
+ * owr-s4-7: what the card "Tech pack" asks of its container. owr-s4-14b: "Ask for the change" goes to its address (New order's request).
+ * owr-s4-18 (A12): "Download the sheet" asks its container to download the sheet PDF at once (no printable page, no new tab).
+ */
 export interface TechPackHandlers {
+  onSheet?: () => void
   onTechPackRetry?: () => void
   onTechPackDownload?: (id: string) => void
   onAskChange?: (href: string) => void
@@ -77,16 +79,15 @@ function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetr
   )
 }
 
-function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
+function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
   // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
-  // (lib/product-sheet), with the customer's words — no code, no revision, no price; "Download the sheet" opens the printable sheet.
+  // (lib/product-sheet), with the customer's words — no code, no revision, no price. owr-s4-18 (A12; prototype prod.js:86 sbtn('prodSheet'),
+  // :180): "Download the sheet" downloads the PDF at once, as the office's — no printable page, no new tab.
   const download = (
-    <Button key="sheet" size="sm" asChild>
-      <a href={model.sheetHref} target="_blank" rel="noopener">
-        <Download size={14} aria-hidden /> {t('design.download')}
-      </a>
+    <Button key="sheet" size="sm" onClick={() => onSheet?.()}>
+      <Download size={14} aria-hidden /> {t('design.download')}
     </Button>
   )
   // owr-s4-14b (item 10; design prod.js:142 the sheet's rows, door portal: Type · Family · Sizes · Material · Protection, no Revision): the

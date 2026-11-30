@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { formatTime } from '../../../../lib/i18n/format'
@@ -53,7 +53,6 @@ import { addSwatchHeld, type SwatchModel } from '../view/SwatchDialog'
 // ---- end F-PR-19
 // ---- B-TH-262: the docked thread on the round (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // ---- F-PR-09: Decide for the customer and Reverse on the round's and its swatches' approvals (the view's slots)
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride'
 
@@ -73,7 +72,6 @@ export function SampleRecord({ roundId }: { roundId: string }) {
   const session = useOfficeSession()
   const router = useRouter()
   const params = useSearchParams()
-  const pathname = usePathname()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => samplesCan(session.permissions), [session.permissions])
@@ -497,7 +495,7 @@ export function SampleRecord({ roundId }: { roundId: string }) {
   const title = round ? `${round.number} · ${round.style.code}` : ''
   const thread =
     round && record ? (
-      <OfficeRecordThread docked record={record} title={title} recordLabel={round.number} party={round.party ? { id: round.party.id, name: round.party.name } : null} partyRole="customer" printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={record} title={title} recordLabel={round.number} party={round.party ? { id: round.party.id, name: round.party.name } : null} partyRole="customer" />
     ) : null
   const printThread = round && record ? <ThreadPrint record={record} title={title} party={round.party ? { id: round.party.id, name: round.party.name } : null} /> : null
 

@@ -238,7 +238,6 @@ function CatalogueContainer() {
               detail: detail.detail,
               ids,
               addHeld: held,
-              sheetHref: `${frame.prefix}/catalogue/${encodeURIComponent(detail.id)}/sheet`,
               // B-TH-276: "Ask about this style" — New order with the style carried in.
               askHref: askStyleHref(frame.prefix, detail.id),
               askHeld: askStyleHeld({ mayOrder, preview: frame.me.preview, offline }),
