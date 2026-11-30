@@ -327,30 +327,7 @@ function Sheet(props: OrdersSheetProps) {
       </GridSelectionActions>
     ) : null
 
-  // owb-of-lm1 (LOOK MATCH, prototype filterTabs + viewSwitch): the filters are the card's underline tabs, each count in a chip tinted
-  // with its tone (the open tab's chip filled); the door's view switch (`filtersEnd`) stands at their right.
-  const tabRow = (
-    <div className="fw-osh-tabrow">
-      <Tabs
-        ariaLabel={t('part.filters')}
-        active={props.filters.active}
-        onChange={(id) => props.filters.onPick(id)}
-        tabs={props.filters.items.map((item) => ({
-          id: item.id,
-          label:
-            item.count === undefined ? (
-              item.words
-            ) : (
-              <span className="fw-osh-tab">
-                {item.words}
-                <span className={`fw-osh-tabn${item.tone ? ` ${departmentToneClass(item.tone)}` : ''}`}>{formatNumber(item.count, locale)}</span>
-              </span>
-            ),
-        }))}
-      />
-      {props.filtersEnd ? <span className="fw-osh-switch">{props.filtersEnd}</span> : null}
-    </div>
-  )
+  const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 
   return (
     <div className="fw-osh" ref={ref}>
@@ -378,6 +355,7 @@ function Sheet(props: OrdersSheetProps) {
                 count={`${t('part.countOrders', { count: orders.length })} · ${t('part.countLines', { count: lineCount })}`}
                 right={
                   <>
+                    {props.toolbarAside /* owb-of-wf2: the office's Withdrawn chip */}
                     <SaveWords save={save} t={t} />
                     {props.toolbarEnd}
                   </>
@@ -433,6 +411,38 @@ function Sheet(props: OrdersSheetProps) {
           />
         </GridSheet>
       )}
+    </div>
+  )
+}
+
+/**
+ * owb-of-lm1 (LOOK MATCH, prototype filterTabs + viewSwitch): the filters are the card's underline tabs, each count in a chip tinted
+ * with its tone (the open tab's chip filled); the door's view switch (`filtersEnd`) stands at their right. owb-of-wf2: exported, so the
+ * office's List view (the design's second view) draws the SAME tab row above its table.
+ */
+export function SheetFilterTabs({ filters, filtersEnd }: Pick<OrdersSheetProps, 'filters' | 'filtersEnd'>) {
+  const t = useT(SHEET_NS)
+  const locale = useLocale()
+  return (
+    <div className="fw-osh-tabrow">
+      <Tabs
+        ariaLabel={t('part.filters')}
+        active={filters.active}
+        onChange={(id) => filters.onPick(id)}
+        tabs={filters.items.map((item) => ({
+          id: item.id,
+          label:
+            item.count === undefined ? (
+              item.words
+            ) : (
+              <span className="fw-osh-tab">
+                {item.words}
+                <span className={`fw-osh-tabn${item.tone ? ` ${departmentToneClass(item.tone)}` : ''}`}>{formatNumber(item.count, locale)}</span>
+              </span>
+            ),
+        }))}
+      />
+      {filtersEnd ? <span className="fw-osh-switch">{filtersEnd}</span> : null}
     </div>
   )
 }

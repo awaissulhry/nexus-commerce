@@ -10,7 +10,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
  * `officeDraftPort`); Delete this draft is today's `DELETE /sales/order-requests/:id?version=` (officeDiscard).
  */
 
-export const SHEET_FILTERS = ['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const
+/** owb-of-wf2 (walk fix W1): the design's 8 tabs — no Withdrawn tab (the withdrawn orders stay under All: the toolbar's chip shows them). */
+export const SHEET_FILTERS = ['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered'] as const
 export type SheetFilter = (typeof SHEET_FILTERS)[number]
 export const isSheetFilter = (value: string | null | undefined): value is SheetFilter => !!value && (SHEET_FILTERS as readonly string[]).includes(value)
 
@@ -68,13 +69,21 @@ export const sheetRowSchema = z.object({
   pieces: z.number(),
   may: z.object({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLineSchema),
+  /** owb-of-wf2 (W5): an ORDER row's departments (numbers and states only); null: none to show (a request, no route, or walled). */
+  departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().default(null),
+  /** owb-of-wf2 (W3): the List's "Last change" — when, and who as the order page names them. */
+  lastChange: z.object({ at: z.string(), by: z.object({ kind: z.enum(['OFFICE', 'CUSTOMER', 'FLOOR', 'SYSTEM']), name: z.string().nullable() }) }).nullable().default(null),
 })
 export type SheetRowRead = z.infer<typeof sheetRowSchema>
 
 export const sheetTilesSchema = z.object({ incoming: z.number(), waitingForPrint: z.number(), inProduction: z.number(), problems: z.number(), late: z.number(), readyToShip: z.number() })
 export type SheetTiles = z.infer<typeof sheetTilesSchema>
 
-export const sheetAnswerSchema = z.object({ rows: z.array(sheetRowSchema), tiles: sheetTilesSchema, nextCursor: z.string().nullable() })
+/** owb-of-wf2 (W2): how many rows each filter keeps, under the rows' own walls (also 0); `withdrawn` = the rows the chip adds under All. */
+export const sheetCountsSchema = z.object({ all: z.number(), drafts: z.number(), incoming: z.number(), confirmed: z.number(), production: z.number(), ready: z.number(), shipped: z.number(), delivered: z.number(), withdrawn: z.number() })
+export type SheetCounts = z.infer<typeof sheetCountsSchema>
+
+export const sheetAnswerSchema = z.object({ rows: z.array(sheetRowSchema), tiles: sheetTilesSchema, counts: sheetCountsSchema.nullable().default(null), nextCursor: z.string().nullable() })
 export type SheetAnswer = z.infer<typeof sheetAnswerSchema>
 
 export interface SheetQuery {
@@ -83,12 +92,14 @@ export interface SheetQuery {
   readonly partyId: string | null
   readonly cursor: string | null
   readonly limit?: number
+  /** owb-of-wf2 (W1): under All, the withdrawn orders too (the Sheet's Withdrawn chip; the List always). */
+  readonly withdrawn?: boolean
 }
 
-/** One page of the sheet (at most 100); the filter `withdrawn` is only ever asked for (hidden by default). */
+/** One page of the sheet (at most 100); the withdrawn orders only on ask, under All (hidden by default). */
 export function readSheet(api: ApiClient, query: SheetQuery, signal?: AbortSignal): Promise<SheetAnswer> {
   return api.get('/sales/orders/sheet', {
-    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 },
+    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, withdrawn: query.withdrawn && query.life === 'all' ? 'true' : undefined },
     schema: sheetAnswerSchema,
     signal,
   })

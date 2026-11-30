@@ -137,3 +137,57 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+
+/* owb-of-wf2 (walk fix W3): the List — the design's ONE plain table (prototype office.js officeOrders). Layout only, DS tokens only. */
+.fw-osl {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ag-cell.fw-osl-cell {
+  display: flex;
+  align-items: center;
+}
+.ag-cell.fw-osl-num {
+  justify-content: flex-end;
+}
+.ag-row.fw-osl-row {
+  cursor: pointer;
+}
+.ag-row.fw-osl-row.is-gone .ag-cell {
+  color: var(--nds-text-3);
+}
+.fw-osl-two {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.fw-osl-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-osl-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+/* the department bar under the state (prototype: max 180 px, 6 px under the chip) */
+.fw-osl-dept {
+  display: block;
+  max-width: 180px;
+  margin-top: var(--nds-space-6);
+}
+.fw-osl-who {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+/* the order's picture: 46 px as the design's List */
+.fw-osl .fw-rpic-cell {
+  --fw-rpic-size: 46px;
+}

@@ -35,3 +35,9 @@ export function formatTime(value: Date | string | number, { locale, timeZone = D
 export function formatDateTime(value: Date | string | number, place: FormatPlace): string {
   return `${formatDate(value, place)}, ${formatTime(value, place)}`
 }
+
+/** `28/10 14:05` — a recent moment in a list, without the year (owb-of-wf2: the orders List's "Last change", as the design). */
+export function formatDayTime(value: Date | string | number, place: FormatPlace): string {
+  const day = new Intl.DateTimeFormat(INTL_LOCALE[place.locale], { timeZone: place.timeZone ?? DEFAULT_TIME_ZONE, day: '2-digit', month: '2-digit' }).format(toDate(value))
+  return `${day} ${formatTime(value, place)}`
+}
