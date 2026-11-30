@@ -895,6 +895,7 @@
       "tooMany": "Al massimo {max} ordini alla volta.",
       "none": "Nessun ordine selezionato si può dare: scegli ordini confermati.",
       "who": "Chi lavora sulla grafica",
+      "noDesigners": "Nessuno ha ancora il ruolo di grafico.",
       "me": "tu"
     },
     "newRow": "Nuova riga",

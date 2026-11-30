@@ -126,3 +126,15 @@ export const DESIGNER_ORDERS_MAX = 100
 export function giveToDesigner(api: ApiClient, body: { readonly orderIds: readonly string[]; readonly userId: string }, idempotencyKey: string = newIdempotencyKey()): Promise<{ added: number }> {
   return api.post('/sales/orders/designer', { body: { orderIds: [...body.orderIds], userId: body.userId }, schema: z.object({ added: z.number() }), idempotencyKey })
 }
+
+const designerPeopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string(), me: z.boolean() })) })
+export type DesignerPerson = z.infer<typeof designerPeopleSchema>['people'][number]
+
+/**
+ * owr-s2-24 (look W-14c) — who "Give to the designer" lists: the designers only (`GET /sales/orders/designer/people`, orders.manage: the
+ * active office people with the role "designer", by name), not every office person a task may be given to.
+ */
+export async function listDesigners(api: ApiClient, signal?: AbortSignal): Promise<DesignerPerson[]> {
+  const answer = await api.get('/sales/orders/designer/people', { schema: designerPeopleSchema, signal })
+  return answer.people
+}

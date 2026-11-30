@@ -895,6 +895,7 @@
       "tooMany": "At most {max} orders at once.",
       "none": "No selected order can be given: pick confirmed orders.",
       "who": "Who works on the graphics",
+      "noDesigners": "Nobody has the designer role yet.",
       "me": "you"
     },
     "newRow": "New row",

@@ -7,10 +7,8 @@ import { Banner } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { listAssignees } from '../../../../../../record-panels/tasks/api'
-import type { Assignable } from '../../../../../../record-panels/tasks/model'
 import { PeoplePicture } from '../../../../../../lib/people-picture/view/PeoplePicture'
-import { DESIGNER_ORDERS_MAX, giveToDesigner, type SheetRowRead } from '../api'
+import { DESIGNER_ORDERS_MAX, giveToDesigner, listDesigners, type DesignerPerson, type SheetRowRead } from '../api'
 import { NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
 
@@ -21,11 +19,13 @@ import { refusalWordsOf } from '../use-office-sheet'
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — the design has no window here (its bulk button
  * `prototype/js/sheet.js:152` "Give the graphics to the designer" draws `image`); the ONE head rule `ui.js:282` M_ICON /design/ =
  * image, pink (lucide ImageIcon).
+ * owr-s2-24 (look W-14c): the list holds the DESIGNERS only (`listDesigners`: the office people with the role "designer"), not every
+ * office person; nobody with the role yet → one line that says so (the act stays held: nothing is picked).
  */
 export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: readonly SheetRowRead[]; skipped: number; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
-  const [people, setPeople] = useState<readonly Assignable[] | null>(null)
+  const [people, setPeople] = useState<readonly DesignerPerson[] | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -33,7 +33,7 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
 
   useEffect(() => {
     const control = new AbortController()
-    listAssignees(api, null, control.signal)
+    listDesigners(api, control.signal)
       .then((found) => !control.signal.aborted && setPeople(found))
       .catch((error: unknown) => {
         if (!control.signal.aborted) {
@@ -82,6 +82,8 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
       {rows.length === 0 && <Banner tone="warning" title={t('office.designer.none')} />}
       {people === null ? (
         <p className="fw-osp-muted">{t('office.reading')}</p>
+      ) : people.length === 0 ? (
+        <p className="fw-osp-muted">{t('office.designer.noDesigners')}</p>
       ) : (
         <ul className="fw-osp-pick" role="radiogroup" aria-label={t('office.designer.who')}>
           {people.map((person) => (
