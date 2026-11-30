@@ -1,10 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
-import { DetailPopover } from '@nexus/ui/components'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
+import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
+import type { TextCard } from '../../../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
 import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
 import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
 import type { ChangeRequest } from '../../api'
@@ -121,13 +122,18 @@ function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; req
   )
 }
 
-export function AsksLook({ requests, items, you, factory, actions }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; actions?: OrderRecordActions }): ReactNode {
+/**
+ * owr-s2-6 (walk 7 + 119; P/rec.js changesWindow › "Waiting"): `inWindow` — the same rows as the "Asks & changes" window's first section:
+ * "Waiting" (an hourglass), its answer "N things wait for you." / "Nothing waits for you. The factory works on the rest." / "Nothing
+ * waits.", the two groups only (no Answered, no All changes: the window IS all changes).
+ */
+export function AsksLook({ requests, items, you, factory, actions, inWindow = false }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; actions?: OrderRecordActions; inWindow?: boolean }): ReactNode {
   const { t } = useOrderWords()
   if (requests && requests.state !== 'ready') return <CardState part={t('look.asks.title')} problem={requests.failed} onRetry={actions?.onRetryRequests} />
   const group = (id: 'you' | 'us' | 'answered') => requests?.groups.find((entry) => entry.id === id)?.rows ?? []
   const youRequests = group('you')
   const usRequests = group('us')
-  const answered = group('answered')
+  const answered = inWindow ? [] : group('answered')
   const mine = you.length + youRequests.length
   const all = mine + factory.length + usRequests.length
   const request = (id: string) => items.find((item) => item.id === id) ?? null
@@ -151,15 +157,15 @@ export function AsksLook({ requests, items, you, factory, actions }: { requests:
   )
   return (
     <Section
-      id="asks"
-      wide={false}
-      title={t('look.asks.title')}
-      icon={<ArrowLeftRight size={16} aria-hidden />}
-      tone={mine ? 'yellow' : all ? 'blue' : 'slate'}
+      id={inWindow ? 'changes-waiting' : 'asks'}
+      wide={inWindow}
+      title={inWindow ? t('look.asks.waiting') : t('look.asks.title')}
+      icon={inWindow ? <Hourglass size={16} aria-hidden /> : <ArrowLeftRight size={16} aria-hidden />}
+      tone={mine ? 'yellow' : all && !inWindow ? 'blue' : 'slate'}
       count={all}
-      info={t('look.asks.info')}
+      info={inWindow ? t('look.asks.waitingInfo') : t('look.asks.info')}
       buttons={
-        actions?.onChanges
+        actions?.onChanges && !inWindow
           ? [
               <Button key="all" size="sm" variant="secondary" onClick={actions.onChanges}>
                 <Clock size={14} aria-hidden /> {t('look.asks.all')}
@@ -167,7 +173,23 @@ export function AsksLook({ requests, items, you, factory, actions }: { requests:
             ]
           : []
       }
-      answer={all ? (mine ? <strong>{t('look.asks.yourTurnCount', { count: mine })}</strong> : undefined) : t('look.asks.nothing')}
+      answer={
+        inWindow ? (
+          mine ? (
+            <strong>{t('look.asks.waitYou', { count: mine })}</strong>
+          ) : all ? (
+            <>
+              <strong>{t('look.asks.waitNoneYou')}</strong> {t('look.asks.waitFactory')}
+            </>
+          ) : (
+            <strong>{t('look.asks.nothing')}</strong>
+          )
+        ) : all ? (
+          mine ? <strong>{t('look.asks.yourTurnCount', { count: mine })}</strong> : undefined
+        ) : (
+          t('look.asks.nothing')
+        )
+      }
     >
       {all || answered.length ? (
         <>
@@ -418,5 +440,78 @@ export function GraphicsLook({ onAsk, held }: { onAsk: () => void; held: string 
         <ImageIcon size={14} aria-hidden /> {t('look.help.ask')}
       </Button>
     </div>
+  )
+}
+
+/**
+ * owr-s2-6 (P4; P/rec.js:131): "The factory designer helps you with the graphics. Write in the chat of this order." with Chat — while
+ * the read says `design: 'HELP'` (owr-s2-1: the customer's Factory designer follows the order). Never the designer's name.
+ */
+export function DesignHelpLook({ onChat, held }: { onChat?: () => void; held: string | null }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Banner
+      tone="info"
+      icon={<ImageIcon size={16} aria-hidden />}
+      title={t('look.help.helps')}
+      action={
+        onChat ? (
+          <Button size="sm" variant="secondary" heldReason={held} onClick={onChat}>
+            <MessageSquare size={14} aria-hidden /> {t('look.help.chat')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <p>{t('look.help.helpsLine')}</p>
+    </Banner>
+  )
+}
+
+/**
+ * owr-s2-6 (P3, coverage 2026-11-30; P/ui.js `orderTextCard`, both doors): "The order as it was written" — the text the customer sent,
+ * its lines in its own words and its files (names only), with "Remake of Your order 13" in the head when the order remakes one. The
+ * model is the office's ONE (`lib/order-draft/written.ts textCardOf`); null there: no card.
+ */
+export function WrittenLook({ card, remake = null }: { card: TextCard; remake?: { readonly href: string; readonly name: string } | null }): ReactNode {
+  const { t } = useOrderWords()
+  return (
+    <Section
+      id="written"
+      title={t('look.written.title')}
+      icon={<Mail size={16} aria-hidden />}
+      tone="slate"
+      info={t('look.written.info')}
+      buttons={
+        remake
+          ? [
+              <Button key="remake" asChild size="sm" variant="secondary">
+                <a href={remake.href} title={t('look.written.remakeTip')}>
+                  <Undo2 size={14} aria-hidden /> {t('look.linked.remake')} {remake.name}
+                </a>
+              </Button>,
+            ]
+          : []
+      }
+    >
+      {card.text ? <p className="fw-plk-written">{card.text}</p> : null}
+      {card.lines.length > 0 ? (
+        <ul className="fw-plk-written-lines" aria-label={t('look.written.lines')}>
+          {card.lines.map((line) => (
+            <li key={line.seq}>
+              <span className="fw-plk-sub">{t('look.written.line', { seq: line.seq })}</span> {line.words}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {card.files.length > 0 ? (
+        <ul className="fw-plk-written-files" aria-label={t('look.written.files')}>
+          {card.files.map((file) => (
+            <li key={file.id}>
+              <FileText size={14} aria-hidden /> <span>{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Section>
   )
 }

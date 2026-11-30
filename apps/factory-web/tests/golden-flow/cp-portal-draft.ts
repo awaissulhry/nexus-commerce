@@ -17,8 +17,8 @@ import { words } from './_harness/words'
  *      Subject, the ONE lines table, Send to the factory), "Drafts n" in its head (the brand's drafts to continue, the seed's own among
  *      them). "Add a line", reached by Tab, draws an empty row ("Choose the model…") and starts NOTHING (no draft on a click); the
  *      Subject in the Designer's own words is the first input that makes the draft (the address keeps it, `?draft=`); a model on the
- *      row adds the draft's line. It reads no price anywhere (no Your price column, no amount, no currency), and finds Send held in
- *      words (a colleague who may order sends it; nothing required, so no missing cell holds it);
+ *      row adds the draft's line. It reads no price anywhere (no Your price column, no amount, no currency), and presses Send: the
+ *      window says in words that a colleague who may order sends it, and nothing is sent (owr-s2-6 P6: never the greyed held button);
  *   2  the Designer asks the factory designer in the draft's own conversation — its own page `/orders/requests/<id>`, the band's Chat,
  *      the top bar's Chat panel (owb-po6.4), the box "Ask <name>, factory designer": "We asked <name>." — the office's thread of the
  *      draft carries the office-only note that mentions the designer (never shown in the portal);
@@ -117,7 +117,7 @@ const sendOf = (page: Page): Locator => windowOf(page).getByRole('button', { nam
 
 export default defineStage({
   proves:
-    'the brand’s one draft order, keyboard only: its Designer starts it in its own words and reads no price, finds Send held in words, asks the factory designer in the draft’s conversation (the office-only note mentions the designer); its Buyer opens the same draft and sends it; nothing of Brand Beta on any page',
+    'the brand’s one draft order, keyboard only: its Designer starts it in its own words and reads no price, presses Send and reads who sends it, asks the factory designer in the draft’s conversation (the office-only note mentions the designer); its Buyer opens the same draft and sends it; nothing of Brand Beta on any page',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -139,7 +139,7 @@ export default defineStage({
     const designer = await signInAs(flow, alphaId, DESIGNER)
     // F-CP-158 follow-up (cp-fx10): the brand's drafts as the office lists them (design 12 §3: per customer).
     const draftsOfAlpha = async () => ((await flow.read(sales.page, `/sales/order-requests?status=DRAFT&partyId=${alphaId}`)).requests as { id: string }[]).map((row) => row.id)
-    const draftId = await flow.step('1 · the Designer starts the draft in its own words (keyboard only) and reads no price; Send held in words', async () => {
+    const draftId = await flow.step('1 · the Designer starts the draft in its own words (keyboard only) and reads no price; Send says who sends it', async () => {
       const { page } = designer
       // owb-po-f4b (owb-po3 / lm2): the New order WINDOW over Orders — the Subject, the ONE lines table, Send. Nothing is saved until the
       // first input (NewOrderPage od-w1.2 R1): a keyboard user Tabs to "Add a line", Enter draws an empty row ("Choose the model…") and
@@ -175,10 +175,14 @@ export default defineStage({
       await seen(send, 60_000)
       await expect(win.getByRole('columnheader', { name: OL('col.price'), exact: true })).toHaveCount(0)
       expect(await win.innerText(), 'no money on the Designer’s draft').not.toMatch(/€|\bEUR\b/)
-      // Send held for one who may not order, said in words (the colleagues who may send it, or "ask your admin") — never by a cell.
-      await expect(send).toHaveAttribute('aria-disabled', 'true')
-      const heldPrefix = OR('draftPage.sendHeldNone').split(':')[0]!
-      await expect(send).toHaveAttribute('aria-description', new RegExp(`^${escape(heldPrefix)}`), { timeout: 60_000 })
+      // owr-s2-6 (P6; plan.md wins over R5 — moved on purpose, was "Send held, aria-disabled"): Send is PRESSABLE for one who may not
+      // order; the press says who sends it in the window's line ("Only a colleague who may order sends it: …", or "ask your admin"),
+      // and nothing is sent — never the greyed held button, never by a cell.
+      await expect(send).not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
+      await keyOn(send)
+      const saidPrefix = OR('draftPage.sendHeldNone').split(':')[0]!
+      await seen(win.getByText(new RegExp(`^${escape(saidPrefix)}`)).first(), 60_000)
+      expect(((await flow.read(sales.page, `/sales/order-requests/${id}`)).request as { status: string }).status, 'the Designer’s press sends nothing').toBe('DRAFT')
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Designer: the draft')
       await flow.shot(page, 'cp-draft-designer')
       return id

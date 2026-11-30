@@ -31,6 +31,12 @@ import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-pan
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
+// owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
+import { announceVoice, postFloorNote } from './api'
+import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
+import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
+import type { VoiceTake } from '../../../lib/voice'
+import { officeDeleteRight } from '../../../lib/record-thread/card/model'
 import { floorPriceRefused, NOT_SHAREABLE_TYPES, portalRefusal, undoRefusalKey } from './state'
 import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/amount'
 import { correctionWay } from '../../../lib/record-thread/card/model'
@@ -148,6 +154,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const [contacts, setContacts] = useState<Contact[]>([])
   const [work, setWork] = useState<Work>(() => EMPTY_WORK())
   const [sending, setSending] = useState(false)
+  // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
+  const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
   const [check, setCheck] = useState<{ state: CheckState; outside: boolean } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -297,6 +305,12 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   useLiveChanges({
     onChange: (change) => {
+      // owr-s1-5 (5.4; owr-s1-2's live event, ids only): a message deleted for everyone in THIS thread — the open thread reads again (the
+      // record panels' `liveParts` knows no such event: it routes posts, files and mails only).
+      if (deletedHere(change, key)) {
+        void loadThread()
+        void loadPins()
+      }
       for (const part of liveParts(change, key)) {
         if (part === 'thread') {
           void loadThread()
@@ -631,6 +645,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       canRemind: held.has('home.view'),
       // tw- fx2 (walk G-7): one colour per person in this thread (the reply bar's quote takes the same).
       tones,
+      // owr-s1-5 (5.4): the bin — only the owner (threads.erased.read), any message; offline: none.
+      canDelete: offline === null ? officeDeleteRight(held) : { all: 'none', me: false },
     },
     more: server.more,
     older: server.older,
@@ -668,6 +684,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       followUp: followUpOffered(work.draft.mode, { remind: true })
         ? { on: work.followUp === true, held: !held.has('home.view') ? { key: 'followUp.held', params: { right: rightRef('home.view') } } : offline ? { key: 'followUp.offline' } : null, party: party?.name ?? host.prospect?.name ?? '' }
         : null,
+      floorPick: floorPick ? floorPick.options : null, // owr-s1-5 (5.5)
     },
     pickerOpen,
     check,
@@ -825,10 +842,58 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // tw- W1.4: a message on its way is the reader's own — on the right, in their run.
   const mineOf = { mine: true, senderKey: `USER:${session.user.id}` } as const
 
+  // ---- owr-s1-5 (5.5; S1-contract § 4): a floor note on an ORDER goes to its work order's thread (floor-notes); several open work orders →
+  // "Which work order?" from the answer's issues, then again with the one picked. Refusals in words (NO_WORK_ORDER, FLOOR_PRICE).
+  const sendFloor = async (body: string, attachments: readonly string[], workOrderId?: string) => {
+    setSending(true)
+    try {
+      await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}) }, newIdempotencyKey())
+      setFloorPick(null)
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))
+      forgetDraft()
+      void loadThread()
+    } catch (error) {
+      const options = floorPickOf(error)
+      if (options) setFloorPick({ options, body, attachments })
+      else {
+        setFloorPick(null)
+        setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+      }
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- owr-s1-5 (5.2; S1-contract § 4): a voice note — announced on the chat's voice route (its length only for the server's check, never
+  // stored; the audience is the chip's), stored, completed, then sent as an office note or in the portal with the file alone.
+  const sendVoice = async (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => {
+    setSending(true)
+    try {
+      const bytes = await take.blob.arrayBuffer()
+      const contentType = voiceContentType(take.type)
+      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })
+      await putToStore(announced.upload, new Blob([bytes], { type: contentType }))
+      const { file } = await completeUpload(api, announced.file.id)
+      if (file.status !== 'AVAILABLE') throw new Error('not available')
+      if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
+      else await postNoteKeyed(api, key, { body: '', mentions: [], attachments: [file.id], forFloor: false, amount: null }, newIdempotencyKey())
+      void loadThread()
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+    } finally {
+      setSending(false)
+    }
+  }
+  // ---- end owr-s1-5
+
   const send = () => {
     const now = workRef.current
     if (now.draft.mode === 'reply') {
       runCheck()
+      return
+    }
+    // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
+    if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
+      void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string))
       return
     }
     const outboxKey = `local-${newIdempotencyKey()}`
@@ -1024,6 +1089,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onFollowUp: (on) => patch({ followUp: on }),
     // ---- end B-TH-286 / B-TH-287 / B-TH-289
     onSend: send,
+    // ---- owr-s1-5 (5.2, 5.5)
+    onVoice: (take, audience) => void sendVoice(take, audience),
+    onFloorPick: (workOrderId) => {
+      if (floorPick) void sendFloor(floorPick.body, floorPick.attachments, workOrderId)
+    },
+    onFloorPickCancel: () => setFloorPick(null),
+    // ---- end owr-s1-5
     onReopen: async () => {
       if (!server.thread) return
       try {

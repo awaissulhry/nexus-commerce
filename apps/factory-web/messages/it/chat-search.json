@@ -1,0 +1,52 @@
+{
+  "search": {
+    "office": {
+      "list": "Cerca chat, messaggi e file",
+      "chat": "Cerca in questa chat",
+      "clear": "Cancella la ricerca",
+      "none": "Nessun risultato. Prova un'altra parola, persona o tipo.",
+      "short": "Scrivi almeno due lettere, o scegli un tipo o una persona.",
+      "retry": "Riprova",
+      "more": "Mostra altri",
+      "capped": "Cercato nelle tue 500 chat più recenti.",
+      "you": "Tu"
+    },
+    "portal": {
+      "list": "Cercate chat, messaggi e file",
+      "chat": "Cercate in questa chat",
+      "clear": "Cancellate la ricerca",
+      "none": "Nessun risultato. Provate un'altra parola, persona o tipo.",
+      "short": "Scrivete almeno due lettere, o scegliete un tipo o una persona.",
+      "retry": "Riprovate",
+      "more": "Mostrate altri",
+      "capped": "Cercato nelle vostre 500 chat più recenti.",
+      "you": "Voi"
+    },
+    "findIn": "Cerca in",
+    "all": "Tutto",
+    "photos": "Foto",
+    "files": "File",
+    "voice": "Vocali",
+    "me": "@ Me",
+    "from": "Da chiunque",
+    "fromLabel": "Da quale persona",
+    "chats": "Chat · {count}",
+    "messages": "Messaggi · {count}",
+    "found": "Trovati · {count}",
+    "reading": "Ricerca in corso…",
+    "failed": "Non è stato possibile cercare.",
+    "factory": "La fabbrica",
+    "yesterday": "Ieri",
+    "voiceMessage": "Messaggio vocale",
+    "photo": "Foto",
+    "locked": "Un file bloccato"
+  },
+  "at": {
+    "office": {
+      "badge": "Sei menzionato"
+    },
+    "portal": {
+      "badge": "Siete menzionati"
+    }
+  }
+}

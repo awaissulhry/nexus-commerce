@@ -9,9 +9,10 @@ import '../profile.css'
 /**
  * owr-s1-6 — a person's tile (no photo, D13): the server's letters on the person's ONE colour, the same as their name in the bubbles
  * (`faceTone`: `senderTone('USER:' + userId)`, the S1 lead's settle); "F" on slate for a hidden face ("The factory"). Decorative: the
- * name stands in words beside it. Sizes of the design: 22 (a chip), 24 (the band), 38 (a people row), 88 (a profile).
+ * name stands in words beside it. Sizes of the design: 22 (a chip), 24 (the band), 38 (a people row), 40 (a search hit, a table's
+ * person), 44 (a person card), 88 (a profile).
  */
-export function FaceTile({ face, px }: { readonly face: Pick<Face, 'userId' | 'hidden' | 'letters'>; readonly px: 22 | 24 | 38 | 88 }) {
+export function FaceTile({ face, px }: { readonly face: Pick<Face, 'userId' | 'hidden' | 'letters'>; readonly px: 22 | 24 | 38 | 40 | 44 | 88 }) {
   return (
     <span className={`fw-cpp-face is-${px} ${faceToneClass(face)}`} aria-hidden="true">
       {faceLetters(face)}

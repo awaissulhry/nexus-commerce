@@ -19,6 +19,9 @@ import {
   updateStructureContract,
 } from './contract'
 import { manifest } from './manifest'
+// owr-s3-4 step 5 (G5): what a new rule does now.
+import { rulePreviewContract } from './contract'
+import { previewRule } from './preview'
 import { endOrderStructure, orderStructure, putOrderStructure } from './order'
 import { closeRule, createRule, customerRules, listRules, orderRules, updateRule } from './rules'
 import { closeStructure, createStructure, listStructures, structurePeople, updateStructure } from './structures'
@@ -51,4 +54,6 @@ export default defineRoutes('production.structures', manifest, async (app) => {
   app.delete('/production/orders/:orderId/structure', { schema: endOrderStructureContract }, async (request) => endOrderStructure(request, request.params.orderId, idempotencyKeyFrom(request)))
 
   app.get('/production/customers/:partyId/structure-rules', { schema: customerRulesContract }, async (request) => customerRules(request, request.params.partyId))
+  // owr-s3-4 (G5, walk 122): the new-rule window's "what it does now" (reads only).
+  app.get('/production/structure-rules/preview', { schema: rulePreviewContract }, async (request) => previewRule(request, request.query))
 })

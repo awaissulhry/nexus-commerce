@@ -188,6 +188,13 @@
     "jump": {
       "tooFar": "Too far back to open here.",
       "outOfReach": "That message is out of your reach."
+    },
+    "voice": {
+      "tooMany": "This chat holds as many voice messages as it may.",
+      "tooLong": "A voice message is at most 2 minutes long."
+    },
+    "files": {
+      "failed": "It could not be sent. Try again."
     }
   },
   "record": {

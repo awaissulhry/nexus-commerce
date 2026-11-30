@@ -28,8 +28,8 @@ export type CodePlace = Place
  * rule as "Place the scan code"): the saved placement kept on the page and never under 20 mm; none: the usual place, top right, 20 mm,
  * 10 mm from the edges (the domain's).
  */
-export function codePlaceOf(placement: SheetPage['placement'], page: PageMm = A4): CodePlace {
-  return placement ? clampPlace(placement, page) : usualPlaceOf(page)
+export function codePlaceOf(placement: SheetPage['placement'], page: PageMm = A4, /* owr-s3-6: a measurement page's usual place is bottom right */ kind: 'DESIGN' | 'MEASUREMENTS' = 'DESIGN'): CodePlace {
+  return placement ? clampPlace(placement, page) : usualPlaceOf(page, kind)
 }
 
 /** A box in per cent of its parent. */

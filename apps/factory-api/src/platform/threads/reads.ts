@@ -21,6 +21,7 @@ import { officeAuthOf } from '../auth/sessions/office-auth'
 import type { PartnerReader } from '../search/partner/view'
 import { databaseNow } from '../audit/security-events/record' // pg-fx2: a read mark's time is never ahead of the database's
 import { orderWallFilter, orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): a message deleted for me is never new to me
 
 /**
  * B-TH-027 (threads plan TH-2, G10; design T1-F04 "2 new", T4-F04 "New since your last visit", PL3-F08, the lists' "New
@@ -90,6 +91,7 @@ function newWhere(threadId: string, who: Who, after: { at: Date; id: string } | 
       { threadId },
       who.office ? { OR: [{ authorId: null }, { authorId: { not: who.userId } }] } : { audience: 'PARTNER' },
       { eventKey: null }, // owb- po2.3: a quiet line is never unread
+      notHiddenFor(who.userId), // owr-s1-2 (R18): what the person deleted for themselves is never new to them
       after ? { OR: [{ at: { gt: after.at } }, { at: after.at, id: { gt: after.id } }] } : {},
     ],
   }
@@ -344,6 +346,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
              AND m."authorId" IS DISTINCT FROM ${who.userId}::uuid
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+             AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
            GROUP BY m."threadId"`
       : await client.$queryRaw<{ threadId: string; newCount: number; lastAt: Date | null }[]>`
           SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount", max(m."at") AS "lastAt"
@@ -354,6 +357,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
              AND m."audience" = 'PARTNER'
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+             AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
            GROUP BY m."threadId"`
     const byThread = new Map(rows.map((row) => [row.threadId, row]))
     return { counts: new Map(readable.map((thread) => [`${thread.recordType}:${thread.recordId}`, { newCount: byThread.get(thread.id)?.newCount ?? 0, lastAt: byThread.get(thread.id)?.lastAt ?? null }])), readableOf }

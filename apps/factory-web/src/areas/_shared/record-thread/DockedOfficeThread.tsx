@@ -93,6 +93,7 @@ import { readMessageLanguage } from './api'
 import { replyLanguageOf } from '../../../lib/record-thread/helpers/model'
 // B-TH-288: Done (B-TH-093) and search in the thread (B-TH-097), office only.
 import { searchThread, setThreadDone } from './api'
+import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import { searchReady, type ThreadSearchModel } from '../../../lib/record-thread/head/model'
 
 /** What the docked thread needs of its record beyond RecordThread v1's host (B-TH-300). */
@@ -624,6 +625,8 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
   const composeAsk = frame?.composeAsk ?? null
   const clearCompose = frame?.clearCompose
   const feedReady = model.feed.state === 'ready'
+  // owr-s1-7: a search hit of the chat panel opens this chat AT its message (jumpInView: the View back to All when it hides it).
+  useJumpAsk(key, feedReady, jumpInView)
   const latestCompose = useRef({ onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages })
   latestCompose.current = { onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages }
   useEffect(() => {

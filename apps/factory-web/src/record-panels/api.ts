@@ -58,6 +58,8 @@ const linkedSchema = z.object({
   authorId: z.string().nullable().optional(),
   audience: z.enum(MESSAGE_AUDIENCES).optional(),
   erased: z.boolean().optional(),
+  // owr-s1-5 (S1-contract § 1, owr-s1-2): the quoted message was deleted for everyone (its excerpt then '').
+  deleted: z.boolean().optional(),
   mine: z.boolean().optional(),
   fileCount: z.number().int().min(0).optional(),
   firstFile: z.object({ id: z.string(), kind: z.enum(FILE_KINDS), contentType: z.string() }).nullable().optional(),

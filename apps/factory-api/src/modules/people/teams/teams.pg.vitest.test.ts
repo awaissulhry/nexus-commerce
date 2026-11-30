@@ -197,6 +197,17 @@ describe('loans to another line (MES-210)', () => {
     expect(events.map((event) => event.payload.change)).toEqual(['MADE', 'REMOVED', 'MADE', 'ENDED'])
     expect((await call('viewer', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(10), endsAt: hours(11), reason: 'x' })).statusCode).toBe(403)
   })
+
+  it('owr-s3-4 (R6 B5): a loan needs no reason — none or blank is kept as "No reason given" (the guard stays true)', async () => {
+    const blank = (await ok('manager', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(20), endsAt: hours(22), reason: '   ' }, 201)).loan
+    expect(blank.reason).toBe('No reason given')
+    const none = (await ok('manager', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(30), endsAt: hours(32) }, 201)).loan
+    expect(none.reason).toBe('No reason given')
+    expect(await admin<{ reason: string }>(`SELECT reason FROM "LineLoan" WHERE id = ANY($1::uuid[]) ORDER BY "startsAt"`, [[blank.id, none.id]])).toEqual([{ reason: 'No reason given' }, { reason: 'No reason given' }])
+    // A typed reason is kept as typed (trimmed).
+    const typed = (await ok('manager', 'POST', '/people/loans', { employeeId: people.employeeIds.e1, toLineId: lineA2, startsAt: hours(40), endsAt: hours(41), reason: '  Training (made up)  ' }, 201)).loan
+    expect(typed.reason).toBe('Training (made up)')
+  })
 })
 
 describe('the org tree: site › area › line › station (PLT-005)', () => {

@@ -1,0 +1,289 @@
+'use client'
+
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, Pill } from '@nexus/ui/primitives'
+import { EmptyState } from '@nexus/ui/components'
+import { GridSelectionActions, GridSheet, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { WithMessages } from '../../../../../record-panels/i18n'
+import { ORDER_LIFE_NS } from '../../../../../lib/order-cells/words'
+import { formatDayTime, formatNumber } from '../../../../../lib/i18n/format'
+import type { Locale } from '../../../../../lib/i18n/locales'
+import type { Translate } from '../../../../../lib/i18n/messages'
+import { fixedDepartments, type Department } from '../../../../../lib/department/model'
+import type { OrdersSheetOrder, OrdersSheetProps } from '../../../../../lib/orders-sheet/model'
+import { isPhoneRoom, targetOf } from '../../../../../lib/orders-sheet/rows'
+import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
+import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
+import { Avatar } from '../../../../../lib/record-thread/parts/Avatar'
+import { sheetIconOf } from '../../../../../lib/orders-sheet/icons'
+import { DeptDots } from '../../../../../lib/orders-sheet/view/DeptDots'
+import { SheetCards } from '../../../../../lib/orders-sheet/view/SheetCards'
+import { dayWords, OrderPictureButton } from '../../../../../lib/orders-sheet/view/SheetCells'
+import { SheetFilterTabs } from '../../../../../lib/orders-sheet/view/OrdersSheet'
+import type { SheetRowRead } from './api'
+import { NS, orderKeyOf } from './map'
+
+/**
+ * owb-of-wf2 (walk fix W3; prototype office.js officeOrders, its List): Sales › Orders, the List — the design's ONE plain table over the
+ * same read as the Sheet: the same tabs with their counts and the view switch, then Order (its picture, number and subject) · Customer
+ * (name and code) · Pieces · Where it is (the state, On hold, the problems, the department bar under it) · Promised (the day, Late) ·
+ * Last change (the face and the time). A row is a door to its order (click, or Enter on the number); ticked rows take the Sheet's
+ * bulk acts. On the DS grid (NexusGrid in a GridSheet); on a phone (its room under 640 px) the Sheet's own cards. No price.
+ */
+
+export interface ListRow {
+  readonly key: string
+  readonly order: OrdersSheetOrder
+  readonly row: SheetRowRead
+}
+
+export interface ListContext {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly department: (no: number) => Department | null
+  readonly onOpen: (target: string) => void
+}
+
+type CellParams = ICellRendererParams<ListRow, unknown, ListContext>
+
+export interface OfficeListViewProps {
+  readonly rows: readonly SheetRowRead[]
+  readonly orders: readonly OrdersSheetOrder[]
+  readonly filters: OrdersSheetProps['filters']
+  readonly filtersEnd: ReactNode
+  readonly bulk: OrdersSheetProps['bulk']
+  readonly loading: boolean
+  readonly onOpen: (target: string) => void
+}
+
+/** The design's columns in its order (prototype office.js: the picture, Order · Customer · Pieces · Where it is · Promised · Last change). */
+export const LIST_COLUMNS = Object.freeze([
+  { id: 'picture', head: null },
+  { id: 'order', head: 'part.head.order' },
+  { id: 'customer', head: 'part.col.customer' },
+  { id: 'pieces', head: 'part.col.pieces' },
+  { id: 'where', head: 'part.col.where' },
+  { id: 'promised', head: 'part.col.promised' },
+  { id: 'lastChange', head: 'office.list.lastChange' },
+] as const)
+
+const COLUMN_LOOK: Readonly<Record<(typeof LIST_COLUMNS)[number]['id'], Omit<ColDef<ListRow>, 'colId' | 'headerName'>>> = Object.freeze({
+  picture: { width: 76, minWidth: 64, resizable: false, cellRenderer: PictureCell, cellClass: 'fw-osl-cell' },
+  order: { flex: 2, minWidth: 200, cellRenderer: OrderCell, cellClass: 'fw-osl-cell' },
+  customer: { flex: 1.4, minWidth: 160, cellRenderer: CustomerCell, cellClass: 'fw-osl-cell' },
+  pieces: { width: 96, minWidth: 72, type: 'rightAligned', cellRenderer: PiecesCell, cellClass: 'fw-osl-cell' },
+  where: { flex: 1.6, minWidth: 200, cellRenderer: WhereCell, cellClass: 'fw-osl-cell' },
+  promised: { flex: 1.1, minWidth: 140, cellRenderer: PromisedCell, cellClass: 'fw-osl-cell' },
+  lastChange: { flex: 1.3, minWidth: 170, cellRenderer: LastChangeCell, cellClass: 'fw-osl-cell' },
+})
+
+const DEFAULT_COLUMN: ColDef<ListRow> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }
+
+export function OfficeListView(props: OfficeListViewProps) {
+  return (
+    <WithMessages namespaces={[NS, ORDER_LIFE_NS, 'lists', 'department', 'record-picture']}>
+      <List {...props} />
+    </WithMessages>
+  )
+}
+
+function List(props: OfficeListViewProps) {
+  const t = useT(NS)
+  const say = useT('department')
+  const locale = useLocale()
+  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const apiRef = useRef<GridApi<ListRow> | null>(null)
+  const [selected, setSelected] = useState<readonly string[]>([])
+  const propsRef = useRef(props)
+  propsRef.current = props
+
+  const rows = useMemo<ListRow[]>(() => {
+    const read = new Map(props.rows.map((row) => [orderKeyOf(row), row]))
+    return props.orders.flatMap((order) => {
+      const row = read.get(order.key)
+      return row ? [{ key: order.key, order, row }] : []
+    })
+  }, [props.rows, props.orders])
+  const departments = useMemo(() => new Map(fixedDepartments(say).map((dept) => [dept.no, dept])), [say])
+  const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
+  const onOpen = useCallback((target: string) => propsRef.current.onOpen(target), [])
+  const context = useMemo<ListContext>(() => ({ t, locale, department, onOpen }), [t, locale, department, onOpen])
+
+  const columnDefs = useMemo<ColDef<ListRow>[]>(() => LIST_COLUMNS.map((column) => ({ colId: column.id, headerName: column.head ? t(column.head) : '', ...COLUMN_LOOK[column.id] })), [t])
+  const rowSelection = useMemo(() => ({ mode: 'multiRow', headerCheckbox: false, enableClickSelection: false }) as const, [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: t('office.list.selectAll'), pinned: 'left' as const }), [t])
+  const getRowId = useCallback((params: { data: ListRow }) => params.data.key, [])
+  const getRowClass = useCallback((params: { data?: ListRow }) => (params.data?.order.life === 'WITHDRAWN' ? 'fw-osl-row is-gone' : 'fw-osl-row'), [])
+  const onGridReady = useCallback((event: GridReadyEvent<ListRow>) => {
+    apiRef.current = event.api
+  }, [])
+  const onSelectionChanged = useCallback(() => setSelected(apiRef.current?.getSelectedRows().map((row) => row.key) ?? []), [])
+  const clear = useCallback(() => {
+    apiRef.current?.deselectAll()
+    setSelected([])
+  }, [])
+  // The row is the order's door (the design: a row click opens the order); a click on its own buttons or its tick box does their job only.
+  const onRowClicked = useCallback((event: { data?: ListRow; event?: Event | null }) => {
+    const target = event.event?.target as Element | null | undefined
+    if (!event.data || target?.closest?.('button, a, input, [role="checkbox"]')) return
+    propsRef.current.onOpen(targetOf('open', event.data.key))
+  }, [])
+  const onCellKeyDown = useCallback((event: { data?: ListRow; event?: Event | null }) => {
+    if ((event.event as KeyboardEvent | undefined)?.key === 'Enter' && event.data) propsRef.current.onOpen(targetOf('open', event.data.key))
+  }, [])
+
+  const tabs = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
+  const bulkBar =
+    selected.length > 0 ? (
+      <GridSelectionActions>
+        <span className="fw-osh-selcount">{t('part.selected', { count: selected.length })}</span>
+        {props.bulk.map((act) => {
+          const Icon = sheetIconOf(act.icon)
+          return (
+            <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} onClick={() => act.run(selected)}>
+              {Icon && <Icon size={14} aria-hidden />}
+              <SelectionLabel>{act.words}</SelectionLabel>
+            </Button>
+          )
+        })}
+        <Button size="sm" variant="link" onClick={clear}>
+          {t('part.clear')}
+        </Button>
+      </GridSelectionActions>
+    ) : null
+
+  return (
+    <div className="fw-osl" ref={ref}>
+      {phone ? (
+        <div className="fw-osh-phonecard">
+          {tabs}
+          <SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} />
+        </div>
+      ) : (
+        <GridSheet
+          density="cozy"
+          gutter={0}
+          toolbar={
+            <>
+              {tabs}
+              {bulkBar}
+            </>
+          }
+        >
+          <NexusGrid<ListRow>
+            fill
+            rows="media"
+            rowData={rows}
+            columnDefs={columnDefs}
+            defaultColDef={DEFAULT_COLUMN}
+            getRowId={getRowId}
+            getRowClass={getRowClass}
+            rowSelection={rowSelection}
+            selectionColumnDef={selectionColumnDef}
+            context={context}
+            loading={props.loading && rows.length === 0}
+            reloading={props.loading && rows.length > 0}
+            emptyState={<EmptyState title={t('office.list.empty')} />}
+            onGridReady={onGridReady}
+            onSelectionChanged={onSelectionChanged}
+            onRowClicked={onRowClicked}
+            onCellKeyDown={onCellKeyDown}
+          />
+        </GridSheet>
+      )}
+    </div>
+  )
+}
+
+// ---- the cells ------------------------------------------------------------------------------------------------------------------
+
+export function PictureCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  const number = item.order.number ?? params.context.t('part.noNumber')
+  return <OrderPictureButton order={item.order} number={number} onOpen={() => params.context.onOpen(targetOf('picture', item.key))} t={params.context.t} />
+}
+
+export function OrderCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  const { t } = params.context
+  const number = item.order.number ?? t('part.noNumber')
+  return (
+    <span className="fw-osl-two">
+      <button type="button" className="fw-osh-door fw-osh-number" onClick={() => params.context.onOpen(targetOf('open', item.key))} title={t('part.open', { number })}>
+        {number}
+      </button>
+      <span className="fw-osl-sub fw-osh-ell">{item.order.subject ?? t('part.noSubject')}</span>
+    </span>
+  )
+}
+
+export function CustomerCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  return (
+    <span className="fw-osl-two">
+      <span className="fw-osh-strong fw-osh-ell">{item.row.party.name}</span>
+      <span className="fw-osh-code">{item.row.party.code}</span>
+    </span>
+  )
+}
+
+export function PiecesCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  return <span className="fw-osl-numv">{formatNumber(item.order.pieces, params.context.locale)}</span>
+}
+
+export function WhereCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  const { t } = params.context
+  const { order, row } = item
+  return (
+    <span className="fw-osl-two">
+      <span className="fw-osl-line">
+        <StateChip life={order.life} />
+        {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
+        {row.news.problems > 0 && <Pill tone="danger">{t('office.chip.problems', { count: row.news.problems })}</Pill>}
+      </span>
+      {order.departments && order.departments.length > 0 && (
+        <span className="fw-osl-dept">
+          <DeptDots steps={order.departments} department={params.context.department} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+export function PromisedCell(params: CellParams) {
+  const item = params.data
+  if (!item) return null
+  const { t, locale } = params.context
+  const { order } = item
+  if (!order.promised || order.life === 'DRAFT' || order.life === 'SENT') return <span className="fw-osh-muted">—</span>
+  return (
+    <span className="fw-osl-line">
+      {dayWords(order.promised, locale)}
+      {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
+    </span>
+  )
+}
+
+export function LastChangeCell(params: CellParams) {
+  const change = params.data?.row.lastChange
+  if (!change) return <span className="fw-osh-muted">—</span>
+  const { t, locale } = params.context
+  const name = change.by.name ?? (change.by.kind === 'FLOOR' ? t('office.list.byFloor') : t('office.list.bySystem'))
+  return (
+    <span className="fw-osl-who">
+      <Avatar name={change.by.kind === 'OFFICE' || change.by.kind === 'CUSTOMER' ? change.by.name : null} kind={change.by.kind === 'CUSTOMER' ? 'organisation' : 'person'} size="sm" />
+      <span className="fw-osl-two">
+        <span className="fw-osh-strong fw-osh-ell">{name}</span>
+        <span className="fw-osl-sub">{formatDayTime(change.at, { locale })}</span>
+      </span>
+    </span>
+  )
+}

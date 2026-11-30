@@ -12,6 +12,7 @@ import type { ChatInfoAnswer, ChatPanelApi, ChatPeople, ChatSlotProps, GroupIcon
 import type { ConversationRow, Face } from '../model'
 import { useChatNav } from '../nav'
 import { SEARCH_BUILT } from '../search'
+import { searchFrom } from '../search/use-chat-search'
 import { askChatInfo, groupVersionOf, onPeopleChanged, peopleChanged, rememberGroupVersion, takePendingAdd, type ChatInfoAsk } from './bus'
 import { useChatPeopleHost } from './host'
 import { candidatesOf, changeRefusalKey, chatKeyText, CHAT_PROFILE_NS, heroOf, isAbort, PROFILE_NAMESPACES, refusalOf, rowWordsOf, sameChat, type MediaItem, type MediaKind } from './model'
@@ -449,10 +450,21 @@ function PersonProfileContainer({ door, personKey, api, onFindMessages }: Person
     return () => control.abort()
   }, [apiRef, personKey, tick])
   const openChat = (row: ConversationRow) => nav?.openChat({ type: row.key.recordType, id: row.key.recordId, label: rowWordsOf(row, door, { t: panelT, life }).title })
+  // owr-s1-7 (mount line 4): "All messages of <name>" = the list search with this person ("From"), shown in the list (prototype
+  // app.js:116 `chatFromWho`). A host may hand its own; a panel without search draws no button.
+  const face = read.answer?.face ?? null
+  const findFrom =
+    onFindMessages ??
+    (SEARCH_BUILT && nav && face
+      ? (faceKey: string) => {
+          searchFrom({ key: faceKey, name: face.name ?? faceKey })
+          nav.openList()
+        }
+      : undefined)
   return (
     <PersonProfileView
-      model={{ door, state: read.state, errorKey: read.errorKey, answer: read.answer, canFind: !!onFindMessages }}
-      actions={{ onBack: () => nav?.back(), onClose: () => nav?.close(), onReload: () => setTick((n) => n + 1), ...(onFindMessages ? { onFindMessages } : {}), onOpenChat: openChat }}
+      model={{ door, state: read.state, errorKey: read.errorKey, answer: read.answer, canFind: !!findFrom }}
+      actions={{ onBack: () => nav?.back(), onClose: () => nav?.close(), onReload: () => setTick((n) => n + 1), ...(findFrom ? { onFindMessages: findFrom } : {}), onOpenChat: openChat }}
     />
   )
 }

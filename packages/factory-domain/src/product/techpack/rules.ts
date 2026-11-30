@@ -7,17 +7,21 @@ import { partyMaySee } from '../style-texts/private-label'
  * PRD-134 construction details, PRD-136 labels and packaging page, PRD-138 QR to the current version, PRD-147 protection
  * and performance spec; design products.styles `style.techpack`). Pure.
  *
- * The tech pack is a VIEW of the live revision, section by section (design `style.tp.outline`: cover, sketches, BOM,
- * colourways, size spec, construction, labels and packaging, protection and performance, compliance, revision log); it
- * stores nothing of its own. Its PDF is a generated document (factory-db GeneratedDocument kind TECH_PACK, of the
+ * The tech pack is a VIEW of the live revision, section by section; it stores nothing of its own but the logo rows
+ * (StyleArtwork) and the pins (the FRONT and BACK pictures' callouts). owr-s4-7s (round 38, design order-workflow-2026-11-25
+ * techpack.js TECH_PARTS): ELEVEN parts in the design's order — Cover, Pictures with pins, Logos and artwork, Materials,
+ * Colours, Sizes, How it is made, Panels and protection, Labels and packing, Compliance, What changed. The three readers keep
+ * their codes; the words are the design's: Factory = INTERNAL, Workshop = SUBCONTRACTOR, Customer = BRAND. NO reader gets a
+ * price or a cost (TECH_CUT: "No reader gets a price or a cost."). Its PDF is a generated document (factory-db GeneratedDocument kind TECH_PACK, of the
  * StyleRevision) per audience; the audience decides what it shows, and the SERVER leaves the rest out (design
  * `style.tp.audience` "Money and names are removed on the server, not hidden on screen"):
  *
- *   INTERNAL        everything; a cost only on screen and only for the cost grain (a PDF never carries money: it travels)
+ *   INTERNAL        everything but money (owr-s4-7s: no cost on the tab either; the design forbids it)
  *   SUBCONTRACTOR   no money, no minutes (they make the labour cost and the piece pay), no supplier or workshop names, no
- *                   alternates, no material approval states, no customer names; the kit mark (what comes with the kit)
- *   BRAND           as the subcontractor, and no internal notes (BOM line notes, the revision's change note) and no kit mark;
- *                   a private-label style's brand copy only for that brand (B-W2b-227: only that brand may see its pack)
+ *                   alternates, no material approval states, no customer names, no office note (owr-s4-7s: "a workshop gets no
+ *                   office note"); the brand as its code only; the kit mark (what comes with the kit)
+ *   BRAND           as the subcontractor, and no kit mark, no factory code (the style's code), and of the route only the names
+ *                   of the steps with their department; a private-label style's brand copy only for that brand (B-W2b-227)
  *
  * Owner W2b-4 (plan §3 "Owner answers built in"): no partner sees a cost, a margin or a pay figure; the partner copy of the
  * tech pack has none (the tests scan every key of a partner copy).
@@ -26,9 +30,26 @@ import { partyMaySee } from '../style-texts/private-label'
 export const TECH_PACK_AUDIENCES = ['INTERNAL', 'SUBCONTRACTOR', 'BRAND'] as const
 export type TechPackAudience = (typeof TECH_PACK_AUDIENCES)[number]
 
-/** The design's contents, in its order (`style.tp.outline`). */
-export const TECH_PACK_SECTIONS = ['COVER', 'SKETCHES', 'BOM', 'COLOURWAYS', 'SIZE_SPEC', 'CONSTRUCTION', 'LABELS', 'PROTECTION', 'COMPLIANCE', 'REVISION_LOG'] as const
+/** The design's eleven parts, in the order of the pages (round 38 TECH_PARTS; owr-s4-7s: ARTWORK new, PROTECTION before LABELS). */
+export const TECH_PACK_SECTIONS = ['COVER', 'SKETCHES', 'ARTWORK', 'BOM', 'COLOURWAYS', 'SIZE_SPEC', 'CONSTRUCTION', 'PROTECTION', 'LABELS', 'COMPLIANCE', 'REVISION_LOG'] as const
 export type TechPackSection = (typeof TECH_PACK_SECTIONS)[number]
+
+/**
+ * The parts a PDF for each reader takes when the person ticks nothing (round 38 TECH_DEF): the factory every part; a workshop
+ * no Compliance and no What changed; the customer no How it is made and no What changed. A part a reader does not get by default
+ * can still be ticked.
+ */
+export const READER_SECTIONS: Readonly<Record<TechPackAudience, readonly TechPackSection[]>> = Object.freeze({
+  INTERNAL: TECH_PACK_SECTIONS,
+  SUBCONTRACTOR: TECH_PACK_SECTIONS.filter((section) => section !== 'COMPLIANCE' && section !== 'REVISION_LOG'),
+  BRAND: TECH_PACK_SECTIONS.filter((section) => section !== 'CONSTRUCTION' && section !== 'REVISION_LOG'),
+})
+
+/** The default parts of a reader's PDF, in the design's order. */
+export const defaultSections = (audience: TechPackAudience): TechPackSection[] => [...READER_SECTIONS[audience]]
+
+/** The reader in the design's words (the codes stay). */
+export const READER_WORDS: Readonly<Record<TechPackAudience, string>> = Object.freeze({ INTERNAL: 'Factory', SUBCONTRACTOR: 'Workshop', BRAND: 'Customer' })
 
 /** The languages the PDF prints (the documents platform's: Italian and English; more languages are PRD-132, Later). */
 export const TECH_PACK_LANGUAGES = DOCUMENT_LANGUAGES
@@ -38,12 +59,13 @@ export type TechPackLanguage = DocumentLanguage
 export const LEFT_OUT_KINDS = ['MONEY', 'MINUTES', 'SUPPLIERS', 'ALTERNATES', 'APPROVALS', 'CUSTOMERS', 'INTERNAL_NOTES', 'PEOPLE'] as const
 export type LeftOutKind = (typeof LEFT_OUT_KINDS)[number]
 
-const PARTNER_LEAVES_OUT: readonly LeftOutKind[] = ['MONEY', 'MINUTES', 'SUPPLIERS', 'ALTERNATES', 'APPROVALS', 'CUSTOMERS', 'PEOPLE']
+const PARTNER_LEAVES_OUT: readonly LeftOutKind[] = ['MONEY', 'MINUTES', 'SUPPLIERS', 'ALTERNATES', 'APPROVALS', 'CUSTOMERS', 'INTERNAL_NOTES', 'PEOPLE']
 
+/** owr-s4-7s: no reader gets a price or a cost (the factory neither); a workshop and the customer no office note. */
 export const LEFT_OUT: Readonly<Record<TechPackAudience, readonly LeftOutKind[]>> = Object.freeze({
-  INTERNAL: [],
+  INTERNAL: ['MONEY'],
   SUBCONTRACTOR: PARTNER_LEAVES_OUT,
-  BRAND: [...PARTNER_LEAVES_OUT, 'INTERNAL_NOTES'],
+  BRAND: PARTNER_LEAVES_OUT,
 })
 
 /** In the API's words (screens say their own per kind). */
@@ -62,6 +84,12 @@ export const isPartnerAudience = (audience: TechPackAudience): boolean => audien
 export const leavesOut = (audience: TechPackAudience, kind: LeftOutKind): boolean => LEFT_OUT[audience].includes(kind)
 /** The kit mark ("comes with the kit") is for the workshop and the office. */
 export const showsKit = (audience: TechPackAudience): boolean => audience !== 'BRAND'
+/** The factory's own code of the style: never on the customer's copy (round 38 TECH_PARTS cover: "no factory code"). */
+export const showsStyleCode = (audience: TechPackAudience): boolean => audience !== 'BRAND'
+/** The customer's copy keeps of the route only the names of the steps and their department. */
+export const stepNamesOnly = (audience: TechPackAudience): boolean => audience === 'BRAND'
+/** A workshop reads the brand as its code ("the customer as its code"). */
+export const brandAsCode = (audience: TechPackAudience): boolean => audience === 'SUBCONTRACTOR'
 
 /**
  * The PDF's layout name per audience (GeneratedDocument.layout: "the document template's name"): the versions of one
@@ -99,18 +127,19 @@ export function sectionProblems(asked: readonly TechPackSection[], allowed: Read
   return issues
 }
 
-/** A section in the API's words (screens and the PDF say their own per language). */
+/** A part in the design's words (round 38 TECH_PARTS: the ONE name of each part; the PDF says them in Italian too, paper.ts). */
 export const SECTION_WORDS: Readonly<Record<TechPackSection, string>> = Object.freeze({
   COVER: 'Cover',
-  SKETCHES: 'Sketches',
-  BOM: 'BOM',
-  COLOURWAYS: 'Colourways',
-  SIZE_SPEC: 'Size spec',
-  CONSTRUCTION: 'Construction',
-  LABELS: 'Labels and packaging',
-  PROTECTION: 'Protection and performance',
+  SKETCHES: 'Pictures with pins',
+  ARTWORK: 'Logos and artwork',
+  BOM: 'Materials',
+  COLOURWAYS: 'Colours',
+  SIZE_SPEC: 'Sizes',
+  CONSTRUCTION: 'How it is made',
+  PROTECTION: 'Panels and protection',
+  LABELS: 'Labels and packing',
   COMPLIANCE: 'Compliance',
-  REVISION_LOG: 'Revision log',
+  REVISION_LOG: 'What changed',
 })
 
 /** The party a copy is for, as the rules read it. */

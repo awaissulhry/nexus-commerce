@@ -332,7 +332,7 @@ describe('a person’s profile, drawn', () => {
 })
 
 describe('the containers (server render: the first state; the doors through the panel’s nav)', () => {
-  const nav: ChatNav = { view: { kind: 'info', chat: { type: 'ChatGroup', id: 'g1', label: 'x' } }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup: false, setNewGroup: () => {} }
+  const nav: ChatNav = { view: { kind: 'info', chat: { type: 'ChatGroup', id: 'g1', label: 'x' } }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, openList: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup: false, setNewGroup: () => {} }
   const api = {} as ChatPanelApi
   const inPanel = (node: ReturnType<typeof createElement>) => render(createElement(ChatNavContext.Provider, { value: nav }, node))
   it('the info reads first ("Reading the chat info…"); with no chat it draws nothing', () => {

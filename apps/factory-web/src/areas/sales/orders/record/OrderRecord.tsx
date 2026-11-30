@@ -41,6 +41,7 @@ import { useLinesActs } from './use-lines-acts'
 import { useProductionActs } from './use-production-acts'
 import { useShipmentsActs } from './use-shipments-acts'
 import { useMoneyActs } from './use-money-acts'
+import { withSalesOf } from './with-sales' // owr-s2-4 step 5 (O16)
 import { usePriceCheckCard } from './use-price-check-card' // F-CP-142: Money's Price check card
 import { useLinesDraft } from './use-lines-draft' // F-OL-03: the Lines tab's draft, Review and save, two people
 // ---- end F-OP-134
@@ -251,7 +252,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
       loadParts(next)
     } catch (error) {
       if (isApiError(error) && error.kind === 'not_found') setOrder({ status: 'not_found' })
-      else if (isApiError(error) && error.kind === 'forbidden') setOrder({ status: 'forbidden' })
+      // owr-s2-4 step 5 (O16): a designer not on the order reads "This order is with sales." (existence only).
+      else if (isApiError(error) && error.kind === 'forbidden') setOrder({ status: 'forbidden', ...(withSalesOf(error) ? { withSales: true } : {}) })
       else setOrder({ status: 'error', problem: readProblem(error) })
     }
   }, [api, orderId, setValue, loadParts])

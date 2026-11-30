@@ -45,7 +45,7 @@ export const draftsSchema = z.object({ requests: z.array(draftRowSchema), seesPr
 export const fetchDrafts = async (api: ApiClient, signal?: AbortSignal): Promise<DraftRow[]> =>
   (await api.get('/portal/order-requests', { query: { status: 'DRAFT' }, schema: draftsSchema, signal })).requests
 
-// ---- F-CP-150 (D11): who may send a draft, for the held Send's words (a Designer reads "Only colleagues who may order send it:
+// ---- F-CP-150 (D11): who may send a draft, for the held Send's words (a Designer reads "Only a colleague who may order sends it:
 // Marta Bianchi, …"): the organisation's people (portal.colleagues.view), each row's role and status. Nothing else is used.
 export { fetchColleagues } from '../../shared/account/api'
 // ---- end F-CP-150

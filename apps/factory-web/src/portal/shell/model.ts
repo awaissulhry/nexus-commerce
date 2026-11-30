@@ -177,6 +177,23 @@ export function portalLink(link: string, prefix: string): string {
   return `${prefix}${link.startsWith('/') ? link : `/${link}`}`
 }
 
+// ── owr-s1-7 step 7.4 (P1; prototype ui.js:136-150 `pageCount`, `railHTML`): the MENU's counts ────────────────────────────────────
+/**
+ * The portal's rail draws no count (the design); its menu (an area's pages) counts what a page lists: Orders — the orders the reader may
+ * see (a plain count); Prices — the prices that are not equal (red; S4's read, owr-s4-2: none until it lands, never a made-up number).
+ * null: not read (no count, never 0).
+ */
+export interface MenuCounts {
+  readonly orders: number | null
+  readonly prices: number | null
+}
+/** A menu row's count by the page's key (the page's `badge` key in the nav: `orders`; `prices` when S4's row names it). */
+export function menuCountOf(counts: MenuCounts | null | undefined, key: string): number | undefined {
+  if (!counts) return undefined
+  const n = key === 'orders' ? counts.orders : key === 'prices' ? counts.prices : null
+  return n !== null && n > 0 ? n : undefined
+}
+
 // ── the rail's badges ────────────────────────────────────────────────────────────────────────────────────────────────
 export interface BadgeWords {
   count: number

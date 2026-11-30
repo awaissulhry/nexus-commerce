@@ -5,6 +5,10 @@ import { RecordThread, type RecordThreadModel } from '../../../lib/record-thread
 import { DockedOfficeThread, type DockedHost } from './DockedOfficeThread'
 import { useRecordThread } from './use-record-thread'
 import { useThreadReminder } from './use-thread-reminder'
+// owr-s1-5 (5.2 – 5.4): the thread's media port (photos inline, voice notes) and the delete windows (the owner's bin, "What it said").
+import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { officeMediaPort, useMessageDelete } from './use-message-delete'
 
 /**
  * RecordThread in the office: `<OfficeRecordThread record={{ type, id, companyId, siteId }} title recordLabel party />`.
@@ -27,8 +31,23 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   const remindable = base.held.has('home.view')
   const reminder = useThreadReminder(base.key, host.recordLabel, remindable)
   const shown = useMemo(() => withFollowUps(model, reminder.followUps), [model, reminder.followUps])
-  if (host.docked) return <DockedOfficeThread host={host} model={shown} actions={actions} base={base} reminder={reminder} />
-  return <RecordThread model={shown} actions={actions} slots={{ overlays: reminder.dialog }} />
+  // ---- owr-s1-5: the bin and "What it said" (their windows beside the thread), the media port around it.
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const removal = useMessageDelete(api, base, session.user.id)
+  const port = useMemo(() => officeMediaPort(api), [api])
+  const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }
+  const overlays = (
+    <>
+      {reminder.dialog}
+      {removal.dialog}
+    </>
+  )
+  return (
+    <ThreadMediaContext.Provider value={port}>
+      {host.docked ? <DockedOfficeThread host={host} model={shown} actions={withDelete} base={base} reminder={{ ...reminder, dialog: overlays }} /> : <RecordThread model={shown} actions={withDelete} slots={{ overlays }} />}
+    </ThreadMediaContext.Provider>
+  )
 }
 
 /** tw- W2.2: the reader's own follow-up on their message — the bell in its foot (reminders are personal: only its sender has one). */

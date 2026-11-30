@@ -34,3 +34,40 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* ── owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab) ─────────────────────────────────────────────────────────────────
+   Production now: ONE sentence + the health word, the department tiles, "Passed:", "On it:". Baskets: the design's table. Dates & plan
+   in half of the tab: its steps table follows the column (at 1440 nothing breaks letter by letter). Tokens only. */
+.fw-pt-flownow { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-pt-flownow-say { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin: 0; }
+.fw-pt-passed { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+.fw-pt-passed b { color: var(--nds-text); }
+.fw-pt-onit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); margin: 0; font-size: var(--nds-font-size-sm); }
+.fw-pt-onit-who { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+
+.fw-flow-btable-wrap { overflow-x: auto; min-width: 0; }
+.fw-flow-btable { width: 100%; border-collapse: collapse; font-size: var(--nds-font-size-sm); }
+.fw-flow-btable th { padding: var(--nds-space-6) var(--nds-space-8); text-align: start; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); border-bottom: 1px solid var(--nds-border); white-space: nowrap; }
+.fw-flow-btable td { padding: var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); vertical-align: middle; }
+.fw-flow-btable-code { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.fw-flow-btable-where { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-6); align-items: center; }
+.fw-flow-btable-far { min-width: 140px; }
+.fw-flow-btable-far small { display: block; margin-top: var(--nds-space-2); color: var(--nds-text-muted); white-space: nowrap; }
+.fw-flow-btable-open { text-align: end; white-space: nowrap; }
+/* A narrow tab (a phone): each basket a small card, its labels before the values (as the design's stacked table). */
+@container pt (max-width: 719px) {
+  .fw-flow-btable thead { display: none; }
+  .fw-flow-btable, .fw-flow-btable tbody, .fw-flow-btable tr, .fw-flow-btable td { display: block; }
+  .fw-flow-btable tr { padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+  .fw-flow-btable td { border-bottom: 0; padding: var(--nds-space-2) 0; }
+  .fw-flow-btable td[data-label]::before { content: attr(data-label); display: block; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); }
+  .fw-flow-btable-open { text-align: start; }
+}
+
+.fw-pt-col { container: ptcol / inline-size; }
+.fw-pt-cols .fw-pt-steps-hd { display: none; }
+.fw-pt-cols .fw-pt-step { grid-template-columns: minmax(0, 1fr); }
+.fw-pt-cols .fw-pt-step-dn { display: none; }
+@container ptcol (min-width: 720px) {
+  .fw-pt-cols .fw-pt-step { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 272px; }
+}

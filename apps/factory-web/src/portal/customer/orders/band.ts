@@ -1,6 +1,6 @@
 import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
 import { ArrowLeftRight, Plus } from 'lucide-react' // owb-po-lm5: the primary's icon · owb-po-lm2d: New order's plus
-import type { MenuItemDef, TabItem } from '@nexus/ui/components'
+import type { TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
@@ -47,8 +47,6 @@ export interface OrderBandFacts {
    * limits open) — and why it cannot open (words: a preview, no right to ask, offline; null: it opens).
    */
   ask: { held: string | null }
-  /** F-PR-24: "Report a problem" (the order in production, a person who writes to us): why it waits, or null; absent: not offered. */
-  problem?: { held: string | null } | null
   /** pp-w1 (w1.2): the order's production read for the health and urgency chips (`bandProductionOf`); null / absent: no chip. */
   production?: BandProduction | null
 }
@@ -126,7 +124,6 @@ export function orderBandOf(input: {
   facts: OrderBandFacts
   /** pp-w1 (w1.2): "Ask for a change…" opens the Ask dialog at its first step. */
   onAsk?: () => void
-  onProblem?: () => void // F-PR-24
   /** owb-po5.1: the picture button (null: none); its `onOpen` null = a plain picture. */
   picture?: Omit<PortalBandPicture, 'recordId' | 'number'> | null
 }): PortalBand {
@@ -142,11 +139,8 @@ export function orderBandOf(input: {
   const actions: PortalBandAction[] = open ? [{ id: 'ask', label: t('band.change'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(ArrowLeftRight, { size: 16, 'aria-hidden': true }), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []
   // owb-po-lm6d (look S1 row 4: the design's order band has no ⋯): each act is where the design shows it — Confirm again on the
   // Overview's notice, Cancel in "Ask for a change…" (its first step), Pay on the Overview and in Money, the order confirmation in
-  // Files. Only "Report a problem" (F-PR-24) has no place in the design: it stays in the ⋯, which is drawn only when it holds it.
-  const more: MenuItemDef[] = [
-    // F-PR-24: one message in this order's thread; we answer there.
-    ...(facts.problem ? [{ id: 'problem', label: t('reported.report'), disabled: facts.problem.held !== null, description: facts.problem.held ?? undefined, onSelect: () => input.onProblem?.() }] : []),
-  ]
+  // Files. owr-s2-6 (P2, design `orderBand('portal')`: Back · picture · title · chip · Chat · People · ONE primary): "Report a problem"
+  // (F-PR-24) is a first-step choice of "Ask for a change…" too, as Cancel is — so the band holds no ⋯ at all.
   const chips = bandChipsOf(facts, order.status)
   // ---- B-TH-275 (P-CUS-ORD.band; plan §0.5, B-TH-303): "Your order 12" — the customer's own number, never the office's SO- series;
   // their PO first in the band's references. The conversation docks beside the body (no Messages tab, no Ask modal).
@@ -163,7 +157,7 @@ export function orderBandOf(input: {
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
-    more,
+    more: [],
     ask: { type: 'SalesOrder', id: order.id, label: name },
     // owb-po6.4: no docked conversation on the order page — the band's Chat opens the panel at this order's chat.
     chat: { type: 'SalesOrder', id: order.id, label: name },

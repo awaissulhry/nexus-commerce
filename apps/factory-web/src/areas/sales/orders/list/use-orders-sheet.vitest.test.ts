@@ -163,8 +163,11 @@ describe('Sales › Orders behaves as before (F-SA-220)', () => {
     expect(model.customer?.id).toBe(BETA)
     actions.onCustomer?.(null)
     expect(nav.replaced).toEqual(['/w/DEMO/sales/orders?q=SO-1'])
+    // owb-of-wf2 (walk fix W3): Sales › Orders itself shows the design's Sheet | List only (office-sheet/); the hook stays the customer
+    // Work tab's and Made-to-measure's, and Board / By promise week no longer open from Sales › Orders.
     const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("useOrdersSheet({ basePath: '/sales/orders' })")
+    expect(page).toContain('return <OfficeSheetPage />')
+    expect(page).not.toContain('useOrdersSheet(')
     expect(page.split('\n').length).toBeLessThan(30)
   })
 })
