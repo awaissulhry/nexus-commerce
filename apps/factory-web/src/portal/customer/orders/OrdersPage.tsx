@@ -68,8 +68,8 @@ import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft 
  * own sheet (GET /portal/sales-orders/sheet) for the group of the address (`?chip=<GROUP>`, none: everything open) and its search
  * (pages of 50 by `offset`) — its answer also carries the band's numbers, counted by the server — and the customer's requests (GET
  * /portal/inquiries, every state, up to 200: the group and the search narrow them here). Fills the band (Updated, New order, ⋯
- * Download (Excel)), tells of changes on the live channel without moving the rows ("N updates · Show"; a request's event reads the
- * requests again), and keeps what was loaded when the connection is gone. No print view, no CSV, no "On the way" any more (Z8, D7).
+ * Download (Excel)), reads a request again when the live channel says it moved (owr-s2-15: the design's List has no "N updates · Show"
+ * line; the old List view keeps it for the gallery only), and keeps what was loaded when the connection is gone. No print view, no CSV, no "On the way" any more (Z8, D7).
  */
 export function CustomerOrdersPage() {
   return (
@@ -119,7 +119,6 @@ function ListContainer() {
   const [read, setRead] = useState<OrdersRead | null>(null)
   const [rows, setRows] = useState<OrderRow[]>([])
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
-  const [updates, setUpdates] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const reading = useRef<AbortController | null>(null)
   // owb-po7b: Sheet (the default) or List (`?view=list` keeps it); the sheet's filter tab reads today's chips (All · In work · Shipped ·
@@ -150,7 +149,6 @@ function ListContainer() {
       setRead(next)
       setRows(ordersNow ? next.items : [])
       setState('ready')
-      setUpdates(0)
     } catch (error) {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
@@ -187,12 +185,10 @@ function ListContainer() {
 
   usePortalLive({
     onChange: (change) => {
-      if (read?.live.events.includes(change.type)) setUpdates((count) => count + 1)
       // B-TH-223: a request of this customer moved (our answer, a quote, its order): its row reads again in place.
       if (change.type.startsWith('inquiry.')) void loadRequests()
     },
     onReconnect: () => {
-      setUpdates((count) => count + 1)
       void loadRequests()
     },
   })
