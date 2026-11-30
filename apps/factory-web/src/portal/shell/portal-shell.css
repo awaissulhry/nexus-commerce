@@ -25,6 +25,11 @@
   --nds-primary-soft: color-mix(in srgb, var(--nds-grid-tone-emerald-bg), var(--nds-cyan-bg));
 }
 
+/* owr-b-10 (design base.css:53 `html.dark .brand`, app.js:64 the window root takes `brand` too): a DS window, menu or popup that opens
+   dark draws `.dark` on ITSELF (packages/ui Modal + lib/opens-dark), and the DS's own `.dark` block (tokens.css) sets the pale blue
+   primary again on that element. While the portal is shown, every such `.dark` surface takes the portal's teal too — a window's
+   primary button is teal in dark as in light, never pale blue. Same variables, DS tokens only; packages/ui untouched. */
+:root:has(.fw-portal) .dark,
 .dark:has(.fw-portal) {
   --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
   --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
