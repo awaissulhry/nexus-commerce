@@ -508,3 +508,27 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+
+/* owr-s2-6 (P3; design `orderTextCard()`): the text as the customer wrote it (its own line breaks), its lines in its words, its files. */
+.fw-plk-written {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fw-plk-written-lines,
+.fw-plk-written-files {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: var(--nds-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-plk-written-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

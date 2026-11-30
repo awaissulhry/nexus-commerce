@@ -1102,6 +1102,14 @@
       "quality": "Controllo qualità",
       "packed": "Imballato",
       "shipped": "Spedito"
+    },
+    "written": {
+      "title": "L'ordine come è stato scritto",
+      "info": "Cosa avete scritto quando avete inviato l'ordine: il testo, le righe con le vostre parole e i file.",
+      "lines": "Le righe con le vostre parole",
+      "line": "Riga {seq}",
+      "files": "I file che avete inviato",
+      "remakeTip": "Aprite l'ordine di cui è un rifacimento"
     }
   }
 }

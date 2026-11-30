@@ -10,6 +10,9 @@ import { dayAt, orderRecord, PREFIX, progressRead, requestsOf, shipmentsRead } f
 import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWhere'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
+import { WrittenLook } from './view/overview/LookCards'
+import { textCardOf } from '../../../lib/order-draft/written'
+import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
 
 /**
  * owr-s2-6 (owr- S2 "orders, both doors" — the portal order page + New order; LF2 plan.md § 1 group 3, R5 P2–P16, the 2026-11-30
@@ -134,6 +137,39 @@ describe('P4 — design HELP: "The factory designer helps you with the graphics.
   it('wall: never a designer’s name or an office person — the note names "the factory designer" only', () => {
     const html = drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined })
     expect(textOf(html)).not.toMatch(/Sara|Dina|Diana|supervisor|backup/i)
+    expect(scanText(html, BRAND_BETA)).toEqual([])
+  })
+})
+
+// ── P3 (coverage 2026-11-30; look C-P3): "The order as it was written" on the portal order page too — the office's ONE model ──────────
+describe('P3 — "The order as it was written" on the customer’s order page: the office’s ONE card model (lib), never a copy', () => {
+  const written = { subject: 'Made-up: team jackets', note: 'Made-up: 12 jackets with the yellow piping.\nSizes come Monday.', customLines: [{ seq: 1, kind: 'DESCRIBED', description: ' Jacket with a hood ' }, { seq: 2, kind: 'STYLE', description: null }], files: { references: [{ id: 'f-1', originalName: 'sketch.pdf' }, { id: 'f-2', originalName: null }] } }
+
+  it('one model for both doors: the office’s band model re-exports lib’s `textCardOf` (no second copy)', () => {
+    expect(officeTextCardOf).toBe(textCardOf)
+    expect(textCardOf(written)).toEqual({ subject: 'Made-up: team jackets', text: 'Made-up: 12 jackets with the yellow piping.\nSizes come Monday.', lines: [{ seq: 1, words: 'Jacket with a hood' }], files: [{ id: 'f-1', name: 'sketch.pdf' }] })
+    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // typed from the catalogue: no card
+    const office = readFileSync(new URL('../../../areas/sales/orders/record/band/model.ts', import.meta.url), 'utf8')
+    expect(office).toContain("export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'")
+    expect(office).not.toContain('export function textCardOf')
+  })
+
+  it('the card: its title, the text with its own line breaks, the lines in the customer’s words, the files by name; Remake of in its head', () => {
+    const card = textCardOf(written)!
+    const html = render(createElement(WrittenLook, { card, remake: { href: `${PREFIX}/orders/o-13`, name: 'Your order 13' } }))
+    const text = textOf(html)
+    for (const words of ['The order as it was written', 'Made-up: 12 jackets with the yellow piping.', 'Line 1 Jacket with a hood', 'sketch.pdf', 'Remake of Your order 13']) expect(text, words).toContain(words)
+    expect(html).toContain(`href="${PREFIX}/orders/o-13"`)
+    expect(textOf(render(createElement(WrittenLook, { card }), 'it'))).toContain("L'ordine come è stato scritto")
+  })
+
+  it('the Draft / Sent order page draws it from its own draft read; the page names no office series or person', () => {
+    const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('written: record ? textCardOf(record.request) : null')
+    const view = readFileSync(new URL('./view/RequestOrderView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("{model.tab === 'overview' && model.written ? <WrittenLook card={model.written} /> : null}")
+    const html = render(createElement(WrittenLook, { card: textCardOf(written)! }))
+    expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
     expect(scanText(html, BRAND_BETA)).toEqual([])
   })
 })

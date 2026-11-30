@@ -1102,6 +1102,14 @@
       "quality": "Quality check",
       "packed": "Packed",
       "shipped": "Shipped"
+    },
+    "written": {
+      "title": "The order as it was written",
+      "info": "What you wrote when you sent the order: the text, the lines in your words and the files.",
+      "lines": "The lines in your words",
+      "line": "Line {seq}",
+      "files": "The files you sent",
+      "remakeTip": "Open the order it is a remake of"
     }
   }
 }

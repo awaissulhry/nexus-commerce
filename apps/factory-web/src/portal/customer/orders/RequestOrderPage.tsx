@@ -28,6 +28,7 @@ import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrde
 import { useOffline } from './hooks'
 import { useRequestLines } from './request-lines' // owb-f1d
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
+import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
 
 /**
  * `/p/<party>/orders/requests/<id>` (owb-po5.2, lead settle 2): ONE route for both kinds of request. A Draft or Sent order (a
@@ -196,6 +197,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     notice,
     // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
     draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
+    // owr-s2-6 (P3, P/ui.js orderTextCard): the order as the customer wrote it — the office's ONE card model, read from the draft.
+    written: record ? textCardOf(record.request) : null,
     // owb-po6.1 + owb-f1d: the ONE lines table — a Draft changes here in place (owb-f1d) and in the order window (A's, still a door);
     // a sent order reads ("take it back to change it": the table's own words). The Your price column only for a price holder.
     lines:
