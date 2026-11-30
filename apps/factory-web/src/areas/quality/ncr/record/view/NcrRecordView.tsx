@@ -7,7 +7,7 @@ import { reportHref } from '../../api'
 import { EscalateDialog } from '../../view/EscalateDialog'
 import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { Freshness, RecordProblem, RecordSkeleton } from '../../../_shared/parts'
+import { RecordProblem, RecordSkeleton } from '../../../_shared/parts'
 import { bandHeld, isOpenStage, RECORD_TABS, type Say } from '../../model'
 import { NcrStepUp, SeverityTag, StagePill } from '../../parts'
 import { CloseNcrDialog } from '../../view/CloseNcrDialog'
@@ -23,17 +23,19 @@ import '../record.css'
 // ---- B-TH-266: the NCR on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6b (D12): the band's chips
 
 export type { NcrRecordActions, NcrRecordModel } from '../view-model'
 
 /**
  * SCR-145 — the NCR record (design quality.ncr "Record: NCR", a record page; `?tab=problem|containment|disposition|cost|linked`), on
- * RecordFrame (B-TH-266; threads plan O-QA-NCR, the rule of picture 38, the tabs of picture 39): the band in the shell's band row
- * (‹ Nonconformances, "<number> <title>", ONE pill — its stage —, its severity, where it came from, the site, the CAPA it is escalated
- * to, the freshness; ONE primary next step — Mark contained, Mark decided, Close NCR… — held with what is still missing; ⋯ Copy
- * number, Escalate to CAPA…, NCR report (PDF) (a new tab), Keep a version of the report, Close early, Open the PPE register entry,
- * Cancel NCR…, then the frame's Keyboard line), the Thread button (⌘J) and the NCR's ONE thread docked beside every tab — internal,
- * notes only (an NCR's thread is never shared) —, Activity's tools in its "⋯" (R-ACT). Tabs 6 → 5: Problem & evidence, Containment,
+ * RecordFrame (B-TH-266; threads plan O-QA-NCR, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row
+ * (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Nonconformances · the number · its title in plain words · ONE pill — its stage —
+ * · the chips: severity, where it came from, the site, PPE, the CAPA it is escalated to · ONE main next step — Mark contained, Mark
+ * decided, Close NCR… — held with what is still missing · ⋯ Copy number, Escalate to CAPA…, NCR report (PDF) (a new tab), Keep a
+ * version of the report, Close early, Open the PPE register entry, Cancel NCR…, the shell's Print, the Keyboard line; no Live word),
+ * and the NCR's ONE thread — internal, notes only (an NCR's thread is never shared) — in the office's chat panel (the page names its
+ * record: no Chat in this band), docked where there is no panel. Tabs 6 → 5: Problem & evidence, Containment,
  * Disposition, Cost (the cost grain only; absent otherwise), Linked records. Closing is the closing checklist and an e-signature (the
  * office's fresh code). Every banner is in the ONE notice of the body column.
  */
@@ -66,7 +68,7 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
       <RecordFrame
         recordType="Nonconformance"
         personId={model.personId ?? null}
-        band={{ back, title: state === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : r('band.title'), moreLabel: r('band.more') }}
+        band={{ back, title: state === 'loading' && model.can.view ? <Skeleton width={260} height={22} /> : r('band.title'), moreLabel: r('band.more'), design: true /* owr-b-6b (R1): the band never jumps */ }}
         thread={null}
         threadLabel={r('band.dockLabel')}
       >
@@ -123,30 +125,44 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
     ...(isOpenStage(ncr.stage) ? [{ id: 'cancel', label: r('band.cancel'), tone: 'danger' as const, disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelNcr', reason: '', busy: false, notice: null }) }] : []),
   ]
 
-  const source =
-    ncr.sourceType && ncr.sourceId ? (
-      <Link className="fw-q-link" href={recordHref(model.prefix, { type: ncr.sourceType, id: ncr.sourceId })}>
-        {r('band.from', { source: t(`recordType.${ncr.sourceType}`) })}
-      </Link>
-    ) : (
-      <span>{t(`source.${ncr.source}`)}</span>
-    )
-  const meta = (
-    <span className="fw-ncr-r-row">
-      <SeverityTag severity={ncr.severity} />
-      <Freshness asOf={model.asOf} live={model.live} />
-      {source}
-      {model.site && <span className="fw-q-code">{model.site.code}</span>}
-      {ncr.style?.ppe && <Tag tone="info">{r('band.ppe')}</Tag>}
-      {record.capaRecord && (
-        <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'Capa', id: record.capaRecord.id, label: record.capaRecord.number })}>
-          {r('band.capa', { number: record.capaRecord.number })}
+  // owr-b-6b (D12, R4): today's band parts as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); a chip
+  // that is a link today stays a link (never a button); the freshness left the band (W12: only the frame's "Updates paused" notice).
+  const source = (
+    <Tag tone="neutral" className={chipClassOf('neutral')}>
+      {ncr.sourceType && ncr.sourceId ? (
+        <Link className="fw-q-link" href={recordHref(model.prefix, { type: ncr.sourceType, id: ncr.sourceId })}>
+          {r('band.from', { source: t(`recordType.${ncr.sourceType}`) })}
         </Link>
+      ) : (
+        t(`source.${ncr.source}`)
       )}
-    </span>
+    </Tag>
   )
-  // B-TH-266: ONE pill in the band — the stage; the freshness travels with the identity.
-  const status = <StagePill stage={ncr.stage} />
+  const meta = (
+    <>
+      <SeverityTag severity={ncr.severity} flag />
+      {source}
+      {model.site && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {model.site.code}
+        </Tag>
+      )}
+      {ncr.style?.ppe && (
+        <Tag tone="info" className={chipClassOf('info')}>
+          {r('band.ppe')}
+        </Tag>
+      )}
+      {record.capaRecord && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'Capa', id: record.capaRecord.id, label: record.capaRecord.number })}>
+            {r('band.capa', { number: record.capaRecord.number })}
+          </Link>
+        </Tag>
+      )}
+    </>
+  )
+  // B-TH-266: ONE pill in the band — the stage.
+  const status = <StagePill stage={ncr.stage} flag />
 
   const linkedCount = record.links.length + record.holds.length
   // B-W2b-113: the Cost tab only for a reader with the cost grain (by address it says so).
@@ -166,14 +182,17 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
         threadLabel={r('band.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Nonconformance', id: ncr.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back,
-          title: `${ncr.number} ${ncr.title}`,
+          title: ncr.number,
+          ref: ncr.title, // owr-b-6b (R2): the title's sub-part in plain words
           status,
           meta,
           primary: primary ?? undefined,
           more: menu,
           moreLabel: r('band.more'),
+          design: true, // owr-b-6b (D12)
         }}
       >
         <Tabs ariaLabel={r('band.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
