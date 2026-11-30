@@ -185,7 +185,8 @@ describe('owr-s2-27 step 5: the Confirm window as the design — the promise not
     expect(String(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('scheda')
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('<Banner className="fw-od-promise" tone="info"')
-    expect(read('../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-left-width: 1px;\n}')
+    // owr-s2-30 (look round 5, the pin moved): no rule at all — the 1 px border all round is transparent (prototype base.css:203).
+    expect(read('../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-width: 1px;\n  border-color: transparent;\n}')
   })
   it('an open detail is one semibold line (the name and what is open)', () => {
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')

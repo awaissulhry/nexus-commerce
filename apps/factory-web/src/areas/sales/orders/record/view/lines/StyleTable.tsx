@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ChevronDown, ChevronRight, FileImage, Lock, Plus, Ruler } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileImage, Lock, MessageSquare, Plus, Ruler } from 'lucide-react'
 import { Card, Menu } from '@nexus/ui/components'
 import { Button, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -153,7 +153,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
   // today's per-size editor for the card (its first box focused). A card the draft changed opens on the per-size editor by itself.
   const [perSize, setPerSize] = useState<string | null>(null)
   const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)
-  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design's Material column */)
+  const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design's Material column */, !!model.flow /* owr-s2-30: the notes icon at the row's end */)
   const locks = locksOfCard(card, ctx.freeze)
   useEffect(() => {
     if (perSize === null) return
@@ -217,7 +217,7 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
  * out of its cell. The colour column takes the rest and never goes under COLOUR_MIN: on a narrow screen the table scrolls inside its
  * card (the colour column and the row's ⋯ stay in view), instead of crushing the colour names.
  */
-const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, unitPrice: 112 /* owr-s2-16b: room for its "agreed" tag */, lineTotal: 108, readyBy: 92, more: 44 })
+const COL_WIDTH: Readonly<Record<Exclude<Column['key'], 'colour'>, number>> = Object.freeze({ size: 64, sizes: 200, pieces: 64, material: 140 /* owr-s2-16b */, unitPrice: 150 /* owr-s2-16b: room for its "agreed" tag; owr-s2-30: the tag before the box, on its line (prototype rec.js:378) */, lineTotal: 108, readyBy: 92, notes: 44 /* owr-s2-30 */, more: 44 })
 const COLOUR_MIN = 160
 const tableMinWidth = (columns: readonly Column[]): number => columns.reduce((sum, column) => sum + (column.key === 'colour' ? COLOUR_MIN : COL_WIDTH[column.key]), 0)
 
@@ -305,7 +305,8 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
   const vat = ctx.basis.kind === 'vat' || ctx.basis.kind === 'vatNone'
   switch (column.key) {
     case 'colour':
-      return <th scope="col">{t('lines.col.colour')}</th>
+      // owr-s2-30 (look round 5 S2-13; prototype rec.js:379 `<th>Line</th>`): on the design face the first column is the order's Line.
+      return <th scope="col">{ctx.model.flow ? <LineHead /> : t('lines.col.colour')}</th>
     case 'size':
       return (
         <th scope="col" className="fw-lt-size">
@@ -342,6 +343,8 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
           {t('lines.col.readyBy')}
         </th>
       )
+    case 'notes':
+      return <NotesHead />
     default:
       return (
         <th scope="col" className="fw-lt-more">
@@ -354,7 +357,8 @@ function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
 /** One colour row: its main row (every column) and, when open, its notes fold. */
 function Row({ row, card, columns, ctx, style, below, above, onPerSize }: { row: CardRow; card: StyleCardModel; columns: readonly Column[]; ctx: LinesCtx; style: StyleDetail | null | undefined; below: (size: string) => string | null; above: (size: string) => string | null; /** owr-s2-4 step 3: the Sizes cell opens the per-size editor. */ onPerSize?: () => void }) {
   const t = useT('orders')
-  const [open, setOpen] = useState(false)
+  // owr-s2-30 (prototype rec.js:375 `open = … || it.note || it.fnote`): on the design face a line that holds a note shows it at first.
+  const [open, setOpen] = useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).notes > 0)
   const { draft } = ctx
   const isNew = row.kind === 'new'
   const removed = row.kind === 'line' && row.removed
@@ -509,7 +513,14 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
       )
     }
     case 'material':
-      return <MaterialCell row={row} />
+      return <MaterialCell row={row} ctx={ctx} />
+    case 'notes':
+      // owr-s2-30 (look round 5 S2-13; prototype rec.js:375 `lacts`): the line's notes icon at the row's end — it opens the notes fold.
+      return (
+        <td className="fw-lt-notecell fw-lt-keep">
+          {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}
+        </td>
+      )
     case 'unitPrice': {
       const price = unitPriceOf(row, draft)
       const lock = line ? priceLockOf(ctx.freeze, line.id) : null
@@ -524,6 +535,9 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
         <td className={`fw-lt-fact fw-lt-num fw-lt-price${changed ? ' fw-lt-changed' : ''}`} data-label={t('lines.col.unitPrice')} title={shipped ? t('lines.cell.priceShipped', { count: line!.progress.shipped }) : lock ? lockWords(lock, t, d) : undefined}>
           <span className="fw-lt-cell">
             <span className="fw-lt-cell-value">
+              {/* owr-s2-30 (look round 5 S2-13; prototype rec.js:378 `<span class="ptag">agreed</span><span class="muted">€</span>[box]`): on the
+                  design face the tag stands before the price, on its line */}
+              {ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} inline /> : null}
               {(lock || shipped) && !box && <Lock size={12} aria-hidden />}
               {box ? (
                 <Box id={priceCellId(row.key)} label={t('editor.priceOf', { colour: name })} value={typed ?? (price === null ? '' : price)} decimal onType={(text) => ctx.actions?.linesTab?.onPrice?.(row.key, text)} invalid={badPriceText(typed)} lead={lock ? <Lock size={11} aria-hidden /> : undefined} />
@@ -533,7 +547,7 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen }: { c
             </span>
             {clash ? <ClashChoice clash={clash} ctx={ctx} /> : changed && line ? <span className="fw-lt-was">{t('lines.cell.was', { value: priceText(line.unitPrice ?? null, locale) })}</span> : null}
             {/* owr-s2-16b (prototype rec.js:378): where the saved price came from — "agreed" (the customer's agreed price) or "by hand"; gone once typed */}
-            {line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}
+            {!ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}
             {apart > 0 && <span className="fw-lt-sub">{t('lines.row.sizesApart', { count: apart })}</span>}
           </span>
         </td>
@@ -610,7 +624,8 @@ function ColourCell({ row, ctx, notes, open, onOpen }: { row: CardRow; ctx: Line
   if (row.kind === 'new' && ctx.reader.prices && unitPriceOf(row, ctx.draft) === null) quiet.push(<span key="list">{t('lines.row.listPrice', { customer: order.party?.legalName ?? '' })}</span>)
   if (mtm && line?.rider) quiet.push(<span key="rider">{t('lines.rider', { rider: line.rider.name, garment: line.rider.garmentType, revision: line.rider.revision })}</span>)
   const hasNotes = notes.notes > 0 || notes.files > 0
-  if (!removed && (hasNotes || ctx.boxes))
+  // owr-s2-30: on the design face the notes open from the icon at the row's end (the Notes column), not from a link under the name.
+  if (!removed && (hasNotes || ctx.boxes) && !model.flow)
     quiet.push(
       <Button key="notes" variant="link" inline wrap className="fw-lt-notes-toggle" aria-expanded={open} onClick={onOpen}>
         {hasNotes ? [notes.notes > 0 ? t('lines.notes.count', { count: notes.notes }) : null, notes.files > 0 ? t('lines.notes.files', { count: notes.files }) : null].filter(Boolean).join(' · ') : t('lines.notes.add')}
@@ -803,26 +818,71 @@ function MaterialHead() {
   return <th scope="col">{f('owr.lines.material')}</th>
 }
 
-/** The line's material (its MATERIAL option, owr-s2-2), "Not decided yet" when none is picked; a new colour row: "—" (picked later). */
-function MaterialCell({ row }: { row: CardRow }) {
+/**
+ * The line's material (its MATERIAL option, owr-s2-2), "Not decided yet" when none is picked; a new colour row: "—" (picked later).
+ * owr-s2-30 (look round 5 S2-13; prototype rec.js:368 `select.cin.le` "Not decided yet" + the materials, `.open` dashed while none): on the
+ * design face, for who may change the line's options (its ⋯ "Options and artwork…" offered and not held), the cell is the design's
+ * select face — the material with its chevron — and a press opens that line's Options window, where the material is picked (the line's
+ * MATERIAL option: no other write of it exists). Anyone else reads the words.
+ */
+function MaterialCell({ row, ctx }: { row: CardRow; ctx: LinesCtx }) {
   const f = useFlowWords()
   const material = row.kind === 'line' ? row.line.material : undefined
+  const words = material ? material.name : material === null ? f('owr.lines.notDecided') : '—'
+  const door = ctx.model.flow && row.kind === 'line' && !row.removed && ctx.reader.moves ? ctx.menu.movesOf([row.key]).find((move) => move.id === 'options' && move.held === null) : undefined
   return (
     <td className="fw-lt-fact" data-label={f('owr.lines.material')}>
       <span className="fw-lt-cell">
-        <span className="fw-lt-cell-value">{material ? material.name : material === null ? <span className="fw-lt-muted">{f('owr.lines.notDecided')}</span> : '—'}</span>
+        <span className="fw-lt-cell-value">
+          {door ? (
+            <button type="button" className={material ? 'fw-lt-matbtn' : 'fw-lt-matbtn is-open'} aria-haspopup="dialog" aria-label={f('owr.lines.materialOpen', { line: rowName(row), material: words })} onClick={() => ctx.actions?.linesTab?.onOptions?.(door.lineId)}>
+              <span className="fw-lt-matbtn-v">{words}</span>
+              <ChevronDown size={14} aria-hidden />
+            </button>
+          ) : material ? (
+            material.name
+          ) : material === null ? (
+            <span className="fw-lt-muted">{words}</span>
+          ) : (
+            '—'
+          )}
+        </span>
       </span>
     </td>
   )
 }
 
-/** "agreed" (neutral) or "by hand" (warning), as the design's small price tag. */
-function PriceSourceTag({ source }: { source: 'AGREED' | 'HAND' }) {
+/** "agreed" (neutral) or "by hand" (warning), as the design's small price tag; `inline` (owr-s2-30): before the price, on its line. */
+function PriceSourceTag({ source, inline = false }: { source: 'AGREED' | 'HAND'; inline?: boolean }) {
+  const f = useFlowWords()
+  const tag = <Tag tone={source === 'HAND' ? 'warning' : 'neutral'}>{f(source === 'HAND' ? 'owr.lines.byHand' : 'owr.lines.agreed')}</Tag>
+  return inline ? tag : <span className="fw-lt-sub">{tag}</span>
+}
+
+/** owr-s2-30 (prototype rec.js:379 `<th>Line</th>`): the first column's head on the design face. */
+function LineHead() {
+  const f = useFlowWords()
+  return <>{f('owr.lines.line')}</>
+}
+
+/** owr-s2-30 (prototype rec.js:379: the last heads are empty): the notes column's head, said to a screen reader only. */
+function NotesHead() {
   const f = useFlowWords()
   return (
-    <span className="fw-lt-sub">
-      <Tag tone={source === 'HAND' ? 'warning' : 'neutral'}>{f(source === 'HAND' ? 'owr.lines.byHand' : 'owr.lines.agreed')}</Tag>
-    </span>
+    <th scope="col" className="fw-lt-notecell">
+      <span className="nds-vh">{f('owr.lines.notes')}</span>
+    </th>
+  )
+}
+
+/** owr-s2-30 (prototype rec.js:375 `ibtn('leNote', …, 'msg', open ? 'Hide the notes of this line' : 'Notes of this line', 'ghost')`). */
+function NotesIcon({ name, open, onOpen }: { name: string; open: boolean; onOpen: () => void }) {
+  const f = useFlowWords()
+  const words = f(open ? 'owr.lines.notesHide' : 'owr.lines.notesShow', { line: name })
+  return (
+    <Button size="sm" variant="quiet" aria-label={words} title={words} aria-expanded={open} onClick={onOpen}>
+      <MessageSquare size={14} aria-hidden />
+    </Button>
   )
 }
 // ---- end owr-s2-16b

@@ -149,12 +149,27 @@
   min-height: 56px;
   padding: 0 var(--nds-space-20);
   border-width: 2px;
+  font-size: 17px;
   font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
 }
 .fw-ftabs .fw-ftab .nds-floor-btn-label {
   overflow-wrap: normal;
   white-space: nowrap;
+}
+/* owr-s5-23 step 1 (look S5-10 (1), S5-11 (1): at 834 'Me' was cut — each tab 6–13 px wider than P's, the row 24 px in / P 16; P v2.css
+   :277-279 `.fl-nav{padding:10px 16px 0}`, `.fl-nav button{font-size:17px}`, `.fl-nav button .ic{width:24px;height:24px}`): a tab's words
+   17 px (above) and its icon 24 px — not the floor tier's 18 px words and 28 px icons — and the row 16 px in from the frame's edge (the
+   banner's inline padding, not the tier's 24), so Baskets · Baskets board · Scan · Chains · Chat · Me stand whole on ONE row at 834.
+   Still 56 px high: nothing under 48 to tap. A phone-wide frame has no tab row (the bottom bar below). */
+.fw-ftabs .fw-ftab .nds-floor-icon {
+  width: 24px;
+  height: 24px;
+}
+@container nds-floor-frame (min-width: 760px) {
+  .fw-floor-phone > .nds-floor-frame-banner {
+    padding: var(--nds-space-10) var(--nds-space-16) 0;
+  }
 }
 @container nds-floor-frame (max-width: 899.98px) {
   .fw-ftabs {

@@ -5,6 +5,7 @@ import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartmen
 import { useDepartmentWords } from '../../department/words'
 import type { SheetDepartmentStep } from '../model'
 import '../../department/department.css'
+import '../../dept-solid/dept-solid.css' // owr-s2-30: done / now in the tone's SOLID step, light and dark (prototype v2.css:136 `--t-solid`)
 import '../orders-sheet.css'
 
 /** A step's state in the department catalogue's words (`bar.*`, the words lib/department's bar says). */

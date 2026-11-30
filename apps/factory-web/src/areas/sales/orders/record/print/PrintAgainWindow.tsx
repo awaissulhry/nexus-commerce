@@ -69,6 +69,8 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
   const [pages, setPages] = useState<AgainPage[] | null>(null)
   const [cards, setCards] = useState<SheetCard[] | null>(null)
   const [cardsMissing, setCardsMissing] = useState(false)
+  // owr-s2-30 (M-118): the preview says the order was never printed (no first print): the design's words, no pages, no cards, no act.
+  const [notPrinted, setNotPrinted] = useState(false)
   const [readFailed, setReadFailed] = useState<string | null>(null)
   const [form, setForm] = useState<AgainForm>(EMPTY)
   const [busy, setBusy] = useState(false)
@@ -88,6 +90,9 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
     printStartPreview(api, orderId)
       .then((preview) => {
         if (!live) return
+        // owr-s2-30 (M-118): an order in production with no first print (made in production without "Print and start the work") has
+        // nothing to print again: the print sheet's read answers 404 "Nothing was printed yet" — that is no failed read of the cards.
+        if (preview.printedAt === null) setNotPrinted(true)
         setPages(againPagesWith(againPagesOf(preview.pages), preview.pages, pageOnly))
         setBefore(preview.printedAgain)
       })
@@ -166,11 +171,11 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
 
   const model: PrintAgainViewModel = {
     open,
-    state: readFailed ? 'failed' : pages === null || cards === null ? 'reading' : 'ready',
+    state: readFailed ? 'failed' : notPrinted ? 'notPrinted' : pages === null || cards === null ? 'reading' : 'ready',
     readProblem: readFailed,
     pages: pageViews,
     cards: cards ?? [],
-    cardsMissing,
+    cardsMissing: cardsMissing && !notPrinted,
     form,
     held,
     busy,

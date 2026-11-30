@@ -159,6 +159,9 @@
     },
     "pieces": {
       "counted": "Contati dalle taglie o dalle persone: cambiale lì."
+    },
+    "notes": {
+      "onOrder": "Sull’ordine — il cliente la vede"
     }
   },
   "name": {

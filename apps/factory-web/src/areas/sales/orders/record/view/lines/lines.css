@@ -439,7 +439,8 @@
     position: static;
     flex: 1 1 calc(100% - 52px);
   }
-  .fw-lt-table tr.fw-lt-main > td.fw-lt-more {
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-more,
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-notecell {
     position: static;
     flex: 0 0 auto;
     width: auto;
@@ -516,6 +517,9 @@
 .fw-lt { container: fw-lt / inline-size; }
 .fw-lt-cards { grid-template-columns: minmax(0, 1fr); }
 @container fw-lt (min-width: 860px) { .fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* owr-s2-30 (look round 5, F: the SENT order's Charges and Totals stood one under the other at 1440): the pair's own rule wins over the
+   kit's one-column `.fw-pt-pairs` whatever order the two files load in (the Sent page has no `pt` room of the kit to make it two). */
+@container fw-lt (min-width: 860px) { .fw-pt-pairs.fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* owr-s2-4 step 3 (O10; prototype rec.js linesTable "Sizes"): ONE Sizes cell per line, "S 2 · M 3 · L 1"; a press opens the per-size
    editor. The button reads as the cell's words (a quiet field), the focus ring is the DS one. Tokens only. */
@@ -557,3 +561,30 @@
 /* owr-s2-27 (look round 3 S2-13; prototype rec.js linesTab Totals): the four facts two by two — PIECES | LINES / CHARGES | TOTAL — at
    every width (the design's half-width card), never three in a row with the total under them. */
 .fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* owr-s2-30 (look round 5 S2-13; prototype v2.css:900-901 `table.ledit select.cin.le` · `.cin.le.open{border-style:dashed}`): on the design
+   face a line's Material is the design's select face — a door to the line's Options window (where its material is picked). */
+.fw-lt-matbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 var(--nds-space-8);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lt-matbtn:hover { border-color: var(--nds-border-strong); }
+.fw-lt-matbtn:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-lt-matbtn.is-open { border-style: dashed; }
+.fw-lt-matbtn-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* owr-s2-30: the Notes column (the msg icon at the row's end, before the ⋯): its button at the right of its cell; not sticky (the ⋯ is). */
+.fw-lt-table .fw-lt-notecell { text-align: right; }

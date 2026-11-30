@@ -613,7 +613,8 @@ export const orderSchema = z.object({
   number: z.string(),
   companyId: z.string(),
   partyId: z.string(),
-  party: z.object({ code: z.string(), legalName: z.string() }).nullable(),
+  // owr-s2-30 (BASE's final look B-4): + tradeName, the customer's short name (the band's ref; null or absent: the legal name).
+  party: z.object({ code: z.string(), legalName: z.string(), tradeName: z.string().nullable().optional() }).nullable(),
   customerRef: z.string().nullable(),
   /** B-SA-070b: the customer's own number of the order ("Your order 12"; absent or null: none given yet). */
   customerSeq: z.number().nullable().optional(),

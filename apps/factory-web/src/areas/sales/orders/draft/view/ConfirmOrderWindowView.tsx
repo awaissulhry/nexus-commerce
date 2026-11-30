@@ -35,6 +35,9 @@ export interface ConfirmWindowModel {
   readonly today: string
   /** owr-s2-4 step 5 (O13): the order's picture — the page's ONE batch read of the request's picture (absent: a design case, the shirt). */
   readonly picture?: { readonly read: ReadPictures | null } | null
+  /** owr-s2-30 (look round 5, S2-16 / M-2; prototype office.js:148 `custOf(o).name · N pieces`): the customer's short name (its trade name,
+   * else its legal name: the office read's `party.name`); absent or null while not read: the pieces alone. */
+  readonly customer?: string | null
 }
 
 /**
@@ -90,7 +93,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           </span>
           <span className="fw-od-cfcard-said">
             <strong>{[record.request.number, title].filter(Boolean).join(' · ')}</strong>
-            <span className="fw-od-quiet">{f('lm.confirm.pieces', { count: record.request.summary.pieces })}</span>
+            <span className="fw-od-quiet">{[model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}</span>
           </span>
         </div>
         {confirm.failed ? <Banner tone="danger" title={confirm.failed === 'cf.failed' ? f('cf.failed') : confirm.failed} /> : null}
@@ -135,9 +138,10 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         {/* owb-of-lm10 (prototype): the promise said once, in a blue note under the two days. */}
         {/* owr-s2-4 step 5 (M-2): the blue note says its sentence ONCE (the design's words), no bold title repeating it. */}
         {/* owr-s2-27 (look round 3 S2-16; prototype office.js:152 `.note.info`): its first sentence bold, the rest plain ("Production ›"), a
-            plain box (no accent rule: fw-od-promise). */}
-        <Banner className="fw-od-promise" tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNoteHead')}>
-          {f('owr.confirm.promiseNote')}
+            plain box (no accent rule: fw-od-promise). owr-s2-30 (look round 5): ONE paragraph — the bold sentence inline, then the rest, in
+            the page's dark text; no rule at all (order-draft.css). */}
+        <Banner className="fw-od-promise" tone="info" icon={<CalendarDays size={18} aria-hidden />}>
+          <b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}
         </Banner>
         {rows.map((row) => {
           const entry = confirm.entries[row.id]

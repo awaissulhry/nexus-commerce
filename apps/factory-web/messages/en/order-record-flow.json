@@ -288,7 +288,12 @@
       "notDecided": "Not decided yet",
       "notDecidedFlag": "Material: not decided",
       "agreed": "agreed",
-      "byHand": "by hand"
+      "byHand": "by hand",
+      "line": "Line",
+      "notes": "Notes",
+      "notesShow": "Notes of {line}",
+      "notesHide": "Hide the notes of {line}",
+      "materialOpen": "The material of {line}: {material}. Change it in the line’s options"
     },
     "mock": {
       "openBig": "Open the mockup big",
@@ -401,6 +406,7 @@
       "promiseNote": "The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”."
     },
     "band": {
+      "newOrder": "New order",
       "people": "The people of this order",
       "customer": "The customer's person",
       "factory": "The factory"
@@ -408,6 +414,7 @@
     "withSales": {
       "title": "This order is with sales.",
       "body": "You see it when design work is asked, or when it is confirmed.",
+      "bodyOrder": "You see it when design work is asked, or when someone adds you to the order.",
       "head": "With sales"
     },
     "draftTabs": {

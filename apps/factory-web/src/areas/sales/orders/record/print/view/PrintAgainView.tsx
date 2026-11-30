@@ -35,7 +35,8 @@ export interface AgainPageView extends AgainPage {
 
 export interface PrintAgainViewModel {
   readonly open: boolean
-  readonly state: 'reading' | 'failed' | 'ready'
+  /** owr-s2-30 (M-118): `notPrinted` — the order was never printed (the preview's printedAt is null): the design's words only. */
+  readonly state: 'reading' | 'failed' | 'notPrinted' | 'ready'
   /** Why it could not be read (a `shipments` word: problem.read.*). */
   readonly readProblem: string | null
   readonly pages: readonly AgainPageView[]
@@ -100,6 +101,8 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('again.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
+        {/* owr-s2-30 (M-118; prototype app.js:229 rpNoWord): never printed — nothing to print again, the way to the first print in words. */}
+        {model.state === 'notPrinted' ? <Banner tone="info">{t('again.notPrinted')}</Banner> : null}
         {model.state === 'ready' ? <Ready model={model} actions={actions} /> : null}
         {model.writeProblem ? (
           <Banner tone="danger" title={s(model.writeProblem.key)}>
