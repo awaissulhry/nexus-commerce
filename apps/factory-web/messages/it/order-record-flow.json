@@ -526,6 +526,25 @@
       "onCustomer": "In attesa di {customer}",
       "still": "Ancora da fare",
       "production": "Produzione"
+    },
+    "agree": {
+      "tag": {
+        "waiting": "Attende che il cliente accetti",
+        "notConfirmed": "Non ancora confermato",
+        "design": "Il design attende l’approvazione",
+        "agreed": "D’accordo"
+      },
+      "waiting": "Hai cambiato l’ordine. Al cliente si chiede di accettarlo.",
+      "notConfirmed": "Non hai ancora confermato l’ordine.",
+      "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
+      "designWaits": "Il design attende ancora l’approvazione del cliente.",
+      "theirs": "Il loro ordine",
+      "ours": "La nostra conferma",
+      "sentBy": "Inviato da {name} · {date}",
+      "sent": "{number} inviato · {date}",
+      "notYet": "Non ancora confermato",
+      "sentVersion": "Versione {version} inviata · {date}",
+      "confirmed": "Confermato"
     }
   }
 }
