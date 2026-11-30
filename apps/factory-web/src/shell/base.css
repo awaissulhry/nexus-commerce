@@ -94,3 +94,21 @@ body {
   --nds-fchip-on-border: var(--nds-primary);
   --nds-fchip-on-fg: var(--nds-text);
 }
+
+/* owr-b-17 (17.2, look BASE B-27; S4 SP-1): NO COLUMN DIVIDERS in a grid's header row, as the design's tables draw none (prototype
+   css/v2.css:888 `table.lt2 th{…border-bottom:1px solid var(--nds-border)…}` — the products list prod.js:57 and the record tables;
+   css/base.css:183 `.tbl th` the same: one line under the header, none between its cells). The DS grid draws a 2 px mark, 30 % of the
+   header's height, between header cells (packages/ui grid/theme/theme.ts:48-52 `HEADER_COLUMN_PARTITION` → AG's
+   `--ag-header-column-border`, which AG's `.ag-header-cell::after` draws as its right border; colour `--nds-grid-partition` =
+   `--nds-border-subtle`). WHERE: every DS grid (`.nds-ag-wrap`) while the office or the portal is the page — the variable is set on the
+   header cell, so its `::after` draws no line (AG states the param on the grid's root wrapper; the cell's own declaration wins, at any
+   weight). The floor keeps its kit.
+   KEPT: (1) the column RESIZE HANDLE: the DS turns its resting mark off (theme.ts:51) and draws an accent bar while the pointer is on it
+   or it is dragged (grid/theme/grid.css:295-302); the handle, its col-resize pointer and that bar are untouched — a resizable column
+   still shows where to grab, as the design's handle shows itself only under the pointer (v2.css:863 `.colrs::after` opacity 0, then
+   `:hover`). (2) the column-GROUP strip's partitions (`.ag-header-group-cell`, full height, grid.css:265-266): only a list that names
+   column groups has the strip, and the design's strip draws its line (v2.css:436 + :438 `.sheet th{…border-right:1px solid…}`).
+   DS tokens only, no raw colour; packages/ui untouched. */
+:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap .ag-header-cell {
+  --ag-header-column-border: none;
+}
