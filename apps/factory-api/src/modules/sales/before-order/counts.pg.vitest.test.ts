@@ -224,7 +224,8 @@ describe('B-CQ-002 GET /sales/before-order/counts and the per-party helper', () 
         const response = await call(session, `/sales/before-order/counts?partyId=${party}`)
         if (response.statusCode === 404) continue // the limited person on P3: case 3
         expect(response.statusCode, `${session} ${response.body}`).toBe(200)
-        const { partyId: _partyId, sampleRounds: _sampleRounds, asOf: _asOf, ...single } = response.json() as Json
+        // owr-s4-1: the price asks are the single route's own part (pricing/asks.ts), like the sample rounds.
+        const { partyId: _partyId, sampleRounds: _sampleRounds, priceAsks: _priceAsks, asOf: _asOf, ...single } = response.json() as Json
         expect(many.get(party), `${session} ${party}`).toEqual(single)
       }
     }
@@ -304,7 +305,9 @@ describe('B-CQ-002 GET /sales/before-order/counts and the per-party helper', () 
 
   it('case 5 — the money wall: Sales’ answer holds counts only (no amount, no person: a deep key walk)', async () => {
     const answer = await counts('sales', P1, `&companyId=${companyA}`)
-    const allowed = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'asOf', ...BEFORE_ORDER_GROUPS])
+    // owr-s4-1: + priceAsks — null for Sales (no price grain: a wish is a price), a count only.
+    expect(answer.priceAsks).toBeNull()
+    const allowed = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'priceAsks', 'asOf', ...BEFORE_ORDER_GROUPS])
     for (const key of keysOf(answer)) expect(allowed.has(key), key).toBe(true)
     for (const [path, value] of leavesOf(answer)) {
       if (path === 'partyId' || path === 'asOf') continue

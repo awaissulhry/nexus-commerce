@@ -1,0 +1,271 @@
+/* owr-s4-3 — THE AGREED GRID (lib/agreed-grid) and the two agreed prices pages around it: layout only, design-system tokens only (no raw
+   colour). The grid's own look (the strip's group tones, the selection column, the heads) is the design system's NexusGrid; this file
+   places the card's bar, the cells (prototype v2.css .pcell / .pmeta / .pin2 / .pst / .szb / .cin.brk, :658-679), the customer chips
+   (.brandchips / .bchip, :582-584) and the page's column. */
+
+/* ---- the page: chips → note → one card per customer; nothing wider than the screen (the grid scrolls inside its card) ---- */
+.fw-agr-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-agr-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-agr-shut {
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-agr-note .fw-agr-notebody {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+}
+
+/* ---- the customer chips (office) ---- */
+.fw-agr-bchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-agr-bchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 var(--nds-space-14) 0 var(--nds-space-8);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+.fw-agr-bchip > svg {
+  margin-left: var(--nds-space-4);
+}
+.fw-agr-bchip[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-agr-bchip:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+/* the customer's letter (prototype .cav.sm): one letter on the primary colour */
+.fw-agr-cav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+/* ---- a card: its bar, the bulk bar, the foot ---- */
+.fw-agr {
+  min-width: 0;
+}
+.fw-agr-who,
+.fw-agr-chips,
+.fw-agr-baracts,
+.fw-agr-pct {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-agr-pct {
+  flex-wrap: nowrap;
+  gap: var(--nds-space-4);
+}
+.fw-agr-pctfield {
+  width: 64px;
+}
+.fw-agr-strong {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-agr-muted {
+  color: var(--nds-text-2);
+}
+.fw-agr-small {
+  font-size: var(--nds-font-size-xs);
+}
+.fw-agr-ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-agr-selcount {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-agr-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+/* a chip (prototype .pst): the ask's chip is dashed */
+.fw-agr-chip {
+  white-space: nowrap;
+}
+.fw-agr-chip.is-ask,
+.fw-agr-chip.is-asks {
+  border: 1px dashed var(--nds-warning);
+}
+
+/* ---- the cells ---- */
+.fw-agr-cell {
+  display: flex;
+  align-items: center;
+}
+.fw-agr-cell-num,
+.fw-agr-head-num {
+  justify-content: flex-end;
+  text-align: right;
+}
+.fw-agr-num-text {
+  font-variant-numeric: tabular-nums;
+}
+.fw-agr-cell-asked {
+  background: var(--nds-warning-soft);
+}
+.fw-agr-id {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  height: 100%;
+}
+/* the leather (prototype .szb): a small dark chip in the mono font */
+.fw-agr-mat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-chrome-bg);
+  color: var(--nds-text-inverse);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-agr-add {
+  gap: var(--nds-space-6);
+}
+.fw-agr-plus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-primary-soft);
+  color: var(--nds-primary);
+}
+.fw-agr-add .nds-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fw-agr-pcell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+/* the chips of a cell go to a second line when the cell is narrow; the tick of an asked price is never cut away (round 36 W1-36) */
+.fw-agr-pmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  row-gap: 3px;
+  min-width: 0;
+}
+.fw-agr-pin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-agr-field {
+  width: 74px;
+}
+.fw-agr-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fw-agr-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text);
+}
+.fw-agr-locked > svg {
+  color: var(--nds-text-2);
+}
+.fw-agr-addrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  height: 100%;
+}
+
+/* ---- the heads: a step's end typed in the head (prototype .cin.brk), the × beside it; the strip's lock ---- */
+.fw-agr-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  white-space: nowrap;
+}
+.fw-agr-brkfield {
+  width: 58px;
+}
+.fw-agr-brk {
+  text-align: center;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-agr-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+
+/* ---- a phone: the bars wrap; the page never scrolls sideways (the grid scrolls inside its card) ---- */
+@media (max-width: 639px) {
+  .fw-agr-baracts {
+    width: 100%;
+  }
+}

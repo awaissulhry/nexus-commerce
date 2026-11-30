@@ -24,8 +24,9 @@ import { seedDay, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' futu
  *   - off-standard time: approval by someone else, the site's day, an ended block changed only with a labour edit in
  *     the same transaction, one running block per worker, nothing changes in a closed line day, which closes only once
  *     its time is coded;
- *   - labour edits and disputes; help calls (one open per station and type, forward only, the station's line, the
- *     caller only where workers are named) and their routing; dispatch, coupons, findings, targets, handover notes,
+ *   - labour edits and disputes; help calls (one open per station, type and basket — owr-b-8 D5, …_owr_wave2_guards: a call
+ *     about no basket one per station and type as before —, forward only, the station's line, the caller only where workers
+ *     are named) and their routing; dispatch, coupons, findings, targets, handover notes,
  *     crews and device modes; a work order's rush flag and split; the floor checks of a site;
  *   - the seeds are idempotent.
  * The refusals are check_violation (SQLSTATE 23514), a duplicate open row a unique violation (23505); their messages are
@@ -462,8 +463,18 @@ describe('help calls and their routing (MES-142…148)', () => {
   const call = (extra: Record<string, unknown> = {}) =>
     insert(asOperator(), 'HelpCall', { id: randomUUID(), siteId: A.site, typeId: andon.typeIds.maintenance, stationId: A.sew2, lineId: A.line, sentAt: new Date().toISOString(), ...extra })
 
-  it("one open call per station and type; the station's line; the caller only where the site names workers", async () => {
+  // owr-b-8 D5 (the Owner's yes; …_owr_wave2_guards): one open call per station, type and BASKET. Was "one open call per station
+  // and type" for every call; a call about no basket keeps that key (HelpCall_one_open_per_station_type, now WHERE "bundleId" IS NULL).
+  it("one open call per station, type and basket; the station's line; the caller only where the site names workers", async () => {
+    // A call about no basket: SEW-02's open maintenance call (the seed's) is the one; a second is refused, as before.
     await expect(call()).rejects.toThrow(UNIQUE)
+    // NEW (D5): a call about a basket goes out beside it; the same basket again is refused (HelpCall_one_open_per_station_type_basket);
+    // another basket of the same station and type is its own call (two damaged baskets are two problems).
+    const aboutBasket = (bundle: 0 | 1) => call({ workOrderId: p().workOrderId, bundleId: p().bundleIds[bundle] })
+    expect(await aboutBasket(0)).toBe(1)
+    await expect(aboutBasket(0)).rejects.toThrow(UNIQUE)
+    expect(await aboutBasket(1)).toBe(1)
+    expect(await count(`SELECT count(*) AS n FROM "HelpCall" WHERE "stationId" = $1::uuid AND "typeId" = $2::uuid AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [A.sew2, andon.typeIds.maintenance])).toBe(3)
     await expect(call({ typeId: andon.typeIds.teamLeader, workerId: operator() })).rejects.toThrow(/names employee none, but worker .* is the floor sign-in of/)
     await expect(call({ typeId: andon.typeIds.teamLeader, employeeId: E.operator })).rejects.toThrow(/names an employee only with the worker/)
     expect(await call({ typeId: andon.typeIds.teamLeader, workerId: operator(), employeeId: E.operator })).toBe(1)

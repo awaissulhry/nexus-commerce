@@ -2,7 +2,7 @@
 
 import type { KeyboardEvent } from 'react'
 import { ChevronLeft, Download, ExternalLink, FolderOpen, Lock, MessageSquare } from 'lucide-react'
-import { Banner, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileRow, Modal } from '../../../../../../lib/i18n/ds-parts'
@@ -13,7 +13,7 @@ import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 // F-CP-161: the priced documents' lock line in MW1's words (record-files `priced.*`).
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { OrderFile, OrderFilesGroup, OrderWorksheet } from '../api'
-import { leftOutOf, lookOf, openableOf, orderFilesCount, orderNameOf, orderThreadDoor, pricedLeftOutOf, sectionsOf, type OrderFilesActions, type OrderFilesEntry, type OrderFilesModel, type OrderThreadChoice, type ShownFile } from '../model'
+import { hasOrderFiles, leftOutOf, lookOf, openableOf, orderFilesCount, orderNameOf, orderThreadDoor, pricedLeftOutOf, sectionsOf, type OrderFilesActions, type OrderFilesEntry, type OrderFilesModel, type OrderThreadChoice, type ShownFile } from '../model'
 import '../order-files.css'
 
 /**
@@ -27,47 +27,30 @@ import '../order-files.css'
  * measurements right (n)", counted, never dropped); a PDF or a picture opens BESIDE the list (DS PdfViewer, or the picture as it
  * is), Download beside it; on a phone the list alone, a file full screen and ‹ (or Esc) back to the list. ↑ ↓ move along the list.
  * The band's "Order thread" shows the order's thread in the work order's dock (several orders: a menu, their PO first).
+ * owr-b-5a (D12): "Order files (n)" and "Order thread" are lines of the band's ⋯ (orderFilesLine, orderThreadLines; one line per order).
  */
-export function OrderFilesButton({ model, actions }: { model: OrderFilesModel; actions?: OrderFilesActions }) {
-  const t = useT('production')
+// ---- owr-b-5a (plan § 3 D12, sample band 3; R2 § 3 F3): the band's "Order files (n)" and "Order thread" are lines of its ⋯ now (the design
+// band keeps ONE main button; every other act goes into the ⋯). The same doors: the window, the order's thread in the work order's dock.
+/** "Order files (n)" as a line of the band's ⋯ (it opens the window); none for a work order of no order (nothing to say). */
+export function orderFilesLine(t: ReturnType<typeof useT>, model: OrderFilesModel, actions?: OrderFilesActions): MenuItemDef | null {
+  if (!hasOrderFiles(model.files)) return null
   const count = orderFilesCount(model.files)
-  return (
-    <Button size="sm" variant="quiet" aria-haspopup="dialog" onClick={() => actions?.onOpen?.()}>
-      <FolderOpen size={14} aria-hidden /> {count === null ? t('orderFiles.buttonPlain') : t('orderFiles.button', { count })}
-    </Button>
-  )
+  return { id: 'orderFiles', label: count === null ? t('orderFiles.buttonPlain') : t('orderFiles.button', { count }), icon: <FolderOpen size={15} aria-hidden />, onSelect: () => actions?.onOpen?.() }
 }
 
-/** F-PR-25: "Order thread" in the band — the order's thread in the work order's dock (shared with that order's customer). */
-export function OrderThreadButton({ choices, actions }: { choices: readonly OrderThreadChoice[]; actions?: OrderFilesActions }) {
-  const t = useT('production')
-  const frame = useRecordFrame()
+/**
+ * F-PR-25 "Order thread" as lines of the band's ⋯ — the order's thread in the work order's dock (shared with that order's customer): one
+ * line for one order; one line per order for several, each named as people name it (their PO first); none without an order thread the
+ * reader may read. `show` picks the order and shows the thread (the page hands the frame's showThread).
+ */
+export function orderThreadLines(t: ReturnType<typeof useT>, choices: readonly OrderThreadChoice[], show: (orderId: string) => void): MenuItemDef[] {
   const door = orderThreadDoor(choices)
-  const show = (orderId: string) => {
-    actions?.onThread?.(orderId)
-    frame?.showThread?.()
-  }
-  if (door.kind === 'none') return null
-  if (door.kind === 'one') {
-    return (
-      <Button size="sm" variant="quiet" title={t('orderThread.hint', { customer: door.choice.party.name })} onClick={() => show(door.choice.orderId)}>
-        <MessageSquare size={14} aria-hidden /> {t('orderThread.button')}
-      </Button>
-    )
-  }
-  const items: MenuItemDef[] = door.choices.map((choice) => ({ id: choice.orderId, label: orderWords(t, choice), description: t('orderThread.hint', { customer: choice.party.name }), onSelect: () => show(choice.orderId) }))
-  return (
-    <Menu
-      label={
-        <>
-          <MessageSquare size={14} aria-hidden /> {t('orderThread.menu', { count: door.choices.length })}
-        </>
-      }
-      items={items}
-      triggerProps={{ 'aria-label': t('orderThread.menuLabel', { count: door.choices.length }) }}
-    />
-  )
+  if (door.kind === 'none') return []
+  const icon = <MessageSquare size={15} aria-hidden />
+  if (door.kind === 'one') return [{ id: 'orderThread', label: t('orderThread.button'), description: t('orderThread.hint', { customer: door.choice.party.name }), icon, onSelect: () => show(door.choice.orderId) }]
+  return door.choices.map((choice) => ({ id: `orderThread:${choice.orderId}`, label: t('orderThread.line', { order: orderWords(t, choice) }), description: t('orderThread.hint', { customer: choice.party.name }), icon, onSelect: () => show(choice.orderId) }))
 }
+// ---- end owr-b-5a
 
 /** An order as people name it: "PO AL-7781 · SO-2026-0142" (the customer's PO first), else the number alone. */
 function orderWords(t: ReturnType<typeof useT>, order: { readonly number: string; readonly customerRef: string | null }): string {
