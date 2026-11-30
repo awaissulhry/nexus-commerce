@@ -19,11 +19,16 @@ import '../help2.css'
  * answer, read back) and Listen. The team leader answers an ask that is theirs with On my way / Solved. No chat (pick C).
  * owb-fl-lm2a (look match, P/floor.js `fask`): ONE tinted row in the colour of who answers — their mark, their name in bold over what
  * was asked, and the state chip (Asked, Works on it) at the end.
+ * owr-s5-14 (look/S5.md W-19; walk 19 "you see Designer · Logo missing · Answered"; P/floor.js floorBasket `fasksOf` + `fa-ans`, ASK_STATE
+ * done): an answered ask stays with a green "✓ Answered" chip (the read sends the newest answered ask while none is open); its answer's
+ * words stand in its card as "Answer: …" with Listen (the office's words are never translated). An answer of an older ask keeps its own
+ * "An answer for you" card.
  */
 
 export interface AskCardModel {
   readonly ask: CallFlag | null
-  readonly answer: { readonly words: string; readonly at: string } | null
+  /** owr-s5-14: `callId` — the ask it answers (absent: an older server; it then keeps its own card). */
+  readonly answer: { readonly callId?: string; readonly words: string; readonly at: string } | null
   /** The person answers calls (the team leader): only a team leader's ask, never the designer's. */
   readonly answers: boolean
   readonly pending: { readonly ticks: TickState } | null
@@ -38,14 +43,18 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
   const locale = useFloorFormatLocale()
   const { ask, answer } = model
   const stateKey = ask ? askStateKey(ask) : null
+  const answered = stateKey === 'ask.state.answered'
   const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode) : null
-  const theirs = Boolean(ask) && model.answers && to === 'TEAM_LEADER' && stateKey !== 'ask.state.answered'
+  const theirs = Boolean(ask) && model.answers && to === 'TEAM_LEADER' && !answered
   const buttons = theirs && ask ? leaderButtons(ask) : []
+  // owr-s5-14: the answer of THIS answered ask stands in its card (P `fa-ans`); another ask's answer keeps its own card.
+  const inCard = answer && ask && answered && answer.callId !== undefined && answer.callId === ask.callId ? answer : null
+  const apart = answer && !inCard ? answer : null
   if (!(ask && stateKey) && !answer) return null
   return (
     <>
-      {ask && stateKey && stateKey !== 'ask.state.answered' ? (
-        <section className="fw-h2-ask" data-to={to ?? undefined} aria-label={t('ask.cardLabel')}>
+      {ask && stateKey ? (
+        <section className="fw-h2-ask" data-to={to ?? undefined} data-state={answered ? 'answered' : undefined} aria-label={t('ask.cardLabel')}>
           <div className="fw-h2-ask-row">
             <span className="fw-h2-ask-icon" aria-hidden>
               {to ? askToIcon(to) : askIcon(ask.typeCode)}
@@ -53,12 +62,22 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
             <div className="fw-h2-card-text">
               {to ? <p className="fw-h2-card-title">{t(`ask.to.${to}`)}</p> : null}
               <p className="fw-h2-card-words">{isAskCode(ask.typeCode) ? t(`ask.code.${ask.typeCode}`) : t('ask.cardLabel')}</p>
+              {inCard ? (
+                <p className="fw-h2-ask-answer">
+                  <MessageSquareText aria-hidden />
+                  <span>
+                    <span>{t('answer.prefix')}</span> {/* The answer as the office wrote it: never translated, never changed. */}
+                    <bdi>{inCard.words}</bdi>
+                  </span>
+                </p>
+              ) : null}
             </div>
-            <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : 'info'}>
-              {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : <Play aria-hidden />}
+            <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : answered ? 'success' : 'info'}>
+              {stateKey === 'ask.state.asked' ? <Hourglass aria-hidden /> : answered ? <Check aria-hidden /> : <Play aria-hidden />}
               {t(stateKey)}
             </span>
           </div>
+          {inCard ? <ReadAloudButton text={inCard.words} lang={model.speech} labels={ds.readAloud} /> : null}
           {buttons.length > 0 ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
               {buttons.includes('ON_THE_WAY') ? (
@@ -78,7 +97,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
           ) : null}
         </section>
       ) : null}
-      {answer ? (
+      {apart ? (
         <section className="fw-h2-card" data-tone="success" aria-label={t('answer.title')}>
           <div className="fw-h2-card-head">
             <span className="fw-h2-card-icon" data-tone="success" aria-hidden>
@@ -89,11 +108,11 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
                 <CheckCheck aria-hidden className="fw-floor-inline-icon" /> {t('answer.title')}
               </p>
               {/* The answer as the office wrote it: never translated, never changed. */}
-              <p className="fw-h2-card-words">{answer.words}</p>
-              <p className="fw-floor-muted">{floorDateTime(answer.at, { locale, timeZone: model.timeZone })}</p>
+              <p className="fw-h2-card-words">{apart.words}</p>
+              <p className="fw-floor-muted">{floorDateTime(apart.at, { locale, timeZone: model.timeZone })}</p>
             </div>
           </div>
-          <ReadAloudButton text={answer.words} lang={model.speech} labels={ds.readAloud} />
+          <ReadAloudButton text={apart.words} lang={model.speech} labels={ds.readAloud} />
         </section>
       ) : null}
     </>
