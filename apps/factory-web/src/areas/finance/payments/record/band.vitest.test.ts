@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BandSlotContext } from '../../../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, inOrder, linesOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, fromBand, inOrder, linesOf, PANEL, PRINT } from '../../../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { record } from '../list/fixtures'
 import type { PaymentRecordModel } from './record-model'
 import { PaymentRecordView } from './view/PaymentRecordView'
@@ -14,7 +14,7 @@ import { PaymentRecordView } from './view/PaymentRecordView'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 row 37; pattern M) — the payment on the shared record frame's design band (prototype
  * js/ui.js:164-168 bandHTML): ‹ Payments · the bank reference · its customer in plain words · ONE pill (placed state │ payment status) ·
- * the chip (received date · method) · Place the rest · ⋯ (Refund, Void, Copy reference, the shell's Print, the Keyboard line). No Live
+ * (owr-b-22b: no other chip; the received date · method are the first tab's facts) · Place the rest · ⋯ (Refund, Void, Copy reference, the shell's Print, the Keyboard line). No Live
  * word, no thread (by design: its history is the ledger), so no `record` and no Chat. The harness is owr-b-5a's.
  */
 
@@ -61,12 +61,12 @@ const modelOf = (over: Partial<PaymentRecordModel> = {}): PaymentRecordModel => 
 }
 
 describe('owr-b-6c — the payment on the design band (row 37)', () => {
-  it('‹ Payments · CRO-0000-ESEMPIO-41 · its customer · ONE pill (Partly placed) · "Received <day> · <method>" · Place the rest · ONE ⋯', () => {
+  it('‹ Payments · CRO-0000-ESEMPIO-41 · its customer · ONE pill (Partly placed) · Place the rest · ONE ⋯', () => {
     const { html, band, record: named } = page(modelOf())
     const drawn = bandOf(html)
     expect(drawn).toContain('class="fw-rcf-dband')
     expect(html).not.toContain('nds-detailhdr')
-    expect(inOrder(textOf(drawn), ['Payments', 'CRO-0000-ESEMPIO-41', 'Partly placed', 'Received', 'Place the rest'])).toBe(true)
+    expect(inOrder(textOf(drawn), ['Payments', 'CRO-0000-ESEMPIO-41', 'Partly placed', 'Place the rest'])).toBe(true)
     expect(drawn).not.toContain('fw-fin-title-sub') // the customer left the title for the ref
     expect((chipsOf(drawn).match(/class="nds-pill /g) ?? []).length).toBe(1)
     expect([...chipsOf(drawn).matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].every((match) => /\bfw-band-chip is-/.test(match[1]!))).toBe(true)
@@ -77,6 +77,24 @@ describe('owr-b-6c — the payment on the design band (row 37)', () => {
     expect(band.people).toBeUndefined()
     expect(typeof band.ref).toBe('string')
     expect(named).toBeUndefined() // no thread of its own (by design): no record for the chat panel
+  })
+
+  // owr-b-22b (B2/B3; brief owr-b-22, the band diet): ONE status and no other chip — "Received <day> · <method>" is no state flag; it left
+  // the band, and the day and the method stay the Allocation tab's facts (What arrived: Received on · Method).
+  it('owr-b-22b: the chips are the ONE pill alone; the received day and the method are the first tab\'s facts, not the band\'s', () => {
+    const model = modelOf()
+    const { html } = page(model)
+    const drawn = bandOf(html)
+    const chips = chipsOf(drawn)
+    expect(chipClassesOf(chips)).toHaveLength(1)
+    expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
+    expect(textOf(chips)).not.toContain('Received')
+    expect(textOf(drawn)).not.toMatch(/\bReceived\b/)
+    const body = fromBand(html).slice(drawn.length)
+    expect(model.tab).toBe('allocation')
+    expect(inOrder(textOf(body), ['What arrived', 'Received on', 'Method'])).toBe(true)
+    const view = readFileSync(new URL('./view/PaymentRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain("t('payment.meta'")
   })
 
   it('the ⋯ keeps today\'s lines in today\'s order (Refund, Void (danger), Copy reference), then the shell\'s Print, the Keyboard line last', () => {

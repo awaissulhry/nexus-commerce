@@ -254,6 +254,7 @@
     "copyNumber": "Copy the number",
     "dates": "Issued {issued} · received {received}",
     "creditOf": "Credits {number}",
+    "company": "Company",
     "changed": "Changed by someone else at {time}.",
     "reload": "Read again",
     "readOnly": "Read-only: your role sees the invoice and changes nothing.",

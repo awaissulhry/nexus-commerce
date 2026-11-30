@@ -5,10 +5,9 @@ import Link from 'next/link'
 import { CheckCheck, CreditCard, ExternalLink, FileX, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { formatDate, formatTime } from '../../../../../lib/i18n/format'
+import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { dayInstant } from '../../../_shared/model'
 import type { SupplierInvoice } from '../../api'
 import { actionHeld, MATCH_TONE, PAYABLES_NAMESPACE, RECORD_TABS, STATUS_TONE, xmlHref, type Phrase, type RecordTab } from '../../model'
 import type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
@@ -22,6 +21,9 @@ import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 
 export type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
+
+/** owr-b-22b (B2): the match states the band flags — what waits or is wrong; Matched and No PO draw no flag. */
+const MATCH_FLAG: ReadonlySet<SupplierInvoice['matchStatus']> = new Set<SupplierInvoice['matchStatus']>(['PENDING', 'DIFFERENCES', 'WAITING_GOODS'])
 
 /**
  * SCR-153 — a supplier invoice's record (design finance.payables "Record: Supplier invoice", `/finance/payables/<id>?tab=…`), on
@@ -185,8 +187,6 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
     },
   ]
 
-  const day = (value: string) => formatDate(dayInstant(value), { locale })
-
   return (
     <>
       <RecordFrame
@@ -204,22 +204,12 @@ function Ready({ invoice, model, actions, thread, printThread, depth }: { invoic
           title: <span className="fw-fin-title">{invoice.number}</span>,
           ref: invoice.supplier.name,
           // ONE pill: its state; the match in words travels with the identity (a Tag of its tone).
+          // owr-b-22b (B2/B3; brief owr-b-22): ONE status + ONE state flag — the match, only while it waits or is wrong (not mapped yet,
+          // differences, waiting goods; the list's own Match column). Matched │ No PO draw no flag (B2: a flag only while true): the match
+          // in words is the first tab's fact. The source, the kind, the SDI type, the dates, the company and the credited invoice left the
+          // band for the first tab's facts too (RecordTabs.tsx InvoiceFacts): ONE row at 1440, ≤ 3 rows on a phone.
           status: <Pill tone={STATUS_TONE[invoice.status]} className={chipClassOf(STATUS_TONE[invoice.status])}>{t(`status.${invoice.status}`)}</Pill>,
-          meta: (
-            <>
-              <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag>
-              <Tag tone={invoice.source === 'SDI' ? 'info' : 'neutral'} className={chipClassOf(invoice.source === 'SDI' ? 'info' : 'neutral')}>{t(`source.${invoice.source}`)}</Tag>
-              {invoice.kind === 'CREDIT_NOTE' && <Tag tone="neutral" className={chipClassOf('neutral')}>{t('kind.CREDIT_NOTE')}</Tag>}
-              {invoice.docType && <span className="fw-fpy-muted fw-fpy-code">{invoice.docType}</span>}
-              <span className="fw-fpy-muted">{t('record.dates', { issued: day(invoice.issueDate), received: day(invoice.receivedOn) })}</span>
-              <span className="fw-fpy-muted">{invoice.company.name}</span>
-              {invoice.creditOf && (
-                <Link className="fw-fpy-link fw-fpy-muted" href={`${model.prefix}/finance/payables/${invoice.creditOf.id}`}>
-                  {t('record.creditOf', { number: invoice.creditOf.number })}
-                </Link>
-              )}
-            </>
-          ),
+          ...(MATCH_FLAG.has(invoice.matchStatus) ? { meta: <Tag tone={MATCH_TONE[invoice.matchStatus]} className={chipClassOf(MATCH_TONE[invoice.matchStatus])}>{t(`match.${invoice.matchStatus}`)}</Tag> } : {}),
           primary: primary ?? (
             <Button size="sm" asChild>
               <Link href={asReceived.href} target="_blank" rel="noopener">
