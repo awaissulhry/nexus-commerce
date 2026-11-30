@@ -273,4 +273,6 @@ export interface StyleRecordActions {
   asks?: AsksActions
   /** owb-pd4: read the open orders (Where it is used, the riders' sheets) again after a failed read. */
   onRetryOrders?: () => void
+  /** owr-s4-6 (C4): "Product sheet (PDF)" / "Download the sheet" — the API's PDF of the revision in view, saved at once. */
+  onSheet?: () => void
 }

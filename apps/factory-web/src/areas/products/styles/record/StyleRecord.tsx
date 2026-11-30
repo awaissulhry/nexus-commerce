@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useToast } from '@nexus/ui/components'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -28,6 +29,7 @@ import {
   documentDownload,
   exportBom,
   findMaterials,
+  productSheetPdf,
   generateSkus,
   getBom,
   getCompliance,
@@ -75,7 +77,7 @@ import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
-import { isSheet, routeSummaryOf } from './product-model'
+import { isSheet, routeSummaryOf, sheetFileName } from './product-model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { isMainLine } from '../bom/materials-model'
 import { ProductSheetView } from '../sheet/view/ProductSheetView'
@@ -627,6 +629,27 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       .finally(() => setExporting(null))
   }
 
+  // owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — downloaded at once ("Downloaded: <name>"; "The sheet could not be made.").
+  const { toast } = useToast()
+  const downloadSheet = () => {
+    const style = styleRef.current
+    if (!style) return
+    const name = sheetFileName(style.name)
+    productSheetPdf(api, style.id, revisionId)
+      .then((bytes) => {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = name
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        toast(t('notice.sheetDownloaded', { name }), 'success')
+      })
+      .catch(() => toast(t('notice.sheetFailed'), 'danger'))
+  }
+
   const loadWorkshops = () => {
     if (!can.workshops) return
     listWorkshops(api)
@@ -955,6 +978,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         onImportBom: bomImport.open,
         bomImport: bomImport.actions,
         onExportBom: exportFile,
+        onSheet: downloadSheet,
         onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
         onCostCell: setCostCell,
         onUpload: ({ kind, language, number, file }) =>

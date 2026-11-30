@@ -202,7 +202,9 @@
     "labelNamed": "La revisione indica la sua etichetta capo.",
     "subcontractSaved": "Dettagli del terzista salvati.",
     "inHouse": "La fase è di nuovo fatta internamente.",
-    "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività."
+    "toldCompliance": "L'attività per la Conformità è creata: compare nelle Attività del prodotto e nelle loro Mie attività.",
+    "sheetDownloaded": "Scaricato: {name}",
+    "sheetFailed": "Non è stato possibile creare la scheda."
   },
   "identity": {
     "title": "Identità",

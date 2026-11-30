@@ -385,6 +385,14 @@ export function exportBom(api: ApiClient, styleId: string, revisionId: string, f
   return api.bytes(`${revisionPath(styleId, revisionId)}/bom/export`, { query: { format, numberFormat: locale, language: locale } })
 }
 
+/**
+ * owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — the API's ONE A4 landscape page of the design (owr-s4-5 step 3: name,
+ * "CODE · product sheet", front and back, the facts; never a price), of the revision asked, else the newest released, else the newest.
+ */
+export function productSheetPdf(api: ApiClient, styleId: string, revisionId: string | null): Promise<Uint8Array> {
+  return api.bytes(`/product/styles/${enc(styleId)}/sheet.pdf`, { query: revisionId ? { revisionId } : undefined })
+}
+
 // ---- the routing (SCR-043) ------------------------------------------------------------------------------------------------
 
 const oneRouting = z.object({ routing: routingView })

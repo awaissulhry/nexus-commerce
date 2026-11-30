@@ -202,7 +202,9 @@
     "labelNamed": "The revision names its garment label.",
     "subcontractSaved": "Subcontract details saved.",
     "inHouse": "The step is done in-house again.",
-    "toldCompliance": "The task for Compliance is made: it shows on the product's Tasks and in their My tasks."
+    "toldCompliance": "The task for Compliance is made: it shows on the product's Tasks and in their My tasks.",
+    "sheetDownloaded": "Downloaded: {name}",
+    "sheetFailed": "The sheet could not be made."
   },
   "identity": {
     "title": "Identity",
