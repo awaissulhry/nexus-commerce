@@ -22,9 +22,11 @@ import { customerViewOf, factsOf, freeOrdersOf, namesOfPeople, readCustomer, rea
  *   POST /portal/brand-book/customers/delete          Delete (one or many): no order and no payment = deleted; else archived (R30 a)
  *   POST /portal/brand-book/customers/:id/back        "Bring back from the archive"
  *   POST /portal/brand-book/customers/:id/erase       erase one customer (GDPR art. 17, asked by the brand): name "—", contacts,
- *                                                     addresses, links and payment notes gone, its history's values blanked; an
- *                                                     order delivered directly keeps the delivery name + address (its DDT): the
- *                                                     answer counts them. No design draws it (the web has no button yet).
+ *                                                     addresses, links and payment notes gone, its history's values blanked; its
+ *                                                     orders stay; an order delivered directly keeps the delivery name + address
+ *                                                     (its DDT, fiscal retention): the answer counts them. owr-s3-1b (lead 68):
+ *                                                     the server half of "Erase the personal data — the orders stay" inside
+ *                                                     "Delete the customer…" (look row "kept, why: law, GDPR art. 17").
  *
  * Every write is bookWrite (./access.ts): the partner scope, the brand's own history line, no AuditLog, no outbox, no receipt.
  */
@@ -256,7 +258,9 @@ export async function eraseCustomer(app: FastifyInstance, request: FastifyReques
     await book.bump('BrandCustomer', customerId, version, { name: '—', note: null, archivedAt: head.archivedAt ?? book.now, erasedAt: book.now })
     await tx.$executeRaw`UPDATE "BrandCustomerChange" SET "before" = NULL, "after" = NULL WHERE "customerId" = ${customerId}::uuid AND ("before" IS NOT NULL OR "after" IS NOT NULL)`
     await book.change({ customerId, what: CHANGE_KEYS.erased })
-    const kept = await tx.orderDeliverTo.count({ where: { brandCustomerId: customerId } })
+    // The copies still on an order (open): its delivery note carries the name and address (fiscal retention); a switched-off one is on
+    // none (it can only end before the order ships).
+    const kept = await tx.orderDeliverTo.count({ where: { brandCustomerId: customerId, endedAt: null } })
     const words = kept > 0 ? BOOK_WORDS.erasedKept(kept) : BOOK_WORDS.erasedDone
     return { erased: true as const, keptOnDeliveryNotes: kept, words: { it: words.it, en: words.en } }
   })
