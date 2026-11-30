@@ -299,7 +299,7 @@ export function styleSummaryView(row: StyleRowData, facts: RowFacts) {
   } satisfies Omit<StyleView, StyleOnly>
 }
 /** The fields the record has and a list row has not. */
-type StyleOnly = 'copiedFrom' | 'description' | 'measurementTemplate' | 'tracking' | 'garmentTracking' | 'range' | 'colourways' | 'matrix' | 'skus' | 'revisions' | 'warnings' | 'createdAt' | 'createdById' | 'routeSummary'
+type StyleOnly = 'copiedFrom' | 'description' | 'measurementTemplate' | 'tracking' | 'garmentTracking' | 'range' | 'colourways' | 'matrix' | 'skus' | 'revisions' | 'warnings' | 'createdAt' | 'createdById' | 'routeSummary' | 'typeName'
 
 /** Everything the style record shows besides the style row. */
 export interface StyleParts {
@@ -311,6 +311,8 @@ export interface StyleParts {
   readonly colourwaysInUse: ReadonlySet<string>
   /** owb-pd1 1.2: "How it is made" — the departments of the current revision's route (./route-summary). */
   readonly routeSummary: StyleView['routeSummary']
+  /** owr-s4-15b (C4): its product type profile's name; null or left out: none (the screens say the kind's word). */
+  readonly typeName?: string | null
 }
 
 export const offerOf = (sizes: readonly string[], colourways: readonly Pick<ColourwayRowData, 'id' | 'code' | 'status'>[]): MatrixOffer => ({
@@ -417,6 +419,7 @@ export function styleViewOf(row: StyleRowData, parts: StyleParts): StyleView {
     createdAt: toUtcIso(row.createdAt),
     createdById: row.createdById,
     routeSummary: parts.routeSummary.map((step) => ({ ...step })), // owb-pd1 1.2
+    typeName: parts.typeName ?? null, // owr-s4-15b (C4)
   }
 }
 
@@ -444,7 +447,14 @@ export async function readParts(client: FactoryClient | CommandTx, row: Pick<Sty
   const variants = await client.variant.findMany({ where: { styleId: row.id }, select: VARIANT_COLUMNS })
   const revisions = await client.styleRevision.findMany({ where: { styleId: row.id }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
   const inUse = await colourwaysInUse(client, row.id)
-  return { scaleSizes, colourways, variants, revisions, colourwaysInUse: inUse, routeSummary: await routeSummaryOf(client, row.id) }
+  return { scaleSizes, colourways, variants, revisions, colourwaysInUse: inUse, routeSummary: await routeSummaryOf(client, row.id), typeName: await typeNameOf(client, row.id) }
+}
+
+/** owr-s4-15b (look C4): the style's product type profile's name (the list row's `typeName`, row-extras kindsOf); null: none. */
+async function typeNameOf(client: FactoryClient | CommandTx, styleId: string): Promise<string | null> {
+  const style = await client.style.findUnique({ where: { id: styleId }, select: { productTypeProfileId: true } })
+  if (!style?.productTypeProfileId) return null
+  return (await client.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }))?.name ?? null
 }
 
 /** The style as the caller may see it; another company's (outside the caller's grants) or another tenant's is not found. */

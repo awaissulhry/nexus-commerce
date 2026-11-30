@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Stepper, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, Stepper, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -34,7 +34,7 @@ export const RECORD_NAMESPACES = ['subcontracting', 'subcontract-order', 'lists'
  * SCR-128 record — a subcontract order (design purchasing.subcontracting "Record: Subcontract order"; 00 §2.2; Owner L1:
  * the tabs always in view), on RecordFrame (B-TH-263; the rule of picture 38, the tabs of 08-tabs O-PUR-SUB). The band in the
  * shell's band row: ‹ Subcontract orders, "<number> · <workshop>", ONE state pill in the design's words (Draft · Sent · In work ·
- * Partly back · Back · Closed · Cancelled), late, the services, the work order and its style, the site; the act of the state —
+ * Partly back · Back · Closed · Cancelled), late (owr-b-22a: the services, the work order, its style and the site head the body); the act of the state —
  * Issue to the workshop, Send kit, Receive back, Close — each held with why in words; the Thread button (⌘J, the frame's); ⋯ Print
  * job sheet, Print kit DDT, Back to draft, Cancel, Copy number, its Keyboard line. The journey (Sent → Kit out (DDT) → In work →
  * Back → Closed) and what the order waits for head the body. The thread is docked beside every tab; Activity's tools are in its
@@ -191,8 +191,7 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
         band={{
           back: <Link href={`${model.prefix}/purchasing/subcontracting`}>{t('band.back')}</Link>,
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 9; prototype ui.js bandHTML): the design band — ‹ Subcontracting · the number · its
-          // workshop in plain words · ONE pill · the chips (late, the services, its work order, the style, the site — each the design's flag)
-          // · ONE main (Issue / Send kit / Receive back / Close) · ⋯ (Send kit first while Receive back is the main, today's lines, Print).
+          // workshop in plain words · ONE pill · the late flag (owr-b-22a, below; the design's flag) · ONE main (Issue / Send kit / Receive back / Close) · ⋯ (Send kit first while Receive back is the main, today's lines, Print).
           title: <span className="fw-by-title">{order.number}</span>,
           ref: order.workshop.name,
           status: (
@@ -200,35 +199,13 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
               {sc(`status.${order.status}`)}
             </Pill>
           ),
-          meta: (
-            <>
-              {order.late && (
-                <Tag tone="danger" className={chipClassOf('danger')}>
-                  {t('band.late', { date: order.expectedBackDate ? formatDate(dayAt(order.expectedBackDate), place) : '—' })}
-                </Tag>
-              )}
-              {order.services.length > 0 && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {order.services.map((service) => service.name).join(' · ')}
-                </Tag>
-              )}
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {model.can.workOrders ? (
-                  <Link className="fw-by-link" href={workOrderHref}>
-                    {order.workOrder.number}
-                  </Link>
-                ) : (
-                  order.workOrder.number
-                )}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {order.workOrder.style.code} {order.workOrder.style.name}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {order.site.code}
-              </Tag>
-            </>
-          ),
+          // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + "Late since …" while it is late; the services, the work order (a link), its style and
+          // the site are no state — they head the body (the facts under the journey).
+          meta: order.late ? (
+            <Tag tone="danger" className={chipClassOf('danger')}>
+              {t('band.late', { date: order.expectedBackDate ? formatDate(dayAt(order.expectedBackDate), place) : '—' })}
+            </Tag>
+          ) : undefined,
           primary: primary ? button(primary) : undefined,
           more,
           moreLabel: t('band.more'),
@@ -245,6 +222,30 @@ function ReadyRecord({ order, model, actions, thread, printThread }: { order: Su
           </>
         )}
         <p className="fw-by-hint">{waitWords(order, t, place)}</p>
+        {/* owr-b-22a (brief owr-b-22 B3): out of the band — the work order (a link with the right), its style and site; the services. */}
+        <KeyValue
+          dense
+          columns={2}
+          labelCase="sentence"
+          items={[
+            {
+              label: sc('col.workOrder'),
+              value: (
+                <>
+                  {model.can.workOrders ? (
+                    <Link className="fw-by-link" href={workOrderHref}>
+                      {order.workOrder.number}
+                    </Link>
+                  ) : (
+                    order.workOrder.number
+                  )}
+                  {` · ${order.workOrder.style.code} ${order.workOrder.style.name} · ${order.site.code}`}
+                </>
+              ),
+            },
+            ...(order.services.length > 0 ? [{ label: sc('col.service'), value: order.services.map((service) => service.name).join(' · ') }] : []),
+          ]}
+        />
         <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 
         {/* B-TH-263: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}

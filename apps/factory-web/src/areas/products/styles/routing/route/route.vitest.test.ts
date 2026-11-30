@@ -299,7 +299,10 @@ describe('the Instructions window: how a line becomes a floor step', () => {
     expect(tab.match(/t\('routing\.instructionsMarks'\)/g)?.length).toBe(1)
     const dialog = tab.slice(tab.indexOf('function InstructionsDialog'), tab.indexOf('function SubcontractCell'))
     expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeGreaterThan(dialog.indexOf("hint={t('routing.instructionsHint')}"))
-    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.indexOf(') : ('))
+    // owr-s4-17 (moved pin): the Save button's held words have their own ") : (" (`busy ? t('held.busy') : (step.instructions ?? '')`); the
+    // read-only branch is the LAST one, before the plain paragraph of the instructions
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.lastIndexOf(') : ('))
+    expect(dialog.lastIndexOf(') : (')).toBeLessThan(dialog.indexOf("<p>{step.instructions ?? '—'}</p>"))
     expect(CATALOGUE.en['products']?.['routing.instructionsMarks']).toBe('[ ] CODE words = a step to tick · [o] = may stay open · [p] = needs a photo')
     expect(CATALOGUE.it['products']?.['routing.instructionsMarks']).toBe('[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto')
   })
@@ -317,5 +320,23 @@ describe('the closed More of the Route tab stays (kept, why)', () => {
     expect(tab).toContain('owr-s4-14b (look SP-9 / W70): kept, why — an')
     const face = ['RouteContainer.tsx', '../view/RouteView.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')
     for (const absent of [/scanned|scanPoint/i, /subcontract/i, /parallelGroup/, /instructions/i]) expect(face, String(absent)).not.toMatch(absent)
+  })
+})
+
+// owr-s4-15b (look SP-9 / W70; design prod.js:273 the steps table, :274 Who decides, v2.css:883 `.kv dd`, :888 `table.lt2`): the step rows
+// 38 px, the Department column a fifth in (where the design's starts), the design's head; Who decides' words at the value weight.
+describe('owr-s4-15b — the Route tab\'s table and Who decides as the design', () => {
+  const css = () => readFileSync(join(HERE, 'route.css'), 'utf8')
+  it('SP-9: step rows 38 px, 13 px words, the design\'s padding and bold 11.5 px head; the Step column 20 % wide', () => {
+    expect(css()).toMatch(/\.fw-rt-table tbody tr \{\s*height: 38px;\s*\}/)
+    expect(css()).toMatch(/\.fw-rt-table \{[^}]*font-size: var\(--nds-font-size-base\);/)
+    expect(css()).toMatch(/\.fw-rt-table td \{\s*padding: var\(--nds-space-8\) var\(--nds-space-10\);/)
+    expect(css()).toMatch(/\.fw-rt-table th \{[^}]*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(css()).toMatch(/\.fw-rt-no \{\s*width: 20%;/)
+    expect(css()).not.toMatch(/\.fw-rt-no \{\s*width: 4\.5rem;/)
+  })
+  it('SP-9: Who decides — each level\'s words at the design\'s value weight (600)', () => {
+    expect(css()).toMatch(/\.fw-rt-who \.nds-kv dd \{[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
+    expect(readFileSync(join(HERE, '../view/RouteView.tsx'), 'utf8')).toContain('<div className="fw-rt-who">')
   })
 })

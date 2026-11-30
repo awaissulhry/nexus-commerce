@@ -24,17 +24,18 @@ const shell = (path: string, frame: OfficeShellViewModel['frame'] = 'office'): O
   tenantTag: DEMO_TAG,
   banners: [],
   live: 'live',
-  printKind: 'record',
 })
 
 describe('the band slot', () => {
-  it('a record page in an area with pages reads the slot: the shell’s Print stays beside the record’s band; no live state while live', () => {
+  it('a record page in an area with pages reads the slot: owr-b-21 — no Print from the shell (the design draws none); no live state while live', () => {
     const html = render(createElement(OfficeShellView, { model: shell('/sales/orders/0190f0e2-3333-7000-8000-000000000002') }, createElement(Reader)))
     expect(html).toContain('data-claim="function"')
     // No claim yet on the server: the crumbs stay and no element is handed out (the page draws its band itself until it claims).
     expect(html).toContain('data-slot="none"')
     const page = /<main[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? ''
-    expect(textOf(page)).toContain('Print')
+    // owr-b-21 (pin moved; the Owner, 2026-11-30): the shell gives no Print button or line any more.
+    expect(textOf(page)).toContain('no shell actions')
+    expect(textOf(page)).not.toContain('Print')
     // owr-b-3 W12 (pin moved): nothing while live updates work (was: the Live chip) …
     expect(page).not.toContain('fw-live')
     // … and ONE short notice only while they are lost.
@@ -44,13 +45,13 @@ describe('the band slot', () => {
     expect(textOf(lostPage)).toContain('Updates paused — reconnecting…')
   })
 
-  it('owr-b-3 W12: a LIST page (printKind `view`) gets no Print from the slot — a list head has no Print, as the design draws it', () => {
-    const html = render(createElement(OfficeShellView, { model: { ...shell('/sales/orders'), printKind: 'view' } }, createElement(Reader)))
+  it('owr-b-3 W12: a LIST page gets no Print from the slot — a list head has no Print, as the design draws it', () => {
+    const html = render(createElement(OfficeShellView, { model: shell('/sales/orders') }, createElement(Reader)))
     const page = /<main[^>]*>([\s\S]*)<\/main>/.exec(html)?.[1] ?? ''
     expect(textOf(page)).toContain('no shell actions')
   })
 
-  it('a window or the print view has no band row: no slot, the record draws its own band', () => {
+  it('a window has no band row: no slot, the record draws its own band (owr-b-21: there is no print view)', () => {
     const html = render(createElement(OfficeShellView, { model: shell('/sales/orders/0190f0e2-3333-7000-8000-000000000002', 'window') }, createElement(Reader)))
     expect(textOf(html)).toContain('no shell actions')
   })

@@ -17,8 +17,8 @@ import type { RiskRecordModel } from './risk/view-model'
 /**
  * owr-b-6c (BASE; plan § 3 D12; brief owr-b-6 § 5 rows 33, 36; pattern M) — the incident and the risk assessment on the shared record
  * frame's design band (prototype js/ui.js:164-168 bandHTML). Per page: the design band (never the old DetailHeader), parts in order,
- * ONE pill, ONE main, ONE ⋯ after it with each moved button first, the page's own print line (another paper) kept, the shell's Print
- * and the Keyboard line last; the page's keys in `band.keys` (no keys line of its own); no Live / as-of word; the band object; every
+ * ONE pill, ONE main, ONE ⋯ after it with each moved button first, the page's own print line (another paper) kept (owr-b-21: no shell
+ * Print, no Keyboard line); the page's keys in `band.keys` (no keys line of its own); no Live / as-of word; the band object; every
  * chip the design's flag; no Chat with the office chat panel; every state before the read draws the design band. No thread: no `record`.
  * The harness is owr-b-5a's (finance/invoices/record/band.vitest.test.ts).
  */
@@ -94,12 +94,13 @@ describe('owr-b-6c — the incident on the design band (row 33)', () => {
     expect(chipsOf(bandOf(html))).toMatch(/class="nds-pill [^"]*fw-band-chip/)
   })
 
-  it('the ⋯: Close incident │ Reopen first (today the other button), Cancel, the machine / request, the anonymised list print (another paper), Print, Keyboard', () => {
+  it('the ⋯: Close incident │ Reopen first (today the other button), Cancel, the machine / request, the anonymised list print (another paper) last', () => {
     const lines = linesOf(bandOf(page(createElement(IncidentRecordView, { model: REPORT })).html))
     expect(lines[0]).toBe('close')
-    expect(inOrder(lines.join(' '), ['close', 'cancel', 'print', 'keys'])).toBe(true)
-    expect(lines.filter((line) => line === 'print')).toHaveLength(2) // its own list print (kept) + the shell's Print of the record
-    expect(lines.at(-1)).toBe('keys')
+    expect(inOrder(lines.join(' '), ['close', 'cancel', 'print'])).toBe(true)
+    expect(lines.filter((line) => line === 'print')).toHaveLength(1) // owr-b-21 (pin moved): its own list print (kept); no shell Print
+    expect(lines).not.toContain('keys')
+    expect(lines.at(-1)).toBe('print')
     const closed = linesOf(bandOf(page(createElement(IncidentRecordView, { model: incidentOf('closed') })).html))
     expect(closed[0]).toBe('reopen')
   })
@@ -150,11 +151,11 @@ describe('owr-b-6c — the risk assessment on the design band (row 36)', () => {
     expect(mainOf(bandOf(html))).toMatch(/^New DVR version/)
   })
 
-  it('the ⋯: Add measure first (today the button beside the main), the frozen PDF, the prints, the facts; Print; Keyboard last', () => {
+  it('the ⋯: Add measure first (today the button beside the main), the frozen PDF, the prints, the facts last (owr-b-21: no Print, no Keyboard line)', () => {
     const lines = linesOf(bandOf(page(createElement(RiskRecordView, { model: VERSIONS })).html))
-    expect(inOrder(lines.join(' '), ['measure', 'pdf', 'plan', 'sheets', 'edit', 'print', 'keys'])).toBe(true)
+    expect(inOrder(lines.join(' '), ['measure', 'pdf', 'plan', 'sheets', 'edit'])).toBe(true)
     expect(lines[0]).toBe('measure')
-    expect(lines.at(-1)).toBe('keys')
+    expect(lines.at(-1)).toBe('edit') // owr-b-21 (pin moved)
   })
 
   it('its keys go to the frame\'s Keyboard window (c, J K, ⌘S; Esc is the frame\'s); `?` and the plan\'s help open it; no keys dialog on the record', () => {

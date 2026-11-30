@@ -17,7 +17,10 @@ import { InstructionRecordView, type RecordModel } from './record/view/Instructi
  * M): ‹ Work instructions · the operation's code · its name as the ref · ONE pill (In force vN / None / Archived) · the draft (was a second
  * pill), the instruction's number, for whom and the version shown as flags · the save words in `save` · ONE main (Approve version N, or
  * Start version N+1) · ONE ⋯ after it: Floor preview · Instruction sheet PDF (the two quiet buttons left the band: they ARE these lines) ·
- * Start version N+1 (not while it is the main) · Discard · Archive / Restore · the shell's Print · Keyboard. No thread, no Live.
+ * Start version N+1 (not while it is the main) · Discard · Archive / Restore (owr-b-21: no Print, no Keyboard line). No thread, no Live.
+ * owr-b-22a (brief owr-b-22 B2–B4): the chips = the ONE pill + the draft "vN · Draft" only (a version word, only while a draft exists);
+ * the instruction's number joins the ref (the list row's "name · number"); for whom moved to the Steps tab's version card, where its
+ * "Version N" and pill already say the version shown.
  */
 
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
@@ -72,7 +75,7 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     expect(html).not.toContain('nds-detailhdr')
     const instruction = instructionOf(model)
     const text = textOf(band)
-    const parts = [words['record.back']!, instruction.operation.code, instruction.operation.name, stem('record.approve')]
+    const parts = [words['record.back']!, instruction.operation.code, `${instruction.operation.name} · ${instruction.number}`, stem('record.approve')]
     const at = parts.map((part) => text.indexOf(part))
     expect(at.every((index) => index >= 0), `${parts.join(' | ')} → ${at.join(',')}`).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -83,18 +86,32 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     expect(band.indexOf('aria-haspopup="menu"')).toBeGreaterThan(band.indexOf('class="fw-rcf-primary"'))
   })
 
-  it('the chips: the draft "vN · Draft" first (the same words as its old pill), then the number, for whom, the version shown — all flags', () => {
-    const { html, model } = page('steps-draft')
+  // owr-b-22a (brief owr-b-22 B2–B4; pin moved from "the draft first, then the number, for whom, the version shown — all flags"): the ONE
+  // pill + the draft flag only; the number in the ref; for whom in the Steps tab's version card; "Showing vN" gone (its card says it).
+  it('the chips: the ONE pill + the draft "vN · Draft" only (the same words as its old pill); the number in the ref; for whom in the Steps tab', () => {
+    const { html, model, band } = page('steps-draft')
     const chips = chipsOf(bandOf(html))
     expect(chips.match(/class="nds-pill /g)).toHaveLength(1)
     // Every chip the design's flag in a design tone (owr-b-12's chipClassOf: band-chip.css `.fw-band-chip.is-<tone>`).
     const classes = [...chips.matchAll(/class="(nds-(?:pill|tag) [^"]*)"/g)].map((match) => match[1]!)
     expect(classes.filter((name) => !/\bfw-band-chip is-(emerald|red|blue|yellow|slate)\b/.test(name)), classes.join(' | ')).toEqual([])
+    expect(chips.match(/class="nds-tag /g)).toHaveLength(1) // the draft, the ONE flag
     expect(chips).not.toContain('<button')
     expect(chips).not.toContain('<a ')
+    const instruction = instructionOf(model)
     const text = textOf(chips)
-    expect(text).toContain(instructionOf(model).number)
-    expect(text.indexOf(words['status.DRAFT']!)).toBeLessThan(text.indexOf(instructionOf(model).number))
+    expect(text).toContain(words['status.DRAFT']!)
+    expect(text).not.toContain(instruction.number)
+    expect(text).not.toContain(words['record.everyStyle']!)
+    if (instruction.style) expect(text).not.toContain(instruction.style.code)
+    expect(text).not.toContain('Showing v') // no "Showing vN" flag (record.showing is gone)
+    expect(textOf(render(createElement('div', null, band.ref as ReactNode)))).toBe(`${instruction.operation.name} · ${instruction.number}`)
+    // the Steps tab's version card: the number and for whom, under its "Version N" and pill
+    const body = html.slice(html.indexOf(bandOf(html)) + bandOf(html).length)
+    const card = textOf(body)
+    expect(card).toContain(instruction.number)
+    expect(card).toContain(instruction.style ? instruction.style.code : words['record.everyStyle']!)
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale][NS]!['record.showing'], locale).toBeUndefined()
     const source = readFileSync(new URL('./record/view/InstructionRecordView.tsx', import.meta.url), 'utf8')
     expect(source).toContain('<Tag tone={STATUS_TONE.DRAFT} className={chipClassOf(STATUS_TONE.DRAFT)}>')
     expect(source).toContain("{t('version.pill', { number: draft.number, status: t('status.DRAFT') })}")
@@ -108,15 +125,15 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     expect(status).not.toContain('role="status"')
   })
 
-  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive, Print, Keyboard last', () => {
+  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive last (owr-b-21: no Print, no Keyboard line)', () => {
     const { html } = page('steps-draft', { slot: PRINT })
     const band = bandOf(html)
     const lines = linesOf(band)
-    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive', 'print', 'keys']
+    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive']
     expect(order.map((id) => lines.indexOf(id))).toEqual([...order.map((id) => lines.indexOf(id))].sort((a, b) => a - b))
     expect(order.every((id) => lines.includes(id)), lines.join(',')).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
-    expect(lines.filter((id) => id === 'keys')).toHaveLength(1)
+    expect(lines.at(-1)).toBe('archive') // owr-b-21 (pin moved)
+    expect(lines.filter((id) => id === 'keys' || id === 'print')).toHaveLength(0)
     // No quiet link-buttons in the band any more (they opened a new tab): only the main and the ⋯.
     expect(band).not.toMatch(/<a [^>]*target="_blank"/)
   })

@@ -196,9 +196,10 @@ describe('the container (record-summary/RecordPage.tsx)', () => {
   })
   // ---- end follow-up
 
-  it('keeps the project’s own address (B-TH-249) and prints the thread with ThreadPrint (B-TH-280)', () => {
+  it('keeps the project’s own address (B-TH-249); owr-b-21 (pin moved): no print view, so no ThreadPrint and no printThread', () => {
     expect(source).toContain("if (type === 'Project') return <ToProjectPage id={id} />")
-    expect(source).toContain('<ThreadPrint record={threadRecord}')
+    expect(source).not.toContain('ThreadPrint')
+    expect(source).not.toContain('printThread')
     expect(source).not.toContain('RecordPanels')
   })
 })

@@ -64,8 +64,8 @@ export interface OperationRecordActions {
 /**
  * SCR-049 — the operation record (design products.operations "Record: Operation"; 00 §2.2), on the shared record frame
  * (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Operations · the code · its name (in the
- * reader's language) as the ref · ONE pill (its state) · its minutes, where it is used, how many differ and "department ·
- * machine type" as flags · the save words · no main · ⋯ Archive / Reactivate, Copy code, the shell's Print, the Keyboard line
+ * reader's language) as the ref · ONE pill (its state) · how many routings differ as a flag, only while some do (owr-b-22a: the
+ * minutes, where used, department and machine are the tabs') · the save words · no main · ⋯ Archive / Reactivate, Copy code, the shell's Print, the Keyboard line
  * with ⌘S first) and the tabs
  * Definition (what is done and how, the name in each floor language, explicit save; the code frozen once a routing copied
  * it, said in words), Minutes (the SMV, and where routings differ from it) and Where used (every routing step made from
@@ -132,8 +132,10 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
       threadLabel={`${operation.code} · ${name}`}
       band={{
         back: <Link href={`${model.prefix}/products/operations`}>{t('operation.back')}</Link>,
-        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state); the minutes, where used, how many differ
-        // and today's one-line meta (department · machine type) as flags. No main (today's band had none).
+        // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (the state). No main (today's band had none).
+        // owr-b-22a (brief owr-b-22 B2, B3): + ONE STATE flag — how many routings differ (a problem), only while some do. The minutes and
+        // where it is used left the band (the Minutes tab: the SMV, "Used in", "Differing"; the Where used tab), so did the department and
+        // the machine type (the Definition tab).
         title: operation.code,
         ref: name,
         status: (
@@ -141,24 +143,12 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
             {t(`status.${operation.status}`)}
           </Pill>
         ),
-        meta: (
-          <>
-            <Tag tone="info" className={chipClassOf('info')}>
-              {t('operations.list.minutes', { minutes: minutesText(operation.standardMinutes, locale) })}
+        meta:
+          operation.differing > 0 ? (
+            <Tag tone="warning" className={chipClassOf('warning')}>
+              {t('operations.list.differing', { count: operation.differing })}
             </Tag>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t('operations.list.usedIn', { count: operation.usedIn })}
-            </Tag>
-            {operation.differing > 0 && (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('operations.list.differing', { count: operation.differing })}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {[t(`department.${operation.workCentreKind}`), operation.machineType].filter(Boolean).join(' · ')}
-            </Tag>
-          </>
-        ),
+          ) : undefined,
         save: <SaveWords state={model.save.state} at={model.save.at} />,
         more,
         moreLabel: t('record.more'),

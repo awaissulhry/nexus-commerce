@@ -19,8 +19,8 @@ import { designScreen as personScreen } from './users/record/fixtures'
 /**
  * owr-b-6a (BASE; plan § 3 D12 "one band rule for every record", brief owr-b-6 § 1 R1–R11, § 3 rows 7–13) — the seven admin records on
  * the design band of prototype ui.js:164-168: back · the name · its code / e-mail / kind and site as plain words (`ref`) · ONE pill · the
- * chips (each the design's flag in its tone, the shared chipClassOf: `fw-band-chip is-<tone>`; no button in a chip) · ONE main · ONE ⋯ after it (the shell's Print INSIDE it, then the
- * frame's Keyboard line). No Chat of its own (each names its record: with the office chat panel no Chat in the band), no picture, no
+ * chips (each the design's flag in its tone, the shared chipClassOf: `fw-band-chip is-<tone>`; no button in a chip) · ONE main · ONE ⋯ after it (the page's lines
+ * only — owr-b-21: no Print, no Keyboard line). No Chat of its own (each names its record: with the office chat panel no Chat in the band), no picture, no
  * People, no Live word; every state before the read draws the same design band. Role, user and worker get the admin's "More" words.
  */
 
@@ -154,7 +154,7 @@ describe('owr-b-6a — every admin record: the design band and its rule', () => 
 })
 
 describe('owr-b-6a — each admin record: its parts and where the old band parts went', () => {
-  it('company: the legal name the title, the code the plain words (no code box in the title); New site the main; only Print + Keyboard in the ⋯', () => {
+  it('company: the legal name the title, the code the plain words (no code box in the title); New site the main; no ⋯ lines (owr-b-21)', () => {
     const { band, html, lines } = draw(companiesScreen, 'record-thread')
     expect(typeof band.title).toBe('string')
     expect(bandOf(html).slice(0, bandOf(html).indexOf('class="fw-rcf-dref"'))).not.toContain('fw-adm-code')
@@ -252,7 +252,7 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
 
 describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test); Reconnect and Pause in the ⋯', () => {
   const recordOf = (id: string): ConnectionRecordModel => (caseOf(connectionsScreen, id) as { model: ConnectionRecordModel }).model
-  /** The bare page with the connection test the office gives it, and the shell's Print in its band slot. */
+  /** The bare page with the connection test the office gives it, in the shell's band slot (owr-b-21: no Print in it). */
   function page(id: string): { html: string; band: RecordBand } {
     seen.frames.length = 0
     const model = recordOf(id)
@@ -282,7 +282,7 @@ describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test)
     expect(chipClassesOf(chipsOf(bandOf(html))).length).toBeLessThanOrEqual(2) // the state pill + the mode
   })
 
-  it('active: Test is the main (the test part\'s own button); Reconnect, then Pause (danger), then Print and Keyboard last', () => {
+  it('active: Test is the main (the test part\'s own button); Reconnect, then Pause (danger); owr-b-21: no Print, no Keyboard line', () => {
     const { html, band } = page('record-dock')
     const bandHtml = bandOf(html)
     expect(mainOf(bandHtml)).toMatch(/^Test/)
@@ -292,7 +292,7 @@ describe('owr-b-6a — the connection: ONE main (Resume while paused, else Test)
       expect(lines.indexOf('pause')).toBeGreaterThan(lines.indexOf('reconnect'))
       expect(band.more?.find((line) => line.id === 'pause')?.tone).toBe('danger')
     }
-    expect(lines.slice(-2)).toEqual(['print', 'keys'])
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
     expect(bandHtml).not.toContain('fw-aih-test') // the header's two-button part is no longer in the band
   })
 

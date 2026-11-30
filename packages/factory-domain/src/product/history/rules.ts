@@ -237,5 +237,37 @@ export function costLinesOf(row: HistoryRow, sheetOf: (sheetId: string) => numbe
   return [line(row, 'COST_CHANGED')]
 }
 
+/** A released revision as its own row says it (StyleRevision.releasedAt / releasedById, the person's office name). */
+export interface ReleasedRevisionFacts {
+  readonly revision: number
+  readonly releasedAt: string
+  /** Who released it; null: not known (no person on the row). */
+  readonly releasedById: string | null
+  /** The office name of that person; null: not known. */
+  readonly by: string | null
+}
+
+/**
+ * owr-s4-15b (look round 3 TP-5 a: the Tech pack's part 11 said "Revision 1 · released" while Versions › What changed said "No change
+ * yet"; design prod.js:173 `plog(p, 'Revision', 'Rev n draft', 'Rev n released')` and techpack.js:128 part 11 read ONE history): a
+ * revision released is a change on both — every released revision is ONE line REVISION_RELEASED; from its own row when no audit row of
+ * the release names it (a revision released by a seed, an import, or before the audit kept it). Who: the office person of the row
+ * (by name, else "A colleague"), no person: the system.
+ */
+export function releaseLinesOf(revisions: readonly ReleasedRevisionFacts[], lines: readonly Pick<HistoryLine, 'code' | 'subject'>[]): HistoryLine<'REVISION_RELEASED'>[] {
+  const said = new Set(lines.filter((entry) => entry.code === 'REVISION_RELEASED').map((entry) => entry.subject))
+  return revisions
+    .filter((revision) => !said.has(String(revision.revision)))
+    .map((revision) => ({
+      code: 'REVISION_RELEASED' as const,
+      subject: String(revision.revision),
+      from: null,
+      to: null,
+      at: revision.releasedAt,
+      source: revision.releasedById ? ('OFFICE' as const) : ('SYSTEM' as const),
+      by: revision.releasedById ? revision.by : null,
+    }))
+}
+
 /** "n older lines are kept" (prod.js:130): the design shows the newest 12. */
 export const HISTORY_SHOWN = 12

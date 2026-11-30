@@ -243,8 +243,11 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
   // release check, which names each thing and refuses the release in words (design prodRelease: 'gaps'). Only a reason that is not
   // "things are open" (still checking, busy) holds it.
   const releaseHeldReason = held && held.key !== 'held.blockers' ? t(held.key, held.params) : model.busy ? t('held.busy') : null
+  // owr-s4-15b (look SP-3 phone; design prod.js:63-65 the band's acts on one line, v2.css:97 `.band .acts .btn.primary`): the two buttons
+  // sit in ONE wrapping row (product.css `.fw-pd-bandacts`) — on a 390 phone beside the sub-sidebar the main button takes the next line
+  // instead of being cut by the right edge.
   const primary = (
-    <>
+    <span className="fw-pd-bandacts">
       <Button onClick={() => actions?.onSheet?.()}>
         <Download size={14} aria-hidden /> {to('band.sheet')}
       </Button>
@@ -261,7 +264,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           <Undo2 size={14} aria-hidden /> {to('band.takeBack')}
         </Button>
       ) : null}
-    </>
+    </span>
   )
 
   // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band keeps a small ⋯ with the old
@@ -345,7 +348,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{
-          // owr-s4-6 (W12; BASE owr-b-3): the design band, no `chatInBand`; its ⋯ kept with the old actions (the Owner, 2026-11-30 08:37).
+          // owr-s4-6 (W12; BASE owr-b-3): the design band, no chat button of the band's own; its ⋯ kept with the old actions (the Owner,
+          // 2026-11-30 08:37).
           design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64

@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { paperTexts, protectionWord, revisionWord, sheetFileName, sheetPaper, sheetPicturesOf, standardWord, type SheetFacts } from './paper'
+import { englishPart, isOneSize, lacksLeather, mainMaterialNamesOf, paperTexts, sheetFactsOf, sheetFileName, sheetPaper, sheetPicturesOf, standardWord, typeWordOf, type SheetFacts } from './paper'
 
 /** owr-s4-5 step 3: the product sheet's rows, pure. Every name is made up. Written, not run (Owner rule: checks at the end). */
 const suit: SheetFacts = {
@@ -62,10 +63,11 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
   it('the words of protection, revision and the file name', () => {
     expect(standardWord('EN 13594:2015')).toBe('EN 13594')
     expect(standardWord(null)).toBeNull()
-    expect(protectionWord({ ppeClass: null, ppeStandard: 'EN 17092-2:2020' })).toBe('Not chosen yet')
-    expect(protectionWord({ ppeClass: 'A', ppeStandard: null })).toBe('CE class A')
-    expect(revisionWord({ released: null, draft: 1 })).toBe('Rev 1 draft')
-    expect(revisionWord({ released: null, draft: null })).toBe('No revision yet')
+    const row = (facts: Partial<SheetFacts>, label: string) => sheetPaper({ ...suit, ...facts }, 'office').rows.find((entry) => entry.label === label)!.value
+    expect(row({ ppeClass: null, ppeStandard: 'EN 17092-2:2020' }, 'Protection')).toBe('Not chosen yet')
+    expect(row({ ppeClass: 'A', ppeStandard: null }, 'Protection')).toBe('CE class A')
+    expect(row({ released: null, draft: 1 }, 'Revision')).toBe('Rev 1 draft')
+    expect(row({ released: null, draft: null }, 'Revision')).toBe('No revision yet')
     expect(sheetFileName('  Giacca «Touring» 2027 ')).toBe('Giacca-Touring-2027-product-sheet.pdf')
     expect(sheetFileName('***')).toBe('product-sheet.pdf')
     expect(sheetPaper({ ...suit, companyName: null }, 'office').foot).toBe('No price on this page')
@@ -109,3 +111,59 @@ describe('the sheet\'s two pictures (sheetPicturesOf)', () => {
     expect(web).toContain('sheetPicturesOf(')
   })
 })
+
+// owr-s4-15b (look round 3 SP-4, SP-7 / W80, C4): ONE facts function for the page and the PDF, ONE main material, ONE type word.
+describe('owr-s4-15b — one paper, one main material, one type word', () => {
+  it('SP-4: the PDF says the facts function\'s parts in English — the page says the SAME parts (web sheet-model)', () => {
+    const facts = sheetFactsOf(suit, 'office')
+    expect(facts.map((fact) => fact.label)).toEqual(['type', 'family', 'sizes', 'material', 'protection', 'revision'])
+    expect(facts.find((fact) => fact.label === 'protection')!.parts).toEqual([{ word: 'ceClass', ppeClass: 'AA' }, { text: 'EN 17092' }])
+    expect(facts.find((fact) => fact.label === 'revision')!.parts).toEqual([{ word: 'released', revision: 2 }, { word: 'draft', revision: 3 }])
+    expect(sheetPaper(suit, 'office').rows.map((row) => row.value)).toEqual(facts.map((fact) => fact.parts.map(englishPart).join(' · ')))
+    // design prod.js:142: "CE class AA · EN 17092" — the standard without its part and edition, on the page as in the PDF.
+    expect(facts.find((fact) => fact.label === 'protection')!.parts.map(englishPart).join(' · ')).toBe('CE class AA · EN 17092')
+    const web = readSource('../../../../../apps/factory-web/src/areas/products/styles/sheet/sheet-model.ts')
+    expect(web).toContain('sheetFactsOf(')
+  })
+  it('C4: the type word — the product type\'s name, else the kind (list, Overview, sheet, PDF, Tech pack cover alike)', () => {
+    expect(typeWordOf({ productType: 'OTHER', typeName: 'Molded part' })).toEqual({ text: 'Molded part' })
+    expect(typeWordOf({ productType: 'JACKET', typeName: null })).toEqual({ word: 'kind', kind: 'JACKET' })
+    expect(typeWordOf({ productType: 'JACKET', typeName: '  ' })).toEqual({ word: 'kind', kind: 'JACKET' })
+    expect(englishPart(typeWordOf({ productType: 'SUIT', typeName: null }))).toBe('Race suit')
+  })
+  it('C4: one size is "One size" on the paper (design prod.js:243), never the scale\'s code "ONE"', () => {
+    expect(sheetPaper({ ...suit, sizes: ['ONE'] }, 'office').rows[2]!.value).toBe('One size')
+    expect(sheetFactsOf({ ...suit, sizes: ['OS'] }, 'office')[2]!.parts).toEqual([{ word: 'oneSize' }])
+    expect(sheetPaper({ ...suit, sizes: ['52'] }, 'office').rows[2]!.value).toBe('52')
+    expect(isOneSize(' One size ')).toBe(true)
+    expect(isOneSize('ONE-2')).toBe(false)
+  })
+  it('SP-7 / W80: the main material — the leathers, else the main line, else the leather lines of the list; each once', () => {
+    const line = (name: string, kind: string, isMain = false) => ({ name, kind, isMain })
+    expect(mainMaterialNamesOf([{ name: 'Kangaroo' }, { name: 'Cowhide' }], [line('Seed cowhide 1.2 mm', 'LEATHER', true)])).toEqual(['Kangaroo', 'Cowhide'])
+    expect(mainMaterialNamesOf([], [line('Mesh lining', 'FABRIC'), line('Cordura 500D', 'FABRIC', true)])).toEqual(['Cordura 500D'])
+    // the seed's jacket: a leather line that is not marked main — it names the product's leather
+    expect(mainMaterialNamesOf([], [line('Seed cowhide 1.2 mm', 'LEATHER'), line('Mesh lining', 'FABRIC'), line('Seed cowhide 1.2 mm', 'LEATHER')])).toEqual(['Seed cowhide 1.2 mm'])
+    expect(mainMaterialNamesOf([{ name: ' ' }], [line('Mesh lining', 'FABRIC'), line('Protector', 'COMPONENT')])).toEqual([])
+  })
+  it('SP-7: the leather check — a protective product with no main material; a hoodie never', () => {
+    expect(lacksLeather({ productType: 'JACKET', ppeCategory: 'CATEGORY_II' }, [])).toBe(true)
+    expect(lacksLeather({ productType: 'GLOVES', ppeCategory: null }, [])).toBe(true)
+    expect(lacksLeather({ productType: 'JACKET', ppeCategory: 'CATEGORY_II' }, ['Seed cowhide 1.2 mm'])).toBe(false)
+    expect(lacksLeather({ productType: 'OTHER', ppeCategory: 'NOT_PPE' }, [])).toBe(false)
+    // the same test that makes the sheet say "Not chosen yet" (not "Fabric")
+    expect(sheetPaper({ ...suit, materials: [] }, 'office').rows[3]!.value).toBe('Not chosen yet')
+  })
+  it('the server reads ONE rule: the gate, the sheet and the leathers read call it', () => {
+    const leathers = readSource('../../../../../apps/factory-api/src/modules/product/leathers/leathers.ts')
+    const facts = readSource('../../../../../apps/factory-api/src/modules/product/release/facts.ts')
+    const sheet = readSource('../../../../../apps/factory-api/src/modules/product/sheet/sheet.ts')
+    expect(leathers).toContain('mainMaterialNamesOf(')
+    expect(facts).toContain('mainMaterialOf(db, style.id, revision.id)')
+    expect(sheet).toContain('mainMaterialOf(db, styleId, revisionId)')
+  })
+})
+
+function readSource(path: string): string {
+  return readFileSync(new URL(path, import.meta.url), 'utf8')
+}

@@ -6,7 +6,7 @@ import type { BandSlot } from '../../../shell/office/band-slot'
  * owr-b-19 (19.2; plan § 3 D12) — the ONE reading kit of the record-band tests (it began as owr-b-6a's, moved here in 6a.7; owr-b-6b's
  * quality/_shared/band-testing.ts and the helpers each band test carried itself are folded in). Pure string reads of a page drawn on the
  * server: the design band, its ⋯ lines (the DS Menu stand-in each test mocks draws `data-line`, and `data-held` on a held line), its ONE
- * main, its chips and their flag classes (band-chip.ts), the shell's Print slot and a chat-panel stand-in. The kit reads from
+ * main, its chips and their flag classes (band-chip.ts), the shell's band slot and a chat-panel stand-in. The kit reads from
  * `class="fw-rcf-dband"` on: the office shell around a design case draws its own page head before the frame in a static render, and
  * that head is not the record's band. Test-only: no page imports it. The mocks (RecordFrame spy, DS Menu, band slot) stay in each test
  * file (vi.mock runs before the imports).
@@ -56,7 +56,7 @@ export const inOrder = (all: string | readonly string[], parts: readonly string[
   return at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!)
 }
 /** The design band's rule, read off the html: the band, never the old DetailHeader; ONE pill; at most ONE main; the ⋯ (when the band has one:
- * none without acts and without the shell's Print) after the main; no Live part. */
+ * none without the page's own lines — owr-b-21: no Print, no Keyboard line) after the main; no Live part. */
 export const bandRule = (html: string): { design: boolean; oldHeader: boolean; pills: number; mains: number; menus: number; menuAfterMain: boolean; live: boolean } => {
   const band = bandOf(html)
   const mainAt = band.indexOf('class="fw-rcf-primary"')
@@ -73,9 +73,10 @@ export const bandRule = (html: string): { design: boolean; oldHeader: boolean; p
 }
 /**
  * The whole band rule in words (owr-b-6b's; brief owr-b-6 § 1, owr-b-12 / owr-b-14): the design band, no old DetailHeader from the band
- * on, ONE pill, ONE ⋯ after the main, ONE main, the ⋯ ends Print · Keyboard, ONE Keyboard line, no Live / freshness word, every Pill /
- * Tag the design's outlined flag, no button inside the chips, no Chat door with the office chat panel. Returns the broken rules in words
- * (empty: all kept).
+ * on, ONE pill, at most ONE ⋯ and after the main, ONE main — owr-b-21 (the Owner, 2026-11-30; pin moved): the ⋯ holds only the page's own
+ * lines (no shell Print, no Keyboard line), so a band without lines of its own has none —, no Live / freshness word, every Pill / Tag the
+ * design's outlined flag, no button inside the chips, no Chat door with the office chat panel. Returns the broken rules in words (empty:
+ * all kept).
  */
 export function brokenRulesOf(html: string, options: { readonly panel?: boolean } = {}): string[] {
   const broken: string[] = []
@@ -83,15 +84,16 @@ export function brokenRulesOf(html: string, options: { readonly panel?: boolean 
   if (!band.includes('class="fw-rcf-dband')) broken.push('no design band')
   if (fromBand(html).includes('nds-detailhdr')) broken.push('an old DetailHeader in the record frame')
   if ((band.match(/class="nds-pill /g) ?? []).length !== 1) broken.push(`pills: ${(band.match(/class="nds-pill /g) ?? []).length}`)
-  if ((band.match(/aria-haspopup="menu"/g) ?? []).length !== 1) broken.push('not ONE ⋯')
+  const menus = (band.match(/aria-haspopup="menu"/g) ?? []).length
+  if (menus > 1) broken.push('more than ONE ⋯')
   const main = band.indexOf('class="fw-rcf-primary"')
-  if (main >= 0 && band.indexOf('aria-haspopup="menu"') < main) broken.push('the ⋯ before the main')
+  if (main >= 0 && menus > 0 && band.indexOf('aria-haspopup="menu"') < main) broken.push('the ⋯ before the main')
   const menuAt = band.indexOf('class="menu-stand-in"')
   const mainPart = main < 0 ? '' : band.slice(main, menuAt < 0 ? undefined : menuAt)
   if ((mainPart.match(/<(button|a)\b/g) ?? []).length > 1) broken.push('more than ONE main')
   const lines = linesOf(band)
-  if (lines.at(-1) !== 'keys' || lines.at(-2) !== 'print') broken.push(`⋯ does not end Print · Keyboard: ${lines.join(',')}`)
-  if (lines.filter((id) => id === 'keys').length !== 1) broken.push('more than one Keyboard line')
+  if (menus > 0 && lines.length === 0) broken.push('a ⋯ without lines')
+  if (lines.includes('keys')) broken.push('a Keyboard line in the ⋯ (owr-b-21: none)')
   const text = textOf(band)
   if (/\bLive\b|\bUpdated \d|fw-q-asof|fw-rcf-live/.test(text + band)) broken.push('a Live / freshness word')
   const plain = unflaggedOf(chipsOf(band))
@@ -100,7 +102,10 @@ export function brokenRulesOf(html: string, options: { readonly panel?: boolean 
   if (options.panel && band.includes('aria-keyshortcuts="Meta+J Control+J"')) broken.push('a Chat door in the band with the panel')
   return broken
 }
-/** The shell's Print, as the office shell's band slot gives it (the design band draws it INSIDE its ⋯). */
-export const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/record?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+/**
+ * The office shell's band slot as it gives it now. owr-b-21 (the Owner, 2026-11-30: no Print, as the design): the slot holds no Print any
+ * more (the frame's ⋯ has no Print and no Keyboard line); the name stays so the band tests keep their one import.
+ */
+export const PRINT: BandSlot = { element: null, claim: () => () => undefined }
 /** The office's chat panel, as S1's panel provides it (chat-target.vitest.test.ts): with it a named record's Chat leaves the band. */
 export const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }

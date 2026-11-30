@@ -529,8 +529,6 @@
     "copied": "{number} copied",
     "cancel": "Cancel round…",
     "decide": "Decide…",
-    "for": "For {customer}",
-    "pinned": "Made from revision {revision}",
     "more": "More",
     "tabs": "The round's sections",
     "offline": "Offline — the round as last read; every change waits.",

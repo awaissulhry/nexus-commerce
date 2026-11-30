@@ -259,7 +259,6 @@
     },
     "everyStyle": "Per tutti gli articoli",
     "forRevision": "Per {code} · {name}, revisione {revision}",
-    "showing": "Mostra la v{number} ({status})",
     "inForce": "v{number} in vigore",
     "saving": "Salvataggio…",
     "unsaved_one": "{count} modifica non salvata",

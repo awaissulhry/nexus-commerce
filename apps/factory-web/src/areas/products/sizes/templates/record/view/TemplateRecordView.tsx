@@ -12,7 +12,7 @@ import { LIBRARY_WAITING } from '../../../../library/parts'
 import { RecordTabs, RecordWaiting } from '../../../../../_shared/record-frame/pattern-m'
 import type { TemplateRules, TemplateView } from '../../api'
 import { archiveHeld, listHref, nameIn, recordHref, RECORD_TABS, renameHeld, restoreHeld, ridersHref, switchHeld, type Notice, type Phrase, type PointDraft, type RecordTab, type TemplateCan } from '../../model'
-import { NoticeLine, OnOffTag, TemplatesMessages, useWords } from '../../parts'
+import { NoticeLine, TemplatesMessages, useWords } from '../../parts'
 import { MtmTab } from './MtmTab'
 import { PointsTab } from './PointsTab'
 import { PreviewDialog } from './PreviewDialog'
@@ -71,8 +71,8 @@ export interface TemplateRecordActions {
 /**
  * SCR-049-template — a measurement template (design products.sizes, record "Measurement template"; B-W1-17 on B-W2b-358/-248), on
  * the shared record frame (owr-b-5c, plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band (‹ Measurement templates ·
- * the code · its name as the ref · ONE pill (Active / Archived) · Made-to-measure On / Off, its product type and who keeps it as
- * flags · no main · ⋯ Rename, Archive / Restore (held with why: its rules on, styles measured with it), the riders measured for it,
+ * the code · its name as the ref · ONE pill (Active / Archived) · "Made-to-measure on" as a flag while it is on (owr-b-22a: its
+ * product type and who keeps it head the Points tab) · no main · ⋯ Rename, Archive / Restore (held with why: its rules on, styles measured with it), the riders measured for it,
  * Copy code, the shell's Print, the Keyboard line) and its tabs: Points (`?tab=points`), Made-to-measure (`?tab=mtm`: built OFF per template, the Owner's switch) and Where used
  * (`?tab=whereused`). Fetches nothing.
  */
@@ -111,8 +111,10 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
         threadLabel={`${template.code} · ${nameIn(template, locale)}`}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,
-          // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (Active / Archived); Made-to-measure On / Off (it
-          // sat beside the pill in the status) first among the flags, then the product type and who keeps it. No main (today's had none).
+          // owr-b-5c (D12, pattern M): the code is the title, its name the ref; ONE pill (Active / Archived). No main (today's had none).
+          // owr-b-22a (brief owr-b-22 B2, B3, B6): + ONE STATE flag — "Made-to-measure on", only while its rules are on (the list's
+          // Made-to-measure column; it said only "Off" before: Off is the template's normal state, built switched off, and the
+          // Made-to-measure tab says it in full). The product type and who keeps it left the band: the Points tab's head says them.
           title: template.code,
           ref: nameIn(template, locale),
           status: (
@@ -120,17 +122,11 @@ function Body({ model, actions }: { model: TemplateRecordModel; actions?: Templa
               {t(`status.${template.status}`)}
             </Pill>
           ),
-          meta: (
-            <>
-              <OnOffTag on={template.rulesOn} flag />
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t(`type.${template.productType}`)}
-              </Tag>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {template.companyId ? t('record.ownCompany') : t('record.everyCompany')}
-              </Tag>
-            </>
-          ),
+          meta: template.rulesOn ? (
+            <Tag tone="success" className={chipClassOf('success')}>
+              {t('record.mtmOn')}
+            </Tag>
+          ) : undefined,
           more: menu,
           moreLabel: t('record.more'),
           design: true,

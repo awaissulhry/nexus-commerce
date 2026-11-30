@@ -18,8 +18,8 @@ import { WorkOrderRecordView } from './view/WorkOrderRecordView'
  * § 2g, § 3 F3) — sample band 3, the WORK ORDER (the design never drew it; it follows the band's rule): ‹ Work orders · the number · its
  * orders and product in plain words · ONE pill · the chips (customer, % done, health, waiting on, the supervisor, rush, batch, revision,
  * due, site) · ONE main (Report finished while released garments wait, else the next step) · ⋯ (the hold, Order files (n), Order thread,
- * Ask the supervisor, Split, the traveller, Change request, Copy number, Preview, Cancel, the shell's Print INSIDE it, the Keyboard
- * line). No Chat drawn for it (the design draws none), no Live.
+ * Ask the supervisor, Split, the traveller, Change request, Copy number, Preview, Cancel; owr-b-21: no Print, no Keyboard line). No
+ * Chat drawn for it (the design draws none), no Live.
  * owr-b-12 (12.4; BASE look B-9): the chips are customer · % done · the supervisor as a PLAIN chip · rush · due (ONE row on a PC); the
  * product line, health, waiting on, split from, batch, revision and site went to the Overview; the style picture before the title; a held
  * main says why beside it; Change the supervisor… is a line of the ⋯.
@@ -118,10 +118,11 @@ describe('owr-b-5a sample band 3 — the work order: the design band, its parts 
   })
 })
 
-describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
-  it('the ⋯ lines in order: Put on hold · Order files (4) · Order thread · Split · the traveller · Copy number · Print · Keyboard', () => {
+describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in the ⋯ (owr-b-21: no Print, no Keyboard line)', () => {
+  it('the ⋯ lines in order: Put on hold · Order files (4) · Order thread · Split · the traveller · Copy number', () => {
     const lines = linesOf(bandOf(page(RUNNING, PRINT).html))
-    const order = ['hold', 'orderFiles', 'orderThread', 'split', 'traveller', 'copy', 'print', 'keys']
+    expect(lines.filter((id) => id === 'print' || id === 'keys')).toEqual([]) // owr-b-21 (pin moved)
+    const order = ['hold', 'orderFiles', 'orderThread', 'split', 'traveller', 'copy']
     const at = order.map((id) => lines.indexOf(id))
     expect(at.every((index) => index >= 0), lines.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -135,7 +136,7 @@ describe('owr-b-5a sample band 3 — nothing lost: every act of today\'s band in
     expect(lines).not.toContain('hold')
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+  it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s own lines', () => {
     const band = bandOf(page(RUNNING, PRINT).html)
     expect(band).not.toContain('fw-band-print')
     expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
