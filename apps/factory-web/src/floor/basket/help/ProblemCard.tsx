@@ -25,11 +25,11 @@ export interface CardProps {
   readonly onChanged?: () => void
 }
 
-/** The answer saved on this phone, until the office recorded it. */
+/** The answer saved on this phone, until the office recorded it. owr-s5-14: with its call (a list of calls holds that line's buttons). */
 export function usePendingAnswer(onChanged: (() => void) | undefined) {
   const { queue, queueSnapshot } = useFloor()
   const feedback = useConfirmFeedback()
-  const [pending, setPending] = useState<{ readonly step: AnswerStep; readonly clientEventId: string; readonly ticks: TickState } | null>(null)
+  const [pending, setPending] = useState<{ readonly step: AnswerStep; readonly callId: string; readonly clientEventId: string; readonly ticks: TickState } | null>(null)
   const reReadFor = useRef<string | null>(null)
   useEffect(() => {
     if (!pending) return
@@ -46,7 +46,7 @@ export function usePendingAnswer(onChanged: (() => void) | undefined) {
     try {
       const item = await answerCall(queue, callId, step)
       feedback('success')
-      setPending({ step, clientEventId: item.clientEventId, ticks: 'saved' })
+      setPending({ step, callId, clientEventId: item.clientEventId, ticks: 'saved' })
     } catch {
       feedback('error')
     }

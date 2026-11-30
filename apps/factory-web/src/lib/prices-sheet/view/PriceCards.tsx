@@ -5,16 +5,18 @@ import { RowCard, RowCards } from '../../orders-sheet'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { euroWords } from '../decimal-sum'
-import { cardEqualOf, orderNameOf, type PricesDoor } from '../model'
+import { cardEqualOf, cardSubOf, orderNameOf, type PricesDoor } from '../model'
 import type { PriceOrder } from '../schema'
-import { EqualMark, PricePicture } from './PriceCells'
+import { EqualMark, OrderPicture } from './PriceCells'
 
 /**
  * owr-s4-4 step 4.4 — the phone (its own room under 720 px: no sheet): one card per order in the orders sheet's card look (S2's
  * `RowCards`, imported): the picture (64), the number, the subject; "≠ € n" / "✓ Equal" / "Not priced yet"; the own total (bold); the lock
  * and the official total (muted). A tap opens the order. No order: no card (the design's empty phone). owr-s4-10 (P7, P14): the card is
  * named as the sheet names the order (`orderNameOf`: the portal's "Your order 14", never the office's series); the design's cards have no
- * coloured edge (prices-sheet.css), and the line reads in the sheet's size.
+ * coloured edge (prices-sheet.css), and the line reads in the sheet's size. owr-s4-14a (look S4 K11, P14): the card's picture is the
+ * order's — its first piece's with "+n" (OrderPicture, prototype js/sheet.js:237 `orderPic(o, 64)`); the office's second line joins only
+ * the parts that exist (`cardSubOf`: never "· Seed Racing").
  */
 export function PriceCards({ orders, door, t, locale, hrefOf }: { orders: readonly PriceOrder[]; door: PricesDoor; t: Translate; locale: Locale; hrefOf: (order: PriceOrder) => string }) {
   if (orders.length === 0) return null
@@ -27,9 +29,9 @@ export function PriceCards({ orders, door, t, locale, hrefOf }: { orders: readon
           <RowCard
             key={`${order.kind}:${order.id}`}
             tone={equal.kind === 'notEqual' ? 'red' : equal.kind === 'equal' ? 'emerald' : 'yellow'}
-            picture={<PricePicture url={order.picture?.url ?? null} size={64} label={name} />}
+            picture={<OrderPicture order={order} label={name} size="board" />}
             title={name}
-            sub={door === 'office' && order.customer ? `${order.subject} · ${order.customer.name}` : order.subject}
+            sub={cardSubOf(order, door)}
             href={hrefOf(order)}
             plain
           >
