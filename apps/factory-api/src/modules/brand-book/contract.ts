@@ -103,8 +103,6 @@ export const customer = output({
   version: z.number().int(),
   /** It has an order or a payment: Delete moves it to the archive (R30 a). No amount: every reader gets it. */
   archivesOnDelete: z.boolean(),
-  /** owr-s3-1b (lead 68): the same fact by the list's name — in use (an order or a payment), so the Delete window says "archived" truthfully. */
-  inUse: z.boolean(),
   contacts: z.array(contact),
   addresses: z.array(address),
   links: z.array(link),

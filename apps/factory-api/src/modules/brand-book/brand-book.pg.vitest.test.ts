@@ -175,7 +175,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
   it('BOOK: a typed name is a customer (contact 0 carries it); typed cells save with their history; stale 409; NAME_NEEDED', async () => {
     const since = h.clock.now()
     const made = (await ok(browsers.buyer, 'POST', '/portal/brand-book/customers', { name: '  Rider Anna Example  ' }, 201)).customer
-    expect(made).toMatchObject({ name: 'Rider Anna Example', kind: 'RIDER', archivedAt: null, archivesOnDelete: false, inUse: false, version: 1, orders: [] })
+    expect(made).toMatchObject({ name: 'Rider Anna Example', kind: 'RIDER', archivedAt: null, archivesOnDelete: false, version: 1, orders: [] })
     expect(made.contacts.map((c: Json) => c.name)).toEqual(['Rider Anna Example'])
     const typed = (await ok(browsers.buyer, 'PATCH', `/portal/brand-book/customers/${made.id}`, { version: 1, kind: 'TEAM', note: 'Races in Mugello (made up)' })).customer
     expect(typed).toMatchObject({ version: 2, kind: 'TEAM', note: 'Races in Mugello (made up)' })
@@ -239,7 +239,6 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     const link = linked.customer.orders[0]
     expect(link.order).toMatchObject({ recordType: 'SalesOrder', recordId: ownOrder, life: expect.any(String), shipped: expect.any(Boolean) })
     expect(linked.customer.archivesOnDelete).toBe(true)
-    expect(linked.customer.inUse).toBe(true) // owr-s3-1b: the Delete window says "archived" truthfully
     expect(JSON.stringify(linked)).not.toMatch(/SEED-SO-\d|createdById|costAmount/)
     expect((await ok(browsers.buyer, 'GET', '/portal/brand-book')).free.some((o: Json) => o.recordId === ownOrder)).toBe(false)
     // The designer reads the link, never its amount, the payments or the money; it may not type one.
