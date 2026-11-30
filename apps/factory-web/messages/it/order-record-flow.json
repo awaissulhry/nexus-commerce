@@ -573,6 +573,11 @@
       "waits_one": "{count} file aspetta ancora.",
       "waits_other": "{count} file aspettano ancora.",
       "complete": "Non manca nessun file."
+    },
+    "tabNeed": {
+      "files": "Un file è richiesto, o è ancora aperto",
+      "floor": "Un problema o una domanda dal reparto",
+      "paid": "Il cliente dice di aver pagato"
     }
   }
 }

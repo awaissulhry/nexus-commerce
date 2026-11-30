@@ -573,6 +573,11 @@
       "waits_one": "{count} file still waits.",
       "waits_other": "{count} files still wait.",
       "complete": "No file is missing."
+    },
+    "tabNeed": {
+      "files": "A file is asked, or is still open",
+      "floor": "A problem or an ask from the floor",
+      "paid": "The customer says it paid"
     }
   }
 }

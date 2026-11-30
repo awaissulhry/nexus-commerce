@@ -208,3 +208,21 @@ describe('owr-s2-27 step 6: "Promised d since dd/mm. Never moved." and the Total
     expect(read('./view/lines/lines.css')).toContain('.fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
   })
 })
+
+// ---- step 7: the tab counts that need you, toned (r3b; prototype rec.js:54 orderTabsOf, :22 recTabs) -------------------------------------
+describe('owr-s2-27 step 7: on the real page a tab count that needs you is a chip of the design\'s tone (the customer tabs\' NeedTabLabel)', () => {
+  const view = read('./view/OrderRecordView.tsx')
+  it('one part for both pages: the customer tabs\' NeedTabLabel; only on the real page (the flow\'s reads), the older face keeps its dots', () => {
+    expect(view).toContain("import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts'")
+    expect(view).toContain('if (!model.flow) return null')
+    expect(view).toContain('return need ? { ...item, label: <NeedTabLabel label={t(`tab.${item.id}`)} count={need.count} tone={need.tone} tip={need.tip} />, count: null } : item')
+  })
+  it('the tones: Overview red dot (late or at risk), Changes yellow (your turn), Files red / yellow, Production red (the floor asks), Money yellow', () => {
+    expect(view).toContain("if (tab === 'overview' && attention) return { tone: 'red', tip: t('tab.attention'), count: null }")
+    expect(view).toContain("if (tab === 'changes' && changesDot) return { tone: 'yellow', tip: t('badge.yourTurn'), count }")
+    expect(view).toContain("return { tone: fileTone === 'red' ? 'red' : 'yellow', tip: f('owr.tabNeed.files'), count }")
+    expect(view).toContain("if (tab === 'production' && floorAsks > 0) return { tone: 'red', tip: f('owr.tabNeed.floor'), count }")
+    expect(view).toContain("if (tab === 'money' && paidNotices > 0) return { tone: 'yellow', tip: f('owr.tabNeed.paid'), count: paidNotices }")
+    for (const locale of LOCALES) for (const key of ['files', 'floor', 'paid']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[`owr.tabNeed.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
