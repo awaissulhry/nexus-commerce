@@ -1,19 +1,22 @@
 'use client'
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Camera, Clock, Mic, Package, Search, X } from 'lucide-react'
-import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
+import { Camera, Clock, Mic, Package, Search } from 'lucide-react'
+import { Button } from '@nexus/ui/primitives'
+import { Marked } from '../../../lib/chat-panel/search/view/HitRow'
 import { MessageRow } from '../../../lib/record-thread/card/view/MessageRow'
 import { PanelPlaceContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { PanelHead } from '../../../lib/record-thread/head/view/PanelHead'
+import { PinnedBar } from '../../../lib/record-thread/head/view/PinnedBar'
 import { Avatar } from '../../../lib/record-thread/parts/Avatar'
-import { timeOf } from '../../../lib/record-thread/parts/time'
 import { senderTone } from '../../../lib/record-thread/parts/tones'
 import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { basketPath } from '../../board/model'
-import { EVERYBODY, type FloorMessage } from '../api'
-import { FIND_KINDS, feedItemsOf, findHits, finding, NO_FIND, rowModelOf, senderKeyOf, whoOf, writersOf, type ChatWords, type FindKind, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
+import { EVERYBODY, type FloorMessage, type FloorPinned } from '../api'
+import { feedItemsOf, NO_FIND, rowModelOf, senderKeyOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
+import { listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
+import { FindBar, SearchTold } from './FindBar'
 import { ChatFace, MentionFlag, PhotoBlock, VoiceBubble } from './parts'
 import '../../../lib/record-thread/feed/feed.css'
 
@@ -30,32 +33,35 @@ export interface ConversationModel {
   readonly since: SeenMark | null
   /** Search in this chat; null: closed. */
   readonly find: FindQuery | null
+  /** What the server found in this chat for it (owr-s5-7 `key`); null: not asked (no words, no kind). */
+  readonly search: ListSearch | null
   readonly composer: ComposerModel
-  /** The photo / voice window. */
-  readonly media: { readonly kind: 'PHOTO' | 'AUDIO'; readonly busy: boolean; readonly failed: string | null } | null
+  /** The photo window (the camera; a voice message records in the composer's strip). */
+  readonly media: { readonly kind: 'PHOTO'; readonly busy: boolean; readonly failed: string | null } | null
+  /** The chat's newest pinned message (owr-s5-7; the office pins, the floor shows it); null: none. */
+  readonly pinned: FloorPinned | null
 }
 
 export type ConversationAction =
   | ComposerAction
   | { readonly type: 'back' }
   | { readonly type: 'retry' }
+  | { readonly type: 'retryFind' }
   | { readonly type: 'find'; readonly query: FindQuery | null }
   | { readonly type: 'jump'; readonly id: string }
   | { readonly type: 'openBasket'; readonly code: string }
   /** A short link ran out before a tap: read the chat again. */
   | { readonly type: 'stale' }
   | { readonly type: 'photo'; readonly blob: Blob }
-  | { readonly type: 'voice'; readonly blob: Blob; readonly openedAt: number }
   | { readonly type: 'mediaClose' }
-
-const KIND_ICON: Readonly<Record<FindKind, typeof Search>> = { ALL: Search, PHOTO: Camera, VOICE: Mic }
 
 /**
  * owr-s5-3 step 1 (prototype chat.js `floorConversation` :199-204, `chatFeed`, `chatBubble`, `chatSearchBar`, `chatResults`; design § 5d
  * row 5, walk 16) — one floor chat: the head as S1's ONE row (back · the picture + title + sub · Search · Open the basket on a basket's
  * chat; no close, no info: the floor's Chat is a page), then the feed (day lines, "n unread messages", the bubbles on the shared row:
  * mine on the end side, a run's first bubble with the face and the name; the @ flag, a photo, a voice message, a quote) and the composer;
- * or, with Search open, the search bar and what it finds. No pinned line: the floor's read marks no pin (nothing to draw).
+ * or, with Search open, the search bar and what it finds. The pinned line (prototype :204 `cd-pin`) is S1's ONE pinned bar under the
+ * head, with the floor's words: a tap goes to the message (older than the page read: to "Older messages stay in the office.").
  * `row`: the chat's row of the list (title, sub, the basket); null while the list is not read or does not hold it.
  */
 export function Conversation({ model, row, words, onAction }: { model: ConversationModel; row: FloorListRow | null; words: ChatWords; onAction: (action: ConversationAction) => void }) {
@@ -89,12 +95,13 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
         <FindView query={model.find} model={model} words={words} onAction={onAction} />
       ) : (
         <>
+          <Pinned model={model} t={t} onAction={onAction} />
           <Feed model={model} words={words} onAction={onAction} />
           <Composer model={model.composer} t={t} onAction={onAction} />
         </>
       )}
       <MediaWindow
-        open={model.media ? { kind: model.media.kind, title: t(model.media.kind === 'PHOTO' ? 'composer.photoTitle' : 'composer.voiceTitle', { chat: chatName }) } : null}
+        open={model.media ? { kind: model.media.kind, title: t('composer.photoTitle', { chat: chatName }) } : null}
         busy={model.media?.busy ?? false}
         failed={model.media?.failed ?? null}
         onPhoto={(blob) => onAction({ type: 'photo', blob })}
@@ -103,6 +110,12 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
       />
     </PanelPlaceContext.Provider>
   )
+}
+
+/** The pinned line: S1's ONE pinned bar (who in the floor's words: You · Office · a worker's name · The floor). */
+function Pinned({ model, t, onAction }: { model: ConversationModel; t: ChatWords['t']; onAction: (action: ConversationAction) => void }) {
+  const pins = useMemo(() => (model.pinned ? [pinOf(model.pinned, new Set(model.mine), t)] : []), [model.pinned, model.mine, t])
+  return <PinnedBar pins={pins} onJump={(id) => onAction({ type: 'jump', id })} />
 }
 
 function Feed({ model, words, onAction }: { model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
@@ -121,7 +134,7 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
   return (
     <div ref={feed} className="fw-fchat-feed" role="log" aria-label={t('feed.label')}>
       {model.older ? (
-        <div className="fw-rt-pillrow">
+        <div className="fw-rt-pillrow" data-floor-chat="older" tabIndex={-1}>
           <p className="fw-rt-pill fw-fchat-quiet">{t('feed.older')}</p>
         </div>
       ) : null}
@@ -195,57 +208,24 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
   )
 }
 
-/** Search in this chat (prototype chatSearchBar + chatResults, the floor's chips): words, Find in All · Photos · Voice, from whom. */
+/**
+ * Search in this chat (prototype chat.js:204 `chatSearchBar('floor', [key], true)` + `chatResults(…, false)`, the floor's chips): words,
+ * Find in All · Photos · Voice, from whom — the server finds over the whole chat (owr-s5-7 `key`), "From anybody" filters here. A hit:
+ * the kind's mark or the writer's face · who · the time · the words marked; a tap goes to the message.
+ */
 function FindView({ query, model, words, onAction }: { query: FindQuery; model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
-  const { t, locale } = words
+  const { t } = words
   const mine = useMemo(() => new Set(model.mine), [model.mine])
-  const who = (message: FloorMessage) => whoOf(message.face, message.name, mine.has(message.id), t)
-  const hits = findHits(model.messages, query, who)
-  const writers = writersOf(model.messages, who)
-  const q = query.q.trim().toLowerCase()
-  const set = (next: Partial<FindQuery>) => onAction({ type: 'find', query: { ...query, ...next } })
+  const results = model.search?.state === 'ready' ? model.search.results : []
+  const hits = listHitsOf(results, query, [], mine, words)
+  const writers = searchWritersOf(results, mine, t)
+  const q = query.q.trim()
   return (
     <>
-      <div className="fw-fchat-find">
-        <Input
-          type="search"
-          className="fw-fchat-q"
-          value={query.q}
-          placeholder={t('find.box')}
-          aria-label={t('find.box')}
-          prefix={<Search size={20} aria-hidden />}
-          suffix={
-            finding(query) ? (
-              <Button size="sm" variant="quiet" className="icon fw-fchat-x" aria-label={t('find.clear')} title={t('find.clear')} onClick={() => onAction({ type: 'find', query: NO_FIND })}>
-                <X size={20} aria-hidden />
-              </Button>
-            ) : null
-          }
-          onChange={(event) => set({ q: event.target.value })}
-        />
-        <div className="fw-fchat-fk">
-          <span className="fw-cp-cap">{t('find.in')}</span>
-          {FIND_KINDS.map((kind) => {
-            const Icon = KIND_ICON[kind]
-            return (
-              <FilterChip key={kind} className="fw-fchat-chip" pressed={query.kind === kind} onClick={() => set({ kind })}>
-                <Icon size={18} aria-hidden />
-                {t(`find.kind.${kind}`)}
-              </FilterChip>
-            )
-          })}
-          <Select className="fw-fchat-from" aria-label={t('find.fromLabel')} value={query.from ?? ''} onChange={(event) => set({ from: event.target.value || null })}>
-            <option value="">{t('find.from')}</option>
-            {writers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
+      <FindBar query={query} writers={writers} t={t} onFind={(next) => onAction({ type: 'find', query: next })} />
       <div className="fw-cp-list fw-fchat-hits">
-        {hits.length === 0 ? (
+        <SearchTold search={model.search} t={t} onRetry={() => onAction({ type: 'retryFind' })} />
+        {model.search?.state === 'reading' || model.search?.state === 'failed' || model.search?.state === 'offline' ? null : hits.length === 0 ? (
           <div className="fw-cp-empty">
             <Search aria-hidden />
             <div>{t('find.none')}</div>
@@ -253,54 +233,35 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
         ) : (
           <>
             <p className="fw-fchat-sech">{t('find.found', { count: hits.length })}</p>
-            {hits.map((message) => {
-              const name = who(message)
-              const own = mine.has(message.id) || message.face === 'YOU'
-              return (
-                <button key={message.id} type="button" className="fw-cp-row fw-fchat-hit" onClick={() => onAction({ type: 'jump', id: message.id })}>
-                  {message.kind === 'VOICE' ? (
-                    <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-                      <Mic />
-                    </span>
-                  ) : message.kind === 'PHOTO' ? (
-                    <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-                      {message.files[0]?.src ? <img src={message.files[0].src} alt="" /> : <Camera />}
-                    </span>
-                  ) : (
-                    <Avatar name={!own && message.face === 'FLOOR' ? null : name} px={40} tone={senderTone(senderKeyOf(message.face, message.name, own))} />
-                  )}
-                  <span className="fw-cp-rt">
-                    <span className="fw-cp-r1">
-                      <b className="fw-cp-ell">{name}</b>
-                      <span className="fw-cp-time">{timeOf(message.at, locale)}</span>
-                    </span>
-                    <span className="fw-cp-r2">
-                      <span className="fw-cp-ell fw-cp-prev">
-                        {message.kind === 'VOICE' ? t('row.voice') : message.kind === 'PHOTO' && !message.text.trim() ? t('row.photo') : <Marked text={message.text} q={q} />}
-                      </span>
+            {hits.map((hit) => (
+              <button key={hit.messageId} type="button" className="fw-cp-row fw-fchat-hit" onClick={() => onAction({ type: 'jump', id: hit.messageId })}>
+                {hit.kind === 'VOICE' ? (
+                  <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
+                    <Mic />
+                  </span>
+                ) : hit.kind === 'PHOTO' ? (
+                  <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
+                    <Camera />
+                  </span>
+                ) : (
+                  <Avatar name={!hit.own && hit.face === 'FLOOR' ? null : hit.who} px={40} tone={senderTone(senderKeyOf(hit.face, hit.name, hit.own))} />
+                )}
+                <span className="fw-cp-rt">
+                  <span className="fw-cp-r1">
+                    <b className="fw-cp-ell">{hit.who}</b>
+                    {hit.time ? <span className="fw-cp-time">{hit.time}</span> : null}
+                  </span>
+                  <span className="fw-cp-r2">
+                    <span className="fw-cp-ell fw-cp-prev">
+                      {hit.kind === 'VOICE' ? t('row.voice') : hit.kind === 'PHOTO' && !hit.text.trim() ? t('row.photo') : <Marked text={hit.text} q={q} />}
                     </span>
                   </span>
-                </button>
-              )
-            })}
+                </span>
+              </button>
+            ))}
           </>
         )}
       </div>
-    </>
-  )
-}
-
-/** The words found, marked (prototype markQ: a little before them, then the find in <mark>). */
-function Marked({ text, q }: { text: string; q: string }) {
-  const at = q ? text.toLowerCase().indexOf(q) : -1
-  if (at < 0) return <>{text}</>
-  const from = Math.max(0, at - 22)
-  return (
-    <>
-      {from > 0 ? '…' : ''}
-      {text.slice(from, at)}
-      <mark>{text.slice(at, at + q.length)}</mark>
-      {text.slice(at + q.length)}
     </>
   )
 }

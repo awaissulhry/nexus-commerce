@@ -12,7 +12,8 @@
     "failed": "The chats could not be read.",
     "retry": "Try again",
     "none": "No chat here.",
-    "found": "Chats · {count}"
+    "found": "Chats · {count}",
+    "messages": "Messages · {count}"
   },
   "row": {
     "yesterday": "Yesterday",
@@ -52,8 +53,12 @@
     "from": "From anybody",
     "fromLabel": "From which person",
     "none": "Nothing found",
-    "found": "Found · {count}",
-    "close": "Close the search"
+    "found": "Found · {count}"
+  },
+  "search": {
+    "reading": "Searching…",
+    "failed": "The search did not work.",
+    "offline": "Searching the messages needs the network."
   },
   "feed": {
     "label": "The messages",
@@ -85,7 +90,6 @@
     "mention": "Mention the designer or the team leader",
     "noMention": "No mention",
     "photoTitle": "A photo for {chat}",
-    "voiceTitle": "A voice message for {chat}",
     "needsNetwork": "Needs the network",
     "empty": "Write something first",
     "waiting": "No network: the message waits on this phone and goes when the network is back.",
@@ -96,7 +100,12 @@
     },
     "askedAlready": "Sent. The ask was open already.",
     "failed": "It could not be sent. Try again.",
-    "busy": "Sending… wait a moment."
+    "busy": "Sending… wait a moment.",
+    "recording": "Recording…",
+    "voiceDelete": "Stop and delete the recording",
+    "voiceSend": "Send the voice message",
+    "micFailed": "The microphone could not be used. Allow it in the browser and try again.",
+    "voiceOffline": "No network: a voice message needs the network."
   },
   "role": {
     "DESIGNER": "Designer",

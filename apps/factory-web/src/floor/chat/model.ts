@@ -6,7 +6,7 @@ import type { RowModel } from '../../lib/record-thread/card/view/MessageRow'
 import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
 import { senderTone } from '../../lib/record-thread/parts/tones'
-import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention, type MessageKind } from './api'
+import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
 
 /**
  * owr-s5-3 step 1 (design plan § 5d row 5, walks 16, 29, 98; prototype chat.js `floorThreads`, `floorChatList`, `floorConversation`,
@@ -21,7 +21,7 @@ import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type M
  *             reads counts as seen (a new phone shows no old talk as new); more than a page = "99+"
  *   faces     ONE allow-list: You · Office · a worker's name (only where the site names workers) · The floor (nameless)
  *   the @     DESIGNER / TEAM_LEADER on both chats (walk 29); from a basket's chat it also sends today's ask (owr-s5-1 step 3)
- *   find      in one chat: words, Photos / Voice, from whom — over the messages this phone read (the floor has no search route)
+ *   find      the search bars' query (words, Photos / Voice, from whom); what they find: search.ts (the server, owr-s5-7)
  * Pure: no React, no call. Nothing here names a customer, a price or a person's id.
  */
 
@@ -123,13 +123,6 @@ export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): 
 /** The list in words, in the prototype's order, each with the device's unread. */
 export function listRowsOf(rows: readonly FloorChatRow[], seen: SeenMarks, counted: CountedMarks, words: ChatWords): FloorListRow[] {
   return chatOrder(rows).map((row) => listRowOf(row, unreadOf(row, seen[row.key], counted[row.key]), words))
-}
-
-/** The list's search: a chat whose title, sub or last line holds the words (the floor reads no other chat's messages). */
-export function findChats(rows: readonly FloorListRow[], q: string): FloorListRow[] {
-  const words = q.trim().toLowerCase()
-  if (!words) return [...rows]
-  return rows.filter((row) => [row.title, row.sub, row.preview?.text ?? ''].some((text) => text.toLowerCase().includes(words)))
 }
 
 // ── unread, on the device only ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -291,8 +284,8 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
   }
 }
 
-// ── find in one chat ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Find in (prototype KIND_F on the floor, without "@ You"): All · Photos · Voice. Files: the floor chat carries none. */
+// ── the search bars' query ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Find in (prototype KIND_F on the floor, without "@ You"): All · Photos · Voice. Files: the floor chat carries none (owr-s5-7 too). */
 export const FIND_KINDS = ['ALL', 'PHOTO', 'VOICE'] as const
 export type FindKind = (typeof FIND_KINDS)[number]
 
@@ -306,18 +299,3 @@ export interface FindQuery {
 export const NO_FIND: FindQuery = { q: '', kind: 'ALL', from: null }
 
 export const finding = (query: FindQuery): boolean => query.q.trim() !== '' || query.kind !== 'ALL' || query.from !== null
-
-const kindOf = (kind: MessageKind): FindKind => (kind === 'TEXT' ? 'ALL' : kind)
-
-/** The messages a search finds, newest first (a deleted message never). */
-export function findHits(messages: readonly FloorMessage[], query: FindQuery, who: (message: FloorMessage) => string): FloorMessage[] {
-  const words = query.q.trim().toLowerCase()
-  return messages
-    .filter((message) => !message.erased && (query.kind === 'ALL' || kindOf(message.kind) === query.kind) && (query.from === null || who(message) === query.from) && (!words || message.text.toLowerCase().includes(words)))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-}
-
-/** "From anybody" and the writers of the chat, each once, in their order of first appearance. */
-export function writersOf(messages: readonly FloorMessage[], who: (message: FloorMessage) => string): string[] {
-  return [...new Set(messages.filter((message) => !message.erased).map(who))]
-}

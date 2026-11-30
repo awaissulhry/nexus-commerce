@@ -14,7 +14,7 @@ import { HELP_READY } from '../basket/help'
 import { deptOf, dockOf, elsewhereOf, qualityOf, stepBarOf, viewOf } from '../basket/model'
 import { BasketPageView, type BasketPageViewModel } from '../basket/page/view/BasketPageView'
 import { STEPS_READY } from '../basket/steps'
-import { chatRowSchema, listSchema, messageSchema } from './api'
+import { chatRowSchema, listSchema, messageSchema, messagesSchema, pinnedSchema, searchResultSchema } from './api'
 import { readAll, sendWaiting } from './FloorChatHost'
 import { BASKET_ID, CASES, designScreen, ROWS } from './fixtures'
 import { EMPTY_BOOK } from './seen'
@@ -79,6 +79,9 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(html).toContain('placeholder="Write a message"')
     expect(html).toContain('aria-label="Send a photo"')
     expect(html).toContain('aria-label="Record a voice message"')
+    // The mic stands where Send stands while the box is empty (prototype v2.css :549); typing shows Send.
+    expect(html).toContain('fw-rt-cx-mic')
+    expect(html).not.toContain('aria-label="Send"')
     expect(html).not.toContain('aria-label="Close')
     const everybody = draw({ view: CASES.everybody }, 'en')
     expect(everybody).not.toContain('aria-label="Open the basket"')
@@ -101,13 +104,16 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(html).toContain('@ Team leader')
     expect(html).toContain('fw-fchat-at')
     expect(html).toContain('aria-label="No mention"')
+    expect(html).toContain('aria-label="Send"')
+    expect(html).not.toContain('fw-rt-cx-mic')
   })
 
-  it('no network: the waiting text as the reader\'s own, "Waiting"; camera and microphone held with why', () => {
+  it('no network: the waiting text as the reader\'s own, "Waiting"; the camera held with why; the microphone still there (a tap says why)', () => {
     const html = draw({ view: CASES.offline }, 'en')
     expect(html).toContain('Sleeves are done, the basket goes to stitching.')
     expect(html).toContain('Waiting')
     expect(html).toContain('Needs the network')
+    expect(html).toContain('aria-label="Record a voice message"')
   })
 
   it('Urdu: right to left, the floor\'s own words', () => {
@@ -115,6 +121,62 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(html).toContain('dir="rtl"')
     expect(html).toContain('placeholder="پیغام لکھیں"')
     expect(html).toContain('ٹوکری کھولیں')
+  })
+})
+
+describe('the rest (prototype chat.js:140, :198, :204): the recording strip, the search over every chat, the pinned line', () => {
+  it('the voice records in the composer\'s row (2 taps: the microphone, Send): S1\'s strip with the floor\'s words, round buttons 56', () => {
+    const html = draw({ view: CASES.recording }, 'en')
+    expect(html).toContain('fw-rt-voicebar is-floor')
+    expect(html).toContain('fw-rt-cx-row is-recording')
+    expect(html).toContain('Recording…')
+    expect(html).toContain('aria-label="Stop and delete the recording"')
+    expect(html).toContain('aria-label="Send the voice message"')
+    expect(html).not.toContain('placeholder="Write a message"')
+    // No voice window any more: the floor's window opens for the camera only.
+    expect(html).not.toContain('A voice message for')
+  })
+
+  it('Urdu: the strip says the floor\'s own words (P/core.js:114 recording), right to left', () => {
+    const html = draw({ view: CASES.recording, ur: true }, 'en')
+    expect(html).toContain('dir="rtl"')
+    expect(html).toContain('ریکارڈنگ…')
+    expect(html).toContain('aria-label="آواز کا پیغام بھیجیں"')
+    expect(html).not.toContain('Recording…')
+  })
+
+  it('the pinned line under the head: S1\'s ONE pinned bar, who in the floor\'s words, the words; none without a pin', () => {
+    const html = draw({ view: CASES.pinned }, 'en')
+    expect(html).toContain('fw-rt-pinbar')
+    expect(html).toMatch(/<b>Omar Demo(?:<!-- -->)?: <\/b>The red thread is almost out\./)
+    expect(html.indexOf('fw-rt-pinbar')).toBeLessThan(html.indexOf('fw-fchat-feed'))
+    expect(draw({ view: CASES.chat }, 'en')).not.toContain('fw-rt-pinbar')
+  })
+
+  it('search over every chat: Chats · n by their name, then Messages · n with the chat\'s name and "Who: words" marked', () => {
+    const html = draw({ view: CASES.listSearch }, 'en')
+    expect(html).toContain('Chats · 2')
+    expect(html).toContain('Messages · 2')
+    expect(html.indexOf('Chats · 2')).toBeLessThan(html.indexOf('Messages · 2'))
+    expect(html).toContain('<mark>B-04</mark>')
+    expect(html).toContain('<b>Omar: </b>')
+    expect(html).toContain('<b>Office: </b>')
+    // The rows give way to the results (prototype chatSearching): no unread number, no "Pick a chat" row list.
+    expect(html).not.toContain('2 new messages')
+  })
+
+  it('search over every chat being asked, and with no network (the chats named still show)', () => {
+    expect(draw({ view: CASES.listSearching }, 'en')).toContain('Searching…')
+    const offline = draw({ view: CASES.listSearchOffline }, 'en')
+    expect(offline).toContain('Searching the messages needs the network.')
+    expect(offline).toContain('Chats · 2')
+  })
+
+  it('search in this chat: what the server found in the whole chat, newest first, the words marked', () => {
+    const html = draw({ view: CASES.find }, 'en')
+    expect(html).toContain('Found · 2')
+    expect(html).toContain('<mark>thread</mark>')
+    expect(html.indexOf('is on the shelf by the window.')).toBeLessThan(html.indexOf('is almost out.'))
   })
 })
 
@@ -127,6 +189,16 @@ describe('walls: no person id, no customer name, no price in what the page reads
     const message = messageSchema.parse({ id: 'm1', at: '2026-11-30T10:00:00.000Z', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', text: 'Hi', cut: false, files: [], quote: null, mention: null, erased: false, authorId: 'w-1', userId: 'u-1', amount: 3 })
     expect(Object.keys(message).sort()).toEqual(['at', 'cut', 'erased', 'face', 'files', 'id', 'kind', 'mention', 'name', 'quote', 'text'])
     expect(listSchema.parse({ chats: [] })).toEqual({ chats: [] })
+  })
+
+  it('owr-s5-7\'s search and pinned shapes keep only their fields (exact, every field required)', () => {
+    const found = searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z', customerName: 'Brand Alpha', workerId: 'w-1', price: 9 })
+    expect(Object.keys(found).sort()).toEqual(['at', 'face', 'key', 'kind', 'messageId', 'name', 'text'])
+    expect(() => searchResultSchema.parse({ key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'WORKER', kind: 'TEXT', at: '2026-11-30T10:00:00.000Z' })).toThrow()
+    const pin = pinnedSchema.parse({ messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'TEXT', authorId: 'u-1' })
+    expect(Object.keys(pin).sort()).toEqual(['face', 'kind', 'messageId', 'name', 'text'])
+    // A server before owr-s5-7: no `pinned` = no pin (the chat still reads).
+    expect(messagesSchema.parse({ key: BASKET_ID, messages: [], more: false }).pinned).toBeNull()
   })
 
   it('nothing drawn names a person id or a customer: the list shows the customer CODE only', () => {
@@ -213,6 +285,8 @@ describe('right to left: logical properties only; the back chevron flips', () =>
     expect(css).toMatch(/\.fw-fchat-chip,\n\.fw-fchat-from \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat-atr \{[^}]*min-block-size: 56px;/)
     expect(css).toMatch(/\.fw-fchat-q \{\n {2}min-block-size: 48px;/)
+    expect(css).toMatch(/\.fw-fchat \.fw-rt-pinbar \{\n {2}min-block-size: 48px;/)
+    expect(css).toMatch(/\.fw-fchat \.fw-rt-cx-row\.is-recording \{\n {2}min-block-size: 56px;/)
   })
 })
 

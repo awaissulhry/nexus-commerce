@@ -1,11 +1,13 @@
 'use client'
 
-import { useRef, type ChangeEvent } from 'react'
-import { AtSign, Camera, Mic, Pencil, UserCheck, X } from 'lucide-react'
+import { useMemo, useRef, type ChangeEvent, type ReactNode } from 'react'
+import { AtSign, Camera, Pencil, UserCheck, X } from 'lucide-react'
 import { Button, Textarea } from '@nexus/ui/primitives'
 import { ComposerRow, composerKeys, useBoxGrow } from '../../../lib/record-thread/composer/view/ComposerRow'
+import { useComposerVoice, VoiceBar } from '../../../lib/record-thread/voice/view/VoiceBar'
 import { departmentToneClass } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
+import { I18nProvider, useLocale } from '../../../lib/i18n/provider'
 import { ASK_TO_TONE } from '../../basket/help/model'
 import { MENTIONS, type Mention } from '../api'
 import { FLOOR_TEXT_MAX } from '../model'
@@ -21,6 +23,8 @@ export interface ComposerModel {
   readonly busy: boolean
   /** One line above the row after a send or a refusal ("Sent. The designer is asked.", "No network: …"). */
   readonly said: { readonly tone: 'info' | 'success' | 'warning' | 'danger'; readonly words: string } | null
+  /** A design case only: the recording strip as it records (the live page: the recorder's own state). */
+  readonly drawRecording?: boolean
 }
 
 export type ComposerAction =
@@ -28,24 +32,55 @@ export type ComposerAction =
   | { readonly type: 'send' }
   | { readonly type: 'roles'; readonly open: boolean }
   | { readonly type: 'mention'; readonly mention: Mention | null }
-  | { readonly type: 'media'; readonly kind: 'PHOTO' | 'AUDIO' }
+  /** The camera: the floor's ONE photo window. */
+  | { readonly type: 'media'; readonly kind: 'PHOTO' }
+  /** A voice message recorded in the strip and sent (Send, or the 120 s limit). */
+  | { readonly type: 'voice'; readonly blob: Blob; readonly openedAt: number }
+  /** The microphone with no network: the line says why. */
+  | { readonly type: 'voiceHeld' }
 
 const ROLE_ICON: Readonly<Record<Mention, typeof Pencil>> = { DESIGNER: Pencil, TEAM_LEADER: UserCheck }
 
+const RT_COMPOSER = 'record-thread-composer'
+const noop = (): void => undefined
+
 /**
- * owr-s5-3 step 1 (prototype chat.js `chatComposer`, the floor door; css v2 `.fl .cd-comp`, `.fl .rbtn` 56, `.fl .cd-in` 56) — the floor's
- * composer on S1's ONE composer row (rt ComposerRow): the @ list above it (Designer · Team leader, the ask's colours), the picked @ as
- * ONE bar ("@ Designer" ×), the camera · @ · the box ("Write a message") with the microphone · Send. The camera and the microphone open
- * the floor's ONE photo / voice window (MediaWindow) and need the network (held with why); a text with no network waits on the phone.
- * Enter sends, Shift+Enter makes a new line (the shared keys). No reply and no delete on the floor (prototype `.fl .wacts` hidden).
+ * The floor's own words over S1's recording strip (its "Recording…", × and Send say the floor's words, Urdu too: prototype chat.js:140
+ * `FW('recording')`); S1's strip is drawn as it is, only its three words come from the floor's catalogue.
+ */
+function FloorVoiceWords({ t, children }: { t: Translate; children: ReactNode }) {
+  const locale = useLocale()
+  const messages = useMemo(() => ({ [RT_COMPOSER]: { 'voice.recording': t('composer.recording'), 'voice.office.cancel': t('composer.voiceDelete'), 'voice.office.send': t('composer.voiceSend') } }), [t])
+  return (
+    <I18nProvider locale={locale} messages={messages}>
+      {children}
+    </I18nProvider>
+  )
+}
+
+/**
+ * owr-s5-3 step 1 (prototype chat.js `chatComposer` :131-145, the floor door; css v2 `.fl .cd-comp`, `.fl .rbtn` 56, `.fl .cd-in` 56,
+ * :549 the mic stands where Send stands) — the floor's composer on S1's ONE composer row (rt ComposerRow): the @ list above it
+ * (Designer · Team leader, the ask's colours), the picked @ as ONE bar ("@ Designer" ×), the camera · @ · the box ("Write a message") ·
+ * the microphone while the box is empty, Send once something is typed. The camera opens the floor's ONE photo window (held with no
+ * network); a text with no network waits on the phone. Enter sends, Shift+Enter makes a new line (the shared keys). No reply and no
+ * delete on the floor (prototype `.fl .wacts` hidden).
+ * The rest (prototype :140, 2 taps): the microphone starts S1's recording strip in the row's place — the red dot · "Recording…" · the
+ * bars · × "Stop and delete the recording" · Send "Send the voice message" — on the app's ONE recorder (lib/voice) at the chat's 120 s.
+ * The microphone with no network says why (a voice message needs the network); a refused microphone says so in the line.
  */
 export function Composer({ model, t, onAction }: { model: ComposerModel; t: Translate; onAction: (action: ComposerAction) => void }) {
   const boxRef = useRef<HTMLDivElement>(null)
   useBoxGrow(boxRef, { body: model.text })
+  const voice = useComposerVoice((take) => onAction({ type: 'voice', blob: take.blob, openedAt: take.openedAt }), 'floor')
   const held = model.online ? null : t('composer.needsNetwork')
+  const empty = model.text.trim() === ''
   const send = () => {
-    if (!model.busy && model.text.trim()) onAction({ type: 'send' })
+    if (!model.busy && !empty) onAction({ type: 'send' })
   }
+  const mic = empty && !model.busy ? { label: t('composer.voice'), onRecord: model.online ? voice.start : () => onAction({ type: 'voiceHeld' }) } : null
+  const strip = voice.bar ?? (model.drawRecording ? <VoiceBar door="floor" onSend={noop} onCancel={noop} /> : null)
+  const told = voice.failed ? ({ tone: 'danger', words: t('composer.micFailed') } as const) : model.said
 
   const roles = model.roles ? (
     <div className="fw-fchat-at" role="group" aria-label={t('composer.mention')}>
@@ -68,9 +103,9 @@ export function Composer({ model, t, onAction }: { model: ComposerModel; t: Tran
       </Button>
     </div>
   ) : null
-  const said = model.said ? (
-    <div className="fw-rt-cx-bar fw-rt-cx-notes fw-fchat-said" data-tone={model.said.tone} role={model.said.tone === 'danger' || model.said.tone === 'warning' ? 'alert' : 'status'}>
-      <p className="fw-rt-cx-line">{model.said.words}</p>
+  const said = told ? (
+    <div className="fw-rt-cx-bar fw-rt-cx-notes fw-fchat-said" data-tone={told.tone} role={told.tone === 'danger' || told.tone === 'warning' ? 'alert' : 'status'}>
+      <p className="fw-rt-cx-line">{told.words}</p>
     </div>
   ) : null
 
@@ -114,15 +149,12 @@ export function Composer({ model, t, onAction }: { model: ComposerModel; t: Tran
           />
         ),
         ref: boxRef,
-        helpers: (
-          <Button size="sm" variant="quiet" className="icon fw-fchat-round fw-fchat-mic" aria-label={t('composer.voice')} title={t('composer.voice')} heldReason={held} onClick={() => onAction({ type: 'media', kind: 'AUDIO' })}>
-            <Mic size={24} aria-hidden />
-          </Button>
-        ),
       }}
-      send={{ label: t('composer.send'), held: model.busy ? t('composer.busy') : model.text.trim() ? null : t('composer.empty'), onSend: send }}
+      mic={mic}
+      recording={strip ? <FloorVoiceWords t={t}>{strip}</FloorVoiceWords> : null}
+      send={{ label: t('composer.send'), held: model.busy ? t('composer.busy') : empty ? t('composer.empty') : null, onSend: send }}
       length={[...model.text].length}
-      announce={model.said?.words ?? ''}
+      announce={told?.words ?? ''}
     />
   )
 }

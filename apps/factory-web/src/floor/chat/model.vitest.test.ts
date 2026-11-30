@@ -10,8 +10,6 @@ import {
   chatPath,
   countNew,
   feedItemsOf,
-  findChats,
-  findHits,
   finding,
   hasNew,
   listRowsOf,
@@ -29,7 +27,6 @@ import {
   totalUnread,
   unreadOf,
   whoOf,
-  writersOf,
   type ChatWords,
 } from './model'
 
@@ -58,13 +55,6 @@ describe('the list: Floor · everybody first, then the newest talk; no message l
     expect(rows[2]).toMatchObject({ preview: null, time: null, basket: { src: 'https://example.com/floor-chat/b-0412.png' } })
     expect(rows[0]!.time).toMatch(/^\d{2}:\d{2}$/)
     expect(listRowsOf(ROWS, {}, {}, words('it'))[0]).toMatchObject({ title: 'Reparto · tutti', sub: 'Caposquadra e operai' })
-  })
-
-  it('the list search finds a chat by its title, sub or last line', () => {
-    const rows = listRowsOf(ROWS, {}, {}, words())
-    expect(findChats(rows, 'moto').map((row) => row.key)).toEqual([OTHER_BASKET_ID])
-    expect(findChats(rows, 'lunch').map((row) => row.key)).toEqual([EVERYBODY])
-    expect(findChats(rows, '  ')).toHaveLength(3)
   })
 
   it('keys and the page: everybody or an id; anything else opens no chat', () => {
@@ -178,16 +168,12 @@ describe('the feed: day lines, "n unread messages", runs; waiting texts last', (
   })
 })
 
-describe('find in this chat: words, Photos / Voice, from whom; never a deleted message', () => {
-  const who = (one: FloorMessage) => whoOf(one.face, one.name, false, t)
-  it('finds newest first and lists the writers once', () => {
+describe('the search bars\' query (what it finds: search.vitest.test.ts, the server since owr-s5-7)', () => {
+  it('searching = words, a kind or a person', () => {
     expect(finding(NO_FIND)).toBe(false)
-    expect(findHits(TALK, { q: 'thread', kind: 'ALL', from: null }, who).map((one) => one.id)).toEqual([TALK[3]!.id, TALK[1]!.id])
-    expect(findHits(TALK, { q: '', kind: 'ALL', from: 'Omar Demo' }, who).map((one) => one.id)).toEqual([TALK[1]!.id])
-    const voice = message(30, { kind: 'VOICE' })
-    expect(findHits([...TALK, voice, message(31, { erased: true, text: 'thread' })], { q: '', kind: 'VOICE', from: null }, who).map((one) => one.id)).toEqual([voice.id])
-    expect(findHits([message(31, { erased: true, text: 'thread' })], { q: 'thread', kind: 'ALL', from: null }, who)).toEqual([])
-    expect(writersOf(TALK, who)).toEqual(['Office', 'Omar Demo', 'You', 'Tilde Demo'])
+    expect(finding({ ...NO_FIND, q: ' thread ' })).toBe(true)
+    expect(finding({ ...NO_FIND, kind: 'VOICE' })).toBe(true)
+    expect(finding({ ...NO_FIND, from: 'Office' })).toBe(true)
   })
 })
 

@@ -205,6 +205,24 @@
   min-block-size: 48px;
 }
 
+/* a found message's kind in its line (prototype hitRow: the mic or the camera before the words) */
+.fw-fchat-hit .fw-cp-prev svg {
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+}
+
+/* ── the pinned line (prototype chat.js:204 `.cd-pin`, `.fl .cd-pin` 15 px, 10 × 14, ≥ 48 to tap; S1's pinned bar) ──────────────────── */
+.fw-fchat .fw-rt-pinbar {
+  min-block-size: 48px;
+  padding-block: 10px;
+  padding-inline: 14px;
+  font-size: 15px;
+}
+
+.fw-fchat .fw-rt-pintext {
+  unicode-bidi: plaintext;
+}
+
 /* ── the feed and its bubbles (prototype .fl .cd-feed, .fl .wbx 18 px, .fl .wb 94 %, .fl .wn 14, .fl .wt 12.5, faces 40) ────────────── */
 .fw-fchat-feed {
   flex: 1 1 auto;
@@ -368,18 +386,21 @@
   padding: 10px 12px 12px;
 }
 
-.fw-fchat .fw-rt-cx-row > .fw-rt-clip .fw-fchat-round.nds-btn,
-.fw-fchat .fw-rt-cx-helpers .fw-fchat-round.nds-btn {
+.fw-fchat .fw-rt-cx-row > .fw-rt-clip .fw-fchat-round.nds-btn {
   inline-size: 56px;
   min-inline-size: 56px;
   block-size: 56px;
   border-radius: 50%;
 }
 
-.fw-fchat .fw-rt-cx-helpers .fw-fchat-round.nds-btn {
-  inline-size: 48px;
-  min-inline-size: 48px;
-  block-size: 48px;
+/* the recording strip in the row's place (prototype chat.js:140 `.cd-rec`, `.fl .cd-rec` 17 px; S1's strip: is-floor round buttons 56) */
+.fw-fchat .fw-rt-cx-row.is-recording {
+  min-block-size: 56px;
+}
+
+.fw-fchat .fw-rt-voicebar {
+  flex: 1 1 auto;
+  font-size: 17px;
 }
 
 .fw-fchat .fw-fchat-atb[aria-pressed='true'] {

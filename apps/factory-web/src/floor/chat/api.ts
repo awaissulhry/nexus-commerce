@@ -14,6 +14,8 @@ import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/ta
  *   post       POST /floor/chat/:key/messages              { clientEventId, text?, fileIds?, mention?, occurredAt? } — a resend of
  *                                                          the same clientEventId is the same message (the device's waiting texts)
  *   files      POST /floor/chat/:key/files (+ /:fileId/complete): a photo (image/…) or a voice message (audio/…, ≤ 120 s)
+ *   search     GET  /floor/chat/search?q=&kind=&key=       owr-s5-7: every floor chat this device may read (or `key`'s), newest first
+ *   pinned     the chat's newest pin on each messages read  owr-s5-7: `pinned` (the office pins; the floor only shows it)
  * Every route but the state asks the gate first: 409 `gate/FLOOR_CHAT` (a conflict without a rule's code) reads as "off".
  * Nothing here carries a price, a customer's name or a person's id (the server's wall; the page renders only these fields).
  */
@@ -68,7 +70,19 @@ export const messageSchema = z.object({
   mention,
   erased: z.boolean().catch(false),
 })
-export const messagesSchema = z.object({ key: z.string(), messages: z.array(messageSchema), more: z.boolean().catch(false) })
+// ── owr-s5-7's shapes (search + pinned), exactly as `build/notes/owr-s5-7-contract.md` (step 3) writes them: every field required ────────
+const exactFace = z.enum(FLOOR_FACES)
+const exactKind = z.enum(MESSAGE_KINDS)
+
+/** The chat's newest pinned message (prototype chat.js:201-204 `cd-pin`): the office pins it, the floor only shows it. */
+export const pinnedSchema = z.object({ messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind })
+
+/** One message found (prototype chat.js:81 chatHits): `text` cut by the server around the words (≤ 140), newest first, ≤ 50. */
+export const searchResultSchema = z.object({ key: z.string(), messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind, at: z.string() })
+export const searchSchema = z.object({ results: z.array(searchResultSchema) })
+
+/** `pinned` on every read (also with `after`); a server without it yet (before owr-s5-7 lands) reads as no pin. */
+export const messagesSchema = z.object({ key: z.string(), messages: z.array(messageSchema), more: z.boolean().catch(false), pinned: pinnedSchema.nullable().catch(null) })
 
 const postSchema = z.object({ key: z.string(), messageId: z.string(), at: z.string(), ask: z.object({ existing: z.boolean() }).nullable().catch(null) })
 
@@ -79,6 +93,9 @@ export type FloorChatFile = z.infer<typeof fileSchema>
 export type FloorMessage = z.infer<typeof messageSchema>
 export type FloorMessages = z.infer<typeof messagesSchema>
 export type Posted = z.infer<typeof postSchema>
+export type FloorPinned = z.infer<typeof pinnedSchema>
+export type SearchResult = z.infer<typeof searchResultSchema>
+export type SearchAnswer = z.infer<typeof searchSchema>
 
 export const readChatState = (api: ApiClient): Promise<TaskOutcome<ChatState>> => floorRead(api, '/floor/chat/state', { schema: stateSchema })
 
@@ -87,6 +104,25 @@ export const readChatList = (api: ApiClient): Promise<TaskOutcome<FloorChatList>
 /** One chat's messages: the newest page, or (`after`) what came since that message. */
 export const readChatMessages = (api: ApiClient, key: string, after?: string | null): Promise<TaskOutcome<FloorMessages>> =>
   floorRead(api, `/floor/chat/${seg(key)}/messages`, { query: after ? { after } : {}, schema: messagesSchema })
+
+/** The kinds the search takes (prototype KIND_F on the floor: All · Photos · Voice); All sends no `kind`. */
+export type SearchKindParam = 'PHOTO' | 'VOICE'
+
+/** What one search asks: the words, the kind, and ONE chat ("Search in this chat") or every chat of the list (null). */
+export interface SearchAsk {
+  readonly q: string
+  readonly kind: 'ALL' | SearchKindParam
+  readonly key: string | null
+}
+
+/** The search's query (owr-s5-7): `q` (trimmed; may be empty with a kind), `kind` unless All, `key` for one chat. "From anybody" stays here. */
+export function searchParamsOf(ask: SearchAsk): Record<string, string> {
+  const q = ask.q.trim()
+  return { ...(q ? { q } : {}), ...(ask.kind === 'ALL' ? {} : { kind: ask.kind }), ...(ask.key ? { key: ask.key } : {}) }
+}
+
+/** GET /floor/chat/search: over every floor chat this device may read, or one (`key`); newest first, at most 50. */
+export const searchChats = (api: ApiClient, ask: SearchAsk): Promise<TaskOutcome<SearchAnswer>> => floorRead(api, '/floor/chat/search', { query: searchParamsOf(ask), schema: searchSchema })
 
 export interface PostBody {
   /** The device's own id for the message: the same id on a resend (`crypto.randomUUID()` fits CLIENT_SCAN_ID). */

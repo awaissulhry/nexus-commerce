@@ -3,7 +3,9 @@ import { defineDesignScreen } from '../../lib/design/design-screen'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { onFloor } from '../frame/fixtures'
-import type { FloorChatRow, FloorMessage } from './api'
+import type { FloorChatRow, FloorMessage, SearchResult } from './api'
+import { NO_FIND } from './model'
+import { searchKeyOf } from './search'
 import type { ComposerModel } from './view/Composer'
 import type { ConversationModel } from './view/Conversation'
 import { FloorChatView, SHARED_NAMESPACES, type FloorChatViewModel } from './view/FloorChatView'
@@ -11,7 +13,8 @@ import { FloorChatView, SHARED_NAMESPACES, type FloorChatViewModel } from './vie
 /**
  * owr-s5-3 step 4 — the floor chat in the design index (`/design/SCR-006-floor`, the floor door of S1's SCR-006 panel), made-up data
  * only (a demo site, invented basket codes and customer CODES, invented first names; pictures on example.com): the list, an empty
- * list, a basket's chat, a voice message, a photo, the @, the gate OFF, no network (a text waiting), search, Urdu right to left.
+ * list, a basket's chat, a voice message, a photo, the @, the gate OFF, no network (a text waiting), search, Urdu right to left; the
+ * rest: the recording strip (prototype chat.js:140), the search over every chat (:198), the pinned line (:204).
  */
 
 export const NOW = '2026-11-30T10:30:00.000Z'
@@ -57,12 +60,29 @@ export const TALK: FloorMessage[] = [
 ]
 
 function chat(extra: Partial<ConversationModel> = {}): ConversationModel {
-  return { key: BASKET_ID, state: 'ready', messages: TALK, older: false, waiting: [], mine: [], since: { at: ago(20), id: null }, find: null, composer: composer(), media: null, ...extra }
+  return { key: BASKET_ID, state: 'ready', messages: TALK, older: false, waiting: [], mine: [], since: { at: ago(20), id: null }, find: null, search: null, composer: composer(), media: null, pinned: null, ...extra }
 }
 
 function page(extra: Partial<FloorChatViewModel> = {}): FloorChatViewModel {
-  return { state: 'ready', rows: ROWS, seen: SEEN, counted: COUNTED, query: '', chat: null, now: NOW, ...extra }
+  return { state: 'ready', rows: ROWS, seen: SEEN, counted: COUNTED, mine: [], find: NO_FIND, search: null, chat: null, now: NOW, ...extra }
 }
+
+/** What owr-s5-7's search answers (made up): a message found as the server cuts it, newest first. */
+export function result(n: number, extra: Partial<SearchResult> = {}): SearchResult {
+  return { key: BASKET_ID, messageId: uid(0xc000 + n), text: '', face: 'OFFICE', name: null, kind: 'TEXT', at: ago(60 - n), ...extra }
+}
+
+/** The list's search "B-04": two chats by their name, two messages over every chat (a text on everybody, a photo on B-0405). */
+export const FOUND: SearchResult[] = [
+  result(20, { key: BASKET_ID, face: 'WORKER', name: 'Omar Demo', kind: 'PHOTO', text: 'B-0405 sleeves are on the table', at: ago(6) }),
+  result(21, { key: 'everybody', text: 'The zips for B-0405 come at two.', at: ago(12) }),
+]
+
+/** Search in this chat "thread": the two messages of TALK that hold it (the server's answer with `key`). */
+const FOUND_IN_CHAT: SearchResult[] = [
+  result(4, { text: TALK[3]!.text, at: TALK[3]!.at }),
+  result(2, { face: 'WORKER', name: 'Omar Demo', text: TALK[1]!.text, at: TALK[1]!.at }),
+]
 
 export interface FloorChatCase {
   readonly view: FloorChatViewModel
@@ -112,8 +132,13 @@ export const CASES = {
       composer: composer({ online: false, said: { tone: 'warning', words: 'No network: the message waits on this phone and goes when the network is back.' } }),
     }),
   }),
-  find: page({ chat: chat({ find: { q: 'thread', kind: 'ALL', from: null } }) }),
+  find: page({ chat: chat({ find: { q: 'thread', kind: 'ALL', from: null }, search: { for: searchKeyOf({ q: 'thread', kind: 'ALL' }, BASKET_ID), state: 'ready', results: FOUND_IN_CHAT } }) }),
   off: page({ state: 'off', rows: [] }),
+  recording: page({ chat: chat({ composer: composer({ drawRecording: true }) }) }),
+  pinned: page({ chat: chat({ pinned: { messageId: TALK[1]!.id, text: TALK[1]!.text, face: 'WORKER', name: 'Omar Demo', kind: 'TEXT' } }) }),
+  listSearch: page({ find: { q: 'B-04', kind: 'ALL', from: null }, search: { for: searchKeyOf({ q: 'B-04', kind: 'ALL' }, null), state: 'ready', results: FOUND } }),
+  listSearching: page({ find: { q: 'zips', kind: 'ALL', from: null }, search: { for: searchKeyOf({ q: 'zips', kind: 'ALL' }, null), state: 'reading', results: [] } }),
+  listSearchOffline: page({ find: { q: 'B-04', kind: 'VOICE', from: null }, search: { for: searchKeyOf({ q: 'B-04', kind: 'VOICE' }, null), state: 'offline', results: [] } }),
 } satisfies Record<string, FloorChatViewModel>
 
 export const designScreen = defineDesignScreen<FloorChatCase>({
@@ -129,9 +154,15 @@ export const designScreen = defineDesignScreen<FloorChatCase>({
     { id: 'voice', label: 'A voice message, and one still checked (held)', model: { view: CASES.voice } },
     { id: 'photo', label: 'A photo with words, and one still checked (held)', model: { view: CASES.photo } },
     { id: 'mention', label: '@ Designer on a bubble; the @ list open, @ Team leader picked', model: { view: CASES.mention }, note: 'From a basket\'s chat the @ also sends today\'s ask; on Floor · everybody it is the chip alone.' },
-    { id: 'offline', label: 'No network: a text waits on the phone; camera and microphone need the network', model: { view: CASES.offline } },
-    { id: 'find', label: 'Search in this chat: "thread"', model: { view: CASES.find } },
+    { id: 'offline', label: 'No network: a text waits on the phone; the camera is held (needs the network), the microphone says so on a tap', model: { view: CASES.offline } },
+    { id: 'find', label: 'Search in this chat: "thread" (the server finds over the whole chat)', model: { view: CASES.find } },
+    { id: 'recording', label: 'A voice message records: the strip in the row\'s place (red dot, Recording…, bars, ×, Send)', model: { view: CASES.recording }, note: 'Prototype chat.js:140. 2 taps: the microphone, then Send. × or Esc deletes it.' },
+    { id: 'pinned', label: 'The pinned line under the head (the office pinned it); a tap goes to the message', model: { view: CASES.pinned } },
+    { id: 'list-search', label: 'Search over every chat: "B-04" — Chats · 2, Messages · 2', model: { view: CASES.listSearch }, note: 'Prototype chat.js:198 chatResults. A message found opens its chat at that message.' },
+    { id: 'list-searching', label: 'Search over every chat: being asked', model: { view: CASES.listSearching } },
+    { id: 'list-search-offline', label: 'Search over every chat with no network: the chats named still show; the messages need the network', model: { view: CASES.listSearchOffline } },
     { id: 'gate-off', label: 'The gate OFF: a link from before says it is not on here (no tab, the basket keeps Notes)', model: { view: CASES.off } },
     { id: 'ur', label: 'Urdu: right to left — the list, the bubbles (mine on the left), the quote, the composer, the back chevron', model: { view: CASES.chat, ur: true } },
+    { id: 'ur-recording', label: 'Urdu: the recording strip in the floor\'s words, right to left', model: { view: CASES.recording, ur: true } },
   ],
 })
