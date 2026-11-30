@@ -1,0 +1,211 @@
+'use client'
+
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
+import { browserApi } from '../../../lib/api/browser'
+import type { ChatPanelApi, ChatTarget } from '../../../lib/chat-panel'
+import { keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { useChatPanelCore, type ChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
+import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
+import { useT } from '../../../lib/i18n/provider'
+import { pictureReader } from '../../../lib/record-picture/api'
+import type { ReadPictures } from '../../../lib/record-picture/cache'
+import { ChatPanelContext, type ChatPanel as FramePanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
+import { PanelHostContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
+import { useOfficeSession } from '../../../lib/session/context'
+import type { OfficeSession } from '../../../lib/session/session'
+import { useLiveChanges } from '../../../record-panels/live'
+import { WithMessages } from '../../../record-panels/i18n'
+import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
+import { officeChatApi } from './api'
+import { hostOf, openHrefOf } from './host'
+
+/**
+ * owr-s1-4 step 4.3 (plan § 1 group 2 "ONE chat panel beside every page"; prototype app.js :100 the top bar opens at the page's record,
+ * :131 the open panel follows the page; brief C2) — the OFFICE's chat panel, mounted in BASE's slot (shell/office/chat/OfficeChatPanel.tsx):
+ *   - `OfficeChatPanelHost` (around the whole office) provides the record frame's chat-panel context (lib/record-frame/chat-panel.ts:
+ *     open · offer · release · toggle · showing · recordHost · isOpen · panelId), the top bar's count (`useOfficeChatCount`), and the place
+ *     of the shown chat for the thread the frame portals into the panel (rt/head/panel-place PanelHostContext);
+ *   - `OfficeChatPanel` (after the page) draws the panel: `GET /chat/conversations?tab=` (paged), `GET /chat/count`, re-read on the live
+ *     thread changes (debounced 1 s) and on reconnect. The page's own record goes to the record host (the frame portals its thread
+ *     there: every dock door rides along); any other chat is `<OfficeRecordThread docked …hostOf(row)>`.
+ * No session (a design case, a unit render of the shell): no context at all — every record frame keeps today's dock.
+ */
+
+interface OfficeChatState {
+  readonly core: ChatPanelCore
+  readonly api: ChatPanelApi
+  readonly prefix: string
+  readonly panelId: string
+  readonly offered: ChatPanelRecord | null
+  readonly setHost: (element: HTMLElement | null) => void
+  readonly setPlace: (place: PanelPlace | null) => void
+  readonly pictures: ReadPictures
+}
+
+const OfficeChatStateContext = createContext<OfficeChatState | null>(null)
+
+/** The top bar's Chat count (shell/office/chat/use-chat-count.ts): null = not read, no number. */
+export function useOfficeChatCount(): number | null {
+  return useContext(OfficeChatStateContext)?.core.topCount ?? null
+}
+
+/** The office chat port, for the band's People faces (web B's slot): null outside the office panel. */
+export function useOfficeChatApi(): ChatPanelApi | null {
+  return useContext(OfficeChatStateContext)?.api ?? null
+}
+
+/** The signed-in person, or null outside the office layout (the shell's design cases and unit renders have no session). */
+function useSessionOrNull(): OfficeSession | null {
+  try {
+    return useOfficeSession()
+  } catch {
+    return null
+  }
+}
+
+const targetOf = (record: ChatPanelRecord): ChatTarget => ({ type: record.type, id: record.id, label: record.label })
+const THREAD_CHANGE = /^(thread|message|chat)/
+
+export function OfficeChatPanelHost({ prefix, children }: { readonly prefix: string; readonly children: ReactNode }): ReactElement {
+  const session = useSessionOrNull()
+  if (!session) return <>{children}</>
+  return (
+    <Host session={session} prefix={prefix}>
+      {children}
+    </Host>
+  )
+}
+
+function Host({ session, prefix, children }: { readonly session: OfficeSession; readonly prefix: string; readonly children: ReactNode }) {
+  const company = session.company?.code ?? null
+  const client = useMemo(() => browserApi({ company }), [company])
+  const api = useMemo(() => officeChatApi(client), [client])
+  const pictures = useMemo(() => pictureReader(client), [client])
+  const enabled = session.permissions.includes('threads.read')
+  const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled })
+  const coreRef = useRef(core)
+  coreRef.current = core
+
+  // ── the record page on screen (the frame offers it; C2: an open panel follows it) ──
+  const [offered, setOffered] = useState<ChatPanelRecord | null>(null)
+  const offeredRef = useRef(offered)
+  offeredRef.current = offered
+  const lastOffered = useRef<string | null>(null)
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  const [place, setPlace] = useState<PanelPlace | null>(null)
+  const showing = core.shown && offered && sameTarget(core.shown, offered) ? offered : null
+
+  // ── live: the list and the count follow the thread changes (debounced 1 s) and come back after a reconnect ──
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const soon = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => coreRef.current.refresh(), 1000)
+  }, [])
+  useEffect(() => () => (timer.current ? clearTimeout(timer.current) : undefined), [])
+  useLiveChanges({ onChange: (change) => (THREAD_CHANGE.test(change.type) ? soon() : undefined), onReconnect: () => coreRef.current.refresh() }, enabled)
+
+  const value = useMemo<FramePanel>(
+    () => ({
+      open: (record) => coreRef.current.openAt(targetOf(record)),
+      offer: (record) => {
+        const key = keyOf(record)
+        setOffered(record)
+        const now = coreRef.current
+        // C2 (prototype app.js :131): an open panel shows the page's record at once; the same record offered again (its words changed) only relabels.
+        if (now.isOpen && lastOffered.current !== key) now.openAt(targetOf(record))
+        else if (now.shown && sameTarget(now.shown, record)) now.relabel(targetOf(record))
+        lastOffered.current = key
+      },
+      release: (record) => {
+        setOffered((now) => (now && sameTarget(now, record) ? null : now))
+        // The page left: its record may be offered again by the next page (then the panel follows it).
+        queueMicrotask(() => {
+          if (!offeredRef.current) lastOffered.current = null
+        })
+      },
+      toggle: (record) => {
+        const now = coreRef.current
+        if (record) {
+          if (now.isOpen && now.shown && sameTarget(now.shown, record)) now.close()
+          else now.openAt(targetOf(record))
+          return
+        }
+        // The top bar's Chat: at the page's record (prototype app.js :100), else the list.
+        if (now.isOpen) now.close()
+        else if (offeredRef.current) now.openAt(targetOf(offeredRef.current))
+        else now.openList()
+      },
+      showing,
+      recordHost: showing ? host : null,
+      isOpen: core.isOpen,
+      panelId,
+    }),
+    [showing, host, core.isOpen, panelId],
+  )
+  const hosted = useMemo(() => ({ host: showing ? host : null, place }), [showing, host, place])
+  const state = useMemo<OfficeChatState>(() => ({ core, api, prefix, panelId, offered, setHost, setPlace, pictures }), [core, api, prefix, panelId, offered, pictures])
+  return (
+    <OfficeChatStateContext.Provider value={state}>
+      <ChatPanelContext.Provider value={value}>
+        <PanelHostContext.Provider value={hosted}>{children}</PanelHostContext.Provider>
+      </ChatPanelContext.Provider>
+    </OfficeChatStateContext.Provider>
+  )
+}
+
+/** The panel itself, after the page (nothing while closed, or without the host's state). */
+export function OfficeChatPanel(): ReactElement | null {
+  const state = useContext(OfficeChatStateContext)
+  if (!state || !state.core.isOpen) return null
+  return (
+    <WithMessages namespaces={['chat-panel']}>
+      <Panel state={state} />
+    </WithMessages>
+  )
+}
+
+function Panel({ state }: { state: OfficeChatState }) {
+  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures } = state
+  const router = useRouter()
+  const t = useT('chat-panel')
+  const target = core.shown
+  const pageRecord = target && offered && sameTarget(target, offered)
+  const row = target && core.list.state === 'ready' ? (core.list.rows.find((one) => sameTarget({ type: one.key.recordType, id: one.key.recordId }, target)) ?? null) : null
+  const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')
+  const conversation = !target ? null : pageRecord ? (
+    // The page's own record: the frame portals its thread here (RecordFrame, owr-b-3 item 4) — never a second thread.
+    <div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />
+  ) : (
+    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix)} />
+  )
+  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, prefix), [prefix])
+  const navigate = useCallback((href: string) => router.push(href), [router])
+  return (
+    <ChatPanel
+      door="office"
+      id={panelId}
+      view={core.view}
+      nav={core.nav}
+      width={core.width}
+      layout={core.layout}
+      list={core.list}
+      tab={core.tab}
+      unreadMessages={core.unreadMessages}
+      api={api}
+      read={pictures}
+      conversation={conversation}
+      narrow={core.narrow}
+      openHrefOf={openHref}
+      onNavigate={navigate}
+      onPlace={setPlace}
+      focusSeq={core.focusSeq}
+      onTab={core.setTab}
+      onPick={(picked) => core.openAt(picked.target)}
+      onRetry={core.refresh}
+      onMore={core.readMore}
+      onWidth={core.onWidth}
+    />
+  )
+}
