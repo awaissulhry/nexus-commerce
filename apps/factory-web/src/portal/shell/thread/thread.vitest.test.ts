@@ -254,7 +254,10 @@ describe('pt-t T.1 — the gallery of the portal’s messages (SCR-027-thread)',
         expect(scanText(text, BRAND_ALPHA), item.id).toEqual([])
         expect(scanText(text, BRAND_BETA), item.id).toEqual([])
         expect(html, item.id).not.toMatch(/@(?!example\b)[a-z0-9-]+\.(com|it|eu)\b/)
-        for (const office of ['is-note', 'fw-rt-cx-aud', 'fw-rth-line', 'fw-rth-files', 'lucide-check-check', 'lucide-globe', 'nds-pthread', 'role="menu"', 'role="dialog"']) expect(html, `${item.id} ${office}`).not.toContain(office)
+        for (const office of ['is-note', 'fw-rt-cx-aud', 'fw-rth-line', 'fw-rth-files', 'lucide-globe', 'nds-pthread', 'role="menu"', 'role="dialog"']) expect(html, `${item.id} ${office}`).not.toContain(office)
+        // owr-s1-5 (C3, prototype grey ticks): the ONLY double tick is the grey sent tick on the reader's own message (fw-rt-tk), never the
+        // office's delivery ticks (MessageCard's clock · check · checks).
+        expect((html.match(/lucide-check-check/g) ?? []).length, `${item.id} ticks`).toBe((html.match(/fw-rt-mi fw-rt-tk/g) ?? []).length)
         expect(text, `${item.id} ${locale}`).not.toMatch(/\b(seen by|read by|is typing|visto da|letto da|sta scrivendo|conversation|conversazione)\b/i)
         if (locale === 'it') expect(text, item.id).not.toMatch(TU)
       }
