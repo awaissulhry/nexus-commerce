@@ -186,7 +186,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </div>
       </header>
       <div className="fw-bk-stack">
-        {bar ? <StepBar bar={bar} code={view.basket.code} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
+        {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
+        {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
         {view.hold ? (

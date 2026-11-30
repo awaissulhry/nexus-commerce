@@ -316,13 +316,15 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   // owr-s5-16 (look W-94; P/fsteps.js fstepsModal "Steps · SEED-SO-0100"): many baskets of an order: the order's number (the customer's code
   // only when the read named none).
   const orderWord = target.kind === 'order' ? target.number || target.label : ''
-  const title = one ? tb('steps.title', { code: one.basket.code }) : target.kind === 'order' ? tb('steps.title', { code: orderWord }) : target.kind === 'code' ? tb('steps.title', { code: target.code }) : tb('steps.titleNone')
+  // owr-s5-19 step 2 (look rows W-14 (t), W-98 (t); P/fsteps.js fstepsModal "Steps · B-0405"): one basket's window says the basket's NAME
+  // (model basketNameOf), never its card code — the title and the route editor's title alike.
+  const title = one ? tb('steps.title', { code: basketNameOf(one.basket.code) }) : target.kind === 'order' ? tb('steps.title', { code: orderWord }) : target.kind === 'code' ? tb('steps.title', { code: basketNameOf(target.code) }) : tb('steps.titleNone')
 
   return (
     <StepsWindowView
       model={{
         open,
-        title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? one.basket.code : orderWord }) : title,
+        title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? basketNameOf(one.basket.code) : orderWord }) : title,
         head,
         state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
         mode: mode.kind,

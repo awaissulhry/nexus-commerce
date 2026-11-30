@@ -12,6 +12,8 @@ import type { TaskProblem } from '../../../tasks/shared/task-api'
 import { TaskLine, Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallGroup } from '../api'
 import { askIcon, askToIcon, problemIcon } from '../icons'
+// owr-s5-19 step 2 (look row W-6; P/floor.js floorModal 'problem' "Problem · B-0405"): the window names the basket by its NAME.
+import { basketNameOf } from '../../model'
 import { ASK_TO_TONE, askTilesFor, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
 import '../help2.css'
 
@@ -89,7 +91,9 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const { group, step } = model
   const ask = group === 'ASK'
   const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
-  const title = t(ask ? 'ask.title' : 'problem.title', { code: model.basket.code })
+  // owr-s5-19 step 2: the basket's name ("B-0001J2"), never its card code — the title, the line beside the picture, "Already told for …".
+  const name = basketNameOf(model.basket.code)
+  const title = t(ask ? 'ask.title' : 'problem.title', { code: name })
   const offline = mediaHeld(model.online) ? t('media.offline') : null
   const whom = model.whom ?? 'DESIGNER'
   // owr-s5-15 (W-19 (2); P help window): ALL five needs under both people; the ask goes to the one picked (`whom`).
@@ -214,7 +218,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
     case 'already':
       body = (
         <TaskLine tone="info" icon={<Check />}>
-          {t('window.already', { code: step.basketCode })}
+          {t('window.already', { code: basketNameOf(step.basketCode) })}
         </TaskLine>
       )
       break
@@ -264,7 +268,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           <span className="fw-h2-basket-pic" aria-hidden>
             {model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
           </span>
-          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{t(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{model.basket.code}</bdi>}
+          {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{t(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>
         {body}
       </div>
