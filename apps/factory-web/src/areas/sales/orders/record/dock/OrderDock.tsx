@@ -44,8 +44,6 @@ export interface OrderDockProps {
   /** The work orders the production read gives this reader (its wall), with their sites from the order's chain; null: not read. */
   readonly workOrders: readonly (DockWorkOrder & { readonly siteId: string | null })[] | null
   readonly prefix: string
-  /** The order's print view (the Head's Print line, this order's own conversation only). */
-  readonly printHref?: string
   /** F-SA-265: a message about a part of the order jumps back to its row ("Show on the page"). */
   readonly showOnPage?: (about: { kind: string; id: string }) => void
   /** F-SA-244: the conversation side of a change on THIS order's conversation (the asks' chips, the change lines, their doors). */
@@ -64,7 +62,7 @@ export function OrderDock(props: OrderDockProps) {
   )
 }
 
-function Dock({ order, workOrders, prefix, printHref, showOnPage, changeSide /* F-SA-244 */, orderFiles /* F-OP-215 */, onOwnerChanged /* F-OO-133 */ }: OrderDockProps) {
+function Dock({ order, workOrders, prefix, showOnPage, changeSide /* F-SA-244 */, orderFiles /* F-OP-215 */, onOwnerChanged /* F-OO-133 */ }: OrderDockProps) {
   const t = useT('orders')
   const rt = useT('record-thread') // F-OP-203: the short "All"
   const api = useOfficeApi()
@@ -225,7 +223,7 @@ function Dock({ order, workOrders, prefix, printHref, showOnPage, changeSide /* 
       />
     )
   } else {
-    shown = <OfficeRecordThread key="order" docked record={{ type: 'SalesOrder', id: order.id, companyId: order.companyId, siteId: null }} title={`${order.number} · ${customer}`} recordLabel={order.number} party={{ id: order.partyId, name: customer }} partyRole="customer" {...(printHref ? { printHref } : {})} {...(showOnPage ? { showOnPage } : {}) /* F-SA-265 */} {...(changeSide ? { changeSide } : {}) /* F-SA-244 */} {...(orderFiles ? { orderFiles } : {}) /* F-OP-215 */} {...(onOwnerChanged ? { onOwnerChanged } : {}) /* F-OO-133: This order's own conversation only */} />
+    shown = <OfficeRecordThread key="order" docked record={{ type: 'SalesOrder', id: order.id, companyId: order.companyId, siteId: null }} title={`${order.number} · ${customer}`} recordLabel={order.number} party={{ id: order.partyId, name: customer }} partyRole="customer" {...(showOnPage ? { showOnPage } : {}) /* F-SA-265 */} {...(changeSide ? { changeSide } : {}) /* F-SA-244 */} {...(orderFiles ? { orderFiles } : {}) /* F-OP-215 */} {...(onOwnerChanged ? { onOwnerChanged } : {}) /* F-OO-133: This order's own conversation only */} />
   }
 
   return (
