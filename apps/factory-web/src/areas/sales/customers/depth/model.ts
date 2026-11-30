@@ -1,4 +1,4 @@
-import { HOLD_LIMITS, HOLD_REASONS } from '@nexus/factory-domain/parties/holds/holds'
+import { HOLD_LIMITS } from '@nexus/factory-domain/parties/holds/holds'
 import { LAWFUL_BASES, PRIVACY_LIMITS } from '@nexus/factory-domain/parties/contact-privacy/privacy'
 import { REQUIREMENT_KINDS, REQUIREMENT_LIMITS, REQUIREMENT_STAGES } from '@nexus/factory-domain/parties/requirements/requirements'
 import type { AccessCopy, Erased, Hold, HoldReason, LawfulBasis, PrivacyContact, Requirement, RequirementBody, RequirementKind, RequirementStage } from './api'
@@ -24,7 +24,6 @@ export const LOADING = { status: 'loading' } as const
 export const ready = <T>(value: T): Read<T> => ({ status: 'ready', value })
 export const failedRead = (problem: string): Read<never> => ({ status: 'error', problem })
 
-export const REASONS = HOLD_REASONS
 export const KINDS = REQUIREMENT_KINDS
 export const STAGES = REQUIREMENT_STAGES
 export const BASES = LAWFUL_BASES
@@ -137,10 +136,12 @@ export function writeHeld(can: DepthCan, right: 'manage' | 'hold' | 'privacy' | 
 
 // ---- Tax & terms › Hold ---------------------------------------------------------------------------------------------------
 
+// owr-s2-20 (the Owner, 2026-11-30 "One hold"; prototype rec.js:476-479 `ohold`): Put on hold… is the design's window — no reason to
+// pick, the why optional ("Why (if you want)", 200 characters), the company only where the customer can be sold by more than one.
 export interface PlaceDraft {
   /** null: every company. */
   readonly companyId: string | null
-  readonly reason: HoldReason | null
+  /** The why, optional (none typed: the window sends its "No reason given"). */
   readonly words: string
 }
 export interface ReleaseDraft {
@@ -148,11 +149,19 @@ export interface ReleaseDraft {
   readonly words: string
 }
 
-/** What a placement or a release still needs, as words (null: ready). */
-export function holdDraftProblem(draft: { readonly reason?: HoldReason | null; readonly words: string }, what: 'place' | 'release'): Words | null {
-  if (what === 'place' && !draft.reason) return say('hold.problem.reason')
+/** The reason a hold a person places carries (the design asks none; a credit check places CREDIT on its own). */
+export const PLACED_REASON: HoldReason = 'OTHER'
+/** The design's "Why (if you want)" holds at most 200 characters (prototype rec.js:478 `maxlength="200"`; the server takes 2000). */
+export const HOLD_WHY_MAX = 200
+
+/** The company line is drawn only for a customer of every company while our group has more than one (else the hold is for its one). */
+export const holdCompanyChoice = (partyCompanyId: string | null, companies: readonly unknown[]): boolean => partyCompanyId === null && companies.length > 1
+
+/** What a placement or a release still needs, as words (null: ready). A placement's why is optional; a release says why. */
+export function holdDraftProblem(draft: { readonly words: string }, what: 'place' | 'release'): Words | null {
   const words = draft.words.trim()
-  if (words === '') return say(what === 'place' ? 'hold.problem.why' : 'hold.problem.whyRelease')
+  if (what === 'place') return words.length > HOLD_WHY_MAX ? say('problem.tooLong', { max: HOLD_WHY_MAX }) : null
+  if (words === '') return say('hold.problem.whyRelease')
   if (words.length > HOLD_LIMITS.words) return say('problem.tooLong', { max: HOLD_LIMITS.words })
   return null
 }
