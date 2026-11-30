@@ -54,7 +54,12 @@ describe('the floor languages', () => {
   it('a key Urdu lacks shows in English; Urdu files exist only for floor catalogues', () => {
     const words = messagesFor('ur', ['floor-basket', 'floor'])
     expect(words['floor-basket']!['dock.start']).toBe(URDU['floor-basket']!['dock.start'])
-    expect(words.floor!['frame.openQueue']).toBe(CATALOGUE.en.floor!['frame.openQueue'])
+    // owr-s5-18: "Open queue" has its Urdu since owr-s5-4 (the phone frame names it; urdu-phone.vitest: every phone word has its Urdu),
+    // so it was no longer a key Urdu lacks. The rule now holds for EVERY key the Urdu floor catalogue lacks (the enrol screen's, the modes…).
+    const lacks = Object.keys(CATALOGUE.en.floor!).filter((key) => !(key in URDU.floor!))
+    expect(lacks.length).toBeGreaterThan(0)
+    for (const key of lacks) expect(words.floor![key], key).toBe(CATALOGUE.en.floor![key])
+    expect(words.floor!['frame.openQueue']).toBe(URDU.floor!['frame.openQueue'])
     for (const namespace of Object.keys(URDU)) expect(FLOOR_NAMESPACES, namespace).toContain(namespace)
   })
 })
