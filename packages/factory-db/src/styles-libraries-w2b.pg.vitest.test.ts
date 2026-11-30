@@ -18,8 +18,9 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *   - a SKU's GTIN: its shortest form with its check digit, fixed once garments with it shipped;
  *   - a colour's system and reference; a material's approval (who, when, why) and typed properties; a blocked material on no
  *     BOM line and in no released revision;
- *   - names per language, pictures (one main, callouts, the file of the style, frozen with a released revision), revision
- *     files (pattern and CAD frozen, markers not);
+ *   - names per language, pictures (one main, callouts — owr-b-8: a taken-out pin's out and outAt —, the file of the style,
+ *     frozen with a released revision but for their place, the main mark, the side and — owr-b-8, the Tech pack pins — their
+ *     callouts), revision files (pattern and CAD frozen, markers not);
  *   - product types (kind, company, parent, no circle, defaults), GTIN ranges (never back, limits fixed once used, never
  *     deleted), branding sets (a brand, its own files, library colours, packaging rules, one active), product settings;
  *   - what the floor reads (names, pictures, revision files, product settings) and does not.
@@ -342,6 +343,19 @@ describe('names per language, pictures, revision files', () => {
     await expect(copy({ callouts: [{ n: 1, x: '0.5', y: '0.5', text: 'A', colour: 'red' }] })).rejects.toThrow(/have no "colour"/)
     await expect(copy({ callouts: { n: 1 } })).rejects.toThrow(/a list of at most 60/)
     expect(await copy({ callouts: [{ n: 1, x: '0', y: '1.0', text: 'Corner' }] })).toBe(1)
+    // owr-b-8 (Tech pack pins, R72 a "Taken out, and kept"): a taken-out pin stays in the list with out: true and its time (an ISO
+    // time with its zone); a pin in place carries neither. Was: "out" and "outAt" refused as unknown keys.
+    const pin = { n: 1, x: '0.5', y: '0.5', text: 'Logo on the chest' }
+    const outAt = '2026-11-30T09:15:00.000Z'
+    expect(await copy({ callouts: [{ ...pin, out: true, outAt }, { ...pin, n: 2 }] })).toBe(1)
+    await expect(copy({ callouts: [{ ...pin, out: false, outAt }] })).rejects.toThrow(/say out: true on taken-out pin 1/)
+    await expect(copy({ callouts: [{ ...pin, out: 'yes', outAt }] })).rejects.toThrow(/say out: true on taken-out pin 1/)
+    await expect(copy({ callouts: [{ ...pin, out: true }] })).rejects.toThrow(/give taken-out pin 1 its time/)
+    await expect(copy({ callouts: [{ ...pin, outAt }] })).rejects.toThrow(/give taken-out pin 1 its time/)
+    for (const when of ['yesterday', 'now', '2026-11-30', '2026-11-30T09:15:00', '2026-13-45T09:15:00Z', 1764494100000]) {
+      await expect(copy({ callouts: [{ ...pin, out: true, outAt: when }] }), String(when)).rejects.toThrow(/give taken-out pin 1 its time/)
+    }
+    await expect(copy({ callouts: [{ ...pin, out: true, outAt, colour: 'red' }] })).rejects.toThrow(/have no "colour"/)
     // The file: of the style, one of its colourways or revisions; a picture or a drawing.
     await expect(copy({ fileId: await fileOf('Style', s.styleIds.jkt02) })).rejects.toThrow(/a file of its style, of one of its colourways or of one of its revisions/)
     await expect(copy({ fileId: await fileOf('Style', s.styleIds.jkt01, 'AUDIO') })).rejects.toThrow(/not a AUDIO file/)
@@ -355,7 +369,9 @@ describe('names per language, pictures, revision files', () => {
     await expect(update(office(), 'StyleImage', s.imageIds.front, `"styleId" = $2::uuid`, s.styleIds.jkt02)).rejects.toThrow()
   })
 
-  it('freezes a released revision\'s pictures: only their place and the main mark change; none added or removed', async () => {
+  // owr-b-8 (Tech pack pins, the Owner's "Follow the design" of 2026-11-30; …_owr_wave2_guards): the callouts (the pins) change on a
+  // released revision's picture too. Was: "only their place and the main mark change" (a callouts change refused).
+  it('freezes a released revision\'s pictures: only their place, the main mark, the side and the pins change; none added or removed', async () => {
     const file = await fileOf('StyleRevision', ids.rev02)
     await expect(copyRow(office(), 'StyleImage', s.imageIds.jkt02, { id: randomUUID(), revisionId: ids.rev02, fileId: file, isMain: false })).rejects.toThrow(
       /is RELEASED; its pictures change no more/,
@@ -368,6 +384,18 @@ describe('names per language, pictures, revision files', () => {
     await expect(update(office(), 'StyleImage', frozen, `caption = 'Changed'`)).rejects.toThrow(/its pictures change no more/)
     await expect(update(office(), 'StyleImage', frozen, `"revisionId" = NULL`)).rejects.toThrow(/its pictures change no more/)
     expect(await update(office(), 'StyleImage', frozen, `seq = 1, version = version + 1, "updatedAt" = now()`)).toBe(1)
+    // NEW (owr-b-8): the pins change — placed, moved, taken out and kept, put back — with the shape still checked.
+    const pins = (list: unknown) => update(office(), 'StyleImage', frozen, `callouts = $2::jsonb, version = version + 1`, JSON.stringify(list))
+    expect(await pins([{ n: 1, x: '0.42', y: '0.18', text: 'Logo on the chest' }])).toBe(1)
+    expect(await pins([{ n: 1, x: '0.40', y: '0.2', text: 'Logo on the chest', out: true, outAt: '2026-11-30T09:15:00.000Z' }, { n: 2, x: '0.6', y: '0.2', text: 'Name on the back' }])).toBe(1)
+    expect(await pins([{ n: 1, x: '0.40', y: '0.2', text: 'Logo on the chest' }, { n: 2, x: '0.6', y: '0.2', text: 'Name on the back' }])).toBe(1)
+    await expect(pins([{ n: 1, x: '1.5', y: '0.2', text: 'Off the picture' }])).rejects.toThrow(/x and y from "0" to "1"/)
+    await expect(pins([{ n: 1, x: '0.4', y: '0.2', text: 'Logo', out: true }])).rejects.toThrow(/give taken-out pin 1 its time/)
+    expect(await one(`SELECT jsonb_array_length(callouts) AS n FROM "StyleImage" WHERE id = $1`, [frozen])).toEqual({ n: 2 })
+    // The rest stays frozen, beside a pin change too: the caption, the file, the kind.
+    await expect(update(office(), 'StyleImage', frozen, `callouts = NULL, caption = 'Changed'`)).rejects.toThrow(/its pictures change no more \(only their place, the main mark and their pins\)/)
+    await expect(update(office(), 'StyleImage', frozen, `"fileId" = $2::uuid`, await fileOf('StyleRevision', ids.rev02))).rejects.toThrow(/its pictures change no more/)
+    await expect(update(office(), 'StyleImage', frozen, `kind = 'PAGE'`)).rejects.toThrow(/its pictures change no more/)
     await expect(run(office(), `DELETE FROM "StyleImage" WHERE id = $1::uuid`, frozen)).rejects.toThrow(/its pictures are kept with it/)
     // A draft revision's picture is removed freely (and put back as it was).
     const page = (await one(`SELECT to_jsonb(i) AS row FROM "StyleImage" i WHERE id = $1`, [s.imageIds.page])).row
