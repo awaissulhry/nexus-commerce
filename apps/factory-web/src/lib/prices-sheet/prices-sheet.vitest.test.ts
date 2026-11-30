@@ -7,10 +7,13 @@ import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
 import { euroWords } from './decimal-sum'
 import {
+  GROUP_TONE,
   NS,
+  NUMBER_COLUMNS,
   PRICE_ROW_PX,
   SHEET_SCROLLER,
   TOAST_KEYS,
+  cardSubOf,
   changedKeysOf,
   columnsOf,
   csvOf,
@@ -30,6 +33,7 @@ import {
   orderEqualOf,
   orderKey,
   orderNameOf,
+  orderPictureOf,
   pieceNoOf,
   priceTyped,
   refusalToastOf,
@@ -504,5 +508,78 @@ describe('owr-s4-13 — the Prices page on the shared kit (look S4 K1 note, K3 t
     expect(hint).toContain('<NexusGrid<GridRow>')
     expect(source.indexOf('<ScrollHint')).toBeGreaterThan(source.indexOf('<GridSheet'))
     expect(css).toMatch(/\.fw-prs-shint \{\n\s+display: flex;\n\s+flex: 1 1 0;\n\s+flex-direction: column;\n\s+min-height: 0;/)
+  })
+})
+
+describe('owr-s4-14a — look round 2 (K10 heads, K11 order picture, P5-a Clear, P6 editor, P14 card line)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const portalCtx = (): PricesContext => ({
+    door: 'portal',
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(PORTAL_PRICES.orders, new Set()),
+    mayPrice: false,
+    acts: { send: true, confirm: false, withdraw: true, askCancel: true },
+    department: () => null,
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+  })
+  const identity = (row: GridRow) => render(createElement(IdentityCell, { data: row, context: portalCtx() } as unknown as Parameters<typeof IdentityCell>[0]))
+
+  it('K10: the column heads row reads plain (the slate heads under every band); only the strip wears the group’s tone, with a 2 px line in its solid tone (v2.css:437-440)', () => {
+    expect(source).toContain("return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }")
+    expect(source).not.toContain('return { group, tone: GROUP_TONE[group] }')
+    expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
+    expect(source).toContain("headerClass: bandClass('identity')")
+    expect(source).toContain('headerClass: bandClass(group)')
+    expect(css).toMatch(/\.fw-prs \.ag-header-group-cell\.fw-prs-band \{\n\s+box-shadow: inset 0 -2px 0 var\(--fw-prs-band-solid, /)
+    // every tone a band wears has its solid step (the DS's --nds-grid-tone-<tone>-solid = the design's --t-solid)
+    for (const tone of new Set(['slate', ...Object.values(GROUP_TONE)])) expect(css, tone).toContain(`.fw-prs-band-${tone} {\n  --fw-prs-band-solid: var(--nds-grid-tone-${tone}-solid);`)
+  })
+
+  it('K10: the money heads end where their numbers end (v2.css:444 `.sheet th.num{text-align:right}`) — the DS numeric head class', () => {
+    for (const column of ['ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal', 'pieces'] as const) expect(NUMBER_COLUMNS.has(column), column).toBe(true)
+    expect(source).toContain("headerClass: NUMBER_COLUMNS.has(id) ? 'nds-ag-head-num' : undefined")
+  })
+
+  it('K11: an order’s picture is built from its lines — the first piece’s with "+n" for the others (js/ui.js:14 orderPic); none: the placeholder', () => {
+    expect(orderPictureOf(order14)).toEqual({ url: '/api/files/example-suit-1/small', product: 'Race suit', count: 3 })
+    expect(orderPictureOf(draft)).toEqual({ url: null, product: '', count: 1 })
+    const p = identity(sheetRowsOf([order14], new Set()).find((row) => row.kind === 'P')! as GridRow)
+    expect(p).toContain('class="fw-rpic fw-rpic-log"')
+    expect(p).toContain('example-suit-1')
+    expect(p).toContain('<span class="fw-rpic-more">+2</span>')
+    expect(p).not.toContain('nds-thumb')
+    const none = identity(sheetRowsOf([draft], new Set()).find((row) => row.kind === 'P')! as GridRow)
+    expect(none).toContain('fw-rpic-none')
+    const cards = render(createElement(PriceCards, { orders: [order14], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' }))
+    expect(cards).toContain('class="fw-rpic fw-rpic-board"')
+    expect(cards).toContain('<span class="fw-rpic-more">+2</span>')
+    expect(readFileSync(new URL('./view/PriceCards.tsx', import.meta.url), 'utf8')).not.toContain('PricePicture')
+  })
+
+  it('P14: a phone card’s line joins only the parts that exist — never "· Seed Racing"', () => {
+    expect(cardSubOf({ subject: '', customer: SEED }, 'office')).toBe('Seed Racing')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: SEED }, 'office')).toBe('Team suits 2027 · Seed Racing')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: null }, 'office')).toBe('Team suits 2027')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: SEED }, 'portal')).toBe('Team suits 2027')
+    const noSubject = ORDER_15('SEED-SO-0004', SEED)
+    const text = textOf(render(createElement(PriceCards, { orders: [{ ...noSubject, subject: '' }], door: 'office', t: en, locale: 'en', hrefOf: () => '/x' })))
+    expect(text).toContain('Seed Racing')
+    expect(text).not.toContain('· Seed Racing')
+  })
+
+  it('P5-a: "× Clear" in the design’s link blue (js/ui.js:197 `btn sm ghost`, base.css:135)', () => {
+    expect(source).toContain('<Button size="sm" variant="quiet" className="fw-prs-clear" onClick={clear}>')
+    expect(css).toMatch(/\.fw-prs-bulk \.fw-prs-clear \{\n\s+color: var\(--nds-text-link\);/)
+  })
+
+  it('P6: the price typed in the open editor sits on the right, like the numbers (js/sheet.js:121 `cin num`, v2.css:456)', () => {
+    expect(css).toMatch(/\.fw-prs \.ag-cell\.fw-prs-cell-num\.ag-cell-inline-editing \.ag-input-field-input \{\n\s+text-align: right;/)
+    expect(source).toContain("if (NUMBER_COLUMNS.has(id)) classes.push('fw-prs-cell-num')")
   })
 })

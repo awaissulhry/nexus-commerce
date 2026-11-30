@@ -63,6 +63,7 @@
   },
   "price": {
     "title": "Prezzo contro costo",
+    "agreed": "Prezzi concordati",
     "none": "Nessun cliente ha ancora un prezzo concordato per questo prodotto.",
     "lowest": "Il prezzo più basso che rispetta il {target} %: {amount}.",
     "lowestUnknown": "Il prezzo più basso che rispetta il {target} % non è ancora noto: al costo manca un dato.",
@@ -84,7 +85,7 @@
     },
     "costUnknown": "non noto",
     "barLabel": "Margine {margin}, obiettivo {target} %",
-    "share": "Il margine è una quota del PREZZO, non del costo. L'obiettivo è il {target} %.",
+    "info": "Ogni prezzo concordato di questo prodotto contro il suo costo standard. L'obiettivo è un margine del {target} %. Il margine è una quota del PREZZO, non del costo.",
     "flag": {
       "OK": "rispetta l'obiettivo",
       "UNDER_TARGET": "sotto l'obiettivo",

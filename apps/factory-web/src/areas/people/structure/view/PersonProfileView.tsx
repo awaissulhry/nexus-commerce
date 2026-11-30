@@ -173,6 +173,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               title={t('person.where')}
               icon={<Route size={16} aria-hidden />}
               tone={home ? 'violet' : 'yellow'}
+              info={t('person.whereInfo') /* owr-s3-10 (org.js person sec info): the design's ⓘ */}
               answer={
                 home ? (
                   <>
@@ -201,6 +202,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               title={t('person.roleTitle')}
               icon={<UserCheck size={16} aria-hidden />}
               tone="blue"
+              info={t('person.roleInfo')}
               answer={<b>{`${row.role ?? t('person.noRole')}.`}</b>}
               buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('person.changeRole')}</Button>] : []}
             >
@@ -236,13 +238,13 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               </span>
             </Section>
             {model.canWorkIn !== undefined ? null : (
-              <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
+              <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('person.factsInfo')} count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
                 {facts ? <KeyValue dense columns={2} items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
               </Section>
             )}
           </div>
           {model.canWorkIn !== undefined ? (
-            <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
+            <Section id="facts" title={t('person.facts')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('person.factsInfo')} count={items.length || null} answer={facts && items.length === 0 ? t('person.noFact') : undefined} buttons={model.edit && facts ? [<Button key="edit" size="sm" onClick={() => actions?.onEdit()}><Pencil size={14} aria-hidden />{t('profile.edit')}</Button>] : []}>
               {facts ? <KeyValue dense columns={2} items={items} /> : model.factsProblem ? <p className="fw-fs-quiet">{t(model.factsProblem)}</p> : <Skeleton height={48} />}
             </Section>
           ) : null}
