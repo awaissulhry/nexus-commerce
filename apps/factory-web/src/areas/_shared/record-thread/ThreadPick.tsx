@@ -1,11 +1,12 @@
 'use client'
 
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { ChevronDown, Lock } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { useT } from '../../../lib/i18n/provider'
 import { DockColumn, type DockColumnProps } from '../../../lib/record-thread/DockColumn' // F-OP-202
 import { useHeadTitle } from '../../../lib/record-thread/head/view/HeadPick' // tw- fx2 (G-21)
+import { PickRowsContext, type PickRows } from '../../../lib/record-thread/head/panel-place' // owr-s1-4: the pick in the panel's ⋮
 import { WithMessages } from '../../../record-panels/i18n'
 import './thread-pick.css'
 
@@ -138,9 +139,35 @@ export function ThreadPick<V extends string>({ label, choices, value, onPick, ch
   const band = pickShown(choices) && picked ? <PickBand label={label} choices={choices} picked={picked} onPick={onPick} note={note ?? null} extra={extra ?? null} /> : null
   return (
     <WithMessages namespaces={THREAD_PICK_NS}>
-      <DockTop.Provider value={band}>{children}</DockTop.Provider>
+      <PanelPickRows choices={choices} picked={pickShown(choices) ? picked : null} onPick={onPick} note={note ?? null} extra={extra ?? null}>
+        <DockTop.Provider value={band}>{children}</DockTop.Provider>
+      </PanelPickRows>
     </WithMessages>
   )
+}
+
+/**
+ * owr-s1-4 (brief § Doors "Also carried"; lead 68: yes) — the same pick for the chat panel: in the panel the head is the panel's ONE row,
+ * so the pick's threads become a "Chat of" group at the top of the head's ⋮ (each row its "N new", the picked one checked), and its
+ * second select and quieter note sit under the head (rt/head/panel-place PickRows). Outside the panel nobody reads it.
+ */
+function PanelPickRows<V extends string>({ choices, picked, onPick, note, extra, children }: { choices: readonly ThreadChoice<V>[]; picked: ThreadChoice<V> | null; onPick: ((value: V) => void) | undefined; note: string | null; extra: ReactNode; children: ReactNode }) {
+  const t = useT('record-thread')
+  const value = useMemo<PickRows | null>(() => {
+    if (!picked) return null
+    const icons = new Map(choices.map((choice) => [choice.value, choice.icon] as const))
+    return {
+      heading: t('dock.chatOf'),
+      items: pickRows(choices, picked.value).map((row) => {
+        const icon = icons.get(row.value)
+        return { id: `pick-${row.value}`, label: row.count > 0 ? `${row.label} · ${t('dock.newCount', { count: row.count })}` : row.label, ...(icon ? { icon } : {}), checked: row.checked, title: row.title, onSelect: () => onPick?.(row.value) }
+      }),
+      extra,
+      note,
+      office: picked.tone === 'office',
+    }
+  }, [choices, picked, onPick, note, extra, t])
+  return <PickRowsContext.Provider value={value}>{children}</PickRowsContext.Provider>
 }
 
 /**
