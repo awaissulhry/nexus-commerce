@@ -136,7 +136,15 @@ export const aboutView = output({ kind: z.enum(ABOUT_KINDS), id: id() })
 export const quietEventView = output({ key: z.enum(QUIET_LINE_KEYS), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1) })
 /** owb-po-f1b: the office's quiet line also names the person who caused it (`who`: their display name; null when none was kept). The
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
-export const officeQuietEventView = quietEventView.extend({ who: z.string().nullable().optional() })
+export const officeQuietEventView = quietEventView.extend({
+  who: z.string().nullable().optional(),
+  /**
+   * owr-s1-1 (S1-contract § 1; look row r10, walk 110), the office only: the line a Lines save's quiet line names (quiet.lineAdded /
+   * lineChanged / lineTakenOut) — its words and pieces ("You added a line: <words>, <n> piece(s)"); null when the line is not this
+   * order's (or gone). Never a price; never on the portal's feed.
+   */
+  line: output({ words: z.string(), pieces: z.number().int() }).nullable().optional(),
+})
 
 export const messageView = output({
   id: id(),

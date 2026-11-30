@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -255,14 +255,16 @@ export function threadViewOf(row: SeenThread): ThreadView {
  * `workerShown`: the site's PERFORMANCE gate lets the office read who wrote a floor note; without it the note says a person did (B-W2b-F4).
  * B-SA-061 `aboutHeld`: the messages whose about this reader may not read (a work order it does not reach): null for them.
  */
-function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null): MessageView {
+function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, workerShown = true, links: MessageLinks = NO_LINKS, aboutHeld: ReadonlySet<string> = NONE_HELD, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = NO_QUIET, /* owb-po-f1b: the office's only */ quietWho: ReadonlyMap<string, string> | null = null, /* owr-s1-1: the office's only */ lines: ReadonlyMap<string, QuietLineWords> | null = null): MessageView {
   const authorHidden = row.authorKind === 'WORKER' && !workerShown
   const event = feedEventOf(row, quiet)
   const actor = event && quietWho ? quietActorOf(row) : null
+  // owr-s1-1 step 5 (look row r10, walk 110): the office's quiet line of a Lines save names its line — its words and pieces (no price).
+  const lineId = event && lines ? quietLineIdOf(row) : null
   return {
     id: row.id,
     // owb- po2.3: a quiet line's event (its key, arguments and how many lines it stands for); null: an ordinary message.
-    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null } : event, // owb-po-f1b: who, for the office only
+    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}) } : event, // owb-po-f1b: who, for the office only
     threadId: row.threadId,
     direction: row.direction,
     audience: row.audience,
@@ -288,6 +290,32 @@ function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, Attachm
     at: toUtcIso(row.at),
   }
 }
+
+// ---- owr-s1-1 step 5 (S1 THE CHAT; S1-contract § 1 "Office feed only"; look row r10, walk 110) -------------------------------------
+/** A line a quiet line of a Lines save names, as the office's feed says it: its words and its pieces (never a price). */
+export interface QuietLineWords {
+  readonly words: string
+  readonly pieces: number
+}
+/** The quiet lines the office's Lines save writes with the line's id (modules/sales/orders/amend.ts: `{ lineId }`). */
+const LINE_QUIET_KEYS: ReadonlySet<string> = new Set(['quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut'])
+function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): string | null {
+  if (!row.eventKey || !LINE_QUIET_KEYS.has(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object' || Array.isArray(row.eventArgs)) return null
+  const lineId = (row.eventArgs as Record<string, unknown>).lineId
+  return typeof lineId === 'string' && isUuid(lineId) ? lineId : null
+}
+/**
+ * The lines a page's quiet lines name, in ONE read: only lines of THIS thread's sales order (a line of another order, or one gone: no
+ * words). The words as the office sheet reads a line (modules/sales/orders/sheet.ts): its own description, else its product's name and
+ * its colourway's; the pieces its quantity. Never a price.
+ */
+async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[]): Promise<Map<string, QuietLineWords>> {
+  const ids = [...new Set(rows.flatMap((row) => quietLineIdOf(row) ?? []))]
+  if (thread.recordType !== 'SalesOrder' || ids.length === 0) return new Map()
+  const lines = await client.salesOrderLine.findMany({ where: { id: { in: ids }, orderId: thread.recordId }, select: { id: true, description: true, quantity: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
+  return new Map(lines.map((line) => [line.id, { words: line.description?.trim() || [line.style.name, line.colourway.name].filter((part) => part && part.trim() !== '').join(' '), pieces: line.quantity }] as const))
+}
+// ---- end owr-s1-1 step 5
 
 // ---- B-TH-050 (threads plan TH-3, thread-G19, thread-G20; T3-F07 Reply, T3-F09 Make a task, T3-F11 Correct) -------------------
 /** A message another one points at, as a card shows it ("In reply to Anna, 14 Nov: …"). */
@@ -651,9 +679,11 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // owb-po-f1b: the office names who caused each quiet line (one read of their names); a portal or link reader never reads who.
     const quietActors = office ? [...new Set(shown.flatMap((row) => quietActorOf(row) ?? []))] : []
     const quietWho = office ? new Map((quietActors.length > 0 ? await client.user.findMany({ where: { id: { in: quietActors } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const)) : null
+    // owr-s1-1 step 5: ONE read of the lines the page's quiet lines name (the office's only; a line of another order: none).
+    const lines = office ? await quietLineWordsOf(client, thread, shown) : null
     return {
       thread: threadViewOf(thread),
-      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho), erased, inbound.skipped, office ? inbound.mails : null)),
+      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines), erased, inbound.skipped, office ? inbound.mails : null)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),
