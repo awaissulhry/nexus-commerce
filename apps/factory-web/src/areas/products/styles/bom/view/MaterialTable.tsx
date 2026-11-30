@@ -9,13 +9,14 @@ import { decimalInput, decimalText, editText, moneyText } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 import { moveSeq } from '../bom-model'
 import { customerHeld, depthHeld, lineRows, ready, type BomDepthActions, type BomDepthModel, type LineRow } from '../depth/model'
-import { costWriteOf, customerPicksOf, isCeLine, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, waitWriteOf, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
+import { costWriteOf, customerPicksOf, isCeLine, mainLineIdOf, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, waitWriteOf, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
 
 /**
  * owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list") — ONE table of the revision's lines, in their grouped
  * order: Material (name, its section, a "CE part" chip) │ For one piece (a field + the unit) │ Waste % │ Each size up (a product in
  * sizes) │ Who brings it (the factory buys it / the customer sends it) │ Wait, days │ Cost, one piece (the cost grain) │ × (take it out;
- * never the main material). A draft and the right: the fields are typed in place, saved when the field is left or Enter is pressed
+ * never the main material — owr-s4-20c: the main line by the ONE rule, mainLineIdOf). A draft and the right: the fields are typed in
+ * place, saved when the field is left or Enter is pressed
  * (Esc puts it back); a released revision draws the same words as text. The material's name opens the line in depth (section, group,
  * sub-assembly, the customer that sends it, the workshop, its option, its alternates, its quantity's other fields); Alt+↑ / Alt+↓ move
  * a line. Under the table: "Add a material" — a name of the materials library (found as it is typed), for one piece and its unit.
@@ -49,7 +50,10 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
   useEffect(() => {
     for (const id of materialIds ? materialIds.split(',') : []) if (!(id in loaded.current)) loadMaterial.current?.(id)
   }, [materialIds])
-  // owr-s4-6 (C9; prototype mat.js:40): the main line says which leathers the customer picks from ("Kangaroo or Cowhide").
+  // owr-s4-6 (C9; prototype mat.js:40): the main line says which leathers the customer picks from ("Kangaroo or Cowhide"). owr-s4-20c (look
+  // round 4 SP-7 / W80): the main line is 15b's ONE rule (mainLineIdOf: the marked line, else the first leather line) and ALWAYS says it —
+  // one leather too, "not chosen yet" when none (mat.js:40); it has no × (mat.js:46 `!r.main`).
+  const mainLineId = mainLineIdOf(bom.lines)
   const picks = customerPicksOf(model.leathers?.status === 'ready' ? model.leathers.value : null, locale)
   const write = (lineId: string, plan: LineWrite) => {
     if (plan === null) return setProblem(null)
@@ -138,11 +142,11 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                           {name}
                         </button>
                         {/* owr-s4-15b (look SP-7 c / W80; prototype mat.js:40 `<div class="small muted">${esc(r.part)}${r.main ? ` · the
-                            customer picks: …` : ''}`): the sub line is the part (and the main line's picks) — no material code. */}
+                            customer picks: …` : ''}`): the sub line is the part (and the main line's picks) — no material code.
+                            owr-s4-20c: "<part> · the customer picks: <A> or <B>" (or "not chosen yet") on THE main line, no other word. */}
                         <span className="fw-pd-mt-sub">
                           {section}
-                          {fact?.main ? ` · ${t('mat.list.mainWord')}` : ''}
-                          {fact?.main && picks ? ` · ${t('mat.list.picks', { names: picks })}` : ''}
+                          {row.id === mainLineId && picks ? ` · ${'params' in picks ? t(picks.key, picks.params) : t(picks.key)}` : ''}
                           {ce ? (
                             <span className="fw-pd-mt-ce">
                               <ShieldCheck size={12} aria-hidden /> {t('mat.list.ce')}
@@ -213,7 +217,7 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                     </td>
                   ) : null}
                   <td className="fw-pd-mt-x">
-                    {editable && !fact?.main && (row.structure?.groupedLineIds.length ?? 0) === 0 ? (
+                    {editable && row.id !== mainLineId && !fact?.main && (row.structure?.groupedLineIds.length ?? 0) === 0 ? (
                       <Button size="sm" variant="quiet" aria-label={t('mat.list.takeOut', { name })} title={t('mat.list.takeOut', { name })} onClick={() => actions?.onDialog?.({ kind: 'removeLine', lineId: row.id })}>
                         <X size={14} aria-hidden />
                       </Button>
