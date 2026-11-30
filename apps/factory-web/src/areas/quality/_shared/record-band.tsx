@@ -1,11 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { Tabs, type TabItem } from '@nexus/ui/components'
 import { Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../lib/i18n/provider'
-import { RecordFrame } from '../../_shared/record-frame/RecordFrame'
+import { RecordFrame, useRecordFrame, type RecordFrameState } from '../../_shared/record-frame/RecordFrame'
 import { problemTitleOf, RecordProblem, RecordSkeleton, type RecordTabItem } from './parts'
 
 /**
@@ -66,4 +66,16 @@ export function RecordWaiting({
         ))}
     </RecordFrame>
   )
+}
+
+/**
+ * The frame's doors for a page key handled outside the frame (as the work order's, owr-b-5a): a child of the frame hands the frame's
+ * methods to the page (`openKeys` — the frame's ONE Keyboard window, with the record's `band.keys` first). Draws nothing.
+ */
+export function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
+  const frame = useRecordFrame()
+  useEffect(() => {
+    into.current = frame
+  })
+  return null
 }

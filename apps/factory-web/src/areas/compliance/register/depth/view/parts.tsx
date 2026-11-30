@@ -9,6 +9,7 @@ import { useScopedT, useT } from '../../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../../quality/_shared/hooks'
 import type { AuthorityNotice, AuthorityRequest, DistributorNotice, RecallRow } from '../api'
 import { DISTRIBUTOR_TONE, DUE_TONE, NOTICE_TONE, RECALL_TONE } from '../model'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 import '../depth.css'
 
 /**
@@ -29,10 +30,11 @@ export function NoticeStatus({ notice }: { notice: Pick<AuthorityNotice, 'status
   )
 }
 
-export function RecallStatus({ recall }: { recall: Pick<RecallRow, 'status'> }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function RecallStatus({ recall, flag = false }: { recall: Pick<RecallRow, 'status'>; flag?: boolean }) {
   const d = useT(NS)
   return (
-    <Pill tone={RECALL_TONE[recall.status]} dot>
+    <Pill tone={RECALL_TONE[recall.status]} dot className={flag ? chipClassOf(RECALL_TONE[recall.status]) : undefined}>
       {d(`recallStatus.${recall.status}`)}
     </Pill>
   )

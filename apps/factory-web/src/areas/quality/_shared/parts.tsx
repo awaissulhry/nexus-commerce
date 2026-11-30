@@ -1,9 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import Link from 'next/link'
-import { Banner, Card, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
+import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { CheckList as DsCheckList, type CheckItem } from '@nexus/ui/patterns/checklist/index'
 import { StepUpModal, useDsWords } from '../../../lib/i18n/ds-parts'
@@ -161,49 +159,6 @@ export interface RecordTabItem {
   label: string
   /** Null draws nothing (unknown), 0 is an answer. */
   count?: number | null
-}
-
-/**
- * The record frame of the quality pages not on the shared record frame yet (inspections, inline and incoming checks, plans; design
- * 00 §2.2; Owner L1: the record's tabs always in view): ‹ back (a real link to the list), the record's name, its identity, its
- * state, at most two actions and ⋯; then the record's sections as link tabs (`?tab=`) with counts. The shell has no slot for a
- * record's band yet (`usePageBand`, 00 §6.3): the record draws its head at the top of the page with the DS DetailHeader.
- * B-TH-280: its own ⌘J thread dock went with the old record panels (no page passed one since the record-frame rollout).
- */
-export function RecordFrame({
-  back,
-  title,
-  meta,
-  status,
-  actions,
-  tabs,
-  active,
-  tabHref,
-  children,
-}: {
-  back: { href: string; label: string }
-  title: ReactNode
-  meta?: ReactNode
-  status?: ReactNode
-  actions?: ReactNode
-  tabs: readonly RecordTabItem[]
-  active: string
-  tabHref: (tab: string) => string
-  children?: ReactNode
-}) {
-  const t = useT('quality')
-  const items: TabItem[] = tabs.map((tab) => ({ id: tab.id, label: tab.label, count: tab.count, href: tabHref(tab.id) }))
-  return (
-    <div className="fw-q-record">
-      <div className="fw-q-band">
-        <DetailHeader backAsChild backLabel={<Link href={back.href}>{back.label}</Link>} title={title} meta={meta} status={status} actions={actions} />
-        {items.length > 1 && <Tabs ariaLabel={t('record.tabsLabel')} tabs={items} active={active} size="sm" overflow="scroll" />}
-      </div>
-      <div className="fw-q-record-body">
-        <div className="fw-q-record-main">{children}</div>
-      </div>
-    </div>
-  )
 }
 
 /** The title of a record page's state (a `quality` key): missing, refused, or its read failed (owr-b-6b: also the band's title then). */

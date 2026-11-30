@@ -115,8 +115,7 @@
     "save": "Save the draft",
     "test": "Print a test label",
     "moveUp": "Move the focused field up",
-    "moveDown": "Move the focused field down",
-    "help": "Show these keys"
+    "moveDown": "Move the focused field down"
   },
   "new": {
     "title": "New label",
