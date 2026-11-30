@@ -424,6 +424,13 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     expect(source).not.toContain('fw-chg-title-name')
   })
 
+  it('owr-b-22a (22a.5; the BASE lead): a submitted change order\'s approvals "n of m" is the design\'s yellow flag (rec.js:171 asks, prod.js:64)', () => {
+    const source = read('./changes/record/view/ChangeRecordView.tsx')
+    expect(source).toMatch(/order\.approvals\.required > 0 && \(\s+<Tag tone="warning" className=\{chipClassOf\('warning'\)\}>\s+\{t\('approvals\.count'/)
+    const on = page(byName('change order'), 'order', { edit: patchLoaded('order', { priority: 'NORMAL', status: 'SUBMITTED', approvals: { approved: 1, required: 2 } }) })
+    expect(chipsOf(bandOf(on.html))).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
+  })
+
   it('the material: kind, tracking, Cr VI, PPE, the default supplier and the base unit left the band; the Overview says them (kind first at a glance)', () => {
     const { html, model } = page(byName('material'), 'overview')
     const material = (model.material as Model).value as { kind: string; tracking: string; defaultSupplier: { name: string } | null }

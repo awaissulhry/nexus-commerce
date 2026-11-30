@@ -267,7 +267,7 @@ function ReadyRecord({ quote, model, actions, thread, printThread, fields, sendA
   const flags = [
     withdrawn ? (
       <Tag key="withdrawn" tone="warning" className={chipClassOf('warning')}>
-        {withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}
+        {t('record.withdrawnFlag') /* owr-b-22a (22a.5): the design's short state word; when, in the Lines summary (QuoteTrail) */}
       </Tag>
     ) : null,
     validity !== null ? (

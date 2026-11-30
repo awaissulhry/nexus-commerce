@@ -278,7 +278,8 @@
     },
     "makeOrder": "Make the order now",
     "requestWithdrawn": "The customer withdrew the request",
-    "requestWithdrawnOn": "The customer withdrew the request on {date}"
+    "requestWithdrawnOn": "The customer withdrew the request on {date}",
+    "withdrawnFlag": "Withdrawn"
   },
   "save": {
     "saving": "Saving…",

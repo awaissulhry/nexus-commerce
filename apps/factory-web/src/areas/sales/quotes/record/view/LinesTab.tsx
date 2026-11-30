@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Field, KeyValue, Menu, RecordLayout, SummaryT
 import { SizeGridEditor, SizeGridView, type SizeGridIssue } from '@nexus/ui/grid/size-grid/index'
 import { Button, Checkbox, InfoTip, Input, Pill, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
@@ -16,6 +17,7 @@ import { sizeGridWords } from './grid-copy'
 import { lineOfColour } from '../lines/key'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
 import { needsApprovalKey } from '../../model' // B-CP-012
+import { requestWithdrawnOf } from '../../model' // owr-b-22a (22a.5)
 
 /**
  * The Lines tab (design `quote.lines.*`): "Add a style" (type a style, pick its colours, Add: its grid opens ready for
@@ -417,7 +419,8 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
 }
 
 // ---- owr-b-22a (brief owr-b-22 B3; B-TH-257 / B-TH-078's words, moved from the band): where the quote came from, what the customer reads
-// of it and the accepted quote's order — the deal's facts in its summary, each line as it read in the band (a link only with the right).
+// of it, when the customer withdrew the request (22a.5) and the accepted quote's order — the deal's facts in its summary, each line as
+// it read in the band (a link only with the right).
 function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordViewModel }) {
   const t = useT('sales')
   const locale = useLocale()
@@ -425,7 +428,8 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
   const sees = customerSeesOf(quote)
   const order = quote.order ?? null
   const madeOrder = order?.state === 'MADE' && order.id && order.number ? { id: order.id, number: order.number, cancelled: order.status === 'CANCELLED' } : null
-  if (!madeFrom && !sees && !madeOrder) return null
+  const withdrawn = requestWithdrawnOf(quote) // 22a.5: the band says "Withdrawn"; when, here
+  if (!madeFrom && !sees && !madeOrder && !withdrawn) return null
   return (
     <div className="fw-q-trail">
       {madeFrom && (
@@ -440,6 +444,7 @@ function QuoteTrail({ quote, model }: { quote: QuoteDetail; model: QuoteRecordVi
         </p>
       )}
       {sees && <p className="fw-q-hint">{t('record.customerSees', { state: customerSeesWords(sees, locale) })}</p>}
+      {withdrawn && <p className="fw-q-hint">{withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}</p>}
       {madeOrder && (
         <p className="fw-q-hint">
           {model.orders?.view ? (

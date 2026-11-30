@@ -175,8 +175,10 @@ function Body({ model, actions, thread, printThread }: { model: ChangeRecordMode
           meta: (
             <>
               {urgent((order ?? request)!.priority) && <PriorityTag priority={(order ?? request)!.priority} flag />}
+              {/* owr-b-22a (22a.5; the BASE lead): what waits on someone is the design's yellow flag — prototype rec.js:171 needChips
+                  ('asks' · t-yellow), prod.js:64 ("n things before release" · t-yellow). */}
               {order && order.status === 'SUBMITTED' && order.approvals.required > 0 && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                <Tag tone="warning" className={chipClassOf('warning')}>
                   {t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}
                 </Tag>
               )}

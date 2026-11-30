@@ -278,7 +278,8 @@
     },
     "makeOrder": "Crea l'ordine ora",
     "requestWithdrawn": "Il cliente ha ritirato la richiesta",
-    "requestWithdrawnOn": "Il cliente ha ritirato la richiesta il {date}"
+    "requestWithdrawnOn": "Il cliente ha ritirato la richiesta il {date}",
+    "withdrawnFlag": "Ritirata"
   },
   "save": {
     "saving": "Salvataggio…",
