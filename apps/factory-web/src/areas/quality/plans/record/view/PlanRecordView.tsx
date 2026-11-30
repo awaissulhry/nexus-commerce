@@ -150,8 +150,9 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
   const retireWhy = retireTarget ? say(retireHeld(record, retireTarget.status, model.can)) || null : t('retire.nothing')
   const nextNumber = plan.latestNumber + 1
   const more: MenuItemDef[] = [
-    // owr-b-6b (R10): the plan's printed checklist is its own paper (not the shell's print view of the record) — it stays.
-    { id: 'print', label: t('record.print'), href: printHref(model.prefix, { plans: [plan.id], version: current.id }), target: '_blank' },
+    // owr-b-6b (R10): the plan's printed checklist is its own paper (not the shell's print view of the record) — it stays, with its own
+    // words; its id is `checklist` (the shell's Print line is `print` in the same ⋯).
+    { id: 'checklist', label: t('record.print'), href: printHref(model.prefix, { plans: [plan.id], version: current.id }), target: '_blank' },
     // owr-b-6b (R6): the same act as the main is left out while it is the main.
     ...(primary === 'newVersion'
       ? []
