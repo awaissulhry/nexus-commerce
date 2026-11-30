@@ -55,7 +55,7 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
   }, [open])
 
   /** Use a file (or the design: null) as the picture at once, with the version the window holds. */
-  const use = (fileId: string | null, from: OrderPictureState = state) => {
+  const saveAs = (fileId: string | null, from: OrderPictureState = state) => {
     if (useHeldOf(from) || from.now.fileId === fileId) return
     const body = { fileId, version: from.now.version }
     setState((current) => useStarted(current, fileId))
@@ -80,7 +80,7 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
         // The computer's file is the picture at once (as the design: a file chosen there IS the choice).
         const next = uploadDone({ ...state, busy: 'uploading' }, choice)
         setState((current) => uploadDone(current, choice))
-        use(choice.fileId, next)
+        saveAs(choice.fileId, next)
       },
       () => live.current && setState((current) => refusedWith(current, 'UPLOAD_FAILED')),
     )
@@ -91,5 +91,5 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     onClose()
   }
 
-  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => use(fileId), onFiles }} />
+  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
 }

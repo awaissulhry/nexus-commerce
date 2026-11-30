@@ -122,7 +122,7 @@ describe('the window model', () => {
     expect(pictureKindOf({ type: '', name: 'x.pdf' })).toBe('pdf')
     expect(pictureKindOf({ type: 'image/webp', name: 'x.webp' })).toBe('image')
     const container = readFileSync(join(HERE, 'OrderPictureWindow.tsx'), 'utf8')
-    expect(container).toContain('use(choice.fileId, next)')
+    expect(container).toContain('saveAs(choice.fileId, next)')
     expect(container).not.toContain('onClose()\n      },') // a save keeps the window open on the new picture
   })
 })
