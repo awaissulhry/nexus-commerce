@@ -94,7 +94,7 @@ describe('O8: the shared list and frame change only the customers’ face', () =
   it('ListFrame: toolsShown is opt-in — absent, every list draws its Views ▾ and Export ▾ as before', () => {
     const frame = read('../../../../list-frame/ListFrame.tsx')
     expect(frame).toContain('toolsShown?: boolean')
-    expect(frame).toContain('const frameTools = printing || toolsShown === false ? null')
+    expect(frame).toContain('const frameTools = toolsShown === false ? null') // owr-b-21 (pin moved): the list frame has no print view
   })
   it('the customers page passes the face; Suppliers never does', () => {
     expect(read('./use-customers-depth.tsx')).toContain('lean: leanFace')

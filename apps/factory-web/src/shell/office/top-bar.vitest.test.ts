@@ -183,7 +183,9 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
     const band = head(draw('live'))
     expect(band).toContain('Orders')
     for (const part of ['fw-live', 'fw-band-print', 'Print', 'Chat', 'aria-haspopup="menu"']) expect(band, part).not.toContain(part)
-    expect(view).toContain("const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null")
+    // owr-b-21 (pin moved; the Owner, 2026-11-30): no Print anywhere in the band row — the slot gives only the "updates paused" notice.
+    expect(view).toContain("useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus })")
+    expect(view).not.toContain('printHref')
     // owr-b-12 (12.5 B-1, pin moved): no area word beside the title (prototype ui.js:167 bandHTML: the `<h1>` alone).
     expect(view).toContain('<DetailHeader dense title={here} status={liveStatus} /* owr-b-3 W12')
     expect(band).not.toContain('nds-detailhdr-meta')
@@ -201,10 +203,10 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
       expect(words['live.live'], locale).toBeUndefined()
       expect(words['live.connecting'], locale).toBeUndefined()
     }
-    // On a phone the notice stays (rare and honest); only Print is a desktop part of the band.
+    // On a phone the notice stays (rare and honest). owr-b-21 (pin moved): no Print in the band at all, so no phone rule for it.
     expect(phoneCss).not.toMatch(/\.fw-office-subheader \.fw-live/)
     expect(phoneCss).not.toMatch(/\.fw-live-word \{\s*display: none/)
-    expect(phoneCss).toMatch(/\.fw-office-subheader \.fw-band-print \{\s*display: none;/)
+    expect(phoneCss).not.toContain('fw-band-print')
   })
 })
 

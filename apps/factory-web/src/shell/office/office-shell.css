@@ -415,9 +415,4 @@ body:has(.fw-office) > .fw-skip {
   .fw-window-back-word {
     display: none;
   }
-
-  /* owr-b-3 W12: the "updates paused" notice stays on a phone too (it is rare and honest); Print is a desktop and tablet part. */
-  .fw-office-subheader .fw-band-print {
-    display: none;
-  }
 }

@@ -25,8 +25,8 @@ import { designScreen as templateScreen } from './sizes/templates/record/fixture
  * design band: the sample round and the change (already on the shared frame) and the five library records moved onto it (pattern M:
  * material, operation, option group, size scale, size template). Per page: the design band (`fw-rcf-dband`, never the DS DetailHeader);
  * ‹ back · title · ref · ONE pill · the chips as the design's flags (no button inside a chip) · ONE main · ONE ⋯ after it; the ⋯ lines in
- * today's order with the shell's Print inside and the frame's ONE Keyboard line last (the page's own "Keyboard shortcuts" line gone, its
- * keys in `band.keys`); no Live / "Updated" word; the band object: `design`, no `chatInBand`, no picture, no People, `record` = the
+ * today's order (owr-b-21: no shell Print, no Keyboard line; the page's own "Keyboard shortcuts" line gone, its keys in `band.keys`);
+ * no Live / "Updated" word; the band object: `design`, no `chatInBand`, no picture, no People, `record` = the
  * thread's type + id where there is a thread; with the office chat panel no Chat in the band; every state before the read draws the
  * design band too.
  */
@@ -76,7 +76,7 @@ interface Page {
   readonly ref: (model: Model) => string
   /** The ONE main's words (its start), or null: no main. */
   readonly main: string | null
-  /** The ⋯ lines that must be there, in this order (Print and Keyboard last). */
+  /** The ⋯ lines that must be there, in this order (owr-b-21: no Print, no Keyboard line). */
   readonly lines: (model: Model) => readonly string[]
   /** The record the page names (its thread's type + id), or undefined: no thread. */
   readonly record: (model: Model) => { type: string; id: string } | undefined
@@ -99,7 +99,7 @@ const PAGES: readonly Page[] = [
     title: (model) => (ready(model).round as { number: string }).number,
     ref: (model) => (ready(model).round as { style: { code: string } }).style.code,
     main: word('products-samples', 'record.decide'),
-    lines: (model) => ['style', 'styleRounds', 'copy', ...(isOpen((ready(model).round as { stage: Parameters<typeof isOpen>[0] }).stage) ? ['cancel'] : []), 'print', 'keys'],
+    lines: (model) => ['style', 'styleRounds', 'copy', ...(isOpen((ready(model).round as { stage: Parameters<typeof isOpen>[0] }).stage) ? ['cancel'] : [])],
     record: (model) => ({ type: 'SampleRound', id: (ready(model).round as { id: string }).id }),
     keys: [],
   },
@@ -112,7 +112,7 @@ const PAGES: readonly Page[] = [
     title: (model) => (ready(model).order as { number: string }).number,
     ref: (model) => (ready(model).order as { style: { code: string } }).style.code,
     main: word('products-changes', 'order.decide'),
-    lines: (model) => ['style', 'styleChanges', 'copy', ...(isLiveOrderStatus((ready(model).order as { status: Parameters<typeof isLiveOrderStatus>[0] }).status) ? ['cancel'] : []), 'print', 'keys'],
+    lines: (model) => ['style', 'styleChanges', 'copy', ...(isLiveOrderStatus((ready(model).order as { status: Parameters<typeof isLiveOrderStatus>[0] }).status) ? ['cancel'] : [])],
     record: (model) => ({ type: 'ChangeOrder', id: (ready(model).order as { id: string }).id }),
     keys: [],
   },
@@ -125,7 +125,7 @@ const PAGES: readonly Page[] = [
     title: (model) => (ready(model).request as { number: string | null }).number ?? word('products-changes', 'row.floorNoNumber'),
     ref: (model) => (ready(model).request as { style: { code: string } }).style.code,
     main: word('products-changes', 'request.decide'),
-    lines: (model) => ['style', 'styleChanges', ...((ready(model).request as { number: string | null }).number ? ['copy'] : []), 'print', 'keys'],
+    lines: (model) => ['style', 'styleChanges', ...((ready(model).request as { number: string | null }).number ? ['copy'] : [])],
     record: (model) => ({ type: 'ChangeRequest', id: (ready(model).request as { id: string }).id }),
     keys: [],
   },
@@ -138,7 +138,7 @@ const PAGES: readonly Page[] = [
     title: (model) => ((model.material as Model).value as { code: string }).code,
     ref: (model) => ((model.material as Model).value as { name: string }).name,
     main: word('library', 'material.action.newColour'),
-    lines: () => ['archive', 'copy', 'print', 'keys'],
+    lines: () => ['archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.newColour'), word('library', 'keys.save')],
   },
@@ -154,7 +154,7 @@ const PAGES: readonly Page[] = [
       return operation.nameI18n?.en ?? operation.name
     },
     main: null,
-    lines: () => ['archive', 'copy', 'print', 'keys'],
+    lines: () => ['archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.save')],
   },
@@ -167,7 +167,7 @@ const PAGES: readonly Page[] = [
     title: (model) => ((model.group as Model).value as { code: string }).code,
     ref: (model) => ((model.group as Model).value as { name: string }).name,
     main: word('products-options', 'options.add'),
-    lines: () => ['edit', 'archive', 'copy', 'print', 'keys'],
+    lines: () => ['edit', 'archive', 'copy'],
     record: () => undefined,
     keys: [word('products-options', 'keys.add'), word('library', 'keys.save')],
   },
@@ -180,7 +180,7 @@ const PAGES: readonly Page[] = [
     title: (model) => ((model.scale as Model).value as { code: string }).code,
     ref: (model) => ((model.scale as Model).value as { name: string }).name,
     main: word('library', 'scale.action.add'),
-    lines: () => ['rename', 'archive', 'copy', 'print', 'keys'],
+    lines: () => ['rename', 'archive', 'copy'],
     record: () => undefined,
     keys: [word('library', 'keys.addSizes')],
   },
@@ -196,7 +196,7 @@ const PAGES: readonly Page[] = [
       return template.nameI18n?.en ?? template.name
     },
     main: null,
-    lines: () => ['rename', 'archive', 'riders', 'copy', 'print', 'keys'],
+    lines: () => ['rename', 'archive', 'riders', 'copy'],
     record: () => undefined,
     keys: [],
   },
@@ -247,12 +247,11 @@ describe('owr-b-5c — the Products records on the design band (D12)', () => {
         expect(chips).not.toContain('<a ')
       })
 
-      it('the ⋯ lines in today’s order, the shell’s Print inside, the frame’s ONE Keyboard line last; the page’s own keys line gone', () => {
+      it('the ⋯ lines in today’s order; owr-b-21: no shell Print, no Keyboard line; the page’s own keys line gone', () => {
         const { html, band, model } = page(entry, entry.ready, { slot: PRINT })
         const lines = linesOf(bandOf(html))
         expect(inOrder(lines, entry.lines(model)), lines.join(',')).toBe(true)
-        expect(lines.at(-1)).toBe('keys')
-        expect(lines.filter((id) => id === 'keys')).toHaveLength(1)
+        expect(lines.filter((id) => id === 'print' || id === 'keys')).toEqual([]) // owr-b-21 (pin moved)
         expect((band.more ?? []).map((line) => line.id)).not.toContain('keys') // R10: its keys line left; its keys are band.keys
         expect((band.keys ?? []).map((entryKey) => entryKey.label)).toEqual(entry.keys)
       })

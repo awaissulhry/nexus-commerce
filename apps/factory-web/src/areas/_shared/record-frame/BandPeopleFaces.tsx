@@ -20,7 +20,7 @@ import { useRecordFrame } from './RecordFrame'
  * RecordFrame draws it only where the page passes no `people` part of its own (the office order page keeps S2's `BandPeople` until
  * S2's yes in LF2/shared-asks.md).
  *
- * Draws NOTHING — today's band, node for node — outside the office chat panel's host (a window page, the print view, a design case, a
+ * Draws NOTHING — today's band, node for node — outside the office chat panel's host (a window page, a design case, a
  * unit render without the shell) and for a record whose band has no People in the design (only an order and a request with no order
  * yet). Walls (the server's read): the order wall (#2209) — who may not read the order sees no face; never a floor person. A live thread
  * change of this record (an Add / Take out writes a quiet line) reads the faces again.

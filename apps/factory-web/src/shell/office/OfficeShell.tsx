@@ -14,12 +14,10 @@ import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
 import { liveBus } from '../live/bus'
 import { useLiveState } from '../live/use-live'
-import { isWindowPage, officeNavFor, OFFICE_PAGES } from '../nav/office-nav'
+import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
-import { isPrintView, printKindOf } from '../print/print-model'
-import { PrintModeProvider } from '../print/print-mode'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
 import { lastPageOf, readLastPages, writeLastPages, type LastPages } from './phone-bar'
@@ -39,7 +37,8 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
  * does not: the address (company and page), client-side navigation, the remembered site and company (per person,
  * scope-memory.ts), signing out, and the page language on `<html>` (the person's own, PLT-127).
  * B-W2b-05: the scope every page reads (company and site, `useOfficeScope`), the tab's one live connection, the frame
- * (the Office, a window page, the print view of any page) and the last page per area for the phone person menu's area rows.
+ * (the Office or a window page; owr-b-21: no print view — `?print=1` is ignored) and the last page per area for the phone person
+ * menu's area rows.
  */
 export function OfficeShell({ session, company, site: initialSite = null, children }: { session: OfficeSession; company: string; site?: string | null; children?: ReactNode }) {
   const router = useRouter()
@@ -118,11 +117,8 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
     })
   }, [nav, path, personKey])
 
-  // B-W2b-05: the frame — the print view of any page (`?print=1`), a window page (WINDOW_PAGES), or the Office.
-  const printing = isPrintView(search)
-  const frame: OfficeFrame = printing ? 'print' : isWindowPage(path) ? 'window' : 'office'
-  const query = search?.toString() ?? ''
-  const [printedAt] = useState(() => new Date().toISOString())
+  // B-W2b-05: the frame — a window page (WINDOW_PAGES) or the Office (owr-b-21: the print view went).
+  const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
 
@@ -131,10 +127,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       model={{
         nav,
         path,
-        query,
         frame,
-        printKind: printKindOf(path, OFFICE_PAGES),
-        printedAt,
         live,
         lastPages,
         switcher: { companies: session.companies, company, sites: session.sites, site: scope.siteId, path, limited: scope.limited },
@@ -162,10 +155,8 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       {/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company). */}
       <OfficeSessionProvider session={session}>
         <OfficeScopeProvider value={scope}>
-          <PrintModeProvider printing={printing}>
-            {/* B-W2a-23: every list frame's saved views and export. */}
-            <ListToolsProvider>{children}</ListToolsProvider>
-          </PrintModeProvider>
+          {/* B-W2a-23: every list frame's saved views and export. */}
+          <ListToolsProvider>{children}</ListToolsProvider>
         </OfficeScopeProvider>
       </OfficeSessionProvider>
     </OfficeShellView>

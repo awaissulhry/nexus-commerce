@@ -39,6 +39,12 @@ export interface PortalProductPage {
   /** Your orders with it; null: not read (no orders right). owr-s4-14b (item 10; design prod.js:80 `<b>${num(o)}</b> · ${o.subject}` +
    *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. */
   orders: Array<{ id: string; href: string; number: string; subject: string | null; state: string }> | null
+  /**
+   * owr-s4-15b (look round 3 SP-5 / W67: the card said "in 4 orders", the page "5 orders of yours" — it counted the cancelled one; design
+   * prod.js:36 `prodOrders` leaves a gone order out, :148 the card and :85 the page count the SAME list): THE count of the customer's orders
+   * with it — the catalogue's own count (the card's, `style.orders`: its orders, a cancelled one left out), else the rows kept; null: not read.
+   */
+  orderCount: number | null
   // ---- owb-pd5 (step 5.0; pd4s s.3): the product's own Sizes read (its newest released revision) ----
   /** The main picture's address; null: none, or the read not answered. */
   picture: string | null
@@ -139,6 +145,12 @@ export function changeHrefOf(askHref: string, text: string): string {
   return `${askHref}${askHref.includes('?') ? '&' : '?'}change=${encodeURIComponent(words)}`
 }
 
+/** owr-s4-15b (SP-5 / W67; design prod.js:36): the customer's rows with the product, a cancelled order left out (as the card's count). */
+export const keptOrders = <R extends { status?: string }>(rows: readonly R[]): R[] => rows.filter((row) => row.status !== 'CANCELLED')
+
+/** THE count (see `orderCount`): the catalogue's count of the card when the read sends it, else the rows kept. */
+export const orderCountOf = (catalogue: number | undefined, kept: readonly unknown[]): number => catalogue ?? kept.length
+
 export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrderRow[] | null, prefix: string, locale: Locale, sizes: PortalProductSizes | null = null): PortalProductPage {
   const style = detail.style
   return {
@@ -153,12 +165,13 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     orders:
       orders === null
         ? null
-        : orders.map((row) => ({
+        : keptOrders(orders).map((row) => ({
             id: row.id,
             href: row.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(row.id)}` : `${prefix}/orders/requests/${encodeURIComponent(row.id)}`,
             ...orderWords(row, locale),
             state: row.words[locale],
           })),
+    orderCount: orders === null ? null : orderCountOf(style.orders, keptOrders(orders)),
     picture: pictureOf(sizes),
     measures: sizes ? measuresOf(sizes) : null,
     sheet: { pictures: sheetPicturesOf(detail, pictureOf(sizes)) },
