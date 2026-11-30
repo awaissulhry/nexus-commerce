@@ -214,3 +214,56 @@ describe('b.2 the preview, the sheet and the Design desk read the place', () => 
     expect(cards.filter((card) => card.pictureFileId === ids.file).every((card) => card.pictureContentType === 'application/pdf')).toBe(true)
   })
 })
+
+// ---- owr-s3-6 (COVERAGE O2, O3): a measurement page's scan code, and Print again offering the measurement page ---------------------
+describe('owr-s3-6: measurement pages — the code placed on its own row, printed again with the design pages', () => {
+  const sheetOf = async (): Promise<string> =>
+    (await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrderLine' AND "recordId" = $2 AND category = 'MEASUREMENTS' ORDER BY "createdAt" DESC, id LIMIT 1`, [A.tenant, ids.line]))[0]!.id
+
+  it('Place the scan code: the measurement page and its place, a reader of measurements only; refused in words; ONE audit row of ids and mm', async () => {
+    const sheet = await sheetOf()
+    const read = await ok('sales', 'GET', `/production/orders/${ids.order}/placements`)
+    expect((read.measurementPages as Json[]).find((page) => page.salesOrderLineId === ids.line)).toMatchObject({ fileId: sheet, contentType: 'application/pdf' })
+    expect(read.measurementPlacements).toEqual([])
+    // One who prints without the measurements right: no measurement page, and no place on one.
+    const plain = await ok('printer', 'GET', `/production/orders/${ids.order}/placements`)
+    expect(plain).toMatchObject({ measurementPages: [], measurementPlacements: [] })
+    const body = { fileId: sheet, page: 1, xMm: 10, yMm: 12, sizeMm: 25, pageWidthMm: 210, pageHeightMm: 297 }
+    const url = `/production/orders/${ids.order}/measurement-placements/${ids.line}`
+    expect((await call('printer', 'PUT', url, body)).statusCode).toBe(403)
+    expect((await call('sales', 'PUT', url, { ...body, fileId: ids.file })).statusCode).toBe(400) // the design file is not the sheet
+    expect((await call('sales', 'PUT', url, { ...body, page: 2 })).statusCode).toBe(400)
+    expect((await call('sales', 'PUT', url, { ...body, sizeMm: 15 })).statusCode).toBe(400)
+    const placed = await ok('sales', 'PUT', url, body)
+    expect(placed).toMatchObject({ salesOrderLineId: ids.line, fileId: sheet, page: 1, xMm: 10, yMm: 12, sizeMm: 25, version: 1 })
+    expect((await ok('sales', 'PUT', url, { ...body, xMm: 20, version: 1 })).version).toBe(2)
+    expect(await admin(`SELECT count(*)::int AS n FROM "MeasurementPagePlacement" WHERE "salesOrderLineId" = $1`, [ids.line])).toEqual([{ n: 1 }])
+    // The design page's table holds no row of the sheet (ScanCodePlacement keeps a code off body data).
+    expect(await admin(`SELECT count(*)::int AS n FROM "ScanCodePlacement" WHERE "fileId" = $1`, [sheet])).toEqual([{ n: 0 }])
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.placeMeasurementScanCode' AND "recordType" = 'MeasurementPagePlacement' ORDER BY at`)
+    expect(audit).toHaveLength(2)
+    expect(Object.keys(audit[0]!.after).sort()).toEqual(['fileId', 'page', 'salesOrderId', 'salesOrderLineId', 'sizeMm', 'xMm', 'yMm'])
+    // The sheet draws the code where it was saved on the measurement page; the design page keeps its own place.
+    const printed = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)
+    const ofLine = (printed.pages as Json[]).filter((page) => page.salesOrderLineId === ids.line)
+    expect(ofLine.find((page) => page.kind === 'MEASUREMENTS')).toMatchObject({ placement: { xMm: 20, yMm: 12, sizeMm: 25 } })
+    expect(ofLine.find((page) => page.kind === 'DESIGN')).toMatchObject({ placement: { xMm: 150, yMm: 20, sizeMm: 30 } })
+  })
+
+  it('Print again offers the measurement page: kept with its kind, its own print number; refused to one who does not read measurements', async () => {
+    const sheet = await sheetOf()
+    const before = (await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).pages as Json[]
+    const designNo = before.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo
+    const refused = await call('printer', 'POST', `/production/orders/${ids.order}/prints`, { reason: 'LOST', pages: [{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }], cards: [] })
+    expect(refused.statusCode).toBe(400)
+    const again = await ok('sales', 'POST', `/production/orders/${ids.order}/prints`, { reason: 'LOST', pages: [{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }], cards: [] }, 201)
+    const stored = (await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [again.printId]))[0]!.pages
+    expect(stored).toEqual([{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }])
+    const printed = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet?printId=${again.printId}`)
+    expect(printed.pages).toEqual([expect.objectContaining({ kind: 'MEASUREMENTS', salesOrderLineId: ids.line, fileId: sheet, page: 1, printNo: 2 })])
+    // The current sheet: the measurement page's number moved, the design page's did not.
+    const now = (await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).pages as Json[]
+    expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'MEASUREMENTS')!.printNo).toBe(2)
+    expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo).toBe(designNo)
+  })
+})

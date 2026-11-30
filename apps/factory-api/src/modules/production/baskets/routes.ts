@@ -21,6 +21,12 @@ import { teamHome } from './team'
 import { askOffice, setMissing, teamAsks } from './team-day'
 import { askContract, missingContract, teamAsksContract } from './team-day-contract'
 // ---- end server B imports ----
+// ---- owr-s5-6 imports ----
+import { helpTake } from './help-take'
+import { helpTakeContract } from './help-take-contract'
+import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
+import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
+// ---- end owr-s5-6 imports ----
 
 /**
  * Baskets on the floor (owb- order workflow, S5): server A's block (fl1/fl2) and server B's block (fl3/fl4) — see ./manifest.ts.
@@ -96,4 +102,20 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
 
   app.get('/production/baskets/team-asks', { schema: teamAsksContract }, async (request) => teamAsks(request, request.query))
   // ---- end server B ----
+
+  // ---- owr-s5-6 (F2): another team's basket, ONE "Help: take it" (201 a new take, 200 a resend of its key) ----
+  app.post('/production/baskets/:bundleId/help-take', { schema: helpTakeContract }, async (request, reply) => {
+    const { replayed, ...answer } = await helpTake(request, request.params.bundleId, request.body, idempotencyKeyFrom(request))
+    return reply.code(replayed ? 200 : 201).send(answer)
+  })
+
+  // ---- owr-s5-6 (F3): the handover note's voice — announced (presigned PUT), confirmed, and played back on the leader's phone ----
+  app.post('/production/baskets/team/handover/:noteId/voice', { schema: handoverVoiceAnnounceContract }, async (request, reply) =>
+    reply.code(201).send(await announceHandoverVoice(request, request.params.noteId, request.body, idempotencyKeyFrom(request))),
+  )
+
+  app.post('/production/baskets/team/handover/:noteId/voice/:fileId/complete', { schema: handoverVoiceCompleteContract }, async (request) => completeHandoverVoice(request, request.params.noteId, request.params.fileId, idempotencyKeyFrom(request)))
+
+  app.get('/production/baskets/team/handover/:noteId/voice/:fileId/download', { schema: handoverVoiceDownloadContract }, async (request) => handoverVoiceDownload(request, request.params.noteId, request.params.fileId))
+  // ---- end owr-s5-6 ----
 })

@@ -229,6 +229,9 @@ const trackingLink = z.object({ url: z.string(), words })
 // ── one order ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const sizeRow = z.object({ size: z.string().nullable(), ordered: z.number(), shipped: z.number(), open: z.number(), closedShort: z.number(), unitPrice: z.string().nullable().optional() })
 
+/** owr-s2-6 (P11): one small picture of a line as the portal reads it (the small preview's address only; null until it exists). */
+const linePicture = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() })
+
 export const orderLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
@@ -255,6 +258,10 @@ export const orderLineSchema = z.object({
   // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
   // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
   mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
+  // owr-s2-6 (P11 c, D3 a; owr-s2-1's contract `linePair`): the line's FRONT and BACK pictures in its colour (BASE's StyleImage.view:
+  // the colourway's own first, else the product's), small previews only, each null when none is marked so; null or absent: neither
+  // (the viewer keeps the one `picture`).
+  pictures: z.object({ front: linePicture.nullable(), back: linePicture.nullable() }).nullable().optional().catch(undefined),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 

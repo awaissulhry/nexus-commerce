@@ -96,7 +96,7 @@ describe('row 14: Me\'s "I can work in" = icon + short name chips, no number dis
     settings: { large: false, sound: true },
     online: true,
     waiting: 0,
-    recorded: 0,
+    record: [],
     jobs: [],
   }
   const draw = () => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model, onAction: () => undefined })))

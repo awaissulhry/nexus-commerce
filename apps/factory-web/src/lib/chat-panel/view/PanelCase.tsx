@@ -25,7 +25,7 @@ export interface PanelCaseModel {
 /** The design frame's panel: the real ChatPanel on a fixed model; one chat shows a stand-in conversation. */
 export function PanelCase({ model }: { model: PanelCaseModel }): ReactElement {
   const nav = useMemo<ChatNav>(
-    () => ({ view: model.view, door: model.door, openChat: () => undefined, openInfo: () => undefined, openPerson: () => undefined, openFind: () => undefined, back: () => undefined, close: () => undefined, refresh: () => undefined, newGroup: false, setNewGroup: () => undefined }),
+    () => ({ view: model.view, door: model.door, openChat: () => undefined, openInfo: () => undefined, openPerson: () => undefined, openFind: () => undefined, openList: () => undefined, back: () => undefined, close: () => undefined, refresh: () => undefined, newGroup: false, setNewGroup: () => undefined }),
     [model.view, model.door],
   )
   return (

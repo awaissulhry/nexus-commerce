@@ -11,7 +11,11 @@
     "search": "Cerca in questa chat",
     "openOrder": "Apri l'ordine",
     "reading": "Leggo le chat…",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "forMe": "Elimina per me",
+    "forAll": "Elimina per tutti",
+    "cancel": "Annulla",
+    "deleteGroup": "Elimina il gruppo"
   },
   "portal": {
     "close": "Chiudete la chat",
@@ -22,7 +26,11 @@
     "search": "Cercate in questa chat",
     "openOrder": "Aprite l'ordine",
     "reading": "Stiamo leggendo le vostre chat…",
-    "retry": "Riprovate"
+    "retry": "Riprovate",
+    "forMe": "Eliminate per voi",
+    "forAll": "Eliminate per tutti",
+    "cancel": "Annullate",
+    "deleteGroup": "Eliminate il gruppo"
   },
   "list": {
     "title": "Chat",
@@ -56,7 +64,18 @@
   },
   "group": {
     "subOffice": "Gruppo · {people} · {customer}",
-    "subPortal": "Gruppo · {people}"
+    "subPortal": "Gruppo · {people}",
+    "delTitle": "Eliminare questo gruppo?",
+    "delLine": "Il gruppo e i suoi messaggi spariscono per tutti. La cronologia conserva chi lo ha eliminato e quando.",
+    "deleted": "Il gruppo è stato eliminato.",
+    "count": "{messages} · {people}",
+    "messages_one": "{count} messaggio",
+    "messages_other": "{count} messaggi",
+    "refusal": {
+      "GROUP_FACTORY_WROTE": "La fabbrica ha già scritto in questo gruppo: resta.",
+      "NOT_YOUR_GROUP": "Si può eliminare solo un gruppo creato da sé.",
+      "other": "Non è stato possibile eliminare il gruppo. Riprova."
+    }
   },
   "people_one": "{count} persona",
   "people_other": "{count} persone",
@@ -74,5 +93,21 @@
     "edgeDouble": "Doppio clic sul bordo: la larghezza solita",
     "toggle": "⌘J: mostra o nascondi la chat",
     "close": "Esc: chiudi la chat"
+  },
+  "del": {
+    "title": "Eliminare questo messaggio?",
+    "all": "“Per tutti” lascia nella chat la riga “Questo messaggio è stato eliminato”. La cronologia conserva chi lo ha eliminato e quando.",
+    "me": "Puoi toglierlo solo dalla tua vista. Gli altri lo vedono ancora.",
+    "doneAll": "Eliminato per tutti.",
+    "doneMe": "Eliminato per te.",
+    "mailed": "Eliminato. L'e-mail era già stata inviata.",
+    "voice": "Messaggio vocale",
+    "photo": "Foto",
+    "file": "File",
+    "refusal": {
+      "DELETE_OWN_ONLY": "Per tutti si possono eliminare solo i propri messaggi.",
+      "SYSTEM_LINE": "Una riga scritta dal sistema non si può eliminare.",
+      "other": "Non è stato possibile eliminarlo. Riprova."
+    }
   }
 }

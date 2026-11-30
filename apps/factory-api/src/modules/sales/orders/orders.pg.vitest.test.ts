@@ -1089,7 +1089,8 @@ describe('the lines carry their picture and their artwork count, by the readerâ€
   // ---- B-SA-035b: the artwork files themselves (the Lines chip opens them in the thread's ONE viewer), by the same rule as the count.
   it('B-SA-035b: the line lists the artwork files the reader may open â€” the same ones artworkCount counts, never one still uploading', async () => {
     const lines = await linesOf('a.files')
-    expect(lines.BLK.artwork).toEqual([{ fileId: files.artwork, name: 'T-SA035 logo.pdf', contentType: 'application/pdf', sizeBytes: 2048 }])
+    // owr-s3-7b: the row is written at 2048 bytes; seedFile raises a seeded PDF to SEED_PDF_BYTES (12 288: its page embeds Inter).
+    expect(lines.BLK.artwork).toEqual([{ fileId: files.artwork, name: 'T-SA035 logo.pdf', contentType: 'application/pdf', sizeBytes: 12_288 }])
     expect(lines.BLK.artwork).toHaveLength(lines.BLK.artworkCount)
     expect(lines.RED.artwork).toEqual([])
     expect(JSON.stringify(lines.BLK.artwork)).not.toContain(files.pending)

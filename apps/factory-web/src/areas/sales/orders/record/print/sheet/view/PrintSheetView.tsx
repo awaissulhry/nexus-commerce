@@ -104,7 +104,7 @@ function DesignPage({ page, customerCode }: { page: PrintSheetViewModel['pages']
       {page.src && pageMm ? (
         <div className="fw-psheet-frame" style={pct(frameOf(pageMm))}>
           <img className="fw-psheet-mockup" src={page.src} alt={name} />
-          {page.qrSrc ? <img className="fw-psheet-qr" style={pct(codeBoxOf(codePlaceOf(page.placement, pageMm), pageMm))} src={page.qrSrc} alt={t('sheet.qrOf', { code: page.workOrderNumber })} /> : null}
+          {page.qrSrc ? <img className="fw-psheet-qr" style={pct(codeBoxOf(codePlaceOf(page.placement, pageMm, page.measurements ? 'MEASUREMENTS' : 'DESIGN'), pageMm))} src={page.qrSrc} alt={t('sheet.qrOf', { code: page.workOrderNumber })} /> : null}
         </div>
       ) : null}
       {/* owb-ss-lm2d (prototype ui.js mockPage .mk-top): the customer's CODE and the piece at the head of the page. */}

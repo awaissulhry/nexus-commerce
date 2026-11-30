@@ -5,6 +5,7 @@ import type { CommandTx } from '../../../core/command'
 import { mayOnThread } from '../../threads/records'
 import { wallScopesOf } from '../../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message is quoted through its customer
 import { shownFactoryAuthors } from '../../threads/chat/faces' // owr-s1-1: THE face rule on the portal's mail
+import { deletionsOf } from '../../threads/chat/deleted' // owr-s1-2 (R18): a deleted message is quoted by no mail
 
 /**
  * B-TH-080 (threads plan TH-6, thread-G11; feature T8-F09 "Safe notification text"): a notification mail carries the message
@@ -53,10 +54,12 @@ export async function officeQuotes(db: Reader, actor: Actor, notifications: read
   })
   const byId = new Map(messages.map((message) => [message.id, message]))
   const scopeOf = await wallScopesOf(db, messages.map((message) => message.thread)) // B-PR-08a part 2
+  // owr-s1-2 (R18, D1 a): a message deleted for everyone is quoted by no mail (a later mail says what it said before, no words).
+  const gone = (await deletionsOf(db, { userId: null }, messages.map((message) => message.id))).erased
   const quotes = new Map<string, string>()
   for (const entry of wanted) {
     const message = byId.get(entry.messageId)
-    if (!message || !mayOnThread(actor, THREADS_READ, message.thread.recordType, scopeOf(message.thread))) continue
+    if (!message || gone.has(message.id) || !mayOnThread(actor, THREADS_READ, message.thread.recordType, scopeOf(message.thread))) continue
     const quote = quoteOf(message.bodyText)
     if (quote) quotes.set(entry.id, quote)
   }
@@ -91,11 +94,13 @@ export async function partnerMessages(db: Reader, partyId: string, notifications
   // owr-s1-1 step 4 (THE face rule, the portal's mail and bell words too): a message of ours names its writer only when given to this
   // customer (an open pool row); a system, nameless or not-given writer says nothing (null: the company, as the portal shows it).
   const shown = await shownFactoryAuthors(db, partyId, [...byId.values()].filter((message) => message.direction === 'OUTBOUND').map((message) => message.id))
+  // owr-s1-2 (R18, D1 a): a message deleted for everyone is quoted by no mail.
+  const gone = (await deletionsOf(db, { userId: null }, [...byId.keys()])).erased
   const found = new Map<string, { readonly quote: string | null; readonly authorName: string | null }>()
   for (const entry of wanted) {
     const message = byId.get(entry.messageId)
     const named = message ? message.direction !== 'OUTBOUND' || shown.has(message.id) : false
-    if (message) found.set(entry.id, { quote: quoteOf(message.bodyText), authorName: named ? message.authorName?.trim() || null : null })
+    if (message) found.set(entry.id, { quote: gone.has(message.id) ? null : quoteOf(message.bodyText), authorName: named ? message.authorName?.trim() || null : null })
   }
   return found
 }

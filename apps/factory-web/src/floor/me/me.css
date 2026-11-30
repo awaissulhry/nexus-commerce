@@ -190,36 +190,123 @@
   color: var(--nds-primary);
 }
 
-/* ── My record: what waits on this phone → the queue's page ───────────────────────────────────────────────────────────── */
-.fw-me-record {
+/* ── owr-s5-4 F6 — My record: the last 12 lines (P css v2 `.loglist`, `.logi`, `.fromto`, `.warnline`, `.ftick`; q-floor `.logic`) ── */
+.fw-me-log {
+  gap: 0;
+  padding-block: var(--nds-space-6);
+}
+.fw-me-loglist {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-me-logi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nds-space-10);
+  padding-block: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-me-logi:first-child {
+  border-top: 0;
+}
+.fw-me-logic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-me-logic > svg {
+  width: 22px;
+  height: 22px;
+}
+.fw-me-logt {
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-me-logw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+.fw-me-logwhat,
+.fw-me-logto {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-me-logcode {
+  color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
+}
+.fw-me-logwarn {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--nds-space-4);
+  padding: 1px var(--nds-space-8);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-size: 0.88em;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-me-logwarn > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.fw-me-logtime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: 13px;
+}
+.fw-me-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-success-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-me-tick[data-ticks='phone'] {
+  color: var(--nds-warning-text);
+}
+.fw-me-tick > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+/* none yet: the history mark over the words (P css v2 `.fempty`) */
+.fw-me-logempty {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--nds-space-10);
-  width: 100%;
-  min-height: 48px;
+  margin: 0;
   padding: var(--nds-space-24) var(--nds-space-12);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-2xl);
-  background: var(--nds-surface);
   color: var(--nds-text-2);
-  font: inherit;
   font-weight: var(--nds-font-weight-semibold);
   text-align: center;
-  cursor: pointer;
 }
-.fw-me-record > svg {
+.fw-me-logempty > svg {
   width: 44px;
   height: 44px;
 }
-.fw-me-day:focus-visible,
-.fw-me-record:focus-visible {
+.fw-me-day:focus-visible {
   outline: var(--nds-density-focus-w, 3px) solid var(--nds-primary);
   outline-offset: var(--nds-density-focus-offset, 2px);
 }
 @media (hover: hover) {
-  .fw-me-day:hover,
-  .fw-me-record:hover {
+  .fw-me-day:hover {
     border-color: var(--nds-text-2);
   }
 }

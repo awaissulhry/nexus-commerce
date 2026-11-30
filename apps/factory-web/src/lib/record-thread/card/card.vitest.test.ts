@@ -756,7 +756,7 @@ describe('pt-w1 W1.1 — the shared message row', () => {
   const row = readFileSync(new URL('./view/MessageRow.tsx', import.meta.url), 'utf8')
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned'>()
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')
@@ -1015,3 +1015,70 @@ describe('tw- fx2 — colours, audience icons and the touch arrow after the walk
   })
 })
 // ---- end tw- fx2
+
+import { fileTagOf } from './model' // owr-s1-5
+
+// ---- owr-s1-5 (5.3, 5.4, 5.5, C3) --------------------------------------------------------------------------------------------------------
+describe('owr-s1-5: deleted messages, the bin, photos, file tags, the floor tag, grey ticks', () => {
+  const base: CardMessage = { id: 'm-del', kind: 'theirs', channel: 'PORTAL', author: 'Bianca Brand', authorKind: 'PARTY', at: '2026-11-30T09:41:00.000Z', body: 'Perfect, I send the measurements.', mentions: [], files: [] }
+  const OWNER: CardContext = { ...CONTEXT, canDelete: { all: 'any', me: true } }
+  const withDoors = (message: CardMessage, context: CardContext = OWNER, actions: CardActions = { onDelete: () => undefined, onWhatItSaid: () => undefined, onReply: () => undefined }) => render(createElement(MessageCard, { message, context, actions }))
+
+  it('a deleted bubble: "This message was deleted", no words, no quote, no Reply, no bin; no arrow for anyone but the owner', () => {
+    const deleted: CardMessage = { ...base, deleted: { at: '2026-11-30T10:00:00.000Z' }, replyTo: { id: 'q', author: 'Sam Sales', excerpt: 'Old words', at: '2026-11-30T09:00:00.000Z' } }
+    const html = withDoors(deleted, CONTEXT)
+    expect(textOf(html)).toContain('This message was deleted')
+    expect(textOf(html)).not.toContain('Perfect, I send the measurements.')
+    expect(html).not.toContain('fw-rt-quote')
+    expect(html).not.toContain('fw-rt-quick')
+    expect(html).not.toContain('fw-rt-msg-more')
+    expect(textOf(withDoors(deleted, CONTEXT, {}))).toContain('This message was deleted')
+  })
+  it('the owner: the deleted bubble keeps its arrow with ONLY "What it said" (the office read sends deletedText to the owner alone)', () => {
+    expect(cardActions({ ...base, deleted: { at: 'x' }, deletedText: 'Perfect, I send the measurements.' }, OWNER)).toEqual(['whatItSaid'])
+    expect(cardActions({ ...base, deleted: { at: 'x' } }, OWNER)).toEqual([])
+    expect(withDoors({ ...base, deleted: { at: 'x', byName: 'Otto Owner' }, deletedText: 'Perfect' })).toContain('fw-rt-msg-more')
+    for (const locale of ['en', 'it'] as const) for (const key of ['menu.whatItSaid', 'whatItSaid.title', 'whatItSaid.close', 'deletedBy', 'deleted', 'menu.delete', 'act.reply', 'act.delete']) expect(CATALOGUE[locale]['record-thread-card']![key], `${locale} ${key}`).toBeTruthy()
+  })
+  it('the bin: the owner on any message; the buyer only its own for everyone (any for me); nobody else; never a quiet line', () => {
+    expect(cardActions(base, OWNER)).toContain('delete')
+    expect(cardActions(base, CONTEXT)).not.toContain('delete')
+    expect(cardActions({ ...base, event: { key: 'quiet.lineAdded', args: {}, count: 1 } }, OWNER)).not.toContain('delete')
+    const html = withDoors(base)
+    expect(html).toContain('aria-label="Delete this message"')
+    expect(html).toContain('aria-label="Reply"')
+    expect(html.indexOf('fw-rt-quick')).toBeLessThan(html.indexOf('fw-rt-msg-more'))
+  })
+  it('a quote of a deleted message says "This message was deleted", never its words', () => {
+    expect(quoteOf({ id: 'q', author: 'Bianca Brand', excerpt: '', at: 'x', deleted: true }).text).toEqual({ key: 'deleted' })
+  })
+  it('file tags in DS tones: PDF danger · XLSX / CSV success · JPG / PNG info; none: the kind icon', () => {
+    expect(fileTagOf({ name: 'Leather-samples-2027.pdf', contentType: 'application/pdf' })).toEqual({ letters: 'PDF', tone: 'danger' })
+    expect(fileTagOf({ name: 'size-chart.xlsx', contentType: 'application/octet-stream' })).toEqual({ letters: 'XLSX', tone: 'success' })
+    expect(fileTagOf({ name: 'list.csv', contentType: 'text/csv' })).toEqual({ letters: 'CSV', tone: 'success' })
+    expect(fileTagOf({ name: 'front.jpeg', contentType: 'image/jpeg' })).toEqual({ letters: 'JPG', tone: 'info' })
+    expect(fileTagOf({ name: 'notes', contentType: 'text/plain' })).toBeNull()
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-ftag.is-danger {\n  background: var(--nds-pill-danger-bg);')
+  })
+  it('a photo without a media port is today’s tile (no url); a voice note draws the player', () => {
+    const photo: CardMessage = { ...base, body: '', files: [{ id: 'f1', name: 'front.jpg', sizeBytes: 1000, contentType: 'image/jpeg', status: 'AVAILABLE' }] }
+    expect(card(photo)).toContain('class="fw-rt-tile"')
+    const voice: CardMessage = { ...base, body: '', files: [{ id: 'f2', name: 'voice.webm', sizeBytes: 1000, contentType: 'audio/webm', status: 'AVAILABLE' }] }
+    expect(card(voice)).toContain('fw-rt-wvoice')
+    expect(card(voice)).toContain('aria-label="Play the voice message"')
+  })
+  it('a floor note: the orange bubble with "For the floor · B-0405"', () => {
+    const floor: CardMessage = { ...base, kind: 'note', channel: 'APP', authorKind: 'USER', floor: { workOrderId: 'w', workOrderNumber: 'WO-1', basketCode: '0405' } }
+    const html = card(floor)
+    expect(html).toContain('is-floor')
+    expect(textOf(html)).toContain('For the floor · B-0405')
+  })
+  it('C3: grey ticks on my own message ("Sent"), never on a quiet line, never blue, no read state', () => {
+    const mine: CardMessage = { ...base, kind: 'ours', mine: true }
+    expect(card(mine)).toContain('fw-rt-tk')
+    expect(card(base)).not.toContain('fw-rt-tk')
+    const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rt-tk {\n  color: var(--nds-text-2);')
+  })
+})

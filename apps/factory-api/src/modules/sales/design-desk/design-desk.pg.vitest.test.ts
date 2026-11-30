@@ -14,6 +14,7 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from '../
  *   DD-2  Sales (orders.view) sees every order's approvals; asked lists the follow rows of each customer's Factory designer
  *   DD-3  the customer's Factory designer slot: its confirmed open orders come as CONFIRMED; a mention stays HELP_ASKED
  *   DD-4  no price key anywhere; neither right 403; another customer's role sees none of P1's rows
+ *   owr-s2-5: DD-1 also — each floor ask carries its order's id (only an order the reader sees) and its basket's number, no worker
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -62,6 +63,12 @@ describe('DD-1 the designer sees only its own orders', () => {
       expect(Number(row.placed)).toBeLessThanOrEqual(Number(row.pages))
     }
     expect(answer.floor.every((row) => row.orderNumber === null || row.orderNumber === 'SEED-SO-0001')).toBe(true)
+    // owr-s2-5 (O4, O6): a floor ask's order id is only ever an order this reader sees; its basket a number or null; no worker
+    for (const row of answer.floor) {
+      expect(row.orderId === null || row.orderId === w.ids.so1, JSON.stringify(row)).toBe(true)
+      expect(row.basketCode === null || typeof row.basketCode === 'string').toBe(true)
+      expect(Object.keys(row).sort()).toEqual(['basketCode', 'callId', 'orderId', 'orderNumber', 'since', 'state', 'what'])
+    }
     expect(JSON.stringify(answer)).not.toContain('SEED-SO-0002')
   })
 })

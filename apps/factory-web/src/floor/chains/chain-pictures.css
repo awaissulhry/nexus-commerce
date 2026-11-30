@@ -79,7 +79,9 @@
 .fw-fc-hero-row > .fw-ld-chip.fw-fc-life {
   gap: var(--nds-space-6);
   min-height: 24px;
-  padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);
+  /* owr-s5-4 step 2 (RTL): the icon at the reading start (logical) */
+  padding-block: var(--nds-space-2);
+  padding-inline: var(--nds-space-3) var(--nds-space-10);
   font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   line-height: 1.2;

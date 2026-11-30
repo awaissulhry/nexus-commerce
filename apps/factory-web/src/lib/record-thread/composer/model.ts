@@ -424,3 +424,41 @@ export function keyMode(key: string, modes: readonly ComposerMode[], inField: bo
   if (lower === 'n' && modes.includes('note')) return 'note'
   return null
 }
+
+// ---- owr-s1-5 step 5.5 (design § 5e row 7; prototype chat.js :131 the chips, :142 the hint line; AUD ui.js:98) -----------------------
+/** The office's three audiences, as chips above the writing row: Customer sees it · Office note · For the floor. */
+export type Audience = 'customer' | 'office' | 'floor'
+
+/** Each chip's DS group tone (emerald · yellow · orange) for its pressed look and the hint line. */
+export const AUDIENCE_TONE: Readonly<Record<Audience, 'emerald' | 'yellow' | 'orange'>> = { customer: 'emerald', office: 'yellow', floor: 'orange' }
+
+/** The chips this composer offers: Customer sees it (a way to the customer), Office note, For the floor (ONLY an order chat; a work order's notes). */
+export function audiencesOf(context: Pick<ComposerContext, 'recordType'>, modes: readonly ComposerMode[]): Audience[] {
+  const out: Audience[] = []
+  if (modes.some(toCustomer)) out.push('customer')
+  if (modes.includes('note')) out.push('office')
+  if (modes.includes('note') && floorChat(context)) out.push('floor')
+  return out
+}
+
+/** The floor reads an order chat's floor notes (S1-contract § 4 floor-notes) and a work order's (today's forFloor note). */
+export const floorChat = (context: Pick<ComposerContext, 'recordType'>): boolean => context.recordType === 'SalesOrder' || context.recordType === 'WorkOrder'
+
+/** The pressed chip of a draft. */
+export const audienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): Audience => (draft.forFloor ? 'floor' : toCustomer(draft.mode) ? 'customer' : 'office')
+
+/** The hint line under the bar: "The customer reads this." · "Only the office reads this note." · "The floor reads this. The customer does not." */
+export const hintKey = (audience: Audience): string => `hint.${audience}`
+
+/** The draft a chip press makes: Customer sees it → the portal when offered, else the e-mail; Office note → a note; For the floor → a floor note. */
+export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[]): { draft: ComposerDraft; notes: SwitchNote[] } {
+  if (audience === 'customer') {
+    const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : modes.includes('portal') ? 'portal' : 'reply'
+    return switchMode({ ...draft, forFloor: false }, to, people)
+  }
+  const note = switchMode(draft, 'note', people)
+  return { draft: { ...note.draft, forFloor: audience === 'floor' }, notes: note.notes }
+}
+
+/** The mic goes with an office note and with the portal (a voice note is never mailed, never a floor note: those take no voice). */
+export const voiceAudienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): 'OFFICE' | 'PARTNER' | null => (draft.forFloor ? null : draft.mode === 'note' ? 'OFFICE' : draft.mode === 'portal' ? 'PARTNER' : null)

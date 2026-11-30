@@ -2,7 +2,7 @@
 
 import { Pill } from '@nexus/ui/primitives'
 import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { lifeChipOf, lifeOfStatus, type OrderStatusCode, type Phrase, type StateChipModel } from '../model'
+import { lifeChipClassOf, lifeChipOf, lifeOfStatus, type OrderStatusCode, type Phrase, type StateChipModel } from '../model'
 import { useCellWords } from '../words'
 import '../order-cells.css'
 
@@ -32,6 +32,7 @@ export type StateChipProps = (
  * after a dot, a tail. ONE chip for one status on every page: the office's sheet, the customer's portal list and the order page's
  * band. owb-b4 w4.1: the nine life words (design word table "The states of an order, in every door") — icon + tone + word, outlined
  * before the work and when gone; the customer reads "At the factory’s warehouse" (the outside words). It draws its input only.
+ * owr-s2-5 (R6 D2): Confirmed, Ready to ship, Shipped and Delivered in the design's emerald (`is-emerald`), never the DS success blue.
  */
 export function StateChip(props: StateChipProps) {
   const words = useCellWords()
@@ -52,7 +53,7 @@ export function StateChip(props: StateChipProps) {
   const say = (phrase: Phrase) => words.life(phrase.key, phrase.params)
   const Icon = model.mark
   return (
-    <Pill tone={model.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={model.line ? 'fw-sheet-st is-line' : 'fw-sheet-st'} data-life={model.life}>
+    <Pill tone={model.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={lifeChipClassOf(model)} data-life={model.life}>
       {say(model.word)}
       {model.tail ? ` · ${say(model.tail)}` : ''}
     </Pill>
