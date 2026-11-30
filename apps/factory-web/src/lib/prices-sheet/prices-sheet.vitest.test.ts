@@ -5,9 +5,15 @@ import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
+import { euroWords } from './decimal-sum'
 import {
+  GROUP_TONE,
   NS,
+  NUMBER_COLUMNS,
+  PRICE_ROW_PX,
+  SHEET_SCROLLER,
   TOAST_KEYS,
+  cardSubOf,
   changedKeysOf,
   columnsOf,
   csvOf,
@@ -27,6 +33,7 @@ import {
   orderEqualOf,
   orderKey,
   orderNameOf,
+  orderPictureOf,
   pieceNoOf,
   priceTyped,
   refusalToastOf,
@@ -42,6 +49,8 @@ import {
 import type { PriceOrder, PricesRead } from './schema'
 import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
+import { PriceKpis } from './view/PriceKpis'
+import { PricesNote } from './view/PricesNote'
 import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
 
 /**
@@ -253,7 +262,7 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     expect(Object.keys(CATALOGUE.it[NS] ?? {}).sort()).toEqual(enKeys)
     const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
     for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
-    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
     for (const file of files) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)
@@ -414,5 +423,163 @@ describe('owr-s4-10 — the sheet’s keys, toolbar and selection band (its sour
   it('P1: Customise and Export in the toolbar are words only; the foot\'s count is small and grey', () => {
     expect(source).not.toContain('SlidersHorizontal')
     expect(source).toContain('className="fw-prs-foot"')
+  })
+})
+
+describe('owr-s4-13 — the Prices page on the shared kit (look S4 K1 note, K3 tiles, K4 row and foot, K5 empty tab, K6 scroll hint)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+
+  it('K1: the note is lib/note (prototype js/sheet.js:235): role note, the lock, the bold first sentence, ONE paragraph, the ghost door "Agreed prices 2027" with its tag inline after the words — never the DS Banner', () => {
+    const html = render(createElement(PricesNote, { door: 'portal', agreedHref: '/w/demo/agreed-prices', year: 2027 }))
+    expect(html).toMatch(/^<div class="fw-note is-info has-door" role="note"><span class="fw-note-ic" aria-hidden="true"><svg[^>]*lucide-lock/)
+    expect(html).toContain('<span class="fw-note-lead">Only people who may see prices open this page.</span> A factory price comes from the prices you agreed for the year.')
+    const door = html.match(/<a [^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(door).toContain('class="nds-btn ghost fw-note-door"')
+    expect(door).toContain('href="/w/demo/agreed-prices"')
+    expect(door).toContain('lucide-tag')
+    expect(textOf(door)).toBe('Agreed prices 2027')
+    expect(html).not.toContain('nds-banner')
+    expect(textOf(render(createElement(PricesNote, { door: 'office', agreedHref: '/x', year: 2027 })))).toBe(
+      'Only people who may see prices open this page. A price fills itself from the prices agreed for the year. You can type another price for one line; the sheet marks it “by hand”. Agreed prices 2027',
+    )
+    const note = readFileSync(new URL('./view/PricesNote.tsx', import.meta.url), 'utf8')
+    expect(note).toContain("from '../../note/Note'")
+    expect(note).not.toContain('Banner')
+  })
+
+  it('K3: the five tiles are lib/kpi-tile (prototype js/sheet.js:233-234): icon tile, the number BEFORE the words, the tone per tile, the three counts are buttons (the open tab pressed), the totals only count', () => {
+    const html = render(createElement(PriceKpis, { kpis: PORTAL_PRICES.kpis, door: 'portal', tab: 'neq', onTab: () => undefined, t: en, locale: 'en' }))
+    expect(html.startsWith('<div class="fw-kpis">')).toBe(true)
+    const tiles = html.match(/<(?:button|div) [^>]*class="fw-kpi [^"]*"[^>]*>/g) ?? []
+    expect(tiles).toEqual([
+      '<button type="button" class="fw-kpi fw-dept-tone-red" aria-pressed="true">',
+      '<button type="button" class="fw-kpi fw-dept-tone-yellow" aria-pressed="false">',
+      '<button type="button" class="fw-kpi fw-dept-tone-emerald" aria-pressed="false">',
+      '<div class="fw-kpi fw-dept-tone-emerald">',
+      '<div class="fw-kpi fw-dept-tone-violet">',
+    ])
+    // the design's icons, in order: alert · hourglass · check · chart · lock
+    const icons = [...html.matchAll(/<span class="fw-kpi-ic" aria-hidden="true"><svg[^>]*class="lucide ([a-z-]+)/g)].map((match) => match[1])
+    expect(icons).toEqual(['lucide-triangle-alert', 'lucide-hourglass', 'lucide-check', 'lucide-chart-column', 'lucide-lock'])
+    // the number first, the words under it; singular at 1
+    expect(textOf(html)).toBe(`1 Line not equal 2 Lines not priced yet 2 Lines equal ${euroWords('1560.00', 'en')} Your own total — your notes ${euroWords('2140.00', 'en')} Official total — only the factory changes it`.replace(/\s+/g, ' '))
+    for (const tile of html.split('class="fw-kpi ').slice(1)) expect(tile.indexOf('fw-kpi-n')).toBeLessThan(tile.indexOf('fw-kpi-l'))
+    const italian = render(createElement(PriceKpis, { kpis: PORTAL_PRICES.kpis, door: 'portal', tab: 'all', onTab: () => undefined, t: it_, locale: 'it' }), 'it')
+    expect(textOf(italian)).toContain('1 Riga non uguale')
+    expect(italian).not.toContain('aria-pressed="true"')
+    expect(kpiTilesOf(EMPTY_PRICES.kpis, 'office').map((tile) => tile.tone)).toEqual(['red', 'yellow', 'emerald', 'emerald', 'violet'])
+    // the sheet draws the tiles through PriceKpis; the DS MetricStrip is gone
+    expect(source).toContain('<PriceKpis kpis={kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />')
+    expect(source).not.toContain('MetricStrip')
+    expect(source).not.toContain('fw-prs-kpil')
+  })
+
+  it('K4: a row is the design’s 40 px (prototype css/v2.css:436 `.sheet td{height:40px}`), never the DS media row (52)', () => {
+    expect(PRICE_ROW_PX).toBe(40)
+    expect(source).toContain('rowHeight={PRICE_ROW_PX}')
+    expect(source).not.toContain('rows="media"')
+  })
+
+  it('K4 foot: "n rows" 12.5 px grey, "Live · last change" green (--ok-fg = the DS success-strong) with the 8 px pulsing dot, still under reduced motion (prototype css/v2.css:468-474)', () => {
+    expect(css).toMatch(/\.fw-prs-foot \{\n\s+color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm-plus\);/)
+    expect(css).toMatch(/\.fw-prs-live \{[^}]*gap: var\(--nds-space-6\);[^}]*color: var\(--nds-success-strong\);[^}]*font-size: var\(--nds-font-size-sm-plus\);[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
+    expect(css).toMatch(/\.fw-prs-live > i \{[^}]*width: 8px;[^}]*height: 8px;[^}]*animation: fw-prs-pulse 2s infinite;/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*\.fw-prs-live > i \{\n\s+animation: none;/)
+    expect(css).toMatch(/\.fw-prs-lock \{\n\s+color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm\);/)
+  })
+
+  it('K5: an empty tab (no row) drops `fill` for auto height with no minimum body and no viewport-tall host — the sheet ends after its totals row; with rows (or on the first read) it fills', () => {
+    expect(source).toContain('const emptyTab = rows.length === 0 && !props.loading')
+    expect(source).toContain("className={emptyTab ? 'fw-prs-empty' : undefined}")
+    expect(source).toContain('fill={!emptyTab}')
+    expect(source).toContain("domLayout={emptyTab ? 'autoHeight' : 'normal'}")
+    expect(source).not.toMatch(/<NexusGrid<GridRow>\n\s+fill\n/)
+    expect(css).toMatch(/\.nds-grid-sheet\.fw-prs-empty \{\n\s+height: auto;\n\s+min-height: 0;/)
+    expect(css).toMatch(/\.fw-prs-empty \.ag-root-wrapper \{\n\s+--ag-auto-height-min-body-height: 0px;/)
+    expect(css).toMatch(/\.fw-prs-empty \.ag-layout-auto-height \.ag-grid-scrolling-rows \{\n\s+min-height: 0;/)
+    expect(sheetRowsOf(EMPTY_PRICES.orders, new Set())).toEqual([])
+  })
+
+  it('K6: the scroll hint (lib/scroll-hint) wraps the grid and reads the grid’s own viewport (no second scroll box); it hands the sheet’s height on to the grid', () => {
+    expect(SHEET_SCROLLER).toBe('.ag-grid-viewport')
+    expect(source).toContain('<ScrollHint scroller={SHEET_SCROLLER} className="fw-prs-shint">')
+    const hint = source.slice(source.indexOf('<ScrollHint'), source.indexOf('</ScrollHint>'))
+    expect(hint).toContain('<NexusGrid<GridRow>')
+    expect(source.indexOf('<ScrollHint')).toBeGreaterThan(source.indexOf('<GridSheet'))
+    expect(css).toMatch(/\.fw-prs-shint \{\n\s+display: flex;\n\s+flex: 1 1 0;\n\s+flex-direction: column;\n\s+min-height: 0;/)
+  })
+})
+
+describe('owr-s4-14a — look round 2 (K10 heads, K11 order picture, P5-a Clear, P6 editor, P14 card line)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const portalCtx = (): PricesContext => ({
+    door: 'portal',
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(PORTAL_PRICES.orders, new Set()),
+    mayPrice: false,
+    acts: { send: true, confirm: false, withdraw: true, askCancel: true },
+    department: () => null,
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+  })
+  const identity = (row: GridRow) => render(createElement(IdentityCell, { data: row, context: portalCtx() } as unknown as Parameters<typeof IdentityCell>[0]))
+
+  it('K10: the column heads row reads plain (the slate heads under every band); only the strip wears the group’s tone, with a 2 px line in its solid tone (v2.css:437-440)', () => {
+    expect(source).toContain("return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }")
+    expect(source).not.toContain('return { group, tone: GROUP_TONE[group] }')
+    expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
+    expect(source).toContain("headerClass: bandClass('identity')")
+    expect(source).toContain('headerClass: bandClass(group)')
+    expect(css).toMatch(/\.fw-prs \.ag-header-group-cell\.fw-prs-band \{\n\s+box-shadow: inset 0 -2px 0 var\(--fw-prs-band-solid, /)
+    // every tone a band wears has its solid step (the DS's --nds-grid-tone-<tone>-solid = the design's --t-solid)
+    for (const tone of new Set(['slate', ...Object.values(GROUP_TONE)])) expect(css, tone).toContain(`.fw-prs-band-${tone} {\n  --fw-prs-band-solid: var(--nds-grid-tone-${tone}-solid);`)
+  })
+
+  it('K10: the money heads end where their numbers end (v2.css:444 `.sheet th.num{text-align:right}`) — the DS numeric head class', () => {
+    for (const column of ['ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal', 'pieces'] as const) expect(NUMBER_COLUMNS.has(column), column).toBe(true)
+    expect(source).toContain("headerClass: NUMBER_COLUMNS.has(id) ? 'nds-ag-head-num' : undefined")
+  })
+
+  it('K11: an order’s picture is built from its lines — the first piece’s with "+n" for the others (js/ui.js:14 orderPic); none: the placeholder', () => {
+    expect(orderPictureOf(order14)).toEqual({ url: '/api/files/example-suit-1/small', product: 'Race suit', count: 3 })
+    expect(orderPictureOf(draft)).toEqual({ url: null, product: '', count: 1 })
+    const p = identity(sheetRowsOf([order14], new Set()).find((row) => row.kind === 'P')! as GridRow)
+    expect(p).toContain('class="fw-rpic fw-rpic-log"')
+    expect(p).toContain('example-suit-1')
+    expect(p).toContain('<span class="fw-rpic-more">+2</span>')
+    expect(p).not.toContain('nds-thumb')
+    const none = identity(sheetRowsOf([draft], new Set()).find((row) => row.kind === 'P')! as GridRow)
+    expect(none).toContain('fw-rpic-none')
+    const cards = render(createElement(PriceCards, { orders: [order14], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' }))
+    expect(cards).toContain('class="fw-rpic fw-rpic-board"')
+    expect(cards).toContain('<span class="fw-rpic-more">+2</span>')
+    expect(readFileSync(new URL('./view/PriceCards.tsx', import.meta.url), 'utf8')).not.toContain('PricePicture')
+  })
+
+  it('P14: a phone card’s line joins only the parts that exist — never "· Seed Racing"', () => {
+    expect(cardSubOf({ subject: '', customer: SEED }, 'office')).toBe('Seed Racing')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: SEED }, 'office')).toBe('Team suits 2027 · Seed Racing')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: null }, 'office')).toBe('Team suits 2027')
+    expect(cardSubOf({ subject: 'Team suits 2027', customer: SEED }, 'portal')).toBe('Team suits 2027')
+    const noSubject = ORDER_15('SEED-SO-0004', SEED)
+    const text = textOf(render(createElement(PriceCards, { orders: [{ ...noSubject, subject: '' }], door: 'office', t: en, locale: 'en', hrefOf: () => '/x' })))
+    expect(text).toContain('Seed Racing')
+    expect(text).not.toContain('· Seed Racing')
+  })
+
+  it('P5-a: "× Clear" in the design’s link blue (js/ui.js:197 `btn sm ghost`, base.css:135)', () => {
+    expect(source).toContain('<Button size="sm" variant="quiet" className="fw-prs-clear" onClick={clear}>')
+    expect(css).toMatch(/\.fw-prs-bulk \.fw-prs-clear \{\n\s+color: var\(--nds-text-link\);/)
+  })
+
+  it('P6: the price typed in the open editor sits on the right, like the numbers (js/sheet.js:121 `cin num`, v2.css:456)', () => {
+    expect(css).toMatch(/\.fw-prs \.ag-cell\.fw-prs-cell-num\.ag-cell-inline-editing \.ag-input-field-input \{\n\s+text-align: right;/)
+    expect(source).toContain("if (NUMBER_COLUMNS.has(id)) classes.push('fw-prs-cell-num')")
   })
 })

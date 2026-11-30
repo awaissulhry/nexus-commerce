@@ -10,7 +10,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer } from '../../../../../lib/orders-sheet/model'
-import { parseTarget } from '../../../../../lib/orders-sheet/rows'
+import { lastChangeOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
 import { useCoalesced, useLive, downloadText, type LiveState } from '../../hooks'
@@ -93,7 +93,8 @@ export interface OfficeSheetActions {
   onConfirmed(): void
   /** THE Confirm window closed (after a confirm: nothing; else the run stops and leaves the rest for later). */
   onConfirmClose(): void
-  readonly bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void }>
+  /** owr-s2-15 (C-O6): `countOf` — how many of the selected the act takes (the band says "· n"; none: held, greyed, with why). */
+  readonly bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number }>
 }
 
 /** A refused write in the person's words (never the API's English). */
@@ -397,13 +398,15 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   }, [])
   // owb-of-wf2 (O6; prototype sheet.js sheetBulk): the design's office bulk bar — Confirm · Give the graphics to the designer · Restrict on
   // the floor · Export. No "Delete the drafts" here: an office person deletes ONE draft through its P row's bin ("Delete this draft").
+  // owr-s2-15 (look round 2, C-O6; prototype sheet.js:149 `b(…, count)`): each act counts the selected orders it takes, by the plan its
+  // run follows ("Restrict on the floor · 1"); none (a shipped order ticked): Confirm and Give the graphics are held, greyed, with why.
   const bulk = useMemo(
     () => [
       ...(manage
         ? [
-            { id: 'confirm', words: t('office.bulk.confirm'), icon: 'check', primary: true, run: runConfirm },
-            { id: 'designer', words: t('office.bulk.designer'), icon: 'image', run: openDesigner },
-            { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys) },
+            { id: 'confirm', words: t('office.bulk.confirm'), icon: 'check', primary: true, run: runConfirm, countOf: (keys: readonly string[]) => confirmPlanOf(rowsRef.current ?? [], keys).go.length },
+            { id: 'designer', words: t('office.bulk.designer'), icon: 'image', run: openDesigner, countOf: (keys: readonly string[]) => designerPlanOf(rowsRef.current ?? [], keys).go.length },
+            { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
@@ -414,7 +417,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t)), [rows, prefix, t])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
-  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own
+  // `lastChange.at`) or a live change seen since.
+  const newest = useMemo(() => lastChangeOf([lastChange, ...(rows ?? []).map((row) => row.lastChange?.at)]), [lastChange, rows])
+  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
     onFilter: (next) => go({ life: next }),
     onSearch: (words) => go({ q: words }),

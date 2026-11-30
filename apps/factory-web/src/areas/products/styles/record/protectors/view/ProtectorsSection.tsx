@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Plus, ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react'
+import { ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, Kbd, Pill, Radio, Select } from '@nexus/ui/primitives'
 import { PLACEMENT_LIMITS, POCKET_STANDARD, PROTECTOR_LEVELS, PROTECTOR_POCKETS, zonesOf, type ProtectorLevel, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
@@ -12,18 +12,22 @@ import type { StyleView } from '../../../api'
 import { mayEditDraftParts } from '../../../model'
 import type { StyleRecordViewModel } from '../../record-model'
 import type { PlacementView, ProtectorPlacementView } from '../api'
-import { choiceLabel, draftOf, draftProblems, findingWords, markKey, NO_PROTECTORS, protectorsHeld, shownValue, sizesText, withProtector, type PlacementDraft, type ProtectorsActions, type ProtectorsModel } from '../protectors-model'
+import { choiceLabel, draftOf, draftProblems, findingWords, markKey, NO_PROTECTORS, protectorsHeld, shownValue, withProtector, type PlacementDraft, type ProtectorsActions, type ProtectorsModel } from '../protectors-model'
 import '../protectors.css'
 
 /**
  * SCR-287 — Style › Sizes & measurements › Protectors. owb-pd-lm16 (look match A5, prototype prod.js prodSizesTab "Protectors"): the
  * section kit's head (shield, count of zones, "2 of 3 zones have a protector.") and ONE row per pocket: its name (it opens the
- * placement: protector, standard, sizes, where it sits), the protector and its sizes in small words, and Level 2 │ Level 1 │ None. On
+ * placement: protector, standard, sizes, where it sits) and Level 2 │ Level 1 │ None. On
  * a draft a level chip changes the placement's level, places the pocket's first protector of the BOM at that level, or (None) takes
  * the placement out after one question; a frozen revision says the level as a flag (None too). owr-s4-6 (C7; prototype PROT_ZONES):
  * the zones are the KIND's (a suit five, a jacket three, trousers two; domain KIND_ZONES) and any other pocket that holds a placement —
  * nothing hidden, no row for a pocket the kind does not use. What the BOM and the certificates do not agree on is said above the rows,
  * never blocking. A product with no zone of its kind and none placed, or not protective clothing with none placed, shows no section.
+ * owr-s4-14b (look SP-6; prototype prod.js:215 `<div class="reqrow"><span class="grow"><b>${z}</b></span>…`): a zone box is the zone's
+ * name only (no "code · sizes" line — the name opens the placement with every field); no "+ Add placement" in the head — the design
+ * places a protector with a zone's level chip (as here), the name's window changes every field (its pocket too) and `n` (in the ⓘ)
+ * still opens a new placement, so nothing is lost; the level chips 32 px (prototype v2.css:696 + :934 `.pmove .pchip`).
  * It draws the view model and fetches nothing (use-protectors.ts loads it).
  */
 export function ProtectorsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: ProtectorsActions }) {
@@ -88,7 +92,6 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
   // The prototype draws no Protectors for a product that is not protective clothing (no zone of its kind): none placed and nothing to
   // look at → no section. A finding (a protector of the BOM no pocket places) always shows it.
   if (rows.length === 0 && view.findings.length === 0 && (zones === 0 || style.ppeCategory === 'NOT_PPE')) return <ProtectorDialogs view={view} protectors={protectors} editable={editable} busy={busy} actions={actions} />
-  const range = view.style.sizes
   const waiting = Object.values(protectors.marks).filter((entry) => entry.state === 'waiting').length
   const place = (pocket: ProtectorPocket, level: ProtectorLevel) => {
     if (addHeld) return
@@ -114,15 +117,6 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
             </li>
           </ul>
         </>
-      }
-      buttons={
-        editable
-          ? [
-              <Button key="add" size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: null })} aria-keyshortcuts="n">
-                <Plus size={13} aria-hidden /> {t('protectors.add')}
-              </Button>,
-            ]
-          : undefined
       }
     >
       {held === 'protectors.held.noManage' || held === 'protectors.held.rule' ? <Quiet>{t(held === 'protectors.held.noManage' ? 'protectors.readOnly.noManage' : 'protectors.readOnly.rule')}</Quiet> : null}
@@ -193,16 +187,12 @@ function Zones({ style, view, protectors, canManage, recordBusy, actions }: { st
             const pocket = t(`protectors.zoneName.${row.pocket}`)
             const level = String(shownValue(row, 'level', protectors.marks)) as ProtectorLevel
             const mark = protectors.marks[markKey(row.id, 'level')]
-            const sizes = sizesText(row.sizes, range)
             return (
               <div key={row.id} className="fw-ptc-zone">
                 <span className="fw-ptc-zone-name">
                   <button type="button" className="fw-ptc-open" onClick={() => actions?.onDialog?.({ kind: 'placement', placementId: row.id })} title={t('protectors.keys.open')}>
                     {pocket}
                   </button>
-                  <small>
-                    {row.protector.code} · {t(sizes.key, sizes.params)}
-                  </small>
                   {mark?.state === 'refused' ? <small className="fw-ptc-refused-words">{t(mark.problem ?? 'protectors.problem.write')}</small> : null}
                 </span>
                 {editable ? (

@@ -311,6 +311,7 @@
       "lines_other": "{count} righe di materiale",
       "customer_one": "{count} riga dal cliente",
       "customer_other": "{count} righe dal cliente",
+      "noLeather": "la pelle non è ancora scelta",
       "waitLead": "attesa più lunga",
       "costLead": "materiali",
       "costTail": "al pezzo"
@@ -427,8 +428,14 @@
     },
     "open": {
       "title": "Cosa serve agli ordini aperti",
-      "answer": "{pieces} pezzi in {orders} ordini aperti.",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "inOrders_one": "in {count} ordine aperto.",
+      "inOrders_other": "in {count} ordini aperti.",
+      "inOrdersOwn_one": "in {count} dei tuoi ordini aperti.",
+      "inOrdersOwn_other": "in {count} dei tuoi ordini aperti.",
       "none": "Nessun ordine aperto ha questo prodotto.",
+      "noneOwn": "Nessuno dei tuoi ordini aperti ha questo prodotto.",
       "info": "I pezzi aperti degli ordini aperti con questo prodotto, tutti contati alla taglia base: qui le taglie di ogni ordine non si dividono."
     },
     "refusal": {

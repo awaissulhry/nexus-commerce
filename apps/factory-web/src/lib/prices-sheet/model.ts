@@ -25,7 +25,8 @@ export const isPriceTab = (value: string | null | undefined): value is PriceTab 
 /** A tab's tone (prototype `PRICE_FILTERS`): Not equal red · Not priced yet yellow · Equal emerald. */
 export const TAB_TONE: Readonly<Record<PriceTab, 'red' | 'yellow' | 'emerald' | null>> = Object.freeze({ all: null, neq: 'red', open: 'yellow', eq: 'emerald' })
 
-export type KpiTone = 'danger' | 'warning' | 'success' | 'violet'
+/** owr-s4-13 (look S4 K3): a tile's tone = the design's (prototype js/sheet.js:234 `t-red` · `t-yellow` · `t-emerald` · `t-violet`), a DS grid tone. */
+export type KpiTone = 'red' | 'yellow' | 'emerald' | 'violet'
 
 export interface KpiTile {
   readonly id: 'neq' | 'open' | 'eq' | 'own' | 'official'
@@ -41,13 +42,23 @@ export interface KpiTile {
 /** The five tiles (prototype `pricesPage`): three counts that filter, then the customer's own total and the official total (lock). */
 export function kpiTilesOf(kpis: PricesRead['kpis'], door: PricesDoor): KpiTile[] {
   return [
-    { id: 'neq', key: 'kpi.notEqual', count: kpis.notEqual, tone: 'danger', tab: 'neq' },
-    { id: 'open', key: 'kpi.notPriced', count: kpis.notPriced, tone: 'warning', tab: 'open' },
-    { id: 'eq', key: 'kpi.equal', count: kpis.equal, tone: 'success', tab: 'eq' },
-    { id: 'own', key: `kpi.own.${door}`, amount: kpis.ownTotal, tone: 'success', tab: null },
+    { id: 'neq', key: 'kpi.notEqual', count: kpis.notEqual, tone: 'red', tab: 'neq' },
+    { id: 'open', key: 'kpi.notPriced', count: kpis.notPriced, tone: 'yellow', tab: 'open' },
+    { id: 'eq', key: 'kpi.equal', count: kpis.equal, tone: 'emerald', tab: 'eq' },
+    { id: 'own', key: `kpi.own.${door}`, amount: kpis.ownTotal, tone: 'emerald', tab: null },
     { id: 'official', key: 'kpi.official', amount: kpis.officialTotal, tone: 'violet', tab: null },
   ]
 }
+
+// ---- the sheet's geometry (owr-s4-13, look S4 K4 / K6) ------------------------------------------------------------------------
+
+/** A row of the sheet: the design's 40 px (prototype css/v2.css:436 `.sheet th,.sheet td{height:40px;padding:0 10px}`), not the DS media
+ * row's 52; the 32 px picture of the order and the line still fits (4 px above and below). */
+export const PRICE_ROW_PX = 40
+
+/** What really scrolls sideways in the grid (AG Grid 36: `.ag-grid-viewport`, the rows' viewport; the header and the scroll bar follow
+ * it): the scroll hint (lib/scroll-hint, prototype js/app.js:323 `sheetEdge`) reads and moves it — no second scroll box. */
+export const SHEET_SCROLLER = '.ag-grid-viewport'
 
 // ---- the rows -----------------------------------------------------------------------------------------------------------------
 
@@ -203,6 +214,29 @@ export function pieceNoOf(order: Pick<PriceOrder, 'lines'>, line: Pick<PriceLine
 export function orderNameOf(order: Pick<PriceOrder, 'kind' | 'number'>, door: PricesDoor, t: (key: string) => string): string {
   if (order.number.trim() !== '') return order.number
   return t(door === 'portal' && order.kind !== 'DRAFT' ? 'id.yourOrder' : 'id.draft')
+}
+
+/**
+ * owr-s4-14a (look S4 K11, P1 / P7 / P8 / P14): an order's picture, built from its lines (the read sends the lines' pictures; the order's
+ * own `picture` stays null — no server change): its first piece's picture with "+n" for the other pieces (prototype js/ui.js:14 `orderPic`:
+ * `itemPic(o.items[0], size, { more: o.items.length - 1 })`; the sheet's js/sheet.js:127 `orderPage(o, 30)`). The first line that has a
+ * picture gives it; no line with one: none (the placeholder). `count` = the order's lines (the part draws "+count − 1").
+ */
+export function orderPictureOf(order: Pick<PriceOrder, 'lines'>): { readonly url: string | null; readonly product: string; readonly count: number } {
+  const first = order.lines.find((line) => line.picture?.url) ?? null
+  return { url: first?.picture?.url ?? null, product: first?.product ?? '', count: order.lines.length }
+}
+
+/**
+ * owr-s4-14a (look S4 P14): a phone card's second line — the office's "subject · customer", only the parts that exist (an order with no
+ * subject reads "Seed Racing", never "· Seed Racing"); the portal's: the subject.
+ */
+export function cardSubOf(order: Pick<PriceOrder, 'subject' | 'customer'>, door: PricesDoor): string {
+  const parts = door === 'office' ? [order.subject, order.customer?.name ?? ''] : [order.subject]
+  return parts
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .join(' · ')
 }
 
 export type EqualState = { readonly kind: 'none' } | { readonly kind: 'equal' } | { readonly kind: 'notEqual'; readonly diff: string; readonly lower: boolean }

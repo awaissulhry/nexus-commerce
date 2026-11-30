@@ -81,7 +81,10 @@ describe('owb-of6 step 1: Rush, Print again…, Place the scan code…, Restrict
     expect(read('./NowSection.tsx')).toContain("priorityItem && !priorityItem.disabled && stateNow !== 'after' ? <RushButton")
     expect(read('./WorkOrdersSection.tsx')).toContain('const printAgain = model.can.printStart &&')
     expect(read('./MakeToSection.tsx')).toContain('const mayPlace = (!!model.can.printStart || !!model.can.viewOwn)')
-    expect(read('./ProblemsSection.tsx')).toContain('<FloorFact restricted={model.flow.restrict.now}')
+    // owr-s2-16 (pin moved; design rec.js:461): Restrict is a head button of Problems & holds, with Put on hold… before it.
+    const problems = read('./ProblemsSection.tsx')
+    expect(problems).toContain('model.flow && model.flow.restrict.may && !readOnly && !isFinal(order) ? <RestrictDoor key="restrict" short')
+    expect(problems).toContain('buttons={flow ? [...(holdDoor ? [holdDoor] : []), ...(restrictDoor ? [restrictDoor] : [])] : undefined}')
   })
   it('the designer (orders.view.own) has no Money and no Shipments tab, and Production only with "Allow production"', () => {
     const designer = abilitiesOf(['orders.view.own', 'files.read', 'threads.read'])

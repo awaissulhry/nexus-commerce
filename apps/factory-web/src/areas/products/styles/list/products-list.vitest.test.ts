@@ -9,7 +9,7 @@ import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
-import { agreedText, CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
+import { agreedText, CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 
 /**
@@ -76,6 +76,24 @@ describe('the family and the type in words', () => {
     expect(thingsBefore(row({ draftRevision: null }), gate)).toBeNull()
     expect(thingsBefore(row({ draftRevision: 3 }), undefined)).toBeNull()
   })
+  // owr-s4-14b (look SP-1 c / C4; design prod.js:35 prodGaps read by :52, :64, :84): ONE count — the list, the band and the Overview read
+  // the same function on the same gate summary, so KS-01 can never say 3 here and 2 on its band.
+  it('ONE count of things before release: the gate\'s blockers of the newest draft; a warning is never one', () => {
+    const summary = { checked: true, revision: { id: 'r3', revision: 3, status: 'DRAFT' as const }, blockers: 3 }
+    expect(thingsBeforeRelease(summary)).toBe(3)
+    expect(thingsBeforeRelease({ ...summary, blockers: 0 })).toBe(0)
+    expect(thingsBeforeRelease({ ...summary, checked: false })).toBeNull()
+    expect(thingsBeforeRelease({ ...summary, revision: { id: 'r2', revision: 2, status: 'RELEASED' as const } })).toBeNull()
+    expect(thingsBeforeRelease(null)).toBeNull()
+    const gate = { state: 'ready' as const, byStyle: { [ROWS[0]!.id]: { styleId: ROWS[0]!.id, code: 'X', revision: summary.revision, checked: true, completenessPct: '70', blockers: 3, warnings: 4, first: null, open: 5 } } }
+    expect(thingsBefore(row({ draftRevision: 3 }), gate)).toBe(thingsBeforeRelease(gate.byStyle[ROWS[0]!.id]))
+    // The band and the Overview call the same function (never bom.issues, never the open items).
+    for (const file of ['../record/view/StyleRecordView.tsx', '../record/view/OverviewTab.tsx']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(source, file).toContain('thingsBeforeRelease(')
+      expect(source, file).not.toMatch(/thingsBefore', \{ count: bom\.issues\.length/)
+    }
+  })
 })
 
 describe('the phone cards at 375 px', () => {
@@ -127,6 +145,8 @@ describe('the chip rows of the card (prototype prodList)', () => {
     // owb-pd-wf2 (W10, pin moved): Active is the design's green — the grid's emerald tone on the success pill.
     expect(STATUS_LOOK.ACTIVE).toEqual({ tone: 'success', icon: 'checks', emerald: true })
     expect(STATUS_LOOK.DRAFT).toEqual({ tone: 'neutral', icon: 'file' })
+    // owr-s4-14b (look SP-1 a; prototype prod.js:15 PROD_ST.ready): a draft with nothing open is ONE violet chip with a check.
+    expect(READY_LOOK).toEqual({ tone: 'neutral', icon: 'check', violet: true })
     expect(revisionWords({ releasedRevision: 1, draftRevision: 2 })).toEqual([
       { key: 'list.rev.released', params: { revision: 1 } },
       { key: 'list.rev.draft', params: { revision: 2 } },
@@ -175,6 +195,27 @@ describe('the Products list as the design (owb-pd-wf1)', () => {
     expect(head).toContain('Products')
     expect(head).toContain('A product is a design that can be ordered again.')
     expect(head).toContain('fw-sec-n')
+  })
+  // owr-s4-14b (look SP-1 a, b, d, e; design prod.js:15, :37, :51-52, :57)
+  it('SP-1: a draft with nothing open is ONE violet "Ready for release" chip, never Draft + a line; the phone card has no completeness line', () => {
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("<StatusPill status={data.status} ready={ready} label={ready ? t('list.readyToRelease') : t(`status.${data.status}`)} />")
+    expect(view).not.toContain("things === 0 ? <span className=\"fw-st-row-sub\">{t('list.readyToRelease')}")
+    expect(view).not.toContain('ReleaseCell')
+    const cards = readFileSync(new URL('./view/StyleCards.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain('ready={ready}')
+    expect(cards).not.toContain('release?.(row)')
+    const pill = readFileSync(new URL('./view/status-pill.css', import.meta.url), 'utf8')
+    expect(pill).toContain('.nds-pill.fw-pd-st.is-violet')
+    expect(pill).toContain('var(--nds-grid-tone-violet-bg)')
+  })
+  it('SP-1: no word is cut — Product, Type, Status and Sizes wrap and the row grows; every row at least 56 px', () => {
+    const view = readFileSync(new URL('./view/StylesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('const WRAP = { wrapText: true, autoHeight: true }')
+    for (const column of ['product', 'type', 'status', 'sizes']) expect(view, column).toMatch(new RegExp(`${column}: \\{ colId: '${column}'[^\\n]*\\.\\.\\.WRAP \\}`))
+    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-stl \.fw-st-row-sub \{[^}]*white-space: normal;/)
+    expect(css).toMatch(/\.fw-stl \.ag-cell-wrap-text \.fw-st-cell \{[^}]*min-height: 56px;/)
   })
   it('the ticked rows still bring their actions above the table (the frame\'s bar comes back only then)', () => {
     expect(html('selected')).toContain('2 selected')

@@ -242,6 +242,17 @@ describe('who changes the rates', () => {
   })
 })
 
+describe('owr-s4-13 — the window\'s note is the design\'s (look S4 K1)', () => {
+  it('lib/note, tone info with the info icon, ONE paragraph of the same words (prototype js/cost.js:105) — never the DS Banner', () => {
+    const view = readFileSync(join(HERE, 'view/RatesWindow.tsx'), 'utf8')
+    expect(view).toContain("import { Note } from '../../../../../../lib/note/Note'")
+    expect(view).toMatch(/<Note tone="info" icon=\{<Info \/>\}>\n\s+\{model\.products === null \? t\('rates\.movesAll'\) : t\('rates\.movesN', \{ count: model\.products \}\)\}\n\s+<\/Note>/)
+    expect(view).not.toContain('<Banner tone="info"')
+    // the failed read and a refused save stay the DS's danger banners (no note in the design there)
+    expect(view.match(/<Banner/g)).toHaveLength(2)
+  })
+})
+
 describe('words', () => {
   it('every key the rates window names exists in both languages', () => {
     const sources = ['model.ts', 'RatesDoor.tsx', 'view/RatesWindow.tsx'].map((file) => readFileSync(join(HERE, file), 'utf8')).join('\n')

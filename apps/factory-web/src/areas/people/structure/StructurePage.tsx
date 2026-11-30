@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { useLocale } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -122,6 +122,7 @@ type Read<T> = { readonly value: T | null; readonly problem: string | null }
 const EMPTY = { value: null, problem: null }
 
 function StructureContainer() {
+  const t = useT(STRUCTURE_NS)
   const api = useOfficeApi()
   const session = useOfficeSession()
   const scope = useOfficeScope()
@@ -243,10 +244,10 @@ function StructureContainer() {
     (parentId: string | null, takesOrders = false) => {
       const parent = parentId ? tree?.byId.get(parentId)?.unit : null
       const siteId = parent?.siteId ?? scope.siteId ?? tree?.roots[0]?.unit.siteId ?? scope.sites[0]?.id ?? ''
-      setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: parent && !parent.takesOrders ? parent.id : (tree?.roots[0]?.unit.id ?? null), takesOrders, count: tree?.order.length ?? 0 }), record: null, busy: false, problem: null })
+      setUnitWin({ draft: newUnitDraftOf({ siteId, parentId: parent && !parent.takesOrders ? parent.id : (tree?.roots[0]?.unit.id ?? null), takesOrders, count: tree?.order.length ?? 0, kindWord: t('kind.GROUP') }), record: null, busy: false, problem: null })
       readCustomers()
     },
-    [tree, scope.siteId, scope.sites, readCustomers],
+    [tree, scope.siteId, scope.sites, readCustomers, t],
   )
   const openEditUnit = useCallback(() => {
     if (!unit.value) return
@@ -488,10 +489,10 @@ function StructureContainer() {
   const windows = (
     <>
       <UnitWindow
-        model={{ open: unitWin.draft !== null, draft: unitWin.draft, record: unitWin.record, parentName: unitWin.draft?.parentId ? (tree?.byId.get(unitWin.draft.parentId)?.unit.name ?? null) : null, customers, held: unitHeld, busy: unitWin.busy, problem: unitWin.problem }}
+        model={{ open: unitWin.draft !== null, draft: unitWin.draft, record: unitWin.record, parentName: unitWin.draft?.parentId ? (tree?.byId.get(unitWin.draft.parentId)?.unit.name ?? null) : null, customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld, busy: unitWin.busy, problem: unitWin.problem }}
         actions={{
           onClose: () => setUnitWin((current) => (current.busy ? current : { draft: null, record: null, busy: false, problem: null })),
-          onTeam: (team) => setUnitDraft((draft) => ({ ...draft, takesOrders: team, kindWord: team ? '' : draft.kindWord })),
+          onTeam: (team) => setUnitDraft((draft) => ({ ...draft, takesOrders: team, kindWord: team ? '' : draft.kindWord || t('kind.GROUP') })),
           onName: (name) => setUnitDraft((draft) => ({ ...draft, name })),
           onKind: (kindWord) => setUnitDraft((draft) => ({ ...draft, kindWord })),
           onAbout: (about) => setUnitDraft((draft) => ({ ...draft, about })),
@@ -543,7 +544,7 @@ function StructureContainer() {
       />
       <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
       <PersonWindow
-        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit }}
+        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null }}
         actions={{
           onClose: () => setPersonWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onRole: (role) => setPerson({ role }),

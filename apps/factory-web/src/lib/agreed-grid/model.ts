@@ -213,12 +213,21 @@ export function materialChoicesOf(choices: readonly AgreedChoice[], styleId: str
   return choices.filter((choice) => choice.styleId === styleId).map((choice) => ({ materialValueId: choice.materialValueId, material: choice.material }))
 }
 
-/** What the two pickers hold: the person's pick when it is a choice, else the first product and its first material. */
-export function pickOf(choices: readonly AgreedChoice[], pick: { readonly styleId: string | null; readonly materialValueId: string | null }): AgreedRef | null {
-  const product = productChoicesOf(choices).find((choice) => choice.styleId === pick.styleId) ?? productChoicesOf(choices)[0]
+/**
+ * What the two pickers hold: the person's pick when it is a choice, else the first product and its first material. owr-s4-14a (look S4
+ * K9, A1 / A8 / A14; prototype js/sheet.js:260 — the pickers stand on a product and its leather from the start, the button adds on a
+ * press): with the card's rows (`taken`), the first product + material NOT on the card yet stands picked — a product the person picks
+ * takes its first material not on the card. When every choice is on the card already, the first one stands picked, as the design draws
+ * it (a press says "This product is in the list already."). No choice at all: null (both pickers "—").
+ */
+export function pickOf(choices: readonly AgreedChoice[], pick: { readonly styleId: string | null; readonly materialValueId: string | null }, taken: readonly AgreedRef[] = []): AgreedRef | null {
+  const products = productChoicesOf(choices)
+  const free = (ref: AgreedRef): boolean => !taken.some((row) => sameRef(row, ref))
+  const firstFree = choices.find((choice) => free(choice))
+  const product = products.find((choice) => choice.styleId === pick.styleId) ?? products.find((choice) => choice.styleId === firstFree?.styleId) ?? products[0]
   if (!product) return null
   const materials = materialChoicesOf(choices, product.styleId)
-  const material = materials.find((choice) => choice.materialValueId === pick.materialValueId) ?? materials[0]
+  const material = materials.find((choice) => choice.materialValueId === pick.materialValueId) ?? materials.find((choice) => free({ styleId: product.styleId, materialValueId: choice.materialValueId })) ?? materials[0]
   return { styleId: product.styleId, materialValueId: material?.materialValueId ?? null }
 }
 
@@ -279,6 +288,9 @@ export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
   const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
+
+/** owr-s4-14a (K9): the last row's button is never faded; pressed with no product to pick (no choice at all) it says so. */
+export const NO_CHOICE_TOAST: Toast = { key: 'add.noChoice', tone: 'info' }
 
 /** The toast of an act, word for word from the design (app.js): its success, or "nothing to do", or its refusal. */
 export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor): Toast {
@@ -362,3 +374,12 @@ export const isNarrowRoom = (width: number): boolean => width > 0 && width < NAR
 
 /** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110). */
 export const WIDTHS = Object.freeze({ product: 230, productNarrow: 150, stepOffice: 238, stepPortal: 232, lines: 110 })
+
+/** owr-s4-13 (look S4 K4): a product row is the design's 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), not the DS media
+ * row's 52 — the 32 px picture and a cell's two rows of chips (row gap 3) still fit; the last ("add") row is 50 px (v2.css:667
+ * `.sheet.pl tr.N td{height:50px}`). */
+export const AGREED_ROW_PX = 46
+export const AGREED_ADD_ROW_PX = 50
+
+/** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). */
+export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : AGREED_ROW_PX)

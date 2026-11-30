@@ -27,7 +27,7 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
   const ids = designScreen.cases.map((item) => item.id).filter((id) => id.startsWith('of-'))
 
   it('every T.1 case is listed once and draws in both languages with no key on screen', () => {
-    for (const id of ['of-empty-owner', 'of-full', 'of-chosen-owner', 'of-sales', 'of-manager', 'of-designer', 'of-readonly', 'of-closed', 'of-failed', 'of-viewer-failed', 'of-failed-picks', 'of-ask-designer', 'of-who', 'of-rename', 'of-delete', 'of-delete-refused', 'of-version', 'of-priced', 'of-notice']) expect(ids, id).toContain(id)
+    for (const id of ['of-empty-owner', 'of-full', 'of-chosen-owner', 'of-sales', 'of-manager', 'of-designer', 'of-readonly', 'of-closed', 'of-failed', 'of-viewer-failed', 'of-failed-picks', 'of-ask-designer', 'of-who', 'of-rename', 'of-delete', 'of-delete-refused', /* owr-s2-16 (pin moved to owr-s2-13's truth: New version… and Mark as priced? live in Versions and details…) */ 'of-details', 'of-details-sales', 'of-notice']) expect(ids, id).toContain(id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) for (const locale of LOCALES) expect(leftKeys(draw(id, locale), KEYS), `${id} ${locale}`).toEqual([])
   })

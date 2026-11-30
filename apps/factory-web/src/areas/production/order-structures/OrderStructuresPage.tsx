@@ -222,7 +222,9 @@ function OrderStructuresContainer() {
   const openBuilder = () => {
     const draft = structureWin.draft
     if (!draft || structureWin.busy || !deptRows) return
-    const steps = draft.route.kind === 'PRODUCT' ? [] : draft.route.steps
+    // owr-s3-10 (W2-6b; prototype prod.js:345 rbOpen `plan`: a structure with no route of its own starts from the first ready-made route,
+    // ROUTE_TPL.leather): "As the product says" opens the builder on the first open ready-made route's steps, never an empty route.
+    const steps = draft.route.kind === 'PRODUCT' ? (templates?.[0]?.steps ?? []) : draft.route.steps
     setBuilding({ mode: 'structure', subtitle: t('structure.builderSub', { name: draft.name.trim() || t('structure.newTitle') }), start: steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes })) })
   }
   // "Use this route": the structure takes the built steps as its own route; it is saved with the structure (Save the structure).

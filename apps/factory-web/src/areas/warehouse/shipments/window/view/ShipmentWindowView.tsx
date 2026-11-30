@@ -2,10 +2,11 @@
 
 import { useState, type ReactElement } from 'react'
 import Link from 'next/link'
-import { Boxes, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
+import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
+import { Note } from '../../../../../lib/note/Note'
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
@@ -86,6 +87,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
   const ready = model.state === 'ready'
+  const ChipIcon = HEAD_ICON[model.head.icon]
   const pieces = model.parcels.reduce((n, box) => n + box.rows.length, 0)
   const toggle = (lineId: string) =>
     setPicked((now) => {
@@ -114,6 +116,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
       size="xl"
       act={act}
       more={more}
+      // owr-s3-10 (ship.js:186): a shipment that left says Close beside its act (It arrived at the warehouse / Mark delivered), not Cancel.
+      leave={ready && model.foot.act && model.foot.act.kind !== 'ship' ? t('foot.close') : undefined}
       closeHeld={model.busy ? t('busy') : null}
     >
       <div className="fw-sw">
@@ -126,10 +130,15 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
         {ready ? (
           <>
             <div className="fw-sw-chip">
-              <Tag tone={model.chip.tone}>{model.chip.words}</Tag>
+              {/* owr-s3-10 (ship.js shChip): the state chip carries its state's icon, as the design's flag. */}
+              <Tag tone={model.chip.tone}>
+                <ChipIcon size={12} aria-hidden /> {model.chip.words}
+              </Tag>
             </div>
+            {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
+                first sentence, the rest in one paragraph. */}
             {model.hold ? (
-              <Banner tone="warning" icon={<Pause size={16} aria-hidden />} title={t('hold.on')}>
+              <Note tone="warn" icon={<Pause aria-hidden />} lead={t('hold.on')}>
                 {[model.hold.by, model.hold.why].filter(Boolean).join(': ')}
                 {model.hold.mayLift && model.may.open ? (
                   <span className="fw-sw-lift">
@@ -140,27 +149,27 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                     </Button>
                   </span>
                 ) : null}
-              </Banner>
+              </Note>
             ) : null}
             {model.owing && model.owing.length > 0 ? (
-              <Banner tone="warning" icon={<Landmark size={16} aria-hidden />} title={t('owing.title')}>
+              <Note tone="warn" icon={<Landmark aria-hidden />} lead={t('owing.title')}>
                 {t('owing.body', { orders: model.owing.join(', ') })}
-              </Banner>
+              </Note>
             ) : null}
             {model.noCarrier ? (
-              <Banner tone="warning" icon={<Truck size={16} aria-hidden />} title={t('noCarrier.title')}>
+              <Note tone="warn" icon={<Truck aria-hidden />} lead={t('noCarrier.title')}>
                 {t(model.noCarrier === 'after' ? 'noCarrier.after' : 'noCarrier.before')}
-              </Banner>
+              </Note>
             ) : null}
             {model.problem ? (
-              <Banner tone="danger" title={s(model.problem.key)}>
+              <Note tone="stop" icon={<XCircle aria-hidden />} lead={s(model.problem.key)}>
                 {model.problem.detail}{' '}
                 {model.docsHref ? (
                   <Link className="fw-sw-link" href={model.docsHref}>
                     {t('problem.link', { number: model.number })}
                   </Link>
                 ) : null}
-              </Banner>
+              </Note>
             ) : null}
 
             <Section id="fw-sw-travel" title={t('travel.title')} icon={<Route />} tone="blue" info={<p>{t('travel.info')}</p>}>
@@ -191,7 +200,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                 </span>
               </div>
               <Field label={t('travel.eta')}>
-                <Input size="sm" type="date" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
+                <Input size="sm" type="date" fieldClassName="fw-sw-inp" defaultValue={model.eta} key={model.eta} disabled={!model.may.track || model.busy} aria-label={t('travel.eta')} onBlur={(event) => (event.target.value !== model.eta ? actions.onEta?.(event.target.value) : undefined)} />
               </Field>
             </Section>
 
@@ -234,7 +243,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                     {box.id !== null ? (
                       <Input
                         size="sm"
-                        className="fw-sw-trk"
+                        fieldClassName="fw-sw-trk"
                         value={typed[box.id] ?? box.tracking}
                         placeholder={t('parcel.tracking')}
                         aria-label={t('parcel.trackingOf', { n: box.seq ?? '' })}
@@ -322,7 +331,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                 ) : (
                   <>
                     <Field label={t('hold.why')} className="fw-sw-grow">
-                      <Input size="sm" value={why} maxLength={WHY_MAX} placeholder={t('hold.whyHint')} onChange={(event) => setWhy(event.target.value)} />
+                      <Input size="sm" fieldClassName="fw-sw-inp" value={why} maxLength={WHY_MAX} placeholder={t('hold.whyHint')} onChange={(event) => setWhy(event.target.value)} />
                     </Field>
                     <Button size="sm" disabled={model.busy} heldReason={why.trim() ? null : t('hold.whyHeld')} onClick={() => actions.onHold?.(why.trim())}>
                       <Pause size={14} aria-hidden />
@@ -352,8 +361,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   )
 }
 
-/** The foot's ONE act: Ship it now / Ship it / Ship it anyway (truck) · It arrived at the warehouse · Mark delivered (check). */
+/** The foot's ONE act: Ship it now / Ship it / Ship it anyway (truck) · It arrived at the warehouse · Mark delivered (the design's check, ship.js:186). */
 function footActOf(act: NonNullable<FootAct>, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, busy: boolean, onAct: () => void) {
   const words = act.kind === 'ship' ? t(`foot.${act.words}`) : t(act.kind === 'arrived' ? 'foot.arrived' : 'foot.delivered')
-  return { words, onAct, held: busy ? t('busy') : null, busy, icon: act.kind === 'ship' ? <Truck size={14} aria-hidden /> : <CheckCheck size={14} aria-hidden /> }
+  return { words, onAct, held: busy ? t('busy') : null, busy, icon: act.kind === 'ship' ? <Truck size={14} aria-hidden /> : <Check size={14} aria-hidden /> }
 }

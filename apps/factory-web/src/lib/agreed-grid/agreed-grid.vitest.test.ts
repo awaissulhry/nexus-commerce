@@ -7,6 +7,9 @@ import { render, textOf } from '../record-thread/parts/testing'
 import { EMPTY_SHEET, NORTHLINE_SHEET, SEED_SHEET, VOLTA_SHEET } from './fixtures'
 import {
   ADD_ROW_KEY,
+  AGREED_ADD_ROW_PX,
+  AGREED_ROW_PX,
+  NO_CHOICE_TOAST,
   NS,
   TOAST_KEYS,
   askableOf,
@@ -37,11 +40,13 @@ import {
   type AgreedMay,
   type GridRow,
   type RefusalWhy,
+  agreedRowHeightOf,
 } from './model'
 import type { AgreedSheet } from './schema'
 import { AgreedChip, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
 import { PricesShut } from './view/PricesShut'
 import { CustomerChips } from './view/CustomerChips'
+import { AgreedNote } from './view/AgreedNote'
 
 /**
  * owr-s4-3 step 3.1 — THE AGREED GRID (one part, two doors): the step words, the chips, what a person types, what a bulk act reaches, every
@@ -417,5 +422,103 @@ describe('owr-s4-10 — the agreed grid as the design draws it (A1, A8, A13, A14
   it('A7, A11: the shut page’s sentence stands on one line (the design’s lockPage)', () => {
     const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-agr-shut \.nds-empty \.d \{\n\s+max-width: none;/)
+  })
+})
+
+describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 rows and foot, K6 scroll hint)', () => {
+  const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+
+  it('K1: the note is lib/note (prototype js/sheet.js:266): role note, the tag, the bold first sentence, ONE paragraph, the ghost door inline after the words (office "Prices by customer", portal "Prices", the bank) — never the DS Banner', () => {
+    const office = render(createElement(AgreedNote, { door: 'office', pricesHref: '/w/demo/finance/prices-by-customer' }))
+    expect(office).toMatch(/^<div class="fw-note is-info has-door" role="note"><span class="fw-note-ic" aria-hidden="true"><svg[^>]*lucide-tag/)
+    expect(office).toContain('<span class="fw-note-lead">One price for a product in a material, for each quantity step.</span> An order line takes the price of its quantity by itself.')
+    const door = office.match(/<a [^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(door).toContain('class="nds-btn ghost fw-note-door"')
+    expect(door).toContain('href="/w/demo/finance/prices-by-customer"')
+    expect(door).toContain('lucide-landmark')
+    expect(textOf(door)).toBe('Prices by customer')
+    expect(office).not.toContain('nds-banner')
+    expect(textOf(render(createElement(AgreedNote, { door: 'portal', pricesHref: '/prices' })))).toBe(
+      'One price for a product in a material, for each quantity step. Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price. Prices',
+    )
+    expect(textOf(render(createElement(AgreedNote, { door: 'portal', pricesHref: '/prices' }), 'it'))).toContain('Prezzi')
+    const note = readFileSync(new URL('./view/AgreedNote.tsx', import.meta.url), 'utf8')
+    expect(note).toContain("from '../../note/Note'")
+    expect(note).not.toContain('Banner')
+  })
+
+  it('K4: a product row is the design’s 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), the add row 50 px (v2.css:667) — never the DS media row (52)', () => {
+    expect(AGREED_ROW_PX).toBe(46)
+    expect(AGREED_ADD_ROW_PX).toBe(50)
+    expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map(() => 46), 50])
+    expect(agreedRowHeightOf(undefined)).toBe(46)
+    expect(source).toContain('rowHeight={AGREED_ROW_PX}')
+    expect(source).toContain('getRowHeight={ROW_HEIGHT}')
+    expect(source).not.toContain('rows="media"')
+  })
+
+  it('K4 foot: "n products · n quantity steps" 12.5 px grey, the lock sentence 12 px (prototype css/v2.css:468 `.sheetfoot`, base.css:63 `.small`)', () => {
+    expect(css).toMatch(/\.fw-agr-foot \{\n\s+color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm-plus\);/)
+    expect(css).toMatch(/\.fw-agr-lock \{[^}]*color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm\);/)
+  })
+
+  it('K6: the scroll hint (lib/scroll-hint) wraps the grid inside its card and reads the grid’s own viewport — no second scroll box (prototype js/sheet.js:256, js/app.js:323)', () => {
+    expect(source).toContain("import { SHEET_SCROLLER } from '../../prices-sheet/model'")
+    expect(source).toContain('<ScrollHint scroller={SHEET_SCROLLER}>')
+    const hint = source.slice(source.indexOf('<ScrollHint'), source.indexOf('</ScrollHint>'))
+    expect(hint).toContain('<NexusGrid<GridRow>')
+    expect(hint).toContain('domLayout="autoHeight"')
+    expect(source.indexOf('<ScrollHint')).toBeGreaterThan(source.indexOf('<GridCard'))
+  })
+})
+
+describe('owr-s4-14a — K9: the add row as the design (A1, A8, A14; prototype js/sheet.js:260-261, css/v2.css:445, :460-461)', () => {
+  const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+  const grid = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/AgreedCells.tsx', import.meta.url), 'utf8')
+
+  it('the pickers stand on the first product + material NOT on the card yet; a product the person picks takes its first material not on the card', () => {
+    // Seed Racing holds Race suit (both leathers), Jacket Cowhide and Gloves Kangaroo: Jacket Kangaroo is the first one left.
+    expect(pickOf(SEED_SHEET.choices, { styleId: null, materialValueId: null }, SEED_SHEET.rows)).toEqual({ styleId: 'st-jacket', materialValueId: 'mv-kangaroo' })
+    // Volta Riders holds Race suit Kangaroo: Race suit stays the product, its Cowhide stands picked.
+    expect(pickOf(VOLTA_SHEET.choices, { styleId: null, materialValueId: null }, VOLTA_SHEET.rows)).toEqual({ styleId: 'st-suit', materialValueId: 'mv-cowhide' })
+    expect(pickOf(SEED_SHEET.choices, { styleId: 'st-jacket', materialValueId: null }, SEED_SHEET.rows)).toEqual({ styleId: 'st-jacket', materialValueId: 'mv-kangaroo' })
+    // The person's own pick stays, even one on the card (a press says "This product is in the list already.").
+    expect(pickOf(SEED_SHEET.choices, { styleId: 'st-jacket', materialValueId: 'mv-cowhide' }, SEED_SHEET.rows)).toEqual({ styleId: 'st-jacket', materialValueId: 'mv-cowhide' })
+    // Every choice on the card: the first one stands picked, as the design draws it; no choice at all: none.
+    expect(pickOf(NORTHLINE_SHEET.choices, { styleId: null, materialValueId: null }, NORTHLINE_SHEET.rows)).toEqual({ styleId: 'st-hoodie', materialValueId: null })
+    expect(pickOf([], { styleId: null, materialValueId: null }, SEED_SHEET.rows)).toBeNull()
+    expect(grid).toContain('pickOf(sheet.choices, picked, sheet.rows)')
+  })
+
+  it('"Add this product" / "Ask the factory for a price" are never faded: only their own wait holds them; office plain, portal primary (js/sheet.js:261)', () => {
+    const none: AgreedSheet = { ...EMPTY_SHEET, choices: [] }
+    const office = priceCell(context('office', OFFICE, none, { pick: null }), rowOf(none, 0), 'c5-s1', true)
+    expect(textOf(office)).toContain('Add this product')
+    expect(office).not.toContain('aria-disabled')
+    expect(office).toContain('class="nds-btn xs"')
+    const portal = priceCell(context('portal', BUYER, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
+    expect(textOf(portal)).toContain('Ask the factory for a price')
+    expect(portal).not.toContain('aria-disabled')
+    expect(portal).toContain('class="nds-btn primary xs"')
+    const busy = priceCell(context('office', OFFICE, EMPTY_SHEET, { busy: new Set(['add']) }), rowOf(EMPTY_SHEET, 0), 'c5-s1', true)
+    expect(busy).toContain('aria-disabled="true"')
+    expect(cells).not.toContain("!ctx.pick ? t('add.noChoice')")
+  })
+
+  it('a press with no product to pick says "No product to add."; after an add the pickers move on to the next product', () => {
+    expect(NO_CHOICE_TOAST).toEqual({ key: 'add.noChoice', tone: 'info' })
+    expect(en(NO_CHOICE_TOAST.key)).toBe('No product to add.')
+    expect(it_(NO_CHOICE_TOAST.key)).toBe('Nessun prodotto da aggiungere.')
+    expect(grid).toContain('if (!ref) return say(NO_CHOICE_TOAST)')
+    expect(grid).toContain("void run(act, 'add').then((ok) => ok && setPicked({ styleId: null, materialValueId: null }))")
+  })
+
+  it('the "+" is solid (v2.css:460-461 `.rb.n`: 20 px, the primary fill and border) and the add row a pale primary tint with its 2 px line (v2.css:445)', () => {
+    expect(css).toMatch(/\.fw-agr-plus \{[^}]*width: 20px;\n\s+height: 20px;\n\s+border: 1px solid var\(--nds-primary\);[^}]*background: var\(--nds-primary\);\n\s+color: var\(--nds-text-inverse\);/)
+    expect(css).not.toMatch(/\.fw-agr-plus \{[^}]*background: var\(--nds-primary-soft\)/)
+    expect(css).toMatch(/\.fw-agr \.ag-row\.fw-agr-row\.is-add \{\n\s+background: color-mix\(in srgb, var\(--nds-primary\) 5%, var\(--nds-surface\)\);\n\s+box-shadow: inset 0 -2px 0 var\(--nds-primary-soft\);/)
+    expect(grid).toContain("params.data?.kind === 'N' ? 'fw-agr-row is-add' : 'fw-agr-row'")
   })
 })

@@ -1,17 +1,20 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, Image as ImageIcon, List, Ruler, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
-import { KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { ArrowLeftRight, ChevronRight, CircleHelp, Download, FileText, Image as ImageIcon, List, Ruler, Send, Shield, Shirt, ShoppingBag, Tag } from 'lucide-react'
+import { standardWord } from '@nexus/factory-domain/product/sheet/paper'
+import { Field, KeyValue, SummaryTable, Tabs } from '@nexus/ui/components'
+import { Button, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
+import { TabLink } from '../../../../../lib/tab-link/TabLink'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
-import { NS, ppeWords, typeKey } from '../../model'
-import type { PortalMeasures, PortalProductPage, ProductTab, TechPackCard as TechPackCardModel } from '../product-model'
+import { NS, typeKey } from '../../model'
+import { bandPictureOf, CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
 import '../../catalogue.css'
@@ -23,25 +26,31 @@ export interface ProductPageModel {
   state: 'loading' | 'error' | 'missing' | 'ready'
   tab: ProductTab
   page: PortalProductPage | null
-  /** "Ask for a change": New order's request with the product carried in (today's "Ask about this style"), and why it is held. */
+  /** "Ask for the change": New order's request with the product carried in (today's "Ask about this style"), and why it is held. */
   askHref: string
   askHeld: string | null
+  /** owr-s4-14b (item 10; design prod.js:112 `recTabs` in the page): each tab's address — the tabs stand on the page under the band. */
+  tabHrefs: Record<ProductTab, string>
+  /** owr-s4-14b (item 10; design prod.js:82): the portal's Agreed prices page for a person who may open it; null: no button. */
+  agreedHref: string | null
   /** The product's sheet (today's tab:style-sheet), a new tab. */
   sheetHref: string
   /** owr-s4-7: the card "Tech pack" — only on the customer's OWN design; null (or absent): no card (the range, a 404). */
   techPacks?: TechPackCardModel | null
 }
 
-/** owr-s4-7: what the card "Tech pack" asks of its container. */
+/** owr-s4-7: what the card "Tech pack" asks of its container. owr-s4-14b: "Ask for the change" goes to its address (New order's request). */
 export interface TechPackHandlers {
   onTechPackRetry?: () => void
   onTechPackDownload?: (id: string) => void
+  onAskChange?: (href: string) => void
 }
 
 /**
- * owb-pd4 step 4.5 (gap G9; design § 5q, § 5r "Customer") — the customer's product page, two tabs in the frame's band (Overview,
- * Sizes), drawn in the section kit (a portal page may draw it): Overview — the facts, Your price (only with the price grain), Your
- * orders with it, Ask for a change; Sizes — the range and its base size and the sizes each colour offers, nothing to type. Never a
+ * owb-pd4 step 4.5 (gap G9; design § 5q, § 5r "Customer") — the customer's product page, two tabs on the page under the band
+ * (owr-s4-14b: Overview, Sizes & measurements), drawn in the section kit (a portal page may draw it): Overview — the facts, Your price
+ * (only with the price grain), Your orders with it, Ask the factory for a change; Sizes — the range and its base size and the sizes each
+ * colour offers, nothing to type. Never a
  * cost, a revision, a route or the factory's product code; another customer's product never reaches it (the read answers 404). It
  * draws one model and fetches nothing (ProductPage.tsx reads).
  */
@@ -57,10 +66,18 @@ function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetr
   const t = useT(PRODUCT_NS)
   if (model.state === 'loading') return <Loading rows={4} />
   if (model.state !== 'ready' || !model.page) return <ReadFailed title={t(model.state === 'missing' ? 'state.missing' : 'state.failed')} onRetry={model.state === 'error' ? onRetry : undefined} />
-  return <div className="fw-pt fw-pprod">{model.tab === 'sizes' ? <SizesTab page={model.page} /> : <OverviewTab model={model} page={model.page} {...handlers} />}</div>
+  // owr-s4-14b (item 10; design prod.js:112 `<div class="page recpage">${recTabs(door, tabs, tab)}${body}</div>`, :68 the portal's two tabs):
+  // the tabs stand ON the page, under the band (base.css:177-180 `.tabs` / `.tab`, v2.css:605 the open tab's 3 px bar; catalogue.css).
+  const tabs = PRODUCT_TABS.map((id) => ({ id, label: t(`tab.${id}`), href: model.tabHrefs[id] }))
+  return (
+    <div className="fw-pt fw-pprod">
+      <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" linkAs={TabLink} />
+      {model.tab === 'sizes' ? <SizesTab page={model.page} /> : <OverviewTab model={model} page={model.page} {...handlers} />}
+    </div>
+  )
 }
 
-function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
+function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
   // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
@@ -72,12 +89,19 @@ function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload }: { mod
       </a>
     </Button>
   )
+  // owr-s4-14b (item 10; design prod.js:142 the sheet's rows, door portal: Type · Family · Sizes · Material · Protection, no Revision): the
+  // same rows the customer's sheet PDF prints (factory-domain product/sheet sheetPaper) — the material, "CE class AA · EN 17092".
+  const material = materialOf(page)
+  const standard = standardWord(page.ppe.standard)
   const sheetFacts = [
     { label: t('sheet.type'), value: words.t(typeKey(page.type)) },
     { label: t('sheet.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
-    { label: t('sheet.sizes'), value: page.measures?.mode === 'MADE_TO_MEASURE' ? t('sheet.mtm') : page.sizes.range || t('sheet.noSizes') },
-    { label: t('sheet.protection'), value: ppeWords(page.ppe, words.t) },
+    { label: t('sheet.sizes'), value: page.measures?.mode === 'MADE_TO_MEASURE' ? t('sheet.mtm') : page.sizes.list.join(' · ') || t('sheet.noSizes') },
+    ...(material ? [{ label: t('sheet.material'), value: 'text' in material ? material.text : t(`sheet.${material.key}`) }] : []),
+    ...(page.protective ? [{ label: t('sheet.protection'), value: page.ppe.class ? (standard ? t('sheet.ceClassStandard', { class: page.ppe.class, standard }) : t('sheet.ceClass', { class: page.ppe.class })) : t('sheet.notChosen') }] : []),
   ]
+  const sizes = sizesAnswerOf(page)
+  const rowPicture = bandPictureOf(page)
   return (
     <>
       {/* owb-pd-lm8 (look match A9, prototype prodBody portal): the tinted answer card with its icon tile; Facts │ Sizes, Your price │ Your
@@ -103,54 +127,98 @@ function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload }: { mod
         </div>
       </Section>
       <div className="fw-pt-pairs">
+        {/* owr-s4-14b (item 10; design prod.js:81 `kv([Name, Type, Family, Materials, Protection])`, door portal: no Code, no Revision; v2.css:883
+            `.kv` as many 170 px columns as fit): Type is the kind's word, Materials the sheet's names, Protection only for a protective
+            product ("CE class AA" / "No class yet"); no description line (the design has none). */}
         <Section id="pp-facts" icon={<FileText />} tone="slate" title={t('overview.facts.title')} info={<p>{t('overview.facts.info')}</p>}>
           <KeyValue
-            columns={2}
+            className="fw-pprod-kv"
             items={[
               { label: t('overview.facts.name'), value: page.name },
-              { label: t('overview.facts.type'), value: `${words.t(typeKey(page.type))}${page.season ? ` · ${page.season}` : ''}` },
+              { label: t('overview.facts.type'), value: words.t(typeKey(page.type)) },
               { label: t('overview.facts.family'), value: t(page.family === 'OWN' ? 'overview.facts.own' : 'overview.facts.range') },
-              { label: t('overview.facts.protection'), value: ppeWords(page.ppe, words.t) },
+              ...(material ? [{ label: t('overview.facts.materials'), value: 'text' in material ? material.text : material.key === 'notChosen' ? <span className="fw-pprod-muted">{t('overview.facts.notChosen')}</span> : t('overview.facts.fabric') }] : []),
+              ...(page.protective ? [{ label: t('overview.facts.protection'), value: page.ppe.class ? t('overview.facts.ceClass', { class: page.ppe.class }) : <span className="fw-pprod-muted">{t('overview.facts.noClass')}</span> }] : []),
             ]}
           />
-          {page.description ? <p className="fw-pprod-text">{page.description}</p> : null}
         </Section>
-        <Section id="pp-sizes-short" icon={<Ruler />} tone="blue" title={t('overview.sizes.title')} answer={page.sizes.range ? t('overview.sizes.range', { range: page.sizes.range }) : t('sizes.noRange')} info={<p>{t('overview.sizes.info')}</p>}>
-          {page.sizes.base ? <Quiet>{t('sizes.base', { size: page.sizes.base })}</Quiet> : null}
+        {/* owr-s4-14b (item 10; design prod.js:76 sizesSec, door portal): "<b>50 to 54.</b> The base size is 52." (made to measure: "<b>Made to
+            measure.</b> Each piece is cut to the rider's measurements.") with the count, then a chip per size (`.szb`, v2.css:562). */}
+        <Section
+          id="pp-sizes-short"
+          icon={<Ruler />}
+          tone="blue"
+          count={sizes.kind === 'range' || sizes.kind === 'one' ? page.sizes.list.length : null}
+          title={t('overview.sizes.title')}
+          answer={
+            sizes.kind === 'mtm' ? (
+              <>
+                <b>{t('overview.sizes.mtm')}</b> {t('overview.sizes.mtmHow')}
+              </>
+            ) : sizes.kind === 'none' ? (
+              t('overview.sizes.none')
+            ) : (
+              <>
+                <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sizes.first, last: sizes.last }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
+                {sizes.base ? ` ${t('overview.sizes.base', { size: sizes.base })}` : ''}
+              </>
+            )
+          }
+          info={<p>{t('overview.sizes.info')}</p>}
+        >
+          {sizes.kind === 'range' || sizes.kind === 'one' ? (
+            <ul className="fw-pprod-sizes" aria-label={t('overview.sizes.title')}>
+              {page.sizes.list.map((size) => (
+                <li key={size} className="fw-pprod-size">
+                  {size}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </Section>
       </div>
       <div className="fw-pt-pairs">
+        {/* owr-s4-14b (item 10; design prod.js:82 `sec({ title:'Your price', icon:'tag', acts: money ? sbtn(… 'Agreed prices', 'tag') })`): one
+            sentence and the "Agreed prices" button (the portal's page; only for a person who may open it). No table per colour: the design
+            has none, and the Agreed prices page shows the agreed price of each. */}
         <Section
           id="pp-price"
           icon={<Tag />}
           tone="emerald"
           title={t('overview.price.title')}
           answer={page.price ? (page.price.from ? t('overview.price.from', { price: words.price(page.price.from, page.price.currency) ?? '—' }) : t('overview.price.none')) : t('overview.price.notInRole')}
+          buttons={
+            page.price && model.agreedHref
+              ? [
+                  <Button key="agreed" size="sm" asChild>
+                    <Link href={model.agreedHref}>
+                      <Tag size={13} aria-hidden /> {t('overview.price.agreed')}
+                    </Link>
+                  </Button>,
+                ]
+              : []
+          }
           info={<p>{t('overview.price.info')}</p>}
         >
-          {page.price && page.price.byColour.some((row) => row.price) ? (
-            <SummaryTable
-              label={t('overview.price.title')}
-              columns={[t('overview.price.colour'), t('overview.price.each')]}
-              align={[undefined, 'right']}
-              rows={page.price.byColour.map((row) => ({ id: row.colour, cells: [row.colour, words.price(row.price, page.price!.currency) ?? t('overview.price.ask')] }))}
-              stackOnPhone
-            />
-          ) : null}
+          {null}
         </Section>
         {page.orders !== null ? (
-          <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orders.length || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : t('overview.orders.answer', { count: page.orders.length })} info={<p>{t('overview.orders.info')}</p>}>
+          // owr-s4-14b (item 10; design prod.js:80 `linkrow`: `${orderPic(o, 28)}<b>${portalNo(o)}</b> · ${o.subject}<small>${lifeWords(o)}</small>` +
+          // chevron; answer only when there is none): the picture is this product's own (it is in each of these orders; the orders read
+          // sends no picture), "Your order 11 · Spring kit 2026", the life words.
+          <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orders.length || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : undefined} info={<p>{t('overview.orders.info')}</p>}>
             {page.orders.length > 0 ? (
               <ul className="fw-pprod-rows">
                 {page.orders.map((row) => (
                   <li key={row.id}>
                     <Link className="fw-pprod-row" href={row.href}>
+                      {rowPicture ? <img className="fw-pprod-rowpic" src={rowPicture} alt="" loading="lazy" decoding="async" /> : <span className="fw-pprod-rowpic" aria-hidden />}
                       <span className="fw-pprod-rowtext">
-                        <b>{row.label}</b>
-                        <span className="fw-pprod-rowsub">
-                          {row.state}
-                          {row.on ? ` · ${words.day(row.on)}` : ''} · {t('overview.orders.pieces', { count: row.pieces })}
+                        <span>
+                          <b>{row.number}</b>
+                          {row.subject ? ` · ${row.subject}` : ''}
                         </span>
+                        <span className="fw-pprod-rowsub">{row.state}</span>
                       </span>
                       <ChevronRight size={16} aria-hidden />
                     </Link>
@@ -163,28 +231,52 @@ function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload }: { mod
       </div>
       {/* owr-s4-7 (round 38 techPortalCard, prototype prodBody: after Your orders with it, before Ask for a change): the customer's OWN design only. */}
       {model.techPacks ? <TechPackCard card={model.techPacks} onRetry={onTechPackRetry} onDownload={onTechPackDownload} /> : null}
-      <Section
-        id="pp-change"
-        icon={<ArrowLeftRight />}
-        tone="slate"
-        title={t('overview.change.title')}
-        answer={t('overview.change.answer')}
-        buttons={[
-          model.askHeld ? (
-            <Button key="ask" size="sm" heldReason={words.t(model.askHeld)}>
-              {t('overview.change.ask')}
-            </Button>
-          ) : (
-            <Button key="ask" size="sm" asChild>
-              <a href={model.askHref}>{t('overview.change.ask')}</a>
-            </Button>
-          ),
-        ]}
-        info={<p>{t('overview.change.info')}</p>}
-      >
-        <Quiet>{t('overview.change.how')}</Quiet>
+      {/* owr-s4-14b (item 10; design prod.js:133-138 prodChanges, door portal): "No change is asked.", then the inline "What must change?"
+          (For example: a wider collar, 200) → "Ask for the change" (send) — today's command (New order's request with the product carried
+          in, the typed words with it), ONE path: no head button any more. */}
+      <Section id="pp-change" icon={<ArrowLeftRight />} tone="slate" title={t('overview.change.title')} answer={t('overview.change.none')} info={<p>{t('overview.change.info')}</p>}>
+        <AskChange askHref={model.askHref} held={model.askHeld ? words.t(model.askHeld) : null} onAsk={onAskChange} />
       </Section>
     </>
+  )
+}
+
+/** "What must change?" → "Ask for the change" (design prod.js:137, :181 `sayBad('Write what must change first.', 'pchg')`): Enter sends too. */
+function AskChange({ askHref, held, onAsk }: { askHref: string; held: string | null; onAsk?: (href: string) => void }) {
+  const t = useT(PRODUCT_NS)
+  const [text, setText] = useState('')
+  const [first, setFirst] = useState(false)
+  return (
+    <form
+      className="fw-pprod-ask"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (held) return
+        if (!text.trim()) {
+          setFirst(true)
+          return
+        }
+        onAsk?.(changeHrefOf(askHref, text))
+      }}
+    >
+      <div className="fw-pprod-ask-field">
+        <Field label={t('overview.change.field')} error={first && !text.trim() ? t('overview.change.first') : undefined}>
+          <Input
+            value={text}
+            maxLength={CHANGE_MAX}
+            placeholder={t('overview.change.placeholder')}
+            aria-label={t('overview.change.fieldLabel')}
+            onChange={(event) => {
+              setText(event.target.value)
+              setFirst(false)
+            }}
+          />
+        </Field>
+      </div>
+      <Button type="submit" heldReason={held}>
+        <Send size={14} aria-hidden /> {t('overview.change.send')}
+      </Button>
+    </form>
   )
 }
 
