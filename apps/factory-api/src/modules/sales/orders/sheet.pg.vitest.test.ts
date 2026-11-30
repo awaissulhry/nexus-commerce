@@ -54,6 +54,8 @@ describe('SH-1 one list over both records', () => {
     expect(page.rows.map((row) => row.id)).toEqual(expect.arrayContaining([w.ids.so1, w.ids.rq1]))
     const request = page.rows.find((row) => row.id === w.ids.rq1)!
     expect(request).toMatchObject({ kind: 'REQUEST', life: 'SENT', where: null, promised: null, party: { id: w.ids.p1 } })
+    // owb-of-wf5 (the Owner's "Follow the design": canEditOrder, the office types a SENT order's cells as a draft's): orders.manage → DRAFT.
+    expect(request.may).toEqual({ confirm: true, deleteDraft: false, editLines: 'DRAFT' })
     // owb-of-wf2: + departments (W5) and lastChange (W3), additive.
     expect(Object.keys(request).sort()).toEqual(['customerOnHold', 'daysLate', 'departments', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pieces', 'promised', 'restricted', 'subject', 'version', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
