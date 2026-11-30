@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { Info, Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
-import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone } from '../model'
+import { actHeldOf, windowFootOf, windowFootShown, windowKeyOf, type WindowTone, type WindowWidth } from '../model'
 import { useWindowWords } from '../words'
 import '../room.css'
 import '../window-shell.css'
@@ -48,10 +48,23 @@ export interface WindowShellProps {
   /** The host's other doors, at the foot's left (a quiet "Print again…"). */
   readonly more?: ReactNode
   /**
+   * owr-b-18 (18.4; prototype js/ship.js:186, css/base.css:222 `.mfoot{justify-content:flex-end}`, css/v2.css:851 `.mfoot{gap:10px}`,
+   * :860 the phone's `column-reverse`): the host's door RIGHT BESIDE the act ("Mark as packed" · "Ship it now"; "Unpack" · "Ship it") — on
+   * the right, 10 px before the act (after the way out, if any); a direct button of the foot, so it wears the foot's buttons and, on a
+   * phone, stacks under the act at the full width. The host draws it (a DS Button). Absent (or false): none; `more` keeps its place.
+   */
+  readonly beside?: ReactNode
+  /**
    * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the whole screen less 60 px at each edge, its body
    * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
    */
   readonly size?: 'md' | 'lg' | 'xl' | 'full'
+  /**
+   * owr-b-18 (18.1): one of the design's widths on a PC instead of the size's (model WINDOW_WIDTHS: 520 · 760 · 780 · 860 · 880 · 980 ·
+   * 1180 — e.g. the shipment window's 760, prototype `.sendmodal`); the factory Modal draws it, a phone keeps the bottom sheet; `full`
+   * keeps its own room (window-width.css leaves it out). Absent: `size` as before.
+   */
+  readonly width?: WindowWidth
   /**
    * owb-of-lm6, owr-b-10 (prototype ui.js:285 modalShell + M_ICON): the head's icon tile, left of the name, in its tone (one of the DS
    * group tones) — drawn by the factory Modal (lib/i18n/ds-parts, view/WindowTitle). Absent: the design's own default, `Info` in
@@ -59,20 +72,32 @@ export interface WindowShellProps {
    */
   readonly icon?: LucideIcon | null
   readonly tone?: WindowTone
+  /**
+   * owr-b-18 (18.2; prototype js/ship.js:181 `<div class="mtitle">…</div>${shChip(sh, false)}${ibtn('closeModal' …)}`, css/v2.css:849
+   * `.mhead{gap:12px}` `.mtitle{flex:1;min-width:0}`): a state chip in the head ("Draft") — after the name and its line, which take the
+   * room, so it stands at the head's right, 12 px before the ×, centred with them; on a phone in the same place. The host draws it (a DS
+   * Tag / Pill). Absent (or false): none.
+   */
+  readonly headChip?: ReactNode
   /** owb-of-lm6: a minimise button in the head (the host keeps what is typed and draws the window small). Absent: none. */
   readonly onMinimise?: () => void
-  /** owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`. */
-  readonly leave?: string
+  /**
+   * owb-of-lm6: the way out's own words instead of Cancel / Close ("Save and close"); it still calls `onClose`.
+   * owr-b-18 (18.3; prototype js/ship.js:186): `false` — no way-out button in the foot, the design's feet that hold their acts only (a
+   * draft shipment: Mark as packed · Ship it now; a delivered one: Close alone, given as the act). Escape, the head's ×, the backdrop and
+   * the phone sheet's pull still close the window (the DS Modal's own, `onClose`); a foot left with nothing to press is not drawn.
+   */
+  readonly leave?: string | false
   /** Why the window cannot close now (while an act runs): the X, Escape and the backdrop wait and say why. */
   readonly closeHeld?: string | null
   /** The body: it scrolls between the name and the foot. */
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, beside, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
-  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
+  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false })
   const held = act ? actHeldOf(act, t('busy')) : null
 
   // ⌘ Enter anywhere in THIS window (its body or its foot) does the act; a window opened over it keeps the key (its own target).
@@ -104,6 +129,9 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
             {leave ?? t(foot.leave)}
           </Button>
         )
+      case 'beside':
+        // owr-b-18 (18.4): no wrapper — the host's button is the foot's own child, as the design's `.btn` in `.mfoot`
+        return <Fragment key="beside">{beside}</Fragment>
       case 'act':
         return act ? (
           <Button key="act" size="sm" variant={act.danger ? 'danger' : 'primary'} heldReason={held} aria-busy={act.busy || undefined} aria-keyshortcuts="Meta+Enter Control+Enter" onClick={act.onAct}>
@@ -118,14 +146,19 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
     }
   })
 
+  // owr-b-18 (18.2): the state chip, first among the head's actions — right after the name block (the DS head: name · actions · X).
+  const chip = headChip == null || headChip === false ? null : <span className="fw-wsh-chip">{headChip}</span>
   // owb-of-lm6: the minimise button among the head's actions (before the DS X). owr-b-10: the head's icon tile is the factory Modal's.
   const headActions = onMinimise ? (
-    <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
-      <Minus size={16} aria-hidden />
-    </Button>
-  ) : undefined
+    <>
+      {chip}
+      <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
+        <Minus size={16} aria-hidden />
+      </Button>
+    </>
+  ) : (chip ?? undefined)
   return (
-    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
+    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} width={width} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={windowFootShown(foot) ? <>{parts}</> : undefined}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

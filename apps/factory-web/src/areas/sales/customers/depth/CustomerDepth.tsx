@@ -6,7 +6,8 @@ import type { Party } from '../../../parties/_shared/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { NS } from './model'
 import { useCustomerDepth, type CustomerDepthState } from './use-depth'
-import { HoldDialogView } from './view/HoldCard' // F-CM-301: Money's Credit & terms opens the same window
+import { HoldDialogView, type HoldCardModel } from './view/HoldCard' // F-CM-301: Money's Credit & terms opens the same window
+import { partyName } from '../../../parties/_shared/model' // owr-s2-20: the window names the customer
 import type { TermsDepth } from '../record/terms/use-terms-tab' // F-CT-402: the Terms & requirements tab's part of the provider
 import './depth.css'
 
@@ -55,33 +56,45 @@ export function useCustomerPrivacy(reload?: () => void): { readonly state: Custo
 // F-CA-115: end
 
 // ---- F-CM-301 (customer MONEY tab, cm-w3 W3.1; 13-backend §4.2): the hold for Money's Credit & terms — the provider's ONE hold state,
-// shared with Terms & requirements: Put on hold… and Release… (the one hold in force, with its version) open the Terms tab's own window,
-// drawn where Money asks for it. `release` is null while the holds are read, or when several are in force (Terms lists each one).
-export function useCustomerHold(party: Party): { readonly place: () => void; readonly release: (() => void) | null; readonly window: ReactNode } {
+// shared with Terms & requirements: Put on hold… and Release… (the one hold in force, with its version) open the Terms tab's own window.
+// `release` is null while the holds are read, or when several are in force (Terms lists each one).
+// owr-s2-20 (the Owner, 2026-11-30 "One hold"): the window is mounted ONCE per record (`window`, by cu/record/CustomerRecord.tsx — Terms
+// and Money no longer mount their own: the state is one, two mounts would open two windows); the record's More actions menu opens it too
+// (`place`, drawn while `mayPlace`: the server's answer first, the session's parties.hold as the fallback). `place` names the customer's
+// own company when it has one. No party yet: no window.
+export function useCustomerHold(party: Party | null | undefined): { readonly place: () => void; readonly release: (() => void) | null; readonly window: ReactNode; readonly mayPlace: boolean } {
   const state = useDepth()
   const { prefix } = useAddresses()
   const holds = state.holds.read.status === 'ready' ? state.holds.read.value.holds.filter((hold) => hold.inForce) : null
   const single = holds && holds.length === 1 ? holds[0]! : null
+  const place = () => state.holds.onPlace(party?.companyId ?? undefined)
   return {
-    place: () => state.holds.onPlace(),
+    place,
     release: single ? () => state.holds.onRelease(single) : null,
-    window: <HoldDialogView model={{ read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies }} actions={state.holds} />,
+    window: party ? <HoldDialogView model={holdModelOf(state, party, prefix)} actions={{ ...state.holds, onPlace: place }} /> : null,
+    mayPlace: state.can.hold && (state.holds.read.status === 'ready' ? state.holds.read.value.mayPlace : true),
   }
+}
+
+/** owr-s2-20: the window's model — the provider's ONE hold state and the customer it names. */
+function holdModelOf(state: CustomerDepthState, party: Party, prefix: string): HoldCardModel {
+  return { read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies, party: { name: partyName(party), code: party.code, companyId: party.companyId } }
 }
 // ---- end F-CM-301
 
 // ---- F-CT-402 (customer Terms & requirements, ct-w1 W1.4; 13-backend §6.5; Z5): the tab's part of the provider — its ONE holds,
-// company-terms and requirements reads (Money and the Overview read them too), the hold window (HoldDialogView, the one Money opens:
-// one state), a company-terms write's answer kept here, and the notice of the acts made on Terms. No second read of any of it.
+// company-terms and requirements reads (Money and the Overview read them too), the hold's acts (the window, HoldDialogView, is the
+// record's — owr-s2-20: mounted once), a company-terms write's answer kept here, and the notice of the acts made on Terms. No second read
+// of any of it.
 export function useCustomerTerms(party: Party | null | undefined): TermsDepth | null {
   const state = useDepth()
-  const { prefix } = useAddresses()
   if (!party) return null
   return {
     holds: state.holds.read,
     companyTerms: state.terms.read,
     requirements: state.requirements.read,
-    hold: { model: { read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies }, actions: state.holds },
+    // owr-s2-20: the hold's acts only (the window is the record's, mounted once); Put on hold… names the customer's own company.
+    hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId ?? undefined) } },
     // F-CT-505 (ct-w2 W2.1): the requirement windows, the provider's ONE state (the style search with this customer named, S1).
     requirementsWindow: {
       model: { read: state.requirements.read, can: state.can, status: party.status, dialog: state.requirements.dialog, styles: state.requirements.styles, files: state.requirements.files, companies: state.companies, styleQuery: state.requirements.styleQuery },

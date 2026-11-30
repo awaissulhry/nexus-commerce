@@ -14,6 +14,7 @@ import { batteryOf, bindingOf, bindingProblem, DEVICE_TABS, deviceTileMatch, isO
 // ---- B-TH-269: the device on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { inUseSinceWords } from './columns'
 import { EnrolWizard, RevokeConfirm } from './DeviceDialogs'
 
@@ -59,7 +60,8 @@ function DeviceRecord({ model, actions, thread, printThread }: { model: DeviceRe
   // Not found, no right, a failed read, loading: the band and its state inside the frame, no thread yet.
   if (!device) {
     return (
-      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('nav.devices') : <Skeleton width={260} height={22} />, moreLabel: t('common.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the device is read).
+      <RecordFrame {...frame} thread={null} band={{ back: backLink, title: model.problem ? t('nav.devices') : <Skeleton width={260} height={22} />, moreLabel: t('common.more'), design: true }}>
         {model.problem ? (
           <RecordProblem
             problem={model.problem}
@@ -86,22 +88,26 @@ function DeviceRecord({ model, actions, thread, printThread }: { model: DeviceRe
         {...frame}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'Device', id: device.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
+          // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Devices · its name · "kind · site" in plain words · ONE pill · the in-use
+          // chip, outlined in its tone · New code · ⋯ (the shell's Print INSIDE it, Keyboard).
           title: device.name,
-          status: <Pill tone={STATUS_TONE[device.status] ?? 'neutral'}>{t(`devices.status.${device.status}`)}</Pill>,
-          meta: (
-            <span className="fw-adm-tags">
-              <span>{[t(`devices.kind.${device.kind}`), model.site?.name].filter(Boolean).join(' · ')}</span>
-              {device.inUse && <Tag tone="info">{inUseSinceWords(device, { t, locale, now: new Date(model.now).getTime() }) ?? t('devices.inUse')}</Tag>}
-            </span>
-          ),
+          ref: [t(`devices.kind.${device.kind}`), model.site?.name].filter(Boolean).join(' · '),
+          status: <Pill tone={STATUS_TONE[device.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[device.status] ?? 'neutral')}>{t(`devices.status.${device.status}`)}</Pill>,
+          ...(device.inUse
+            ? {
+                meta: <Tag tone="info" className={chipClassOf('info')}>{inUseSinceWords(device, { t, locale, now: new Date(model.now).getTime() }) ?? t('devices.inUse')}</Tag>,
+              }
+            : {}),
           primary: (
             <Button size="sm" onClick={() => actions?.onRenew?.(device)} heldReason={!model.can.manage ? t('held.needs', { right: t('right.devices_manage') }) : revoked ? t('device.held.revoked') : null}>
               {t('devices.newCode')}
             </Button>
           ),
           moreLabel: t('common.moreFor', { name: device.name }),
+          design: true, // owr-b-6a
         }}
       >
         <div className="fw-adm">

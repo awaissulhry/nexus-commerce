@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
+// owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
+import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
 import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
@@ -47,6 +49,8 @@ const callView = output({
   escalated: z.boolean(),
   /** The place on the basket's picture, 0-8 (a 3 x 3 grid), or null. */
   spot: z.number().int().nullable(),
+  /** owr-s5-15 (W-19 (2)): who answers an ask — the person the worker picked in the Ask window, else by its code; null for a problem. */
+  to: z.enum(ASK_TO_KINDS).nullable(),
 })
 
 /**
@@ -125,6 +129,9 @@ export const basketView = output({
   route: output({
     /** The basket has a route of its own (a route edit stands). */
     own: z.boolean(),
+    /** owr-s5-16 (look W-95; design core.js openStages): the departments "Add a step" may offer (what the site can do: route-edits.ts
+     *  addableDepartments); [] for a reader who may not change the route. */
+    addable: z.array(id()),
     steps: z.array(output({ operationId: id(), seq: z.number(), name: z.string(), department: departmentView.nullable(), state: z.enum(STEP_STATES), added: z.boolean() })),
   }),
   place: output({
@@ -154,6 +161,12 @@ export const basketView = output({
     answer: output({ callId: id(), words: z.string(), at: instant() }).nullable(),
   }),
   restricted: z.enum(RESTRICTIONS).nullable(),
+  /**
+   * owr-s5-15 (design P/floor.js:53, P/core.js:388): on a RESTRICTED basket, the one-tap "Ask the team leader" — the site's ACTIVE
+   * ASK_ACCESS help-call type (`typeId` null: the site has none or switched it off; the lock then opens the Ask window as before) and
+   * `asked`: this person's (or this device's) ask for the basket waits (the yellow "Asked" chip). null on every other basket.
+   */
+  access: output({ typeId: id().nullable(), asked: z.boolean() }).nullable(),
   quality: output({
     operationId: id(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),

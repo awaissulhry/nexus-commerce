@@ -6,7 +6,7 @@ import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factor
 import { basketPlace, effectiveMoves, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
-import { floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
+import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
@@ -37,7 +37,8 @@ import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
 import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
-import { asUnknownBasket, basketWordsFor, departmentLooks, designWordsOf, hereOfDevice, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker, type CallRow, type EditRow, type MoveRow, type OrderFacts } from './store'
+import { addableDepartments } from './route-edits'
+import { asUnknownBasket, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -111,6 +112,17 @@ function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) 
   return call ? flagOf(call, now) : null
 }
 
+/**
+ * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type (null: none, or switched off),
+ * and whether an ask of this person (the call names them) or of this device waits on the basket. Read in the floor's own scope: its
+ * site's types and the basket's calls only; nothing of another person goes back (a yes or no of the reader's own).
+ */
+async function accessOf(db: Reader, floor: { readonly actorId: string; readonly deviceId: string }, siteId: string, calls: readonly CallRow[]): Promise<NonNullable<BasketView['access']>> {
+  const type = await db.helpCallType.findFirst({ where: { siteId, code: ACCESS_ASK_CODE, active: true }, select: { id: true } })
+  const asked = calls.some((row) => row.typeCode === ACCESS_ASK_CODE && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
+  return { typeId: type?.id ?? null, asked }
+}
+
 /** The basket's history (reports that stand, moves, route edits), oldest first, in the floor's words. */
 function historyOf(input: { readonly reports: readonly { readonly serverTime: Date; readonly workOrderOperationId: string; readonly workerId: string | null; readonly deviceId: string | null }[]; readonly moves: readonly MoveRow[]; readonly edits: readonly EditRow[]; readonly helps?: readonly { readonly createdAt: Date; readonly workerId: string | null; readonly workOrderOperationId: string | null }[]; readonly departmentNo: (operationId: string | null) => number | null; readonly viewerWorkerId: string | null }): History[] {
   const MOVE_WHAT: Record<MoveRow['kind'], HistoryKind> = { FORWARD: 'MOVED_FORWARD', BACK: 'MOVED_BACK', TAKEN_HERE: 'TAKEN_HERE', UNDO: 'MOVE_UNDONE' }
@@ -174,7 +186,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const place = basketPlace(route, flow.standing, bundleId, moves)
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
-    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true } })
+    const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true, companyId: true } })
     const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
@@ -232,7 +244,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
+  // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
+  const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
 
+  // owr-s5-16 (look W-95; design core.js openStages): the departments "Add a step" may offer on this basket (./route-edits.ts
+  // addableDepartments: what the site can do), for a reader who may change its route; none for anyone else.
+  const addable = holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null && header ? await caller.withClient((db: Reader) => addableDepartments(db, { siteId: card.workOrder.siteId, companyId: header.companyId, kinds: new Set<string>(facts.operations.map((operation) => operation.workCentreKind)) })) : []
   const notes = floor && !hidden ? (await myWorkMessages(caller, { workOrderId })).messages : []
   const designNote = notes.find((note) => DESIGN_CHANGED.test(note.text)) ?? null
   const picture = hidden ? null : await pictureOf(caller, order.picture)
@@ -301,6 +318,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     picture,
     route: {
       own: ownRoute(facts.edits),
+      addable,
       steps: stepStates(facts.route, facts.place).map((step) => {
         const operation = byId.get(step.operationId)!
         return { operationId: step.operationId, seq: operation.seq, name: operation.name, department: look(step.operationId), state: step.state, added: step.added }
@@ -320,6 +338,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
     },
     restricted,
+    access,
     quality,
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),

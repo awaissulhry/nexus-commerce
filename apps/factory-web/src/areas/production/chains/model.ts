@@ -17,12 +17,6 @@ export function cellOf(lot: ChainLot, operationId: string): { readonly done: num
   return { done: cell?.done ?? 0, waiting: cell?.waiting ?? 0 }
 }
 
-/** The slowest step (the server's mark), or null when no step is marked. */
-export const slowestOf = (chain: Pick<Chain, 'steps'>): { readonly step: ChainStep; readonly index: number } | null => {
-  const index = chain.steps.findIndex((step) => step.slowest)
-  return index >= 0 ? { step: chain.steps[index]!, index } : null
-}
-
 /** A cell is full when the lot's pieces are all done there (only when the server gives the lot's quantity). */
 export const cellFull = (lot: ChainLot, done: number): boolean => lot.quantity !== undefined && lot.quantity > 0 && done >= lot.quantity
 
@@ -46,6 +40,13 @@ export function chainFacts(chain: Pick<Chain, 'lots'>): { readonly pieces: numbe
 export const stepShare = (step: Pick<ChainStep, 'done'>, pieces: number): number => (pieces > 0 ? Math.min(100, Math.round((step.done / pieces) * 100)) : 0)
 
 // ---- owb-fl-lm11 (look row 30: P/lines.js chainHead, P/ui.js lifeChip0 + lifeTone, P/core.js whereOf `chain`) --------------------
+
+/**
+ * owr-s5-17 (look row W-8 (1); P/core.js whereOf `o.chain`, P/ui.js lifeChip0 `w.chain`): an order MADE on the chain — in production,
+ * or still Confirmed while its work stands on the line (the chain reads only live work), as the prototype's order on a chain is always
+ * "in production" — wears the step it is at; any other life its own word. The floor's chain the same (floor/chains/model MADE_ON_CHAIN).
+ */
+export const madeOnChain = (life: string | null | undefined): boolean => life === 'CONFIRMED' || life === 'IN_PRODUCTION'
 
 /**
  * Where the chain is (the life chip of an order made on a chain, and the head card's colour): the first step not done for every

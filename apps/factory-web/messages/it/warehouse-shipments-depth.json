@@ -977,8 +977,7 @@
       "INCOTERM": "Un altro Incoterm",
       "BILL_TO_VAT": "Fattura un'altra partita IVA",
       "ORDER_STATE": "Non è un ordine aperto",
-      "SHIPMENT_STATE": "La spedizione non è più una bozza",
-      "CUSTOMER_HOLD": "Il cliente è bloccato"
+      "SHIPMENT_STATE": "La spedizione non è più una bozza"
     }
   },
   "elsewhere": {

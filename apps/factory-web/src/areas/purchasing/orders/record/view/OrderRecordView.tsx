@@ -30,6 +30,7 @@ import '../../../../_shared/buying/buying.css'
 // ---- B-TH-263: the order on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 
 const JOURNEY = ['drafted', 'sent', 'confirmed', 'receiving', 'received'] as const
 
@@ -73,7 +74,8 @@ function OrderRecord({ model, actions, thread, printThread, fields, invoices }: 
       <RecordFrame
         recordType="PurchaseOrder"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('po.record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('po.record.title'), moreLabel: t('record.more') }}
+        // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the order is read).
+        band={{ back: <Link href={listHref}>{t('po.record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('po.record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('po.record.dockLabel')}
       >
@@ -201,7 +203,7 @@ function ReadyOrder({ order, model, actions, thread, printThread, fields, invoic
     { id: 'supplierView', label: t('po.record.supplierView'), onSelect: () => actions?.onSupplierView?.() },
     ...(preview ? [{ id: 'preview', label: t('po.record.previewPdf'), ...('href' in preview ? { description: t('po.record.previewPdfHint'), href: preview.href, target: '_blank' as const } : { disabled: true, description: t(preview.held) }) }] : []),
     ...(order.status === 'DRAFT' && model.can.poManage ? [{ id: 'details', label: t('po.record.editDetails'), onSelect: () => actions?.onDialog?.({ kind: 'details', draft: detailsOf(order) }) }] : []),
-    ...(order.status === 'SENT' && model.can.poSend ? [{ id: 'newLink', label: t('po.step.newLink'), onSelect: () => actions?.onDialog?.({ kind: 'newLink', message: '' }) }] : []),
+    // owr-b-5b (D12, R6): "Send a new link" left the ⋯ — it is the same act as the main of every sent order (nextStep: SENT → newLink).
     // B-W2a-69: Change → the next revision's draft; the confirm-by; a reminder by hand.
     ...(change === null ? [{ id: 'change', label: td('change.open', { revision: order.revision + 1 }), onSelect: () => actions?.onDialog?.({ kind: 'change', note: '' }) }] : []),
     ...(confirmByHeld(order, model.can) === null ? [{ id: 'confirmBy', label: td('confirmBy.move'), onSelect: () => actions?.onDialog?.({ kind: 'confirmBy', confirmBy: order.confirmBy ?? '' }) }] : []),
@@ -226,26 +228,46 @@ function ReadyOrder({ order, model, actions, thread, printThread, fields, invoic
         printThread={printThread}
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+        record={thread ? { type: 'PurchaseOrder', id: order.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${model.prefix}/purchasing/orders`}>{t('po.record.back')}</Link>,
-          title: (
-            <span className="fw-by-title">
-              {order.number} <span className="fw-by-title-sub">· {order.supplier.name}</span>
-            </span>
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 8; prototype ui.js bandHTML): the design band — ‹ Purchase orders · the number · its
+          // supplier in plain words · ONE pill · the chips (revision, Sample order, what it buys for, "site · currency · contact" — each the
+          // design's flag) · ONE main (Receive goods / Send / Review / Send a new link, its variant kept) · ⋯ (today's lines, Print inside).
+          title: <span className="fw-by-title">{order.number}</span>,
+          ref: order.supplier.name,
+          status: (
+            <Pill tone={STATUS_TONE[order.status]} className={chipClassOf(STATUS_TONE[order.status])}>
+              {t(`poStatus.${order.status}`)}
+            </Pill>
           ),
-          status: <Pill tone={STATUS_TONE[order.status]}>{t(`poStatus.${order.status}`)}</Pill>,
           meta: (
             <>
-              {order.revision > 1 && <Tag tone="neutral">{t('po.record.revision', { revision: order.revision })}</Tag>}
+              {order.revision > 1 && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t('po.record.revision', { revision: order.revision })}
+                </Tag>
+              )}
               {/* B-W2b-347: a PO of type Sample says so and what it buys for (not counted in production spend). */}
-              {order.sample && <Tag tone="info">{t('po.record.sampleOrder')}</Tag>}
-              {order.sample?.style && <span className="fw-by-hint">{t(order.sample.round ? 'po.record.sampleForRound' : 'po.record.sampleFor', { style: `${order.sample.style.code} ${order.sample.style.name}`, round: order.sample.round?.number ?? '' })}</span>}
-              <span className="fw-by-hint">{[`${order.site.code} · ${order.site.name}`, order.currency, order.contact ? order.contact.name : null].filter(Boolean).join(' · ')}</span>
+              {order.sample && (
+                <Tag tone="info" className={chipClassOf('info')}>
+                  {t('po.record.sampleOrder')}
+                </Tag>
+              )}
+              {order.sample?.style && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t(order.sample.round ? 'po.record.sampleForRound' : 'po.record.sampleFor', { style: `${order.sample.style.code} ${order.sample.style.name}`, round: order.sample.round?.number ?? '' })}
+                </Tag>
+              )}
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {[`${order.site.code} · ${order.site.name}`, order.currency, order.contact ? order.contact.name : null].filter(Boolean).join(' · ')}
+              </Tag>
             </>
           ),
           primary,
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5b
         }}
       >
         {/* The journey and what waits for whom head the body (the band is one row). */}

@@ -2,10 +2,9 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { FileX, MoreHorizontal, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { FileX, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -18,6 +17,9 @@ import { moveHeld, REFUND_TONE, refundHeld, type RefundMove, type RefundTarget }
 import { RefundDialog, RefundMoveDialog } from '../../refunds/view/RefundDialogs'
 import { PAYMENT_TABS, type PaymentRecordActions, type PaymentRecordModel } from '../record-model'
 import '../../../_shared/finance.css'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the payment on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { PaymentRecordActions, PaymentRecordModel } from '../record-model'
 
@@ -47,39 +49,40 @@ function PaymentRecord({ model, actions, depth }: { model: PaymentRecordModel; a
   const t = useT('finance')
   const listHref = `${model.prefix}/finance/payments`
   const loaded = model.payment
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 37): before the payment is read (reading, failed, not found, no right) the
+  // page draws the same design band as once it is read (‹ Payments and its word, a Skeleton while it reads) with today's card.
   if (loaded.status !== 'ready') {
     return (
-      <div className="fw-fin">
-        <div className="fw-fin-band">
-          <DetailHeader backAsChild backLabel={<Link href={listHref}>{t('payment.back')}</Link>} title={loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('payment.title')} />
+      <RecordFrame recordType="Payment" personId={null} thread={null} threadLabel={t('payment.title')} band={{ back: <Link href={listHref}>{t('payment.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('payment.title'), moreLabel: t('record.more'), design: true }}>
+        <div className="fw-fin">
+          {loaded.status === 'loading' ? (
+            <Card padded aria-busy="true">
+              <p className="fw-fin-hint" role="status">
+                <Spinner size={14} /> {t('payment.loading')}
+              </p>
+            </Card>
+          ) : (
+            <Card padded>
+              <EmptyState
+                icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
+                title={t(`payment.state.${loaded.status}.title`)}
+                description={loaded.status === 'error' ? t(loaded.problem) : t(`payment.state.${loaded.status}.body`)}
+                action={
+                  loaded.status === 'error' ? (
+                    <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                      {t('common.retry')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" asChild>
+                      <Link href={listHref}>{t('payment.backToList')}</Link>
+                    </Button>
+                  )
+                }
+              />
+            </Card>
+          )}
         </div>
-        {loaded.status === 'loading' ? (
-          <Card padded aria-busy="true">
-            <p className="fw-fin-hint" role="status">
-              <Spinner size={14} /> {t('payment.loading')}
-            </p>
-          </Card>
-        ) : (
-          <Card padded>
-            <EmptyState
-              icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={t(`payment.state.${loaded.status}.title`)}
-              description={loaded.status === 'error' ? t(loaded.problem) : t(`payment.state.${loaded.status}.body`)}
-              action={
-                loaded.status === 'error' ? (
-                  <Button size="sm" onClick={() => actions?.onRetry?.()}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={listHref}>{t('payment.backToList')}</Link>
-                  </Button>
-                )
-              }
-            />
-          </Card>
-        )}
-      </div>
+      </RecordFrame>
     )
   }
   return <ReadyPayment payment={loaded.value} model={model} actions={actions} depth={depth} />
@@ -116,36 +119,44 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
   const live = standing(payment)
 
   return (
+    <RecordFrame
+      recordType="Payment"
+      personId={null}
+      thread={null /* a payment has no thread of its own yet: its history is this ledger */}
+      threadLabel={t('payment.title')}
+      band={{
+        back: <Link href={`${model.prefix}/finance/payments`}>{t('payment.back')}</Link>,
+        // owr-b-6c (plan § 3 D12, pattern M): ‹ Payments · the bank reference · its customer in plain words (was "· customer" in the title)
+        // · ONE pill (placed state │ payment status) · the chip (received date · method), the design's flag in its own tone · Place the
+        // rest · ⋯ today's lines (Refund, Void, Copy reference, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        title: payment.externalRef,
+        ref: payment.party.legalName,
+        status: state ? (
+          <Pill tone={PLACED_TONE[state]} className={chipClassOf(PLACED_TONE[state])}>
+            {t(`placed.${state}`)}
+          </Pill>
+        ) : (
+          <Pill tone="neutral" className={chipClassOf('neutral')}>
+            {t(`paymentStatus.${payment.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <Tag tone="neutral" className={chipClassOf('neutral')}>
+            {t('payment.meta', { date: formatDate(dayInstant(payment.receivedOn), { locale }), method: t(`payments.method.${payment.method}`) })}
+          </Tag>
+        ),
+        primary: (
+          <Button size="sm" variant="primary" heldReason={placeHeld} onClick={() => actions?.onDialog?.({ kind: 'place' })}>
+            {t('payment.placeRest')}
+          </Button>
+        ),
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
+    >
     <div className="fw-fin">
-      <div className="fw-fin-band">
-        <DetailHeader
-          backAsChild
-          backLabel={<Link href={`${model.prefix}/finance/payments`}>{t('payment.back')}</Link>}
-          title={
-            <span className="fw-fin-title">
-              {payment.externalRef} <span className="fw-fin-title-sub">· {payment.party.legalName}</span>
-            </span>
-          }
-          actions={
-            <span className="fw-fin-actions">
-              <Button size="sm" variant="primary" heldReason={placeHeld} onClick={() => actions?.onDialog?.({ kind: 'place' })}>
-                {t('payment.placeRest')}
-              </Button>
-              <Menu label={<MoreHorizontal size={16} aria-label={t('record.more')} />} items={more} align="right" triggerProps={{ 'aria-label': t('record.more') }} />
-            </span>
-          }
-        />
-        <div className="fw-fin-meta-row">
-          <span className="fw-fin-meta">
-            {state ? <Pill tone={PLACED_TONE[state]}>{t(`placed.${state}`)}</Pill> : <Pill tone="neutral">{t(`paymentStatus.${payment.status}`)}</Pill>}
-            <span className="fw-fin-hint">{t('payment.meta', { date: formatDate(dayInstant(payment.receivedOn), { locale }), method: t(`payments.method.${payment.method}`) })}</span>
-          </span>
-          <span className="fw-fin-status" role="status">
-            {t(`live.${model.live}`)}
-          </span>
-        </div>
-        <Tabs ariaLabel={t('payment.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
-      </div>
+      <Tabs ariaLabel={t('payment.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 
       {model.notice && (
         <Banner
@@ -265,6 +276,7 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
 
       <PaymentDialogs key={model.dialog ? `${model.dialog.kind}-${model.dialog.kind === 'reverse' ? model.dialog.allocationId : ''}` : 'none'} payment={payment} model={model} actions={actions} />
     </div>
+    </RecordFrame>
   )
 }
 

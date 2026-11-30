@@ -104,6 +104,19 @@ async function editorOf(tools: CommandTools, context: FloorContext | OfficeConte
   return { workerId: subject.workerId, employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null, userId: null, deviceId: context.deviceId }
 }
 
+/**
+ * owr-s5-16 (look W-95; design core.js openStages: "Add a step" lists only what the factory can do) — the departments an ADD may name on
+ * a work order, read BEFORE the leader picks one: the department's default library operation (as extraStepsFor below takes it: active,
+ * the company's or every company's), whose kind of work centre the work order has already or the site has active (extraops centreOf).
+ * Anything else is refused at Save ("This site has no active … work centre", a 409); the basket read hands this list to the editor.
+ */
+export async function addableDepartments(db: Reader, facts: { readonly siteId: string; readonly companyId: string; readonly kinds: ReadonlySet<string> }): Promise<string[]> {
+  const library = await db.operation.findMany({ where: { departmentDefault: true, departmentId: { not: null }, status: 'ACTIVE', OR: [{ companyId: null }, { companyId: facts.companyId }] }, select: { departmentId: true, workCentreKind: true } })
+  if (library.length === 0) return []
+  const centres = new Set<string>((await db.workCentre.findMany({ where: { siteId: facts.siteId, status: 'ACTIVE' }, select: { kind: true } })).map((row) => row.kind))
+  return [...new Set(library.filter((row) => facts.kinds.has(row.workCentreKind) || centres.has(row.workCentreKind)).flatMap((row) => (row.departmentId ? [row.departmentId] : [])))]
+}
+
 /** ADD: each work order's extra step of the department (its default library operation), made when it has none yet. */
 async function extraStepsFor(caller: CommandCaller, workOrders: ReadonlyMap<string, ScanHeader>, departmentId: string, input: RouteInput): Promise<Map<string, string>> {
   const library = await caller.withClient((db: Reader) => db.operation.findFirst({ where: { departmentId, departmentDefault: true }, select: { id: true } }))

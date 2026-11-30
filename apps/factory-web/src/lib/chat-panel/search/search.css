@@ -174,22 +174,25 @@
 /* ── the composer's @ (owr-s1-7b; chat.js:132-138, v2.css:795-800, :803) ─────────────────────────────────────────────────── */
 .fw-cps-atbtn.nds-btn { font-size: 16px; font-weight: var(--nds-font-weight-bold); }
 .fw-cps-atbtn.nds-btn[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); color: var(--nds-text); }
-.fw-cps-atwho { display: grid; min-inline-size: 0; line-height: 1.25; }
-.fw-cps-atname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
-.fw-cps-atsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nds-text-2); }
+.fw-cps-atwho { display: flex; align-items: baseline; gap: 9px; min-inline-size: 0; line-height: 1.45; }
+/* owr-s1-11 (look r27; chat.js:134 `.cd-atr`: avatar · `.b` name · `.small.muted.ell` what they do, ONE line): the name whole, semibold, in
+   the panel's size; what the person does grey 12, cut first. */
+.fw-cps-atname { flex: none; white-space: nowrap; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
+.fw-cps-atsub { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nds-text-2); }
 .fw-cps-atempty { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--nds-text-2); }
 .fw-cps-atnote {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 7px;
   margin: 0;
-  padding: 8px 10px 6px;
-  border-block-start: 1px solid var(--nds-border-subtle);
+  padding: 6px 8px 2px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--nds-text-2);
+  text-align: start;
 }
 .fw-cps-atnote svg { flex: none; margin-block-start: 2px; }
+/* owr-s1-11 (look r27; base.css:143 `.linkbtn`): the link's words start at the line's start, no underline until hovered. */
 .fw-cps-atlink {
   padding: 0;
   border: 0;
@@ -197,9 +200,11 @@
   color: var(--nds-text-link);
   font: inherit;
   font-weight: var(--nds-font-weight-semibold);
-  text-decoration: underline;
+  text-align: start;
+  text-decoration: none;
   cursor: pointer;
 }
+.fw-cps-atlink:hover { text-decoration: underline; }
 .fw-cps-atlink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: 3px; }
 .fw-cps-atchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-inline: 4px; min-inline-size: 0; }
 .fw-cps-atcap { font-size: 12px; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }

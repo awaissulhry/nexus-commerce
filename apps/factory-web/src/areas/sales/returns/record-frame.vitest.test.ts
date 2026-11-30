@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { ComponentType } from 'react'
-import { renderView, textOf } from '../../../lib/record-thread/parts/testing'
+import { createElement, type ComponentType } from 'react'
+import { ChatPanelContext, type ChatPanel } from '../../../lib/record-frame/chat-panel'
+import { render, renderView, textOf } from '../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { CUSTOMERS, RMA_AUTHORISED } from './demo/fixtures'
 import { designScreen } from './record/fixtures'
@@ -17,7 +18,11 @@ import { MERGED_REPAIR_TABS, MERGED_RMA_TABS, REPAIR_TABS, RMA_TABS, tabOfAddres
 const view = designScreen.view as ComponentType<{ model: unknown }>
 const draw = (id: string, locale: 'it' | 'en' = 'en') => renderView(view, designScreen.cases.find((item) => item.id === id)!.model, locale)
 const dockOf = (html: string) => textOf(html.slice(html.indexOf('class="fw-rcf-dock"')))
-const bandOf = (html: string) => html.slice(html.indexOf('fw-rcf-hdr'), html.search(/class="fw-rcf[ "]/))
+// owr-b-5b (plan § 3 D12; pin moved): the band is the design band (its row, up to the frame's body).
+const bandOf = (html: string) => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
+// The office chat panel (lib/record-frame/chat-panel.ts), as the office shell provides it to a signed-in reader of threads.
+const PANEL: ChatPanel = { open: () => undefined, offer: () => undefined, release: () => undefined, toggle: () => undefined, showing: null, recordHost: null, isOpen: false, panelId: 'fw-chat-panel-x' }
+const drawWithPanel = (id: string) => render(createElement(ChatPanelContext.Provider, { value: PANEL }, createElement(view, { model: designScreen.cases.find((item) => item.id === id)!.model })))
 
 describe('the tabs and the old addresses (R-8)', () => {
   it('return 5 → 4 and repair 6 → 5; Activity → the first tab (the frame opens the thread); own keys only', () => {
@@ -45,10 +50,16 @@ describe('the return on RecordFrame', () => {
     for (const id of ['rma-lines', 'rma-inspection', 'rma-ddt']) expect(draw(id), id).toContain('aria-label="Thread tools"')
   })
 
-  it('the band: ONE pill (the status), Receive goods as the primary, the Thread button, no key hint on the button', () => {
+  it('the band: the design band, ONE pill (the status), Receive goods as the ONE main, no Chat with the office chat panel, no key hint on the button', () => {
     const band = bandOf(draw('rma-lines'))
+    expect(band).toContain('class="fw-rcf-dband"')
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
+    // owr-b-5b (D12, R8; pin moved): no `chatInBand` — the page names its record, so with the office chat panel its conversation lives
+    // there and the band draws no Chat (the design draws Chat only on the order, Draft/Sent and the customer).
+    const viewSource = readFileSync(new URL('./record/view/RmaRecordView.tsx', import.meta.url), 'utf8')
+    expect(viewSource).toContain("record={thread ? { type: 'ReturnAuthorisation', id: rma.id } : undefined")
+    expect(viewSource).not.toContain('chatInBand')
+    expect(textOf(bandOf(drawWithPanel('rma-lines')))).not.toMatch(/\bChat\b/)
     // The one key hint is the record frame's own ⌘J on its Thread button (TH-1c, the frame's rule on every record page);
     // Receive goods, the primary, carries none — and nothing else in the band does.
     const receive = band.indexOf('Receive goods')

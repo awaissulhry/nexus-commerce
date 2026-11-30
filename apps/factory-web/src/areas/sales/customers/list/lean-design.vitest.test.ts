@@ -171,3 +171,41 @@ describe('O8 words: every new word in en and it, the same placeholders, no "⋯"
     expect(en['lean.strip.talk']).toBe('Talk')
   })
 })
+
+// ---- owr-s2-21 (prototype rec.js:263 custList, `custHeld`): the red "On hold" flag first in Needs us and on the phone card --------------
+
+describe('owr-s2-21: the customers list’s "On hold" chip (the server’s onHold: a hold the reader may read)', () => {
+  it('held: the red flag with the pause mark FIRST, before the chips; a plain flag (no door); its hint says running orders ship', () => {
+    const html = renderToString(createElement(LeanChips, { chips: leanNeedsChipsOf(WORK), held: true, prefix: '/w/DEMO', partyId: 'p1', c: words, p: words, empty: 'none' }))
+    expect(html.indexOf('data-chip="onHold"')).toBeGreaterThan(-1)
+    expect(html.indexOf('data-chip="onHold"')).toBeLessThan(html.indexOf('data-chip="toAnswer"'))
+    expect(html).toContain('lean.onHold')
+    expect(html).toContain('title="lean.onHoldHint"')
+    expect(html).toMatch(/<span class="fw-oc-flag fw-cl-lean-chip [^"]*"[^>]*data-chip="onHold"/)
+    expect(html).not.toMatch(/<a [^>]*data-chip="onHold"/)
+  })
+
+  it('held with no other chip: the flag alone, never the "—"; not held and no chip: the "—" as before; absent onHold (an older server): no flag', () => {
+    const alone = renderToString(createElement(LeanChips, { chips: [], held: true, prefix: '/w/DEMO', partyId: 'p1', c: words, p: words, empty: '—' }))
+    expect(alone).toContain('data-chip="onHold"')
+    expect(alone).not.toContain('—')
+    expect(renderToString(createElement(LeanChips, { chips: [], prefix: '/w/DEMO', partyId: 'p1', c: words, p: words, empty: '—' }))).toBe('—')
+    const older = renderToString(createElement(LeanChips, { chips: leanNeedsChipsOf(WORK), held: WORK.onHold === true, prefix: '/w/DEMO', partyId: 'p1', c: words, p: words, empty: 'none' }))
+    expect(older).not.toContain('data-chip="onHold"')
+  })
+
+  it('the table cell and the phone card both pass the server’s onHold; the read keeps it optional; words en + it', () => {
+    const columns = read('./columns.tsx')
+    expect(columns.match(/held=\{facts\.onHold === true\}/g)).toHaveLength(2)
+    expect(read('./api.ts')).toContain('onHold: z.boolean().optional(),')
+    expect(read('./view/LeanCells.tsx')).toContain("import { AlertTriangle, ChevronRight, Pause } from 'lucide-react'")
+    const list = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['customers-list'] as Record<string, string>
+    for (const locale of LOCALES) {
+      expect(list(locale)['lean.onHold'], locale).toBeTruthy()
+      expect(list(locale)['lean.onHoldHint'], locale).toBeTruthy()
+    }
+    expect(list('en')['lean.onHold']).toBe('On hold')
+    expect(list('it')['lean.onHold']).toBe('In blocco')
+    expect(list('en')['lean.onHoldHint']).toMatch(/running orders go on and ship/)
+  })
+})

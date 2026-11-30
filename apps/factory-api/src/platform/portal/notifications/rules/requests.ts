@@ -7,6 +7,7 @@ import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-ord
 import type { PartnerDraft, PartnerRule } from './types'
 // th2-backend step 7 (§0.5): the customer's own number, never the office's series.
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
 
 /**
  * A customer's requests in its portal news and mail (B-TH-011; threads plan N24, L2-G05, L2-G19; design P-CUS-NEW.receipt-F02,
@@ -83,15 +84,15 @@ export const REQUEST_NEWS_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['portal_order_request.refused'],
     async drafts(context, raw) {
       const event = refused(raw)
-      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, customerRef: true, companyId: true, partyId: true, status: true } })
+      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, customerRef: true, companyId: true, partyId: true, status: true, customerSeq: true /* owr-s2-22 */ } })
       if (!row || row.status !== 'REFUSED') return []
       const place = { companyId: row.companyId, partyId: row.partyId }
       return [
         {
           partyId: row.partyId,
           companyId: row.companyId,
-          // owr-s2-9c (the portal series wall): a refused request has no number of the customer's own — its PO, never the office's RQ- number.
-          record: { type: 'PortalOrderRequest', id: row.id, label: row.customerRef ?? '—' },
+          // owr-s2-9c (the portal series wall): never the office's RQ- number. owr-s2-22: its own number ("#7", given at its Send), else its PO.
+          record: { type: 'PortalOrderRequest', id: row.id, label: customerRefOf('ORDER', requestYourNumber(row)?.seq) ?? row.customerRef ?? '—' },
           messageKey: 'portal.order_request.refused',
           params: {},
           anchor: null,

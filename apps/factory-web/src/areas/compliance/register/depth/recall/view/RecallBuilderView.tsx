@@ -6,11 +6,15 @@ import { Lock, Megaphone, Siren, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, ProgressBar, SummaryTable } from '@nexus/ui/components'
 import { Builder } from '@nexus/ui/patterns'
 import { TraceTree, type TraceNode } from '@nexus/ui/patterns/trace-tree/index'
-import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
-import { NoticeBanner, RecordFrame, RecordProblem, RecordSkeleton } from '../../../../../quality/_shared/parts'
+import { NoticeBanner } from '../../../../../quality/_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../../_shared/record-frame/band-chip'
+import { RecordWaiting } from '../../../../../quality/_shared/record-band'
 import type { Notice, Read } from '../../../../../quality/_shared/model'
 import type { PickerReason } from '../../../../../_shared/reasons/api'
 import { RegisterMessages } from '../../../view/parts'
@@ -47,7 +51,10 @@ import type { DepthActions, DepthModel } from '../../view/types'
  * stock (holds on what is still here), 3 Customers and notices (a notice per recipient, reviewed one by one, one send with
  * a fresh code), 4 Returns, remedy, disposal (per customer and shipment, a ProgressBar of what came back), the public
  * safety notice (words per language, published with a fresh code: first on the public DoC page), and Review → "Start
- * recall of 126 garments". A started recall only widens; it closes with how it ended. Fetches nothing: RecallPage.tsx.
+ * recall of 126 garments". A started recall only widens; it closes with how it ended. Fetches nothing: RecallPage.tsx. owr-b-6b (D12):
+ * under the DESIGN band of the shared record frame (prototype ui.js:164-168 bandHTML): ‹ the entry's Actions · the number · "<kind> ·
+ * <style code>" in plain words · ONE status pill · the chips: the style's name, the day it started · ONE main — Start recall of N, or
+ * Close… (the Review step keeps its own copy) — · ⋯ the shell's Print and the Keyboard line. The Builder stays the body.
  */
 
 export type RecallDialog = 'hold' | 'close' | 'cancel' | 'withdrawNotice'
@@ -95,22 +102,15 @@ export function RecallBuilderView({ model, actions }: { model: RecallPageModel; 
 
 function RecallBuilder({ model, actions }: { model: RecallPageModel; actions?: RecallPageActions }) {
   const d = useT(NS)
+  const q = useT('quality')
   const s = useScopedT(NS)
   const locale = useLocale()
   const read = model.recall
-  if (read.problem && !read.value)
-    return (
-      <RecordProblem
-        problem={read.problem}
-        back={
-          <Link className="fw-q-link" href={`${model.prefix}/compliance/register`}>
-            {d('builder.backRegister')}
-          </Link>
-        }
-        onRetry={() => actions?.onRetry?.()}
-      />
-    )
-  if (!read.value) return <RecordSkeleton />
+  // owr-b-6b (D12, R1): before the recall is read — failed or missing, loading — the same design band (the way back to the register,
+  // the state's title) and today's state card in the body, with the same words.
+  const register = { href: `${model.prefix}/compliance/register`, label: d('builder.backRegister') }
+  if (read.problem && !read.value) return <RecordWaiting recordType="RecallAction" back={register} problem={read.problem} onRetry={() => actions?.onRetry?.()} />
+  if (!read.value) return <RecordWaiting recordType="RecallAction" back={register} />
   const recall = read.value
   const held = (action: RecallAction) => {
     const key = recallHeld(action, recall, model.can)
@@ -143,23 +143,32 @@ function RecallBuilder({ model, actions }: { model: RecallPageModel; actions?: R
 
   return (
     <RecordFrame
-      back={{ href: back, label: d('builder.back', { reference: recall.entry.reference }) }}
-      title={
-        <>
-          <span className="fw-q-code">{recall.number}</span> · {d(`recallKind.${recall.kind}`)} · {recall.style.code}
-        </>
-      }
-      meta={
-        <span className="fw-q-cell-row">
-          <span>{recall.style.name}</span>
-          {recall.startedAt && <span className="fw-q-hint">{d('recalls.startedOn', { date: formatDate(recall.startedAt, { locale }) })}</span>}
-        </span>
-      }
-      status={<RecallStatus recall={recall} />}
-      actions={primaryButton}
-      tabs={[]}
-      active=""
-      tabHref={() => back}
+      recordType="RecallAction"
+      personId={null}
+      thread={null}
+      threadLabel={recall.number}
+      band={{
+        back: <Link href={back}>{d('builder.back', { reference: recall.entry.reference })}</Link>,
+        title: <span className="fw-q-code">{recall.number}</span>,
+        ref: `${d(`recallKind.${recall.kind}`)} · ${recall.style.code}`, // owr-b-6b (R2): the title's sub-part in plain words
+        // owr-b-6b (R4): ONE pill; the style's name and the day it started as the design's chips, outlined in their tone (band-chip.ts).
+        status: <RecallStatus recall={recall} flag />,
+        meta: (
+          <>
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {recall.style.name}
+            </Tag>
+            {recall.startedAt && (
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {d('recalls.startedOn', { date: formatDate(recall.startedAt, { locale }) })}
+              </Tag>
+            )}
+          </>
+        ),
+        primary: primaryButton ?? undefined,
+        moreLabel: q('record.more'), // owr-b-6b (R10): the area's "More actions" (the ⋯ holds the shell's Print and the Keyboard line)
+        design: true, // owr-b-6b (D12)
+      }}
     >
       <NoticeBanner notice={model.notice} namespace={NS} onDismiss={actions?.onDismissNotice} />
       <NoticeBanner notice={actions?.depthNotice} namespace={NS} onDismiss={actions?.onDismissDepthNotice} />

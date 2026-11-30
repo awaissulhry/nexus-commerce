@@ -18,6 +18,7 @@ import '../me.css'
  * owb-fl-lm1 (look match; P/fplus.js 'fsay'): the three kinds as tiles in ONE row, then Voice beside one line of "A few words", then
  * the two send tiles side by side (dashed until they can go); the window's × closes it (no second Close). Why a send waits is said to
  * a screen reader on the tile. owb-fl-lm6 row 15: no line under the tiles (the prototype has none; the tile says "without my name").
+ * owr-s5-16 (look W-91): "A few words" has the focus when the window opens (P: the field is focused; the DS Modal focuses `data-autofocus`).
  */
 
 export type TellStep =
@@ -89,7 +90,7 @@ export function TellOfficeWindow({ open, step, draft, online, onAction }: { open
               {t('tell.voiceShort')}
             </FloorButton>
           )}
-          <Input id="fw-me-tell-words" fieldClassName="fw-tell-words" aria-label={t('tell.words')} placeholder={t('tell.few')} value={draft.words} maxLength={SUGGESTION_MAX} autoComplete="off" onChange={(event) => send({ type: 'words', text: event.target.value })} />
+          <Input id="fw-me-tell-words" fieldClassName="fw-tell-words" aria-label={t('tell.words')} placeholder={t('tell.few')} value={draft.words} maxLength={SUGGESTION_MAX} autoComplete="off" data-autofocus onChange={(event) => send({ type: 'words', text: event.target.value })} />
         </div>
         {!online ? (
           <TaskLine tone="warning" icon={<WifiOff />}>

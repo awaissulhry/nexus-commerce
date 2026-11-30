@@ -152,6 +152,9 @@ describe('the search, drawn (SCR-006-search)', () => {
   })
   it('r25 — "@ You" pressed', () => {
     expect(draw('list-mentions')).toMatch(/aria-pressed="true"[^>]*>[\s\S]{0,800}@ You/)
+    // owr-s1-11 (look r3 r24 r25; chat.js:13 KIND_F 'user'): the person icon before "@ You" — never a second @ ("@ @ You").
+    expect(draw('list-mentions')).toMatch(/lucide-user[^>]*>[\s\S]{0,300}<span>@ You<\/span>/)
+    expect(draw('list-mentions')).not.toContain('lucide-at-sign')
   })
   it('one chat — the chat’s placeholder, "Found · n", the author as the title', () => {
     const page = draw('chat-files')

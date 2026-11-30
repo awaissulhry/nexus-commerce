@@ -48,6 +48,7 @@
     "none": "Pick a department",
     "title": "Department",
     "note": "This phone stands in one department. Tap to change it.",
+    "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
     "offline": "No network: the department changes when it is back.",
@@ -91,7 +92,8 @@
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
     "helpTake": "Help: take it",
-    "pickDepartment": "Pick your department first."
+    "pickDepartment": "Pick your department first.",
+    "asked": "Asked"
   },
   "stepBar": {
     "step": "Step {at} / {total}",

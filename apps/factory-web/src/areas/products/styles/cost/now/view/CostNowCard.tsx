@@ -1,11 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Layers, Route as RouteIcon } from 'lucide-react'
-import { Banner, Card } from '@nexus/ui/components'
+import { ChartColumn, Layers, Route as RouteIcon } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
+import type { Department } from '../../../../../../lib/department/model'
+import { DeptFlag } from '../../../../../../lib/department/view/DeptFlag'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { Section } from '../../../../../../lib/record-sections/Kit'
 import type { CostOfOne, CostPart, Words } from '../model'
 import { KeepRow, type KeepRowModel } from './KeepRow'
 import { OtherCostAdd, OtherCostRows, type OtherCostsActions, type OtherCostsModel } from './OtherCosts'
@@ -18,10 +21,16 @@ import '../cost.css'
  * Other costs: outside work, freight, duty, packaging, commission). A size that misses an input says "known so far" and how many inputs
  * are missing — never a 0. The doors: "Keep … as the standard cost…" (the ONE primary of the page) and "The factory's rates…". On a
  * narrow room the table is small cards. Draws its model; fetches nothing.
+ * owr-s4-14c (look round 2 SP-15; prototype js/cost.js:55-57 `sec({ title, icon:'chart', tone:'slate', info, acts })`, css/v2.css:1232
+ * `.cbar`): the section kit's head — the slate chart tile, the title, the three doors on ONE row, the ⓘ (what one piece costs, in the
+ * size; no subtitle any more); the bar's parts SATURATED (each tone's solid step) with white numbers; a Work line is its routing step's
+ * department as the design's flag (icon + short name), never a work centre; Overhead is its one group line (no sub lines).
  */
 
 export interface CostLine {
   readonly key: string
+  /** owr-s4-14c (SP-15; cost.js:61): a Work line's department (its routing step's), drawn as its flag; absent / null: the name. */
+  readonly dept?: Department | null
   readonly name: string
   readonly how: string
   readonly amount: string | null
@@ -76,28 +85,26 @@ export function CostNowCard({
   const say = (words: Words) => t(words.key, words.params)
   const cost = model.cost
   // owb-pd-lm5/lm6 (LOOK MATCH): the head carries the doors only — Materials · Route (the record's tabs) · The factory's rates…; Keep
-  // is the inline row at the foot.
-  const doors = (
-    <span className="fw-ct-doors">
-      {model.tabs && (
-        <>
-          <Button asChild size="sm">
+  // is the inline row at the foot. owr-s4-14c (SP-15; cost.js:56): on ONE row, in the section kit's head.
+  const doors = [
+    ...(model.tabs
+      ? [
+          <Button key="materials" asChild size="sm">
             <Link href={model.tabs.materials}>
               <Layers size={13} aria-hidden /> {t('now.toMaterials')}
             </Link>
-          </Button>
-          <Button asChild size="sm">
+          </Button>,
+          <Button key="route" asChild size="sm">
             <Link href={model.tabs.route}>
               <RouteIcon size={13} aria-hidden /> {t('now.toRoute')}
             </Link>
-          </Button>
-        </>
-      )}
-      {ratesDoor}
-    </span>
-  )
+          </Button>,
+        ]
+      : []),
+    ...(ratesDoor ? [<Fragment key="rates">{ratesDoor}</Fragment>] : []),
+  ]
   return (
-    <Card header={t('now.title')} headingLevel={2} description={cost ? t('now.intro', { size: cost.size }) : undefined} headerAction={doors}>
+    <Section id="ct-now" icon={<ChartColumn />} tone="slate" title={t('now.title')} buttons={doors} info={<p>{cost ? t('now.intro', { size: cost.size }) : t('now.introNoSize')}</p>}>
       {model.state === 'reading' && (
         <div className="fw-ct-body" aria-busy="true">
           <Skeleton height={28} />
@@ -170,7 +177,7 @@ export function CostNowCard({
                   </tr>,
                   ...row.lines.map((line) => (
                     <tr key={`${row.part}:${line.key}`} className="fw-ct-sub">
-                      <td>{line.name}</td>
+                      <td>{line.dept ? <DeptFlag dept={line.dept} /> : line.name}</td>
                       <td>{line.how}</td>
                       <td className="fw-ct-num">{line.amount === null ? '—' : model.money(line.amount)}</td>
                       <td />
@@ -211,6 +218,6 @@ export function CostNowCard({
           ) : null}
         </div>
       )}
-    </Card>
+    </Section>
   )
 }

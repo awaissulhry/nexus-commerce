@@ -1,4 +1,3 @@
-import type { LiveState } from '../../_shared/hooks'
 import type { Phrase } from '../../_shared/model'
 import type { BundleRecord, RecordScan } from '../api'
 import type { Part, ReprintRun } from '../list-model'
@@ -16,7 +15,6 @@ export interface BundleRecordModel {
   bundle: LoadedBundle
   /** The Scans tab (workorders.view); null without the right. */
   scans: Part<RecordScan[]> | null
-  live: LiveState
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
   /** Void bundle (the Bundle's ⋯). */
   voiding: { busy: boolean; problem: Phrase | null; reason?: string } | null

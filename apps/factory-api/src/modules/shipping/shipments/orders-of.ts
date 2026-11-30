@@ -6,7 +6,6 @@ import { joinProblems, joinShipmentOf, joinVerdict, type JoinOrder, type JoinPro
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentReference } from '@nexus/factory-domain/documents/model'
-import { holdWordsAt } from '../../parties/holds/stops'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment, type ShipmentHeader } from '../store'
 
@@ -182,7 +181,10 @@ export async function joinOrdersOf(db: Reader, salesOrderIds: readonly string[])
   return new Map((await db.salesOrder.findMany({ where: { id: { in: ids } }, select: JOIN_ORDER_SELECT })).map((row) => [row.id, row]))
 }
 
-/** The shipment an order would join, as joinProblems reads it: its first order, its site's company, the customer's hold. */
+/**
+ * The shipment an order would join, as joinProblems reads it: its first order, its site's company. owr-s2-21 (the Owner, 2026-11-30:
+ * a customer hold stops only new orders): the customer's account hold no longer stops a join (owr-s3-12: its code CUSTOMER_HOLD is gone).
+ */
 export async function joinShipmentFacts(
   db: Reader,
   shipment: { readonly number: string | null; readonly status: ShipmentStatus; readonly siteId: string; readonly salesOrderId: string; readonly shipTo?: unknown },
@@ -190,8 +192,7 @@ export async function joinShipmentFacts(
   const first = (await joinOrdersOf(db, [shipment.salesOrderId])).get(shipment.salesOrderId)
   if (!first) return null
   const site = await db.site.findUnique({ where: { id: shipment.siteId }, select: { companyId: true } })
-  const customerHold = await holdWordsAt(db, { partyId: first.partyId, companyId: first.companyId }, 'SHIPMENT')
-  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined ? {} : { shipTo: shipment.shipTo }), customerHold })
+  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined ? {} : { shipTo: shipment.shipTo }) })
 }
 
 /** The words of joinProblems for each of these orders against the shipment (an order it does not find: none). */

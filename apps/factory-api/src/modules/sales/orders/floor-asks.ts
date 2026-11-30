@@ -50,6 +50,8 @@ const CALL_COLUMNS = {
   status: true,
   sentAt: true,
   customerAskedAt: true,
+  // owr-s5-15 (S2's yes, shared-asks 15:20): who the worker picked; null = by the ask's code.
+  askTo: true,
   type: { select: { code: true } },
   bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { orderId: true, styleId: true, colourwayId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
 } as const satisfies Prisma.HelpCallSelect
@@ -114,7 +116,7 @@ function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null): 
   return {
     callId: row.id,
     typeCode: code,
-    to: askTo(code) ?? 'TEAM_LEADER',
+    to: askTo(code, row.askTo) ?? 'TEAM_LEADER',
     since: toUtcIso(row.sentAt),
     state: withCustomer ? 'WITH_CUSTOMER' : row.status === 'ON_THE_WAY' ? 'TAKEN' : 'ASKED',
     basketCode: row.bundle?.code ?? null,

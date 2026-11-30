@@ -59,8 +59,8 @@ function row(n: number, over: Partial<ProductionRow> = {}): ProductionRow {
   return {
     id: id(n),
     customerRef: `${BRAND_BETA.customerRef}-${n}`,
-    // The office's own number: in the read, never drawn (B-TH-303).
-    number: BRAND_BETA.numbers.order,
+    // The office's own number: never in the read (owr-s3-11, plan § 5 walls: the API sends null) and never drawn (B-TH-303).
+    number: null,
     yourNumber: customerNumberOf('ORDER', n),
     orderedOn: `2026-10-${String(2 + n).padStart(2, '0')}`,
     styles: [{ code: BRAND_BETA.numbers.style, name: 'Rider jacket' }],
@@ -172,8 +172,8 @@ function reviewOf(locale: Locale, done: boolean): BulkReviewModel {
   const t = tr(locale, NS)
   const review = markReviewOf(pick(2, 3, 4, 5, 6), 'URGENT', USE, FACTS, locale, t)
   const results = [
-    { orderId: id(3), number: BRAND_BETA.numbers.order, customerRef: null, outcome: 'DONE' as const, done: true, words: null, ask: null, urgency: 'URGENT' as const, urgentRank: 3, asked: null },
-    { orderId: id(4), number: BRAND_BETA.numbers.order, customerRef: null, outcome: 'DONE' as const, done: false, words: null, ask: null, urgency: 'REGULAR' as const, urgentRank: null, asked: { requestId: 'r-1', words: w('Asked of us: we answer you.', 'Chiesto a noi: vi rispondiamo.') } },
+    { orderId: id(3), number: null, customerRef: null, outcome: 'DONE' as const, done: true, words: null, ask: null, urgency: 'URGENT' as const, urgentRank: 3, asked: null },
+    { orderId: id(4), number: null, customerRef: null, outcome: 'DONE' as const, done: false, words: null, ask: null, urgency: 'REGULAR' as const, urgentRank: null, asked: { requestId: 'r-1', words: w('Asked of us: we answer you.', 'Chiesto a noi: vi rispondiamo.') } },
   ]
   const outcome = outcomeOf(review, { batchId: 'batch-1', results, notFound: 0, use: USE, replayed: false, askBatchId: 'asks-1' }, locale, t)
   return {
@@ -192,7 +192,7 @@ function reviewOf(locale: Locale, done: boolean): BulkReviewModel {
 }
 
 function approveOf(locale: Locale): BulkApproveDialogModel {
-  const order = (n: number) => ({ orderId: id(n), number: BRAND_BETA.numbers.order, customerRef: null })
+  const order = (n: number) => ({ orderId: id(n), number: null, customerRef: null }) // owr-s3-11: the API sends no office number
   const list: ApprovalsToReview = {
     orders: [
       { ...order(3), waiting: 2 },

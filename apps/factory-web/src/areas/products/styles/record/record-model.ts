@@ -38,6 +38,9 @@ import type { PrepacksActions, PrepacksModel } from './prepacks/prepacks-model'
 import type { ProtectorsActions, ProtectorsModel } from './protectors/protectors-model'
 // B-W2b-236: Overview & variants › Sketches and pictures; Patterns › Pattern files (B-TH-261: the tab names).
 import type { GalleryActions, GalleryModel } from './gallery/gallery-model'
+import type { DepthPart } from './overview/model' // owr-s4-14b
+import type { GateSummaryRow } from './overview/api' // owr-s4-14b
+import type { GateView } from '../release/api' // owr-s4-14b
 import type { PatternsActions, PatternsModel } from './files-w2b/patterns-model'
 // B-W2b-235: the routing in depth (Operations tab).
 import type { RoutingDepthActions, RoutingDepthModel } from '../routing/depth/model'
@@ -49,6 +52,8 @@ import type { SpecActions, SpecModel } from './spec/spec-model'
 import type { VersionsActions, VersionsModel } from '../versions/model'
 // owr-s4-8 (G4): Versions & changes › Changes asked (read, ask, mark as done; sales too).
 import type { AsksActions, AsksModel } from '../versions/asks-model'
+// owr-s4-14b item 14: Versions & changes › What changed (the product history read).
+import type { HistoryActions, HistoryModel } from '../versions/history-model'
 import type { ReleaseActions, ReleaseModel } from '../release/use-release'
 
 /** The style itself: read, or why not. */
@@ -179,6 +184,8 @@ export interface StyleRecordViewModel {
   release?: ReleaseModel
   /** owr-s4-8: Versions & changes › Changes asked — the style's asks, the field, the last write (absent: not read). */
   asks?: AsksModel
+  /** owr-s4-14b item 14: Versions & changes › What changed — the product's history and its people (absent: not read). */
+  history?: HistoryModel
   /** Design cases: the identity form already being edited. */
   identityDraft?: StylePatch
   /** Design cases: the range card already being edited. */
@@ -202,6 +209,14 @@ export interface StyleRecordViewModel {
   /** The person may open the orders (orders.view, or the designer's own orders): the order links are drawn. */
   ordersOpen?: boolean
   // ---- end owb-pd4
+  /**
+   * owr-s4-14b (look SP-1 c / C4; design prod.js:35 prodGaps, :64 the band, :84 Before release): the release gate summed up for this
+   * product (product.styles.view, read on every tab) — the band and the Overview read "n things before release" from it through the ONE
+   * count (list-model thingsBeforeRelease), as the list does; absent / idle: not read.
+   */
+  gateSummary?: DepthPart<GateSummaryRow | null>
+  /** owr-s4-14b (look C4): the newest draft's gate in detail while the Overview shows (product.bom.view): its blockers are the rows. */
+  gateDetail?: Part<GateView>
 }
 
 export interface StyleRecordActions {
@@ -277,6 +292,8 @@ export interface StyleRecordActions {
   release?: ReleaseActions
   /** owr-s4-8: Changes asked — type, ask for the change, mark as done, read again. */
   asks?: AsksActions
+  /** owr-s4-14b item 14: What changed › Try again. */
+  history?: HistoryActions
   /** owb-pd4: read the open orders (Where it is used, the riders' sheets) again after a failed read. */
   onRetryOrders?: () => void
   /** owr-s4-6 (C4): "Product sheet (PDF)" / "Download the sheet" — the API's PDF of the revision in view, saved at once. */

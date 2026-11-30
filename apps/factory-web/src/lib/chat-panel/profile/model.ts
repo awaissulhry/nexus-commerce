@@ -48,6 +48,12 @@ export const faceLetters = (face: Pick<Face, 'letters' | 'hidden'>): string => (
 export function faceName(face: Pick<Face, 'name' | 'hidden'>, factoryWord: string): string {
   return face.hidden || !face.name ? factoryWord : face.name
 }
+/**
+ * owr-s1-11 (look r3 r4 r5 cv-C4 cv-C5; prototype chat.js:26 `c.name.slice(0, 1)`, the portal's "S"): General's picture is ONE letter. The
+ * server sends the name's 1–2 letters (`lettersOf`): the first is the name's own first letter.
+ */
+export const generalLetter = (letters: string): string => [...letters.trim()][0]?.toLocaleUpperCase() ?? ''
+
 /** The first word of a name ("Sam Sales" → "Sam"): the chips and "All messages of Sam". */
 export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 

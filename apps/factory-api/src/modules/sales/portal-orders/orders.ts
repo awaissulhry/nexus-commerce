@@ -252,7 +252,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       subject: request.subject,
       // pg-s1 S1.3 (G3-B1): never the office's request series (RQ-…: it would tell how much the others ask); it is only matched.
       number: null,
-      yourNumber: null,
+      // owr-s2-22 (design core.js:352 `portalNo`): the sent request's own "Your order 7" (the customer's ONE series with its orders; the
+      // order made from it says the same). A number alone ("7", "#7") finds it, as an order's (`found`).
+      yourNumber: customerNumberOf('ORDER', request.customerSeq),
       orderedOn: request.sentAt ? businessDate(request.sentAt) : null,
       status: 'REQUESTED' as CustomerOrderStatus,
       words: CUSTOMER_STATUS_WORDS.REQUESTED,

@@ -74,7 +74,6 @@ export type RecordDialog =
   | { kind: 'revise' }
   | { kind: 'test'; printerId: string | null; copies: number }
   | { kind: 'discard' }
-  | { kind: 'shortcuts' }
   // B-W2b-270: a proof added, approved by a second person (pop:lb-approve) or retired; a phrase translated.
   | { kind: 'addProof'; note: string }
   | { kind: 'approveProof'; versionId: string; reason: string }
@@ -102,7 +101,6 @@ export interface LabelRecordModel {
   /** The cells the preview may be drawn for: the style's colourways and sizes; null when not read (no product.styles.view). */
   style: CellChoices | null
   save: { state: 'idle' | 'saving' | 'failed'; at: string | null }
-  live: LiveState
   /** Someone else changed the label meanwhile (live): the time. */
   changed: { at: string } | null
   notice: Notice | null

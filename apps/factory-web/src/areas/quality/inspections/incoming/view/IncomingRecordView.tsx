@@ -8,7 +8,11 @@ import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AqlSummary } from '../../../_shared/aql/AqlSummary'
 import type { Notice, QualityCan } from '../../../_shared/model'
-import { dash, Facts, NoticeBanner, RecordFrame, Section } from '../../../_shared/parts'
+import { dash, Facts, NoticeBanner, Section } from '../../../_shared/parts'
+// owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
+import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { RecordTabs } from '../../../_shared/record-band'
 import type { StepUpState } from '../../../_shared/hooks'
 import type { Incoming } from '../../depth/api'
 import { decisionWords, labelIn, quantityWords, type DepthCan } from '../../depth/model'
@@ -47,7 +51,10 @@ const AREA_TONE = { WITHIN: 'success', SHORT: 'danger', OVER: 'info' } as const
  * per class; hide by hide — area measured against the tannery's, shade group, grade, the worst defect, the decision — and the
  * lot's area check; the plan's checks; Decision & signature — computed result, the split (accepted · rejected · to sort), the
  * next step in words (the lot moves only by the lab's release, never by this decision), Place hold on the rejected and to-sort
- * hides, the signature — and the Amendments after signing. Recorded on the floor's Incoming inspection; read here.
+ * hides, the signature — and the Amendments after signing. Recorded on the floor's Incoming inspection; read here. owr-b-6b (D12): the
+ * DESIGN band of the shared record frame (prototype ui.js:164-168 bandHTML): ‹ Inspections · "Incoming inspection <number>" · ONE pill
+ * · the chips: amended, plan version, the lot, its material, the supplier, the workshop · no main (Place hold stays in the body) · ⋯
+ * the shell's Print and the Keyboard line.
  */
 export function IncomingRecordView({ model, actions, stepUp }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState }) {
   return (
@@ -73,31 +80,46 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
   const holdHeld = !model.can.holdsPlace ? t('held.noHoldPlace') : holdHides === 0 ? td(heldAtDecision.length > 0 ? 'incoming.held.allHeld' : 'incoming.held.noHides') : null
   const when = (iso: string | null) => (iso ? formatDateTime(iso, { locale }) : null)
   const inspector = read.inspector.hidden ? td('incoming.inspectorHidden') : read.inspector.name ?? td(read.inspector.kind === 'FLOOR' ? 'who.bench' : read.inspector.kind === 'OFFICE' ? 'who.office' : 'who.nobody')
+  const title = td('incoming.title', { number: inspection.number })
+  // owr-b-6b (R3, R4): ONE pill; the amended / plan version Tags and today's facts are the design's chips, each outlined in its own tone.
+  const chip = (words: string) => (
+    <Tag tone="neutral" className={chipClassOf('neutral')}>
+      {words}
+    </Tag>
+  )
   return (
     <RecordFrame
-      back={{ href: `${model.prefix}/quality/inspections?kind=incoming`, label: t('record.back') }}
-      title={td('incoming.title', { number: inspection.number })}
-      meta={
-        <span className="fw-q-cell-row">
-          {read.lot && <span className="fw-q-code">{read.lot.code}</span>}
-          {read.lot && <span className="fw-q-hint">· {read.lot.item.name}</span>}
-          {read.lot?.supplier && <span className="fw-q-hint">· {read.lot.supplier.name}</span>}
-          {read.receipt && <span className="fw-q-hint">· {td('incoming.workshopOf', { workOrder: read.receipt.workOrder.number, workshop: read.receipt.workshop?.name ?? '—' })}</span>}
-        </span>
-      }
-      status={
-        <span className="fw-q-tags">
-          <Pill tone={status.tone} dot>
+      recordType="IncomingInspection"
+      personId={null}
+      thread={null}
+      threadLabel={title}
+      band={{
+        back: <Link href={`${model.prefix}/quality/inspections?kind=incoming`}>{t('record.back')}</Link>,
+        title,
+        status: (
+          <Pill tone={status.tone} dot className={chipClassOf(status.tone)}>
             {td(status.key)}
           </Pill>
-          {amended && <Tag tone="info">{td('status.AMENDED')}</Tag>}
-          {read.plan && <Tag tone="neutral">{td('plan.version', { code: read.plan.code, number: read.plan.number })}</Tag>}
-        </span>
-      }
-      tabs={INCOMING_TABS.map((tab) => ({ id: tab, label: td(`incoming.tab.${tab}`) }))}
-      active={model.tab}
-      tabHref={(tab) => `${base}?tab=${tab}`}
+        ),
+        meta: (
+          <>
+            {amended && (
+              <Tag tone="info" className={chipClassOf('info')}>
+                {td('status.AMENDED')}
+              </Tag>
+            )}
+            {read.plan && chip(td('plan.version', { code: read.plan.code, number: read.plan.number }))}
+            {read.lot && chip(read.lot.code)}
+            {read.lot && chip(read.lot.item.name)}
+            {read.lot?.supplier && chip(read.lot.supplier.name)}
+            {read.receipt && chip(td('incoming.workshopOf', { workOrder: read.receipt.workOrder.number, workshop: read.receipt.workshop?.name ?? '—' }))}
+          </>
+        ),
+        moreLabel: t('record.more'),
+        design: true, // owr-b-6b (D12)
+      }}
     >
+      <RecordTabs tabs={INCOMING_TABS.map((tab) => ({ id: tab, label: td(`incoming.tab.${tab}`) }))} active={model.tab} tabHref={(tab) => `${base}?tab=${tab}`} />
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {inspection.status === 'OPEN' && <Banner tone="info" title={td('incoming.openOnFloor')} />}
       {model.tab === 'units' ? (

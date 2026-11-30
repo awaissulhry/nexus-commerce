@@ -307,8 +307,6 @@ export interface HideRecordModel {
   tab: HideTab
   record: Loaded<HideRecord>
   moves: Part<MovesPart>
-  live: LiveState
-  asOf: string | null
   timeZone: string
   print: PrintDialog | null
   /** B-W2a-64: abilities, the hold of the hide (its own or its lot's) and the HOLD reasons' words, the dialogs. */

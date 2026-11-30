@@ -164,13 +164,24 @@ export function writesOf(rows: readonly DeptRate[], draft: RatesDraft, settings:
   return writes
 }
 
-/** Why Save waits: a field refused (its words), nothing changed, a write running; null: it saves. */
-export function ratesHeldOf(problems: Readonly<Record<string, Words>>, writes: readonly RateWrite[], busy: boolean): Words | null {
-  if (busy) return { key: 'rates.held.busy' }
+/**
+ * owr-s4-14c (look round 2 SP-13; prototype js/cost.js:110 a solid "Save the rates", :131 `sayBad`, :133): ONLY a write running holds
+ * Save — the button stays solid; what a press does is `ratesPressOf`'s. (Was: a refused field or nothing changed held it, faded.)
+ */
+export function ratesHeldOf(_problems: Readonly<Record<string, Words>>, _writes: readonly RateWrite[], busy: boolean): Words | null {
+  return busy ? { key: 'rates.held.busy' } : null
+}
+
+/**
+ * What a press of "Save the rates" does (prototype js/cost.js costRatesSave): a refused field → it says why (the first field's words;
+ * "Nothing is saved yet") and saves nothing · nothing changed → the window closes with "No rate changed. The rates stay as they are."
+ * · else → it saves what changed.
+ */
+export function ratesPressOf(problems: Readonly<Record<string, Words>>, writes: readonly RateWrite[]): { readonly kind: 'refused'; readonly words: Words } | { readonly kind: 'same' } | { readonly kind: 'save' } {
   const first = Object.values(problems)[0]
-  if (first) return first
-  if (writes.length === 0) return { key: 'rates.held.same' }
-  return null
+  if (first) return { kind: 'refused', words: first }
+  if (writes.length === 0) return { kind: 'same' }
+  return { kind: 'save' }
 }
 
 // ---- owr-s4-6 (C8): the switch from Products › Settings › Costing — the same settings write as the window's ----------------------

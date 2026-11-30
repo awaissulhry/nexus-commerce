@@ -6,6 +6,7 @@ import { Pill, Tag, type Tone } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { ReportRow } from './api'
 import { garmentOf, isNotifiable, NS } from './model'
 import './accidents.css'
@@ -27,14 +28,23 @@ export function useWords() {
 }
 
 const STATUS_TONE: Readonly<Record<ReportStatus, Tone>> = { NEW: 'info', ASSESSING: 'warning', CLOSED: 'neutral' }
-export function StatusPill({ status }: { status: ReportStatus }) {
+// owr-b-6b (D12): `flag` draws the part as a record band's chip (band-chip.ts: the design's flag, outlined in its own tone); off by default.
+export function StatusPill({ status, flag = false }: { status: ReportStatus; flag?: boolean }) {
   const { t } = useWords()
-  return <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>
+  return (
+    <Pill tone={STATUS_TONE[status]} className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
+      {t(`status.${status}`)}
+    </Pill>
+  )
 }
 
-export function SourceTag({ source }: { source: SafetySource }) {
+export function SourceTag({ source, flag = false }: { source: SafetySource; flag?: boolean }) {
   const { t } = useWords()
-  return <Tag tone="neutral">{t(`source.${source}`)}</Tag>
+  return (
+    <Tag tone="neutral" className={flag ? chipClassOf('neutral') : undefined}>
+      {t(`source.${source}`)}
+    </Tag>
+  )
 }
 
 const OUTCOME_TONE: Readonly<Record<AccidentOutcome, Tone>> = { NO_HARM: 'success', MINOR_HARM: 'warning', SERIOUS_HARM: 'danger', DEATH: 'danger', NOT_KNOWN: 'neutral' }

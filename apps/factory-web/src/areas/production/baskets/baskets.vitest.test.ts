@@ -155,4 +155,17 @@ describe('owb-fl-lm4 — Asked by a team leader (the Teams page)', () => {
     expect(css).toContain('.fw-bb-card[data-problem] {\n  border-inline-start-color: var(--nds-danger-strong);')
     expect(css).not.toContain('--fw-dept-solid:')
   })
+
+  it('owr-s5-18: the two windows take the design\'s widths through the frame\'s own prop (owr-b-18), no own CSS for the size', () => {
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    // Change the promise (prototype `.paymodal` 520) and the basket window (prototype `.wide` 860): WindowShell's `width`, once each.
+    const promise = read('./parts/from-the-floor/PromiseWindow.tsx')
+    expect(promise.match(/width=\{\d+\}/g)).toEqual(['width={520}'])
+    const basket = read('./view/BasketWindow.tsx')
+    expect(basket.match(/width=\{\d+\}/g)).toEqual(['width={860}'])
+    expect(basket).toContain('size="xl"\n      width={860}\n')
+    // The size lives in the frame alone (lib/window-shell/window-width.css): the board's CSS sets no window width (its phone query
+    // `max-width: 520px` is not a width).
+    expect(read('./baskets.css')).not.toMatch(/fw-win-w|(?<![-\w])width:\s*(520|860)px/)
+  })
 })

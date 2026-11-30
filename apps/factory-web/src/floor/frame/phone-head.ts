@@ -97,6 +97,8 @@ export interface PickDeps {
   readonly locale: string
   /** The signed-in worker (the head of this person learns the pick). */
   readonly person: string | null
+  /** owr-s5-16 (look W-4): a team leader (the window's note is the leader's words); absent: a worker. */
+  readonly leader?: boolean
 }
 
 type Pick = { readonly open: boolean; readonly stations: DepartmentPickModel['stations']; readonly problem: DepartmentPickModel['problem']; readonly busy: boolean; readonly departmentId: string | null }
@@ -112,7 +114,7 @@ export function useDepartmentPickWith(
   after: () => void,
   window?: { readonly open: boolean; readonly setOpen: (open: boolean) => void },
 ): { readonly model: DepartmentPickModel; readonly act: (action: DepartmentPickAction) => void } {
-  const { api, online, sessionEnded, locale, person } = deps
+  const { api, online, sessionEnded, locale, person, leader = false } = deps
   const feedback = useConfirmFeedback()
   const { departments } = useDepartments(api)
   const [pick, setPick] = useState<Pick>(CLOSED)
@@ -159,7 +161,7 @@ export function useDepartmentPickWith(
   }
 
   return {
-    model: { current: current ?? picked, open: window ? open : pick.open, departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed), stations: pick.stations, problem: pick.problem, busy: pick.busy },
+    model: { current: current ?? picked, open: window ? open : pick.open, departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed), stations: pick.stations, problem: pick.problem, busy: pick.busy, leader },
     act,
   }
 }

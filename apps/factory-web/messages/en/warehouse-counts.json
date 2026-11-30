@@ -127,7 +127,6 @@
     "signedOff": "Signed off"
   },
   "sheets": {
-    "menu": "Count sheets",
     "withExpected": "Count sheets with expected quantities (PDF)",
     "blind": "Blind count sheets, without expected (PDF)"
   },

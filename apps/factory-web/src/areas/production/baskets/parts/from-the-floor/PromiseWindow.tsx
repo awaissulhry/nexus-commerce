@@ -32,6 +32,7 @@ export function PromiseWindow({ model, onDate, onReason, onSave, onClose }: { mo
       onClose={onClose}
       icon={Calendar}
       tone="emerald"
+      width={520}
       title={t('promise.title')}
       subtitle={model.current ? t('promise.current', { date: model.current }) : t('promise.none')}
       closeHeld={model.busy ? t('window.busy') : null}

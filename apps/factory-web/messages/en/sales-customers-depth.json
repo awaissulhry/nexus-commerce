@@ -74,7 +74,7 @@
     "onHold": "On hold",
     "since": "Since {date}, by {by}",
     "sinceSystem": "Since {date}, by a credit check",
-    "holdStops": "New orders and shipments wait; new quotes show a warning.",
+    "holdStops": "New orders wait; running orders ship; new quotes show a warning.",
     "openHold": "Open the hold"
   },
   "team": {
@@ -97,7 +97,7 @@
     "placedBy": "{date} by {by}",
     "placedSystem": "{date} by a credit check",
     "release": "Release…",
-    "stops": "While a hold is in force, new orders and shipments of this customer wait until it is released.",
+    "stops": "While a hold is in force, new orders of this customer wait until it is released. Running orders go on and ship.",
     "waiting_one": "{count} accepted quote waits for its order",
     "waiting_other": "{count} accepted quotes wait for their order",
     "quoteRev": "{number} rev. {revision}",
@@ -105,27 +105,25 @@
     "history": "Released holds",
     "system": "the system",
     "dialog": {
-      "place": "Put the customer on hold",
+      "title": "Put {name} on hold?",
+      "sub": "{code} · for new orders",
+      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on and ship. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
       "release": "Release the hold ({reason})",
       "company": "For",
       "companyHint": "One company, or every company of the group.",
-      "reason": "Reason",
-      "pick": "Pick a reason",
-      "words": "Why",
-      "wordsHint": "People see it on the quote, the order and the shipment.",
-      "stops": "New orders and shipments will wait until the hold is released.",
+      "why": "Why (if you want)",
+      "whyHint": "For example: an invoice is open",
+      "noWhy": "No reason given",
       "releaseWords": "Why it is lifted",
       "releaseHint": "Kept with the hold’s history.",
       "confirmPlace": "Put on hold",
       "confirmRelease": "Release"
     },
     "problem": {
-      "reason": "Pick the reason.",
-      "why": "Say why the account goes on hold.",
       "whyRelease": "Say why the hold is lifted."
     },
     "refused": {
-      "same": "A hold for this reason is already in force there: release it or pick another reason.",
+      "same": "This customer is on hold there already: release that hold first.",
       "company": "Not a company this customer can be put on hold in."
     },
     "placed": "The customer is on hold.",

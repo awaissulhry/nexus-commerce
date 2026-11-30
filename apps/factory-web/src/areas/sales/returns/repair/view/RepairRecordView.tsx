@@ -4,9 +4,10 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
-import { Freshness, Section, StepUpDialog } from '../../../../quality/_shared/parts'
+import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -101,21 +102,27 @@ function RepairRecord({ model, actions, thread, printThread }: { model: RepairMo
         threadLabel={t('record.dockLabelOf', { number: repair.number })}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'RepairOrder', id: repair.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>,
-          title: (
-            <>
-              <span className="fw-q-code">{repair.number}</span> · {t(`kind.${repair.kind}`)}
-            </>
-          ),
-          status: <RepairStagePill stage={repair.stage} />,
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 4; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the repair
+          // number · its customer in plain words · ONE pill (the stage) · the chips (the kind — today "· kind" in the title —, the garment,
+          // the safety check — each the design's flag) · the next step by stage · ⋯. The freshness word left the band (W12).
+          title: <span className="fw-q-code">{repair.number}</span>,
+          ref: repair.party.legalName,
+          status: <RepairStagePill stage={repair.stage} flag />,
           meta: (
-            <span className="fw-q-cell-row">
-              <span>{repair.party.legalName}</span>
-              {garment && <span className="fw-q-hint fw-q-code">{garment}</span>}
-              {repair.safety.required && <SafetyTag state={repair.safety.state} />}
-              <Freshness asOf={model.asOf} live={model.live} />
-            </span>
+            <>
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t(`kind.${repair.kind}`)}
+              </Tag>
+              {garment && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  <span className="fw-q-code">{garment}</span>
+                </Tag>
+              )}
+              {repair.safety.required && <SafetyTag state={repair.safety.state} flag />}
+            </>
           ),
           primary: next ? (
             <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => run(next)}>
@@ -124,6 +131,7 @@ function RepairRecord({ model, actions, thread, printThread }: { model: RepairMo
           ) : undefined,
           more: moreItems,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5b
         }}
       >
         <div className="fw-q-stack">

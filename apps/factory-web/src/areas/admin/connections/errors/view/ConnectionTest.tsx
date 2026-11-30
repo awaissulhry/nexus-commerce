@@ -1,7 +1,7 @@
 'use client'
 
 import { Plug, Activity } from 'lucide-react'
-import { Banner, KeyValue } from '@nexus/ui/components'
+import { Banner, KeyValue, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -67,6 +67,43 @@ function Test({ model, actions, place }: { model: ConnectionTestModel; actions?:
     </span>
   )
 }
+
+// ---- owr-b-6a (plan § 3 D12, band rule R6): the connection record's design band holds ONE main — Test (this part's `place="card"` button)
+// or Resume —, so Reconnect (and Test while Resume leads) are lines of the band's ⋯, with the same words, held reasons and acts; the
+// answer opens in the same small window (ConnectionTestAnswer, mounted by the record once). `t` is this part's words
+// (`admin-integration-health`; the record loads them with ErrorQueueMessages).
+export interface ConnectionTestLines {
+  readonly test: MenuItemDef
+  readonly reconnect: MenuItemDef
+}
+export function connectionTestLines(model: ConnectionTestModel, actions: ConnectionTestActions | undefined, t: (key: string) => string): ConnectionTestLines {
+  const running = model.running ? 'aih.test.held.running' : null
+  const testHeld = running ?? testHeldKey(model.account, false, model.canManage)
+  const reconnectHeld = running ?? testHeldKey(model.account, true, model.canManage)
+  return {
+    test: { id: 'test', label: t('aih.test.action'), icon: <Activity size={15} aria-hidden />, disabled: testHeld !== null, ...(testHeld ? { description: t(testHeld) } : {}), onSelect: () => actions?.onTest?.() },
+    reconnect: { id: 'reconnect', label: t('aih.reconnect.action'), icon: <Plug size={15} aria-hidden />, disabled: reconnectHeld !== null, ...(reconnectHeld ? { description: t(reconnectHeld) } : {}), onSelect: () => actions?.onReconnect?.() },
+  }
+}
+
+/** owr-b-6a: the test's answer window alone (the record's band draws Test and Reconnect as its main and ⋯ lines). */
+export function ConnectionTestAnswer({ model, actions }: { model: ConnectionTestModel; actions?: ConnectionTestActions }) {
+  return (
+    <ErrorQueueMessages>
+      <Answer model={model} actions={actions} />
+    </ErrorQueueMessages>
+  )
+}
+
+function Answer({ model, actions }: { model: ConnectionTestModel; actions?: ConnectionTestActions }) {
+  const t = useT('admin-integration-health')
+  return (
+    <Modal open={model.open} onClose={() => actions?.onClose?.()} title={t('aih.test.title')} size="sm">
+      <TestPanel model={model} onClose={() => actions?.onClose?.()} />
+    </Modal>
+  )
+}
+// ---- end owr-b-6a
 
 /** The answer in words. */
 function TestPanel({ model, onClose }: { model: Pick<ConnectionTestModel, 'running' | 'answer' | 'problem'>; onClose?: () => void }) {

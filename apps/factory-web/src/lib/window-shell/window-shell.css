@@ -43,6 +43,11 @@
 /* ── owb-of-lm6 (prototype ui.js modalShell + M_ICON, look/S1.md row 3, look/S3-print.md P1–P4) ── */
 /* The head's icon tile: the factory Modal's (owr-b-10: window-tile.css, view/WindowTitle.tsx — the design's 40 px tile, one part). */
 
+/* owr-b-18 (18.2; prototype js/ship.js:181, css/v2.css:849 `.mhead{display:flex;align-items:center;gap:12px}` `.mtitle{flex:1;min-width:0}`):
+   the head's state chip — in the DS head actions, after the name block (which takes the room), 12 px before the X (the head's gap,
+   window-frame.css); it keeps its one line and never shrinks under the name. On a phone the same (the design keeps it in the head). */
+.fw-wsh-chip { display: inline-flex; flex: none; align-items: center; }
+
 /* The act's icon before its words. */
 .fw-wsh-act-i { display: inline-flex; align-items: center; margin-inline-end: var(--nds-space-6); }
 .fw-wsh-act-i > svg { width: 15px; height: 15px; }

@@ -7,12 +7,12 @@ import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type RouteTarget } from '../api'
+import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type BasketPicture, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
-import { deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
+import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { undoStore } from '../undo/store'
-import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
 import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/StepsWindowView'
 
@@ -29,11 +29,28 @@ import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/
 export type StepsTarget =
   | { readonly kind: 'view'; readonly view: BasketView; readonly orderBaskets?: number | null }
   | { readonly kind: 'code'; readonly code: string; readonly orderBaskets?: number | null }
-  | { readonly kind: 'order'; readonly salesOrderId: string | null; readonly label: string; readonly codes: readonly string[] }
+  /**
+   * Change all on an order: `label` the customer's code (the head), `number` the order's number (the window's title, as P fsteps.js).
+   * owr-s5-17 (look row W-94 (4); P/fsteps.js fsHead for an order: its picture, its name in bold, "SEED-C1 · 2 baskets"): `subject` the
+   * order's name and `picture` its picture as the leader's group head has them (absent or null: none).
+   */
+  | { readonly kind: 'order'; readonly salesOrderId: string | null; readonly label: string; readonly number?: string | null; readonly subject?: string | null; readonly picture?: BasketPicture | null; readonly codes: readonly string[] }
 
-type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly (ManyBasket & { readonly own: boolean })[] }
+type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly (ManyBasket & { readonly own: boolean; readonly addable?: readonly string[] })[] }
 
 type Mode = { readonly kind: 'steps' } | { readonly kind: 'why'; readonly key: string } | { readonly kind: 'route' } | { readonly kind: 'done'; readonly lines: readonly string[] }
+
+/**
+ * owr-s5-17 (look row W-94 (4); P/fsteps.js fsHead for an order: `orderPics` · the order's subject in bold · "SEED-C1 · 2 baskets") —
+ * the Change all window's head: the order's picture, its name in bold over "customer code · n baskets"; an order with no name says its
+ * customer's code in bold over "n baskets" (as before); no picture: the picture part's own mark.
+ */
+export function orderHeadOf(target: Extract<StepsTarget, { readonly kind: 'order' }>, count: number, now: number): StepsHead {
+  const id = target.salesOrderId ?? target.label
+  const name = target.subject?.trim() || null
+  const picture = target.picture ?? null
+  return { id, code: target.label, label: name ?? target.label, customerCode: name ? target.label || null : null, picture: rowPictureOf({ id, code: target.label, label: name }, picture), held: heldOf(picture, now), count }
+}
 
 export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { readonly open: boolean; readonly onClose: () => void; readonly target: StepsTarget | null; readonly leader: boolean; readonly onChanged: () => void }) {
   const { api, me, floorLocale: locale, sessionEnded, queue, online } = useFloor()
@@ -62,7 +79,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
     const answers = await Promise.all(target.codes.map((code) => fetchBasket(api, code, false)))
     const baskets = answers.flatMap((answer) => {
       const view = answer.ok ? viewOf(answer.value) : null
-      return view ? [{ bundleId: view.basket.id, code: view.basket.code, steps: view.route.steps, own: view.route.own }] : []
+      return view ? [{ bundleId: view.basket.id, code: view.basket.code, steps: view.route.steps, own: view.route.own, addable: view.route.addable }] : []
     })
     setLoaded(baskets.length > 0 ? { state: 'many', baskets } : { state: 'failed' })
   }, [api, target])
@@ -108,7 +125,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       const basket = { id: one.basket.id, code: one.basket.code, label: one.basket.words.label }
       return { id: basket.id, code: basket.code, label: basket.label, customerCode: one.basket.customerCode, picture: rowPictureOf(basket, one.picture), held: heldOf(one.picture, Date.now()) }
     }
-    if (many && target?.kind === 'order') return { id: target.salesOrderId ?? target.label, code: target.label, label: target.label, customerCode: null, picture: null, held: null, count: many.length }
+    if (many && target?.kind === 'order') return orderHeadOf(target, many.length, Date.now())
     return null
   }, [one, many, target])
   if (!me || !target) return null
@@ -160,7 +177,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
       if (sent.kept) {
-        setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: one.basket.code })] })
+        setMode({ kind: 'done', lines: [tb('homePage.flash.saved', { code: basketNameOf(one.basket.code) })] })
         return null
       }
       onChanged()
@@ -296,13 +313,16 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         .filter((id): id is string => id !== null)
         .map((id) => ({ id, dept: deptById(id) ?? deptOf(many.flatMap((basket) => basket.steps).find((step) => step.department?.id === id)?.department ?? null, locale), count: many.filter((basket) => hereDepartmentOf(basket) === id).length }))
     : []
-  const title = one ? tb('steps.title', { code: one.basket.code }) : target.kind === 'order' ? tb('steps.title', { code: target.label }) : target.kind === 'code' ? tb('steps.title', { code: target.code }) : tb('steps.titleNone')
+  // owr-s5-16 (look W-94; P/fsteps.js fstepsModal "Steps · SEED-SO-0100"): many baskets of an order: the order's number (the customer's code
+  // only when the read named none).
+  const orderWord = target.kind === 'order' ? target.number || target.label : ''
+  const title = one ? tb('steps.title', { code: one.basket.code }) : target.kind === 'order' ? tb('steps.title', { code: orderWord }) : target.kind === 'code' ? tb('steps.title', { code: target.code }) : tb('steps.titleNone')
 
   return (
     <StepsWindowView
       model={{
         open,
-        title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? one.basket.code : target.kind === 'order' ? target.label : '' }) : title,
+        title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? one.basket.code : orderWord }) : title,
         head,
         state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
         mode: mode.kind,
@@ -331,7 +351,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
                 orderCount: one ? (given ?? counted ?? null) : target.kind === 'order' ? target.codes.length : null,
                 chosen: chosen.length,
                 addOpen,
-                departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed),
+                departments: addableOf(departments, one ? [one.route.addable] : chosen.map((basket) => basket.addable)),
                 added: draft.adds.map((id) => deptById(id)),
                 own: one ? one.route.own : chosen.some((basket) => basket.own),
                 busy,

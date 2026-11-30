@@ -7,6 +7,7 @@ import { Modal } from '../../../lib/i18n/ds-parts'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { LATE_DAYS, LATE_REASONS, type LateReason } from '../api'
+import { basketNameOf } from '../model' // owr-s5-17 (W-82 (4)): the window names the basket "B-0001J1"
 import { BASKET_NS } from '../parts'
 import '../basket.css'
 
@@ -35,7 +36,7 @@ export function LateWindow({ model, onAction }: { readonly model: LateWindowMode
   const fw = useFloorWords(BASKET_NS)
   const waits = model.busy ? tb('homePage.loading') : model.days === null ? tb('late.pickDays') : null
   return (
-    <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={tb('late.title', { code: model.code })} size="sm" sheet className="fw-floor-dialog">
+    <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={tb('late.title', { code: basketNameOf(model.code) })} size="sm" sheet className="fw-floor-dialog">
       <div className="fw-floor-dialog-body fw-bk-late">
         <p className="fw-bk-fs-b">{tb('late.howLate')}</p>
         <div className="fw-bk-days" role="group" aria-label={tb('late.howLate')}>

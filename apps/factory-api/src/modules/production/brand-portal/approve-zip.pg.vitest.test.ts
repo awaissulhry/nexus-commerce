@@ -206,7 +206,11 @@ describe('B-PR-46b the review list (GET /portal/production/approvals)', { timeou
     expect(list.undo).toEqual(NO_UNDO_WORDS)
     const item = (requestId: string): Json | undefined => (list.items as Json[]).find((entry) => entry.requestId === requestId)
     expect(item(R.aArt)).toBeUndefined()
-    expect(item(R.bArt)).toMatchObject({ kind: 'ARTWORK', version: 1, orders: [{ orderId: O.b1.orderId, number: O.b1.number }], may: { approve: true, held: null } })
+    // owr-s3-11 (plan § 5 walls): each order named by its PO and its own number ("Your order n"), never the office series.
+    expect(item(R.bArt)).toMatchObject({ kind: 'ARTWORK', version: 1, orders: [{ orderId: O.b1.orderId, number: null, customerRef: O.b1.ref }], may: { approve: true, held: null } })
+    const seqB1 = (await one<{ seq: number | null }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [O.b1.orderId])).seq
+    expect(list.orders[0]).toMatchObject({ orderId: O.b1.orderId, number: null, yourNumber: seqB1 === null ? null : { seq: seqB1, words: { en: `Your order ${seqB1}`, it: `Il vostro ordine ${seqB1}` } } })
+    for (const office of [O.b1.number, O.b2.number]) expect(JSON.stringify(list)).not.toContain(office)
     expect(item(R.bArt)!.files).toEqual([expect.objectContaining({ contentType: 'image/png' })])
     expect(item(R.bSample)).toMatchObject({ kind: 'SAMPLE', orders: [{ orderId: O.b2.orderId }], may: { approve: true, held: null } })
     // The PP round of the style both orders make (and the second order's gate names): once, about both; the Buyer approves it.

@@ -50,7 +50,6 @@ function Container() {
 
   const [record, setRecord] = useState<LocationRecordModel['record']>({ status: 'loading' })
   const [stock, setStock] = useState<LocationRecordModel['stock']>({ value: null, problem: null })
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -73,7 +72,6 @@ function Container() {
         return
       }
       setRecord({ status: 'ready', site })
-      setAsOf(new Date().toISOString())
       setUpdates(0)
       // B-W2b-327: what this place is the default for (a failed read: none said).
       placeDefaults(api, site.id)
@@ -131,7 +129,6 @@ function Container() {
     stock,
     tab,
     includeInside,
-    asOf,
     live,
     updates,
     timeZone: TIME_ZONE,

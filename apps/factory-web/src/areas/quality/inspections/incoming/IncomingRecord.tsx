@@ -1,13 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useT } from '../../../../lib/i18n/provider'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { liveMatches, useLive, useRecordTab, useStepUp } from '../../_shared/hooks'
 import { failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../../_shared/model'
-import { RecordProblem, RecordSkeleton } from '../../_shared/parts'
+import { RecordWaiting } from '../../_shared/record-band'
 import { PlaceHold, type PlaceHoldPrefill } from '../../holds/place/PlaceHold'
 import { getIncoming, type Incoming } from '../depth/api'
 import { depthCan } from '../depth/model'
@@ -67,14 +66,12 @@ function Container({ inspectionId }: { inspectionId: string }) {
     () => void load(),
   )
 
-  const back = (
-    <Link className="fw-q-link" href={`${prefix}/quality/inspections?kind=incoming`}>
-      {t('record.back')}
-    </Link>
-  )
-  if (!depth.incomingView) return <RecordProblem problem="problem.forbidden" back={back} />
-  if (read.problem) return <RecordProblem problem={read.problem} back={back} onRetry={() => void load()} />
-  if (!read.value) return <RecordSkeleton />
+  // owr-b-6b (D12, R1): before the record is read — no right, failed or missing, loading — the same design band (the way back, the
+  // state's title) and today's state card in the body.
+  const back = { href: `${prefix}/quality/inspections?kind=incoming`, label: t('record.back') }
+  if (!depth.incomingView) return <RecordWaiting recordType="IncomingInspection" back={back} problem="problem.forbidden" />
+  if (read.problem) return <RecordWaiting recordType="IncomingInspection" back={back} problem={read.problem} onRetry={() => void load()} />
+  if (!read.value) return <RecordWaiting recordType="IncomingInspection" back={back} />
   const value = read.value
 
   return (

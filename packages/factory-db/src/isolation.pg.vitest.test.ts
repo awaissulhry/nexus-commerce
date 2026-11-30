@@ -126,6 +126,7 @@ import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
+import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -918,6 +919,12 @@ beforeAll(async () => {
   await seedOwrChatRest({ db: factory, namespace: 'iso-a' })
   await seedOwrChatRest({ db: factory, namespace: 'iso-b' })
   // ---- end owr-b-1 DB-A
+  // ---- owr-s3-11 (owr-s3-6's MeasurementPagePlacement, …_owr_s3_measurement_placement_*; no CLI seed change): a measurement sheet
+  // on SEED-SO-0002's BLK line and the scan code's place on its page 1, in each tenant (testing/measurement-page.ts; the first row
+  // the plain one a copy may repeat).
+  await seedMeasurementPage({ db: factory, namespace: 'iso-a' })
+  await seedMeasurementPage({ db: factory, namespace: 'iso-b' })
+  // ---- end owr-s3-11
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1200,6 +1207,7 @@ it('covers every classified table and every runtime role', () => {
     'MaterialCostUplift',
     'MaterialRequirement',
     'MaterialSubstitution',
+    'MeasurementPagePlacement', // owr-s3-6 (rows: owr-s3-11)
     'MeasurementPoint',
     'MeasurementProfile',
     'MeasurementRule',

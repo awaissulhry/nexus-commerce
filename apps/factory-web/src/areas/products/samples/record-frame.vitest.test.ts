@@ -50,13 +50,21 @@ describe('the sample round on RecordFrame', () => {
     expect(ask(null)).toBe('request')
   })
 
-  it('the band sits in the frame: ONE pill (the stage), the round’s details beside it, the Thread button', () => {
+  // owr-b-5c (D12; pin moved from today's band `fw-rcf-hdr` + "Chat" to the design band, same strictness): ONE pill, the round's details
+  // as flags; the page names its record, so with the office chat panel its band draws no Chat (record-bands.vitest.test.ts pins that
+  // with the panel context). In this unit render (no panel) the frame keeps the dock's ONE door, as before.
+  it('the band sits in the frame: the design band — ONE pill (the stage), the round’s details beside it as flags, the dock’s ONE door without a panel', () => {
     const html = draw('request')
-    expect(html).toContain('fw-rcf-hdr')
-    const band = html.slice(html.indexOf('fw-rcf-hdr'), html.indexOf('class="fw-rcf has-thread'))
+    expect(html).toContain('class="fw-rcf-dband"')
+    // the record frame draws no DetailHeader (the office shell around this static render draws its own page head before the frame)
+    expect(html.slice(html.indexOf('class="fw-rcf-dband"'))).not.toContain('nds-detailhdr')
+    const band = html.slice(html.indexOf('class="fw-rcf-dband'), html.indexOf('class="fw-rcf has-thread'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toContain('Made from revision')
-    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word
+    expect(textOf(band)).toContain('Chat') // owb-of-lm16: the frame's button says the prototype's word (the dock's door, no panel here)
+    const source = readFileSync(new URL('./record/view/SampleRecordView.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("record={{ type: 'SampleRound', id: r.id }")
+    expect(source).not.toContain('chatInBand')
   })
 
   it('one notice: the most serious shows, the rest wait behind "N more notices" (never above the thread)', () => {

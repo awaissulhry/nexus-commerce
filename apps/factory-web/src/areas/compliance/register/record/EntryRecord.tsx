@@ -52,7 +52,6 @@ function EntryContainer({ entryId }: { entryId: string }) {
   const [problem, setProblem] = useState<string | null>(null)
   const [releases, setReleases] = useState<readonly ReversedRelease[] | null>(null)
   const [parties, setParties] = useState<readonly PartyOption[] | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(params?.get('created') === '1' ? { key: 'done.created', tone: 'success' } : null)
   const [dialog, setDialog] = useState<EntryAction | null>(null)
   const [busy, setBusy] = useState(false)
@@ -66,7 +65,6 @@ function EntryContainer({ entryId }: { entryId: string }) {
       const next = await getEntry(api, entryId)
       setEntry(next)
       setProblem(null)
-      setAsOf(new Date().toISOString())
       setChangedAt(null)
       setNotice((current) => (current?.key === 'record.reloadFailed' ? null : current))
     } catch (error) {
@@ -97,7 +95,7 @@ function EntryContainer({ entryId }: { entryId: string }) {
       .catch(() => setParties([]))
   }, [api, can.partiesView, dialog, parties])
 
-  const live = useLive(
+  useLive(
     (change) => {
       if (!liveMatches(change, ['compliance.register_entry_']) || change.fields.entryId !== entryId) return
       if (dialogRef.current) setChangedAt(new Date().toISOString())
@@ -122,7 +120,6 @@ function EntryContainer({ entryId }: { entryId: string }) {
     try {
       const next = await work(entry)
       setEntry(next)
-      setAsOf(new Date().toISOString())
       setDialog(null)
       setChangedAt(null)
       setNotice({ key: done, tone: 'success', params: { reference: next.reference } })
@@ -159,7 +156,7 @@ function EntryContainer({ entryId }: { entryId: string }) {
     <WithDepth entry={entry} prefix={prefix} onEntryChanged={() => void load()}>
       {(depth) => (
     <EntryRecordView
-      model={{ prefix, can, tab, entry, releases, asOf, live, notice, dialog, busy, dialogProblem, changedAt, personId: session.user.id, today }}
+      model={{ prefix, can, tab, entry, releases, notice, dialog, busy, dialogProblem, changedAt, personId: session.user.id, today }}
       thread={thread}
       printThread={printThread}
       parties={can.partiesView ? (parties ?? []) : null}

@@ -8,7 +8,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
-import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
+import { seed as seedProduct, seedDepartmentId } from '../../../../../../packages/factory-db/seed/product'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
@@ -98,8 +98,9 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId]))[0]!.code
 
-/** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. */
-const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
+/** Every field of the § 3 sketch (and the fields the web builders added), top level and inside `basket`. owr-s5-15: `access` (the locked
+ *  basket's one-tap "Ask the team leader"; null on an open basket). */
+const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip).
 const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos'].sort()
@@ -555,6 +556,31 @@ describe('owb-fl-lm13 — the line\'s own columns on the basket (look row 4)', (
     await admin('UPDATE "OrderLineColumnUse" SET seq = seq + 1000, version = version + 1 WHERE id = $1', [uses.comment])
     const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
     expect(mine(read).map((fact) => fact.columnId)).toEqual([ids.sizing, ids.remake, ids.rider])
+  })
+})
+
+describe('owr-s5-16 (look W-95; design core.js openStages) — "Add a step" offers only what the site can do', () => {
+  // Site A1's work centres: cutting, sewing, inspection, packing (seed _core) — no finishing, no assembly. The nine departments' default
+  // library operations (seed product DEPT-n): 1 Pattern and 2 Cutting cut, 3 Patch & print finishes, 4 sews, 5 inspects, 6 packs,
+  // 7 Design finishes, 8 Molding and 9 Assembly assemble.
+  it('the team leader\'s read names the departments a step may be added of — the ones a Save takes, never one it refuses', async () => {
+    const lead = await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)
+    const addable = new Set<string>(lead.route.addable)
+    for (const number of [1, 2, 4, 5, 6]) expect(addable.has(seedDepartmentId(ns, number)), `department ${number}`).toBe(true)
+    for (const number of [3, 7, 8, 9]) expect(addable.has(seedDepartmentId(ns, number)), `department ${number}`).toBe(false)
+    expect(addable.size).toBe(5)
+    // The same department the read leaves out is the one a Save refuses (the 409 the look round met: no finishing work centre here),
+    // for a team leader whose role adds the extra step (production.extraops.add, as the look copy's).
+    SESSIONS.leadAdds = floorAt(A.leadTablet, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add'])
+    const refused = await call('leadAdds', 'POST', '/production/baskets/route', { bundleIds: [A.bundle1], edits: [{ kind: 'ADD', departmentId: seedDepartmentId(ns, 3) }], reason: 'CUSTOMER' })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.body).toContain('no active finishing work centre')
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)).route.own).toBe(false)
+  })
+
+  it('a reader who may not change the route reads none (the worker); the office manager who may reads the same five', async () => {
+    expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).route.addable).toEqual([])
+    expect((await ok('manager', 'GET', `/production/baskets/${A.bundle1}`)).route.addable.length).toBe(5)
   })
 })
 

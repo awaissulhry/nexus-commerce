@@ -285,7 +285,26 @@ export interface PaletteRow {
  */
 export function paletteOf(state: BuilderState, looks: readonly DeptLook[], fresh: ReadonlySet<string>): PaletteRow[] {
   const counts = countsOf(state)
-  return looks.filter((look) => !look.closed).map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) || !look.floorReady }))
+  const open = looks.filter((look) => !look.closed)
+  // owr-s4-14c (S3 look W2-6b; prototype prod.js:240 DEPTS "the factory's ONE order of departments"): a structure's route lists the
+  // departments in the flow's order; the other modes keep the factory's order as the server keeps it (seq).
+  const ordered = state.mode === 'structure' ? flowOrderOf(open) : open
+  return ordered.map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) || !look.floorReady }))
+}
+
+/**
+ * owr-s4-14c (S3 look W2-6b) — the flow's order of the design (prototype prod.js:240 DEPTS): Design · Pattern · Cutting · Molding ·
+ * Patch & print · Stitching · Assembly · Quality · Packing, by the departments' fixed numbers (lib/department FIXED_DEPARTMENTS: 7 · 1 ·
+ * 2 · 8 · 3 · 4 · 9 · 5 · 6). A department made later (a number the flow does not name) follows, in the factory's order.
+ */
+export const FLOW_NUMBERS: readonly number[] = Object.freeze([7, 1, 2, 8, 3, 4, 9, 5, 6])
+
+export function flowOrderOf<T extends Pick<DeptLook, 'dept'>>(looks: readonly T[]): T[] {
+  const place = (look: T) => {
+    const at = FLOW_NUMBERS.indexOf(look.dept.no)
+    return at < 0 ? FLOW_NUMBERS.length : at
+  }
+  return looks.map((look, index) => ({ look, index })).sort((a, b) => place(a.look) - place(b.look) || a.index - b.index).map((entry) => entry.look)
 }
 
 export interface StepRow {

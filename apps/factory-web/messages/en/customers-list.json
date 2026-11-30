@@ -219,6 +219,8 @@
     "rows_other": "{count} rows",
     "more": "More",
     "moreHeld": "A filter or a search is on: clear it to close More.",
+    "onHold": "On hold",
+    "onHoldHint": "On hold: new orders wait until the hold is released; running orders go on and ship.",
     "task": "Add a task…",
     "strip": {
       "customer": "Customer",

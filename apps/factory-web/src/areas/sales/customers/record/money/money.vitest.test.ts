@@ -772,11 +772,16 @@ describe('F-CM-301…304: the account sections, Finance\'s windows in place, the
     expect(drivers).toContain('await sendStatement(api, statement.ref.partyId,')
     expect(MONEY_TAB_NAMESPACES).toEqual(expect.arrayContaining(['sales-credit', 'customer-terms', 'finance-receivables', 'sales-customers-depth']))
     const depth = source('../../depth/CustomerDepth.tsx')
-    expect(depth).toContain('export function useCustomerHold(party: Party)')
-    expect(depth).toContain('window: <HoldDialogView model={{ read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies }} actions={state.holds} />,')
+    // owr-s2-20 (pins moved: Money mounted the window itself): the ONE hold window is the record's, mounted once (cu/record/CustomerRecord.tsx);
+    // Money still opens it — Put on hold… / Release… are the provider's ONE state.
+    expect(depth).toContain('export function useCustomerHold(party: Party | null | undefined)')
+    expect(depth).toContain('window: party ? <HoldDialogView model={holdModelOf(state, party, prefix)} actions={{ ...state.holds, onPlace: place }} /> : null,')
     expect(source('../../depth/view/HoldCard.tsx')).toContain('export function HoldDialogView(')
     expect(source('../../depth/use-depth.ts')).toContain("else if (tab === 'money') void Promise.all([loadGlance(), loadHolds()])")
     expect(source('./CustomerMoney.tsx')).toContain('const hold = useCustomerHold(party) // F-CM-301')
+    expect(source('./CustomerMoney.tsx')).toContain('onPlaceHold: hold.place,')
+    expect(source('./CustomerMoney.tsx')).not.toContain('{hold.window')
+    expect(source('../CustomerRecord.tsx')).toContain('{hold.window /* owr-s2-20: the ONE hold window of the record */}')
   })
 
   it('W3.4: the 200 newest orders are no longer read for a customer; the supplier\'s purchase orders as before; the dead reads went', () => {

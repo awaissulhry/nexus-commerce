@@ -54,8 +54,11 @@ const hero = (html: string) => html.slice(html.indexOf('<section class="fw-fc-he
 
 describe('row 31: the floor chain\'s head card wears the order\'s life colour', () => {
   it('the colour: made on the chain the step it is at; else the life\'s (lib/order-life-tone, P lifeTone); no order: none', () => {
+    // owr-s5-17 (look row W-8 (1)): Confirmed with its work on the chain is made on it (the step's colour); past the chain: emerald.
     const chain = floorChainSchema.parse(answer)
-    expect(chainToneOf(chain, chainPlaceOf(chain))).toBe('emerald')
+    expect(chainToneOf(chain, chainPlaceOf(chain))).toBe('pink')
+    const ready = floorChainSchema.parse({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } })
+    expect(chainToneOf(ready, chainPlaceOf(ready))).toBe('emerald')
     const made = floorChainSchema.parse({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } })
     expect(chainToneOf(made, chainPlaceOf(made))).toBe('pink')
     expect(chainToneOf(floorChainSchema.parse({ ...answer, order: { ...answer.order, life: 'SENT' } }), null)).toBe('blue')
@@ -63,8 +66,9 @@ describe('row 31: the floor chain\'s head card wears the order\'s life colour', 
     // The table itself: lib/order-life-tone (its own test).
   })
 
-  it('Confirmed: emerald, not the default blue; in production: the step\'s; no order: the plain card', () => {
-    expect(hero(view(answer))).toMatch(/^<section class="fw-fc-hero fw-dept-tone-emerald" data-pictures="true" data-tone=""/)
+  it('Confirmed or in production (made on the chain): the step\'s; Ready to ship: emerald, not the default blue; no order: the plain card', () => {
+    expect(hero(view(answer))).toMatch(/^<section class="fw-fc-hero fw-dept-tone-pink" data-pictures="true" data-tone=""/)
+    expect(hero(view({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } }))).toMatch(/^<section class="fw-fc-hero fw-dept-tone-emerald" data-pictures="true" data-tone=""/)
     expect(hero(view({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } }))).toMatch(/^<section class="fw-fc-hero fw-dept-tone-pink" data-pictures="true" data-tone=""/)
     const none = hero(view({ ...answer, order: null }))
     expect(none).toMatch(/^<section class="fw-fc-hero" data-pictures="true"/)
@@ -106,7 +110,8 @@ describe('row 31: the sizes of the floor chain\'s head and lots', () => {
     expect(rule(pictures, '.fw-fc-hero-row > .nds-pill.fw-sheet-st')).toContain('font-size: var(--nds-font-size-base);')
     // The words of the head: the code, the name, the chip, the facts on ONE line of words (the facts are one span).
     const head = hero(view(answer))
-    const order = ['SEED-C4', 'Team wear — hoodies and T-shirts · 36 pieces', 'data-life="CONFIRMED"', 'One chain · 2 models · 2 size lots · bundles of 12'].map((word) => head.indexOf(word))
+    // owr-s5-17 (look row W-8 (1)): Confirmed on the chain wears the step it is at ("Print the logo"), as the prototype's chip.
+    const order = ['SEED-C4', 'Team wear — hoodies and T-shirts · 36 pieces', 'Print the logo', 'One chain · 2 models · 2 size lots · bundles of 12'].map((word) => head.indexOf(word))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })

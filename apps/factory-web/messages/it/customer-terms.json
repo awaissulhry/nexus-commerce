@@ -147,7 +147,7 @@
       "viesUnchecked": "Partita IVA non controllata con VIES"
     },
     "hold": {
-      "none": "Non in blocco: nuovi ordini e spedizioni procedono.",
+      "none": "Non in blocco: i nuovi ordini procedono.",
       "answer": {
         "every": "In blocco dal {date}, per tutte le aziende ({reason}).",
         "with": "In blocco dal {date} con {company} ({reason}).",
@@ -156,8 +156,8 @@
         "itemEvery": "{reason} (tutte le aziende)"
       },
       "stops": {
-        "every": "Nuovi ordini e spedizioni di {customer} attendono lo sblocco.",
-        "with": "Nuovi ordini e spedizioni con {companies} attendono lo sblocco.",
+        "every": "I nuovi ordini di {customer} attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
+        "with": "I nuovi ordini con {companies} attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
         "desc": "I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre."
       },
       "releasedOn": "Tolto il {date} da {name}: “{words}”",
@@ -165,7 +165,7 @@
       "placedOn": "Messo il {date} da {name}: “{words}”",
       "placedOnCheck": "Messo il {date} da un controllo del fido: “{words}”",
       "part": "i blocchi",
-      "another": "Metti in blocco per un altro motivo…",
+      "another": "Metti in blocco per un’altra azienda…",
       "releasedFold": "Tolti in passato ({count})",
       "releasedInline": "Tolti in passato ({count}) ›",
       "hideReleased": "Nascondi i blocchi tolti",
@@ -187,9 +187,9 @@
       "waitsTag": "Attende lo sblocco",
       "waitingHint": "Lo sblocco non crea ordini: creali in",
       "info": {
-        "what": "Blocco: ferma i nuovi ordini e le spedizioni di questo cliente — per un’azienda o per tutte — con un motivo che si legge sul preventivo, sull’ordine e sulla spedizione. I preventivi proseguono con un avviso; fatture e pagamenti proseguono.",
+        "what": "Blocco: ferma i nuovi ordini di questo cliente e la conferma dell’ufficio — per un’azienda o per tutte — con un motivo che si legge sul preventivo e sull’ordine. Gli ordini in corso proseguono e si spediscono. I preventivi proseguono con un avviso; fatture e pagamenti proseguono.",
         "release": "Togliere un blocco non crea ordini: i preventivi accettati in attesa diventano ordini da Preventivi › Accettati, l’ordine aspetta.",
-        "block": "Altre azioni › Blocca… sulla scheda è un altro stop (tutta la scheda). Il fido è di Importi."
+        "block": "Un solo blocco: Altre azioni › Metti in blocco… sulla scheda apre questa stessa finestra. Il fido è di Importi."
       }
     },
     "com": {

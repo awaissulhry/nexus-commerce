@@ -3,7 +3,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 
 /**
  * Customers in depth (B-W2b-290; SAL-023): an account hold is a decision of its own, apart from editing the customer (as
- * parties.block is): it stops new orders and shipments of a company, or of every company. Checked with can() over the
+ * parties.block is): it stops new orders of a company, or of every company (owr-s2-21: running orders ship). Checked with can() over the
  * customer and the company it names (a hold of every company: a grant over every company). Requirements, terms per company
  * and riders stay parties.manage; the contacts' personal data has its own (contact-privacy/permissions.ts).
  *
@@ -12,7 +12,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PARTIES_HOLD_DEFINITIONS = definePermissions('parties', {
   hold: {
     risk: 'write',
-    description: "Put a customer's account on hold with a reason (new orders and shipments wait, quotes warn) and release it with words.",
+    description: "Put a customer's account on hold with a reason (new orders wait, running orders ship, quotes warn) and release it with words.",
   },
 })
 

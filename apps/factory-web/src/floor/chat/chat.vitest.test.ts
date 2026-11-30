@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
 import { LOCALES } from '../../lib/i18n/locales'
@@ -23,6 +23,16 @@ import { chatTabOf, floorChat } from './store'
 import { feedPlaceOf } from './view/Conversation'
 import { SHARED_NAMESPACES } from './view/FloorChatView'
 import { HitThumb, HitWords } from './view/parts'
+
+// owr-s5-17 (S5 lead, for lead 14: two reds on main): the page is drawn for real here, and fl8's ProblemCard and AskCard containers read the
+// floor app (useFloor) — drawn alone, their places stay empty, as basket.vitest does; the real tiles stay (Problem · Ask · Photo · Chat).
+vi.mock('../basket/help', async (importOriginal) => ({ ...(await importOriginal<typeof import('../basket/help')>()), ProblemCard: () => null, AskCard: () => null }))
+// The real tiles mount their own (closed) windows — Problem and Ask (HelpWindow), Photo, Notes — which read the floor app too: a still
+// store stands in for it (a server render runs no effect: nothing is read or sent, and a closed window draws nothing).
+vi.mock('../FloorApp', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../FloorApp')>()),
+  useFloor: () => ({ api: {}, queue: {}, queueSnapshot: { items: [] }, online: true, me: null, locale: 'en', sessionEnded: () => undefined }),
+}))
 
 /**
  * owr-s5-3 (written, not run — Owner rule) — the floor Chat page drawn: every design case in it and en (and Urdu) with no key left;
@@ -180,6 +190,28 @@ describe('the rest (prototype chat.js:140, :198, :204): the recording strip, the
     expect(html).toContain('Found · 2')
     expect(html).toContain('<mark>thread</mark>')
     expect(html.indexOf('is on the shelf by the window.')).toBeLessThan(html.indexOf('is almost out.'))
+  })
+
+  it('owr-s5-16 (look S5-3b): search in this chat before anything is typed — the bar alone, never "Nothing found"; the heads in capitals', () => {
+    const html = draw({ view: { ...CASES.find, chat: { ...CASES.find.chat!, find: { q: '', kind: 'ALL' as const, from: null }, search: null } } }, 'en')
+    expect(html).toContain('fw-fchat-find')
+    expect(html).not.toContain('Nothing found')
+    expect(html).not.toContain('Found ·')
+    // Something typed and nothing found: it says so.
+    const none = draw({ view: { ...CASES.find, chat: { ...CASES.find.chat!, search: { ...CASES.find.chat!.search!, results: [] } } } }, 'en')
+    expect(none).toContain('Nothing found')
+    // P css v2 :694 `.cd-sech`: "CHATS · 2", "MESSAGES · 2", "FOUND · 2" — the words stay as they are, the capitals are the head's look.
+    const sheet = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
+    const head = sheet.slice(sheet.indexOf('.fw-fchat-sech {'), sheet.indexOf('}', sheet.indexOf('.fw-fchat-sech {')))
+    expect(head).toContain('text-transform: uppercase;')
+    expect(head).toContain('letter-spacing: 0.06em;')
+    expect(head).toContain('font-weight: 800;')
+  })
+
+  it('owr-s5-16 (look S5-3a; P css v2 :644 `.fl .rbtn .ic` 24): the floor\'s round buttons draw 24 px icons — camera, @, microphone, Send, the strip\'s × and Send', () => {
+    const sheet = readFileSync(new URL('./chat.css', import.meta.url), 'utf8')
+    expect(sheet).toContain('.fw-fchat .fw-rt-composer .fw-rt-cx-send.nds-btn svg,')
+    expect(sheet).toContain('.fw-fchat .fw-rt-voicebar .fw-rt-roundbtn.nds-btn svg {\n  inline-size: 24px;\n  block-size: 24px;\n}')
   })
 })
 

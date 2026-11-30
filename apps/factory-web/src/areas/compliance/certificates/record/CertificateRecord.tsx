@@ -122,7 +122,6 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
   const [sameBody, setSameBody] = useState<Read<Certificate[]> | null>(null)
   const [files, setFiles] = useState<Read<CertificateFile[]> | null>(null)
   const [brands, setBrands] = useState<BrandOption[] | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<RecordDialog | null>(null)
   const [edit, setEdit] = useState<{ draft: CertificateDraft; touched: readonly DraftField[]; busy: boolean; problem: string | null; lines: readonly string[] } | null>(null)
@@ -143,7 +142,6 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
     try {
       const read = await getCertificate(api, certificateId)
       setDetail(ready(read))
-      setAsOf(new Date().toISOString())
       if (!lapseDated.current) {
         lapseDated.current = true
         setLapse((current) => ({ ...current, date: defaultLapseDate(read.validTo) }))
@@ -238,7 +236,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
     },
   })
 
-  const live = useLive(
+  useLive(
     (change) => {
       if (liveMatches(change, ['certificates_depth.certificate_']) && change.fields.certificateId === certificateId && !depth.model.dialog) {
         void depth.reload()
@@ -525,8 +523,6 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
         styles,
         sameBody,
         files,
-        asOf,
-        live,
         notice,
         dialog,
         edit,
