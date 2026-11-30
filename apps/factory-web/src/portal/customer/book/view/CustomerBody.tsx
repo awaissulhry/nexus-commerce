@@ -7,6 +7,8 @@ import { Button, FilterChip, Select } from '@nexus/ui/primitives'
 import { AnswerLine, Section } from '../../../../lib/record-sections/Kit'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
+import { lifeChipOf } from '../../../../lib/order-cells/model'
+import { useCellWords } from '../../../../lib/order-cells/words'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BookChange, BookCustomer, CustomerOrder, OrderRef, Payment } from '../api'
@@ -90,7 +92,7 @@ function MoneyStrip({ model }: { model: CustomerBodyModel }) {
         <div className="fw-bk-money-v">{words.money(m.over > 0 ? m.over : Math.max(0, m.open))}</div>
       </div>
       <div className="fw-bk-money-flag">
-        <PayFlag money={m} />
+        <PayFlag money={m} plain />
         <PayBar money={m} />
       </div>
     </div>
@@ -174,19 +176,29 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
   )
 }
 
+/**
+ * The server's codes in a history value, in words (owr-s3-8, look C-11 / C-18: "NOT_PAID → € 500", "IN_USE → ARCHIVE" showed the codes;
+ * design ccLog writes "Not paid", "In use" → "Archive").
+ */
+const VALUE_WORDS: Readonly<Record<string, string>> = Object.freeze({ NO_SALE: 'state.NONE', NOT_PAID: 'state.NOT_PAID', PART_PAID: 'state.PART', PAID: 'state.FULL', IN_USE: 'change.inUse', ARCHIVE: 'grid.archive' })
+
+/** One side (before or after) of a history line in words: money, an order's number ("Your order 13", the design's portalNo), a kind, a code. */
+export function changeValue(t: Translate, change: Pick<BookChange, 'what' | 'isMoney'>, raw: BookChange['before'], money: (minor: number) => string): string {
+  if (raw === null || raw === '') return '—'
+  if (typeof raw === 'number') return change.isMoney ? money(raw) : /^(order|deliver)\./.test(change.what) ? `${t('talk.subjectOrder')} ${raw}` : String(raw)
+  if (change.what === 'customer.kind') {
+    const kind = t(`kind.${raw}`)
+    return kind === `kind.${raw}` ? raw : kind
+  }
+  const code = VALUE_WORDS[raw]
+  return code ? t(code) : raw
+}
+
 /** A line of "What changed" (design cc-log): when · what · before → after · who. */
 function ChangeLine({ change, model }: { change: BookChange; model: CustomerBodyModel }) {
   const { t, words } = model
   const what = changeWords(t, change.what)
-  const value = (raw: BookChange['before']): string => {
-    if (raw === null || raw === '') return '—'
-    if (typeof raw === 'number') return change.isMoney ? words.money(raw) : String(raw)
-    if (change.what === 'customer.kind') {
-      const kind = t(`kind.${raw}`)
-      return kind === `kind.${raw}` ? raw : kind
-    }
-    return raw
-  }
+  const value = (raw: BookChange['before']): string => changeValue(t, change, raw, words.money)
   return (
     <div className="fw-bk-log">
       <span className="fw-bk-small is-muted">{words.at(change.at)}</span>
@@ -210,20 +222,23 @@ export function changeWords(t: Translate, what: string): string {
   return what
 }
 
-/** An order of the customer as a link row (Overview's Orders: picture 36, "Your order 13", subject · its life). */
+/**
+ * An order of the customer as a link row (Overview's Orders: picture 36, "Your order 13", subject · its life). owr-s3-8 (look C-11;
+ * design rec.js `<small>${subject} · ${placeWords(o)}</small>`): the life in plain words after the subject, not a chip.
+ */
 function OrderRow({ link, model }: { link: CustomerOrder; model: CustomerBodyModel }) {
   const { t } = model
+  const cells = useCellWords()
   const order = link.order
   const number = orderWords(t, order)
+  const chip = lifeChipOf({ life: order.life, note: order.lifeNote })
+  const life = [cells.life(chip.word.key, chip.word.params), chip.tail ? cells.life(chip.tail.key, chip.tail.params) : ''].filter(Boolean).join(' · ')
   return (
     <Link className="fw-bk-linkrow" href={orderHref(model.prefix, order)}>
       <RecordPicture source={sourceOf(order)} recordId={order.recordId} number={number} size="cell" read={model.pictures} />
       <span className="fw-bk-linkrow-t">
         <b>{number}</b>
-        <small>
-          {order.subject ? `${order.subject} · ` : ''}
-          <StateChip life={order.life} note={order.lifeNote} />
-        </small>
+        <small>{[order.subject, life].filter(Boolean).join(' · ')}</small>
       </span>
       <ChevronRight size={16} aria-hidden />
     </Link>

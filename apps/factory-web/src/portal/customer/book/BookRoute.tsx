@@ -1,6 +1,6 @@
 'use client'
 
-import { Lock } from 'lucide-react'
+import { Lock, Users } from 'lucide-react'
 import { Card, EmptyState } from '@nexus/ui/components'
 import { Skeleton } from '@nexus/ui/primitives'
 import { useT } from '../../../lib/i18n/provider'
@@ -62,7 +62,8 @@ function Waiting() {
 function PaymentsClosed() {
   const t = useT(BOOK_NS)
   const frame = usePortalFrame()
-  usePortalBand({ title: t('title.payments'), actions: [{ id: 'customers', label: t('head.customers'), href: `${frame.prefix}/customers` }] })
+  // owr-s3-8 (look C-8): the same "Your customers" button as the Payments page (its people icon)
+  usePortalBand({ title: t('title.payments'), actions: [{ id: 'customers', label: t('head.customers'), href: `${frame.prefix}/customers`, icon: <Users size={16} aria-hidden /> }] })
   return (
     <div className="fw-bk-page">
       <Card padded>

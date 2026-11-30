@@ -246,6 +246,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
       <span className="fw-pband-pic">{pictureFace}</span>
     )
   ) : undefined
+  // owr-s3-8b: a page's own face (PortalBand.face) — its badge where the order's picture would stand, its meta and lead first in theirs
+  const face = band.face ?? null
   const bandHeader = (
     <DetailHeader
       dense
@@ -257,11 +259,12 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           </Link>
         ) : undefined
       }
-      badge={bandPicture}
+      badge={bandPicture ?? face?.badge ?? undefined}
       title={title}
       meta={
-        band.refs || band.status || band.chips ? (
+        face?.meta || band.refs || band.status || band.chips ? (
           <span className="fw-pband-meta">
+            {face?.meta ?? null}
             {band.refs ? <RefPair theirs={band.refs.theirs ?? null} ours={band.refs.ours ?? null} size="sm" labels={ds.refPair} /> : null}
             {band.status ? band.status.life ? <StateChip life={band.status.life} note={band.status.note ?? null} /> : <Pill tone={band.status.tone}>{band.status.label}</Pill> : null}
             {/* pp-w1 (w1.2) + owb-po-lm3: after the status, Late only (the design's band). */}
@@ -274,8 +277,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         // owb-po-lm5 (design `orderBand('portal')`): the right side in the design's order — Chat · People · the ONE primary (its icon
         // before its words); the ⋯ keeps the page's other acts at the end. owb-po-lm6b: a button's size is the band's (`size`, sm unless
         // the design draws it big). Nothing to draw: no right side.
-        bandChatWords || (band.thread && threadWords) || band.people || actions.length > 0 || showMore ? (
+        face?.lead || bandChatWords || (band.thread && threadWords) || band.people || actions.length > 0 || showMore ? (
         <span className="fw-pband-actions">
+          {face?.lead ?? null}
           {bandChatWords ? (
             <Button size="sm" variant="tonal" className="fw-pband-thread" aria-label={bandChatWords.label ? t(bandChatWords.label.key, { count: bandChatWords.label.count }) : t(bandChatWords.key)} aria-pressed={model.chat?.open ?? false} onClick={() => onOpen?.('chat')}>
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(bandChatWords.key, bandChatWords.count === undefined ? undefined : { count: bandChatWords.count })}</span>

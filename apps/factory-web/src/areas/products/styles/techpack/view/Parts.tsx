@@ -1,0 +1,552 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, ArrowRight, Droplet, FileText, History, Image as ImageIcon, Info, Layers, ListChecks, Package, Pencil, Route, Ruler, Shield, Tag as TagIcon } from 'lucide-react'
+import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
+import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
+import type { TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
+import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { Quiet, Section, SectionCount, useUnitWords, type SectionTone } from '../../../../../lib/record-sections/Kit'
+import { pictureSrc } from '../../record/gallery/gallery-model'
+import { PinStage } from '../../record/gallery/view/PinStage'
+import type { TechPackView } from '../api'
+import {
+  bomLines,
+  isMadeToMeasure,
+  isProtective,
+  leathersOf,
+  madeForWords,
+  minutesOf,
+  PART_EDIT,
+  percentOf,
+  pictureOfView,
+  toleranceText,
+  whoBringsWords,
+  ZONE_PROPOSAL,
+  ZONES_OF,
+  type Go,
+  type PartFacts,
+  type TechFacts,
+  type Words,
+} from '../facts'
+import { NS } from '../model'
+import { goHref, mayGo, useWhereWords } from './doors'
+import type { TechPackTabActions, TechPackTabModel } from './TechPackTabView'
+
+/** Each part's mark (prototype TECH_PARTS): its icon and its tone; yellow when it has a gap. */
+const MARK: Readonly<Record<TechPackSection, { icon: ReactNode; tone: SectionTone }>> = {
+  COVER: { icon: <FileText />, tone: 'slate' },
+  SKETCHES: { icon: <ImageIcon />, tone: 'pink' },
+  ARTWORK: { icon: <TagIcon />, tone: 'violet' },
+  BOM: { icon: <Layers />, tone: 'blue' },
+  COLOURWAYS: { icon: <Droplet />, tone: 'orange' },
+  SIZE_SPEC: { icon: <Ruler />, tone: 'blue' },
+  CONSTRUCTION: { icon: <Route />, tone: 'orange' },
+  PROTECTION: { icon: <Shield />, tone: 'emerald' },
+  LABELS: { icon: <Package />, tone: 'yellow' },
+  COMPLIANCE: { icon: <ListChecks />, tone: 'emerald' },
+  REVISION_LOG: { icon: <History />, tone: 'slate' },
+}
+
+/** A gap's words: a logo row's gap names what it lacks ("no place and no size") in the page's language. */
+export function useGapWords(): (words: Words) => string {
+  const t = useT(NS)
+  return (words) => {
+    if (words.key.startsWith('techpack.face.gap.logo')) {
+      const what = String(words.params?.['what'] ?? '')
+        .split('+')
+        .filter(Boolean)
+        .map((entry) => t(`techpack.face.gap.what.${entry}`))
+      return t(words.key, { ...words.params, what: what.join(t('techpack.face.gap.and')) })
+    }
+    return t(words.key, words.params)
+  }
+}
+
+/** The 11 parts of the copy in the design's order (prototype techPartCard), each a section of the kit. */
+export function Parts({ copy, facts, model, actions }: { copy: TechPackView; facts: TechFacts; model: TechPackTabModel; actions?: TechPackTabActions }) {
+  return (
+    <>
+      {facts.parts.map((part, index) => (
+        <Part key={part.section} index={index} part={part} copy={copy} model={model} actions={actions} />
+      ))}
+    </>
+  )
+}
+
+function Part({ index, part, copy, model, actions }: { index: number; part: PartFacts; copy: TechPackView; model: TechPackTabModel; actions?: TechPackTabActions }) {
+  const t = useT(NS)
+  const gapWords = useGapWords()
+  const where = useWhereWords()
+  const mark = MARK[part.section]
+  const title = t('techpack.face.part.title', { n: index + 1, title: t(`techpack.face.part.${part.section}`) })
+  const id = `tp-part-${part.section.toLowerCase()}`
+  if (part.held) return <Section id={id} icon={mark.icon} tone="slate" title={title} answer={t('techpack.face.held')}>{null}</Section>
+  const edit = PART_EDIT[part.section]
+  const button = <PartButton key="edit" go={edit} label={'window' in edit ? where(edit) : part.section === 'REVISION_LOG' ? where(edit) : t('techpack.face.editOn', { tab: where(edit) })} model={model} actions={actions} />
+  const answer = part.answer ? `${t(part.answer.key, part.answer.params)}${part.zones ? ` ${t(part.zones.key, part.zones.params)}` : ''}` : undefined
+  return (
+    <Section id={id} icon={mark.icon} tone={part.miss.length > 0 ? 'yellow' : mark.tone} count={part.count} title={title} answer={answer} buttons={[button]}>
+      <PartBody part={part} copy={copy} model={model} actions={actions} />
+      {part.warn ? (
+        <Banner tone="warning" title={t(part.warn.key, part.warn.params)} />
+      ) : null}
+      {part.miss.map((gap) => (
+        <div key={`${gap.words.key}|${JSON.stringify(gap.words.params ?? {})}`} className="fw-tf-miss">
+          <AlertTriangle size={15} aria-hidden />
+          <span className="fw-tf-miss-w">
+            <b>{t('techpack.face.missing')}</b> {gapWords(gap.words)}
+          </span>
+          <PartButton go={gap.go} label={where(gap.go)} model={model} actions={actions} quiet />
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+/** A part's door: "Edit on {tab}" (a link to the tab), Pins… / Logos… (its window), only for who may go there; else nothing. */
+function PartButton({ go, label, model, actions, quiet }: { go: Go; label: string; model: TechPackTabModel; actions?: TechPackTabActions; quiet?: boolean }) {
+  if (!mayGo(go, model)) return null
+  const href = goHref(go, model)
+  if (href)
+    return (
+      <Button size="sm" variant={quiet ? 'quiet' : 'secondary'} asChild>
+        <Link href={href}>
+          {label} <ArrowRight size={13} aria-hidden />
+        </Link>
+      </Button>
+    )
+  return (
+    <Button size="sm" variant={quiet ? 'quiet' : 'secondary'} onClick={() => ('window' in go && go.window === 'pins' ? actions?.onPins?.(null) : actions?.onLogos?.())}>
+      <Pencil size={13} aria-hidden /> {label}
+    </Button>
+  )
+}
+
+function PartBody({ part, copy, model }: { part: PartFacts; copy: TechPackView; model: TechPackTabModel; actions?: TechPackTabActions }) {
+  switch (part.section) {
+    case 'COVER':
+      return <Cover copy={copy} model={model} />
+    case 'SKETCHES':
+      return <Pictures copy={copy} model={model} />
+    case 'ARTWORK':
+      return <Logos copy={copy} />
+    case 'BOM':
+      return <Materials copy={copy} />
+    case 'COLOURWAYS':
+      return <Colours copy={copy} model={model} />
+    case 'SIZE_SPEC':
+      return <Sizes copy={copy} model={model} />
+    case 'CONSTRUCTION':
+      return <HowMade copy={copy} />
+    case 'PROTECTION':
+      return <Protection copy={copy} model={model} />
+    case 'LABELS':
+      return <Labels copy={copy} model={model} />
+    case 'COMPLIANCE':
+      return <Compliance copy={copy} model={model} />
+    case 'REVISION_LOG':
+      return <Log copy={copy} />
+  }
+}
+
+// ---- 1 Cover ------------------------------------------------------------------------------------------------------------------
+
+function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  const tp = useT('products')
+  const locale = useLocale()
+  const style = model.style
+  const front = model.pictures.find((picture) => picture.view === 'FRONT') ?? null
+  const src = front ? pictureSrc(front) : null
+  const madeFor = madeForWords(copy)
+  const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? style.sizes[0]! : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
+  const leathers = leathersOf(copy)
+  const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? t('techpack.face.cover.notChosen') : (bomLines(copy)[0]?.material.name ?? t('techpack.face.cover.notChosen'))
+  const items = [
+    { label: t('techpack.face.cover.name'), value: copy.style.name },
+    ...(copy.style.code ? [{ label: t('techpack.face.cover.code'), value: copy.style.code }] : []),
+    { label: t('techpack.face.cover.type'), value: copy.style.productTypeName ?? tp(`productType.${copy.style.productType}`) },
+    { label: t('techpack.face.cover.revision'), value: copy.revision.status === 'DRAFT' ? t('techpack.face.cover.revisionDraft', { revision: copy.revision.revision }) : String(copy.revision.revision) },
+    { label: t('techpack.face.cover.madeFor'), value: t(madeFor.key, madeFor.params) },
+    { label: t('techpack.face.cover.sizes'), value: sizes },
+    { label: t('techpack.face.cover.material'), value: material },
+    ...(isProtective(style) ? [{ label: t('techpack.face.cover.ce'), value: style.ppeClass ? t('techpack.face.cover.ceValue', { class: style.ppeClass, standard: style.ppeStandard ?? '' }) : t('techpack.face.cover.notChosen') }] : []),
+    { label: t('techpack.face.cover.lastPdf'), value: model.lastPdf ? t('techpack.face.cover.lastPdfValue', { label: model.lastPdf.label, time: formatDateTime(model.lastPdf.createdAt, { locale }) }) : t('techpack.face.cover.noPdf') },
+  ]
+  return (
+    <div className="fw-tf-cover">
+      <span className="fw-tf-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: copy.style.name })} /> : null}</span>
+      <KeyValue labelCase="sentence" items={items} />
+    </div>
+  )
+}
+
+// ---- 2 Pictures with pins -----------------------------------------------------------------------------------------------------
+
+function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  return (
+    <div className="fw-tf-pics">
+      {(['FRONT', 'BACK'] as const).map((side) => {
+        const picture = pictureOfView(copy, side)
+        const look = model.pictures.find((entry) => entry.view === side) ?? null
+        const pins = (picture?.callouts ?? []).map((pin) => ({ key: String(pin.n), n: pin.n, x: percentOf(pin.x), y: percentOf(pin.y), text: pin.text }))
+        const marks = (copy.artwork ?? []).filter((row) => row.place?.view === side).map((row) => ({ letter: row.letter, x: row.place!.x, y: row.place!.y }))
+        const word = t(`techpack.face.pics.${side}`)
+        return (
+          <div key={side} className="fw-tf-fig">
+            <PinStage src={look ? pictureSrc(look) : null} alt={t('techpack.face.pics.alt', { side: word })} pins={pins} marks={marks} />
+            <div className="fw-tf-figt">
+              <div className="fw-tf-figh">
+                <b>{word}</b>
+                <SectionCount count={pins.length} />
+              </div>
+              {!picture ? (
+                <Quiet>{t(`techpack.face.pics.noPicture.${side}`)}</Quiet>
+              ) : pins.length ? (
+                <ol className="fw-tf-pinlist">
+                  {pins.map((pin) => (
+                    <li key={pin.key}>
+                      <span className="fw-tf-no">{pin.n}</span>
+                      <span className={pin.text.trim() ? undefined : 'fw-tf-muted'}>{pin.text.trim() || t('techpack.face.pics.noWords')}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <Quiet>{t(`techpack.face.pics.noPin.${side}`)}</Quiet>
+              )}
+              {marks.length ? (
+                <p className="fw-tf-marks">
+                  {marks.map((mark) => (
+                    <span key={mark.letter} className="fw-tf-mk">
+                      {mark.letter}
+                    </span>
+                  ))}{' '}
+                  {t(marks.length === 1 ? 'techpack.face.pics.marksOne' : 'techpack.face.pics.marksMany')}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---- 3 Logos and artwork ------------------------------------------------------------------------------------------------------
+
+/** A logo place in the page's words (the server's place key), else the server's own words. */
+export function usePlaceWords(): (place: { key: string; words: string } | null) => string | null {
+  const t = useT(NS)
+  return (place) => {
+    if (!place) return null
+    const key = `techpack.face.place.${place.key}`
+    const words = t(key)
+    return words === key ? place.words : words
+  }
+}
+
+function Logos({ copy }: { copy: TechPackView }) {
+  const t = useT(NS)
+  const placeWords = usePlaceWords()
+  const rows = copy.artwork ?? []
+  if (rows.length === 0) return null
+  return (
+    <SummaryTable
+      label={t('techpack.face.part.ARTWORK')}
+      stackOnPhone
+      columns={[t('techpack.face.logos.col.logo'), t('techpack.face.logos.col.where'), t('techpack.face.logos.col.size'), t('techpack.face.logos.col.how'), t('techpack.face.logos.col.colour')]}
+      align={['left', 'left', 'left', 'left', 'left']}
+      rows={rows.map((row) => ({
+        id: row.letter,
+        cells: [
+          <b key="l">{`${row.letter} · ${row.name?.trim() || t('techpack.face.logos.noName')}`}</b>,
+          placeWords(row.place) ?? t('techpack.face.logos.noPlace'),
+          row.widthMm !== null && row.heightMm !== null ? t('techpack.face.logos.sizeValue', { w: row.widthMm, h: row.heightMm }) : t('techpack.face.logos.noSize'),
+          t(`techpack.face.logos.method.${row.method}`),
+          row.colourRef?.trim() || '—',
+        ],
+      }))}
+    />
+  )
+}
+
+// ---- 4 Materials --------------------------------------------------------------------------------------------------------------
+
+function Materials({ copy }: { copy: TechPackView }) {
+  const t = useT(NS)
+  const unit = useUnitWords()
+  const lines = bomLines(copy)
+  if (lines.length === 0) return null
+  const factory = copy.audience === 'INTERNAL'
+  const part = (section: string) => {
+    const key = `techpack.bomSection.${section}`
+    const words = t(key)
+    return words === key ? section : words
+  }
+  return (
+    <SummaryTable
+      label={t('techpack.face.part.BOM')}
+      stackOnPhone
+      columns={[t('techpack.face.mats.col.material'), t('techpack.face.mats.col.part'), t('techpack.face.mats.col.forOne'), ...(factory ? [t('techpack.face.mats.col.who')] : [])]}
+      align={['left', 'left', 'left', 'left']}
+      rows={lines.map((line) => {
+        const who = whoBringsWords(line)
+        return {
+          id: line.id,
+          cells: [<b key="m">{line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [t(who.key, who.params)] : [])],
+        }
+      })}
+    />
+  )
+}
+
+// ---- 5 Colours ----------------------------------------------------------------------------------------------------------------
+
+function Colours({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  const colourways = (copy.colourways ?? []).filter((entry) => entry.status === 'ACTIVE')
+  const [chosen, setChosen] = useState<string | null>(null)
+  if (colourways.length === 0) return null
+  const colourway = colourways.find((entry) => entry.code === chosen) ?? colourways[0]!
+  // The colourway's own colour first (its shade from the product's read), then the colours its colour lines take (each once): Main ·
+  // Second · Third colour. A line colour's shade is not in the copy: its tile says so (dashed), never a made-up colour.
+  const own = model.style.colourways.find((entry) => entry.code === colourway.code)?.colour ?? null
+  const swatches = [
+    ...(colourway.colour ? [{ name: colourway.colour.name, reference: colourway.colour.reference ?? colourway.colour.code, hex: own?.hex ?? null }] : []),
+    ...colourway.colours.filter((entry) => entry.used && entry.colour).map((entry) => ({ name: entry.colour!.name, reference: entry.colour!.code, hex: null as string | null })),
+  ]
+    .filter((entry, index, all) => all.findIndex((other) => other.reference === entry.reference) === index)
+    .slice(0, 3)
+  const labels = ['techpack.face.cols.main', 'techpack.face.cols.second', 'techpack.face.cols.third']
+  return (
+    <div className="fw-tf-cols">
+      {colourways.length > 1 ? (
+        <span className="fw-tf-pills" role="group" aria-label={t('techpack.face.cols.pick')}>
+          {colourways.map((entry) => (
+            <FilterChip key={entry.id} pressed={entry.id === colourway.id} onClick={() => setChosen(entry.code)}>
+              {`${entry.code} · ${entry.name}`}
+            </FilterChip>
+          ))}
+        </span>
+      ) : null}
+      {swatches.length ? (
+        <div className="fw-tf-sws">
+          {swatches.map((swatch, index) => (
+            <span key={swatch.reference} className="fw-tf-sw">
+              <i className={swatch.hex ? undefined : 'is-unknown'} style={swatch.hex ? { background: swatch.hex } : undefined} aria-hidden />
+              <span>
+                <b>{t(labels[index]!)}</b>
+                <small>{`${swatch.name} · ${swatch.reference}`}</small>
+              </span>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <Quiet>{t('techpack.face.cols.noColour')}</Quiet>
+      )}
+    </div>
+  )
+}
+
+// ---- 6 Sizes ------------------------------------------------------------------------------------------------------------------
+
+function Sizes({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  const spec = copy.sizeSpec
+  if (!spec || spec.points.length === 0) return model.style.sizes.length > 0 || isMadeToMeasure(model.style) ? <Quiet>{t('techpack.face.sizes.noSpec')}</Quiet> : null
+  if (isMadeToMeasure(model.style)) {
+    return (
+      <SummaryTable
+        label={t('techpack.face.part.SIZE_SPEC')}
+        stackOnPhone
+        columns={[t('techpack.face.sizes.col.point'), t('techpack.face.sizes.col.howTo'), t('techpack.face.sizes.col.tolerance')]}
+        align={['left', 'left', 'right']}
+        rows={spec.points.map((point) => ({ id: point.code, cells: [<b key="p">{point.name}</b>, point.howTo ?? '—', toleranceUnit(toleranceText(point.values.find((value) => value !== null)), point.unit)] }))}
+      />
+    )
+  }
+  const baseIndex = spec.sizes.indexOf(spec.baseSize)
+  return (
+    <div className="fw-tf-c3">
+      <SummaryTable
+        label={t('techpack.face.part.SIZE_SPEC')}
+        stackOnPhone
+        columns={[t('techpack.face.sizes.col.point'), ...spec.sizes.map((size) => (size === spec.baseSize ? t('techpack.face.sizes.col.base', { size }) : size)), t('techpack.face.sizes.col.tolerance')]}
+        align={['left', ...spec.sizes.map(() => 'right' as const), 'right']}
+        rows={spec.points.map((point) => ({
+          id: point.code,
+          cells: [<b key="p">{point.name}</b>, ...point.values.map((value) => value?.nominal ?? '—'), toleranceText(point.values[baseIndex] ?? point.values.find((value) => value !== null))],
+        }))}
+      />
+    </div>
+  )
+}
+
+const toleranceUnit = (text: string, unit: string): string => (text === '—' ? text : `${text} ${unit.toLowerCase()}`)
+
+// ---- 7 How it is made -------------------------------------------------------------------------------------------------------------
+
+function HowMade({ copy }: { copy: TechPackView }) {
+  const t = useT(NS)
+  const steps = copy.construction?.steps ?? []
+  if (steps.length === 0) return null
+  if (copy.audience === 'BRAND')
+    return (
+      <div className="fw-tf-steps">
+        {steps.map((step, index) => (
+          <span key={step.seq} className="fw-tf-step">
+            {index > 0 ? <ArrowRight size={13} aria-hidden /> : null}
+            <Tag tone="neutral">{step.department ?? step.name}</Tag>
+          </span>
+        ))}
+      </div>
+    )
+  const minutes = minutesOf(copy)
+  return (
+    <>
+      <div className="fw-tf-route">
+        <SummaryTable
+          label={t('techpack.face.part.CONSTRUCTION')}
+          stackOnPhone
+          columns={[t('techpack.face.route.col.step'), t('techpack.face.route.col.department'), t('techpack.face.route.col.what'), ...(minutes !== null ? [t('techpack.face.route.col.minutes')] : [])]}
+          align={['left', 'left', 'left', 'right']}
+          rows={steps.map((step, index) => ({
+            id: String(step.seq),
+            cells: [<b key="s" className="fw-tf-nowrap">{t('techpack.face.route.stepN', { n: index + 1 })}</b>, step.department ? <Tag key="d" tone="neutral">{step.department}</Tag> : '—', step.name, ...(minutes !== null ? [step.standardMinutes ?? '—'] : [])],
+          }))}
+        />
+      </div>
+      {copy.audience === 'INTERNAL' && minutes === null ? (
+        <p className="fw-tf-note">
+          <Info size={14} aria-hidden /> {t('techpack.face.route.noMinutes')}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+// ---- 8 Panels and protection ------------------------------------------------------------------------------------------------------
+
+function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  if (!isProtective(model.style)) return null
+  const type = model.style.productType
+  const placements = copy.protection?.placements ?? []
+  const zones = ZONES_OF[type] ?? [...new Set(placements.map((entry) => entry.pocket))]
+  const proposal = ZONE_PROPOSAL[type]
+  return (
+    <>
+      <h3 className="fw-tf-cap">{t('techpack.face.prot.capPlaces')}</h3>
+      <SummaryTable
+        label={t('techpack.face.prot.capPlaces')}
+        stackOnPhone
+        columns={[t('techpack.face.prot.col.place'), t('techpack.face.prot.col.protector')]}
+        align={['left', 'left']}
+        rows={zones.map((zone) => {
+          const placed = placements.filter((entry) => entry.pocket === zone)
+          return { id: zone, cells: [<b key="z">{t(`techpack.face.prot.pocket.${zone}`)}</b>, placed.length ? placed.map((entry) => t('techpack.face.prot.protector', { name: entry.protector.name, level: entry.level })).join('; ') : t('techpack.face.prot.none')] }
+        })}
+      />
+      {proposal ? (
+        <>
+          <h3 className="fw-tf-cap">{t('techpack.face.prot.capZones')}</h3>
+          <SummaryTable
+            label={t('techpack.face.prot.capZones')}
+            stackOnPhone
+            columns={[t('techpack.face.prot.col.zone'), t('techpack.face.prot.col.where'), t('techpack.face.prot.col.needs')]}
+            align={['left', 'left', 'left']}
+            rows={proposal.map(([zone, where, needs]) => ({ id: zone, cells: [<b key="z">{t(zone)}</b>, t(where), t(needs)] }))}
+          />
+          <p className="fw-tf-note">
+            <Info size={14} aria-hidden /> {t('techpack.face.prot.proposal')}
+          </p>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+// ---- 9 Labels and packing ---------------------------------------------------------------------------------------------------------
+
+function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  const unit = useUnitWords()
+  const style = model.style
+  const leathers = leathersOf(copy)
+  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : null
+  const packing = (copy.labels?.lines ?? bomLines(copy)).filter((line) => line.section === 'PACKAGING')
+  const steps = copy.construction?.steps ?? []
+  const last = steps[steps.length - 1]
+  const maker = copy.labels?.template?.maker ?? null
+  const items = [
+    { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
+    { label: t('techpack.face.labels.care'), value: material ? t('techpack.face.labels.careValue', { material }) : t('techpack.face.labels.careNone') },
+    ...(isProtective(style)
+      ? [{ label: t('techpack.face.labels.ce'), value: style.ppeClass ? [style.ppeStandard, t('techpack.face.labels.ceClass', { class: style.ppeClass }), maker, copy.style.name].filter(Boolean).join(' · ') : t('techpack.face.labels.ceWaits') }]
+      : []),
+    { label: t('techpack.face.labels.packing'), value: packing.length ? packing.map((line) => `${line.material.name} · ${line.qty} ${unit(line.uom)}`.trim()).join('; ') : t('techpack.face.labels.noPacking') },
+    ...(last ? [{ label: t('techpack.face.labels.lastStep'), value: last.department ?? last.name }] : []),
+  ]
+  return <KeyValue labelCase="sentence" items={items} />
+}
+
+// ---- 10 Compliance ------------------------------------------------------------------------------------------------------------
+
+function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
+  const t = useT(NS)
+  const style = model.style
+  if (!isProtective(style)) return null
+  const documents = copy.compliance?.documents ?? []
+  const state = (key: string, fallback: string) => {
+    const words = t(key)
+    return words === key ? fallback : words
+  }
+  return (
+    <SummaryTable
+      label={t('techpack.face.part.COMPLIANCE')}
+      stackOnPhone
+      columns={[t('techpack.face.comp.col.document'), t('techpack.face.comp.col.state')]}
+      align={['left', 'left']}
+      rows={[
+        { id: 'class', cells: [<b key="c">{t('techpack.face.comp.class', { standard: style.ppeStandard ?? '—' })}</b>, style.ppeClass ? t('techpack.face.comp.classValue', { class: style.ppeClass }) : t('techpack.face.cover.notChosen')] },
+        ...documents.map((document) => ({
+          id: `${document.kind}:${document.language}`,
+          cells: [<b key="d">{`${state(`techpack.docKind.${document.kind}`, document.kind)} · ${document.language.toUpperCase()}`}</b>, state(`techpack.docState.${document.state}`, document.words)],
+        })),
+      ]}
+    />
+  )
+}
+
+// ---- 11 What changed -------------------------------------------------------------------------------------------------------------
+
+function Log({ copy }: { copy: TechPackView }) {
+  const t = useT(NS)
+  const locale = useLocale()
+  const lines = [...(copy.revisionLog ?? [])].sort((a, b) => b.revision - a.revision)
+  if (lines.length === 0) return null
+  const shown = lines.slice(0, 6)
+  return (
+    <>
+      <ul className="fw-tf-rows">
+        {shown.map((line) => {
+          const when = line.releasedAt ? formatDateTime(line.releasedAt, { locale }) : line.effectiveFrom ? formatDate(`${line.effectiveFrom}T12:00:00Z`, { locale }) : null
+          return (
+            <li key={line.revision} className="fw-tf-row">
+              <History size={15} aria-hidden />
+              <span className="fw-tf-row-t">
+                <span>{[t('techpack.face.log.revision', { revision: line.revision }), t(`techpack.revisionStatus.${line.status}`), line.changeNote ?? null].filter(Boolean).join(' · ')}</span>
+                {when || line.releasedBy ? <small>{[line.releasedBy ?? null, when].filter(Boolean).join(' · ')}</small> : null}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {lines.length > shown.length ? <p className="fw-tf-muted">{t('techpack.face.log.more', { count: lines.length - shown.length })}</p> : null}
+    </>
+  )
+}

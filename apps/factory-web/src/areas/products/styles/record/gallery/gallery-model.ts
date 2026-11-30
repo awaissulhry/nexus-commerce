@@ -1,5 +1,5 @@
 import type { Callout, PictureKind } from '@nexus/factory-domain/product/images/rules'
-import { calloutProblems, CAPTION_MAX, captionProblem, inGalleryOrder, isPictureType, nextCalloutNumber, shareOf } from '@nexus/factory-domain/product/images/rules'
+import { CAPTION_MAX, captionProblem, inGalleryOrder, isPictureType } from '@nexus/factory-domain/product/images/rules'
 import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { PictureView, StylePicturesView } from './api'
@@ -8,7 +8,7 @@ import type { PictureView, StylePicturesView } from './api'
  * Style › Overview › Sketches and pictures (B-W2b-236; PRD-016; design products.styles rec:Style style.ov.gallery: "Front,
  * back, detail flats · Photos per colourway · Image pages with numbered callouts"; "Upload, reorder, set main picture,
  * Lightbox"; empty "No pictures" + Upload), pure: the section's state, what the person may do and why not, the words of
- * a refusal, the callouts as the editor holds them (percentages typed, decimal shares sent), and the order a move sends.
+ * a refusal, and the order a move sends (owr-s4-7: the pins editor's rules are pins-model.ts).
  */
 
 export type GalleryPart = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; value: StylePicturesView } | { status: 'error'; problem: string }
@@ -72,6 +72,8 @@ export interface GalleryActions {
   onUpload?: (files: File[], target: PictureTarget) => void
   onAddExisting?: (fileId: string, target: PictureTarget) => void
   onSave?: (pictureId: string, changes: PictureChanges) => void
+  /** owr-s4-7 (round 38 "Pins on the picture"): ONE PATCH of a picture's whole callout list — a place, a move, words, take out, put back. */
+  onPins?: (pictureId: string, callouts: Callout[]) => void
   onMain?: (pictureId: string) => void
   onMove?: (pictureId: string, to: number) => void
   onRemove?: (pictureId: string) => void
@@ -128,46 +130,6 @@ export const fileProblem = (file: Pick<File, 'type' | 'size'>, maxBytes: number)
   !isPictureType(file.type) ? 'gallery.add.wrongType' : file.size > maxBytes ? 'gallery.add.tooBig' : null
 
 export const PICTURE_MAX_BYTES = 15 * 1024 * 1024
-
-// ---- the callouts editor ---------------------------------------------------------------------------------------------------
-
-/** A callout as the editor holds it: its place in percent as typed ("42.5"), its text. */
-export interface CalloutDraft {
-  n: number
-  x: string
-  y: string
-  text: string
-}
-
-const percent = (share: string): string => {
-  const value = Math.round(Number(share) * 1000) / 10
-  return Number.isFinite(value) ? String(value) : ''
-}
-
-export const draftsOf = (callouts: readonly Callout[]): CalloutDraft[] => [...callouts].sort((a, b) => a.n - b.n).map((callout) => ({ n: callout.n, x: percent(callout.x), y: percent(callout.y), text: callout.text }))
-
-/** A new callout at a place on the picture (shares from a click, or the middle). */
-export function addCallout(drafts: readonly CalloutDraft[], x = 0.5, y = 0.5): CalloutDraft[] {
-  return [...drafts, { n: nextCalloutNumber(drafts), x: percent(String(Math.max(0, Math.min(1, x)))), y: percent(String(Math.max(0, Math.min(1, y)))), text: '' }]
-}
-
-/** What the editor sends, and each row's problem (a key) when it cannot. */
-export function calloutsToSend(drafts: readonly CalloutDraft[]): { callouts: Callout[]; problems: Record<number, string> } {
-  const problems: Record<number, string> = {}
-  const callouts: Callout[] = []
-  drafts.forEach((draft, index) => {
-    const x = shareOf(Number(draft.x.replace(',', '.')) / 100)
-    const y = shareOf(Number(draft.y.replace(',', '.')) / 100)
-    if (draft.x.trim() === '' || draft.y.trim() === '' || x === null || y === null) problems[index] = 'gallery.callouts.place'
-    callouts.push({ n: draft.n, x: x ?? '0', y: y ?? '0', text: draft.text.trim() })
-  })
-  for (const problem of calloutProblems(callouts)) {
-    const index = Number(/^body\/callouts\/(\d+)/.exec(problem.path)?.[1] ?? -1)
-    if (index < 0) continue
-    problems[index] ??= problem.path.endsWith('/text') ? 'gallery.callouts.textProblem' : problem.path.endsWith('/n') ? 'gallery.callouts.number' : 'gallery.callouts.place'
-  }
-  return { callouts, problems }
-}
 
 /** A caption typed: trimmed, empty → none; the key of its problem. */
 export function captionToSend(typed: string): { caption: string | null; problem: string | null } {

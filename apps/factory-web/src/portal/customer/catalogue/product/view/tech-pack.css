@@ -1,0 +1,11 @@
+/*
+ * owr-s4-7 (round 38 techPortalCard; prototype `reqrow payrow qt-pdf`, q-tech.css .reqrow.qt-pdf) — a row of the card "Tech pack": the
+ * file icon, the words with a small time under them (they take the room), the flag, Download. It wraps on a phone (no sideways scroll);
+ * DS tokens only, so light and dark follow the theme.
+ */
+.fw-pptp-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-pptp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text); min-width: 0; }
+.fw-pptp-row > svg { flex: none; color: var(--nds-text-2); }
+.fw-pptp-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-pptp-text small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.fw-pptp-quiet { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

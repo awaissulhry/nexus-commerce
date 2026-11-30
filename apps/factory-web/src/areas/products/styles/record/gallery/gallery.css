@@ -146,48 +146,10 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* The picture full size with its numbered callouts. */
-.fw-gal-stage {
-  display: flex;
-  justify-content: center;
-  background: var(--nds-surface-sunken);
-  border-radius: var(--nds-radius-lg);
-  padding: var(--nds-space-8);
-}
-.fw-gal-canvas {
-  position: relative;
-  display: inline-block;
-  max-width: 100%;
-}
-.fw-gal-full {
-  display: block;
-  max-width: 100%;
-  max-height: min(64vh, 720px);
-  object-fit: contain;
-}
-.fw-gal-full.is-placing {
-  cursor: crosshair;
-}
-.fw-gal-pin {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 var(--nds-space-4);
-  border-radius: 11px;
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  background: var(--nds-primary);
-  color: var(--nds-surface);
-  border: 2px solid var(--nds-surface);
-  pointer-events: none;
-}
-.fw-gal-pin.is-static {
-  position: static;
-  transform: none;
-  flex: none;
+/* The picture full size with its pins (owr-s4-7: the pins editor's stage, never taller than the window allows). */
+.fw-gal-viewstage {
+  width: min(100%, calc(min(64vh, 720px) * 0.75));
+  margin: 0 auto;
 }
 .fw-gal-callouts {
   margin: 0;
@@ -202,39 +164,9 @@
   align-items: flex-start;
   gap: var(--nds-space-8);
 }
-.fw-gal-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
-  gap: var(--nds-space-16);
-  align-items: start;
-}
-.fw-gal-callout-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-}
-.fw-gal-callout-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 72px 72px auto;
-  gap: var(--nds-space-8);
-  align-items: end;
-}
 @media (max-width: 720px) {
   .fw-gal-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  }
-  .fw-gal-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .fw-gal-callout-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .fw-gal-callout-row > :nth-child(3),
-  .fw-gal-callout-row > :nth-child(4) {
-    grid-column: 2;
   }
 }
 .fw-gal-cell {
@@ -243,4 +175,235 @@
   min-width: 0;
   max-width: 100%;
   line-height: 1.25;
+}
+
+/* ---- owr-s4-7 (round 38 "Pins on the picture"; q-tech.css .qt-stage, .qt-pin, .qt-mark, .qt-pinbody): the ONE pins editor and the
+   picture with its pins. A pin is red with a ring, a logo letter dark with a ring (semantic tokens: they follow light and dark). The
+   picture is whole in a 3:4 box; a pin sits on the PICTURE (its share of the picture), never on the box. ---- */
+.fw-pins-frame {
+  container-type: size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  display: grid;
+  place-items: center;
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  overflow: hidden;
+}
+.fw-pins-canvas {
+  position: relative;
+  line-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+.fw-pins-img {
+  display: block;
+  max-width: 100cqw;
+  max-height: 100cqh;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fw-pins-frame.is-edit .fw-pins-canvas {
+  cursor: crosshair;
+}
+.fw-pins-empty {
+  display: grid;
+  place-items: center;
+  padding: var(--nds-space-12);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  text-align: center;
+  line-height: 1.4;
+}
+.fw-pins-pin {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--nds-surface);
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+  box-shadow: var(--nds-shadow-card);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1;
+}
+.fw-pins-pin.is-edit {
+  width: 28px;
+  height: 28px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* a place of 44 px for a finger */
+.fw-pins-pin.is-edit::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+.fw-pins-pin.is-edit:focus-visible,
+.fw-pins-pin.is-moving {
+  outline: 3px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-pins-pin.is-moving {
+  z-index: 3;
+  cursor: grabbing;
+}
+.fw-pins-mark {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--nds-radius-sm);
+  border: 1.5px solid var(--nds-surface);
+  background: var(--nds-text-strong);
+  color: var(--nds-surface);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1;
+}
+.fw-pins-frame.mini .fw-pins-mark {
+  width: 16px;
+  height: 16px;
+}
+/* the window: the picture, and beside it the pins with their words; one column in a narrow window */
+.fw-pins-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-pins-body {
+  container: pins / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+.fw-pins-page {
+  display: grid;
+  gap: var(--nds-space-8);
+  justify-items: start;
+  min-width: 0;
+}
+/* the whole picture is in view: no scroll to reach a corner of it */
+.fw-pins-page .fw-pins-frame {
+  width: min(100%, calc((100vh - 330px) * 0.75));
+}
+.fw-pins-hint,
+.fw-pins-quiet,
+.fw-pins-said {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+.fw-pins-side {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-pins-sideh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-pins-grow {
+  flex: 1 1 auto;
+}
+.fw-pins-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-pins-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-pins-field {
+  flex: 1 1 auto;
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-pins-no {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: var(--nds-space-4);
+  border-radius: 50%;
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pins-outs {
+  display: grid;
+  gap: var(--nds-space-6);
+  margin-top: var(--nds-space-4);
+  padding-top: var(--nds-space-10);
+  border-top: 1px dashed var(--nds-border);
+}
+.fw-pins-small {
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pins-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+}
+.fw-pins-outtext {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--nds-font-size-sm);
+}
+@container pins (max-width: 719px) {
+  .fw-pins-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-pins-page {
+    justify-items: center;
+  }
+  .fw-pins-page .fw-pins-frame {
+    width: min(100%, calc(44vh * 0.75));
+  }
+}
+/* a phone: everything to tap in the window is 44 px or more */
+@media (max-width: 719px) {
+  .fw-pins-body button,
+  .fw-pins-body input {
+    min-height: 44px;
+  }
+  .fw-pins-body .fw-pins-pin.is-edit {
+    min-height: 0;
+  }
 }

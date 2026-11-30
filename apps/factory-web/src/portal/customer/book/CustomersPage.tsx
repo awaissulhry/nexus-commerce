@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { Download, Mail, Trash2, Wallet } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components'
-import { GridSelectionActions, SelectionLabel } from '@nexus/ui/grid'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
@@ -60,12 +59,18 @@ export function CustomersPage({ money }: { money: boolean }) {
     async (name: string): Promise<boolean> => {
       const customer = await run(() => newCustomer(api, name))
       if (!customer) return false
-      put(customer)
       toast(t('grid.newDone'), 'success')
+      // owr-s3-8 (look C-19): the first row stands in the archive too (design custPage); a customer typed there is in use, so the
+      // archive's rows are read again (it does not show there) instead of being put among the archived ones.
+      if (archive) {
+        reload()
+        return true
+      }
+      put(customer)
       focusCell(`${customer.id}|phone`) // round 36 (W1-50): after a new customer you are in its Phone field
       return true
     },
-    [api, run, put, toast, t],
+    [api, run, put, reload, archive, toast, t],
   )
   const onSet = useCallback(
     async (customer: BookCustomer, cell: CustomerCell, typed: string): Promise<boolean> => {
@@ -141,27 +146,28 @@ export function CustomersPage({ money }: { money: boolean }) {
       setBusy(false)
     }
   }
+  // owr-s3-8 (look C-3): the actions only — the grid draws them in the band under its bar, with "n selected" and Clear (design bulkBar)
   const bulk =
     selected.length > 0 ? (
-      <GridSelectionActions>
-        <span className="fw-bk-selcount">{t('grid.selected', { count: selected.length })}</span>
+      <>
         {mails.length > 0 ? (
           <Button asChild size="sm" variant="primary">
             <a href={mailMany(mails, '', '')} target="_blank" rel="noopener noreferrer">
               <Mail size={14} aria-hidden />
-              <SelectionLabel>{t('grid.mailSelected', { count: mails.length })}</SelectionLabel>
+              {t('grid.mailSelected', { count: mails.length })}
             </a>
           </Button>
         ) : (
           <Button size="sm" heldReason={t('grid.noMail')}>
             <Mail size={14} aria-hidden />
-            <SelectionLabel>{t('grid.noMail')}</SelectionLabel>
+            {t('grid.noMail')}
           </Button>
         )}
         {mayManage ? (
           <Select
             size="sm"
             value=""
+            className="fw-bk-bulksel"
             aria-label={t('grid.setKindLabel')}
             onChange={(event) => {
               const kind = event.target.value as BookKind
@@ -178,15 +184,15 @@ export function CustomersPage({ money }: { money: boolean }) {
         ) : null}
         <Button size="sm" onClick={() => void onExport()}>
           <Download size={14} aria-hidden />
-          <SelectionLabel>{t('grid.export')}</SelectionLabel>
+          {t('grid.export')}
         </Button>
         {archive || !mayManage ? null : (
           <Button size="sm" onClick={() => setBin(selected)}>
             <Trash2 size={14} aria-hidden />
-            <SelectionLabel>{t('grid.delete', { count: selected.length })}</SelectionLabel>
+            {t('grid.delete', { count: selected.length })}
           </Button>
         )}
-      </GridSelectionActions>
+      </>
     ) : null
 
   // ---- the art. 28 gate -----------------------------------------------------------------------------------------------------------
@@ -238,6 +244,7 @@ export function CustomersPage({ money }: { money: boolean }) {
           ordersLinked={ordersLinked(customers)}
           saveWords={<SaveWords save={save} />}
           bulk={bulk}
+          selectedCount={selected.length}
           onSelected={setSelected}
           context={context}
         />

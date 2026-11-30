@@ -73,6 +73,8 @@ export interface DraftPageModel {
   keys: readonly { keys: string[]; words: string }[]
   /** od-fx8 W-09: the office's customer name ("Saved 11:20 by Bianca Brand (Seed Racing)"); the portal passes none. */
   customer?: string | null
+  /** owb-of-wf3 (the design's canEditOrder): the office may still add a line to this SENT order (the lines table's `sentAdds`); the portal passes none. */
+  sentAdds?: boolean
 }
 
 export interface DraftPageActions {
@@ -341,6 +343,7 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
           model={{
             rows,
             mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
+            sentAdds: request?.status === 'SENT' && model.sentAdds === true, // owb-of-wf3
             columns: ownColumnsOfRecord(request?.ownColumns),
             styles,
             kinds,

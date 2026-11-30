@@ -10,7 +10,8 @@ import { mayOn, officeContextOf } from '../orders/access'
 import { announceDraftFile, completeDraftFile, discardDraftWithFiles, moveDraftFile, removeDraftFile, type DraftFileBody } from './draft-files'
 import { addCustomLine, addPeople, changeCustomLine, changeHeader, changeLine, changePerson, createDraft, removePerson, requestView, type HeaderBody } from './requests'
 import { copyLine, putBackLine, removeLine } from './requests' // owb- po1.3
-import { officeDraftReader, officeDraftWriter, officeWriter, refuseOwnPrice, type DraftWriter } from './writer'
+import { addSentLine } from './requests' // owb-of-wf3: the office's line on a SENT order
+import { officeAddLineWriter, officeDraftReader, officeDraftWriter, officeWriter, refuseOwnPrice, type DraftWriter } from './writer'
 
 /**
  * od-s s.3 (order start, 13-backend § 4; Owner yes 1a + 2a): the office's door to a customer's draft order — the SAME draft commands
@@ -22,7 +23,8 @@ import { officeDraftReader, officeDraftWriter, officeWriter, refuseOwnPrice, typ
  *   GET    /sales/order-requests/:id/draft                         the draft as the portal reads it (the same record), grain-filtered
  *   PATCH  /sales/order-requests/:id                               its header (subject, their PO, ship-to, date, the customer's message)
  *   DELETE /sales/order-requests/:id?version=                      discarded — only a draft an office person started
- *   POST   /sales/order-requests/:id/custom-lines                  a product row (described or made to measure; its sizing, choices)
+ *   POST   /sales/order-requests/:id/custom-lines                  a product row (described or made to measure; its sizing, choices);
+ *                                                                   owb-of-wf3: on a SENT request too (no sizes; the confirmed order's right)
  *   PUT    /sales/order-requests/:id/custom-lines/:lineId          a product row changed
  *   PUT    /sales/order-requests/:id/lines/:lineId                 a catalogue row's sizes, colour, note, sizing, choices
  *   DELETE /sales/order-requests/:id/lines/:lineId?version=        a row taken out (owb- po1.3: soft — its people and files stay)
@@ -80,10 +82,14 @@ export async function officeDiscard(files: () => FilesRuntime, app: FastifyInsta
   return discardDraftWithFiles(files, await writerOf(app, request, requestId), requestId, version, idempotencyKey)
 }
 
+/**
+ * A product row added. owb-of-wf3 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder): on a SENT request too —
+ * with the confirmed order's right (officeAddLineWriter) and requests.ts addSentLine's guards; a draft as ever.
+ */
 export async function officeAddCustomLine(app: FastifyInstance, request: FastifyRequest, requestId: string, body: Parameters<typeof addCustomLine>[2], idempotencyKey?: string) {
-  const writer = await writerOf(app, request, requestId)
+  const { writer, row } = await officeAddLineWriter(app, request, requestId)
   refuseOwnPrice(body, 'body')
-  return addCustomLine(writer, requestId, body, idempotencyKey)
+  return row.status === 'SENT' ? addSentLine(writer, row, body, idempotencyKey) : addCustomLine(writer, requestId, body, idempotencyKey)
 }
 
 export async function officeChangeCustomLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, body: Parameters<typeof changeCustomLine>[3], idempotencyKey?: string) {
