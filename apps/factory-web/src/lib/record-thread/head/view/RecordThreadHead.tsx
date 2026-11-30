@@ -2,7 +2,7 @@
 
 import { Folder, FolderKanban, Info, Lock, MoreVertical, Search } from 'lucide-react'
 import Link from 'next/link'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { DetailPopover, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tooltip } from '@nexus/ui/primitives'
 import { formatDate, formatTime } from '../../../i18n/format'
@@ -13,6 +13,9 @@ import { HeadTitleProvider } from './HeadPick' // tw- fx2 (G-21): the pick's tit
 import { useHeadPick } from './HeadPick'
 // B-TH-288: "Search in the thread".
 import { ThreadSearch, type ThreadSearchActions } from './ThreadSearch'
+// owr-s1-4 (4.2): in the chat panel the head joins the panel's head as ONE row; the pick's rows become a "Chat of" group in the ⋮.
+import { usePanelPlace, usePickRows, withPickRows } from '../panel-place'
+import { PanelHead, PanelKeyRows } from './PanelHead'
 import '../head.css'
 
 export const HEAD_NS = 'record-thread-head'
@@ -100,6 +103,68 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
     else if (row.kind === 'close') items.push({ id: 'close', label: t('act.close'), tone: 'danger', onSelect: () => actions?.onCloseThread?.() })
     else items.push({ id: 'reopen', label: t('act.reopen'), onSelect: () => actions?.onReopen?.() })
   }
+
+  // ---- owr-s1-4 (4.2): in the chat panel — ONE row with the panel's head (back · picture + title + sub · Search · Files · ⓘ · ⋮ ·
+  // Open the order · close); the pick's rows a "Chat of" group at the top of the ⋮; under 400 px Files and ⓘ move into the ⋮; the line
+  // replaces the sub only while it says closed, done, offline or a View (who answers next and the owner stay in the ⋮).
+  const place = usePanelPlace()
+  const pickRows = usePickRows()
+  const [keysOpen, setKeysOpen] = useState(false)
+  if (place && !model.search?.open) {
+    const narrow = place.narrow
+    const moved: MenuItemDef[] = narrow
+      ? [
+          ...(model.files ? [{ id: 'files', label: t('files.label', { count: model.files.count }), icon: <Folder size={15} aria-hidden />, onSelect: () => actions?.onFiles?.() }] : []),
+          { id: 'keys', label: t('keys.title'), icon: <Info size={15} aria-hidden />, onSelect: () => setKeysOpen((open) => !open) },
+          ...(items.length > 0 ? [{ id: 'sep-moved', separator: true }] : []),
+        ]
+      : []
+    const panelItems = withPickRows(pickRows, [...moved, ...items])
+    const said = headLine(model)
+    const panelLine = said && said.kind !== 'waiting' ? <LineWords line={said} model={model} role={role} viewWord={viewWord} onShowAll={() => actions?.onView?.('all')} /> : null
+    const keyList = (
+      <dl className="fw-rth-keylist">
+        {HEAD_KEYS.map((row) => (
+          <div key={row.key} className="fw-rth-keyrow">
+            <dt>
+              <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
+            </dt>
+            <dd>{t(row.key)}</dd>
+          </div>
+        ))}
+        <PanelKeyRows door={place.door} />
+      </dl>
+    )
+    const tools = (
+      <>
+        {model.search && (
+          <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={t('search.open')} aria-keyshortcuts="/" onClick={() => actions?.onSearch?.(true)}>
+            <Search size={18} aria-hidden />
+          </Button>
+        )}
+        {!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}
+        {!narrow && (
+          <DetailPopover trigger={<Info size={18} aria-hidden />} triggerLabel={t('keys.title')} triggerClassName="nds-btn sm quiet icon fw-rth-keys fw-cp-hbtn" label={t('keys.title')} hoverDelay={0}>
+            {keyList}
+          </DetailPopover>
+        )}
+        {panelItems.length > 0 && <Menu align="right" className="fw-rth-menu" label={<MoreVertical size={18} aria-hidden />} items={panelItems} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': t('more.label') }} />}
+      </>
+    )
+    return (
+      <>
+        <PanelHead tools={tools} line={panelLine} />
+        {pickRows && (pickRows.extra || pickRows.note) ? (
+          <div className="fw-cp-pickx">
+            {pickRows.extra ? <div className="fw-thread-pick-extra">{pickRows.extra}</div> : null}
+            {pickRows.note ? <p className="fw-thread-pick-line is-note">{pickRows.note}</p> : null}
+          </div>
+        ) : null}
+        {narrow && keysOpen ? <div className="fw-rt-door fw-cp-keys">{keyList}</div> : null}
+      </>
+    )
+  }
+  // ---- end owr-s1-4
 
   // B-TH-288 (T1-F08): the search field lies over the Head row while it is open.
   if (model.search?.open) {

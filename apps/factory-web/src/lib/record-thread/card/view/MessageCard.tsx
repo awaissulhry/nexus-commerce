@@ -44,6 +44,8 @@ export interface CardActions {
   onOpenFile?: (fileId: string) => void
   /** "+14": the message's other files (the Files view, TH-1c); without it the card shows them all in place. */
   onMoreFiles?: (messageId: string) => void
+  /** owr-s1-4: in the chat panel, the face and the coloured name open the writer's profile (RowActions.onFace). */
+  onFace?: (messageId: string) => void
   /** B-TH-231: "Use on another record…" with the message's files. */
   onUseOn?: (messageId: string) => void
   // ---- B-TH-236 (B-TH-048, B-TH-050)
