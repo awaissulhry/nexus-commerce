@@ -20,7 +20,8 @@ const given = z.object({ partyId: z.string(), userId: z.string(), since: z.strin
 export type Given = z.infer<typeof given>
 
 export const byCustomerSchema = z.object({
-  people: z.array(z.object({ userId: z.string(), name: z.string(), roleWords: z.string(), extra: z.array(z.enum(EXTRA_RIGHTS)) })),
+  // owr-s2-10 (M-20): the person's work that serves customers (SALES / DESIGNER; null: given already, another role) — its ONE extra right.
+  people: z.array(z.object({ userId: z.string(), name: z.string(), roleWords: z.string(), extra: z.array(z.enum(EXTRA_RIGHTS)), kind: z.enum(['SALES', 'DESIGNER']).nullable().optional().default(null) })),
   customers: z.array(z.object({ partyId: z.string(), code: z.string(), name: z.string() })),
   given: z.array(given),
   may: z.object({ write: z.boolean() }),

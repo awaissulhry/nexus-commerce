@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXTRA_RIGHT_ROLE, EXTRA_RIGHTS, extraRightOf, extraRightsOf, roleWordsOf } from './rules'
+import { customerWorkOf, EXTRA_RIGHT_ROLE, EXTRA_RIGHTS, extraRightOf, extraRightsOf, RIGHTS_OF_WORK, roleWordsOf, WORK_ROLE } from './rules'
 
 /** owb-of2 (order workflow, plan.md § 5f): People by customer's pure rules — the extra rights are the base's offer templates. */
 
@@ -20,5 +20,19 @@ describe('the extra rights', () => {
     expect(extraRightsOf(roles)).toEqual(['ALLOW_PRODUCTION', 'PRINT_AND_START'])
     expect(roleWordsOf(roles)).toBe('Factory designer')
     expect(roleWordsOf([])).toBe('')
+  })
+})
+
+// owr-s2-10 (M-20; prototype core.js OFFICE_STAFF, chat.js peoplePage)
+describe('owr-s2-10: the work that serves customers and its ONE extra right', () => {
+  it('sales first, then the factory designer; any other role none', () => {
+    expect(customerWorkOf([{ roleKey: 'designer' }, { roleKey: 'sales' }])).toBe('SALES')
+    expect(customerWorkOf([{ roleKey: 'designer' }, { roleKey: 'extra_allow_production' }])).toBe('DESIGNER')
+    expect(customerWorkOf([{ roleKey: 'owner' }])).toBeNull()
+    expect(customerWorkOf([])).toBeNull()
+  })
+  it('a designer\'s one yes holds production and the print; sales packs and sends', () => {
+    expect(RIGHTS_OF_WORK).toEqual({ DESIGNER: ['ALLOW_PRODUCTION', 'PRINT_AND_START'], SALES: ['PACK_AND_SEND'] })
+    expect(Object.values(WORK_ROLE)).toEqual(['sales', 'designer'])
   })
 })

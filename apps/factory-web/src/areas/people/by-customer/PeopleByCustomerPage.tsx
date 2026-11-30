@@ -29,8 +29,8 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
-import { EXTRA_RIGHTS, readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, withEvery, withExtra, withTick } from './model'
+import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
+import { NS, bulkStepOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -335,26 +335,38 @@ function ExtraRights({ read, write, busy, t, onExtra }: { read: ByCustomer; writ
         <h2 className="fw-pbc-rights-title">{t('rights.title')}</h2>
         <span className="fw-pbc-muted">{t('rights.sub')}</span>
       </header>
+      {/* owr-s2-10 (M-20; prototype chat.js peoplePage): a row per person whose work serves customers, ONE button each — a designer
+          "Allow production" (production AND the print), sales "May pack and send shipments"; pressed, it says what the person may. */}
       <ul className="fw-pbc-rights-list">
-        {read.people.map((person) => (
-          <li key={person.userId} className="fw-pbc-right">
-            <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
-            <span className="fw-pbc-who">
-              <span className="fw-pbc-strong">{person.name}</span>
-              <span className="fw-pbc-muted">{rightsLineOf(person, t)}</span>
-            </span>
-            <span className="fw-pbc-right-acts">
-              {EXTRA_RIGHTS.map((right) => {
-                const on = hasExtra(person, right)
-                return (
-                  <Button key={right} size="sm" active={on} tone="success" aria-pressed={on} title={t(`extraHint.${right}`)} heldReason={!write ? t('readOnly') : busy.has(`extra:${person.userId}:${right}`) ? t('reading') : null} onClick={() => onExtra(person.userId, right, !on)}>
-                    {on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(`extra.${right}`)}
-                  </Button>
-                )
-              })}
-            </span>
-          </li>
-        ))}
+        {read.people.flatMap((person) => {
+          const work = workRightOf(person)
+          if (!work) return []
+          const held = work.rights.some((right) => busy.has(`extra:${person.userId}:${right}`))
+          return [
+            <li key={person.userId} className="fw-pbc-right">
+              <PeoplePicture source={{ name: person.name }} size="md" nameBeside />
+              <span className="fw-pbc-who">
+                <span className="fw-pbc-strong">{person.name}</span>
+                <span className="fw-pbc-muted">{rightsLineOf(person, t)}</span>
+              </span>
+              <span className="fw-pbc-right-acts">
+                <Button
+                  size="sm"
+                  active={work.on}
+                  tone="success"
+                  aria-pressed={work.on}
+                  title={t(`work.${work.kind}.hint`)}
+                  heldReason={!write ? t('readOnly') : held ? t('reading') : null}
+                  onClick={() => {
+                    for (const right of work.rights) if (hasExtra(person, right) === work.on) onExtra(person.userId, right, !work.on)
+                  }}
+                >
+                  {work.on ? <Check size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(work.on ? `work.${work.kind}.on` : `work.${work.kind}.off`)}
+                </Button>
+              </span>
+            </li>,
+          ]
+        })}
       </ul>
     </section>
   )
