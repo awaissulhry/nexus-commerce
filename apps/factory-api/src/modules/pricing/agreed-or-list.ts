@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { agreedOrListPrice, piecesByKey, priceKeyOf, yearOfDay, type AgreedPriceFact, type AgreedStepFact, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
@@ -57,8 +58,9 @@ export interface PriceLinesAsk {
 
 /** The customer's agreed and offered prices for these products (every year up to the day's) and its steps of those years. */
 export async function agreedSourcesOf(db: Reader, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds: readonly string[] }): Promise<{ agreed: AgreedPriceFact[]; steps: AgreedStepFact[] }> {
-  const styleIds = [...new Set(input.styleIds)]
-  if (styleIds.length === 0) return { agreed: [], steps: [] }
+  // Only ids (a typed or imported line not checked yet asks nothing).
+  const styleIds = [...new Set(input.styleIds.filter((styleId) => isUuid(styleId)))]
+  if (styleIds.length === 0 || !isUuid(input.companyId) || !isUuid(input.partyId)) return { agreed: [], steps: [] }
   const rows = await db.agreedPrice.findMany({
     where: { companyId: input.companyId, partyId: input.partyId, year: { lte: yearOfDay(input.day) }, styleId: { in: styleIds } },
     select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, step: { select: { fromQty: true } } },
@@ -96,7 +98,7 @@ export async function agreedOrListPriceOf(db: Reader, ask: Omit<PriceLinesAsk, '
 
 /** The leather of each line's picks (in order): its first picked value of a MATERIAL option group; null: none picked. */
 export async function leathersOfPicks(db: Reader, picks: readonly (readonly { readonly valueId: string }[] | undefined | null)[]): Promise<(string | null)[]> {
-  const valueIds = [...new Set(picks.flatMap((line) => (line ?? []).map((pick) => pick.valueId)))]
+  const valueIds = [...new Set(picks.flatMap((line) => (line ?? []).map((pick) => pick.valueId)).filter((valueId) => isUuid(valueId)))]
   if (valueIds.length === 0) return picks.map(() => null)
   const materials = new Set((await db.optionValue.findMany({ where: { id: { in: valueIds }, group: { is: { takes: 'MATERIAL' } } }, select: { id: true } })).map((row) => row.id))
   return picks.map((line) => (line ?? []).find((pick) => materials.has(pick.valueId))?.valueId ?? null)
@@ -105,8 +107,9 @@ export async function leathersOfPicks(db: Reader, picks: readonly (readonly { re
 /** The leather of each order line: its chosen option of a MATERIAL group (the first by value id when, wrongly, several). */
 export async function orderLineLeathers(db: Reader, lineIds: readonly string[]): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>(lineIds.map((lineId) => [lineId, null]))
-  if (lineIds.length === 0) return out
-  const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: [...new Set(lineIds)] }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
+  const ids = [...new Set(lineIds.filter((lineId) => isUuid(lineId)))]
+  if (ids.length === 0) return out
+  const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: ids }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
   for (const row of rows) if (out.get(row.lineId) === null) out.set(row.lineId, row.valueId)
   return out
 }

@@ -1,0 +1,193 @@
+import { randomBytes } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../packages/factory-db/seed/agreed-prices'
+import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../core/app'
+import { testAuthenticator, type SessionContext } from '../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
+import { planManualOrder, type ManualOrderBody } from '../sales/orders/manual'
+
+/**
+ * owr-s4-1 step 1.3 on the local stack (the runtime login: row-level security and every guard real), with every seed: the office's
+ * Confirm / New order (orders/manual → orders/pricing newLineDraft), a NEW line of an amendment (orders/amend) and the office's line
+ * search (orders/style-search) read the ONE price function. P1 (SEED-C1) gets this year's agreed prices for SEED-JKT-01 in Cowhide:
+ * 1-10 405.00 (AGREED), 11+ 395.00 (an OFFER, which Confirm takes: S4 lead answer 2) — small steps keep the orders far below P1's
+ * credit limit; its list SEED-PL-P1 prices the jacket 420.00 (RED 430.00). The leather of a typed line is its pick of the Leather
+ * group (the agreed prices seed: takes MATERIAL).
+ *
+ *   8 + 4 pieces of the jacket in Cowhide take the 11+ price on BOTH lines · Kangaroo (no agreed price) and no leather keep the
+ *   list · Confirm writes priceSource AGREED + agreedUnitPrice; a typed price writes HAND (with the agreed price it knew); a list
+ *   price keeps priceSource null · the leather option adds nothing on an agreed line · a new amendment line takes the agreed price ·
+ *   the line search calls an agreed-only product priced.
+ *
+ * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/confirm`. Written, not run (Owner
+ * rule: checks at the end).
+ */
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST'
+
+const SEED_DIR = fileURLToPath(new URL('../../../../../packages/factory-db/seed', import.meta.url))
+const NS = 'owr-s4-1-confirm'
+const sid = (key: string): string => seedUuid(NS, key)
+const T = sid('tenant')
+const companyA = sid('company:A')
+const P1 = sid('party:P1')
+const JKT01 = sid('product:style:JKT-01')
+const JKT01_BLK = sid('product:colourway:JKT-01:BLK')
+const JKT01_RED = sid('product:colourway:JKT-01:RED')
+const thisYear = Number.parseInt(businessDate(new Date()).slice(0, 4), 10)
+
+const PEOPLE = { owner: newId() } as const
+const SESSIONS: Record<string, SessionContext> = {}
+const grantsOf = (role: string): Grant[] => {
+  const template = templateOf(role)!
+  return [{ permissions: [...template.permissions, ...template.grains.map((grain) => grainPermission(grain) as Permission)], companies: 'all', sites: 'all', parties: 'all' }]
+}
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+let seeded: AgreedPricesSeed
+let sizes: string[]
+const run = randomBytes(4).toString('hex')
+let keys = 0
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await db.admin.query(sql, values)).rows as R[]
+const call = (method: Method, url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': 'owner', ...(method !== 'GET' ? { 'idempotency-key': `owr-s4-1-${run}-${++keys}` } : {}) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json() as Json
+}
+const cow = () => [{ valueId: seeded.leather.cow }]
+const kangaroo = () => [{ valueId: seeded.leather.kangaroo }]
+const grid = (pieces: number) => [{ size: sizes[0]!, quantity: pieces }]
+const linesOf = (orderId: string) =>
+  admin<{ seq: number; unitPrice: string; priceSource: string | null; agreedUnitPrice: string | null }>(`SELECT seq, "unitPrice"::text AS "unitPrice", "priceSource"::text AS "priceSource", "agreedUnitPrice"::text AS "agreedUnitPrice" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])
+
+beforeAll(async () => {
+  db = await migratedDatabase('owr_s4_1_confirm')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
+  for (const file of readdirSync(SEED_DIR).filter((name) => name.endsWith('.ts')).sort()) {
+    const module = (await import(pathToFileURL(join(SEED_DIR, file)).href)) as { seed: (context: { db: FactoryDatabase; namespace: string }) => Promise<unknown> }
+    await module.seed({ db: database, namespace: NS })
+  }
+  seeded = await seedAgreedPrices({ db: database, namespace: NS })
+  await database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: new Date(), actorId: newId() }))
+  const roleIds = new Map((await admin<{ id: string; key: string }>(`SELECT id, key FROM "Role" WHERE "tenantId" = $1`, [T])).map((row) => [row.key, row.id]))
+  await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [PEOPLE.owner, T, `owr-s4-1-owner-${run}@example.com`, 'Made-up owner'])
+  await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}'::uuid[], now() - interval '30 days')`, [newId(), T, PEOPLE.owner, roleIds.get('owner')])
+  SESSIONS.owner = { audience: 'office', tenantId: T, actorId: PEOPLE.owner, companyId: companyA, grants: grantsOf('owner') }
+  // P1's grid of THIS year (the seed's grid is next year's): steps 1 and 11; the jacket in Cowhide 405.00 agreed, 395.00 offered.
+  const step1 = newId()
+  const step11 = newId()
+  await admin(`INSERT INTO "AgreedPriceStep" (id, "tenantId", "partyId", year, "fromQty", seq, version, "createdById") VALUES ($1, $2, $3, $4, 1, 0, 1, $5), ($6, $2, $3, $4, 11, 1, 1, $5)`, [step1, T, P1, thisYear, PEOPLE.owner, step11])
+  await admin(
+    `INSERT INTO "AgreedPrice" (id, "tenantId", "companyId", "partyId", year, "styleId", "materialValueId", "stepId", "unitPrice", currency, state, "offeredAt", "offeredById", "agreedAt", "agreedById", version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 405.00, 'EUR', 'AGREED', now() - interval '1 hour', $9, now(), $9, 1),
+            ($10, $2, $3, $4, $5, $6, $7, $11, 395.00, 'EUR', 'OFFER', now(), $9, NULL, NULL, 1)`,
+    [newId(), T, companyA, P1, thisYear, JKT01, seeded.leather.cow, step1, PEOPLE.owner, newId(), step11],
+  )
+  sizes = (await admin<{ size: string }>(`SELECT DISTINCT size FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = ANY($2::uuid[]) AND status = 'ACTIVE' GROUP BY size HAVING count(DISTINCT "colourwayId") = 2 ORDER BY size`, [JKT01, [JKT01_BLK, JKT01_RED]])).map((row) => row.size)
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 900_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+  await db?.close()
+}, 60_000)
+
+describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)', () => {
+  const body = (customerRef: string, lines: ManualOrderBody['lines']): ManualOrderBody => ({ companyId: companyA, partyId: P1, customerRef, lines })
+
+  it('8 + 4 pieces in Cowhide take the 11+ price on BOTH lines (an offer: Confirm takes it); Kangaroo and no leather keep the list', async () => {
+    const plan = await database.withScope({ audience: 'office', tenantId: T, actorId: PEOPLE.owner }, (client) =>
+      planManualOrder(
+        client,
+        body('OWR-S4-1-PLAN', [
+          { styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(8), options: cow() },
+          { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(4), options: cow() },
+          { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: kangaroo() },
+          { styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(1) },
+        ]),
+        new Date(),
+        null,
+      ),
+    )
+    expect(isIssueList(plan), JSON.stringify(plan)).toBe(false)
+    if (isIssueList(plan)) return
+    expect(plan.priced.lines.map((line) => [line.seq, Number(line.unitPrice), line.priceSource ?? null, line.agreedUnitPrice === null || line.agreedUnitPrice === undefined ? null : Number(line.agreedUnitPrice)])).toEqual([
+      [10, 395, 'AGREED', 395],
+      [20, 395, 'AGREED', 395],
+      [30, 430, null, null],
+      [40, 420, null, null],
+    ])
+  })
+
+  it('Confirm writes AGREED + the agreed price; a typed price writes HAND with the agreed price it knew; a list price keeps none', async () => {
+    const made = (
+      await ok(
+        'POST',
+        '/sales/orders/manual',
+        body('OWR-S4-1-CONFIRM', [
+          { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() },
+          { styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(1), options: cow(), unitPrice: '300' },
+          { styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(1) },
+        ]),
+        201,
+      )
+    ).order
+    expect((await linesOf(made.id)).map((line) => [line.seq, Number(line.unitPrice), line.priceSource, line.agreedUnitPrice === null ? null : Number(line.agreedUnitPrice)])).toEqual([
+      [10, 405, 'AGREED', 405],
+      [20, 300, 'HAND', 405],
+      [30, 420, null, null],
+    ])
+    // The leather option adds nothing on the agreed line (its row keeps no surcharge).
+    const leatherRows = await admin<{ seq: number; surchargeAmount: string | null }>(
+      `SELECT l.seq, o."surchargeAmount"::text AS "surchargeAmount" FROM "SalesOrderLineOption" o JOIN "SalesOrderLine" l ON l.id = o."lineId" WHERE l."orderId" = $1 AND o."valueId" = $2 ORDER BY l.seq`,
+      [made.id, seeded.leather.cow],
+    )
+    expect(leatherRows.find((row) => row.seq === 10)?.surchargeAmount ?? null).toBeNull()
+  })
+
+  it('a NEW line of an amendment takes the agreed price (the kept lines\' pieces count for its step)', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-1-AMEND', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(10), options: cow() }]), 201)).order
+    const order = (await ok('GET', `/sales/orders/${made.id}`)).order
+    const kept = (await linesOf(made.id)).length
+    expect(kept).toBe(1)
+    const lineId = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [made.id]))[0]!.id
+    await ok('POST', `/sales/orders/${made.id}/amendments`, { version: order.version, reason: 'The customer adds a red jacket (made up).', askCustomer: false, lines: [{ id: lineId }, { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(1), options: cow() }] }, 201)
+    const lines = await linesOf(made.id)
+    // 10 kept + 1 new = 11 pieces of the key: the new line takes the 11+ price (395, an offer); the kept line keeps its 405.
+    expect(lines.map((line) => [Number(line.unitPrice), line.priceSource])).toEqual([
+      [405, 'AGREED'],
+      [395, 'AGREED'],
+    ])
+  })
+
+  it('the line search for an order calls a product with an agreed price priced', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-1-SEARCH', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(1) }]), 201)).order
+    const found = await ok('GET', `/product/styles?forOrder=${made.id}&status=ALL&limit=200`)
+    const jacket = (found.styles as Json[]).find((row) => row.id === JKT01)
+    expect(jacket, 'the jacket is offered for its own customer').toBeTruthy()
+    for (const colourway of jacket!.colourways ?? []) expect(colourway.listPriced).toBe(true)
+  })
+})
