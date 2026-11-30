@@ -209,3 +209,39 @@
   background: var(--nds-surface);
   box-shadow: inset 0 0 0 1px var(--nds-grid-tone-emerald-rule);
 }
+/* owr-s2-18 (look round 2, the state chip; prototype ui.js lifeChip0, v2.css:70-75): the design's chip kinds on the life chip. An outlined
+   life (`chip line t-<tone>`) is the surface with ITS tone's rule and words, its icon in the tone's solid step — Draft slate, Sent blue,
+   Withdrawn red (Confirmed emerald, above). Delivered is the SOLID emerald chip (`chip solid t-emerald`): the strong fill, white words and
+   icon. The life's tone by `data-life`, so the shipment and line chips (the `chip` input) keep the plain grey rule. Tokens only; the solid
+   step is the same in light and dark, as the prototype never restates it. */
+.nds-pill.fw-sheet-st.is-line[data-life='DRAFT'] {
+  color: var(--nds-grid-tone-slate-fg);
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-slate-rule);
+}
+.nds-pill.fw-sheet-st.is-line[data-life='SENT'] {
+  color: var(--nds-grid-tone-blue-fg);
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-blue-rule);
+}
+.nds-pill.fw-sheet-st.is-line[data-life='WITHDRAWN'] {
+  color: var(--nds-grid-tone-red-fg);
+  background: var(--nds-surface);
+  box-shadow: inset 0 0 0 1px var(--nds-grid-tone-red-rule);
+}
+.nds-pill.fw-sheet-st.is-line[data-life='DRAFT'] > svg {
+  color: var(--nds-grid-tone-slate-solid);
+}
+.nds-pill.fw-sheet-st.is-line[data-life='SENT'] > svg {
+  color: var(--nds-grid-tone-blue-solid);
+}
+.nds-pill.fw-sheet-st.is-line[data-life='WITHDRAWN'] > svg {
+  color: var(--nds-grid-tone-red-solid);
+}
+.nds-pill.fw-sheet-st.is-line.is-emerald > svg {
+  color: var(--nds-grid-tone-emerald-solid);
+}
+.nds-pill.fw-sheet-st.is-solid.is-emerald {
+  color: var(--nds-white);
+  background: var(--nds-grid-tone-emerald-solid);
+}
