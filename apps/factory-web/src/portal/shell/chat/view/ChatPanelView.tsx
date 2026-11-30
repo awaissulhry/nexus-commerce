@@ -1,17 +1,19 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ArrowLeft, MessageSquare } from 'lucide-react'
-import { Drawer, EmptyState } from '@nexus/ui/components'
-import { Button, Pill } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useMemo, type ReactNode } from 'react'
+import { DESIGN_CHAT_API } from '../../../../lib/chat-panel/design-api'
+import type { ConversationRow, ListState } from '../../../../lib/chat-panel/model'
+import type { ChatNav } from '../../../../lib/chat-panel/nav'
+import type { ChatView } from '../../../../lib/chat-panel/state'
+import { ChatPanel } from '../../../../lib/chat-panel/view/ChatPanel'
+import { initialsOf } from '../../../../lib/initials/initials'
 import type { ChatRecord, ChatRow } from '../model'
-import '../chat.css'
 
 /**
- * owb-po5.4 (plan § 5d, design `chatDock`) — the Chat panel beside the page, from the top bar's Chat button: the list of the person's
- * chats (newest first, each with its new messages), one chat (the frame's PortalThread: the same thread as everywhere, `children`),
- * the back arrow to the list. Esc and Close shut it (the DS Drawer); the page stays where it was. No quiet line is ever counted.
+ * owb-po5.4 → owr-s1-4 step 4.4: a THIN wrapper over the ONE chat panel (lib/chat-panel ChatPanel), with the props it always had — S2's
+ * order design case (portal/customer/orders/view/CustomerCase.tsx) draws it open at an order with a thread inside. The live portal
+ * draws the panel through pc/PortalChatPanel (the contract's rows, the port); this wrapper draws the rows it is handed by their words.
+ * No dock, no Drawer: the same column beside the page.
  */
 
 export interface ChatPanelModel {
@@ -29,55 +31,59 @@ export interface ChatPanelActions {
   onRetry?: () => void
 }
 
+/** A row it is handed, as the panel's row: its words are its title (a group's name is drawn as it is), its letters its picture. */
+const rowOf = (row: ChatRow): ConversationRow => ({
+  key: { recordType: row.record.type === 'Party' ? 'Party' : row.record.type === 'PortalOrderRequest' ? 'PortalOrderRequest' : 'SalesOrder', recordId: row.record.id },
+  threadId: null,
+  kind: 'GROUP',
+  title: { ref: null, customerSeq: null, subject: null, groupName: row.title, customerName: null, companyName: null },
+  picture: { kind: 'GENERAL', letters: initialsOf(row.title) },
+  life: null,
+  memberCount: null,
+  last: row.excerpt && row.at ? { messageId: `${row.key}:last`, at: row.at, author: { name: null, you: false, hidden: true }, kind: 'SYSTEM', excerpt: row.excerpt, fileName: null } : null,
+  unread: row.newCount,
+  mentioned: false,
+})
+
 export function ChatPanelView({ model, actions, children }: { model: ChatPanelModel; actions?: ChatPanelActions; children?: ReactNode }) {
-  const t = useT('portal')
+  const view: ChatView = !model.open ? { kind: 'closed' } : model.record ? { kind: 'chat', chat: { type: model.record.type, id: model.record.id, label: model.record.label ?? '' } } : { kind: 'list' }
+  const list: ListState = model.state === 'ready' ? { state: 'ready', rows: model.rows.map(rowOf), nextCursor: null } : { state: model.state }
+  const nav = useMemo<ChatNav>(
+    () => ({
+      view,
+      door: 'portal',
+      openChat: (chat) => actions?.onPick?.({ type: chat.type, id: chat.id, label: chat.label }),
+      openInfo: () => undefined,
+      openPerson: () => undefined,
+      openFind: () => undefined,
+      openList: () => undefined,
+      back: () => actions?.onBack?.(),
+      close: () => actions?.onClose?.(),
+      refresh: () => actions?.onRetry?.(),
+      newGroup: false,
+      setNewGroup: () => undefined,
+    }),
+    [view, actions],
+  )
+  if (!model.open) return null
   return (
-    <Drawer
-      open={model.open}
-      onClose={() => actions?.onClose?.()}
-      side="right"
-      backdrop="transparent"
-      width={440}
-      className="fw-pchat"
-      title={model.record ? (model.record.label ?? t('chat.title')) : t('chat.title')}
-      closeLabel={t('chat.close')}
-    >
-      {model.record ? (
-        <div className="fw-pchat-one">
-          <Button size="sm" variant="quiet" className="fw-pchat-back" onClick={() => actions?.onBack?.()}>
-            <ArrowLeft size={14} aria-hidden /> {t('chat.back')}
-          </Button>
-          <div className="fw-pchat-thread">{children}</div>
-        </div>
-      ) : model.state === 'loading' ? (
-        <p className="fw-pchat-quiet" role="status">
-          {t('chat.reading')}
-        </p>
-      ) : model.state === 'error' ? (
-        <div className="fw-pchat-quiet" role="alert">
-          <span>{t('chat.failed')}</span>
-          <Button size="sm" onClick={() => actions?.onRetry?.()}>
-            {t('chat.retry')}
-          </Button>
-        </div>
-      ) : model.rows.length === 0 ? (
-        <EmptyState icon={<MessageSquare size={22} aria-hidden />} title={t('chat.none')} />
-      ) : (
-        <ul className="fw-pchat-list" aria-label={t('chat.list')}>
-          {model.rows.map((row) => (
-            <li key={row.key}>
-              <button type="button" className="fw-pchat-row" onClick={() => actions?.onPick?.(row.record)} aria-label={row.newCount > 0 ? t('chat.rowNew', { name: row.title, count: row.newCount }) : row.title}>
-                <span className="fw-pchat-row-text">
-                  <span className="fw-pchat-row-title">{row.title}</span>
-                  {row.subtitle ? <span className="fw-pchat-row-sub">{row.subtitle}</span> : null}
-                  {row.excerpt ? <span className="fw-pchat-row-sub">{row.excerpt}</span> : null}
-                </span>
-                {row.newCount > 0 ? <Pill tone="info">{t('chat.new', { count: row.newCount })}</Pill> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Drawer>
+    <ChatPanel
+      door="portal"
+      id="fw-pchat-panel"
+      view={view}
+      nav={nav}
+      width={400}
+      layout="beside"
+      list={list}
+      tab="ALL"
+      unreadMessages={model.rows.reduce((sum, row) => sum + row.newCount, 0)}
+      api={{ ...DESIGN_CHAT_API, door: 'portal' }}
+      conversation={children}
+      narrow={false}
+      onTab={() => undefined}
+      onPick={(row) => actions?.onPick?.({ type: row.target.type, id: row.target.id, label: row.target.label })}
+      onRetry={() => actions?.onRetry?.()}
+      onWidth={() => undefined}
+    />
   )
 }

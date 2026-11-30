@@ -763,3 +763,17 @@ describe('pt-w1 W1.4 — the Width rows of a "⋮"', () => {
   })
 })
 // ---- end pt-w1 W1.4
+
+// ---- owr-s1-4 step 4.2: outside the chat panel the head is today's, node for node --------------------------------------------------
+describe('owr-s1-4: outside the chat panel the head is unchanged', () => {
+  it('no panel place: the title row, its line and its tools as before; no panel head', async () => {
+    const { RecordThreadHead } = await import('./view/RecordThreadHead')
+    const { demoHead } = await import('./fixtures')
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['record-thread-head', 'record-thread-card', 'chat-panel']) }, createElement(RecordThreadHead, { model: demoHead() })))
+    expect(html).toContain('class="fw-rth-titleblock"')
+    expect(html).not.toContain('fw-cp-head')
+    expect(html).not.toContain('Back to the chats')
+    const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('if (place && !model.search?.open) {')
+  })
+})

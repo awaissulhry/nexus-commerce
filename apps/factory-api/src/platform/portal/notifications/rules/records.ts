@@ -21,6 +21,9 @@ import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
+// owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
+import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
+import { groupFactsOf, mayOnThread } from '../../../threads/records'
 
 /**
  * News of a partner's records from the W1/W2a modules' own events (B-W2b-167, PLT-148; design portal.frame Notifications,
@@ -271,6 +274,12 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   // the party. The party wall stays the database's: the thread's party is the project's own.
   const members = thread.recordType === 'Project' ? await projectMembers(context.tx, thread.recordId, partyId) : null
   // ── end B-TH-068
+  // ── owr-s1-2 (S1 THE CHAT, D2 a; the risk owr-s1-1 named, approved by the S1 lead): a chat group's message reaches only the group's
+  // portal readers — its people and the customer's buyer — through the threads' own group wall (mayOnThread over the group's
+  // facts, the reader's own person), never every reader of the party.
+  const group = thread.recordType === CHAT_GROUP_RECORD ? ((await groupFactsOf(context.tx, [thread.recordId])).get(thread.recordId) ?? null) : undefined
+  if (group === null) return []
+  // ── end owr-s1-2
   return companies.map((companyId) => ({
     partyId,
     companyId,
@@ -284,6 +293,7 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
       home({ companyId, partyId })(reader) &&
       can(reader.actor, THREADS_READ, threadScope) &&
       (members === null || (members.has(reader.personId) && can(reader.actor, PORTAL_PROJECTS_VIEW, threadScope))) && // B-TH-068
+      (group === undefined || (group !== null && mayOnThread({ ...reader.actor, userId: reader.personId }, THREADS_READ, CHAT_GROUP_RECORD, group))) && // owr-s1-2
       (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)), // B-CP-071
   }))
   // ── end B-TH-045

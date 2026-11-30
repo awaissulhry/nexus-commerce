@@ -20,16 +20,36 @@ export const SMALL_CHANGE_NOTE_MAX = 140
 /** The work order states whose basket cards never print again (the work order is over); a basket whose garments left neither. */
 export const NO_CARD_AGAIN_STATUSES: readonly string[] = Object.freeze(['CLOSED', 'CANCELLED'])
 
+/**
+ * owr-s3-6 (COVERAGE O3; prototype reprint.js "Print again offers measurement pages"): a page of the print is a line's DESIGN page or
+ * its MEASUREMENTS page (its newest measurement sheet, page 1; body data: only for a reader of measurements). A stored page without a
+ * kind (every print before owr-s3-6) is a design page.
+ */
+export const PRINT_PAGE_KINDS = ['DESIGN', 'MEASUREMENTS'] as const
+export type PrintPageKind = (typeof PRINT_PAGE_KINDS)[number]
+
+export interface PrintPageRef {
+  readonly salesOrderLineId: string
+  readonly page: number
+  /** Left out: DESIGN. */
+  readonly kind?: PrintPageKind | undefined
+}
+
+/** A page's kind (none stored: DESIGN). */
+export const pageKindOf = (page: Pick<PrintPageRef, 'kind'>): PrintPageKind => (page.kind === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'DESIGN')
+
 export interface PrintAgainAsk {
   readonly reason: PrintAgainReason
   readonly note?: string | null | undefined
-  readonly pages: readonly { readonly salesOrderLineId: string; readonly page: number }[]
+  readonly pages: readonly PrintPageRef[]
   readonly cards: readonly { readonly bundleId: string }[]
 }
 
 /** What "Print again" reads of the order: its lines (for the pages) and its baskets (for the cards). */
 export interface PrintAgainFacts {
   readonly lineIds: ReadonlySet<string>
+  /** owr-s3-6: the lines with a measurement page THIS reader may print (a measurement sheet, and the right to read measurements). */
+  readonly measurementLineIds?: ReadonlySet<string> | undefined
   /** The order's baskets: their work order's status, their own status (ACTIVE or VOID), whether their cell's garments all left. */
   readonly baskets: ReadonlyMap<string, { readonly workOrderStatus: string; readonly status: string; readonly code: string; readonly shipped: boolean }>
 }
@@ -46,7 +66,12 @@ export function printAgainProblems(ask: PrintAgainAsk, facts: PrintAgainFacts): 
     const at = `body/pages/${index}`
     if (!facts.lineIds.has(page.salesOrderLineId)) problems.push({ path: `${at}/salesOrderLineId`, message: 'Not a line of this order.' })
     if (!Number.isSafeInteger(page.page) || page.page < 1) problems.push({ path: `${at}/page`, message: 'A page is a number from 1.' })
-    const key = `${page.salesOrderLineId}|${page.page}`
+    // owr-s3-6: a measurement page — page 1 of the line's measurement sheet, for a reader of measurements only.
+    if (pageKindOf(page) === 'MEASUREMENTS') {
+      if (!(facts.measurementLineIds?.has(page.salesOrderLineId) ?? false)) problems.push({ path: `${at}/kind`, message: 'This line has no measurement page you may print.' })
+      else if (page.page !== 1) problems.push({ path: `${at}/page`, message: 'A measurement page prints its first page.' })
+    }
+    const key = `${page.salesOrderLineId}|${page.page}|${pageKindOf(page)}`
     if (seenPages.has(key)) problems.push({ path: at, message: 'This page is ticked twice.' })
     seenPages.add(key)
   })
@@ -70,13 +95,14 @@ export const cardShipped = (workOrderStatus: string, garmentsLeft: boolean): boo
 /** An OrderPrint row as the print numbers read it. */
 export interface PrintRow {
   readonly kind: 'FIRST' | 'AGAIN'
-  readonly pages: readonly { readonly salesOrderLineId: string; readonly page: number }[]
+  readonly pages: readonly PrintPageRef[]
   readonly cards: readonly { readonly bundleId: string }[]
 }
 
-/** The print number of a page: 1 (the FIRST print) + the AGAIN rows naming it (pass the rows up to the print shown). */
-export function pagePrintNo(rows: readonly PrintRow[], page: { readonly salesOrderLineId: string; readonly page: number }): number {
-  return 1 + rows.filter((row) => row.kind === 'AGAIN' && row.pages.some((entry) => entry.salesOrderLineId === page.salesOrderLineId && entry.page === page.page)).length
+/** The print number of a page: 1 (the FIRST print) + the AGAIN rows naming it, of the same kind (pass the rows up to the print shown). */
+export function pagePrintNo(rows: readonly PrintRow[], page: PrintPageRef): number {
+  const kind = pageKindOf(page)
+  return 1 + rows.filter((row) => row.kind === 'AGAIN' && row.pages.some((entry) => entry.salesOrderLineId === page.salesOrderLineId && entry.page === page.page && pageKindOf(entry) === kind)).length
 }
 
 /** The print number of a basket card: 1 (made and printed at the FIRST print) + the AGAIN rows naming it. */

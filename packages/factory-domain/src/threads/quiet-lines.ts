@@ -12,7 +12,9 @@
  * list the web may copy.
  */
 
-export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared'] as const
+// owr-s1-2 (S1 THE CHAT, S1-contract § 1 "Quiet lines"): + a person added to / taken out of a chat (an order's or a group's people);
+// args `{ by, actorId (office feed only), whom }` — `whom` is answered as a face (`event.whom`), never as an argument on the portal.
+export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut'] as const
 export type QuietLineKey = (typeof QUIET_LINE_KEYS)[number]
 
 export const QUIET_SIDES = ['CUSTOMER', 'FACTORY'] as const
@@ -43,7 +45,26 @@ export const QUIET_LINE_BODY: Readonly<Record<QuietLineKey, string>> = Object.fr
   'quiet.ownColumnAdded': 'A column of your own was added.',
   'quiet.promiseSet': 'The promised date was set.',
   'quiet.fileShared': 'A file was shared.',
+  'quiet.personAdded': 'A person was added to the chat.',
+  'quiet.personTakenOut': 'A person was taken out of the chat.',
 })
+
+/** owr-s1-2: the argument that names the person a quiet line is about (added, taken out): a face in every feed, never an argument on the portal. */
+export const QUIET_WHOM_ARG = 'whom'
+
+/** owr-s1-2: the person a quiet line is about (its `whom`); null: none, or not a quiet line. */
+export function quietWhomOf(row: Pick<FeedRow, 'eventKey' | 'eventArgs'>): string | null {
+  if (!isQuietLineKey(row.eventKey) || row.eventArgs === null || typeof row.eventArgs !== 'object') return null
+  const whom = (row.eventArgs as Record<string, unknown>)[QUIET_WHOM_ARG]
+  return typeof whom === 'string' && whom !== '' ? whom : null
+}
+
+/** owr-s1-2: a quiet line's arguments as the PORTAL reads them — without `whom` (a person's id never reaches the portal). */
+export function portalQuietArgs(args: Readonly<Record<string, string | number>>): Record<string, string | number> {
+  const out: Record<string, string | number> = {}
+  for (const [key, value] of Object.entries(args)) if (key !== QUIET_WHOM_ARG) out[key] = value
+  return out
+}
 
 export interface FeedRow {
   readonly id: string

@@ -1,0 +1,78 @@
+{
+  "panel": {
+    "label": "Chat"
+  },
+  "office": {
+    "close": "Close the chat",
+    "edge": "Drag to make the chat wider or narrower",
+    "edgeHint": "Drag to change the width · double click: the usual width",
+    "back": "Back to the chats",
+    "info": "Open the chat info",
+    "search": "Search in this chat",
+    "openOrder": "Open the order",
+    "reading": "Reading your chats…",
+    "retry": "Try again"
+  },
+  "portal": {
+    "close": "Close the chat",
+    "edge": "Drag to make the chat wider or narrower",
+    "edgeHint": "Drag to change the width · double click: the usual width",
+    "back": "Back to the chats",
+    "info": "Open the chat info",
+    "search": "Search in this chat",
+    "openOrder": "Open the order",
+    "reading": "Reading your chats…",
+    "retry": "Try again"
+  },
+  "list": {
+    "title": "Chats",
+    "show": "Show",
+    "tab": {
+      "all": "All",
+      "unread": "Unread",
+      "orders": "Orders",
+      "groups": "Groups"
+    },
+    "none": "No chat here.",
+    "failed": "The chats could not be read."
+  },
+  "row": {
+    "noMessage": "No message yet",
+    "you": "You",
+    "factory": "The factory",
+    "voice": "Voice message",
+    "photo": "Photo",
+    "deleted": "This message was deleted",
+    "yesterday": "Yesterday",
+    "new_one": "{name}, {count} new message",
+    "new_other": "{name}, {count} new messages",
+    "newCount_one": "{count} new message",
+    "newCount_other": "{count} new messages"
+  },
+  "general": {
+    "office": "{customer} · General",
+    "portal": "{company} · General",
+    "sub": "Anything that is not one order"
+  },
+  "group": {
+    "subOffice": "Group · {people} · {customer}",
+    "subPortal": "Group · {people}"
+  },
+  "people_one": "{count} person",
+  "people_other": "{count} people",
+  "order": {
+    "untitled": "New order",
+    "portalTitle": "Your order {n}",
+    "portalNew": "Your order"
+  },
+  "head": {
+    "infoTitle": "Chat info",
+    "more": "More for this chat"
+  },
+  "keys": {
+    "edge": "← → on the edge: wider or narrower",
+    "edgeDouble": "Double click on the edge: the usual width",
+    "toggle": "⌘J: show or hide the chat",
+    "close": "Esc: close the chat"
+  }
+}

@@ -47,6 +47,8 @@ const SESSIONS: Record<string, SessionContext> = {
   nobody: office(tenant, ['shipping.view']),
   otherTenant: office(newId(), MAKER),
   quality: office(tenant, ['compliance.certificates.view', 'compliance.declarations.manage', 'files.read', 'files.upload']),
+  // owr-s4-7s: the designer template's product rights (pins at any time, R72 a).
+  designer: office(tenant, ['product.styles.view', 'product.bom.view', 'product.drafts.edit']),
 }
 
 type Json = Record<string, any>
@@ -260,6 +262,35 @@ describe('Sketches and pictures (PRD-016)', () => {
     // The main mark back on the style's photo for the next parts.
     const photo = main.pictures.find((picture: Json) => picture.id === seed.imageIds.jkt02)
     await ok('maker', 'POST', `${pictures(jkt02)}/${photo.id}/main`, { version: photo.version })
+
+    // owr-s4-7s (round 38 pins, R72 a; needs BASE wave 2 owr-b-8): its PINS change at any time, also here, and a pin taken out
+    // is KEPT (out: true with its time); its caption and file stay frozen. The designer places pins on a released product too.
+    const current = async () => (await ok('maker', 'GET', pictures(jkt02))).pictures.pictures.find((picture: Json) => picture.id === pictureId)
+    let frozen = await current()
+    const pinned = (await ok('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip garage 20 mm' }] })).pictures.pictures.find((picture: Json) => picture.id === pictureId)
+    expect(pinned.callouts).toEqual([{ n: 1, x: '0.5', y: '0.2', text: 'Zip garage 20 mm' }])
+    const outAt = '2026-11-30T09:15:00.000Z'
+    const kept = (await ok('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: pinned.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip garage 20 mm', out: true, outAt }, { n: 2, x: '0.3', y: '0.6', text: 'Reflective tape' }] })).pictures.pictures.find((picture: Json) => picture.id === pictureId)
+    expect(kept.callouts).toEqual([
+      { n: 1, x: '0.5', y: '0.2', text: 'Zip garage 20 mm', out: true, outAt },
+      { n: 2, x: '0.3', y: '0.6', text: 'Reflective tape' },
+    ])
+    const back = (await ok('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: kept.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip garage 20 mm' }, { n: 2, x: '0.3', y: '0.6', text: 'Reflective tape' }] })).pictures.pictures.find((picture: Json) => picture.id === pictureId)
+    expect(back.callouts.every((callout: Json) => !('out' in callout))).toBe(true)
+    // The history keeps what each change did to the pins (the tech pack's "n changes since PDF" reads it).
+    const audits = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'StyleImage' AND "recordId" = $1 AND action = 'product.pictures.update' ORDER BY at`, [pictureId])
+    expect(audits.map((row) => row.after.pins)).toEqual([
+      { added: [1], moved: [], changed: [], out: [], back: [], removed: [] },
+      { added: [2], moved: [], changed: [], out: [1], back: [], removed: [] },
+      { added: [], moved: [], changed: [], out: [], back: [1], removed: [] },
+    ])
+    // A bad pin is refused in words; the caption beside a pin change and the designer's caption stay frozen.
+    frozen = await current()
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip', out: true }] }, 400)).issues).toEqual([
+      { path: 'body/callouts/0/outAt', message: 'Pin 1: a pin taken out has the time it was taken out, and only then.' },
+    ])
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words', callouts: [] }, 409)).message).toMatch(/revision 1, which is released: it keeps what it shows/)
+    expect((await call('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words' })).statusCode).toBe(409)
   })
 
   it('removes the main picture: the next in order takes the mark; the file stays among the style’s files', async () => {

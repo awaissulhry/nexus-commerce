@@ -16,6 +16,7 @@ import { defaultProblem, innerSize, manageHeld, PACKAGING_KINDS, PACKAGING_NAME_
 import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
+import { formatMoney } from '../../../../../lib/i18n/format'
 
 /**
  * SCR-657 — Carriers & shipping › Packaging (B-W2b-412 on B-W2b-384; LOG-008; design warehouse.shipping sec sp-packaging): the
@@ -80,7 +81,7 @@ function TypesList({ model, actions, held }: { model: PackagingModel; actions?: 
     const TareCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{kg(data.tareKg)}</span> : null)
     const MaxCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{kg(data.maxWeightKg)}</span> : null)
     const PalletCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{data.palletKind ? t(`packaging.pallet.${data.palletKind}`) : '—'}</span> : null)
-    const CostCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{data.cost ? new Intl.NumberFormat(locale, { style: 'currency', currency: data.cost.currency, maximumFractionDigits: 4 }).format(Number(data.cost.perUnit)) : '—'}</span> : null)
+    const CostCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{data.cost ? formatMoney(Number(data.cost.perUnit), data.cost.currency, locale, { maximumFractionDigits: 4 }) : '—'}</span> : null)
     const StateCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <Pill tone={data.active ? 'success' : 'neutral'}>{t(data.active ? 'packaging.on' : 'packaging.off')}</Pill> : null)
     const MoreCell = ({ data }: ICellRendererParams<PackagingType>) =>
       data ? (

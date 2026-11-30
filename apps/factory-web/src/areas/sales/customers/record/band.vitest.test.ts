@@ -1,0 +1,202 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { MenuItemDef } from '@nexus/ui/components'
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { render, textOf } from '../../../../lib/record-thread/parts/testing'
+import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
+import { bandChatOf } from '../../../_shared/record-frame/model'
+import type { RecordBand, RecordFrameProps } from '../../../_shared/record-frame/RecordFrame'
+import type { PartyRecordModel } from '../../../parties/_shared/model'
+import { countryName } from '../../../parties/_shared/model'
+import { bandHoldMoved, customerBandStatusOf, customerLetterOf, needChipsOf, type CustomerNeeds } from './band-status'
+import { designScreen } from './fixtures'
+import { CustomerRecordView } from './view/CustomerRecordView'
+
+/**
+ * owr-b-5a (plan § 3 D12 "the design band + ⋯ only where a page has more actions (Print inside); you see 3 sample bands first"; R2 § 1g,
+ * § 3 F2; prototype rec.js `custBand`, ui.js `bandHTML`) — sample band 1, the CUSTOMER: ‹ Customers · the customer's letter · its name ·
+ * "CODE · Country" · ONE status (On hold / Active) · Chat (the design draws it here: `chatInBand`) · ONE main (New order) · ⋯ with every
+ * other act of today's band, the shell's Print INSIDE it, then the Keyboard line. No details line, no Live, no People.
+ */
+
+// The band the page hands the frame (the real frame draws it): the last one seen.
+const seen = vi.hoisted(() => ({ bands: [] as unknown[] }))
+vi.mock('../../../_shared/record-frame/RecordFrame', async (original) => {
+  const actual = await original<typeof import('../../../_shared/record-frame/RecordFrame')>()
+  return {
+    ...actual,
+    RecordFrame: (props: RecordFrameProps) => {
+      seen.bands.push(props.band)
+      return createElement(actual.RecordFrame, props)
+    },
+  }
+})
+// The DS Menu draws its lines only when opened in the browser; here a ⋯ draws them in place after its trigger, so the band's lines read.
+vi.mock('@nexus/ui/components', async (original) => {
+  const actual = await original<typeof import('@nexus/ui/components')>()
+  const Menu = ({ label, items, triggerProps }: { label: ReactNode; items: readonly MenuItemDef[]; triggerProps?: Record<string, unknown> }) =>
+    createElement(
+      'span',
+      { className: 'menu-stand-in' },
+      createElement('button', { type: 'button', 'aria-haspopup': 'menu', ...(triggerProps ?? {}) }, label),
+      createElement(
+        'ul',
+        null,
+        items.filter((item) => !item.separator).map((item) => createElement('li', { key: item.id, 'data-line': item.id, ...(item.disabled ? { 'data-held': 'true' } : {}) }, item.label)),
+      ),
+    )
+  return { ...actual, Menu }
+})
+
+const caseModel = (id: string): PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds } => designScreen.cases.find((item) => item.id === id)!.model as PartyRecordModel & { onHold?: boolean; needs?: CustomerNeeds }
+const PRINT: BandSlot = { element: null, print: { href: '/w/DEMO/sales/customers/c1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' }, claim: () => () => undefined }
+function page(id: string, options: { onHold?: boolean | null; slot?: BandSlot; locale?: 'en' | 'it' } = {}): { html: string; band: RecordBand } {
+  seen.bands.length = 0
+  const model = caseModel(id)
+  // The case's own hold and needs (the design cases `band-on-hold`, `band-needs`), unless the test names a hold.
+  const view = createElement(CustomerRecordView, { model, thread: createElement('div', { className: 'stand-in-thread' }, 'messages'), onHold: options.onHold !== undefined ? options.onHold : (model.onHold ?? null), needs: model.needs ?? null })
+  const html = render(options.slot ? createElement(BandSlotContext.Provider, { value: options.slot }, view) : view, options.locale ?? 'en')
+  return { html, band: seen.bands.at(-1) as RecordBand }
+}
+/** The design band's own markup (from its row to the frame's body). */
+const bandOf = (html: string): string => html.slice(html.indexOf('class="fw-rcf-dband'), html.search(/class="fw-rcf[ "]/))
+const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
+const VIEW = readFileSync(new URL('./view/CustomerRecordView.tsx', import.meta.url), 'utf8')
+
+describe('owr-b-5a sample band 1 — the customer: the design band, its parts in the design\'s order', () => {
+  it('‹ Customers · M · Moda Demo · MODA-DEMO · Italy · Active · Chat · New order · then ONE ⋯ (after the main button)', () => {
+    const { html } = page('overview')
+    const band = bandOf(html)
+    expect(band).toContain('class="fw-rcf-dband"')
+    expect(html).not.toContain('nds-detailhdr') // not today's band
+    expect(band).toContain('class="fw-cub-pic"')
+    const text = textOf(band)
+    const at = ['Customers', 'M', 'Moda Demo', `MODA-DEMO · ${countryName('IT', 'en')}`, 'Active', 'Chat', 'New order'].map((part) => text.indexOf(part))
+    expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
+    expect(band.indexOf('aria-haspopup="menu"')).toBeGreaterThan(band.indexOf('New order'))
+    expect(band.match(/class="nds-pill /g)).toHaveLength(1) // ONE status
+  })
+
+  it('the band the page hands the frame: design, Chat in the band (the design draws it on the customer), a ⋯, no People, no details line', () => {
+    const { band } = page('overview')
+    expect(band.design).toBe(true)
+    expect(band.chatInBand).toBe(true)
+    expect(band.noMore).toBeUndefined()
+    expect(band.doorsOnPage).toBeUndefined()
+    expect(band.meta).toBeUndefined() // the details line left the band (code · country is its words)
+    expect(band.people).toBeUndefined()
+    expect(band.ref).toBe(`MODA-DEMO · ${countryName('IT', 'en')}`)
+    // Chat stays in this band once the conversation lives in the chat panel (the frame's rule); the invoice and work order lose it.
+    expect(bandChatOf({ chatInBand: band.chatInBand === true, toPanel: true })).toBe(true)
+  })
+
+  it('no Live in the band (W12), no roles, no tax mode, no VIES mark, no "Updated hh:mm" — and Projects (n) is no longer a chip', () => {
+    const band = bandOf(page('overview').html)
+    expect(band).not.toContain('fw-pty-asof')
+    expect(band).not.toContain('fw-pty-hint')
+    expect(band).not.toContain('fw-rcf-live')
+    expect(textOf(band)).not.toMatch(/\bLive\b/)
+  })
+})
+
+describe('owr-b-5a sample band 1 — the ONE status: On hold / Active', () => {
+  it('the rule: On hold only for an active customer with a hold in force; unread = its own state; the other states keep their word', () => {
+    expect(customerBandStatusOf('ACTIVE', true)).toBe('ON_HOLD')
+    expect(customerBandStatusOf('ACTIVE', false)).toBe('ACTIVE')
+    expect(customerBandStatusOf('ACTIVE', null)).toBe('ACTIVE')
+    for (const status of ['PROSPECT', 'BLOCKED', 'ARCHIVED'] as const) expect(customerBandStatusOf(status, true)).toBe(status)
+  })
+
+  it('a hold in force: "On hold" (red, a pause) in both languages, and NO New order (the design); without one: "Active" (green, a check)', () => {
+    const held = bandOf(page('band-on-hold').html)
+    // owr-b-5a (the base lead's Decide 2 a; prototype custBand `maySell() && !held`): no main button while on hold.
+    expect(held).not.toContain('class="fw-rcf-primary"')
+    expect(textOf(held)).not.toContain('New order')
+    expect(VIEW).toContain("party.status === 'ACTIVE' && onHold === true ? null : party.status === 'ACTIVE' ? (")
+    expect(held).toContain('class="nds-pill danger"')
+    expect(textOf(held)).toContain('On hold')
+    expect(textOf(held)).not.toContain('Active')
+    expect(textOf(bandOf(page('overview', { onHold: true, locale: 'it' }).html))).toContain('In blocco')
+    const active = bandOf(page('overview', { onHold: false }).html)
+    expect(active).toContain('class="nds-pill success"')
+    expect(textOf(active)).toContain('New order')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].parties!['customers.band.onHold'], locale).toBeTruthy()
+  })
+
+  it('the hold is read again on a hold or credit change of THIS customer only', () => {
+    expect(bandHoldMoved({ type: 'party.hold_placed', fields: { partyId: 'p1' } }, 'p1')).toBe(true)
+    expect(bandHoldMoved({ type: 'party.hold_released', fields: { partyId: 'p1' } }, 'p1')).toBe(true)
+    expect(bandHoldMoved({ type: 'credit_check.done', fields: {} }, 'p1')).toBe(true)
+    expect(bandHoldMoved({ type: 'party.hold_placed', fields: { partyId: 'p2' } }, 'p1')).toBe(false)
+    expect(bandHoldMoved({ type: 'sales_order.updated', fields: { partyId: 'p1' } }, 'p1')).toBe(false)
+    const container = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('const onHold = useBandHold(partyId, record.party !== null && record.party !== undefined && can.view)')
+    expect(readFileSync(new URL('./use-band-hold.ts', import.meta.url), 'utf8')).toContain('readHolds(api, partyId, controller.signal)')
+  })
+
+  it('the picture is the name\'s first letter (letters only, never a photo: D13)', () => {
+    expect(customerLetterOf('Moda Demo')).toBe('M')
+    expect(customerLetterOf('  (rossi) moto club')).toBe('R')
+    expect(customerLetterOf('4Ride S.r.l.')).toBe('4')
+    expect(customerLetterOf('—')).toBe('·')
+  })
+})
+
+describe('owr-b-5a sample band 1 — the need chips after the status (the base lead\'s Decide 2 b; prototype rec.js needChips)', () => {
+  it('the rule: each only above 0, in the design\'s order (to confirm · asks · late); unread or without its right: none', () => {
+    expect(needChipsOf({ toConfirm: 2, asks: 1, late: 3 })).toEqual([
+      { kind: 'toConfirm', count: 2 },
+      { kind: 'asks', count: 1 },
+      { kind: 'late', count: 3 },
+    ])
+    expect(needChipsOf({ toConfirm: 0, asks: null, late: 1 })).toEqual([{ kind: 'late', count: 1 }])
+    expect(needChipsOf({ toConfirm: null, asks: null, late: null })).toEqual([])
+    expect(needChipsOf(null)).toEqual([])
+  })
+
+  it('drawn as tags after the ONE status pill, before Chat: Active · 2 to confirm · 1 ask · 3 late · Chat · New order (it: da confermare)', () => {
+    const band = bandOf(page('band-needs').html)
+    const text = textOf(band)
+    const at = ['Active', '2 to confirm', '1 ask', '3 late', 'Chat', 'New order'].map((part) => text.indexOf(part))
+    expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(band.match(/class="nds-pill /g)).toHaveLength(1) // still ONE status: the chips are tags
+    for (const tone of ['info', 'warning', 'danger']) expect(band).toContain(`class="nds-tag ${tone}"`)
+    expect(textOf(bandOf(page('band-needs', { locale: 'it' }).html))).toContain('2 da confermare')
+    for (const locale of ['en', 'it'] as const) for (const key of ['toConfirm', 'asks_one', 'asks_other', 'late']) expect(CATALOGUE[locale].parties![`customers.band.need.${key}`], `${locale} ${key}`).toBeTruthy()
+    // Nothing waits: no chip, no meta (the status alone).
+    expect(page('overview').band.meta).toBeUndefined()
+  })
+
+  it('the numbers come from reads the page already holds (no new read): the ONE count read and the Work band\'s own reads', () => {
+    const container = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain("const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), late: countOf(tileOf('late', work.reads)) }")
+  })
+})
+
+describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in the ⋯, Print inside it', () => {
+  it('the ⋯ lines in order: Block · Archive · Start a project… · Projects (2) · Add task… · Import orders… · Open in Sales › Orders · Copy code · Print · Keyboard', () => {
+    const lines = linesOf(bandOf(page('overview', { slot: PRINT }).html))
+    const order = ['block', 'archive', 'project', 'projects', 'task', 'import', 'orders', 'copy', 'print', 'keys']
+    const at = order.map((id) => lines.indexOf(id))
+    expect(at.every((index) => index >= 0), `${lines.join(',')}`).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(lines.filter((id) => id === 'print')).toHaveLength(1)
+  })
+
+  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band; no Print → the ⋯ still holds the page\'s acts', () => {
+    const band = bandOf(page('overview', { slot: PRINT }).html)
+    expect(band).not.toContain('fw-band-print')
+    expect(band.match(/aria-haspopup="menu"/g)).toHaveLength(1)
+    expect(linesOf(bandOf(page('overview').html))).not.toContain('print')
+  })
+
+  it('New order stays the ONE main (held in words without orders.manage); Projects (n) is the ⋯ line the details line held', () => {
+    expect(VIEW).toContain('<Button size="sm" variant="primary" onClick={onNewOrder}>')
+    expect(VIEW).toContain("{ id: 'projects', label: t('record.projects', { count: model.projects.open }), href: `${model.prefix}/products/projects?party=${id}&view=all` }")
+    expect(linesOf(bandOf(page('projects-none').html))).not.toContain('projects')
+  })
+})

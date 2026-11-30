@@ -44,6 +44,12 @@ import {
  * DRAFT write, every other one the style's DETAILS), then the rows, each compared and set at its version (COL-078). A
  * picture of a released or obsolete revision keeps what it shows (only its place and the main mark move): refused here in
  * words, as the database's StyleImage_guard would. Audit per picture; event `style.pictures_changed`.
+ *
+ * owr-s4-7s (round 38 pins, R72 a; the Owner via lead 68: "Follow the design" for pins): the PINS (callouts) change at any time,
+ * also on a picture of a released revision, and a pin taken out is KEPT (`out: true`, `outAt`). A change of the callouts alone
+ * is the designer's too at ANY revision status (product.styles.manage or product.drafts.edit). Its caption, file, kind,
+ * revision and colourway stay frozen on a released picture. The database holds the same (BASE wave 2, owr-b-8:
+ * factory_style_image_guard lets a released picture's callouts change; factory_style_callouts_problem takes `out` and `outAt`).
  */
 
 type Tools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit' | 'context'>
@@ -68,12 +74,13 @@ async function onPictures(request: FastifyRequest, name: `product.pictures.${str
  * the designer (product.drafts.edit) while the style's newest revision is a draft or it has none yet ("gallery pictures and
  * callouts", ../drafts/may-edit.ts).
  */
-async function writable(request: FastifyRequest, styleId: string) {
+async function writable(request: FastifyRequest, styleId: string, pinsOnly = false) {
   const style = await readStyleFor(request, styleId, 'product.styles.view')
   const context = contextOf(request)
   if (!mayManage(context, style.companyId)) {
     if (!mayDesign(context, style.companyId)) assertMayWrite(request, PRODUCT_STYLES_MANAGE, style.companyId)
-    assertMayEditDraft(context, style.companyId, await request.withClient((client) => newestRevisionStatus(client, styleId)))
+    // owr-s4-7s (R72 a, S4 lead Q2): the designer places pins at any time, also on a released product.
+    if (!pinsOnly) assertMayEditDraft(context, style.companyId, await request.withClient((client) => newestRevisionStatus(client, styleId)))
   }
   return style
 }
@@ -174,7 +181,8 @@ export async function addPicture(request: FastifyRequest, styleId: string, body:
 
 /** PATCH /product/styles/:styleId/pictures/:pictureId. */
 export async function updatePicture(request: FastifyRequest, styleId: string, pictureId: string, body: UpdatePictureBody, idempotencyKey?: string): Promise<StylePicturesView> {
-  await writable(request, styleId)
+  const pinsOnly = body.callouts !== undefined && body.kind === undefined && body.caption === undefined && body.revisionId === undefined && body.colourwayId === undefined
+  await writable(request, styleId, pinsOnly)
   const problems = textProblems(body)
   if (problems.length > 0) throw new ValidationError('The picture is not valid.', problems)
   await onPictures(request, 'product.pictures.update', idempotencyKey, { styleId, pictureId, ...body }, async (tools) => {
@@ -194,17 +202,47 @@ export async function updatePicture(request: FastifyRequest, styleId: string, pi
     }
     if (changes.callouts && JSON.stringify(changes.callouts) === JSON.stringify(orderedCallouts(calloutsOf(row.callouts)))) delete (changes as { callouts?: unknown }).callouts
     if (Object.keys(changes).length === 0) return
-    if (shown && shown.status !== 'DRAFT') throw new InvalidStateError(frozenWords(shown))
+    // owr-s4-7s (R72 a): on a released picture only its pins change (BASE wave 2: the database takes them too).
+    const onlyPins = Object.keys(changes).every((field) => field === 'callouts')
+    if (shown && shown.status !== 'DRAFT' && !onlyPins) throw new InvalidStateError(frozenWords(shown))
     if (changes.colourwayId) await colourwayForPicture(tools, styleId, changes.colourwayId, 'body/colourwayId')
     const { count } = await tx.styleImage.updateMany({
       where: { id: pictureId, version: body.version },
       data: { ...changes, ...(changes.callouts ? { callouts: changes.callouts as unknown as Prisma.InputJsonValue } : {}), version: body.version + 1, updatedAt: now } as Prisma.StyleImageUncheckedUpdateManyInput,
     })
     if (count !== 1) throw new StaleVersionError('StyleImage', pictureId, row.version, body.version)
-    tools.audit({ recordType: 'StyleImage', recordId: pictureId, companyId: style.companyId, before: auditedOf(row), after: auditedOf({ ...row, ...changes }) })
+    tools.audit({
+      recordType: 'StyleImage',
+      recordId: pictureId,
+      companyId: style.companyId,
+      before: auditedOf(row),
+      after: { ...auditedOf({ ...row, ...changes }), ...(changes.callouts ? { pins: pinChangesOf(calloutsOf(row.callouts), changes.callouts) } : {}) },
+    })
     tools.emit({ type: 'style.pictures_changed', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, change: 'CHANGED', pictureIds: [pictureId] } })
   })
   return picturesView(request, styleId)
+}
+
+/**
+ * owr-s4-7s: what a change did to the pins, for the product's history ("n changes since PDF 1.0", "What changed"): the numbers
+ * placed, moved, whose words changed, taken out, put back. One line for one thing (the tech pack's changes read this).
+ */
+export function pinChangesOf(before: readonly Callout[], after: readonly Callout[]): { added: number[]; moved: number[]; changed: number[]; out: number[]; back: number[]; removed: number[] } {
+  const was = new Map(before.map((callout) => [callout.n, callout]))
+  const now = new Map(after.map((callout) => [callout.n, callout]))
+  const out = { added: [] as number[], moved: [] as number[], changed: [] as number[], out: [] as number[], back: [] as number[], removed: [] as number[] }
+  for (const [n, pin] of now) {
+    const old = was.get(n)
+    if (!old) out.added.push(n)
+    else if (old.out !== true && pin.out === true) out.out.push(n)
+    else if (old.out === true && pin.out !== true) out.back.push(n)
+    else {
+      if (old.x !== pin.x || old.y !== pin.y) out.moved.push(n)
+      if (old.text.trim() !== pin.text.trim()) out.changed.push(n)
+    }
+  }
+  for (const n of was.keys()) if (!now.has(n)) out.removed.push(n)
+  return out
 }
 
 /** POST /product/styles/:styleId/pictures/:pictureId/main. */

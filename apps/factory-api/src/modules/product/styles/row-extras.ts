@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { GateCover, PpeCategory, SizeGateRequest } from '@nexus/factory-domain/compliance/cert-gate/gate'
-import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -12,7 +12,6 @@ import type { MarginSource, RowCost, RowCoverage, StyleFamily, StyleRow } from '
 // owb-pd1 1.2: the agreed prices and their margin (the price lists' own rules: in force on a day, the price's text, the margin).
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { listPriceText, marginPctOf } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -25,6 +24,8 @@ import { styleBrandWhere, type StyleRowData } from './store'
 import { OPEN_ORDER, orderReach } from './order-reach' // owb-pd1 1.2: the open orders the person may see
 // B-W2b-236: the list's thumbnail is the main picture.
 import { mainPictureThumbnails } from '../images/main-picture'
+// owr-s4-1 (step 1.2): the agreed price range of the one price function.
+import { agreedRangeOf } from '../../pricing/agreed-cells'
 
 /**
  * What a style list row shows beside the style (B-W2b-25; design products.styles `styles.grid` columns Thumbnail,
@@ -52,9 +53,11 @@ import { mainPictureThumbnails } from '../images/main-picture'
  *   family       OUR_RANGE (no customer) or FOR_CUSTOMER (`brandPartyId`).
  *   openOrders   the open orders with the style the person reads (./order-reach: orders.view, or orders.view.own and on them);
  *                0 without either right.
- *   agreedRange  the lowest and highest price of the style on the CUSTOMER price lists in force today (ACTIVE list, ACTIVE version
- *                and entry in force on the Europe/Rome day; EUR lists only; the lists pricelists.view reaches), and how many;
- *                marked price (the grain filter drops it), null: none.
+ *   agreedRange  the lowest and highest agreed price of the style, and how many (owr-s4-1 step 1.2: A/modules/pricing agreedRangeOf,
+ *                the one price function's rows) — the agreed and offered prices of the customers pricelists.view reaches (company
+ *                and customer), of the Europe/Rome day's year else the latest earlier one; for a customer with no agreed row for
+ *                the style, its CUSTOMER price list in force today as before (ACTIVE list, ACTIVE version and entry in force on
+ *                the day; the lists pricelists.view reaches); EUR only; marked price (the grain filter drops it), null: none.
  *   marginPct    the margin of the LOWEST agreed price (a share of the price, factory-domain pricelists marginPctOf) on the kept
  *   marginFrom   standard cost: the dearest FROZEN StandardCost in force today of the style's finished items (one per SKU) for
  *                the style's company (KEPT); none kept: the median of the same figure over the other products of its kind — its
@@ -225,15 +228,10 @@ async function costs(client: Reader, actor: Actor, rows: readonly StyleRowData[]
 
 // ---- owb-pd1 1.2: type, open orders, agreed prices, margin ---------------------------------------------------------------
 
-/** The price list kinds whose prices are "agreed" with a customer (design § 5q "Agreed price"). */
-export const AGREED_LIST_KINDS = ['CUSTOMER'] as const
-/** EUR only (R58 a): a list in another currency is left out, never converted. */
+/** EUR only (R58 a): a price in another currency is left out, never converted. */
 const AGREED_CURRENCY = 'EUR' as const
-const LIST_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 
 const dayValue = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
-/** In force on a day: from a day (or open) to a day (or open). */
-const inForceOn = (day: Date) => ({ AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: day } }] }, { OR: [{ validTo: null }, { validTo: { gte: day } }] }] })
 const decimalOf = (value: { toString(): string }): Decimal => new Dec(value.toString())
 const dearest = (values: readonly Decimal[]): Decimal | null => values.reduce<Decimal | null>((top, value) => (top === null || value.gt(top) ? value : top), null)
 function median(values: readonly Decimal[]): Decimal | null {
@@ -264,31 +262,6 @@ async function openOrderCounts(client: Reader, context: RequestContext, rows: re
   if (!reach) return out
   const pairs = await client.salesOrderLine.groupBy({ by: ['styleId', 'orderId'], where: { styleId: { in: rows.map((row) => row.id) }, kind: { not: 'FEE' }, order: { is: { AND: [reach, OPEN_ORDER] } } } })
   for (const pair of pairs) out.set(pair.styleId, (out.get(pair.styleId) ?? 0) + 1)
-  return out
-}
-
-/** Each style's agreed prices in force today (the CUSTOMER lists the person may see, EUR only). */
-async function agreedPrices(client: Reader, actor: Actor, rows: readonly StyleRowData[], day: Date): Promise<Map<string, Decimal[]>> {
-  const out = new Map<string, Decimal[]>()
-  if (rows.length === 0) return out
-  const lists = scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE)
-  if (lists === NO_ROWS) return out
-  const entries = await client.priceListEntry.findMany({
-    where: {
-      styleId: { in: rows.map((row) => row.id) },
-      ...inForceOn(day),
-      listVersion: {
-        is: {
-          status: 'ACTIVE',
-          validFrom: { lte: day },
-          OR: [{ validTo: null }, { validTo: { gte: day } }],
-          list: { is: { AND: [lists as Prisma.PriceListWhereInput, { kind: { in: [...AGREED_LIST_KINDS] }, status: 'ACTIVE', currency: AGREED_CURRENCY }] } },
-        },
-      },
-    },
-    select: { styleId: true, unitPrice: true },
-  })
-  for (const entry of entries) out.set(entry.styleId, [...(out.get(entry.styleId) ?? []), decimalOf(entry.unitPrice)])
   return out
 }
 
@@ -413,10 +386,13 @@ export async function rowExtras(client: Reader, context: RequestContext, rows: r
   )
   const costed = await costs(client, actor, rows, listCompanyId)
   // owb-pd1 1.2 — one query per kind for the page; the prices only for a caller who sees prices or margins.
-  const day = dayValue(todayOf())
+  const today = todayOf()
+  const day = dayValue(today)
   const kinds = await kindsOf(client, rows)
   const orders = await openOrderCounts(client, context, rows)
-  const prices = holds(actor, 'money.price') || holds(actor, 'money.margin') ? await agreedPrices(client, actor, rows, day) : new Map<string, Decimal[]>()
+  // owr-s4-1 (step 1.2): the agreed prices of the one price function (A/modules/pricing agreedRangeOf), a customer's list as before
+  // while it has no agreed row for the product.
+  const prices = holds(actor, 'money.price') || holds(actor, 'money.margin') ? await agreedRangeOf(client, actor, { styleIds: rows.map((row) => row.id), day: today }) : new Map<string, Decimal[]>()
   const marginOf = await margins(client, actor, rows, prices, kinds, listCompanyId, day)
   return new Map(
     rows.map((row): [string, RowExtras] => {

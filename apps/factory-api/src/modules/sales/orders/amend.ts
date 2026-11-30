@@ -28,6 +28,8 @@ import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOpti
 import { previewFrozenProblems } from '../order-changes/freeze'
 // B-W2b-374 (XF3:02): a new line's options.
 import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
+// owr-s4-1 (step 1.3): the ONE price function prices a new line (the agreed price of its product + leather before the list).
+import { agreedOrListPrices, leathersOfPicks, orderLineLeathers } from '../../pricing/agreed-or-list'
 // B-SA-042 (P6', R1): an amendment under what work orders make proposes the gap to them in its command; extra pieces need an outcome.
 import { chargeFeeOf, extraOf as extraOfPlanned, type ExtraOutcome, type ExtraPieces, type PlannedChange, type PricedSize, type WorkCell } from '@nexus/factory-domain/order-apply/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -83,6 +85,12 @@ export interface AmendBody {
   readonly extraOutcome?: ExtraOutcome | null | undefined
   /** B-OP-015: a new delivery address (an ACTIVE one of the order's customer); none: the order's own stays. */
   readonly shipToAddressId?: string | null | undefined
+  /**
+   * owr-s4-2 (S4, lead 68's yes: price parts of orders/**): where a kept line's new price came from — the office's price typed on the
+   * Prices sheet (HAND, with the agreed price it knew) or "Back to the agreed price" (AGREED). Only the pricing module passes it (never
+   * an HTTP body: the amendment routes' contracts refuse unknown keys); a line it names is written with these two columns.
+   */
+  readonly linePrices?: Readonly<Record<string, { readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null }>> | undefined
 }
 
 /** The plan's words when nothing changes. */
@@ -303,10 +311,35 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const optionsCtx = { companyId: order.companyId, currency: order.currency, basis: priceBasisOf(order.taxMode), vatRatePct: vat && vat.vatNature === null ? vat.vatRatePct : null }
   // B-OP-014: a line closed short stays on the order as it is (its price kept: a closed line is not billed).
   const inputs: readonly AmendLineInput[] = [...sent, ...closing.map((line) => ({ id: line.id }))]
+  // owr-s4-1 (step 1.3; R16 a, R19 a): the ONE price function for the NEW lines — the agreed (or offered) price of each one's product +
+  // leather at the step of ALL pieces of that key on the order after the change (the kept lines' pieces count; their own prices never
+  // move: a confirmed line is repriced only by a typed change). The order's chain above stays the fallback.
+  const fresh = inputs.flatMap((input, index) => (input.id === undefined && input.styleId && input.colourwayId ? [{ input, index }] : []))
+  const keptLines = sent.flatMap((input) => {
+    const line = input.id === undefined ? undefined : byId.get(input.id)
+    return line && !(line.closedShortQuantity !== null && !reopen.has(line.id)) ? [{ input, line }] : []
+  })
+  const freshLeathers = await leathersOfPicks(db, fresh.map(({ input }) => input.options))
+  const keptLeathers = fresh.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, keptLines.map(({ line }) => line.id))
+  const piecesOf = (sizes: readonly { readonly quantity: number }[]): number => sizes.reduce((total, size) => total + size.quantity, 0)
+  const agreed: Awaited<ReturnType<typeof agreedOrListPrices>> =
+    fresh.length === 0
+      ? new Map()
+      : await agreedOrListPrices(db, {
+          companyId: order.companyId,
+          partyId: order.partyId,
+          day: businessDate(now),
+          chain: chain.levels,
+          lines: [
+            ...fresh.map(({ input, index }, place) => ({ id: `new:${index}`, styleId: input.styleId!, colourwayId: input.colourwayId!, materialValueId: freshLeathers[place] ?? null, pieces: piecesOf(input.sizes ?? []) })),
+            ...keptLines.map(({ input, line }) => ({ id: `kept:${line.id}`, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: keptLeathers.get(line.id) ?? null, pieces: piecesOf(input.sizes ?? line.sizes) })),
+          ],
+        })
+  const leatherOfFresh = new Map(fresh.map(({ index }, place) => [index, freshLeathers[place] ?? null]))
   for (const [index, input] of inputs.entries()) {
     const at = `body/lines/${index}`
     if (input.id === undefined) {
-      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at)
+      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
       if (isIssueList(draft)) {
         issues.push(...draft)
@@ -580,9 +613,11 @@ export async function amendInCommand(
     if (line.id !== null) {
       finalIds[index] = line.id
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
+      // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
+      const priceFrom = body.linePrices?.[line.id]
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })
@@ -613,6 +648,9 @@ export async function amendInCommand(
         vatAmount: line.vatAmount,
         unitCost: line.unitCost,
         costAmount: line.costAmount,
+        // owr-s4-1 (step 1.3): a new line says where its price came from and keeps the agreed price it knew.
+        priceSource: line.priceSource ?? null,
+        agreedUnitPrice: line.agreedUnitPrice ?? null,
         createdAt: now,
         updatedAt: now,
         createdById: actorId,

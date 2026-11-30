@@ -186,7 +186,9 @@
       "lineTakenOut": "{who} ha tolto una riga",
       "ownColumnAdded": "{who} ha aggiunto una colonna del cliente",
       "promiseSet": "{who} ha fissato la data promessa",
-      "fileShared": "{who} ha condiviso un file"
+      "fileShared": "{who} ha condiviso un file",
+      "personAdded": "{who} ha aggiunto {whom}",
+      "personTakenOut": "{who} ha tolto {whom}"
     },
     "side": {
       "CUSTOMER": "Il cliente",
@@ -198,6 +200,14 @@
       "pieces_other": ", {count} pezzi",
       "count_one": " · {count} modifica",
       "count_other": " · {count} modifiche"
+    },
+    "mine": {
+      "lineAdded": "Hai aggiunto una riga",
+      "lineChanged": "Hai modificato una riga",
+      "lineTakenOut": "Hai tolto una riga"
     }
+  },
+  "face": {
+    "open": "Apri il profilo di {name}"
   }
 }

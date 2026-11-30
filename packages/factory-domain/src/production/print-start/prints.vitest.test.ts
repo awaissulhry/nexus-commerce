@@ -50,3 +50,32 @@ describe('Print again: the same codes, a reason, the pages and cards ticked (set
     expect(printStartState({ status: 'CONFIRMED' }, new Date('2026-11-20T08:00:00Z'))).toBe('PRINTED')
   })
 })
+
+/** owr-s3-6 (COVERAGE O3; prototype reprint.js): Print again offers the measurement page (page 1, a reader of measurements only). */
+describe('Print again: measurement pages (owr-s3-6)', () => {
+  const withSheets: PrintAgainFacts = { ...facts, measurementLineIds: new Set(['l1']) }
+
+  it('a measurement page of a line with a sheet the reader may print: no problem; a design page and the measurement page of one line are two pages', () => {
+    expect(printAgainProblems({ reason: 'LOST', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }, { salesOrderLineId: 'l1', page: 1 }], cards: [] }, withSheets)).toEqual([])
+  })
+
+  it('refused: no sheet (or no right to read it), a page other than the first, the same measurement page twice', () => {
+    expect(printAgainProblems({ reason: 'LOST', pages: [{ salesOrderLineId: 'l2', page: 1, kind: 'MEASUREMENTS' }], cards: [] }, withSheets).map((problem) => problem.path)).toEqual(['body/pages/0/kind'])
+    expect(printAgainProblems({ reason: 'LOST', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] }, facts).map((problem) => problem.path)).toEqual(['body/pages/0/kind'])
+    expect(printAgainProblems({ reason: 'LOST', pages: [{ salesOrderLineId: 'l1', page: 2, kind: 'MEASUREMENTS' }], cards: [] }, withSheets).map((problem) => problem.path)).toEqual(['body/pages/0/page'])
+    const twice = { reason: 'LOST' as const, pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' as const }, { salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' as const }], cards: [] }
+    expect(printAgainProblems(twice, withSheets).map((problem) => problem.path)).toEqual(['body/pages/1'])
+  })
+
+  it('the print number counts each kind on its own (a stored page without a kind is a design page)', () => {
+    const rows: PrintRow[] = [
+      { kind: 'FIRST', pages: [], cards: [] },
+      { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1 }], cards: [] },
+      { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] },
+      { kind: 'AGAIN', pages: [{ salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' }], cards: [] },
+    ]
+    expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1 })).toBe(2)
+    expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1, kind: 'DESIGN' })).toBe(2)
+    expect(pagePrintNo(rows, { salesOrderLineId: 'l1', page: 1, kind: 'MEASUREMENTS' })).toBe(3)
+  })
+})

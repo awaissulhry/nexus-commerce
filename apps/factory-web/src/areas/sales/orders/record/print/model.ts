@@ -96,8 +96,8 @@ export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
  * A page's code in words — "code top right · 20 mm · by Dina": its saved place (kept on the page), else the usual place (top right,
  * 20 mm); who placed it (a saved place only).
  */
-export function codeWordsOf(saved: (Place & { readonly placedBy?: { readonly name: string } }) | null, page: PageMm): { readonly region: Region; readonly mm: number; readonly by: string | null; readonly place: Place } {
-  const place = saved ? clampPlace(saved, page) : usualPlaceOf(page)
+export function codeWordsOf(saved: (Place & { readonly placedBy?: { readonly name: string } }) | null, page: PageMm, /* owr-s3-6: a measurement page's usual place is bottom right */ kind: StartPageKind = 'DESIGN'): { readonly region: Region; readonly mm: number; readonly by: string | null; readonly place: Place } {
+  const place = saved ? clampPlace(saved, page) : usualPlaceOf(page, kind)
   return { region: regionOf(place, page), mm: Math.round(place.sizeMm), by: saved?.placedBy?.name ?? null, place }
 }
 
@@ -137,23 +137,35 @@ export interface AgainPage {
   readonly salesOrderLineId: string
   readonly label: string
   readonly page: number
+  /** owr-s3-6 (COVERAGE O3; prototype reprint.js): a design page, or the line's measurement page (page 1 of its newest sheet). */
+  readonly kind: StartPageKind
   /** owb-ss-lm2b: the design file (the window draws the page small) and its type. */
   readonly fileId: string
   readonly contentType: string | null
 }
 
-/** The pages of each piece that can print again (a piece with no mockup file has none). */
 /** A piece's page as Print again reads it (the preview's page, its owb-ss-lm2a fields aside). */
-type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null }
+type AgainPiece = Pick<PrintPreview['pages'][number], 'salesOrderLineId' | 'label' | 'fileId' | 'pageCount'> & { readonly contentType?: string | null; readonly measurement?: PrintPreview['pages'][number]['measurement'] }
 
+/** owr-s3-6: a measurement page's own key (the same line's design page 1 is `line:1`). */
+export const measurementKey = (salesOrderLineId: string): string => `${salesOrderLineId}:MEASUREMENTS`
+
+/**
+ * The pages of each piece that can print again: its design pages (a piece with no mockup file has none), then — owr-s3-6 (COVERAGE O3;
+ * prototype reprint.js tiles `pagesOf`): its measurement page, for a reader of measurements (the preview sends it to them only).
+ */
 export function againPagesOf(pages: readonly AgainPiece[]): AgainPage[] {
   return pages.flatMap((piece) => {
-    if (!piece.fileId) return []
-    const count = Math.max(1, piece.pageCount ?? 1)
-    const fileId = piece.fileId
-    return Array.from({ length: count }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, fileId, contentType: piece.contentType ?? null }))
+    const design: AgainPage[] = piece.fileId
+      ? Array.from({ length: Math.max(1, piece.pageCount ?? 1) }, (_, index) => ({ key: pageKey(piece.salesOrderLineId, index + 1), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: index + 1, kind: 'DESIGN' as const, fileId: piece.fileId!, contentType: piece.contentType ?? null }))
+      : []
+    const measurement: AgainPage[] = piece.measurement ? [{ key: measurementKey(piece.salesOrderLineId), salesOrderLineId: piece.salesOrderLineId, label: piece.label, page: 1, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType }] : []
+    return [...design, ...measurement]
   })
 }
+
+/** The key of the page a door asks for (a design page by its number; the measurement page: its own). */
+export const askedKeyOf = (only: { readonly salesOrderLineId: string; readonly page: number; readonly kind?: StartPageKind }): string => (only.kind === 'MEASUREMENTS' ? measurementKey(only.salesOrderLineId) : pageKey(only.salesOrderLineId, only.page))
 
 /** The basket cards offered: every card of the order but a shipped basket's (L7: a card of a shipped basket never prints again). */
 export const againCardsOf = (cards: readonly SheetCard[]): SheetCard[] => cards.filter((card) => card.shipped !== true)
@@ -188,11 +200,12 @@ export function againPiecesOf<P extends AgainPage>(pages: readonly P[], cards: r
  * owb-ss4b: the pages offered, with the page "Place the scan code" asks for added when the preview did not count it (the server sends no
  * page count: page 1 of each piece is offered; a placed page 2 of the same file joins after its piece's pages).
  */
-export function againPagesWith(pages: readonly AgainPage[], pieces: readonly AgainPiece[], only: { readonly salesOrderLineId: string; readonly page: number } | null): AgainPage[] {
-  if (!only || pages.some((page) => page.key === pageKey(only.salesOrderLineId, only.page))) return [...pages]
+export function againPagesWith(pages: readonly AgainPage[], pieces: readonly AgainPiece[], only: { readonly salesOrderLineId: string; readonly page: number; readonly kind?: StartPageKind } | null): AgainPage[] {
+  // a measurement page is offered by againPagesOf when the preview sends it; only a design page the preview did not count is added here
+  if (!only || only.kind === 'MEASUREMENTS' || pages.some((page) => page.key === askedKeyOf(only))) return [...pages]
   const piece = pieces.find((entry) => entry.salesOrderLineId === only.salesOrderLineId && entry.fileId)
   if (!piece || only.page < 1) return [...pages]
-  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, fileId: piece.fileId!, contentType: piece.contentType ?? null }
+  const added: AgainPage = { key: pageKey(only.salesOrderLineId, only.page), salesOrderLineId: only.salesOrderLineId, label: piece.label, page: only.page, kind: 'DESIGN', fileId: piece.fileId!, contentType: piece.contentType ?? null }
   const last = pages.map((page) => page.salesOrderLineId).lastIndexOf(only.salesOrderLineId)
   return last < 0 ? [...pages, added] : [...pages.slice(0, last + 1), added, ...pages.slice(last + 1)]
 }
@@ -201,8 +214,8 @@ export function againPagesWith(pages: readonly AgainPage[], pieces: readonly Aga
  * owb-ss4b: from "Place the scan code" → "Print this page again…": only that page is ticked, no card (design plan § 5zj B "From
  * 'Place the scan code': only that page"). A page the window does not offer: nothing ticked.
  */
-export function againFormOnlyOf(pages: readonly AgainPage[], only: { readonly salesOrderLineId: string; readonly page: number }): AgainForm {
-  const key = pageKey(only.salesOrderLineId, only.page)
+export function againFormOnlyOf(pages: readonly AgainPage[], only: { readonly salesOrderLineId: string; readonly page: number; readonly kind?: StartPageKind }): AgainForm {
+  const key = askedKeyOf(only)
   return { pages: new Set(pages.some((page) => page.key === key) ? [key] : []), cards: new Set(), reason: null, note: '' }
 }
 
@@ -235,7 +248,7 @@ export function againBodyOf(form: AgainForm, pages: readonly AgainPage[], cards:
   return {
     reason: form.reason,
     ...(form.reason === 'SMALL_CHANGE' ? { note: form.note.trim().slice(0, NOTE_MAX) } : {}),
-    pages: pages.filter((page) => form.pages.has(page.key)).map((page) => ({ salesOrderLineId: page.salesOrderLineId, page: page.page })),
+    pages: pages.filter((page) => form.pages.has(page.key)).map((page) => ({ salesOrderLineId: page.salesOrderLineId, page: page.page, ...(page.kind === 'MEASUREMENTS' ? { kind: 'MEASUREMENTS' as const } : {}) })),
     cards: cards.filter((card) => form.cards.has(card.bundleId)).map((card) => ({ bundleId: card.bundleId })),
   }
 }

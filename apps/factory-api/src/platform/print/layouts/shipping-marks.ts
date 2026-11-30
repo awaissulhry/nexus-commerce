@@ -5,7 +5,7 @@ import { dotsOf, fitText, LABEL_DPIS, MAX_LABEL_COPIES, MAX_LABEL_MM, MIN_LABEL_
 import type { CartonMarks } from '@nexus/factory-domain/shipping/cartons/marks'
 import { PDF_CREATOR } from '../../documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
-import { FONT, printableText, useFonts } from '../../documents/fonts'
+import { FONT, oneLine, printableText, useFonts } from '../../documents/fonts'
 
 /**
  * A carton's shipping marks laid out (B-W2b-384; LOG-013; design floor.pack "Close carton … prints its marks"): the heading
@@ -130,8 +130,9 @@ export async function marksPdf(all: readonly CartonMarks[], copies = 1): Promise
   const margin = pt(L.margin)
   const inner = width - 2 * margin
   const line = (value: string, y: number, size: number, bold = false): void => {
+    // fitText keeps what the printer's font 0 holds; what Inter draws wider than the line is condensed to fit (oneLine).
     pdf.font(bold ? FONT.bold : FONT.regular).fontSize(pt(size)).fillColor('#000000')
-    pdf.text(printableText(fitText(value, Math.round(inner), Math.round(pt(size)))), margin, pt(y), { width: inner, lineBreak: false, height: pt(size) * 1.2 })
+    oneLine(pdf, fitText(value, Math.round(inner), Math.round(pt(size))), margin, pt(y), inner)
   }
   for (const marks of all) {
     const size: [number, number] = [width, pt(marksHeight(marks))]

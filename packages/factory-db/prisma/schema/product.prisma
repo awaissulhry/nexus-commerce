@@ -1081,7 +1081,8 @@ model Department {
   shortName      String
   /// The names per locale, the floor languages included ({ "en": …, "it": …, "ur": … }); null: the name only.
   nameI18n       Json?
-  /// Its tone: one of the 10 grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan; G3).
+  /// Its tone: one of the 13 grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan; G3 — and
+  /// indigo, brown, lime since owr-b-8 D9, the design system's department tones of owr-b-7 D8; …_owr_wave2_guards).
   tone           String
   /// Its icon: a lucide icon id in kebab case ("scissors"), which the web chip maps (G3: a non-blank id).
   icon           String

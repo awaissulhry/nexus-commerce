@@ -1,0 +1,65 @@
+import type { ReactNode } from 'react'
+import { Factory, Flag, Image as ImageIcon, Layers, MessageSquare, Package, Shirt, Tag, Users, type LucideIcon } from 'lucide-react'
+import type { GroupIcon } from '../../index'
+import type { ChatPicture, Face } from '../../model'
+import { faceLetters, faceToneClass } from '../model'
+import '../../../record-thread/parts/parts.css'
+import '../profile.css'
+
+/**
+ * owr-s1-6 — a person's tile (no photo, D13): the server's letters on the person's ONE colour, the same as their name in the bubbles
+ * (`faceTone`: `senderTone('USER:' + userId)`, the S1 lead's settle); "F" on slate for a hidden face ("The factory"). Decorative: the
+ * name stands in words beside it. Sizes of the design: 22 (a chip), 24 (the band), 38 (a people row), 40 (a search hit, a table's
+ * person), 44 (a person card), 88 (a profile).
+ */
+export function FaceTile({ face, px }: { readonly face: Pick<Face, 'userId' | 'hidden' | 'letters'>; readonly px: 22 | 24 | 38 | 40 | 44 | 88 }) {
+  return (
+    <span className={`fw-cpp-face is-${px} ${faceToneClass(face)}`} aria-hidden="true">
+      {faceLetters(face)}
+    </span>
+  )
+}
+
+/** The eight group icons (chat.js:10 GROUP_ICONS), lucide. */
+export const GROUP_ICON: Readonly<Record<GroupIcon, LucideIcon>> = {
+  users: Users,
+  msg: MessageSquare,
+  layers: Layers,
+  image: ImageIcon,
+  package: Package,
+  flag: Flag,
+  tag: Tag,
+  factory: Factory,
+}
+
+/**
+ * The chat's picture in the info hero, 92 px round (chat.js:166, v2.css:699): a group — its tone and icon, or its photo (`photoUrl`, the
+ * small preview the thumbnails read gave); General — its letters; an order — the panel's own order picture when the host hands it
+ * (`orderPicture`, web A's ChatPicture), else a neutral shirt.
+ */
+export function HeroPicture({ picture, photoUrl, orderPicture, px = 92 }: { readonly picture: ChatPicture; readonly photoUrl?: string | null; readonly orderPicture?: ReactNode; readonly px?: 92 | 40 }) {
+  const size = px === 40 ? ' is-40' : ''
+  const icon = px === 40 ? 18 : 40
+  if (picture.kind === 'GROUP') {
+    const Icon = GROUP_ICON[picture.icon] ?? Users
+    return (
+      <span className={`fw-cpp-cav is-group fw-cpp-t-${picture.tone}${size}`} aria-hidden="true">
+        {picture.photoFileId && photoUrl ? <img src={photoUrl} alt="" /> : <Icon size={icon} aria-hidden />}
+      </span>
+    )
+  }
+  if (picture.kind === 'GENERAL') {
+    return (
+      <span className={`fw-cpp-cav${size}`} aria-hidden="true">
+        {picture.letters.slice(0, 2)}
+      </span>
+    )
+  }
+  // The order's own picture as the panel's head draws it (round, its own size): drawn as it is, never stretched.
+  if (orderPicture) return <span className="fw-cpp-ordpic">{orderPicture}</span>
+  return (
+    <span className={`fw-cpp-cav is-order${size}`} aria-hidden="true">
+      <Shirt size={icon} aria-hidden />
+    </span>
+  )
+}

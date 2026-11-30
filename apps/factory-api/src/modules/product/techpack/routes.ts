@@ -1,8 +1,8 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { inlineDisposition } from '../../production/work-orders/traveller'
-import { makePdfContract, scanContract, techPackContract, versionPdfContract, versionsContract } from './contract'
-import { makeTechPackPdf, techPackVersionPdf, techPackVersions } from './documents'
+import { makePdfContract, scanContract, stylePdfsContract, techPackContract, versionPdfContract, versionsContract } from './contract'
+import { makeTechPackPdf, stylePdfs, techPackVersionPdf, techPackVersions } from './documents'
 import { manifest } from './manifest'
 import { scanTechPack } from './scan'
 import { techPackFor } from './techpack'
@@ -31,4 +31,7 @@ export default defineRoutes('product.techpack', manifest, async (app) => {
   })
 
   app.get('/product/tech-packs/scan/:code', { schema: scanContract }, async (request) => ({ scan: await scanTechPack(request, request.params.code) }))
+
+  // owr-s4-7s (round 38 "PDFs made"): every PDF of the style, labelled N.x, and what changed since each reader's newest one.
+  app.get('/product/styles/:styleId/tech-pack/pdfs', { schema: stylePdfsContract }, async (request) => stylePdfs(request, request.params.styleId))
 })
