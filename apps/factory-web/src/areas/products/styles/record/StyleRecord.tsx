@@ -121,6 +121,7 @@ import { versionsCan } from '../versions/model'
 import { useAsks } from '../versions/use-asks'
 import { asksCan } from '../versions/asks-model'
 import { useReleaseGate } from '../release/use-release'
+import { factoryNameOf } from '../maker'
 
 /**
  * `/w/<company>/products/styles/<id>?tab=overview|sizes|bom|routing|cost|techpack|compliance|patterns|versions&rev=` (SCR-041 …
@@ -722,7 +723,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // owr-s4-11 (look SP-19; prototype prod.js Label "Made by"): the factory that makes the product — the product's company, else the
   // company the page works in, by the name the person's session carries.
-  const factoryName = session.companies.find((company) => company.id === (value?.companyId ?? companyId))?.name ?? session.company?.name ?? null
+  const factoryName = factoryNameOf(session, value?.companyId ?? companyId) // owr-s4-14c: one function with the Tech pack's CE label
   const model: StyleRecordViewModel = {
     prefix,
     tab,
