@@ -214,9 +214,10 @@ describe('owr-b-12 (12.2; BASE look B-7) — the band\'s chips as the design\'s 
     expect(bandOf(page('band-on-hold').html)).toContain('class="nds-pill danger fw-band-chip is-red"')
   })
   it('the CSS: the grid\'s tones (light and dark from the tokens), an inset 1 px rule, above the DS tone rules (three classes)', () => {
-    expect(CSS).toContain('.nds-pill.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate),')
+    // owr-s3-14 (#2408) added the design's violet tone to the ONE band chip rule (band-chip.css).
+    expect(CSS).toContain('.nds-pill.fw-band-chip:is(.is-emerald, .is-red, .is-blue, .is-yellow, .is-slate, .is-violet),')
     expect(CSS).toContain('box-shadow: inset 0 0 0 1px var(--fw-band-chip-rule);')
-    for (const tone of ['emerald', 'red', 'blue', 'yellow', 'slate']) {
+    for (const tone of ['emerald', 'red', 'blue', 'yellow', 'slate', 'violet']) {
       const rule = CSS.match(new RegExp(`\\.fw-band-chip\\.is-${tone} \\{([^}]*)\\}`))?.[1] ?? ''
       for (const part of ['fg', 'bg', 'rule']) expect(rule, `${tone} ${part}`).toContain(`--fw-band-chip-${part}: var(--nds-grid-tone-${tone}-${part});`)
     }
