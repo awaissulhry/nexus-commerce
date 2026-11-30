@@ -58,16 +58,16 @@ export interface SiteRecordActions {
  * floor setting) and Devices (the site's tablets and printers). Every banner in the ONE notice of the body column. Fetches nothing
  * (SiteRecord.tsx).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function SiteRecordView({ model, actions, thread, printThread }: { model: SiteRecordModel; actions?: SiteRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function SiteRecordView({ model, actions, thread }: { model: SiteRecordModel; actions?: SiteRecordActions; thread?: ReactNode }) {
   return (
     <AdminMessages>
-      <SiteRecord model={model} actions={actions} thread={thread} printThread={printThread} />
+      <SiteRecord model={model} actions={actions} thread={thread} />
     </AdminMessages>
   )
 }
 
-function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecordModel; actions?: SiteRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function SiteRecord({ model, actions, thread }: { model: SiteRecordModel; actions?: SiteRecordActions; thread?: ReactNode }) {
   const t = useT('admin')
   const href = (path: string) => adminHref(model.prefix, path)
   const structure = model.structure
@@ -129,7 +129,6 @@ function SiteRecord({ model, actions, thread, printThread }: { model: SiteRecord
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Site', id: site.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={`${href(`/companies/${company.id}`)}?tab=sites`}>{company.legalName}</Link>,

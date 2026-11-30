@@ -39,16 +39,16 @@ export type { NcrRecordActions, NcrRecordModel } from '../view-model'
  * Disposition, Cost (the cost grain only; absent otherwise), Linked records. Closing is the closing checklist and an e-signature (the
  * office's fresh code). Every banner is in the ONE notice of the body column.
  */
-// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function NcrRecordView({ model, actions, thread, printThread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-266: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function NcrRecordView({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
   return (
     <NcrRecordMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </NcrRecordMessages>
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: NcrRecordModel; actions?: NcrRecordActions; thread?: ReactNode }) {
   const words = useRecordWords(model.people, model.timeZone)
   const { t, r, say } = words
   const listHref = `${model.prefix}/quality/ncr`
@@ -161,7 +161,6 @@ function Body({ model, actions, thread, printThread }: { model: NcrRecordModel; 
         personId={model.personId ?? null}
         threadLabel={r('band.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Nonconformance', id: ncr.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back,

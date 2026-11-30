@@ -6,7 +6,6 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { storeUrl } from '../../../../record-panels/store'
 import { romeToday } from '../../costing/model'
 import { useCoalesced, useLive } from '../../_shared/hooks'
@@ -221,8 +220,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
   const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
   const value = invoice.status === 'ready' ? invoice.value : null
   // B-TH-268: the docked thread (Head with Activity's doors, files line, Files view, feed, box) — "Reply to" reaches this invoice's own
-  // supplier only (the API's thread party), its files are this invoice's; only with threads.read. The print view keeps the panels'
-  // print form.
+  // supplier only (the API's thread party), its files are this invoice's; only with threads.read.
   const record = value && session.permissions.includes('threads.read') ? { type: 'SupplierInvoice', id: value.id, companyId: value.company.id, siteId: null } : null
   const title = value ? `${value.number} · ${value.supplier.name}` : ''
 
@@ -240,7 +238,6 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
           : undefined
       }
       thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" printHref={printHref(pathname, params?.toString() ?? '')} /> : null}
-      printThread={value && record ? <ThreadPrint record={record} title={title} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" /> : null}
       actions={{
         onRetry: () => void load(),
         onRetryCandidates: () => value && readCandidates(value),

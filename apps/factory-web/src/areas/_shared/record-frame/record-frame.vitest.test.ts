@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
@@ -233,7 +234,6 @@ describe('B-TH-280 — the custom fields at the end of the body column', () => {
         band,
         thread: createElement('div', { className: 'stand-in-thread' }, 'messages'),
         threadLabel: 'The order’s thread',
-        printThread: createElement('p', { className: 'stand-in-print' }, 'Printed thread'),
         ...(fields === undefined ? {} : { fields: fields as never }),
         children: createElement('p', null, 'The body'),
       }),
@@ -254,11 +254,20 @@ describe('B-TH-280 — the custom fields at the end of the body column', () => {
     expect(page(null)).not.toContain('stand-in-fields')
   })
 
-  it('owr-b-21 (pin moved): no print view — a page that still passes its thread for paper draws nothing of it (the prop is ignored)', () => {
+  // owr-b-25 (pin moved; was owr-b-21's "a page that still passes its thread for paper draws nothing of it"): the frame takes no
+  // `printThread` any more, and no record page passes it or mounts a thread print (ThreadPrint and its print/ folder went).
+  it('owr-b-25: no print view and no printThread — the frame has no such prop and no record page passes one', () => {
     const html = page(createElement('section', { className: 'stand-in-fields' }, 'Custom fields'))
     expect(html).not.toContain('fw-rcf-print')
-    expect(html).not.toContain('stand-in-print')
-    expect(html).not.toContain('Printed thread')
+    expect(readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')).not.toMatch(/printThread/)
+    const areas = new URL('../../', import.meta.url).pathname
+    const pages = (readdirSync(areas, { recursive: true }) as string[]).filter((path) => /\.tsx?$/.test(path) && !/\.vitest\.test\.tsx?$/.test(path))
+    expect(pages.length).toBeGreaterThan(100)
+    for (const path of pages) {
+      // Code, not the comments that say the prop went.
+      const code = readFileSync(join(areas, path), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+      expect(code, path).not.toMatch(/\bprintThread\b|\bThreadPrint\b|record-thread\/print\//)
+    }
   })
 
   it('one optional slot in the frame’s props, marked with its step', () => {

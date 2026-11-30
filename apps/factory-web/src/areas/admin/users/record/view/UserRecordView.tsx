@@ -47,16 +47,16 @@ export interface UserRecordActions {
  * End N over the ticked live roles, each after a fresh code), Partner organisation (one address = one brand account, W35) and
  * Sessions & sign-ins. The last administrator is held before the click. Fetches nothing (UserRecord.tsx reads the API).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function UserRecordView({ model, actions, thread, printThread, partner, sessions }: { model: UserRecordModel; actions?: UserRecordActions; thread?: ReactNode; printThread?: ReactNode; partner?: ReactNode; sessions?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function UserRecordView({ model, actions, thread, partner, sessions }: { model: UserRecordModel; actions?: UserRecordActions; thread?: ReactNode; partner?: ReactNode; sessions?: ReactNode }) {
   return (
     <AdminMessages>
-      <UserRecord model={model} actions={actions} thread={thread} printThread={printThread} partner={partner} sessions={sessions} />
+      <UserRecord model={model} actions={actions} thread={thread} partner={partner} sessions={sessions} />
     </AdminMessages>
   )
 }
 
-function UserRecord({ model, actions, thread, printThread, partner, sessions }: { model: UserRecordModel; actions?: UserRecordActions; thread?: ReactNode; printThread?: ReactNode; partner?: ReactNode; sessions?: ReactNode }) {
+function UserRecord({ model, actions, thread, partner, sessions }: { model: UserRecordModel; actions?: UserRecordActions; thread?: ReactNode; partner?: ReactNode; sessions?: ReactNode }) {
   const t = useT('admin')
   const href = (path: string) => adminHref(model.prefix, path)
   const back = { href: href('/users'), label: t('nav.users') }
@@ -115,7 +115,6 @@ function UserRecord({ model, actions, thread, printThread, partner, sessions }: 
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'User', id: user.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

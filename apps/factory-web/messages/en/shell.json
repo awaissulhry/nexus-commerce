@@ -546,19 +546,6 @@
     "back": "Back to Office",
     "close": "Close this window"
   },
-  "print": {
-    "print": "Print",
-    "toolbar": "Print view",
-    "back": "Back to the view",
-    "hint": {
-      "record": "The record as it prints: its header and every panel. Page numbers come at the foot of each sheet.",
-      "view": "This view as it prints: its filters as the page shows them and every row it has loaded. Page numbers come at the foot of each sheet."
-    },
-    "site": "Site: {site}",
-    "allSites": "All sites",
-    "allMySites": "All my sites",
-    "printedBy": "Printed by {name} on {when}"
-  },
   "scope": {
     "chip": {
       "allSites": "All sites",

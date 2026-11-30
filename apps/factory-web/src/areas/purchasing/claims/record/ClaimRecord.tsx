@@ -6,7 +6,6 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { storeUrl } from '../../../../record-panels/store'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
@@ -319,8 +318,7 @@ function Container({ claimId }: { claimId: string }) {
   )
 
   const model: ClaimRecordModel = { prefix, can, tab, claim, live, personId: session.user.id /* B-TH-263 */, changed, notice, busy, dialog, dialogProblem, form, formProblem, saving, reasons, timeZone: TIME_ZONE, photos, photoStep, uploading }
-  // B-TH-263: the docked thread (Head with Activity's doors, files line, Files view, feed, box), the claim's own supplier only; the print
-  // view prints the thread with ThreadPrint (B-TH-280).
+  // B-TH-263: the docked thread (Head with Activity's doors, files line, Files view, feed, box), the claim's own supplier only.
   const record = value ? { type: 'SupplierClaim', id: value.id, companyId: value.companyId, siteId: value.site.id } : null
   const title = value ? `${value.number} · ${value.supplier.name}` : ''
 
@@ -328,7 +326,6 @@ function Container({ claimId }: { claimId: string }) {
     <ClaimRecordView
       model={model}
       thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" printHref={printHref(pathname, params?.toString() ?? '')} /> : null}
-      printThread={value && record ? <ThreadPrint record={record} title={title} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" /> : null}
       actions={{
         onRetry: () => void load(),
         onReload: () => {

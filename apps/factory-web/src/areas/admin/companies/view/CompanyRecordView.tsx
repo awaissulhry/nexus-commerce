@@ -55,17 +55,17 @@ export interface CompanyRecordActions {
  * EditModeBar (⌘S, Discard, Apply held with its reason); a person without companies.manage reads the data as text. Every banner in
  * the ONE notice of the body column. Fetches nothing (CompanyRecord.tsx reads the API).
  */
-// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows.
-export function CompanyRecordView({ model, actions, thread, printThread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; printThread?: ReactNode; calendars?: ReactNode }) {
+// B-TH-269: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function CompanyRecordView({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   return (
     // AdminMessages' catalogues and, for the Calendars tab's label (B-W2a-59), the tab's own.
     <WithMessages namespaces={['admin', 'records', 'admin-calendars']}>
-      <CompanyRecord model={model} actions={actions} thread={thread} printThread={printThread} calendars={calendars} />
+      <CompanyRecord model={model} actions={actions} thread={thread} calendars={calendars} />
     </WithMessages>
   )
 }
 
-function CompanyRecord({ model, actions, thread, printThread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; printThread?: ReactNode; calendars?: ReactNode }) {
+function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   const t = useT('admin')
   const tc = useT('admin-calendars')
   const href = (path: string) => adminHref(model.prefix, path)
@@ -111,7 +111,6 @@ function CompanyRecord({ model, actions, thread, printThread, calendars }: { mod
       <RecordFrame
         {...frame}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Company', id: company.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: backLink,
