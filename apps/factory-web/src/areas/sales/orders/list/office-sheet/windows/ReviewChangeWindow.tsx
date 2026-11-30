@@ -82,6 +82,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, prefix, onClose, onDone
       open
       onClose={onClose}
       size="md"
+      width={760} // owr-s2-24 (look W-14e): P/rec.js:394 leReviewModal `.modal.wide.sendmodal` = 760
       icon={List}
       tone="orange"
       title={t('office.review.title')}

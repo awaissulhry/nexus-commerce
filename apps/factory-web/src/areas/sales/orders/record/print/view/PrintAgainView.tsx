@@ -96,7 +96,7 @@ export function PrintAgainView({ model, actions = NO_ACTIONS }: { model: PrintAg
       </span>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('again.title')} act={act} more={missing} size="xl" icon={Printer} tone="violet">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t('again.title')} act={act} more={missing} size="xl" width={860 /* owr-s2-24: P/reprint.js:37 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('again.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}

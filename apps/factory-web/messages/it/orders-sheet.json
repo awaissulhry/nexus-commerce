@@ -826,9 +826,8 @@
       "left_other": "{count} rimasti: confermali dopo"
     },
     "asks": {
-      "title_one": "Il cliente chiede {count} modifica",
-      "title_other": "Il cliente chiede {count} modifiche",
-      "nothingBefore": "Niente cambia prima della tua risposta.",
+      "title": "Il cliente chiede una modifica",
+      "orderLine": "{customer} · {life}. Niente cambia prima della tua risposta.",
       "none": "Ogni richiesta ha una risposta.",
       "cancel": "Annullare l’ordine",
       "what": "{column} · pezzo {seq}",
@@ -872,11 +871,12 @@
       "started": "La bozza per {customer} è fatta. È il primo ordine del foglio."
     },
     "delete": {
-      "title_one": "Eliminare {count} bozza?",
-      "title_other": "Eliminare {count} bozze?",
-      "subtitle": "Una bozza non è mai stata inviata: non si perde nient’altro. Un ordine inviato non si elimina mai.",
+      "title_one": "Eliminare questa bozza?",
+      "title_other": "Eliminare le bozze selezionate?",
+      "body_one": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non puoi recuperarla.",
+      "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
       "go_one": "Elimina la bozza",
-      "go_other": "Elimina {count} bozze",
+      "go_other": "Elimina le bozze",
       "done_one": "{count} bozza eliminata",
       "done_other": "{count} bozze eliminate"
     },
@@ -895,6 +895,7 @@
       "tooMany": "Al massimo {max} ordini alla volta.",
       "none": "Nessun ordine selezionato si può dare: scegli ordini confermati.",
       "who": "Chi lavora sulla grafica",
+      "noDesigners": "Nessuno ha ancora il ruolo di grafico.",
       "me": "tu"
     },
     "newRow": "Nuova riga",

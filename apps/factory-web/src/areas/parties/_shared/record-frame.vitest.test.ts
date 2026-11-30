@@ -29,7 +29,7 @@ describe('the tabs and the old addresses', () => {
     expect(SIDES.customers.tabs).toEqual(['work', 'quotes', 'overview', 'money', 'people', 'terms', 'portal'])
     expect(SIDES.suppliers.tabs).toEqual(['overview', 'items', 'documents', 'orders', 'quality', 'bank', 'portal'])
     const words = CATALOGUE.en.parties!
-    expect(SIDES.customers.tabs.map((tab) => words[`customers.tab.${tab}`])).toEqual(['Work', 'Quotes & incoming', 'Overview', 'Money', 'People & addresses', 'Terms & requirements', 'Portal settings'])
+    expect(SIDES.customers.tabs.map((tab) => words[`customers.tab.${tab}`])).toEqual(['Work', 'Incoming & price asks', 'Overview', 'Money', 'People & addresses', 'Terms & requirements', 'Portal settings'])
     expect(SIDES.suppliers.tabs.map((tab) => words[`suppliers.tab.${tab}`])).toEqual(['Overview & contacts', 'Items & prices', 'Documents & questionnaire', 'Orders', 'Quality & rating', 'Bank details', 'Portal access'])
   })
 

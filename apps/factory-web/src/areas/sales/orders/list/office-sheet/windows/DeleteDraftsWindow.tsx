@@ -17,6 +17,10 @@ import { refusalWordsOf } from '../use-office-sheet'
  * sheet opens it for ONE draft, from the P row's bin (the design's office bulk bar has no "Delete the drafts").
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` bindraft askModal('trash',
  * 'red', 'Delete this draft?') (lucide Trash2, red).
+ * owr-s2-24 (look W-14b; `prototype/js/ui.js:280` askModal): the design's window — 520 wide (`.modal.paymodal`, owr-b-18's `width`),
+ * "Delete this draft?" with "<number> · <subject>" under it (D7: a draft has no number, so its subject alone), ONE sentence as the
+ * body, Cancel · the danger "Delete the draft" with its bin. Many drafts (`app.js:65` bindrafts): "Delete the selected drafts?", no
+ * line under it, its own sentence, "Delete the drafts".
  */
 export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly SheetRowRead[]; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -45,32 +49,28 @@ export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly S
     }
   }
 
+  const one = rows.length === 1 ? rows[0] : null
   return (
     <Modal
       open
       onClose={onClose}
       size="sm"
+      width={520}
       icon={Trash2}
       tone="red"
       title={t('office.delete.title', { count: rows.length })}
-      subtitle={t('office.delete.subtitle')}
+      subtitle={one ? [one.number, one.subject ?? t('part.noSubject')].filter(Boolean).join(' · ') : undefined}
       footer={
         <>
           <Button onClick={onClose}>{t('office.cancel')}</Button>
           <Button variant="danger" disabled={busy} onClick={() => void run()}>
-            {t('office.delete.go', { count: rows.length })}
+            <Trash2 size={14} aria-hidden /> {t('office.delete.go', { count: rows.length })}
           </Button>
         </>
       }
     >
       {problem && <Banner tone="danger" title={problem} />}
-      <ul className="fw-osp-list">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <span className="fw-osp-strong">{row.subject ?? t('part.noSubject')}</span> <span className="fw-osp-muted">· {row.party.name}</span>
-          </li>
-        ))}
-      </ul>
+      <p className="fw-osp-muted">{t('office.delete.body', { count: rows.length })}</p>
     </Modal>
   )
 }

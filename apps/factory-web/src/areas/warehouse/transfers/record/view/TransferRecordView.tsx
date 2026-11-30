@@ -170,7 +170,9 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         // band (W12).
         // owr-b-22b (B2/B3): no chip beside the ONE status (none of them a state): the companies left for the Lines tab's facts (From
         // site / To site with their companies, added), its DDT for the In transit tab (its DDT card's number, already there).
-        title: t('record.title', { number: r.number }),
+        // owr-b-31 (look B-24, B5): "Trasferimento TRF-…" did not fit beside "‹ Trasferimenti" on an Italian phone (4 rows with the late
+        // flag) — the number is the title, as every record's (the back word already says Transfers); the thread keeps "Transfer TRF-…".
+        title: r.number,
         ref: t('record.route', { from: r.from.code, to: r.to.code }),
         status: <LifecyclePill lifecycle={lifecycle} flag />,
         // owr-b-28 (28.6; look B-24 (2), B2): the ONE state flag — late, in red, only while it is late (the body's banner says it too),

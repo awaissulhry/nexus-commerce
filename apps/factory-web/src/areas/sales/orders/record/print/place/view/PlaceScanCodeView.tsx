@@ -78,7 +78,10 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
   const s = useT('shipments')
   const piece = model.pieces[model.pieceIndex] ?? null
   const n = model.pieces.length
-  const act = model.state === 'ready' && model.act ? { words: t(model.act === 'printAgain' ? 'place.printAgain' : 'place.goPrint'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onAct?.() } : null
+  const printAct = model.state === 'ready' && model.act ? { words: t(model.act === 'printAgain' ? 'place.printAgain' : 'place.goPrint'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onAct?.() } : null
+  // owr-s2-24 (P/ui.js:262 the foot `btn({ act:'closeModal', label:'Close', kind: <a print act> ? '' : 'primary' })`): Close is plain beside
+  // the print act; with none, Close is the primary, alone (owr-b-18's `leave={false}` + Close as the act).
+  const act = printAct ?? { words: t('place.close'), onAct: actions.onClose }
   const stepper =
     model.state === 'ready' && n > 1 ? (
       <span className="fw-place-step">
@@ -92,7 +95,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
       </span>
     ) : undefined
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl" icon={Printer} tone="violet" leave={t('place.close')}>
+    <WindowShell open={model.open} onClose={actions.onClose} title={piece ? t('place.titleOf', { label: piece.label }) : t('place.title')} act={act} more={stepper} size="xl" width={1180 /* owr-s2-24: P/ui.js:254 qrModal `.modal.wide.mkmodal` */} icon={Printer} tone="violet" leave={printAct ? t('place.close') : false}>
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} height={48} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}

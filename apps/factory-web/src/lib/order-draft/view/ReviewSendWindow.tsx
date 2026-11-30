@@ -55,7 +55,7 @@ function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: 
   const one = model.drafts.length === 1
   const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: model.held, busy: model.busy }
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} icon={Send} tone="blue" title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={t('review.sub')} act={act} size="lg" closeHeld={model.busy ? t('window.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Send} tone="blue" title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={t('review.sub')} act={act} size="lg" width={760 /* owr-s2-24: P/sheet.js:140 sendModal `.modal.wide.sendmodal` */} closeHeld={model.busy ? t('window.busy') : null}>
       <ReviewSendBody model={model} actions={actions} />
     </WindowShell>
   )

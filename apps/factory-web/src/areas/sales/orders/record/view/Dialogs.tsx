@@ -7,6 +7,7 @@ import './promise-window.css' // owr-s2-4 step 4 (M-46)
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import type { WindowWidth } from '../../../../../lib/window-shell/model' // owr-s2-24: the design's window widths (owr-b-18)
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -110,7 +111,8 @@ const confirmKeys = (held: string | null, go: () => void) => (event: KeyboardEve
   }
 }
 
-export function Frame({ title, held, go, goLabel, onClose, children, problem, size = 'md', tone = 'primary', done, closeLabel }: { title: string; held: string | null; go: () => void; goLabel: string; onClose: () => void; children: ReactNode; problem: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; tone?: 'primary' | 'danger'; done?: ReactNode; closeLabel?: string }) {
+/** owr-s2-24: `width` — one of the design's window widths on a PC (owr-b-18, lib/window-shell/model WINDOW_WIDTHS); absent: `size` as before. */
+export function Frame({ title, held, go, goLabel, onClose, children, problem, size = 'md', width, tone = 'primary', done, closeLabel }: { title: string; held: string | null; go: () => void; goLabel: string; onClose: () => void; children: ReactNode; problem: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; width?: WindowWidth; tone?: 'primary' | 'danger'; done?: ReactNode; closeLabel?: string }) {
   const t = useT('orders')
   return (
     <Modal
@@ -118,6 +120,7 @@ export function Frame({ title, held, go, goLabel, onClose, children, problem, si
       onClose={onClose}
       title={title}
       size={size}
+      width={width}
       footer={
         done ? (
           <>
@@ -206,7 +209,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
         open
         onClose={() => actions?.onDialog?.(null)}
         size="md"
-        className="fw-promise-win"
+        width={520} // owr-s2-24: the design's 520 (P/rec.js:482 `.modal.paymodal`) through owr-b-18's prop, not a hand-made width rule
         icon={CalendarDays}
         tone="emerald"
         title={f('owr.promise.title')}
@@ -474,6 +477,7 @@ export /* F-CM-k2 */ function PaymentDialog({ order, requestId, model, actions }
   return (
     <Frame
       title={t('payment.title', { number: order.number })}
+      width={520} // owr-s2-24: P/rec.js:699 moneyModal 'opay' "Record a payment" `.modal.paymodal`
       held={held}
       go={go}
       goLabel={model.busy ? t('common.working') : parsed !== null ? t('payment.go', { amount: money(parsed, request.currency, locale) }) : t('payment.goEmpty')}

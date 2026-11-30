@@ -229,7 +229,7 @@ function Page() {
 
       {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
-      {shown?.kind === 'asks' && <AsksWindow row={shown.row} onClose={close} onDone={done} />}
+      {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} prefix={model.prefix} onClose={close} onDone={done} />}
       {shown?.kind === 'picture' && <SheetPictureWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'designer' && <GiveDesignerWindow rows={shown.rows} skipped={shown.skipped} onClose={close} onDone={done} />}

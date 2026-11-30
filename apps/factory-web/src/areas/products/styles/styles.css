@@ -513,19 +513,15 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
-/* owr-s4-11 (BASE's window round, look O1; design `.mfield .pchip`, v2.css:854, q-tech.css:100): a window's chips (A new product: Type,
-   Who it is for) 34 px high, 13 px in from each side, 12.5 px 600; on a phone 44 px with round ends */
+/* owr-s4-11 (BASE's window round, look O1; design `.mfield .pchip`, v2.css:854): a window's chips (A new product: Type, Who it is for)
+   34 px high, 13 px in from each side, 12.5 px 600. owr-s4-24 (look B-11 O1): 34 px at EVERY width — the design's 44 px phone chips are
+   only inside the record pages (`.recpage .pchip`, q-order.css:77) and the Tech pack windows (`.qt-win .mfield .pchip`, q-tech.css:100);
+   A new product (`modal paymodal`, prod.js:156) is neither, so no phone rule here. */
 .fw-st-winchips .nds-fchip {
   height: 34px;
   padding: 0 13px;
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 600;
-}
-@media (max-width: 719px) {
-  .fw-st-winchips .nds-fchip {
-    height: 44px;
-    border-radius: 22px;
-  }
 }
 
 .fw-st-cell {

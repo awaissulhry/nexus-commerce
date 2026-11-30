@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { WORK_ROLE } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { liveAssignmentsOf } from '../../../platform/auth/roles/assignments'
 import { assertSees, officeContextOf } from './access'
 import { putPeopleOnOrder } from './people-writer'
 
@@ -49,4 +51,40 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
     return added
   })
   return { added: outcome.result }
+}
+
+// ---- owr-s2-24 (look W-14c): who "Give the graphics to the designer" lists — the designers, not every office person ----------------
+
+/** One person the window may give the orders to: the name, and whether it is the reader. */
+export interface DesignerPerson {
+  readonly id: string
+  readonly name: string
+  readonly me: boolean
+}
+
+export const designerPeopleContract = defineContract({
+  response: { 200: output({ people: z.array(output({ id: id(), name: z.string(), me: z.boolean() })) }) },
+})
+
+/**
+ * The designers among the active office people: who holds the role template "designer" (`WORK_ROLE.DESIGNER`, factory-domain
+ * auth/roles/templates.ts) in a live assignment — the people the design calls the designer (prototype core.js OFFICE_STAFF's
+ * designers; `sheet.js:152` "Give the graphics to the designer"). Pure: the people in their order (by name), `me` for the reader.
+ */
+export function designersOf(users: readonly { readonly id: string; readonly displayName: string }[], roles: ReadonlyMap<string, readonly { readonly roleKey: string }[]>, actorId: string): DesignerPerson[] {
+  return users.filter((user) => (roles.get(user.id) ?? []).some((role) => role.roleKey === WORK_ROLE.DESIGNER)).map((user) => ({ id: user.id, name: user.displayName, me: user.id === actorId }))
+}
+
+/**
+ * GET /sales/orders/designer/people → { people } — the designers (`designersOf`) by name, for the window "Give n orders to the
+ * designer" (before: every office person a task may be given to, GET /tasks/assignees). orders.manage (the manifest: the act's own
+ * right, held in any grant); names only — no role words, no customer, no price. `now`: the role assignment's clock (the office auth's).
+ */
+export async function designerPeople(caller: CommandCaller, now: Date): Promise<{ people: DesignerPerson[] }> {
+  const context = officeContextOf(caller)
+  return caller.withClient(async (client) => {
+    const users = await client.user.findMany({ where: { audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }] })
+    const roles = await liveAssignmentsOf(client, users.map((user) => user.id), now)
+    return { people: designersOf(users, roles, context.actorId) }
+  })
 }

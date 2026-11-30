@@ -15,9 +15,6 @@ export const givenKey = (partyId: string, userId: string): string => `${partyId}
 /** The ticks as a set (`<partyId>:<userId>`). */
 export const givenSetOf = (given: readonly Given[]): ReadonlySet<string> => new Set(given.map((row) => givenKey(row.partyId, row.userId)))
 
-/** How many customers a person works for. */
-export const customersOf = (given: readonly Given[], userId: string): number => given.filter((row) => row.userId === userId).length
-
 /**
  * A tick's answer put into the read: given — the pair's row as the answer names it (who gave it, since when); taken out — the pair's
  * row leaves the list (the server ended it: `endedAt`, never a delete). The intent decides, so an ended row the answer may still name

@@ -214,6 +214,18 @@
     "take": "Take the factory price ({price})",
     "close": "Close"
   },
+  "del": {
+    "bin": {
+      "office": "Delete this draft (it was never sent)",
+      "portal": "Delete this draft (it was never sent)"
+    },
+    "title": "Delete this draft?",
+    "body": "The draft was never sent. The factory has no record of it. You cannot get it back.",
+    "go": {
+      "office": "Delete the draft",
+      "portal": "Delete the draft"
+    }
+  },
   "customise": {
     "title": "Customise",
     "sub": "Pick the columns you want to see."
@@ -289,7 +301,8 @@
     "takeOne": "The two prices are equal now.",
     "takeMany_one": "{count} line took the factory price.",
     "takeMany_other": "{count} lines took the factory price.",
-    "takeNone": "Every selected line is equal already."
+    "takeNone": "Every selected line is equal already.",
+    "draftDeleted": "The draft is deleted. It was never sent."
   },
   "refused": {
     "price": "Type a number, or a sum like =480+20.",
@@ -302,6 +315,10 @@
     "stale": "Somebody changed these prices just now. They are read again.",
     "gone": "This line is not here any more. The prices are read again.",
     "offline": "No connection. Try again in a moment.",
-    "failed": "It did not work. Try again."
+    "failed": "It did not work. Try again.",
+    "draftHeld": {
+      "office": "Only a draft started in the office is discarded here; the customer discards its own.",
+      "portal": "Only the colleague who started this draft, or one who may send orders, discards it."
+    }
   }
 }

@@ -82,7 +82,7 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   const preview = model.preview
   const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t('start.act'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" icon={Printer} tone="violet">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t('start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}

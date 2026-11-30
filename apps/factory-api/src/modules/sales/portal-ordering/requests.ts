@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db'
 import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
@@ -193,10 +194,22 @@ export async function designStartedOf(writer: DraftWriter, requestId: string): P
   return (row?.styleIds.length ?? 0) > 0
 }
 
-/** Whether an office person started the draft (od-s s.2, Owner yes 1a: the office discards only such a draft). */
+/**
+ * owr-s4-23 (S2's yes, 2026-12-01) — the od-s s.2 rule (Owner yes 1a: the office discards only a draft an office person started) for many
+ * drafts at once: the ids among `createdIds` that are office people, in ONE read (`user.findMany`, id in the ids AND audience OFFICE). A
+ * null or non-uuid id (a draft saved before the column, a system writer) is skipped: never an office person. The Prices read's office
+ * door asks it for the drafts it shows (pricing/prices.ts `mayDiscard`); `startedByOffice` below asks it for one draft — ONE rule.
+ */
+export async function officeStartedIds(db: Pick<FactoryClient, 'user'>, createdIds: readonly (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(createdIds.filter((id): id is string => id !== null && isUuid(id)))]
+  if (ids.length === 0) return new Set()
+  return new Set((await db.user.findMany({ where: { id: { in: ids }, audience: 'OFFICE' }, select: { id: true } })).map((user) => user.id))
+}
+
+/** Whether an office person started the draft (od-s s.2, Owner yes 1a: the office discards only such a draft) — `officeStartedIds` for one. */
 async function startedByOffice(writer: DraftWriter, createdById: string | null): Promise<boolean> {
-  if (createdById === null || !isUuid(createdById)) return false
-  return (await writer.inTenant((db) => db.user.count({ where: { id: createdById, audience: 'OFFICE' } }))) > 0
+  if (createdById === null) return false
+  return (await writer.inTenant((db) => officeStartedIds(db, [createdById]))).has(createdById)
 }
 // ---- end od-s s.2
 

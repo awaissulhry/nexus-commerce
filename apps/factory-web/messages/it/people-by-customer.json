@@ -38,13 +38,9 @@
     "refused_other": "{count} rifiutate"
   },
   "ask": {
-    "title_one": "Togliere {count} persona per ogni cliente?",
-    "title_other": "Togliere {count} persone per ogni cliente?",
-    "subtitle": "Finiscono {rows} legami con i clienti. Le persone lasciano i gruppi e gli ordini di quei clienti; la cronologia lo tiene.",
-    "go_one": "Togli la persona",
-    "go_other": "Togli {count} persone",
-    "customers_one": "lavora per {count} cliente",
-    "customers_other": "lavora per {count} clienti"
+    "title": "Togliere per ogni cliente?",
+    "body": "Una persona che togli lascia i gruppi e gli ordini di ogni cliente. Non si elimina nulla: puoi ridare la persona in ogni momento.",
+    "go": "Togli"
   },
   "keys": {
     "arrows": "Spostati da una cella all’altra",

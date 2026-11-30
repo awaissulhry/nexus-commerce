@@ -67,6 +67,12 @@ export const priceOrderSchema = z.object({
    * wall). Optional, `.catch`: an older answer (or a broken one) still reads — no bar.
    */
   departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional().catch(undefined),
+  /**
+   * owr-s4-23 (S2's yes 2026-12-01; the server's contract, factory-domain pricing/contracts.ts `mayDiscard`): at the OFFICE door, on a DRAFT
+   * row — whether this person may delete the draft by S2's office discard rule (orders.manage on its customer AND an office person started
+   * it). Absent: the portal door, any other row, an older answer (or a broken one): the office then shows no bin.
+   */
+  mayDiscard: z.boolean().optional().catch(undefined),
   lines: z.array(priceLineSchema),
   /** The order's figures (Decimal on the server): pieces, both totals, how many lines were compared / are not equal / not priced, own − factory. */
   totals: z.object({ pieces: z.number(), own: moneyText.nullable(), factory: moneyText.nullable(), compared: z.number(), unequal: z.number(), open: z.number(), diff: moneyText }),

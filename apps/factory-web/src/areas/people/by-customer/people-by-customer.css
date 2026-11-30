@@ -63,6 +63,7 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-pbc-muted {
+  margin: 0; /* owr-s2-24: the take-out window's sentence (a <p>) sits flush, as the design's `.muted` with margin 0 (ui.js:280) */
   color: var(--nds-text-2);
 }
 .fw-pbc-small {
@@ -96,14 +97,6 @@
   align-items: center;
   gap: var(--nds-space-4);
   white-space: nowrap;
-}
-.fw-pbc-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .fw-pbc-who {
@@ -127,6 +120,7 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 .fw-pbc-muted {
+  margin: 0; /* owr-s2-24: the take-out window's sentence (a <p>) sits flush, as the design's `.muted` with margin 0 (ui.js:280) */
   color: var(--nds-text-2);
 }
 .fw-pbc-small {
@@ -160,14 +154,6 @@
   align-items: center;
   gap: var(--nds-space-4);
   white-space: nowrap;
-}
-.fw-pbc-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 /* the phone: one card per person, its customers as chips; 48 px to touch */
