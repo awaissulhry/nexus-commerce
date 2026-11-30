@@ -243,7 +243,24 @@ describe('owr-b-6a — each admin record: its parts and where the old band parts
     if (custom.lines.length > 0) expect(custom.band.more?.find((line) => line.id === 'archive')?.tone).toBe('danger')
   })
 
-  it('user: the e-mail is the plain words, two-factor a chip; worker: Reset PIN in the ⋯, the lock a chip', () => {
+  // owr-b-22b (B2: a flag only while true; the base lead): "Two-factor off" is the user's flag (yellow); two-factor on is the normal
+  // state — no chip, the Profile facts say it.
+  it('user: owr-b-22b — "Two-factor off" a yellow flag only while off; on: the pill alone, the Profile facts say "on"', () => {
+    const base = caseOf(personScreen, 'thread-closed') as { user: { status: string; mfaEnabled: boolean } }
+    expect(base.user.status).toBe('ACTIVE')
+    const as = (mfaEnabled: boolean): Screen => ({ ...personScreen, cases: [{ id: 'mfa', label: 'mfa', model: { ...base, user: { ...base.user, mfaEnabled } } }] }) as Screen
+    const off = chipsOf(bandOf(draw(as(false), 'mfa').html))
+    expect(chipClassesOf(off)).toHaveLength(2)
+    expect(off).toMatch(/class="nds-tag warning[^"]*fw-band-chip is-yellow/)
+    expect(textOf(off)).toContain('Two-factor off')
+    const onHtml = draw(as(true), 'mfa').html
+    const on = chipsOf(bandOf(onHtml))
+    expect(chipClassesOf(on)).toHaveLength(1)
+    expect(textOf(on)).not.toMatch(/Two-factor/)
+    expect(source('./users/record/view/UserRecordView.tsx')).not.toContain("'user.mfaOn'")
+  })
+
+  it('user: the e-mail is the plain words; worker: Reset PIN in the ⋯, the lock a chip', () => {
     expect(typeof draw(personScreen, 'thread-closed').band.ref).toBe('string')
     expect(draw(personScreen, 'worker-thread-closed').lines).toEqual(['pin'])
     expect(chipsOf(bandOf(draw(personScreen, 'worker-locked').html))).toMatch(/class="nds-tag warning/)
