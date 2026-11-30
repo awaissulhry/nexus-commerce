@@ -78,7 +78,9 @@ describe('owr-s3-13 — 760 wide and the state chip in the head (owr-b-18 18.1, 
       expect(actions).toContain('<svg')
       expect(textOf(actions ?? '')).toBe(words)
       expect(head.indexOf('nds-modal-hl')).toBeLessThan(head.indexOf('nds-modal-h-actions'))
-      expect(body).not.toContain('fw-sw-chip')
+      // owr-s3-15: the old body chip is the CLASS `fw-sw-chip` — said as a class, so the body's own `fw-sw-chips` rows (Where it goes,
+      // Carrier) do not count as one (the plain text search could never pass on a read shipment)
+      expect(body).not.toMatch(/fw-sw-chip(?![\w-])/)
       expect(body).not.toContain('fw-wsh-chip')
     }
     expect(textOf(draw(delivered).actions ?? '')).toBe('Delivered')
