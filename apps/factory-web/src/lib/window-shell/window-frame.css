@@ -175,11 +175,12 @@
    a window or menu opened outside the frame is reached through `:root:has(…)`.
    HOVER: the design's danger fill does not change on hover (base.css:132 `.btn:hover` loses to v2.css:835 by order, same weight), so the
    DS's `filter: brightness(0.92)` (primitives.css:96, weight 0,3,0) is lifted by one step more weight.
-   CONTRAST: white on #e5484d is 3.91:1 — under AA's 4.5:1 for text of this size (12.5 / 14 px semibold). The design draws exactly that
-   pair at exactly this size (`.btn` `--d-label` 12.5 px office / 14 px portal, base.css:48-49, 131; the window foot v2.css:851), so it is
-   used as drawn (the brief's rule; written in build/notes/owr-b-14.md). DS tokens only, no raw colour; packages/ui untouched. ── */
+   CONTRAST (owr-b-15, the OWNER's pick 2026-11-30, "B"): white on the design's #e5484d is 3.91:1 — under AA's 4.5:1 for text of this
+   size (12.5 / 14 px semibold). So the fill is the DS's darker `--nds-red-700` (#c0392b, tokens.css:58, one value in both themes):
+   white on it is 5.44:1. The only place the button leaves the design; written in LF2/OWNER-YES.md. DS tokens only, no raw colour;
+   packages/ui untouched. ── */
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-btn.danger {
-  --nds-danger-strong: var(--nds-danger);
+  --nds-danger-strong: var(--nds-red-700);
   --nds-text-inverse: var(--nds-white);
 }
 :where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-btn.danger:hover:not(:disabled) {

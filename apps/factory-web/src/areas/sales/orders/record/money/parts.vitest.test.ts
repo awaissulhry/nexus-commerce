@@ -286,7 +286,7 @@ describe('F-CM-k1: the parts file', () => {
     const text = source('./view/InvoicesSection.tsx')
     expect(text.indexOf("from './parts'")).toBeGreaterThan(text.indexOf("from '../../../../../../lib/record-sections/Kit'"))
     expect(text).toContain("<InvoiceList rows={rows} price={price} extraHead={t('money.share')} menuOf={menuOf} onRetrySdi={() => actions?.onRetryPart?.('sdi')} />")
-    expect(text).toContain('extra: row.share === null ? null : money(row.share, order.currency, locale),')
+    expect(text).toContain('extra: row.share === null ? null : legalMoney(row.share, order.currency, locale),') // owr-b-10 (pin moved in owr-b-16): an invoice's share keeps its cents
     expect(text).not.toMatch(/className="fw-om-ir|className=\{`fw-om-il/)
     // The order's row carries the plain fields the list draws (its `invoice` stays, for the row's ⋯).
     const rows = source('./invoices.ts')

@@ -8,7 +8,7 @@ import '../../record/view/overview/flow-parts.css' // the face chips' look
 
 /**
  * owr-s2-4 step 5 (O14; prototype chat.js people list) — the People window of a Draft / Sent order: each follower once, letters (never a
- * photo), the name, and whose person it is (the factory's or the customer's). Never a floor worker (the server's followers are office
+ * picture of a face), the name, and whose person it is (the factory's or the customer's). Never a floor worker (the server's followers are office
  * people and the customer's own). "Nobody is on this order yet." when none.
  */
 export function RequestPeople({ people }: { readonly people: NonNullable<RequestBand['people']> }): ReactElement {

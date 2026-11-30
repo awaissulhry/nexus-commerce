@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { amendmentsSchema, askOrderAcceptance } from '../../api'
-import { SERVER_HELD, askAcceptanceDoorOf, type AskAcceptanceView } from './ask-acceptance'
+import { ACCEPTANCE_HELD_CODES, askAcceptanceDoorOf, type AskAcceptanceView } from './ask-acceptance'
 
 /**
  * owr-s2-9w G2 (walks 44, 50; prototype rec.js:566-569 orderAskAccept, :592 Changes › Customer's agreement "Ask <customer> to accept")
@@ -20,16 +20,18 @@ describe('G2: the button only when it applies (the server\'s `may`), held words 
     expect(askAcceptanceDoorOf({ state: MAY, agreement: 'agreed', manage: true })).toEqual({ kind: 'ask' })
     expect(askAcceptanceDoorOf({ state: MAY, agreement: 'sendNew', manage: true })).toEqual({ kind: 'ask' })
   })
-  it('the customer has no buyer to e-mail → the button HELD with this page\'s words (en + it)', () => {
-    expect(askAcceptanceDoorOf({ state: { may: false, held: SERVER_HELD.noBuyer }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: { key: 'owr.accept.noBuyer' } })
+  // owr-s2-16 (pins moved to owr-s2-9c's code, #2353): the door reads `heldCode`, never the English sentence.
+  it('the customer has no buyer to e-mail (heldCode noBuyer) → the button HELD with this page\'s words (en + it)', () => {
+    expect(askAcceptanceDoorOf({ state: { may: false, held: 'Any words.', heldCode: 'noBuyer' }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: { key: 'owr.accept.noBuyer' } })
     expect(flow('en', 'owr.accept.noBuyer')).toBe('The customer has no buyer with an e-mail: add one on the customer (the Orders role).')
     expect(flow('it', 'owr.accept.noBuyer')).toContain('Ordini')
   })
-  it('nothing to accept (closed, nothing saved, accepted, asked already) → no button, as the design draws none', () => {
-    for (const held of [SERVER_HELD.closed, SERVER_HELD.nothingSaved, SERVER_HELD.accepted, SERVER_HELD.waiting]) expect(askAcceptanceDoorOf({ state: { may: false, held }, agreement: 'agreed', manage: true }), held).toBeNull()
+  it('nothing to accept (closed, nothingSaved, accepted, waiting) → no button, as the design draws none', () => {
+    for (const heldCode of ['closed', 'nothingSaved', 'accepted', 'waiting'] as const) expect(askAcceptanceDoorOf({ state: { may: false, held: 'Any words.', heldCode }, agreement: 'agreed', manage: true }), heldCode).toBeNull()
   })
-  it('a refusal this page does not know yet: the server\'s own words on the held button (never a button that refuses on press)', () => {
-    expect(askAcceptanceDoorOf({ state: { may: false, held: 'Some new reason.' }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: 'Some new reason.' })
+  it('no code (an older answer) or a refusal this page does not know yet: the server\'s own words on the held button (never a button that refuses on press)', () => {
+    expect(askAcceptanceDoorOf({ state: { may: false, held: 'Some new reason.', heldCode: null }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: 'Some new reason.' })
+    expect(askAcceptanceDoorOf({ state: { may: false, held: 'The customer accepted this version already.' }, agreement: 'agreed', manage: true })).toEqual({ kind: 'held', words: 'The customer accepted this version already.' })
   })
   it('WALL: no right (no orders.manage) → no button, whatever the read says', () => {
     expect(askAcceptanceDoorOf({ state: MAY, agreement: 'agreed', manage: false })).toBeNull()
@@ -39,9 +41,10 @@ describe('G2: the button only when it applies (the server\'s `may`), held words 
   it('ONE path for one job: a ticked change never asked keeps the revision line\'s "Ask <customer>…"; waiting / said no / cancelled: none', () => {
     for (const agreement of ['notAsked', 'waiting', 'saidNo', 'cancelled', 'afterApproval'] as const) expect(askAcceptanceDoorOf({ state: MAY, agreement, manage: true }), agreement).toBeNull()
   })
-  it('the mirror of the server\'s held sentences stays in step with acceptance-state.ts (ACCEPTANCE_HELD)', () => {
-    const server = source('../../../../../../../factory-api/src/modules/sales/orders/acceptance-state.ts')
-    for (const sentence of Object.values(SERVER_HELD)) expect(server, sentence).toContain(sentence)
+  it('the web\'s codes are the server\'s (walk-gaps-contract.ts ACCEPTANCE_HELD_CODES, owr-s2-9c)', () => {
+    const contract = source('../../../../../../../factory-api/src/modules/sales/orders/walk-gaps-contract.ts')
+    expect(contract).toContain(`export const ACCEPTANCE_HELD_CODES = [${ACCEPTANCE_HELD_CODES.map((code) => `'${code}'`).join(', ')}] as const`)
+    expect(source('./ask-acceptance.ts')).not.toContain('SERVER_HELD')
   })
 })
 
@@ -51,6 +54,9 @@ describe('G2: the read and the command', () => {
     expect(amendmentsSchema.parse({ ...base, askAcceptance: { may: true, held: null } }).askAcceptance).toEqual({ may: true, held: null })
     expect(amendmentsSchema.parse(base).askAcceptance).toBeUndefined()
     expect(amendmentsSchema.parse({ ...base, askAcceptance: { may: 'yes' } }).askAcceptance).toBeUndefined()
+    // owr-s2-16: + the held code (owr-s2-9c); an unknown code reads as none (the server's words then show).
+    expect(amendmentsSchema.parse({ ...base, askAcceptance: { may: false, held: 'x', heldCode: 'noBuyer' } }).askAcceptance?.heldCode).toBe('noBuyer')
+    expect(amendmentsSchema.parse({ ...base, askAcceptance: { may: false, held: 'x', heldCode: 'later' } }).askAcceptance?.heldCode).toBeNull()
   })
   it('POST …/ask-acceptance sends the version only (no words of the office: the server writes the question), with an idempotency key', async () => {
     const calls: { path: string; body: unknown; key: string | undefined }[] = []

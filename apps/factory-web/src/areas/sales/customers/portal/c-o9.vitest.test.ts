@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { chipClassOf } from '../record/view/CustomerBandParts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
 /**
  * owr-s2-10c (look round 2 Batch F row C-O9; prototype rec.js:246-252) — the customer's Portal settings: the four cards in the design's two
@@ -26,8 +26,8 @@ describe('C-O9: the design’s two columns and the emerald "Has a login"', () =>
 
   it('"Has a login" wears the band’s emerald flag; an invited or suspended person keeps its own tone', () => {
     expect(read('./view/PortalDesignCards.tsx')).toContain('className={chipClassOf(STATUS_TONE[person.status])}')
-    expect(chipClassOf('success')).toBe('fw-cub-chip is-emerald')
-    expect(chipClassOf('info')).toBe('fw-cub-chip is-blue')
-    expect(chipClassOf('warning')).toBe('fw-cub-chip is-yellow')
+    expect(chipClassOf('success')).toBe('fw-band-chip is-emerald')
+    expect(chipClassOf('info')).toBe('fw-band-chip is-blue')
+    expect(chipClassOf('warning')).toBe('fw-band-chip is-yellow')
   })
 })

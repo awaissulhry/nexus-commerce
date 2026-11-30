@@ -100,7 +100,8 @@ export interface EditRow extends RouteEditFact {
   readonly deviceId: string | null
 }
 
-const MOVE = { id: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, workerId: true, userId: true, deviceId: true } as const satisfies Prisma.BasketMoveSelect
+// owr-s5-13: the reason too (a BACK's REDO opens its steps for a new round: factory-domain baskets/place redoMoveOf).
+const MOVE = { id: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, workerId: true, userId: true, deviceId: true, reason: true } as const satisfies Prisma.BasketMoveSelect
 const EDIT = { kind: true, operationId: true, serverTime: true, workerId: true, userId: true, deviceId: true } as const satisfies Prisma.BasketRouteEditSelect
 
 /** The basket's hand moves, oldest first. */

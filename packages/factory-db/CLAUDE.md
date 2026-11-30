@@ -757,7 +757,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    REDEFINES `factory_portal_order_request_line_guard` of `…_owb_wf4_hand_price_guards` — on a SENT request the office changes a live
    line's cells or takes it out, never a price on it; `factory_portal_order_request_size_guard` of `…_portal_sales_w2b_guards` — the
    office writes a sent line's size rows; `factory_portal_order_request_guard` of `…_order_workflow_guards` — SENT → SENT the office
-   also changes the subject and the requested day):
+   also changes the subject and the requested day), `…_production_redo_start_guards` (owr-s5-13, look row W-93, the Owner's yes of
+   2026-11-30 for "Work again"; no schema folder of its own, its policy folder follows it: REDEFINES
+   `factory_operation_scan_timing_check` of `…_floor_work_w2b_guards` — a START at a reported step passes when the bundle's newest
+   counting BACK move has the reason REDO, went back to that step or an earlier one, and is not older than the report; MISTAKE, OTHER,
+   the move's Undo and a newer report keep the refusal):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

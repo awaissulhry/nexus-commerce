@@ -114,7 +114,12 @@ describe('the list store and the jump ask', () => {
     const portal = readFileSync(new URL('../../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
     expect(portal).toContain("useJumpAsk({ type, id }, state === 'ready', jumpTo)")
     const containers = readFileSync(new URL('./containers.tsx', import.meta.url), 'utf8')
-    expect(containers).toMatch(/nav\?\.openChat\(\{ type: hit\.key\.recordType[\s\S]{0,400}askJump\(ask\)/)
+    // owr-s1-10b: read inside openHit itself (its two comment lines put the jump past the old 400-character window): the chat opens
+    // first (or the reader goes back to it), then the jump to the hit's message is asked.
+    const openHit = containers.slice(containers.indexOf('const openHit = (hit: SearchHit) => {'), containers.indexOf('const openChat = (row: ConversationRow)'))
+    expect(openHit).toContain('else nav?.openChat({ type: hit.key.recordType, id: hit.key.recordId,')
+    expect(openHit).toContain('const ask = { type: hit.key.recordType, id: hit.key.recordId, messageId: hit.message.id }')
+    expect(openHit.indexOf('nav?.openChat(')).toBeLessThan(openHit.indexOf('askJump(ask)'))
   })
 })
 

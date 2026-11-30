@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/errors'
 import { CATALOGUE } from '../../i18n/messages'
 import { officeDeleteRight, portalDeleteRight } from '../../record-thread/card/model'
@@ -10,6 +10,17 @@ import { GroupDeleteWindow } from './GroupDeleteWindow'
 import { infoSchema } from '../schemas' // owr-s1-9
 import { MessageDeleteWindow } from './MessageDeleteWindow'
 import { WhatItSaidWindow } from './WhatItSaidWindow'
+
+// owr-s1-10b: the DS Modal opens only in a browser (null until hydrated, then a portal: packages/ui Modal.tsx:240-242), so a static
+// render of any window is ''. Here the factory Modal draws in place — its name, its body and its foot (as S2's progress.vitest does) —
+// so the windows' own words and buttons are read; closed, it draws nothing.
+vi.mock('../../i18n/ds-parts', async (original) => {
+  const actual = await original<typeof import('../../i18n/ds-parts')>()
+  const { createElement: h } = await import('react')
+  const Modal = ({ open, title, subtitle, children, footer }: { open: boolean; title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) =>
+    open ? h('section', { role: 'dialog' }, h('h2', null, title as never), subtitle ? h('p', null, subtitle as never) : null, children as never, h('footer', null, footer as never)) : null
+  return { ...actual, Modal }
+})
 
 /**
  * owr-s1-5 step 5.4 — the delete windows: the may-rule per door and right (office owner: any message, for me or for everyone; portal

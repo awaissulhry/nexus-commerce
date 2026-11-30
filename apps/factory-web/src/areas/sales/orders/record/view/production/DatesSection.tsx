@@ -15,6 +15,10 @@ import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { RePromiseNotices } from '../../links/view/OrderLinks'
 import { orderWaitingOf, readOf } from '../../overview/model'
 import { ageWordsOf, decideDialogOf, planningGateHref, refusedDatesOf } from '../../overview/dates'
+import { gateDatesOf } from '../../overview/dates' // owr-s2-16: the gates block only when the order has gates
+import { ShipSteps } from '../overview/FlowParts' // owr-s2-16: the six steps to shipping (prototype rec.js stepsLine)
+import { lifeOfOrder } from '../../band/model' // owr-s2-16
+import '../overview/flow-parts.css' // owr-s2-16: the design's kv and steps chips
 import { byLineOf, onTimeOf } from '../../production/by-line'
 import { keyDatesOf, type ReadyTile } from '../../production/dates'
 import { promiseHistoryOf } from '../../production/history'
@@ -121,10 +125,50 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
     },
   ]
   const customer = order.party?.legalName ?? ''
+  // ---- owr-s2-16 (look round 2 S2-14; prototype rec.js:452-454 "Dates & plan"): the design's face on the real page — "Promised d. Never
+  // moved." (or "Moved n times."), Wanted for · Promised · Plan says ready · Customer sees in two columns, the six steps to shipping;
+  // under them only what has data: the planning gates (StepsBlock), the lines' own dates when the order has more lines, the promise's moves.
+  const f = useFlowWords()
+  const flow = !!model.flow
+  const flowAnswer = keys.promised ? (
+    <>
+      {f('owr.dates.promised')} <b>{day(keys.promised.date)}</b>. {keys.promised.moves > 0 ? f('owr.dates.moved', { count: keys.promised.moves }) : f('owr.dates.never')}
+    </>
+  ) : (
+    f('owr.dates.none')
+  )
+  const gatesHere = gateDatesOf(read?.dates ?? null, [], model.today).rows.length > 0
+  const manyLines = order.lines.filter((line) => !line.feeKind).length > 1
+  // ---- end owr-s2-16
 
   return (
-    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={answer} info={<p>{t('productionTab.dates.infoBody')}</p>} buttons={model.flow && model.can.manage ? [<PromiseDoor key="promise" held={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onOpen={() => actions?.onDialog?.({ kind: 'promise' })} />] : []}>
-      <div className="fw-pt-tiles">
+    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={flow ? flowAnswer : answer} info={<p>{t('productionTab.dates.infoBody')}</p>} buttons={model.flow && model.can.manage ? [<PromiseDoor key="promise" held={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onOpen={() => actions?.onDialog?.({ kind: 'promise' })} />] : []}>
+      {flow ? (
+        <>
+          <dl className="fw-flow-kv">
+            <div>
+              <dt>{f('lm.draft.wanted')}</dt>
+              <dd>{keys.asked ? day(keys.asked) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{f('lm.facts.promised')}</dt>
+              <dd>{keys.promised ? day(keys.promised.date) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('dates.planSays')}</dt>
+              <dd>
+                {ready.value} {ready.tag}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('productionTab.dates.sees')}</dt>
+              <dd>{sees.kind === 'days' ? t('productionTab.dates.seesDays', { cut: sees.cut ? day(sees.cut) : '—', sew: sees.sew ? day(sees.sew) : '—', finish: sees.finish ? day(sees.finish) : '—' }) : keys.promised ? day(keys.promised.date) : '—'}</dd>
+            </div>
+          </dl>
+          <ShipSteps life={lifeOfOrder(order, model.flow?.legs ?? null).life} printed={order.chain.workOrders.length > 0} />
+        </>
+      ) : null}
+      {!flow ? <div className="fw-pt-tiles">
         {tiles.map((tile) => (
           <div key={tile.id} className="fw-pt-tile">
             <span className="fw-pt-label">{tile.label}</span>
@@ -133,7 +177,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
             {tile.door ? <span className="fw-pt-tile-d">{tile.door}</span> : null}
           </div>
         ))}
-      </div>
+      </div> : null}
       {/* Planning's new-date proposals (Accept / Decline…): the page's own notices, here on this tab (the banner steps back). */}
       <RePromiseNotices model={model.links} actions={actions?.links} />
       {/* F-OO-143: a new date the customer refused — Decide… opens the ONE promise dialog with the refusal named. */}
@@ -147,11 +191,13 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
           ) : null}
         </p>
       ))}
-      <StepsBlock order={order} model={model} actions={actions} />
-      <div className={moved ? 'fw-pt-cd is-pair' : 'fw-pt-cd'}>
-        <ByLine order={order} model={model} actions={actions} />
-        <PromiseHistory order={order} model={model} actions={actions} />
-      </div>
+      {!flow || gatesHere ? <StepsBlock order={order} model={model} actions={actions} /> : null}
+      {!flow || manyLines || moved ? (
+        <div className={moved ? 'fw-pt-cd is-pair' : 'fw-pt-cd'}>
+          {!flow || manyLines ? <ByLine order={order} model={model} actions={actions} /> : null}
+          {!flow || moved ? <PromiseHistory order={order} model={model} actions={actions} /> : null}
+        </div>
+      ) : null}
     </Section>
   )
 }

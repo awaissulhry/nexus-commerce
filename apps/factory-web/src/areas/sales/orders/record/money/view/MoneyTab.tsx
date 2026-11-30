@@ -36,8 +36,19 @@ export function MoneyTab({ order, model, actions }: { order: Order; model: Order
       <PaymentsSection order={order} model={model} actions={actions} />
       {/* owb-of6 step 3 (R37): the customer's "I paid" notices (of1) — a notice, never a payment; sales reads them in words. */}
       {notices && notices.rows && notices.rows.length > 0 ? <NoticesSection notices={notices.rows} may={notices.may} price={model.can.price} busy={notices.busy} problem={notices.problem} onAnswer={actions?.flow?.onNotice} /> : null}
-      <InvoicesSection order={order} model={model} actions={actions} />
-      {/* F-CP-142 → F-OM-301: hidden without the price grain — the tab's head says the money wall once: */ model.can.price && <PriceCheckSection order={order} model={model} actions={actions} />}
+      {/* owr-s2-16 (look round 2 S2-15; prototype rec.js moneyTab secGrid): on the real page Invoices & credit notes | Price check side by
+          side (a pair of the kit, one under the other in a narrow tab); a design case keeps them stacked. */}
+      {model.flow && model.can.price ? (
+        <div className="fw-pt-pairs">
+          <InvoicesSection order={order} model={model} actions={actions} />
+          <PriceCheckSection order={order} model={model} actions={actions} />
+        </div>
+      ) : (
+        <>
+          <InvoicesSection order={order} model={model} actions={actions} />
+          {/* F-CP-142 → F-OM-301: hidden without the price grain — the tab's head says the money wall once: */ model.can.price && <PriceCheckSection order={order} model={model} actions={actions} />}
+        </>
+      )}
       {/* F-SA-230 → F-OM-302: hidden without the margin grain: */ model.can.margin && <MarginSection order={order} model={model} actions={actions} />}
     </div>
   )
