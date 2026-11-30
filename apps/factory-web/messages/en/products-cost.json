@@ -2,6 +2,7 @@
   "top": {
     "kept": "**Standard cost {amount}** for one piece · version {version}.",
     "rough": "No standard cost is kept yet, and its kind has no rough standard.",
+    "notInForce": "No kept version counts today, and its kind has no rough standard.",
     "now": "Cost now **{amount}**.",
     "nowSame": "Cost now **{amount}**: the same.",
     "nowHigher": "Cost now **{amount}**: **{diff} higher**.",
@@ -215,7 +216,8 @@
     "signedOut": "You were signed out: sign in again.",
     "offline": "The factory server is not answering: nothing was changed.",
     "unavailable": "Something went wrong on the server: nothing was changed.",
-    "noColourway": "Nothing to cost yet: this product has no colourway. Add one on Overview & variants."
+    "noColourway": "Nothing to cost yet: this product has no colourway. Add one on Overview & variants.",
+    "rateLimited": "Too many requests: wait a moment, then try again."
   },
   "ratesCard": {
     "title": "The factory’s rates",

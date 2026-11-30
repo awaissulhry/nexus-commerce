@@ -235,9 +235,12 @@ export interface LeatherPercent {
 /**
  * Every leather against the reference — the product's main leather (S4 lead answer 5: it is 0 %), from the leathers' own prices per
  * unit (the material's standard cost, the cost grain). Without a reference (Products › Settings: no product) the rows carry no %.
+ * owr-s4-20b (look round 4 SP-13 a): the reference is the ONE main-material rule's leather (now/route-lines referenceLeatherOf): its
+ * row by its material, else by its name (the rule says names); a reference that is not on the window's list keeps its name (the label
+ * "<leather>, % more than <reference>") and the % is not known ("No price yet") — never "no main leather" for a product that has one.
  */
-export function leatherPercentsOf(leathers: readonly { readonly id: string; readonly name: string; readonly standardCost?: string | null }[], referenceId: string | null): { readonly reference: string | null; readonly rows: readonly LeatherPercent[] } {
-  const reference = referenceId ? (leathers.find((leather) => leather.id === referenceId) ?? null) : null
-  const rows = leathers.filter((leather) => leather.id !== referenceId).map((leather) => ({ id: leather.id, name: leather.name, pct: reference ? percentMore(leather.standardCost, reference.standardCost) : null }))
-  return { reference: reference?.name ?? null, rows }
+export function leatherPercentsOf(leathers: readonly { readonly id: string; readonly name: string; readonly standardCost?: string | null }[], reference: { readonly itemId: string | null; readonly name: string } | null | undefined): { readonly reference: string | null; readonly rows: readonly LeatherPercent[] } {
+  const own = reference ? (leathers.find((leather) => reference.itemId !== null && leather.id === reference.itemId) ?? leathers.find((leather) => leather.name.trim() === reference.name.trim()) ?? null) : null
+  const rows = leathers.filter((leather) => leather !== own).map((leather) => ({ id: leather.id, name: leather.name, pct: own ? percentMore(leather.standardCost, own.standardCost) : null }))
+  return { reference: own?.name ?? reference?.name ?? null, rows }
 }

@@ -21,14 +21,17 @@ const BUNDLE = formatScanId({ type: 'BUNDLE', tenantTag: TAG, ref: 431 })
 // The seed's basket number (a plain number, no label code): the look copy's SEED-BN-0002, a basket in 5 Quality.
 const TYPED = 'SEED-BN-0002'
 
-/** A fake API: the paths it was asked, and its answer (a basket, or a 404 in the server's words). */
-function fakeApi(found: boolean) {
+/**
+ * A fake API: the paths it was asked, and its answer (a basket, or a 404 in the server's words). owr-s5-19 step 7: the basket it answers
+ * carries the card code the server read the asked code as (`card`; default: the code asked, as the server answers a card's own code).
+ */
+function fakeApi(found: boolean, card: string = TYPED) {
   const asked: { path: string; query: unknown }[] = []
   const api = {
     get: async (path: string, options?: { query?: unknown }) => {
       asked.push({ path, query: options?.query })
       if (!found) throw new ApiError('not_found', 404, 'not_found', 'Not a basket of this site.')
-      return basketRead()
+      return basketRead({ basket: { ...basketRead().basket!, code: card } })
     },
   } as unknown as ApiClient
   return { api, asked }
@@ -57,6 +60,19 @@ describe('a typed basket number is read as the card is (W-5)', () => {
     const open = await basketOpenFor(api, 'PHONE', readScan(TYPED, TAG))
     expect(open).toEqual({ page: `/floor/basket/${encodeURIComponent(TYPED)}`, code: TYPED })
     expect(asked).toEqual([{ path: `/production/baskets/${encodeURIComponent(TYPED)}`, query: { via: 'scan' } }])
+  })
+
+  it('owr-s5-19 step 7: a typed basket NAME ("B-0001J2", as every floor screen shows it) is asked as a basket; the page opens at the card code the server read it as', async () => {
+    const card = formatScanId({ type: 'BUNDLE', tenantTag: TAG, ref: 1_234_567 })
+    const name = `B-${card.split('-')[2]}`
+    expect(readScan(name, TAG)).toEqual({ kind: 'free', code: name })
+    expect(basketToAsk('PHONE', readScan(name, TAG))).toBe(name)
+    expect(basketToAsk('PHONE', readScan(name.toLowerCase(), TAG))).toBe(name)
+    const { api, asked } = fakeApi(true, card)
+    expect(await basketOpenFor(api, 'PHONE', readScan(name, TAG))).toEqual({ page: `/floor/basket/${encodeURIComponent(card)}`, code: card })
+    expect(asked).toEqual([{ path: `/production/baskets/${encodeURIComponent(name)}`, query: { via: 'scan' } }])
+    // A name the server does not find (another site's, another customer's, none): Scan anything, as today.
+    expect(await basketOpenFor(fakeApi(false).api, 'PHONE', readScan(name, TAG))).toBeNull()
   })
 
   it('a scanned basket label opens its page with no call', async () => {

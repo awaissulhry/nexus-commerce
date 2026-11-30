@@ -184,7 +184,8 @@ export function CostNowCard({
                         {t(`part.${row.part}`)}
                       </span>
                     </td>
-                    <td>{say(row.how)}</td>
+                    {/* owr-s4-20b (look round 4 SP-15 j; prototype js/cost.js:53 `<td class="small muted">${how}</td>`): regular weight, muted */}
+                    <td className="fw-ct-how">{say(row.how)}</td>
                     <td className="fw-ct-num">{model.money(row.amount)}</td>
                     <td className="fw-ct-num">{row.share} %</td>
                   </tr>,

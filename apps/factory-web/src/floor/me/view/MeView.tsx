@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, UserCheck, UserRound, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -9,13 +9,15 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { TeamChip } from '../../../lib/people-picture/view/TeamChip'
+import { RecordPicture } from '../../../lib/record-picture/view/RecordPicture'
+import { basketNameOf } from '../../basket/model'
 import { HomeSection } from '../../basket/home/view/HomeSection'
 import { floorDayTime } from '../../format'
 import { FloorState } from '../../frame/view/FloorState'
 import { TILE_ICON } from '../../home/view/HomeView'
 import type { TileKey } from '../../model'
 import type { FloorProfile, MyDayCounts } from '../api'
-import { DAY_TILES, dayToneOf, type DayTile } from '../model'
+import { DAY_TILES, dayToneOf, leaderShownOf, type DayTile } from '../model'
 import type { RecordRow } from '../record'
 import type { FloorDeviceSettings } from '../settings'
 import '../../basket/help/help2.css'
@@ -38,7 +40,7 @@ import '../my-day.css'
  *               prototype's Me has none; owb-fl-safety: Call for help and Report an incident, safety first). owr-s5-4: a production
  *               station's tablet draws its station's tiles right under the card instead (`jobsFirst`; the safety pair first)
  *   My record   owr-s5-4 F6 (P/floor.js floorMe + logRow; design plan.md:787): this person's last 12 actions on this phone, newest
- *               first — what (the basket's code), where it went, the time, ONE tick "On this phone" or TWO ticks "At the office"; a
+ *               first — what (owr-s5-19: the basket's picture part and its name), from → where it went, the time, ONE tick "On this phone" or TWO ticks "At the office"; a
  *               refused one says why under it. A row opens nothing (P's row is no button): the queue's page stays the offline banner's
  *               "Open queue". None yet: the history icon and "Nothing yet. Your scans show here." (me/record.ts reads the queue)
  */
@@ -119,7 +121,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
   const send = (action: MeAction) => onAction(action)
   const { profile } = model
   const team = profile?.team ?? null
-  const leaderName = profile?.leader?.name ?? null
+  // owr-s5-19 step 5 (look row F7; P/floor.js floorMe `lead = T.lead !== UI.person`): a team leader's own Me has no "Team leader: <herself>".
+  const leaderName = leaderShownOf(model)
   // The phone's own jobs (Call for help, Report an incident …); owr-s5-4: on a production station's tablet its station's tiles, right
   // under the card (`jobsFirst`), Call for help and Report an incident first.
   const jobs =
@@ -255,24 +258,43 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
 }
 
 /**
- * owr-s5-4 F6 — one line of My record (P/floor.js logRow; P/fplus.js tickOf): a face (the history mark; a team's ask: a hand — the
- * phone's queue keeps no basket picture, so P's picture face is the mark every line), what it was in two languages in Urdu (the Urdu
- * word above its small English word, as P's FL), the basket's code, where it went (only "to": P's line from nothing), the office's
- * reason of a refusal, the time and the ticks.
+ * owr-s5-4 F6 — one line of My record (P/floor.js logRow; P/fplus.js tickOf): a face, what it was in two languages in Urdu (the Urdu
+ * word above its small English word, as P's FL), the basket, where it went, the office's reason of a refusal, the time and the ticks.
+ * owr-s5-19 step 5 (look rows W-84 (3), F6; P logRow `basketPic(lb, 48)` · "Paused B-0405" · "Working → Paused"): a line of a basket
+ * wears the basket's picture part at 48 px — the phone's queue keeps no picture, so its shirt mark (the no-picture face); a line of no
+ * basket the history mark (a team's ask: a hand) — the basket by its NAME ("B-0001J2"), never its card code, and where it came from →
+ * where it went when the kind says both (P: a line from nothing shows only where it went).
  */
 function RecordLine({ row, locale }: { readonly row: RecordRow; readonly locale: string }) {
   const fw = useFloorWords('floor-help2')
+  const name = row.code ? basketNameOf(row.code) : null
   return (
     <li className="fw-me-logi">
-      <span className="fw-me-logic" aria-hidden="true">
-        {row.what === 'teamAsk' ? <Hand /> : <History />}
-      </span>
+      {row.code && name ? (
+        <span className="fw-me-logpic" aria-hidden="true">
+          <RecordPicture source="basket" recordId={row.code} number={name} picture={null} size="phone" />
+        </span>
+      ) : (
+        <span className="fw-me-logic" aria-hidden="true">
+          {row.what === 'teamAsk' ? <Hand /> : <History />}
+        </span>
+      )}
       <div className="fw-me-logt">
         <div className="fw-me-logw">
           <span className="fw-me-logwhat">{fw(`me.rec.what.${row.what}`)}</span>
-          {row.code ? <bdi className="fw-me-logcode">{row.code}</bdi> : null}
+          {name ? <bdi className="fw-me-logcode">{name}</bdi> : null}
         </div>
-        {row.to ? <div className="fw-me-logto">{fw(`me.rec.to.${row.to}`)}</div> : null}
+        {row.to ? (
+          <div className="fw-me-logto">
+            {row.from ? (
+              <>
+                <span className="fw-me-logfrom">{fw(`me.rec.to.${row.from}`)}</span>
+                <ArrowRight aria-hidden="true" />
+              </>
+            ) : null}
+            <span>{fw(`me.rec.to.${row.to}`)}</span>
+          </div>
+        ) : null}
         {row.refusal ? (
           <div className="fw-me-logwarn">
             <TriangleAlert aria-hidden />

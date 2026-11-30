@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, RotateCcw, UserRound, X } from 'lucide-react'
+import { ArrowRight, RotateCcw, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
@@ -8,6 +8,7 @@ import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import { basketNameOf } from '../../model'
+import { WorkerMark } from '../../row-words'
 import type { UndoEntry, UndoSaid } from '../store'
 import '../../basket.css'
 
@@ -27,6 +28,9 @@ import '../../basket.css'
  * Stitching", P/fplus.js:229 give → toast "B-0405 → Tilde"): with each new change, the short floating line at the top says it for 2.6 s
  * (frame/view/FloatLine) — the basket's name → where it went (the department's short name, Ready to ship, or who has it now); kept on
  * the phone, it says so. On whichever floor page the bar stands (a Done goes home: the line goes on there for the rest of its time).
+ * owr-s5-19 step 3 (look rows W-97 (2), S5-13 (2); P/fsteps.js:113 fundoBar `l.give`: `pFace(id, 26)` + the first name in bold): a give's
+ * "who had it → who has it" is the floor's person mark (row-words WorkerMark: the letters in their tone + the first name), on one line
+ * — "PP Petra → OO Omar" — never a person icon with the whole name cut on a phone.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
@@ -38,12 +42,16 @@ export interface UndoBarModel {
 
 /**
  * owr-s5-17 — the floating line's words for a change (P toast): "B-0405 → Quality", "3 baskets → Quality", "B-0405 is ready to ship",
- * "B-0405 → Tilde Lead" (a give), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
+ * "B-0405 → Tilde" (a give: the first name, owr-s5-19), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
  * phone); null when it names no place (a step with no department).
  */
+/** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
+export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
+
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   const name = entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'move' ? entry.count : 1 })
-  if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: entry.to })
+  // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
+  if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
   if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
   if (entry.toReady) return tb('homePage.flash.ready', { code: name })
   if (!entry.to) return null
@@ -80,17 +88,9 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
               </>
             ) : (
               <>
-                {entry.from ? (
-                  <span className="fw-bk-undo-p">
-                    <UserRound aria-hidden="true" />
-                    <bdi>{entry.from}</bdi>
-                  </span>
-                ) : null}
+                {entry.from ? <WorkerMark name={entry.from} /> : null}
                 <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                <span className="fw-bk-undo-p">
-                  <UserRound aria-hidden="true" />
-                  <bdi>{entry.to}</bdi>
-                </span>
+                <WorkerMark name={entry.to} />
               </>
             )}
           </span>

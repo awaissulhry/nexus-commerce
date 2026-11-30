@@ -2,6 +2,7 @@
   "top": {
     "kept": "**Costo standard {amount}** per un pezzo · versione {version}.",
     "rough": "Nessun costo standard è ancora fissato e il suo tipo non ha uno standard indicativo.",
+    "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo.",
     "now": "Costo attuale **{amount}**.",
     "nowSame": "Costo attuale **{amount}**: lo stesso.",
     "nowHigher": "Costo attuale **{amount}**: **{diff} in più**.",
@@ -215,7 +216,8 @@
     "signedOut": "Sei uscito: accedi di nuovo.",
     "offline": "Il server della fabbrica non risponde: non è cambiato nulla.",
     "unavailable": "Qualcosa è andato storto sul server: non è cambiato nulla.",
-    "noColourway": "Niente da calcolare: questo prodotto non ha ancora una variante. Aggiungila in Panoramica e varianti."
+    "noColourway": "Niente da calcolare: questo prodotto non ha ancora una variante. Aggiungila in Panoramica e varianti.",
+    "rateLimited": "Troppe richieste: attendi un momento, poi riprova."
   },
   "ratesCard": {
     "title": "Le tariffe della fabbrica",

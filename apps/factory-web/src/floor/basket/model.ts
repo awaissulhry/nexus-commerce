@@ -222,9 +222,10 @@ export interface HomeLists {
 
 const rank = (row: BasketRow): number => (row.flags.first ? 0 : row.flags.problem ? 1 : row.state === 'WORKING' ? 2 : 3)
 
-export function homeOf(home: BasketHome, seen: readonly string[]): HomeLists {
+/** owr-s5-19 step 12: `gotIt` — this device's "Got it" marks (a changed design got here leaves For you). */
+export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonly string[] = []): HomeLists {
   return {
-    forYou: unseenForYou(home.forYou, seen).sort((a, b) => b.at.localeCompare(a.at)),
+    forYou: unseenForYou(home.forYou, seen, gotIt).sort((a, b) => b.at.localeCompare(a.at)),
     here: [...home.here].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code)),
     next: [...home.comingNext].sort((a, b) => a.code.localeCompare(b.code)),
   }
