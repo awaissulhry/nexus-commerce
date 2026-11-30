@@ -7,6 +7,7 @@ import type { ChatTab, ListState } from '../model'
 import type { ChatNav } from '../nav'
 import type { ChatView } from '../state'
 import type { ChatLayout } from '../width'
+import { PanelHead } from '../../record-thread/head/view/PanelHead'
 import { ChatPanel } from './ChatPanel'
 
 /** A design case of the panel (cp/fixtures.ts `SCR-006-panel`): made-up rows, no call. */
@@ -41,7 +42,8 @@ export function PanelCase({ model }: { model: PanelCaseModel }): ReactElement {
         tab={model.tab}
         unreadMessages={model.unreadMessages}
         api={model.api}
-        conversation={createElement('section', { className: 'fw-rt-column is-docked' }, createElement('div', { className: 'fw-rt-feed' }))}
+        conversation={createElement('section', { className: 'fw-rt-column is-docked' }, createElement(PanelHead), createElement('div', { className: 'fw-rt-feed' }))}
+        openHrefOf={(chat) => (chat.type === 'SalesOrder' ? `/w/demo/sales/orders/${chat.id}` : null)}
         narrow={model.width < 400}
         focusSeq={0}
         onTab={() => undefined}

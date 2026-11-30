@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { everyCase, leftKeys, renderView, textOf } from '../../record-thread/parts/testing'
+import { designScreen } from '../fixtures'
+import { PanelCase } from './PanelCase'
+
+/**
+ * owr-s1-4 step 4.1 — the ONE chat panel, every design case in English and Italian (renderToString): an `<aside aria-label="Chat">`, the
+ * edge a vertical `separator` in the Tab order with its values, "Show" tabs with `aria-selected`, rows that are buttons, the states
+ * (status / alert / empty), "No message yet", the floor door (no New group, no tabs, no close). The panel draws no New group while web
+ * B's part is not built (no door to nothing).
+ */
+const cases = Object.fromEntries(designScreen.cases.map((entry) => [entry.id, entry.model]))
+const draw = (id: string, locale: 'en' | 'it' = 'en') => renderView(PanelCase, cases[id]!, locale)
+
+describe('SCR-006-panel — every case, en + it', () => {
+  it('no key left on screen, an aside named Chat', () => {
+    for (const [locale, id, html] of everyCase(designScreen)) {
+      expect(leftKeys(html, ['list', 'row', 'office', 'portal', 'general', 'group', 'order', 'head', 'keys', 'panel']), `${locale} ${id}`).toEqual([])
+      expect(html, `${locale} ${id}`).toMatch(/<aside[^>]*aria-label="Chat"/)
+    }
+  })
+})
+
+describe('the list', () => {
+  it('head "Chats" · close; Show All · Unread n · Orders · Groups as tabs (aria-selected); rows are buttons', () => {
+    const html = draw('office-list')
+    expect(textOf(html)).toContain('Chats')
+    expect(html).toContain('aria-label="Close the chat"')
+    expect(html).toContain('role="tablist"')
+    expect(html.match(/role="tab"/g)).toHaveLength(4)
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>All</)
+    expect(textOf(html)).toMatch(/Show All Unread 2 Orders Groups/)
+    expect(html.match(/<button type="button" class="fw-cp-row/g)!.length).toBeGreaterThanOrEqual(5)
+    expect(textOf(html)).toContain('No message yet')
+    expect(textOf(html)).toContain('2 new messages') // said in words; the green pill is decorative
+    expect(html).not.toContain('New group') // web B's part (owr-s1-6): not built, no door
+  })
+  it('Italian: Chat · Mostra · Tutte · Da leggere · Ordini · Gruppi; the portal says "voi"', () => {
+    expect(textOf(draw('office-list', 'it'))).toMatch(/Mostra Tutte Da leggere 2 Ordini Gruppi/)
+    expect(draw('portal-list', 'it')).toContain('aria-label="Chiudete la chat"')
+    expect(draw('office-list', 'it')).toContain('aria-label="Chiudi la chat"')
+  })
+  it('the portal: General first; "The factory" for an author not given to the brand (C1)', () => {
+    const text = textOf(draw('portal-list'))
+    expect(text.indexOf('Seed Factory A · General')).toBeLessThan(text.indexOf('Your order 14'))
+    expect(text).toContain('The factory:')
+  })
+  it('the states: reading (status), failed + Try again (alert), empty', () => {
+    expect(draw('reading')).toMatch(/role="status"[^>]*>Reading your chats…/)
+    expect(draw('failed')).toMatch(/role="alert"/)
+    expect(textOf(draw('failed'))).toContain('The chats could not be read. Try again')
+    expect(textOf(draw('empty'))).toContain('No chat here.')
+  })
+})
+
+describe('the edge and the width', () => {
+  it('a vertical separator in the Tab order, 320–760, now = the width', () => {
+    const html = draw('office-list')
+    expect(html).toMatch(/role="separator"[^>]*aria-orientation="vertical"/)
+    expect(html).toContain('aria-valuemin="320"')
+    expect(html).toContain('aria-valuemax="760"')
+    expect(html).toContain('aria-valuenow="400"')
+    expect(html).toMatch(/class="fw-cp-edge"[^>]*tabindex="0"/i)
+    expect(html).toContain('aria-label="Drag to make the chat wider or narrower"')
+    expect(html).toContain('title="Drag to change the width · double click: the usual width"')
+    expect(draw('narrow')).toContain('aria-valuenow="320"')
+    expect(draw('wide')).toContain('--fw-cp-w:760px')
+  })
+})
+
+describe('one chat: the head ONE row', () => {
+  it('back · picture + title + sub · close; Open the order for an order', () => {
+    const html = draw('office-chat')
+    expect(html).toContain('aria-label="Back to the chats"')
+    expect(textOf(html)).toContain('SEED-SO-0107 · Race suits 2027')
+    expect(textOf(html)).toContain('Seed Racing · Confirmed')
+    expect(html).toContain('aria-label="Close the chat"')
+    expect(html).toContain('aria-label="Open the order"')
+    expect(html).toContain('href="/w/demo/sales/orders/so-0107"')
+    expect(html).not.toContain('role="tablist"')
+    // the title block is plain words while web B's chat info is not built (no door to nothing)
+    expect(html).toContain('class="fw-cp-headb is-plain"')
+  })
+})
+
+describe('the floor door', () => {
+  it('bigger targets (is-floor), no New group, no tabs, no close, no edge', () => {
+    const html = draw('floor-list')
+    expect(html).toContain('class="fw-cp is-floor is-beside"')
+    expect(html).not.toContain('role="tablist"')
+    expect(html).not.toContain('Close the chat')
+    expect(html).not.toContain('role="separator"')
+  })
+})
