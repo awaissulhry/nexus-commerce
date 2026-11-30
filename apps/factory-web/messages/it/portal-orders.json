@@ -675,6 +675,10 @@
       "DESIGN": {
         "title": "Modifica del design",
         "hint": "Diteci cosa cambiare nel design di alcune righe, con file se aiutano. Decidiamo noi e vi rispondiamo."
+      },
+      "PROBLEM": {
+        "title": "Segnalate un problema",
+        "hint": "Qualcosa non va con questo ordine. Vi rispondiamo nella sua chat."
       }
     },
     "verdict": {
@@ -842,8 +846,7 @@
     }
   },
   "reported": {
-    "label": "I problemi che avete segnalato su questo ordine",
-    "report": "Segnalate un problema"
+    "label": "I problemi che avete segnalato su questo ordine"
   },
   "priceCheck": {
     "title": "Verifica prezzi",

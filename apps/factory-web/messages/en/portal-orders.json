@@ -675,6 +675,10 @@
       "DESIGN": {
         "title": "Design change",
         "hint": "Tell us what to change in the design of some lines, with files if they help. We decide and answer you."
+      },
+      "PROBLEM": {
+        "title": "Report a problem",
+        "hint": "Something is wrong with this order. We answer in its chat."
       }
     },
     "verdict": {
@@ -842,8 +846,7 @@
     }
   },
   "reported": {
-    "label": "Problems you reported on this order",
-    "report": "Report a problem"
+    "label": "Problems you reported on this order"
   },
   "priceCheck": {
     "title": "Price check",

@@ -85,7 +85,7 @@ import { qualityShared } from '../production/model'
 // ---- end F-PR-12c
 // ---- F-PR-13: the Ask dialog (B-PR-25: the production asks the customer's limits open, the impact before Send)
 import { fetchImpact, type AskBody, type ImpactRead } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, isAskKind, isProductionKind, productionAskRefusal, type AskDraft, type AskKind, type ImpactView } from './ask-model'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, isAskKind, isProductionKind, productionAskRefusal, type AskDraft, type AskKind, type AskPick, type ImpactView } from './ask-model'
 // ---- end F-PR-13
 // ---- F-SA-246 (R6): the design change — its lines, words and files (from the device through the order's conversation, or already on it)
 import { fetchOrderFiles, type PortalOrderFiles } from './api'
@@ -160,7 +160,8 @@ type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem:
 type AskState = {
   kind: 'ask'
   step: 'what' | 'details' | 'impact'
-  ask: AskKind | null
+  /** owr-s2-6 (P2): an ask, or "Report a problem" (step 1's last choice; Next opens its own window). */
+  ask: AskPick | null
   draft: AskDraft
   impact: ImpactPart | null
   busy: boolean
@@ -580,14 +581,19 @@ function OrderContainer({ id }: { id: string }) {
     return impact ? { key: impact, field: null } : null
   }
   const askNextHeld = (state: AskState): string | null => {
-    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy))
+    const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy), reportFacts !== null) // owr-s2-6 (P2): + Report a problem
     if (held || !rules.read || !state.ask || !takesSteps(state.ask) || state.step === 'what') return held
     // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading; then what it means.
     if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: sentUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
     return askProblem(state.ask, rules.read, state.draft, today) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
   }
   const askNext = () => {
-    if (dialog?.kind !== 'ask' || askHeld(dialog.ask, rules.read, choices, askFacts(dialog.busy))) return
+    if (dialog?.kind !== 'ask' || askHeld(dialog.ask, rules.read, choices, askFacts(dialog.busy), reportFacts !== null)) return
+    // owr-s2-6 (P2): "Report a problem" goes on in its own window (the dialog My production opens too); nothing was asked here.
+    if (dialog.ask === 'PROBLEM') {
+      setDialog(null)
+      return openProblem()
+    }
     // Change and cancel go on in their own pop-ups (the size grid; the lines and the reasons), each with the same step 3.
     if (dialog.ask === 'CHANGE') return openChange()
     if (dialog.ask === 'CANCEL') return openCancel()
@@ -1070,16 +1076,15 @@ function OrderContainer({ id }: { id: string }) {
           record,
           prefix: frame.prefix,
           facts: {
-            // pp-w1 (w1.2): the ONE "Ask for a change…" opens the Ask dialog (held: a preview, no right to ask, offline).
-            ask: { held: askHeldWords(null) },
+            // pp-w1 (w1.2): the ONE "Ask for a change…" opens the Ask dialog (held: a preview, no right to ask, offline). owr-s2-6 (P2):
+            // "Report a problem" is its last choice — so it opens too for a person who may report but not ask (that one choice).
+            ask: { held: !mayAsk && reportFacts !== null && !preview ? (offline ? t('held.offline') : null) : askHeldWords(null) },
             // owb-po-lm6d: Confirm again, Cancel, Pay and the confirmation are where the design shows them (Overview, Ask, Money, Files).
-            problem: reportFacts, // F-PR-24
             // pp-w1 (w1.2): the Late chip from the order's production read — only for a person who sees production (PW-O02).
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
           },
           onAsk: () => openAsk(),
-          onProblem: openProblem, // F-PR-24
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
@@ -1120,12 +1125,14 @@ function OrderContainer({ id }: { id: string }) {
           ? {
               kind: 'ask',
               model: {
-                state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
+                // owr-s2-6 (P2): a person who may report but not ask reads no rules: step 1 holds "Report a problem" alone.
+                state: !mayAsk ? 'ready' : rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
                 number: orderNameOf(record.order, locale, t), // pp-fx4 (walk W-17): the band's name, "Your order 12", in every pop-up
-                rules: rules.read,
+                rules: mayAsk ? rules.read : null,
                 step: dialog.step,
                 kind: dialog.ask,
                 choices,
+                reportProblem: reportFacts !== null, // owr-s2-6 (P2): F-PR-24's door, the last choice
                 draft: dialog.draft,
                 held: askNextHeld(dialog),
                 impact: dialog.step === 'impact' ? dialog.impact : null,
