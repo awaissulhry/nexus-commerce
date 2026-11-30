@@ -186,6 +186,8 @@ const PAGES: readonly Page[] = [
     keys: [word('library', 'keys.newColour'), word('library', 'keys.save')],
     flags: (model) => {
       const approval = ((model.material as Model).value as { approval?: string }).approval
+      // owr-b-28 (28.3, pin moved): a pending approval says what waits ("Approval pending"); Conditional / Blocked their state words.
+      if (approval === 'PENDING') return [word('products-materials-depth', 'approval.pendingFlag')]
       return approval && approval !== 'APPROVED' ? [word('products-materials-depth', `approval.state.${approval}`)] : []
     },
     on: patchValue('material', { approval: 'PENDING' }),
@@ -429,6 +431,23 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     expect(source).toMatch(/order\.approvals\.required > 0 && \(\s+<Tag tone="warning" className=\{chipClassOf\('warning'\)\}>\s+\{t\('approvals\.count'/)
     const on = page(byName('change order'), 'order', { edit: patchLoaded('order', { priority: 'NORMAL', status: 'SUBMITTED', approvals: { approved: 1, required: 2 } }) })
     expect(chipsOf(bandOf(on.html))).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
+  })
+
+  it('owr-b-28 (28.3; look B-14c): a pending material approval is the design\'s yellow "what waits" flag, its words "Approval pending" (en + it)', () => {
+    const pending = page(byName('material'), 'overview', { edit: patchValue('material', { approval: 'PENDING' }) })
+    const chips = chipsOf(bandOf(pending.html))
+    expect(chips).toMatch(/class="nds-tag warning [^"]*fw-band-chip is-yellow/)
+    expect(chips).not.toContain('fw-band-chip is-slate')
+    expect(tagsOf(chips)).toEqual(['Approval pending'])
+    expect(chipText(pending.html)).not.toContain('Pending') // no lone "Pending" (B6)
+    expect(CATALOGUE.en['products-materials-depth']!['approval.pendingFlag']).toBe('Approval pending')
+    expect(CATALOGUE.it['products-materials-depth']!['approval.pendingFlag']).toBe('Approvazione in attesa')
+    // Conditional and Blocked keep their state words in their own tones (the list's Approval column).
+    const blocked = chipsOf(bandOf(page(byName('material'), 'overview', { edit: patchValue('material', { approval: 'BLOCKED' }) }).html))
+    expect(tagsOf(blocked)).toEqual([word('products-materials-depth', 'approval.state.BLOCKED')])
+    expect(blocked).toMatch(/class="nds-tag danger [^"]*fw-band-chip is-red/)
+    // The list keeps its own Approval pill (neutral for Pending): only the band's flag changed.
+    expect(read('./materials/view/MaterialsListView.tsx')).toContain('<Pill tone={APPROVAL_TONE[data.approval]}>{td(`approval.state.${data.approval}`)}</Pill>')
   })
 
   it('the material: kind, tracking, Cr VI, PPE, the default supplier and the base unit left the band; the Overview says them (kind first at a glance)', () => {
