@@ -91,12 +91,24 @@ describe('owb-of3 step 1 — a cell a person may not type in takes nothing (L2)'
     for (const column of ['what', 'material', 'sizes', 'pieces'] as const) expect(mayType(c, column, 'office', true)).toBe(true)
   })
 
-  it('a Sent order reads only in the office and says "Confirm it first"', () => {
+  // owb-of-wf5 (moved: was 'a Sent order reads only in the office and says "Confirm it first"'): the Owner 2026-11-30 "Follow the design"
+  // (prototype core.js:496 canEditOrder, sheet.js `can`) — the office with orders.manage (the server's editLines DRAFT on a SENT row) types
+  // its cells as a draft's; without the right they read only, and the tip says why ("readOnly") — never "Confirm it first", no lock mark.
+  it('a Sent order takes the office’s typing as a draft’s with the right; without it the cells read only', () => {
+    const managed = sheetRowsOf([{ ...SENT_TEXT, may: { ...SENT_TEXT.may, editLines: 'DRAFT' as const } }], new Set(), true)
+    const mp = rowOf(managed, SENT_TEXT.key)
+    const mc = rowOf(managed, 'REQUEST:r2/L1')
+    expect(mayType(mp, 'what', 'office', true)).toBe(true)
+    expect(mayType(mp, 'wanted', 'office', true)).toBe(true)
+    for (const column of ['what', 'material', 'sizes', 'pieces'] as const) expect(mayType(mc, column, 'office', true)).toBe(true)
+    expect(heldWhyOf(mc, 'pieces', 'office')).toBeNull()
+    expect(commitOf(mc, 'pieces', '9', 'office', true)).toMatchObject({ kind: 'commit', commit: { orderKey: SENT_TEXT.key, column: 'pieces', value: '9' } })
+    // the fixture's Sent order without the right (editLines null): read only
     const p = rowOf(rows, SENT_TEXT.key)
     const c = rowOf(rows, 'REQUEST:r2/L1')
     expect(mayType(p, 'what', 'office', true)).toBe(false)
     expect(mayType(c, 'pieces', 'office', true)).toBe(false)
-    expect(heldWhyOf(c, 'pieces', 'office')).toBe('confirmFirst')
+    expect(heldWhyOf(c, 'pieces', 'office')).toBe('readOnly')
     expect(heldWhyOf(c, 'news', 'office')).toBeNull()
     expect(commitOf(c, 'pieces', '9', 'office', true)).toEqual({ kind: 'none' })
   })

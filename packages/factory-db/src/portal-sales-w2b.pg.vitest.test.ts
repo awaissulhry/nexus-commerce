@@ -306,7 +306,8 @@ describe('order requests', () => {
     await expect(update(partner(), 'PortalOrderRequest', draft, `currency = 'euro'`)).rejects.toThrow(/an ISO currency/)
     const line = await newLine(draft, { '50': 1 })
     expect(await update(partner(), 'PortalOrderRequestLine', line, `"unitPriceShown" = 399, version = version + 1`)).toBe(1)
-    await expect(update(partner(), 'PortalOrderRequestLine', line, `"unitPriceShown" = -1`)).rejects.toThrow(/a price shown of at least 0/)
+    // owb-of-wf5: the words since owb-of-wf4 (…_owb_wf4_hand_price_guards: "a price shown and our price of at least 0"; red on main since).
+    await expect(update(partner(), 'PortalOrderRequestLine', line, `"unitPriceShown" = -1`)).rejects.toThrow(/a price shown and our price of at least 0/)
     await expect(run(partner(), `UPDATE "PortalOrderRequestSize" SET quantity = 0 WHERE "lineId" = $1::uuid`, line)).rejects.toThrow(/1 to 100000 pieces/)
     await expect(run(partner(), `UPDATE "PortalOrderRequestSize" SET size = '52' WHERE "lineId" = $1::uuid`, line)).rejects.toThrow(/keeps its line and its size/)
     await expect(run(partner(), `DELETE FROM "PortalOrderRequest" WHERE id = $1::uuid`, draft)).rejects.toThrow(/foreign key/)

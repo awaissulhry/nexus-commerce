@@ -498,7 +498,8 @@ describe('F-SA-244: the customer\'s ask and a change\'s line on their cards (off
     expect(menu).toContain("action === 'answer' && answerHref ? { id: action, label: t(ROW_KEY[action]), href: answerHref }")
     expect(menu).toContain('if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return')
     // No door from the page (another host): the row is not drawn (MessageCard drops a row whose door is absent).
-    expect(readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')).toContain("const DOOR_OF: Partial<Record<CardAction, keyof CardActions>> = { answer: 'onAnswer', remind: 'onRemind', emailDetails: 'onEmailDetails', copyText: 'onCopyText' }")
+    // owr-s1-5 (5.4; D1 a): Delete… and What it said joined the rows a host must give a door for (no door, no row), the same rule.
+    expect(readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')).toContain("const DOOR_OF: Partial<Record<CardAction, keyof CardActions>> = { answer: 'onAnswer', remind: 'onRemind', emailDetails: 'onEmailDetails', copyText: 'onCopyText', delete: 'onDelete', whatItSaid: 'onWhatItSaid' }")
     expect(textOf(withActions({ ...ASK, ask: { requestId: 'r1', state: 'ACCEPTED', stillToDo: 2, answer: false } }, {}, 'it'))).toContain('Richiesta · accettata · ancora 2 da fare')
     // The merged customer feed (read only) draws neither.
     expect(textOf(withActions({ ...ASK, ask: { requestId: 'r1', state: 'OPEN', stillToDo: 0, answer: true } }, { onAnswer: () => undefined }, 'en', true))).not.toContain('Request · waiting on us')
@@ -738,9 +739,13 @@ describe('tw- W1.2 — the bubble', () => {
     expect(css).toContain('max-width: min(var(--L, 100%) - 64px, max(var(--L, 100%) * 0.65, 340px));')
     expect(css).toMatch(/^\.fw-rt-bub \{[^}]*border-radius: var\(--nds-radius-md\);/m)
     expect(css).toMatch(/^\.fw-rt-body \{[^}]*max-width: 72ch;/m)
+    // owr-s1-5 (5.4; design v2.css:531 `.wre`): the round Reply / bin buttons over the bubble wear the design's small shadow, through
+    // the shadow token, once, on `.fw-rt-quick` only; the bubble and everything else still have no shadow and no raw colour.
+    const quick = 'box-shadow: 0 1px 3px rgb(var(--nds-shadow-rgb) / 0.2);'
+    expect(css.match(/^\.fw-rt-quick \{[^}]*\}/m)?.[0]).toContain(quick)
     for (const file of ['./card.css', '../parts/parts.css']) {
       const text = readFileSync(new URL(file, import.meta.url), 'utf8')
-      expect(text, file).not.toMatch(/rgba?\(|hsla?\(|color-mix\(|#[0-9a-f]{3,8}\b|box-shadow/i)
+      expect(text.replace(quick, ''), file).not.toMatch(/rgba?\(|hsla?\(|color-mix\(|#[0-9a-f]{3,8}\b|box-shadow/i)
     }
   })
 
@@ -771,7 +776,8 @@ describe('pt-w1 W1.1 — the shared message row', () => {
     expect(row).not.toMatch(/\bfetch\(/)
     // The office card fills it: its kind as a class, its own lines and foot parts in the row's slots.
     const card = readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')
-    expect(card).toContain('kindClass: `is-${message.kind}`,')
+    // owr-s1-5 (5.5): a floor note adds `is-floor` (its orange bubble) — still a class only, filled by the office card.
+    expect(card).toContain("kindClass: `is-${message.kind}${message.floor ? ' is-floor' : ''}`,")
     expect(card).toContain('lines={{ words: tail, end }}')
   })
 
@@ -846,7 +852,8 @@ describe('tw- W2.2 — the message menu per kind and per reader (10-design §9)'
 
   it('every row keeps its place in ONE order; a message with no words has no Copy text; one on its way no menu', () => {
     // tw- W2.5: "Answer in its thread" leads a read-only bubble's menu (All of <Customer>); cardActions never offers it.
-    expect(MENU_ORDER).toEqual(['answerThere', 'reply', 'replyPrivately', 'copyText', 'link', 'pin', 'unpin', 'remind', 'task', 'answer', 'correct', 'emailDetails', 'useOn'])
+    // owr-s1-5 (5.4; D1 a): Delete… and What it said (the owner's) close the ONE order.
+    expect(MENU_ORDER).toEqual(['answerThere', 'reply', 'replyPrivately', 'copyText', 'link', 'pin', 'unpin', 'remind', 'task', 'answer', 'correct', 'emailDetails', 'useOn', 'delete', 'whatItSaid'])
     for (const message of [THEIR_MAIL, COLLEAGUE_NOTE, MY_MAIL, MY_PORTAL, FLOOR]) {
       const rows = cardActions(message, OWNER)
       expect(rows, message.id).toEqual([...rows].sort((a, b) => MENU_ORDER.indexOf(a) - MENU_ORDER.indexOf(b)))
@@ -957,11 +964,20 @@ describe('tw- W2.2 — the walls of the face: never forward, star, delete, edit,
   // pt-w2 W2.2 (WALL): the portal thread and the invite page's thread read the same rule (rt/partner is inside rt/ already).
   const outside = [...sources(new URL('../../../portal/shell/thread/', import.meta.url)), ...sources(new URL('../../../links/invite/view/', import.meta.url)), readFileSync(new URL('../../../portal/shell/view/ThreadView.tsx', import.meta.url), 'utf8')]
 
-  it('R15: no Forward, Star, Delete, Edit, Message info or Report row anywhere in rt/', () => {
+  // owr-s1-5 (5.4; owr plan D1 a, design chat.js `delmsg`): "Delete…" (for me / for everyone) and the owner's "What it said" are the
+  // design's now — exactly those two rows; Forward, Star, Edit, Message info, Report and React stay refused, as before.
+  it('R15: no Forward, Star, Edit, Message info or Report row anywhere in rt/; Delete only as the design\'s Delete… and What it said', () => {
     const menu = readFileSync(new URL('./view/MessageMenu.tsx', import.meta.url), 'utf8')
-    expect(menu).not.toMatch(/\b(forward|star|delete|edit|info|report|react)\b\s*:/i)
-    for (const action of MENU_ORDER) expect(action).not.toMatch(/forward|star|delete|edit|info|report|react/i)
-    for (const words of Object.keys(CATALOGUE.en['record-thread-card'] ?? {}).filter((key) => key.startsWith('menu.'))) expect(words).not.toMatch(/forward|star|delete|edit|messageInfo|report|react/i)
+    expect(menu).not.toMatch(/\b(forward|star|edit|info|report|react)\b\s*:/i)
+    expect(menu.match(/\bdelete\b\s*:/gi)).toEqual(['delete:'])
+    expect(menu).toContain("delete: 'menu.delete',")
+    const DESIGN_DELETE = ['delete', 'whatItSaid']
+    expect(MENU_ORDER.filter((action) => DESIGN_DELETE.includes(action))).toEqual(DESIGN_DELETE)
+    for (const action of MENU_ORDER.filter((one) => !DESIGN_DELETE.includes(one))) expect(action).not.toMatch(/forward|star|delete|edit|info|report|react/i)
+    for (const action of MENU_ORDER) expect(action).not.toMatch(/forward|star|edit|info|report|react/i)
+    const menuKeys = Object.keys(CATALOGUE.en['record-thread-card'] ?? {}).filter((key) => key.startsWith('menu.'))
+    for (const words of menuKeys.filter((key) => key !== 'menu.delete')) expect(words).not.toMatch(/forward|star|delete|edit|messageInfo|report|react/i)
+    for (const words of menuKeys) expect(words).not.toMatch(/forward|star|edit|messageInfo|report|react/i)
   })
 
   it('R16: links open, nothing is fetched for them — no link preview in rt/ or srt/', () => {

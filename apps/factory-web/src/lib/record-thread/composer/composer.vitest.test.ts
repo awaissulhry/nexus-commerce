@@ -44,18 +44,29 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(text).toContain('Add note')
     // tw- W2.3: the audiences are the chip's rows (a closed menu on the server render); the reply names this record's customer.
     expect(composerModes(ORDER)).toEqual(['note', 'reply'])
-    expect(composer(ORDER, draft({ mode: 'reply' }))).toContain(`aria-label="Who reads what you write: Reply to ${BRAND_ALPHA.tradeName}"`)
-    const beta = textOf(composer({ ...ORDER, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
+    // owr-s1-5 (5.5, moved): the three chips replaced the one audience chip — "Customer sees it" is pressed, and the box names this
+    // record's customer ("Reply to <customer>"), as the old chip did.
+    const reply = composer(ORDER, draft({ mode: 'reply' }))
+    expect(reply).toContain('class="fw-rt-cx-audp is-emerald" aria-pressed="true"')
+    expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
+    // owr-s1-10b: Brand Beta's record carries Beta's own order number — owr-s1-5's "For the floor" chip names this record for a screen
+    // reader, and the old fixture kept Alpha's number on Beta's record. The scan still refuses every datum of Alpha.
+    const beta = textOf(composer({ ...ORDER, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
     expect(beta).toContain(`Send to ${BRAND_BETA.tradeName}`)
+    expect(beta).toContain(BRAND_BETA.numbers.order)
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
   // tw- W2.3 (10-design §10): the audience chip takes the audience's colour and says it; Send (an arrow) names it for a screen reader.
   it('the chip takes the audience: data-mode note (yellow, lock) or reply (blue), its word, and Send names it', () => {
     expect(composer(ORDER, draft())).toContain('data-mode="note"')
+    // owr-s1-5 (5.5, moved): the pressed chip takes the audience's colour (Office note yellow, Customer sees it emerald) and the box says
+    // who reads it.
+    expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-audp is-yellow" aria-pressed="true"')
     const reply = composer(ORDER, draft({ mode: 'reply', body: 'Hi' }))
     expect(reply).toContain('data-mode="reply"')
-    expect(reply).toContain(`aria-label="Who reads what you write: Reply to ${BRAND_ALPHA.tradeName}"`)
+    expect(reply).toContain('class="fw-rt-cx-audp is-emerald" aria-pressed="true"')
+    expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
     expect(reply).toContain(`aria-label="Send to ${BRAND_ALPHA.tradeName}"`)
     expect(textOf(reply)).toContain(`Send to ${BRAND_ALPHA.tradeName}`)
     expect(textOf(composer(ORDER, draft({ body: 'x' }), 'it'))).toContain("Nota d'ufficio")
@@ -158,13 +169,17 @@ describe('B-TH-237: “In the portal only” — offered by the customer’s por
     const html = composer(PORTAL, draft({ mode: 'portal', body: 'Yes, both sizes.' }))
     expect(html).toContain('data-mode="portal"')
     const text = textOf(html)
-    // tw- W2.3: the chip says "In the portal"; no sentence of the portal under the box (the chip's menu row names the customer).
-    expect(text).toContain('In the portal')
+    // tw- W2.3: no sentence of the portal under the box (the chip's menu row names the customer). owr-s1-5 (5.5, moved): the chip says
+    // "Customer sees it" and names its way, "In the portal", for a screen reader; the box says it too.
+    expect(text).toContain('Customer sees it')
+    expect(html).toContain('aria-label="Who reads what you write: Customer sees it · In the portal"')
+    expect(html).toContain('aria-label="In the portal"')
     expect(text).not.toContain('their mail setting decides when they hear of it')
     expect(text).toContain(`Post to ${BRAND_ALPHA.tradeName}`)
     expect(sendKey('portal')).toBe('send.portal')
     expect(textOf(composer(PORTAL, draft({ mode: 'portal', body: 'x' }), 'it'))).toContain(`Pubblica per ${BRAND_ALPHA.tradeName}`)
-    const beta = textOf(composer({ ...PORTAL, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'portal', body: 'x' })))
+    // owr-s1-10b: Beta's record with Beta's own order number (the floor chip names this record); every datum of Alpha still refused.
+    const beta = textOf(composer({ ...PORTAL, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'portal', body: 'x' })))
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
@@ -571,7 +586,7 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
     expect(source).toContain("label: t(mode === 'portal' ? 'modeMenu.portal' : 'modeMenu.reply', { party })")
     expect(source).toContain('checked: mode === draft.mode')
     expect(textOf(composer(ORDER, draft()))).toMatch(/Customer sees it.*Office note.*For the floor/)
-    expect(composer({ ...ORDER, portal: true }, draft())).toContain('class="fw-rt-cx-audmenu')
+    expect(composer({ ...ORDER, portal: true }, draft())).toContain('class="nds-menu-wrap fw-rt-cx-audmenu"') // the DS Menu's wrap
     for (const locale of ['en', 'it'] as const) {
       const t = words(locale)
       expect(t('modeMenu.reply', { party: 'Brand Alpha' })).toBe(locale === 'en' ? 'Reply to Brand Alpha by email' : 'Rispondi a Brand Alpha via email')
@@ -710,10 +725,14 @@ describe('pt-w1 W1.2 — the shared composer row', () => {
   const row = readFileSync(new URL('./view/ComposerRow.tsx', import.meta.url), 'utf8')
 
   it('ComposerRow takes no mode, audience, mention, amount or floor (its props are slots and words only)', () => {
+    // owr-s1-5 (5.3): the @ is a slot too (`mention?: ReactNode`, the chat's MentionPicker button) — a node the host hands, never the
+    // mentions themselves; any other `mention…` prop is still refused.
+    const slot = '  readonly mention?: ReactNode\n'
+    expect(row).toContain(slot)
     for (const name of ['export interface ComposerRowProps {', 'export interface ComposerBox {']) {
       const start = row.indexOf(name)
       expect(start, name).toBeGreaterThan(-1)
-      const props = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
+      const props = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '').replace(slot, '')
       expect(props, name).not.toMatch(/\b(mode|modes|audience|mentions?|people|amount|currency|floor|forFloor|about|recipients|party|context|draft)\??:/)
     }
     expect(row).not.toMatch(/from '[^']*(areas|portal|shell|record-panels|lib\/api|lib\/session)\//)

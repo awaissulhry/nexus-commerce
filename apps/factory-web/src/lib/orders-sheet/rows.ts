@@ -76,14 +76,17 @@ export function mayType(row: SheetRow, column: SheetColumnId, kind: SheetKind, w
   return TYPEABLE[mode][row.kind].includes(column)
 }
 
-/** Why a cell that a draft would take reads only now: a Sent order waits for Confirm (office), or the order is past typing. */
-export type HeldWhy = 'confirmFirst' | 'readOnly'
+/**
+ * Why a cell that a draft would take reads only now: the order is past typing, or the reader may not type it. owb-of-wf5 (the Owner
+ * 2026-11-30 "Follow the design": canEditOrder): 'confirmFirst' is gone — the office types a Sent order's cells with the right.
+ */
+export type HeldWhy = 'readOnly'
 
 export function heldWhyOf(row: SheetRow, column: SheetColumnId, kind: SheetKind): HeldWhy | null {
   if ((row.kind !== 'P' && row.kind !== 'C') || !row.order) return null
   if (mayType(row, column, kind, false)) return null
   if (!TYPEABLE.DRAFT[row.kind].includes(column)) return null
-  return kind === 'office' && row.order.life === 'SENT' ? 'confirmFirst' : 'readOnly'
+  return 'readOnly'
 }
 
 /** The official value a cell's editor starts with. */

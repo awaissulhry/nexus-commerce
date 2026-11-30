@@ -185,15 +185,16 @@ export type CommitRoute =
   | { readonly kind: 'line'; readonly requestId: string; readonly lineId: string; readonly body: { readonly sizes: Array<{ size: string; quantity: number }> } }
   | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } }
   | { readonly kind: 'review'; readonly orderId: string; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
-  | { readonly kind: 'refused'; readonly why: 'confirmFirst' | 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
+  | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
 
 /**
  * L2 per row kind: a DRAFT saves in place (the subject and the wanted day; a catalogue line's sizes; a described or custom line's
- * words, material, pieces and sizes — a catalogue line's colour and pieces are the order page's); a SENT order reads only ("Confirm it
- * first"); a CONFIRMED order (AMEND) stages ONE change of a line's sizes for the Review and save window; later: read only.
+ * words, material, pieces and sizes — a catalogue line's colour and pieces are the order page's); owb-of-wf5 (the Owner 2026-11-30
+ * "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`) a SENT order the same, for the office with orders.manage
+ * (the server's `may.editLines` DRAFT; was: read only, "Confirm it first"); a CONFIRMED order (AMEND) stages ONE change of a line's
+ * sizes for the Review and save window; later, or without the right: read only.
  */
 export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, column: SheetColumnId, value: string): CommitRoute {
-  if (row.life === 'SENT' && row.kind === 'REQUEST') return { kind: 'refused', why: 'confirmFirst' }
   const mode = row.may.editLines
   if (mode === 'DRAFT' && row.kind === 'REQUEST') {
     if (!line) {
