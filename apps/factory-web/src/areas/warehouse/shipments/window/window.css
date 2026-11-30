@@ -15,12 +15,12 @@
   flex-direction: column;
   gap: var(--nds-space-6);
   min-width: 0;
-  margin-bottom: var(--nds-space-10);
 }
+/* v2.css:854 `.mfield{gap:6px;font-size:12.5px;font-weight:600;color:var(--nds-text-2)}` */
 .fw-sw-label {
-  font-size: var(--nds-font-size-sm);
+  font-size: var(--nds-font-size-sm-plus);
   font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-strong);
+  color: var(--nds-text-2);
 }
 .fw-sw-chips {
   display: flex;
@@ -34,7 +34,8 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
-.fw-sw-small { display: block; font-size: var(--nds-font-size-xs); }
+/* v2.css:926 `.payrow small{display:block;font-size:11.5px;font-weight:500;color:var(--nds-text-2)}` */
+.fw-sw-small { display: block; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-medium); color: var(--nds-text-2); }
 .fw-sw-hint {
   margin: 0;
   display: flex;
@@ -61,11 +62,12 @@
 .fw-sw-pcl {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-6); /* v2.css:933 .pcl: gap 6 */
   padding: var(--nds-space-10);
-  margin-bottom: var(--nds-space-8);
+  margin-bottom: var(--nds-space-8); /* .pcl + .pcl: margin-top 8 */
   border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
+  border-radius: var(--nds-radius-2xl); /* 12px */
+  background: var(--nds-surface);
   min-width: 0;
 }
 .fw-sw-pcl-h {
@@ -75,37 +77,49 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-sw-trk { margin-left: auto; flex: 0 1 220px; min-width: 140px; font-family: var(--nds-font-mono); }
+.fw-sw-pcl-h > svg { color: var(--nds-text-2); flex: none; } /* `.pcl-h > .ic{width:16px;color:var(--nds-text-2)}` */
+/* `.pcl-h .inp{flex:1 1 180px;min-height:34px;margin-left:auto;max-width:280px}` (the DS field's wrapper is the box) */
+.fw-sw .nds-field.fw-sw-trk { margin-left: auto; flex: 1 1 180px; max-width: 280px; height: 34px; }
+.fw-sw .nds-field.fw-sw-trk > input { font-family: var(--nds-font-mono); }
+/* each piece and each "Put more" order is the design's row card (v2.css:884 `.reqrow`: 8 10 padding, corner 10, the raised surface,
+   a subtle line; :926 `.payrow small` its second line; :936 `.pcl .reqrow > .grow{flex:1 1 120px}`) */
 .fw-sw-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-8);
-  min-height: 36px;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-raised);
   min-width: 0;
 }
-.fw-sw-grow { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.fw-sw-row > svg { color: var(--nds-text-2); flex: none; }
+.fw-sw-grow { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
+.fw-sw-pcl .fw-sw-grow { flex: 1 1 120px; }
 .fw-sw-pmove { display: inline-flex; gap: var(--nds-space-4); }
 .fw-sw-empty {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
+/* v2.css:920 `.wgroup{display:grid;gap:6px}`, :934 `.shmodal .wgroup{margin-top:12px}` */
 .fw-sw-group {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-6);
   margin-top: var(--nds-space-12);
 }
+/* v2.css:889 `.fg-h`: 11.5 px, weight 800, .05em, capitals, the second text colour */
 .fw-sw-group-h {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-6);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-semibold);
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--nds-text-muted);
+  letter-spacing: 0.05em;
+  color: var(--nds-text-2);
 }
 .fw-sw-n {
   padding: 0 var(--nds-space-6);
@@ -126,4 +140,65 @@
   align-items: center;
   gap: var(--nds-space-6);
   margin-top: var(--nds-space-6);
+}
+
+/* ── owr-s3-10 look round (W2-4, W2-5) ── */
+/* prototype v2.css:921 `.chgmodal .mbody{background:var(--nds-surface-sunken)} .chgmodal .sec2{box-shadow:none}`: the window's body is the
+   sunken ground, its sections stand on it as cards */
+.nds-modal > .nds-modal-b:has(> .fw-wsh-body > .fw-sw) {
+  background: var(--nds-surface-sunken);
+}
+/* the chips (v2.css:696 `.pchip`: 30 high, corner 15, a line, the surface, 12.5 px 600, the text colour; :697 chosen = the primary's
+   soft ground and line; :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`; :934 `.pmove .pchip{min-width:30px;
+   padding:0 8px}`; :757 `.pchip:disabled{opacity:.5}`; q-office.css:32 a chosen chip that cannot change still looks chosen) — the DS
+   button's own face (tonal, its corner 8) is not the design's pill */
+.fw-sw .fw-sw-pchip.nds-btn {
+  height: 30px;
+  padding: 0 var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: 15px;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+}
+.fw-sw .fw-sw-field .fw-sw-pchip.nds-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+}
+.fw-sw .fw-sw-pmove .fw-sw-pchip.nds-btn {
+  min-width: 30px;
+  padding: 0 var(--nds-space-8);
+}
+.fw-sw .fw-sw-pchip.nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+}
+.fw-sw .fw-sw-pchip.nds-btn:disabled {
+  opacity: 0.5;
+}
+.fw-sw .fw-sw-pchip.nds-btn[aria-pressed='true']:disabled {
+  opacity: 1;
+}
+.fw-sw .fw-pt-sec .nds-card {
+  box-shadow: none;
+}
+/* v2.css:854 `.mfield .inp{min-height:40px}`: the expected arrival and the hold's why are the design's 40-high fields */
+.fw-sw .nds-field.fw-sw-inp {
+  height: 40px;
+}
+/* owr-s3-10 (R-57; ship.js:186 a planner's foot: "The shipping person packs and sends it." beside Close, Close the window's primary): the
+   window that only shows to a planner puts its line at the right, before Close, and Close takes the primary's face */
+.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .grow {
+  order: -1;
+}
+.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .nds-btn:last-child {
+  background: var(--nds-primary);
+  border-color: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+.nds-modal:has(.fw-sw) > .nds-modal-f:has(.fw-sw-muted) > .nds-btn:last-child:hover {
+  background: var(--nds-primary-hover);
+  border-color: var(--nds-primary-hover);
 }

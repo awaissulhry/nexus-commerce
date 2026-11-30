@@ -915,3 +915,47 @@
   margin-top: var(--nds-space-12);
   min-width: 0;
 }
+
+/* owr-s3-10 (W2-8; prototype org.js:262 premove `<p style="margin:0">` in the window's body): the window's sentence at the body's size
+   (13 px) in the text colour, not the quiet 12 px grey */
+.fw-fs-say {
+  margin: 0;
+  color: var(--nds-text);
+}
+/* org.js:266 `.openlist` under the bold line of the ready-made window's warn note: 8 px above */
+.fw-note .fw-fs-blockers {
+  margin-top: var(--nds-space-8);
+}
+/* owr-s3-10 (W2-9b; prototype v2.css:696-697 `.pchip`, :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`): the
+   languages are the design's pills — chosen = the primary's soft ground and line, not the DS button's solid blue */
+.fw-fs-acts .fw-fs-pchip.nds-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--nds-border);
+  border-radius: 17px;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+}
+.fw-fs-acts .fw-fs-pchip.nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+}
+/* v2.css:854 `.mfield .inp{min-height:40px}` */
+.nds-field.fw-fs-inp {
+  height: 40px;
+}
+/* owr-s3-10 (R-77; prototype officeShell head: the title, then ONE line of words with its link): a page head's line with a link flows as
+   text, so it stays one line while it fits (a wrapping flex box sized itself to its widest part and broke the link onto a 2nd line) */
+.fw-fs-pband-meta:has(> .fw-fs-pband-link) {
+  display: inline;
+}
+.fw-fs-pband-meta:has(> .fw-fs-pband-link) > .fw-fs-pband-link {
+  margin-inline-start: var(--nds-space-12);
+  vertical-align: middle;
+}
+/* owr-s3-10 (R-78, W2-9b; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' choices are 40 high, as their fields */
+.nds-select.sm > select.fw-fs-sel {
+  height: 40px;
+}

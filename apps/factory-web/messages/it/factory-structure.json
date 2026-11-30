@@ -74,7 +74,8 @@
     "move": "Sposta…",
     "merge": "Unisci…",
     "close": "Chiudi…",
-    "closedNote": "Questa unità è chiusa. La sua cronologia resta.",
+    "closedLead": "Questa unità è chiusa.",
+    "closedMore": "La sua cronologia resta.",
     "tabs": "Le schede del profilo",
     "failed": "Non è stato possibile leggere il profilo.",
     "open": "Apri il profilo"
@@ -274,11 +275,18 @@
     "canWorkIn": "Può lavorare in",
     "canWorkInNone": "Ancora nessuna competenza annotata.",
     "canWorkInInfo": "Le competenze che questa persona ha ora. Mostra chi può sostituire una persona assente. Non è un voto di velocità o di qualità.",
+    "whereInfo": "L'unità di casa e la linea fino in cima. Una persona ha UNA sola unità di casa.",
+    "roleInfo": "Il ruolo dice che cosa fa una persona.",
+    "factsInfo": "Telefono, lingua e i tuoi dati su questa persona.",
     "newRole": "Un nuovo ruolo…",
     "name": "Il nome",
     "roleExample": "Per esempio: tecnico delle macchine",
     "ownFacts": "I tuoi dati",
-    "ownFactsNote": "Tutto ciò che vuoi tenere su questo profilo. Non è un voto di velocità o qualità: non si tiene nessun numero sul lavoro di una persona."
+    "ownFactsNote": "Tutto ciò che vuoi tenere su questo profilo. Non è un voto di velocità o qualità: non si tiene nessun numero sul lavoro di una persona.",
+    "ownFactsNone": "Ancora nessun dato. Un dato è un campo che crei una volta in Sistema › Campi e liste (Dipendente); poi si scrive qui.",
+    "addOwnFact": "Aggiungi un tuo dato",
+    "phoneOptional": "Telefono (facoltativo)",
+    "sinceOptional": "Con noi dal (facoltativo)"
   },
   "move": {
     "refused": {
@@ -362,12 +370,12 @@
     },
     "GENERAL_MANAGER": {
       "name": "Con un direttore generale",
-      "does": "Il titolare → il direttore generale → supervisori → squadre."
+      "does": "Il titolare → il direttore generale → supervisori → squadre. I servizi sotto il direttore generale."
     },
     "nothing": "Non cambia niente: i livelli sono già così.",
     "changes_one": "Cambia {count} unità:",
     "changes_other": "Cambiano {count} unità:",
-    "note": "Squadre, persone e ordini restano come sono. Si impostano di nuovo solo i livelli sopra le squadre. La cronologia di ogni unità tiene il cambiamento.",
+    "note": "Squadre, persone e ordini restano come sono. Si impostano di nuovo solo i livelli sopra le squadre. Una persona la cui unità non è nella struttura aspetta in «Ancora in nessuna unità». La cronologia di ogni unità tiene il cambiamento.",
     "inUse": "in uso"
   },
   "add": {
