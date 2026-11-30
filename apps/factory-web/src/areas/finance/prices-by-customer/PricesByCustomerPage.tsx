@@ -15,6 +15,7 @@ import { usePricesRead } from '../../../lib/prices-sheet/use-prices-read'
 import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
 import { officeDoorOf } from '../agreed-prices/model'
+import { FinancePageHead } from '../agreed-prices/FinancePageHead'
 import { readOfficePrices, runOfficePricesAct } from './api'
 import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
 
@@ -24,6 +25,8 @@ import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model
  * prices 2027", the card with the tabs and the sheet with "Customer" ("The customer's prices" = "Our prices"). Our price is typed on an
  * ORDER line (it becomes "by hand"; the undo arrow puts the agreed price back). Only a person with the price right opens it (pricelists.view
  * AND the price grain — Agreed prices' door): anybody else gets the shut page and NOTHING is read. Live as the portal's page.
+ * owr-s4-10 (P13): the page draws its own head "Prices by customer" (FinancePageHead) — open or shut, so a person without the price right
+ * reads the page's title (never the bare area "Finance"), and one whose shell has no band row reads it on top of the page.
  */
 export function PricesByCustomerPage() {
   return (
@@ -35,15 +38,24 @@ export function PricesByCustomerPage() {
 
 function Door() {
   const session = useOfficeSession()
+  const t = useT(NS)
   const door = useMemo(() => officeDoorOf(session.permissions), [session.permissions])
   if (!door.open) {
     return (
-      <div className="fw-prs-page">
-        <PricesShut door="office" />
-      </div>
+      <>
+        <FinancePageHead title={t('page.title.office')} />
+        <div className="fw-prs-page">
+          <PricesShut door="office" />
+        </div>
+      </>
     )
   }
-  return <Open mayPrice={door.may.price} />
+  return (
+    <>
+      <FinancePageHead title={t('page.title.office')} />
+      <Open mayPrice={door.may.price} />
+    </>
+  )
 }
 
 function Open({ mayPrice }: { mayPrice: boolean }) {

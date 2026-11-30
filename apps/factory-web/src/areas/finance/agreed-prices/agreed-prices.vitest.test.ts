@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
@@ -6,6 +7,8 @@ import { NS } from '../../../lib/agreed-grid/model'
 import { EMPTY_SHEET, OFFICE_READ, SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
 import { ALSO_NEEDS, DECLARED_PAGES, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { runOfficeAct, type OfficeAgreedRead } from './api'
+import { FinancePageHead } from './FinancePageHead'
+import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
 
 /**
@@ -148,5 +151,20 @@ describe('owr-s4-3 3.2 — the page’s words and its live hint', () => {
     expect(open.indexOf('<AgreedNote')).toBeLessThan(open.indexOf('<AgreedGrid'))
     expect(AGREED_EVENT).toBe('agreed_price.changed')
     expect(open).toContain('change.type === AGREED_EVENT && later()')
+  })
+})
+
+describe('owr-s4-10 — the page head (A7)', () => {
+  it('the shut page and the first read title the page with the day’s year (never a bare "Agreed prices")', () => {
+    const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
+    expect(source).not.toContain('titleNoYear')
+    expect(source).toContain("<FinancePageHead title={t('page.title', { year: new Date().getFullYear() })} />")
+    expect(source).toContain("<FinancePageHead title={t('page.title', { year: value ? value.year : new Date().getFullYear() })} />")
+  })
+
+  it('a shell with no band row (Dina: no Finance page) still shows the title, on top of the page', () => {
+    const html = render(createElement(FinancePageHead, { title: 'Agreed prices 2026' }))
+    expect(html).toContain('fw-agr-band')
+    expect(textOf(html)).toContain('Agreed prices 2026')
   })
 })

@@ -1,7 +1,6 @@
 {
   "page": {
     "title": "Agreed prices {year}",
-    "titleNoYear": "Agreed prices",
     "reading": "Reading the agreed prices…",
     "failed": "The agreed prices could not be read.",
     "retry": {

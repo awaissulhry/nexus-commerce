@@ -386,3 +386,36 @@ describe('owr-s4-3 3.1 — a refused value stays typed; the shut page; the chips
     expect(source).toContain('flex: 1, // the steps share the card')
   })
 })
+
+describe('owr-s4-10 — the agreed grid as the design draws it (A1, A8, A13, A14)', () => {
+  it('K9: with nothing to pick, both pickers show "—" with their words on hover — never an empty box or "No materi…"; with choices the first product stands picked', () => {
+    const none: AgreedSheet = { ...EMPTY_SHEET, choices: [] }
+    const html = productCell(context('office', OFFICE, none), rowOf(none, 0))
+    expect(textOf(html).replace(/\s/g, '')).toBe('——')
+    expect(html).toContain('title="No product to add."')
+    expect(html).toContain('title="No material"')
+    expect(textOf(html)).not.toContain('No material')
+    const seeded = productCell(context('office', OFFICE, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0))
+    expect(textOf(seeded)).toContain('Race suit')
+    expect(seeded).not.toContain('title="No product to add."')
+  })
+
+  it('K8: only the strip’s band is violet; the step heads under it take the plain tone of the product’s and the orders’ heads', () => {
+    const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("if (colId.startsWith('step:')) return { group: 'steps', tone: 'slate' }")
+    expect(source).not.toContain("return { group: 'steps', tone: 'violet' }")
+    expect(source).toContain("headerClass: groupToneClasses('violet'), headerGroupComponent: StripHead")
+  })
+
+  it('A13 (K5): a card is exactly its rows’ height — no blank band under the add row; the foot’s counts small and grey', () => {
+    const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-agr \.ag-root-wrapper \{\n\s+--ag-auto-height-min-body-height: 0px;/)
+    expect(css).toMatch(/\.fw-agr \.ag-layout-auto-height \.ag-grid-scrolling-rows \{\n\s+min-height: 0;/)
+    expect(readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')).toContain('<span className="fw-agr-foot">')
+  })
+
+  it('A7, A11: the shut page’s sentence stands on one line (the design’s lockPage)', () => {
+    const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-agr-shut \.nds-empty \.d \{\n\s+max-width: none;/)
+  })
+})
