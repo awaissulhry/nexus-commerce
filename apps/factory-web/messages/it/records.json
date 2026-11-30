@@ -125,12 +125,5 @@
       "added": "Aggiunto: ora segue questo record.",
       "refused": "Questo collega non può vedere il record, quindi non può seguirlo."
     }
-  },
-  "print": {
-    "title": "Conversazione di {title}",
-    "conversation": "Conversazione",
-    "files": "File ({count})",
-    "filesNone": "Nessun file su questo record.",
-    "notes": "Contiene note d'ufficio: tieni questo foglio in ufficio."
   }
 }

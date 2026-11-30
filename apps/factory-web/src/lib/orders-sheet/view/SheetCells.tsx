@@ -171,10 +171,11 @@ function LinePicture({ url, alt, none }: { url: string | null; alt: string; none
  * shows the department its work is in now ("3 Patch & print", the department's tone), every other order its life word. ONE chip for the
  * P row, its piece rows and the phone card, in both doors.
  */
-export function WhereChip({ order, department }: { order: OrdersSheetOrder; department: (no: number) => Department | null }) {
+export function WhereChip({ order, department, size }: { order: OrdersSheetOrder; department: (no: number) => Department | null; size?: 'md' }) {
   const now = workNowOf(order)
   const dept = now !== null ? department(now) : null
-  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} />
+  // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
+  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} {...(size ? { size } : {})} />
 }
 
 /** owr-s2-3 (P14; prototype sheet.js `askc`): the asked value beside the official one — "⌛ new value"; its tip says it waits for a yes. */

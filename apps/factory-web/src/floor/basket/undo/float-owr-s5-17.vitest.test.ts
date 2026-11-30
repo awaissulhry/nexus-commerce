@@ -58,7 +58,8 @@ describe('owr-s5-17 E: the words — the basket\'s name → where it went', () =
     expect(undoFloatWords(done(), tb)).toBe('B-0001J2 → Quality')
     expect(undoFloatWords(done({ scanId: null, groupId: 'group-7' }), tb)).toBe('B-0001J2: moved on to Quality')
     expect(undoFloatWords(done({ scanId: null, kept: 'client-2' }), tb)).toBe('B-0001J2: saved on this phone. It goes when the network is back.')
-    expect(undoFloatWords(give, tb)).toBe('B-0431 → Tilde Lead')
+    // owr-s5-19 step 14 (P/fplus.js:229): moved to the new truth — a give names who has it by the first name.
+    expect(undoFloatWords(give, tb)).toBe('B-0431 → Tilde')
   })
 
   it('the home\'s Done line (a Done that left nothing on the bar): the same words, the department\'s short name only', () => {

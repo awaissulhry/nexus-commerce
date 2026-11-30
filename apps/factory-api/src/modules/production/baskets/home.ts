@@ -185,7 +185,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const notes = await system.withClient((db: Reader) => designNotesOf(db, inDepartment.map((entry) => entry.bundle.workOrderId), now))
     for (const entry of inDepartment) {
       const note = notes.get(entry.bundle.workOrderId)
-      if (note) items.push({ kind: 'CHANGED_DESIGN', bundleId: entry.bundle.id, code: entry.bundle.code, words: designWordsOf(note.text), at: toUtcIso(note.at), call: null })
+      // owr-s5-19 step 12 (W-82 (1); P/fplus.js:89 chgOpen): the note's id, so the phone hides the line once "Got it" was tapped there.
+      if (note) items.push({ kind: 'CHANGED_DESIGN', bundleId: entry.bundle.id, code: entry.bundle.code, words: designWordsOf(note.text), at: toUtcIso(note.at), call: null, noteId: note.id })
     }
   }
   items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))

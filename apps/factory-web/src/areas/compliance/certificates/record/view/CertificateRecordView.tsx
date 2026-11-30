@@ -103,16 +103,16 @@ export interface CertificateRecordActions {
  * size, made-to-measure, the parts it covers; what it blocks when it lapses), Renewals, Notified body & PDF (the body, then the
  * certificate's PDF on its own hash route and status gate — R-2 — and its retention). Fetches nothing: CertificateRecord.tsx does.
  */
-// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function CertificateRecordView({ model, actions, thread, printThread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function CertificateRecordView({ model, actions, thread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode }) {
   return (
     <CertMessages>
-      <Record model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Record model={model} actions={actions} thread={thread} />
     </CertMessages>
   )
 }
 
-function Record({ model, actions, thread, printThread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Record({ model, actions, thread }: { model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode }) {
   const t = useT('certificates')
   const back = { href: `${model.prefix}/compliance/certificates`, label: t('record.back') }
   const value = model.can.view && !model.detail.problem ? model.detail.value : null
@@ -146,10 +146,10 @@ function Record({ model, actions, thread, printThread }: { model: CertificateRec
       </RecordFrame>
     )
   }
-  return <Ready certificate={value} model={model} actions={actions} thread={thread} printThread={printThread} back={back} />
+  return <Ready certificate={value} model={model} actions={actions} thread={thread} back={back} />
 }
 
-function Ready({ certificate, model, actions, thread, printThread, back }: { certificate: CertificateDetail; model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; printThread?: ReactNode; back: { href: string; label: string } }) {
+function Ready({ certificate, model, actions, thread, back }: { certificate: CertificateDetail; model: CertificateRecordModel; actions?: CertificateRecordActions; thread?: ReactNode; back: { href: string; label: string } }) {
   const t = useT('certificates')
   const can = model.can
   const dialog = model.dialog
@@ -255,7 +255,6 @@ function Ready({ certificate, model, actions, thread, printThread, back }: { cer
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={thread ? { type: 'Certificate', id: certificate.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={back.href}>{back.label}</Link>,

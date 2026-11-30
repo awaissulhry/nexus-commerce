@@ -62,6 +62,7 @@
     "unavailable": "The basket could not be read.",
     "retry": "Try again",
     "designPage": "Design page",
+    "designTitle": "Design page · {name}",
     "readAloud": "Basket {code}. {state}. {step}",
     "readStep": "Step {at} of {total}: {now}.",
     "readNext": "Next: {next}."

@@ -6,7 +6,6 @@ import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
-import { ThreadPrint } from '../../_shared/record-thread/ThreadPrint'
 import { RecordCustomFields } from '../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-260: the party's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯"), its band's Projects (n) ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
@@ -97,7 +96,7 @@ export function PartyRecord({ side, partyId, items, portal, questionnaire, depth
 /** F-SA-270: the supplier's record (the customer's draws its own view: areas/sales/customers/record/CustomerRecord.tsx). */
 function PartyRecordContainer({ side, partyId, items, portal, questionnaire, depth }: { side: Side; partyId: string; items?: ItemsSlot; portal?: PortalSlot; questionnaire?: QuestionnaireSlot; depth?: DepthSlot }) {
   const record = usePartyRecord(side, partyId, { items, portal, questionnaire, depth })
-  return <PartyRecordView model={record.model} actions={record.actions} thread={record.thread} printThread={record.printThread} fields={record.fields} items={record.items} portal={record.portal} questionnaire={record.questionnaire} depth={record.depth} />
+  return <PartyRecordView model={record.model} actions={record.actions} thread={record.thread} fields={record.fields} items={record.items} portal={record.portal} questionnaire={record.questionnaire} depth={record.depth} />
 }
 
 /** F-SA-270: what a side gives the record — each drawn with the party read (and how to read it again). */
@@ -361,7 +360,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
   }
 
   // ---- B-TH-260: the party's thread docked beside every tab (its Head holds Activity's doors, R-ACT; its Files view the old Documents
-  // tab's files), with threads.read; the print view prints the thread with ThreadPrint (B-TH-280). Brand wall (W03, W04, W08, W20, W21, W25,
+  // tab's files), with threads.read. Brand wall (W03, W04, W08, W20, W21, W25,
   // W34, W35, W36): the party's own thread — "Reply to <this party>" only, files of this party only; the same Party thread as the
   // other side's page when a party is both customer and supplier.
   const name = party ? partyName(party) : ''
@@ -369,10 +368,6 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
   const thread =
     party && record && can.threads ? (
       <OfficeRecordThread docked record={record} title={`${name} · ${party.code}`} recordLabel={party.code} party={{ id: party.id, name }} partyRole={side === 'customers' ? 'customer' : 'supplier'} printHref={printHref(pathname, params?.toString() ?? '')} />
-    ) : null
-  const printThread =
-    party && record && can.threads ? (
-      <ThreadPrint record={record} title={name} party={{ id: party.id, name }} partyRole={side === 'customers' ? 'customer' : 'supplier'} />
     ) : null
   // ---- end B-TH-260
   // ---- B-TH-280: the party's custom fields (one set for both sides) at the end of the Overview, as the old panels drew them above theirs.
@@ -409,7 +404,6 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
       deals,
     } satisfies PartyRecordModel,
     thread,
-    printThread,
     fields /* B-TH-280 */,
     terms: party && terms ? terms(party, () => void load()) : null,
     items: party && items ? items(party, () => void load()) : null,

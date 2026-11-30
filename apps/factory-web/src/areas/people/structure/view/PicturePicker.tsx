@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
-import { PICTURE_ICONS, PICTURE_TONES, STRUCTURE_NS, type PictureDraft } from '../model'
+import { offeredTonesOf, PICTURE_ICONS, STRUCTURE_NS, type PictureDraft } from '../model'
 import '../structure.css'
 
 /**
@@ -27,8 +27,10 @@ export function PicturePicker({ name, picture, onLetters, onIcon, onColour }: { 
         ))}
       </div>
       <div className="fw-fs-pic-row" role="group" aria-label={t('unit.colour')}>
-        {PICTURE_TONES.map((tone) => (
-          // owr-s3-10b (R-78b; prototype v2.css:1103 `.oe-bg`): a colour is a round swatch of its solid tone, no letters
+        {offeredTonesOf(picture.colour).map((tone) => (
+          // owr-s3-10b (R-78b; prototype v2.css:1103 `.oe-bg`): a colour is a round swatch of its solid tone, no letters.
+          // owr-s3-16 (D10; org.js:27 PIC_BG, :218): the design's ten dots in the design's order; a colour the unit still holds from
+          // before (outside the ten) is one more dot at the end, the current pick, until another is picked.
           <button key={tone} type="button" className={`fw-fs-swatch t-${tone}`} aria-pressed={picture.colour === tone} aria-label={t(`tone.${tone}`)} onClick={() => onColour(tone)} />
         ))}
       </div>

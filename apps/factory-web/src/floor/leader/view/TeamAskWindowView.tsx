@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftRight, Hourglass, Users } from 'lucide-react'
+import { ArrowRightLeft, Hourglass, Users } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../lib/department/model'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -26,7 +26,8 @@ export interface TeamAskWindowModel {
 
 export type TeamAskAction = { readonly type: 'close' } | { readonly type: 'ask'; readonly kind: TeamAskKind }
 
-const ICONS = { users: <Users />, swap: <ArrowLeftRight />, hourglass: <Hourglass /> } as const
+// owr-s5-19 step 4 (look row W-76 (1); P index.html `i-swap` = lucide arrow-right-left): Another team for an order wears ArrowRightLeft.
+const ICONS = { users: <Users />, swap: <ArrowRightLeft />, hourglass: <Hourglass /> } as const
 
 export function TeamAskWindowView({ model, onAction }: { readonly model: TeamAskWindowModel; readonly onAction: (action: TeamAskAction) => void }) {
   const tl = useT('floor-board')

@@ -47,13 +47,13 @@ export interface EntryRecordActions extends DialogsActions {
  * the evidence trail, Copy, every other action, the shell's Print, the Keyboard line; no Live word), the thread in the office's chat
  * panel (the page names its record: no Chat in this band; docked where there is no panel), then Event · Affected units · Authority notices · Actions as link tabs. A closed
  * entry never changes: a correction is a note in its thread. Fetches nothing: EntryRecord.tsx reads and writes; the docked thread
- * comes in as `thread` (the print view's form as `printThread`), and the reporters the event may name as `parties`.
+ * comes in as `thread`, and the reporters the event may name as `parties`.
  */
-// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows of it.
-export function EntryRecordView({ model, actions, thread, printThread, parties = null, depth }: { model: EntryRecordModel; actions?: EntryRecordActions; thread?: ReactNode; printThread?: ReactNode; parties?: DialogsParties; depth?: EntryDepth }) {
+// B-TH-267: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
+export function EntryRecordView({ model, actions, thread, parties = null, depth }: { model: EntryRecordModel; actions?: EntryRecordActions; thread?: ReactNode; parties?: DialogsParties; depth?: EntryDepth }) {
   return (
     <RegisterMessages>
-      <EntryRecord model={model} actions={actions} thread={thread} printThread={printThread} parties={parties} depth={depth} />
+      <EntryRecord model={model} actions={actions} thread={thread} parties={parties} depth={depth} />
     </RegisterMessages>
   )
 }
@@ -86,7 +86,7 @@ function EntryState({ prefix, problem, personId, onRetry }: { prefix: string; pr
 
 type DialogsParties = Parameters<typeof EntryDialogs>[0]['model']['parties']
 
-function EntryRecord({ model, actions, thread, printThread, parties, depth }: { model: EntryRecordModel; actions?: EntryRecordActions; thread?: ReactNode; printThread?: ReactNode; parties: DialogsParties; depth?: EntryDepth }) {
+function EntryRecord({ model, actions, thread, parties, depth }: { model: EntryRecordModel; actions?: EntryRecordActions; thread?: ReactNode; parties: DialogsParties; depth?: EntryDepth }) {
   const t = useT('register')
   const d = useT('compliance-register-depth')
   const locale = useLocale()
@@ -134,7 +134,6 @@ function EntryRecord({ model, actions, thread, printThread, parties, depth }: { 
       personId={model.personId ?? null}
       threadLabel={t('record.dockLabel')}
       thread={thread ?? null}
-      printThread={printThread}
       record={thread ? { type: 'PpeRegisterEntry', id: entry.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{
         back: (

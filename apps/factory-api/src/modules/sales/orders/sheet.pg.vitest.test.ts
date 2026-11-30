@@ -17,7 +17,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *   SH-8  owb-of-wf2 (W1, W2): every filter's count is its rows' count under the same walls (also 0); `withdrawn=true` adds the
  *         withdrawn rows under All only
  *   SH-9  owb-of-wf2 (W5, W3): an ORDER row's departments (numbers and states only) behind the order's production wall — the designer
- *         on the order (orders.view.own alone) reads none; a REQUEST row none; every row's last change names no floor worker
+ *         on the order (orders.view.own alone) reads none; a REQUEST row (owr-s2-26, pin moved) its lines' route, every department
+ *         TO_COME (owr-s2-26-departments.pg tests it in full); every row's last change names no floor worker
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -27,11 +28,12 @@ const draft = newId()
 
 beforeAll(async () => {
   w = await officeWorld('sheet')
-  // A Draft of P1 (planted from SEED-RQ-0001: never sent, so no number).
+  // A Draft of P1 (planted from SEED-RQ-0001: never sent, so no number — and no customer number: owr-s2-26, the copied one broke the
+  // unique (tenant, company, party, customerSeq) on main).
   await w.planted([
     {
       sql: `INSERT INTO "PortalOrderRequest" SELECT * FROM jsonb_populate_record(NULL::"PortalOrderRequest", (SELECT to_jsonb(r) || $2::jsonb FROM "PortalOrderRequest" r WHERE r.id = $1))`,
-      values: [w.ids.rq1, JSON.stringify({ id: draft, number: null, status: 'DRAFT', sentAt: null, sentById: null, subject: 'Made-up team jackets', version: 1, updatedAt: new Date().toISOString() })],
+      values: [w.ids.rq1, JSON.stringify({ id: draft, number: null, customerSeq: null, status: 'DRAFT', sentAt: null, sentById: null, subject: 'Made-up team jackets', version: 1, updatedAt: new Date().toISOString() })],
     },
   ])
 }, 900_000)
@@ -190,10 +192,11 @@ describe('SH-8 every tab says its count, under the rows\' own walls', () => {
 })
 
 describe('SH-9 the department dots and the last change', () => {
-  it('an ORDER row says its route\'s departments, numbers and states only; a REQUEST row none', async () => {
+  it('an ORDER row says its route\'s departments, numbers and states only; a REQUEST row its lines\' route, every one TO_COME', async () => {
     const page = await sheet('sales', '?withdrawn=true&limit=100')
     for (const row of page.rows) {
-      if (row.kind === 'REQUEST') expect(row.departments, row.id).toBeNull()
+      // owr-s2-26 (pin moved; prototype ui.js deptBar `before`): a Draft or Sent order draws its bar, nothing done yet (null: no route).
+      if (row.kind === 'REQUEST') for (const step of (row.departments ?? []) as Json[]) expect(step.state, row.id).toBe('TO_COME')
       for (const step of (row.departments ?? []) as Json[]) {
         expect(Object.keys(step).sort()).toEqual(['no', 'state'])
         expect(Number.isInteger(step.no)).toBe(true)

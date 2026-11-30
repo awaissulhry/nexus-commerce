@@ -56,6 +56,8 @@ export interface RatesWindowModel {
   readonly reference: string | null
   /** owr-s4-15c (SP-13): opened from the Cost tab of a product that has no main leather yet (the Cost tab knows none). */
   readonly noMainLeather?: boolean
+  /** owr-s4-20b (SP-13 a): opened from a product's Cost tab — while its main leather is not read, the leathers carry no hint. */
+  readonly fromProduct?: boolean
   readonly leathers: readonly LeatherPercent[]
   /** Refused fields, by field key (`cpm.<id>`, `eff`, `overhead`). */
   readonly problems: Readonly<Record<string, Words>>
@@ -173,7 +175,9 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
                 <div key={leather.id} className="fw-ct-crfield">
                   <span className="fw-ct-crlabel">{model.reference ? t(leather.pct !== null && leather.pct < 0 ? 'rates.leatherLess' : 'rates.leatherMore', { leather: leather.name, reference: model.reference }) : leather.name}</span>
                   <span className="fw-ct-num">{leather.pct === null ? (model.reference ? t('rates.leatherNoPrice') : '—') : t('rates.leatherPct', { pct: Math.abs(leather.pct) })}</span>
-                  <small className="fw-ct-hint">{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}</small>
+                  {/* owr-s4-20b (look round 4 SP-13 a): the reference is the ONE main-material rule's (the Cost tab); from a product whose
+                      leathers are not read yet nothing is said — never Settings' "open the rates from its Cost tab" */}
+                  {(model.reference || model.noMainLeather || !model.fromProduct) && <small className="fw-ct-hint">{model.reference ? t('rates.leatherHint') : model.noMainLeather ? t('rates.leatherNoMain') : t('rates.leatherNoReference')}</small>}
                 </div>
               ))}
             </div>

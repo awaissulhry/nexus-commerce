@@ -123,11 +123,6 @@ export interface RecordFrameProps {
    */
   readonly dockTab?: string
   // ---- end F-SA-263
-  /**
-   * owr-b-21: no print; the owner lane removes the prop. The print view went (the Owner, 2026-11-30: the design has no Print), so the frame
-   * draws nothing of it — kept only so the pages that still pass their ThreadPrint compile until their owners take it out.
-   */
-  readonly printThread?: ReactNode
   /** The record's body: its tabs, its one notice, the tab's content. */
   readonly children: ReactNode
   // ---- B-TH-269 (R-10; 08-tabs: User and Worker threads never dock open): the thread docks CLOSED on arrival; the band's Thread

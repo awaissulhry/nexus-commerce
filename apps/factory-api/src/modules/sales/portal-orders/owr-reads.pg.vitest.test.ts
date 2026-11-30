@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
@@ -99,11 +100,13 @@ const A = { routed: '', routedLine: '', plain: '', sent: '', so: '', soLine: '',
 const B = { draft: '', line: '' }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s2_1_portal_reads')
+  h = await startHarness('owr_s2_portal_reads') // a test database label holds at most 20 characters (factory-db testing/database.ts)
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
   await seedShipping({ db: h.database, namespace: NS })
+  // P8 reads the jacket's RELEASED revision and its routing: the production seed releases SEED-JKT-02's revision 1 (SEED-JKT-01 stays DRAFT).
+  await seedProduction({ db: h.database, namespace: NS })
   tenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
   const actorId = newId()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
@@ -137,8 +140,8 @@ beforeAll(async () => {
   B.draft = other.request.id
   B.line = other.request.customLines[0].id
 
-  // The seeded jacket (SEED-JKT-01) is made A's own label; A's seeded order SEED-SO-0002 and its first line.
-  A.jacket = (await one<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-01'`, [T])).id
+  // The released jacket (SEED-JKT-02, the production seed's) is made A's own label; A's seeded order SEED-SO-0002 and its first line.
+  A.jacket = (await one<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [T])).id
   const so = await one<{ id: string; number: string; customerSeq: number }>(`SELECT id, number, "customerSeq" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [T])
   A.so = so.id
   A.soNumber = so.number

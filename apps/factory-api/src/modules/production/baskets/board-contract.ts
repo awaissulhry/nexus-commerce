@@ -118,6 +118,8 @@ const forYouItem = output({
   picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
   /** owr-s5-14 (W-83, W-19): a PROBLEM or ASK line's help call, so the leader answers it on the line (./contract.ts forYouCallView); null on a HANDOVER line. */
   call: forYouCallView.nullable(),
+  /** owr-s5-19 step 12 (W-82 (1)): a CHANGED_DESIGN line's note id (the device's "Got it" hides the line; ./contract.ts homeView). */
+  noteId: id().nullable().optional(),
 })
 
 export const teamContract = defineContract({

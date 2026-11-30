@@ -859,3 +859,28 @@ button.fw-os-use:focus-visible {
   height: 30px;
 }
 
+
+/* owr-s3-16 (D4; prototype rules.js:155 `ends`, :167-168; q-office.css:128 `.qo-mend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;
+   padding-top:12px;border-top:1px solid var(--nds-border-subtle)} .qo-mend .btn{min-height:44px}`): an open structure's other doors
+   (Close this structure · Copy · New rule with it…). On a PC they stand in the foot; on a phone the foot holds Save and Cancel only and
+   they stand at the END of the body, under a line, in one row that wraps, each 44 high. ONE place shows at a time. */
+.fw-os-mend {
+  display: none;
+}
+@media (max-width: 719px) {
+  .nds-btn.fw-os-foot-pc,
+  .fw-wsh-more:has(> .fw-os-foot-pc) {
+    display: none;
+  }
+  .fw-os-mend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--nds-space-8);
+    margin-top: var(--nds-space-14);
+    padding-top: var(--nds-space-12);
+    border-top: 1px solid var(--nds-border-subtle);
+  }
+  .fw-os-mend > .nds-btn.sm {
+    height: 44px;
+  }
+}

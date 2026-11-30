@@ -1,6 +1,6 @@
 'use client'
 
-import { Pill } from '@nexus/ui/primitives'
+import { Pill, Skeleton } from '@nexus/ui/primitives'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatNumber } from '../../i18n/format'
@@ -22,10 +22,30 @@ import { dayWords, OrderPictureButton, WhereChip } from './SheetCells'
  * owr-s2-15 (look round 2, S2-4 / S2-3; prototype office.js `card`, portal.js `card`, v2.css `.ocard .o1` 15 px bold): the title in
  * 15 px bold, wrapping (never cut); the state chip is the sheet's "Where it is" chip (the department now); the office card ends with the
  * department bar (no date line), the customer's with "Promised …" / "Wanted for …" / "No date yet".
+ * owr-s2-26 (look round 3, M-114 / S2-3: at 390 px the page said "All 0 · No order here" for the seconds of its first read): while the
+ * first read runs (`loading`, no order yet) the cards are three quiet placeholders that say "Loading the orders…", as the grid's own
+ * loading rows — never "No order here" before the answer. The state chip is the design's full chip (prototype v2.css `.chip` in the
+ * card: 13 px, 26 px high; orders-sheet.css `.fw-osh-card-facts`).
  */
-export function SheetCards({ orders, kind, t, locale, onOpen, department }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null }) {
+export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean }) {
   const say = useDepartmentWords()
   const lookup = department ?? ((no: number) => departmentByNo(fixedDepartments(say), no))
+  if (orders.length === 0 && loading) {
+    return (
+      <div className="fw-osh-cards" role="status" aria-busy="true" aria-label={t('part.cards.loading')}>
+        {[0, 1, 2].map((at) => (
+          <div key={at} className="fw-osh-card" aria-hidden>
+            <Skeleton width={64} height={64} radius="var(--nds-radius-lg)" />
+            <span className="fw-osh-card-skel">
+              <Skeleton width="55%" height={15} />
+              <Skeleton width="80%" height={13} />
+              <Skeleton width={96} height={26} radius="var(--nds-radius-pill)" />
+            </span>
+          </div>
+        ))}
+      </div>
+    )
+  }
   if (orders.length === 0) return <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
   return (
     <ul className="fw-osh-cards" aria-label={t('part.cards.label')}>
@@ -45,7 +65,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department }: { or
               {/* owr-s2-3 (walk 114; prototype portal.js card, oplus.js ocardHTML): the state and Late, then the department bar, then
                   (the customer's card) the day on its own line */}
               <span className="fw-osh-card-facts">
-                <WhereChip order={order} department={lookup} />
+                <WhereChip order={order} department={lookup} size="md" />
                 {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
               </span>
               {order.departments && <DeptDots steps={order.departments} department={lookup} />}

@@ -16,6 +16,7 @@ import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
+import { AskedLine } from '../../help/view/AskedLine'
 import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
@@ -95,6 +96,8 @@ export interface BasketPageViewModel {
   readonly timeZone?: string
   /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
   readonly accessAsked?: boolean
+  /** owr-s5-19 step 11 (look row W-21 (2)): when that ask went (ms) — the short floating line "Asked. …"; null or absent: none. */
+  readonly accessAskedAt?: number | null
 }
 
 export type BasketPageAction =
@@ -153,6 +156,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const name = basketNameOf(view.basket.code)
   const readText = () => tb('page.readAloud', { code: name, state: stateWord, step: stepWords })
   const designWord = tb('page.designPage')
+  // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
+  // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
+  const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
     <div className="fw-bk-page">
@@ -186,7 +192,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </div>
       </header>
       <div className="fw-bk-stack">
-        {bar ? <StepBar bar={bar} code={view.basket.code} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
+        {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
+        {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
         {view.hold ? (
@@ -242,7 +249,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
       {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
       {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
           "See the design" and "Design page" open the design as the floor's window over this page. */}
-      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designWord, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
+      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designTitle, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
@@ -323,6 +330,8 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
         </p>
       ) : null}
       {foot === 'window' && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {/* owr-s5-19 step 11 (W-21 (2); P/app.js:220 fask): after the one-tap ask, the short floating line "Asked. You see here when it is done." */}
+      <AskedLine at={model.accessAskedAt ?? null} />
     </section>
   )
 }
