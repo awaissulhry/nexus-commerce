@@ -1,0 +1,52 @@
+{
+  "search": {
+    "office": {
+      "list": "Search chats, messages and files",
+      "chat": "Search in this chat",
+      "clear": "Clear the search",
+      "none": "Nothing found. Try another word, person or kind.",
+      "short": "Type two letters or more, or pick a kind or a person.",
+      "retry": "Try again",
+      "more": "Show more",
+      "capped": "Searched your 500 newest chats.",
+      "you": "You"
+    },
+    "portal": {
+      "list": "Search chats, messages and files",
+      "chat": "Search in this chat",
+      "clear": "Clear the search",
+      "none": "Nothing found. Try another word, person or kind.",
+      "short": "Type two letters or more, or pick a kind or a person.",
+      "retry": "Try again",
+      "more": "Show more",
+      "capped": "Searched your 500 newest chats.",
+      "you": "You"
+    },
+    "findIn": "Find in",
+    "all": "All",
+    "photos": "Photos",
+    "files": "Files",
+    "voice": "Voice",
+    "me": "@ You",
+    "from": "From anybody",
+    "fromLabel": "From which person",
+    "chats": "Chats · {count}",
+    "messages": "Messages · {count}",
+    "found": "Found · {count}",
+    "reading": "Searching…",
+    "failed": "The search could not be done.",
+    "factory": "The factory",
+    "yesterday": "Yesterday",
+    "voiceMessage": "Voice message",
+    "photo": "Photo",
+    "locked": "A locked file"
+  },
+  "at": {
+    "office": {
+      "badge": "You are mentioned"
+    },
+    "portal": {
+      "badge": "You are mentioned"
+    }
+  }
+}

@@ -149,7 +149,7 @@ describe('the button and the form, drawn', () => {
 })
 
 describe('the containers (server render: the first state)', () => {
-  const nav = (newGroup: boolean): ChatNav => ({ view: { kind: 'list' }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup, setNewGroup: () => {} })
+  const nav = (newGroup: boolean): ChatNav => ({ view: { kind: 'list' }, door: 'portal', openChat: () => {}, openInfo: () => {}, openPerson: () => {}, openFind: () => {}, openList: () => {}, back: () => {}, close: () => {}, refresh: () => {}, newGroup, setNewGroup: () => {} })
   const api = {} as ChatPanelApi
   const host = { ...NO_PEOPLE_HOST, mayMakeGroups: true }
   const inPanel = (node: ReturnType<typeof createElement>, may = true, pressed = false) =>
