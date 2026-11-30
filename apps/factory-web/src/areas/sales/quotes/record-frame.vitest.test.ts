@@ -91,11 +91,24 @@ describe('the quote on RecordFrame', () => {
   })
 })
 
-describe('B-TH-078 on the band: where the quote came from and where it went', () => {
+// owr-b-22a (brief owr-b-22 B3): these facts left the band (ONE pill + at most 2 state flags) for the Lines summary (QuoteTrail).
+const trailOf = (html: string): string => {
+  const at = html.indexOf('class="fw-q-trail"')
+  return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at))
+}
+const bandChipsOf = (html: string): string => {
+  const at = html.indexOf('class="fw-rcf-dchips"')
+  return at < 0 ? '' : html.slice(at, html.indexOf('class="fw-rcf-dacts"', at))
+}
+
+describe('B-TH-078 in the Lines summary (owr-b-22a: out of the band): where the quote came from and where it went', () => {
   it('"Made from INQ-… — Open" opens the request; "Customer sees" says what the customer reads of a draft', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('th-257-made-from', locale)
-      expect(html).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
+      expect(trailOf(html)).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
+      expect(bandChipsOf(html)).not.toContain('/sales/incoming/')
+      expect(textOf(bandChipsOf(html))).not.toMatch(/Made from|Creato da|Customer sees|Il cliente legge/)
+      expect(textOf(trailOf(html))).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0042 — Open' : 'Creato da INQ-2026-0042 — Apri')
       expect(textOf(html)).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
     }
@@ -121,8 +134,9 @@ describe('B-TH-078 on the band: where the quote came from and where it went', ()
 
   it('accepted: "Order SO-… — Open"; no order yet: the notice says why, Make the order now (held without orders.manage)', () => {
     const made = draw('th-257-order')
-    expect(made).toContain('/sales/orders/0190f0e2-4444-7000-8000-000000000088')
-    expect(textOf(made)).toContain('Order SO-2026-0088 — Open')
+    expect(trailOf(made)).toContain('/sales/orders/0190f0e2-4444-7000-8000-000000000088')
+    expect(textOf(trailOf(made))).toContain('Order SO-2026-0088 — Open')
+    expect(bandChipsOf(made)).not.toContain('/sales/orders/')
     const waits = textOf(draw('th-257-order-waits'))
     expect(waits).toContain('Order waits: the customer accepted the quote and its order is not made yet.')
     expect(waits).toContain('Make the order now')

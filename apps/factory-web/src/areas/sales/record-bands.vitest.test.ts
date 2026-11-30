@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext, type BandSlot } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, fromBand, heldLinesOf, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, fromBand, heldLinesOf, linesOf, mainOf, PANEL } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as quoteScreen } from './quotes/record/fixtures'
 import { designScreen as priceListScreen } from './pricelists/record/fixtures'
 import { designScreen as returnScreen } from './returns/record/fixtures'
@@ -150,6 +150,16 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     for (const part of ['fw-q-asof', 'fw-pty-asof', 'fw-rcf-live']) expect(row).not.toContain(part)
   })
 
+  // ---- owr-b-22a (brief owr-b-22 B2, B5; it replaces owr-b-5's R4): the band diet — ONE pill + at most 2 STATE flags, never a link or a
+  // plain word among the chips (they live in the page body), so the band is ONE row at PC 1440 and at most 3 rows on a 390 phone.
+  it('owr-b-22a (B2): the chips are ONE pill + at most 2 state flags; no link among them', () => {
+    const chips = chipsOf(bandOf(page(entry.screen, entry.ready).html))
+    const parts = chipClassesOf(chips)
+    expect(parts.filter((name) => name.startsWith('nds-pill ')), parts.join(' | ')).toHaveLength(1)
+    expect(parts.length, parts.join(' | ')).toBeLessThanOrEqual(3)
+    expect(chips).not.toContain('<a ')
+  })
+
   it('the ⋯ lines end with the shell\'s Print (inside the ⋯, never a button) and the ONE Keyboard line', () => {
     const row = bandOf(page(entry.screen, entry.ready).html)
     const lines = linesOf(row)
@@ -188,22 +198,28 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
     expect(view).not.toContain('variant="danger-outline"')
   })
 
-  it('quote: the customer is the ref, no longer "· customer" after the number; its links sit in flags', () => {
+  it('quote: the customer is the ref, no longer "· customer" after the number; its links left the band for the Lines summary (owr-b-22a)', () => {
     const { html, band } = page(quoteScreen, 'th-257-made-from')
     expect(words(band.title)).not.toContain('·')
     const chips = chipsOf(bandOf(html))
-    expect(chips).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
-    expect(textOf(chips)).toContain('Made from INQ-2026-0042 — Open')
-    expect(textOf(chips)).toContain('Customer sees: Quote being prepared')
+    expect(chips).not.toContain('/sales/incoming/')
+    expect(textOf(chips)).not.toContain('Made from')
+    expect(textOf(chips)).not.toContain('Customer sees')
+    const trail = html.slice(html.indexOf('class="fw-q-trail"'))
+    expect(trail).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
+    expect(textOf(trail)).toContain('Made from INQ-2026-0042 — Open')
+    expect(textOf(trail)).toContain('Customer sees: Quote being prepared')
   })
 
-  it('repair: the kind word left the title for the first chip', () => {
+  it('repair: the kind word left the title, and (owr-b-22a) the band too — it is the Intake facts\' first line; the garment is there already', () => {
     const { html, band } = page(returnScreen, 'repair-intake')
     expect(words(band.title)).not.toContain('·')
-    const chips = chipsOf(bandOf(html))
-    const firstTag = chips.slice(chips.indexOf('class="nds-tag '))
-    expect(textOf(firstTag).length).toBeGreaterThan(0)
-    expect(source('./returns/repair/view/RepairRecordView.tsx')).toMatch(/meta: \(\s*<>\s*<Tag tone="neutral" className=\{chipClassOf\('neutral'\)\}>\s*\{t\(`kind\.\$\{repair\.kind\}`\)\}/)
+    const chips = textOf(chipsOf(bandOf(html)))
+    expect(chips).not.toMatch(/\bRepair\b|\bAlteration\b/)
+    const view = source('./returns/repair/view/RepairRecordView.tsx')
+    expect(view).toContain("{ label: t('newRepair.kind'), value: t(`kind.${repair.kind}`) }, // owr-b-22a")
+    expect(view).toContain('meta: repair.safety.required ? <SafetyTag state={repair.safety.state} flag /> : undefined,')
+    expect(textOf(fromBand(html))).toContain('Repair or alteration')
   })
 
   it('return and repair: the states before the read (in the containers) draw the design band', () => {
@@ -228,5 +244,72 @@ describe('owr-b-5b — each page\'s own moves (R2, R6)', () => {
     expect(words(band.ref)).toMatch(/ · /)
     expect(record).toEqual({ type: 'MeasurementProfile', id: expect.any(String) })
     expect(source('./mtm/record/ProfileRecord.tsx')).toContain('threadRecordId: firstId')
+  })
+})
+
+// ---- owr-b-22a (brief owr-b-22 B2, B3, B4): what each Sales page keeps in its band and where every other part went --------------------
+describe('owr-b-22a — the Sales bands\' diet: the kept flags and the parts moved into the page body', () => {
+  it('quote: the flags are the first two of: the request withdrawn · the validity of a sent quote · the revision from r2 (never "r1")', () => {
+    const view = source('./quotes/record/view/QuoteRecordView.tsx')
+    expect(view).toMatch(/const flags = \[\s+withdrawn \? \(/)
+    expect(view).toContain('    validity !== null ? (')
+    expect(view).toContain('    quote.currentRevision >= 2 ? (')
+    expect(view).toContain('    .slice(0, 2)')
+    expect(view).toContain('meta: flags.length > 0 ? <>{flags}</> : undefined,')
+    for (const gone of ["t('record.priceList'", 'quote.contact.name', "t('record.madeFrom'", "t('record.customerSees'", "t('record.order'"]) expect(view, gone).not.toContain(gone)
+    // a draft r1 from a request: the pill alone; the request withdrawn: its words lead the flags; an r2: "r2"
+    expect(chipClassesOf(chipsOf(bandOf(page(quoteScreen, 'th-257-made-from').html)))).toHaveLength(1)
+    const withdrawn = chipsOf(bandOf(page(quoteScreen, 'th-6b-request-withdrawn').html))
+    expect(textOf(withdrawn.slice(withdrawn.lastIndexOf('<', withdrawn.indexOf('class="nds-tag '))))).toMatch(/^The customer withdrew the request on/)
+    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'versions').html)))).toContain('r2')
+    expect(textOf(chipsOf(bandOf(page(quoteScreen, 'th-257-made-from').html)))).not.toMatch(/\br1\b/)
+    // the contact and the price list are on Terms & delivery and Price & margin already
+    expect(source('./quotes/record/view/TermsTab.tsx')).toContain("{ label: t('terms.contact'), value: quote.contact ?")
+    expect(source('./quotes/record/view/PriceTab.tsx')).toContain("t('price.listVersion', {")
+    expect(source('./quotes/record/view/LinesTab.tsx')).toContain('<QuoteTrail quote={quote} model={model} />')
+  })
+
+  it('price list: the version shown and "Draft waiting" (as its list row); the kind, currency, company and fallback list are the Prices tab\'s facts', () => {
+    const { html } = page(priceListScreen, 'thread-prices')
+    const chips = textOf(chipsOf(bandOf(html)))
+    expect(chips).toMatch(/Version \d+/)
+    expect(chips).not.toMatch(/EUR|This company|Every company|Falls back/)
+    const view = source('./pricelists/record/view/PriceListRecordView.tsx')
+    expect(view).toContain("t('list.versionShown', { revision: list.shownVersion.revision })")
+    expect(view).toContain("list.draftVersionId && list.shownVersion?.status !== 'DRAFT' && (")
+    expect(view).not.toContain('<KindTag')
+    const prices = source('./pricelists/record/view/PricesTab.tsx')
+    for (const fact of ["{ label: t('new.kind'), value: <KindTag kind={list.kind} /> }", "{ label: t('new.currency'), value: list.currency }", "{ label: t('new.company'), value: list.companyId === null ?", "[{ label: t('new.base'), value: <Link href="]) expect(prices, fact).toContain(fact)
+    const body = textOf(fromBand(html))
+    for (const label of ['Kind', 'Currency', 'Belongs to']) expect(body, label).toContain(label)
+  })
+
+  it('return: the pill alone — its order (a link) and their reference are the facts\' "Order / invoice"', () => {
+    const { html } = page(returnScreen, 'rma-thread')
+    expect(chipClassesOf(chipsOf(bandOf(html)))).toHaveLength(1)
+    const view = source('./returns/record/view/RmaRecordView.tsx')
+    expect(view).toContain("label: t('col.order'),")
+    expect(view).not.toContain('chipClassOf')
+    expect(textOf(fromBand(html))).toContain('Order / invoice')
+  })
+
+  it('service case: the priority only while High or Urgent (as the list\'s Status cell); "Opened" joined the Case facts', () => {
+    const { html } = page(serviceScreen, 'case')
+    const chips = textOf(chipsOf(bandOf(html)))
+    for (const gone of ['Owner:', 'Opened', 'Tells the customer', 'Normal', 'By phone', 'By e-mail']) expect(chips, gone).not.toContain(gone)
+    const view = source('./service/record/view/ServiceRecordView.tsx')
+    expect(view).toContain("const meta = record.priority === 'HIGH' || record.priority === 'URGENT' ? <PriorityTag priority={record.priority} flag /> : undefined")
+    expect(view).not.toContain('<KindTag')
+    expect(source('./service/record/view/CaseTab.tsx')).toContain("{ label: t('col.opened'), value: day(record.openedAt) }, // owr-b-22a")
+  })
+
+  it('measurement profile: the revision only; when measured and the next fitting live in Measurements and Fittings', () => {
+    const { html } = page(profileScreen, 'measurements')
+    const chips = chipsOf(bandOf(html))
+    expect(chipClassesOf(chips)).toHaveLength(2)
+    expect(textOf(chips)).toMatch(/Revision \d+ of \d+/)
+    expect(textOf(chips)).not.toMatch(/Measured|Next fitting/)
+    expect(source('./mtm/record/view/FittingsTab.tsx')).toContain("t('fit.nextAt', { when: when(tab.nextFittingAt) })")
+    expect(source('./mtm/record/view/MeasurementsTab.tsx')).toContain('<dd>{when(shown.takenAt)}</dd>')
   })
 })

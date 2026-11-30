@@ -263,7 +263,6 @@
     "waitingYours": "You asked: an approver (Finance or the Owner) decides. The lines are frozen meanwhile.",
     "waitingWho": "An approver decides here or from Home › Approvals; the person who asked never decides.",
     "accepted": "Accepted by the customer. The evidence and the deposit request are on Approval & sending.",
-    "priceList": "List {code} · version {revision}",
     "madeFrom": "Made from {number} — Open",
     "madeFromPlain": "Made from {number}",
     "customerSees": "Customer sees: {state}",

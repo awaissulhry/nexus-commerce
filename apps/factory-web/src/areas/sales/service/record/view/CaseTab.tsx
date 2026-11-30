@@ -155,6 +155,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                     { label: t('new.size'), value: record.size ?? '—' },
                     { label: t('new.wish'), value: record.customerWants ? t(`wish.${record.customerWants}`) : t('wish.none') },
                     { label: t('new.owner'), value: say(personPhrase(record.people, record.ownerId, model.me)) },
+                    { label: t('col.opened'), value: day(record.openedAt) }, // owr-b-22a (B3): "Opened", out of the band
                     { label: t('form.deliveredOn'), value: day(record.warranty.deliveredOn) },
                     { label: t('form.legalEnds'), value: day(record.warranty.legalGuaranteeEndsOn) },
                     { label: t('form.factoryEnds'), value: day(record.warranty.factoryGuaranteeEndsOn) },

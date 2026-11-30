@@ -263,7 +263,6 @@
     "waitingYours": "L'hai chiesta tu: decide un approvatore (Amministrazione o Titolare). Nel frattempo le righe sono bloccate.",
     "waitingWho": "Decide un approvatore qui o da Home › Approvazioni; chi ha chiesto non decide mai.",
     "accepted": "Accettato dal cliente. Le prove e la richiesta di acconto sono in Approvazione e invio.",
-    "priceList": "Listino {code} · versione {revision}",
     "madeFrom": "Creato da {number} — Apri",
     "madeFromPlain": "Creato da {number}",
     "customerSees": "Il cliente legge: {state}",

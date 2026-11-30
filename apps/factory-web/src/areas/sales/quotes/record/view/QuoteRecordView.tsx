@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Copy, ExternalLink, FileX, Inbox, Lock, ShieldOff, Tags } from 'lucide-react'
+import { Copy, ExternalLink, FileX, Lock, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { DocumentSendView, type DocumentSendActions, type SendParts } from '../../../../_shared/document-send/view/DocumentSendView'
 import { previewHref, type QuoteDetail } from '../../api'
-import { customerSeesOf, customerSeesWords, daysUntil, isWideTab, nextStep, QUOTE_TABS, readOnlyReason, STATUS_TONE, type QuoteTab } from '../../model'
+import { daysUntil, isWideTab, nextStep, QUOTE_TABS, readOnlyReason, STATUS_TONE, type QuoteTab } from '../../model'
 // TH-6 part B (B-TH-257 follow-up): beside the customer's "Withdrawn" (B-TH-095), the office reads when they withdrew the request.
 import { requestWithdrawnOf } from '../../model'
 import { needsApprovalKey } from '../../model' // B-CP-012
@@ -36,8 +36,8 @@ export type { QuoteRecordViewModel, QuoteRecordActions } from '../record-model'
 /**
  * SCR-035 — the quote record (design sales.quotes "Record: Quote"; 00 §2.2 record studio; Owner L1: the tabs always in view), on
  * RecordFrame (B-TH-257; threads plan O-SAL-QUO-REC, the rule of picture 38). The band in the shell's band row: ‹ Quotes,
- * "<number> · <customer>", ONE status pill, then the revision (r2), its validity, the contact, the price list it is priced from,
- * "Made from INQ-… — Open" and "Customer sees: …" for a quote made from a request, the accepted quote's order, the save words; the
+ * the number, its customer as the ref, ONE status pill, then at most 2 state flags (owr-b-22a: the request withdrawn · the validity ·
+ * the revision from r2 — the contact, the price list, "Made from …", "Customer sees …" and the order live in the body), the save words; the
  * next step as the primary (by state, held with its reason), the Thread button (⌘J), ⋯ with its Keyboard line. The thread is docked
  * beside every tab (40 %; one third on Lines under 1600 px); Activity's tools are in the thread's "⋯" (R-ACT), its files in the
  * Files view. The tabs 7 → 5: Lines (style blocks: colour × size grids typed from the keyboard, autosaved per block; the summary
@@ -258,14 +258,31 @@ function ReadyRecord({ quote, model, actions, thread, printThread, fields, sendA
       <span className="fw-q-save" role="status" />
     )
 
-  // ---- B-TH-257 (B-TH-078's API): where the quote came from and where it went ----
-  const madeFrom = quote.madeFrom ?? null
-  const sees = customerSeesOf(quote)
+  // ---- B-TH-257 (B-TH-078's API): where the quote went (owr-b-22a: where it came from, what the customer sees and its order moved to
+  // the Lines summary, LinesTab.tsx QuoteTrail) ----
   const withdrawn = requestWithdrawnOf(quote) // TH-6 part B
   const order = quote.order ?? null
-  const madeOrder = order?.state === 'MADE' && order.id && order.number ? { id: order.id, number: order.number, cancelled: order.status === 'CANCELLED' } : null
   const orderWaits = order?.state === 'WAITS' ? order : null
   const makeHeld = !model.orders?.make ? t('held.noOrders') : model.busy ? t('held.busy') : null
+  const flags = [
+    withdrawn ? (
+      <Tag key="withdrawn" tone="warning" className={chipClassOf('warning')}>
+        {withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}
+      </Tag>
+    ) : null,
+    validity !== null ? (
+      <Tag key="validity" tone={validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info'} className={chipClassOf(validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info')}>
+        {validity < 0 ? t('record.validEnded') : t('record.validLeft', { count: validity })}
+      </Tag>
+    ) : null,
+    quote.currentRevision >= 2 ? (
+      <Tag key="version" tone="neutral" className={chipClassOf('neutral')}>
+        {t('record.versionChip', { revision: quote.currentRevision })}
+      </Tag>
+    ) : null,
+  ]
+    .filter((flag) => flag !== null)
+    .slice(0, 2)
 
   return (
     <>
@@ -290,66 +307,11 @@ function ReadyRecord({ quote, model, actions, thread, printThread, fields, sendA
               {t(`status.${status}`)}
             </Pill>
           ),
-          meta: (
-            <>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {t('record.versionChip', { revision: quote.currentRevision })}
-              </Tag>
-              {validity !== null && (
-                <Tag tone={validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info'} className={chipClassOf(validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info')}>
-                  {validity < 0 ? t('record.validEnded') : t('record.validLeft', { count: validity })}
-                </Tag>
-              )}
-              {quote.contact && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {quote.contact.name}
-                </Tag>
-              )}
-              {/* B-W2a-49 (design page.conn "Price list"): the list version this quote is priced from, a link to it. */}
-              {quote.current.priceList && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  <Link href={`${model.prefix}/sales/price-lists/${encodeURIComponent(quote.current.priceList.listId)}?tab=prices&version=${encodeURIComponent(quote.current.priceList.versionId)}`}>
-                    <Tags size={12} aria-hidden /> {t('record.priceList', { code: quote.current.priceList.code, revision: quote.current.priceList.revision })}
-                  </Link>
-                </Tag>
-              )}
-              {/* B-TH-257: "Made from INQ-… — Open" (office only: the portal never reads the request number), and what the customer reads of it. */}
-              {madeFrom && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {model.readsRequests ? (
-                    <Link href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
-                      <Inbox size={12} aria-hidden /> {t('record.madeFrom', { number: madeFrom.number })}
-                    </Link>
-                  ) : (
-                    t('record.madeFromPlain', { number: madeFrom.number })
-                  )}
-                </Tag>
-              )}
-              {sees && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {t('record.customerSees', { state: customerSeesWords(sees, locale) })}
-                </Tag>
-              )}
-              {/* TH-6 part B: for the office — when the customer withdrew the request. */}
-              {withdrawn && (
-                <Tag tone="warning" className={chipClassOf('warning')}>
-                  {withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}
-                </Tag>
-              )}
-              {/* B-TH-257: the accepted quote's order (a cancelled one says so). */}
-              {madeOrder && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {model.orders?.view ? (
-                    <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(madeOrder.id)}`}>
-                      {t(madeOrder.cancelled ? 'record.orderCancelled' : 'record.order', { number: madeOrder.number })}
-                    </Link>
-                  ) : (
-                    t(madeOrder.cancelled ? 'record.orderCancelledPlain' : 'record.orderPlain', { number: madeOrder.number })
-                  )}
-                </Tag>
-              )}
-            </>
-          ),
+          // owr-b-22a (brief owr-b-22 B2): ONE pill + at most 2 state flags — the first two of: the customer withdrew the request (a
+          // problem) · a sent quote's validity (late / it waits on the customer) · the version word from r2 (the list's rule F-CQ-102: "r1" is
+          // never drawn). B3: the contact (Terms & delivery), the price list (Price & margin), "Made from …", "Customer sees …" and the order
+          // (the Lines summary, QuoteTrail) left the band.
+          meta: flags.length > 0 ? <>{flags}</> : undefined,
           save: saveWords /* F-OP-302 follow-up (cp-fx9): the save state never folds behind "+N" */,
           primary,
           more,
