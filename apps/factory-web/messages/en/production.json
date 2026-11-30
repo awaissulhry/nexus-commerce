@@ -1224,8 +1224,7 @@
   },
   "orderThread": {
     "button": "Order thread",
-    "menu": "Order threads ({count})",
-    "menuLabel": "Pick the thread of one of {count} orders",
+    "line": "Order thread · {order}",
     "hint": "Shows the order's thread beside the work order: shared with {customer}."
   },
   "scrapValue": {

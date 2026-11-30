@@ -72,15 +72,18 @@ describe('people: the area and who may do what', () => {
     expect(officeArea.order).toBe(6)
     const rows = (officeArea.area.sections ?? []).flatMap((section) => section.items.map((item) => item.href))
     // owb- (base settle 7): + Factory structure and People by customer, declared first; both built (lead's end PR flip).
-    expect(rows).toEqual(['/people/employees', '/people/attendance', '/people/shifts', '/people/structure', '/people/by-customer', '/people/skills', '/people/piecerates', '/people/payroll', '/people/efficiency', '/people/reports', '/people/settings'])
+    // owr-b-9 (O15; the Owner, 2026-11-30: "follow the design"): the design's two first — Factory structure, People by customer —
+    // then the rest in today's order.
+    expect(rows).toEqual(['/people/structure', '/people/by-customer', '/people/employees', '/people/attendance', '/people/shifts', '/people/skills', '/people/piecerates', '/people/payroll', '/people/efficiency', '/people/reports', '/people/settings'])
     const people = OFFICE_NAV.areas.find((area) => area.id === 'people')!
     // Every page of the area is built (B-W2b-63, then owb-'s two): a row appears by itself when its address joins OFFICE_PAGES.
     expect((people.sections ?? []).flatMap((section) => section.items.map((item) => item.href))).toEqual(rows)
   })
 
-  it('People sits after Finance and before Warehouse (pick E); HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
+  it('People sits after Finance and before the design\'s Shipping (pick E, owr-b-9); HR and the production manager see Employees, a lead-only role does not; sales sees People for the Factory structure only (owb-b7)', () => {
     const rail = OFFICE_NAV.areas.map((area) => area.id)
-    expect(rail.slice(rail.indexOf('finance'), rail.indexOf('finance') + 3)).toEqual(['finance', 'people', 'warehouse'])
+    // owr-b-9 (O14): the design's Shipping area follows People (was Warehouse, with owr-b-2's Shipping heading).
+    expect(rail.slice(rail.indexOf('finance'), rail.indexOf('finance') + 3)).toEqual(['finance', 'people', 'shipping'])
     const sees = (key: string) => officeNavFor(permissionCheck(template(key))).areas.some((area) => area.id === 'people')
     expect(sees('admin')).toBe(true)
     expect(sees('production_manager')).toBe(true)
@@ -109,7 +112,8 @@ describe('people: the area and who may do what', () => {
     }
     expect(rows(template('sales'))).toEqual(['people-structure']) // owb-b7 (R49): the structure only, never Employees
     // owb-: Factory structure reads people.view too (GET /people/structure); the HR register is still that permission's only other row.
-    expect(rows(['people.view'])).toEqual(['people-employees', 'people-structure'])
+    // owr-b-9 (O15): the Factory structure first (the design's order), then the HR register.
+    expect(rows(['people.view'])).toEqual(['people-structure', 'people-employees'])
   })
 
   it('owb-b7 (R49): the Factory structure row also opens for people.structure.view (Sales holds it); the HR register stays people.view', () => {

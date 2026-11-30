@@ -1,11 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import { priceFrom } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { agreedOrListPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // owr-s4-1: the ONE price function
 import { mayOffer, offeredSizes, type LineFacts } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CatalogueEntry } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ReorderFacts } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import type { CommandTx } from '../../../core/command'
-import { priceChainOf, type PriceChain } from '../pricelists/store'
+import type { PriceChain } from '../pricelists/store'
+// owr-s4-1 (step 1.3, S2's yes 2026-11-30): the customer's chain and its own agreed prices come from the one price function's module.
+import { ownAgreedOf, portalChainOf } from '../../pricing/portal'
 
 /**
  * The customer's catalogue (B-W2b-190, SAL-071; design portal.customer.catalogue "Only the styles this customer may buy,
@@ -19,6 +21,12 @@ import { priceChainOf, type PriceChain } from '../pricelists/store'
  *              own label (factory-domain sales/portal-ordering mayOffer)
  *   colourways a colourway is available when ACTIVE, priced, and it offers at least one size (an ACTIVE variant); a
  *              style is in the catalogue when one of its colourways is available
+ *   owr-s4-1   (step 1.3, S2's yes) the chain is built by the one price function's module (A/modules/pricing portalChainOf, the
+ *              same chain as before) and a colourway's price is read through the one price function (agreedOrListPrice: a
+ *              colourway has no leather, so its price IS the list's, as before); a style also carries the customer's OWN agreed
+ *              price range (`agreed`, ownAgreedOf; agreed prices are per leather, so never a colourway's price); a style the
+ *              customer has an agreed price for is offered even without a list entry (mayOffer still holds), its colourways
+ *              available without a list price
  *
  * `facts` answers any style and colourway (a draft's line, an old order's line): in the catalogue or not, with its code.
  */
@@ -49,6 +57,8 @@ export interface CatalogueStyle {
   readonly ppeClass: string | null
   readonly revisionNow: number | null
   readonly colourways: readonly CatalogueColourway[]
+  /** owr-s4-1: the customer's own agreed prices of the style (lowest, highest; decimal strings); null: none. The price grain. */
+  readonly agreed: { readonly low: string; readonly high: string } | null
 }
 
 export interface CustomerCatalogue {
@@ -60,16 +70,6 @@ export interface CustomerCatalogue {
   readonly codes: ReadonlyMap<string, { readonly code: string; readonly name: string }>
   /** Colourways of every style asked for: id → its style, code, name. */
   readonly colourways: ReadonlyMap<string, { readonly styleId: string; readonly code: string; readonly name: string }>
-}
-
-const dayValue = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
-
-/** The list the customer is priced from today: its assignment in force, else the party's list. */
-async function partyListOf(db: FactoryClient | CommandTx, partyId: string, day: BusinessDate): Promise<string | null> {
-  const at = dayValue(day)
-  const assigned = await db.partyPriceListAssignment.findFirst({ where: { partyId, validFrom: { lte: at }, OR: [{ validTo: null }, { validTo: { gte: at } }] }, orderBy: { validFrom: 'desc' }, select: { priceListId: true } })
-  if (assigned) return assigned.priceListId
-  return (await db.party.findUnique({ where: { id: partyId }, select: { priceListId: true } }))?.priceListId ?? null
 }
 
 const STYLE_SELECT = {
@@ -98,11 +98,13 @@ const STYLE_SELECT = {
 export async function readCatalogue(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds?: readonly string[] }): Promise<CustomerCatalogue> {
   const company = await db.company.findUnique({ where: { id: input.companyId }, select: { currency: true } })
   const currency = company?.currency ?? 'EUR'
-  const chain = await priceChainOf(db, { companyId: input.companyId, currency, partyListId: await partyListOf(db, input.partyId, input.day), pinnedVersionId: null, day: input.day, styleIds: input.styleIds })
+  // owr-s4-1: the chain (as before) and the customer's own agreed prices, from the one price function's module.
+  const chain = await portalChainOf(db, { companyId: input.companyId, partyId: input.partyId, currency, day: input.day, styleIds: input.styleIds })
+  const agreed = await ownAgreedOf(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: input.styleIds })
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
-  const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...priced]
+  const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys()])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  const offered = rows.filter((row) => priced.has(row.id) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
+  const offered = rows.filter((row) => (priced.has(row.id) || agreed.has(row.id)) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
   const ids = offered.map((row) => row.id)
   const variants = ids.length === 0 ? [] : await db.variant.findMany({ where: { styleId: { in: ids }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })
   const revisions = ids.length === 0 ? [] : await db.styleRevision.findMany({ where: { styleId: { in: ids }, status: 'RELEASED' }, select: { styleId: true, revision: true }, orderBy: { revision: 'desc' } })
@@ -110,8 +112,9 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   for (const row of offered) {
     const colourways = row.colourways.map((colourway) => {
       const sizes = offeredSizes(row.sizes, variants.filter((variant) => variant.styleId === row.id && variant.colourwayId === colourway.id).map((variant) => variant.size))
-      const price = priceFrom(chain.levels, row.id, colourway.id)?.unitPrice ?? null
-      return { id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' && price !== null && sizes.length > 0, offered: sizes, price }
+      // owr-s4-1: the one price function; a colourway has no leather, so this is the list's price (as before).
+      const price = agreedOrListPrice({ partyId: input.partyId, styleId: row.id, colourwayId: colourway.id, materialValueId: null, orderQuantity: 0, day: input.day }, { listChain: chain.levels, agreed: [] })?.unitPrice ?? null
+      return { id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' && (price !== null || agreed.has(row.id)) && sizes.length > 0, offered: sizes, price }
     })
     if (!colourways.some((colourway) => colourway.available)) continue
     styles.set(row.id, {
@@ -130,6 +133,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
       ppeClass: row.ppeClass,
       revisionNow: revisions.find((revision) => revision.styleId === row.id)?.revision ?? null,
       colourways,
+      agreed: agreed.get(row.id) ?? null, // owr-s4-1
     })
   }
   return {
@@ -139,6 +143,16 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
     codes: new Map(rows.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }
+}
+
+/**
+ * owr-s4-1 (step 1.3): a line's facts with ITS price from the one price function (A/modules/pricing requestLinePricesOf: the line's
+ * leather and the pieces of its key over the request); `price` undefined: the catalogue's own (the list's, as before). The price
+ * holds only while the colour is available, as factsOf's.
+ */
+export function factsOfLine(catalogue: CustomerCatalogue, styleId: string, colourwayId: string, price: string | null | undefined): ReorderFacts | null {
+  const facts = factsOf(catalogue, styleId, colourwayId)
+  return facts && facts.sold && price !== undefined ? { ...facts, priceNow: facts.colourwayActive ? price : null } : facts
 }
 
 /** A line's facts as the catalogue holds them today (null: the style is unknown). */

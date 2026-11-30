@@ -1,4 +1,5 @@
 import { createElement, Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { CustomerNeeds } from './band-status' // owr-b-5a: the band's need chips
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { ARCHIVED_CUSTOMER, at, CUSTOMERS, inShell, NOW, ORDERS, partyThread, QUOTES, RECORD_CAN, recordModel, withoutMoney } from '../../../parties/_shared/fixtures'
 import { loaded, loading, type PartyRecordModel } from '../../../parties/_shared/model'
@@ -181,7 +182,7 @@ const OPEN_ORDER_MONEY: OpenOrderMoney[] = [
 /** A case: the record, (B-W2a-49) the Commercial terms card of its Terms & requirements tab (B-TH-260), (B-W2a-81) its money and after-sales reads, (B-W2b-324) its depth. */
 // F-SA-272: + the Overview's "Who looks after <customer>" card (the supervisor and backup, moved from Portal settings).
 // F-SA-274 → F-CA-120: + People's portal (one row per person: the portal state on the contact of the same e-mail).
-type CustomerCase = PartyRecordModel & { terms?: CommercialTermsModel; money?: CustomerMoneyModel; depth?: DepthCase; supervisor?: SupervisorModel; people?: PeopleCase /* F-CA-120 */; work?: WorkCase /* F-SA-276 */; designer?: DesignerModel /* F-CP-155 */; priceDiffer?: number /* F-CP-141 */; shipmentLine?: boolean /* cw T.1: the docked ORDER's thread with the draft shipment's office line */; supervisorOpen?: boolean /* F-CO-201: People's Change… (the supervisor) open — the form's own states */; overview?: OverviewOver /* F-CO-301: the Overview's own state */; cm?: CmCaseModel /* F-CM T.1: a cm-* case of the Money tab */; ca?: CaCaseModel /* F-CA T.1: a ca-* case of the People tab */; ct?: CtCaseModel /* F-CT T.1: a ct-* case of the Terms tab */ }
+type CustomerCase = PartyRecordModel & { terms?: CommercialTermsModel; money?: CustomerMoneyModel; depth?: DepthCase; supervisor?: SupervisorModel; people?: PeopleCase /* F-CA-120 */; work?: WorkCase /* F-SA-276 */; designer?: DesignerModel /* F-CP-155 */; priceDiffer?: number /* F-CP-141 */; shipmentLine?: boolean /* cw T.1: the docked ORDER's thread with the draft shipment's office line */; supervisorOpen?: boolean /* F-CO-201: People's Change… (the supervisor) open — the form's own states */; overview?: OverviewOver /* F-CO-301: the Overview's own state */; cm?: CmCaseModel /* F-CM T.1: a cm-* case of the Money tab */; ca?: CaCaseModel /* F-CA T.1: a ca-* case of the People tab */; ct?: CtCaseModel /* F-CT T.1: a ct-* case of the Terms tab */; onHold?: boolean /* owr-b-5a: a hold in force (the band says On hold) */; needs?: CustomerNeeds /* owr-b-5a: the band's need chips */ }
 
 // F-CA-120: what a People case adds — the portal of THIS customer as its container would read it (null: none read).
 interface PeopleCase {
@@ -1074,7 +1075,7 @@ const warning = (code: Party['warnings'][number]['code'], blocksInvoice: boolean
 // ---- end F-CO-301 (helpers)
 
 function CustomerDesign({ model }: { model: CustomerCase }) {
-  const { terms, money, depth, supervisor, people, work, designer, priceDiffer, shipmentLine, supervisorOpen, overview, ca, ct, ...record } = model
+  const { terms, money, depth, supervisor, people, work, designer, priceDiffer, shipmentLine, supervisorOpen, overview, ca, ct, onHold, needs, ...record } = model
   // ---- cq W3 (T part 2): Quotes & incoming — the tab's own gallery parts (quotes-tab/fixtures.ts) for this customer; a Work case's
   // portal drafts are its "Customer is writing" (F-CQ-303).
   const quotesIncoming = record.party && record.tab === 'quotes' ? (work?.drafts ? createElement(DraftsTabDesign, { work, party: record.party }) : createElement(QuotesTabDesign, { model: quotesTabFor({ id: record.party.id, name: record.party.tradeName ?? record.party.legalName }) })) : null
@@ -1116,7 +1117,7 @@ function CustomerDesign({ model }: { model: CustomerCase }) {
       WithMessages,
       { namespaces: DEPTH_NAMESPACES },
       // B-TH-260: the customer's docked thread (Activity and Documents went to it), with threads.read.
-      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleBadgeOf(party) : null /* F-CA-120 */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */ }),
+      createElement(CustomerRecordView, { model: record, thread: party ? (shipmentLine && record.can.threads ? createElement(ShipmentLineThread, { party }) /* cw T.1 */ : partyThread(party, 'customers', record.can)) : null, termsTab /* F-CT-408 */, termsNotice /* F-CT-408 */, money, overviewTab /* F-CO-103 */, peopleTab /* F-CA-120 */, peopleBadge: party ? peopleBadgeOf(party) : null /* F-CA-120 */, work: work && party ? createElement(WithMessages, { namespaces: ['orders'] /* F-CW-101: as the live Work tab loads them */ }, createElement(WorkDesign, { work, party })) : null /* F-SA-276 */, workCount: work ? { count: 5, attention: true } : null, priceDiffer: priceDiffer ?? null /* F-CP-141 */, quotesIncoming /* cq W3 */, moneyTab /* F-CM-104 */, onHold: onHold ?? null /* owr-b-5a */, needs: needs ?? null /* owr-b-5a */ }),
     ),
   )
 }
@@ -1161,6 +1162,9 @@ export const designScreen = defineDesignScreen<CustomerCase>({
       note: "F-CO-301: the sentence says Prospect; Can't invoice yet with each step's own button; what is still to complete sits in Customer facts.",
     },
     { id: 'overview-fiscal-drawer', label: 'Overview: a brand without SDI code or PEC', model: record('MARCHIO-ESEMPIO') },
+    // owr-b-5a (plan § 3 D12, sample band 1; prototype rec.js custBand): the design band of a customer with a hold in force.
+    { id: 'band-on-hold', label: 'Band (owr-b-5a): a customer on hold — ‹ Customers · letter · name · code · country · On hold · Chat · ⋯ (no New order while on hold)', model: { ...record('MODA-DEMO'), onHold: true }, note: 'The ONE status says On hold (red, a pause); no New order while on hold (the design); every other act of the band is in its ⋯ (Print inside it on the live page).' },
+    { id: 'band-needs', label: 'Band (owr-b-5a): what waits — Active · 2 to confirm · 1 ask · 3 late, then Chat · New order · ⋯', model: { ...record('MODA-DEMO', { can: { ...RECORD_CAN, ordersManage: true } }), needs: { toConfirm: 2, asks: 1, late: 3 } }, note: 'The design\'s need chips from reads the page already holds; "price asked" and "problems" have no read on main yet (not drawn).' },
     // B-W2a-81: Overdue and Returns this year (key numbers), Open returns and claims (Now), Finance › Receivables.
     { id: 'w2a-numbers', label: 'Overview (W2a): the Overdue strip with its amount and its oldest day; open returns and complaints in Linked records; Receivables & credit ›', model: { ...record('MODA-DEMO'), money: moneyModel(MONEY_CAN.finance) }, note: 'Overdue · €4,270.00, oldest 38 days late (a door to Money); 2 open returns, the oldest named, and 1 open complaint with its next answer, in Linked records.' }, // B-CP-011
     { id: 'w2a-numbers-no-price', label: 'Overview (W2a) without the price grain: "Invoices are late", the oldest day — no amount, no count of invoices', model: { ...record('MODA-DEMO', { can: { ...RECORD_CAN, price: false }, quotes: loaded(withoutMoney(QUOTES)), orders: loaded(withoutMoney(ORDERS)) }), money: moneyModel(MONEY_CAN.noPrice) } },
