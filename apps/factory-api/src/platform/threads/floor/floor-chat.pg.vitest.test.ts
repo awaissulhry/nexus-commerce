@@ -29,7 +29,7 @@ import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
  *
  * Walls: the gate OFF → every route refused (409 gate/FLOOR_CHAT), the state says off; ON → the list order, a post, a resend made
  * once; the faces (You · a name where the site names workers · nameless at a station site); @ on a basket → ONE ask call; @ on
- * "everybody" → the chip, no call; a voice message over 2 minutes refused; a restricted order's basket hidden from a worker not given
+ * "everybody" → the chip, no call; tablets' My work never lists a chat message; a voice message over 2 minutes refused; a restricted order's basket hidden from a worker not given
  * it, "everybody" never names it; another site's key = unknown; a partner login reads nothing; no read row is written; no price
  * key and no customer name in any answer.
  */
@@ -228,6 +228,19 @@ describe('the gate ON at A1', () => {
     expect(row).toMatchObject({ recordType: 'WorkOrder', recordId: A.wo1, audience: 'OFFICE', forFloor: true, aboutKind: 'Bundle', aboutId: A.bundle1 })
     expect((await messagesOf('worker', A.bundle1)).messages.map((message: Json) => message.id)).toContain(sent.messageId)
     expect((await messagesOf('lead', A.bundle2)).messages.map((message: Json) => message.id)).not.toContain(sent.messageId)
+  })
+
+  it('tablets\' My work never lists a basket chat message (another worker\'s); an office note for the floor still shows there', async () => {
+    const chat = await post('lead', A.bundle1, { text: 'Made-up: a chat line, not a note' })
+    const [thread] = await admin<{ id: string }>(`SELECT id FROM "Thread" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1`, [A.wo1])
+    const note = newId()
+    await replica(
+      `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorId", "authorName", "bodyText", "forFloor", at, "createdAt") VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'USER', $4, 'Made-up Office', 'Made-up: the office note for the floor', true, now(), now())`,
+      [note, A.tenant, thread!.id, newId()],
+    )
+    const ids = (await ok('worker', 'GET', `/production/dispatch/mine/messages?workOrderId=${A.wo1}`)).messages.map((message: Json) => message.id)
+    expect(ids).not.toContain(chat.messageId)
+    expect(ids).toContain(note)
   })
 
   it('a quote: a message of this chat; a message of another chat is refused (409 refusal/NOT_THIS_CHAT)', async () => {

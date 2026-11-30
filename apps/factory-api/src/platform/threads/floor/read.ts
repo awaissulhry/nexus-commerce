@@ -112,7 +112,7 @@ export interface ChatRowView {
 
 // ---- messages as the floor reads them ------------------------------------------------------------------------------------------
 
-export const MESSAGE_COLUMNS = {
+const MESSAGE_COLUMNS = {
   id: true,
   threadId: true,
   authorKind: true,
@@ -125,7 +125,7 @@ export const MESSAGE_COLUMNS = {
   at: true,
 } as const satisfies Prisma.MessageSelect
 
-export type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COLUMNS }>
+type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COLUMNS }>
 
 interface Seen {
   readonly files: ReadonlyMap<string, FileView>
