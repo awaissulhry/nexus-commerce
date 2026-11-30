@@ -10,6 +10,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { LIFECYCLE_TONE, LINE_STATE_TONE, NAMESPACES, NS, type Lifecycle, type LineState, type Notice, type Phrase } from './model'
 import './transfers.css'
+// owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
+import { chipClassOf } from '../../_shared/record-frame/band-chip'
 
 /** The page's catalogues (`warehouse-transfers`, the list frame's `lists`, the units of `stock`) around a view. */
 export function TransfersMessages({ children }: { children?: ReactNode }) {
@@ -42,10 +44,11 @@ export function useWords() {
   return { t, say, locale, day }
 }
 
-export function LifecyclePill({ lifecycle }: { lifecycle: Lifecycle }) {
+// owr-b-6c: `flag` (default off: the list unchanged) draws it as the record band's ONE status — the design's flag in its own tone.
+export function LifecyclePill({ lifecycle, flag = false }: { lifecycle: Lifecycle; flag?: boolean }) {
   const { t } = useWords()
   return (
-    <Pill tone={LIFECYCLE_TONE[lifecycle]} dot>
+    <Pill tone={LIFECYCLE_TONE[lifecycle]} dot {...(flag ? { className: chipClassOf(LIFECYCLE_TONE[lifecycle]) } : {})}>
       {t(`lifecycle.${lifecycle}`)}
     </Pill>
   )

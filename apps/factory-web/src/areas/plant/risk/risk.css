@@ -30,20 +30,12 @@
 }
 
 .fw-rk-band,
-.fw-rk-head,
-.fw-rk-meta {
+.fw-rk-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-8) var(--nds-space-16);
-  min-width: 0;
-}
-
-.fw-rk-record-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
   min-width: 0;
 }
 

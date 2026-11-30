@@ -6,7 +6,7 @@ import { attendanceCan } from '../model'
 import { TimesheetView, type TimesheetModel } from './view/TimesheetView'
 
 /** SCR-157-timesheet — a person's month, made-up people only: HR with the hours, a lead with the days' state alone. */
-const sheet = (over: Partial<TimesheetModel> = {}): TimesheetModel => ({ prefix: PREFIX, can: attendanceCan(PEOPLE_ROLES.hr), loaded: { status: 'ready', value: TIMESHEET }, gateShut: false, busy: false, problem: null, dialog: null, at: '2026-11-02T09:42:00.000Z', person: 'Anna Esempio', ...over })
+const sheet = (over: Partial<TimesheetModel> = {}): TimesheetModel => ({ prefix: PREFIX, can: attendanceCan(PEOPLE_ROLES.hr), loaded: { status: 'ready', value: TIMESHEET }, gateShut: false, busy: false, problem: null, dialog: null, ...over })
 
 export const designScreen = defineDesignScreen<TimesheetModel>({
   screen: 'SCR-157-timesheet',

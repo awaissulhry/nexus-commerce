@@ -43,14 +43,12 @@ function Page({ exportId }: { exportId: string }) {
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [withdrawing, setWithdrawing] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const ownUntil = useRef(0)
 
   const read = useCallback(async () => {
     if (!can.view) return
     try {
       setLoaded({ status: 'ready', value: await getExport(api, exportId) })
-      setAsOf(new Date().toISOString())
     } catch (error) {
       const words = payrollProblem(error)
       setLoaded(words.key === 'problem.notFound' ? { status: 'notFound' } : words.key === 'problem.forbidden' ? { status: 'forbidden' } : { status: 'error', problem: words.key })
@@ -61,7 +59,8 @@ function Page({ exportId }: { exportId: string }) {
     void read()
   }, [read])
 
-  const live = useLive(
+  // owr-b-6c (W12): the band says no Live any more; the stream still reads the export again on a change and on a reconnect.
+  useLive(
     (change) => {
       if (liveMatches(change, ['payroll_export.'])) void read()
     },
@@ -98,5 +97,5 @@ function Page({ exportId }: { exportId: string }) {
     },
   }
 
-  return <PastExportView model={{ prefix, can, loaded, live, asOf, values, onlyChanged, withdrawing, dialogs: dialogs.dialogs, notice }} actions={actions} />
+  return <PastExportView model={{ prefix, can, loaded, values, onlyChanged, withdrawing, dialogs: dialogs.dialogs, notice }} actions={actions} />
 }

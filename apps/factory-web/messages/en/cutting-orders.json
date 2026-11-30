@@ -9,11 +9,6 @@
     "title": "You cannot open this",
     "body": "This needs the right “{right}”. Ask an administrator to give it to your role."
   },
-  "live": {
-    "connecting": "Connecting to live updates",
-    "live": "Live",
-    "offline": "Offline: figures as last read"
-  },
   "kind": {
     "LEATHER": "Leather",
     "FABRIC": "Fabric"

@@ -1,13 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { CheckCheck, FileText, FileX, MoreHorizontal, Send, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, Tabs, type TabItem } from '@nexus/ui/components'
-import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { CheckCheck, FileText, FileX, Send, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
-import type { LiveState } from '../../../../_shared/hooks'
 import type { Part, Phrase } from '../../../model'
 import type { CutOrderRecord, Printer, PrintAnswer, Reconciliation, RollCandidates } from '../../api'
 import { backHeld, cancelHeld, liveLays, ORDER_TABS, ORDER_TONE, ORDERS_NAMESPACE, orderMaterial, planPhrase, releaseHeld, sheetHref, type OrderTab, type OrdersCan, type ReconcileDraft } from '../../model'
@@ -20,6 +18,9 @@ import { rightRef } from '../../../../../../lib/i18n/rights'
 // F-PR-02: "Customers: A, B" on the band.
 import { useProductionWords } from '../../../../../../lib/production/words'
 import { customersText } from '../../../../_shared/customer/model'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the cut order on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../../_shared/record-frame/band-chip'
 
 export type OrderDialog =
   | { readonly kind: 'rolls'; readonly layId: string }
@@ -37,7 +38,6 @@ export interface CutOrderRecordModel {
   readonly record: { readonly status: 'loading' | 'ready' | 'forbidden' | 'missing' | 'error'; readonly value: CutOrderRecord | null; readonly problem: string | null }
   /** Ordered, cut and recut per line and size, the fabric per lay (Pieces, Yield, Reconcile cut). */
   readonly recon: Part<Reconciliation>
-  readonly live: LiveState
   readonly dialog: OrderDialog | null
   /** Allocate rolls: the rolls of the fabric (read when the dialog opens). */
   readonly candidates: Part<RollCandidates>
@@ -98,39 +98,42 @@ function Record({ model, actions }: { model: CutOrderRecordModel; actions?: CutO
   const missing = !model.can.view ? 'production.cutting.view' : null
   if (missing || loaded.status !== 'ready' || !loaded.value) {
     const busy = loaded.status === 'loading' && !missing
+    // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 39): before the cut order is read (no right, reading, not found, a failed
+    // read) the page draws the same design band as once it is read (‹ Cutting and its word, a Skeleton while it reads) with today's card.
     return (
-      <div className="fw-ct">
-        <DetailHeader dense backAsChild backLabel={<Link href={listHref}>{t('record.back')}</Link>} title={busy ? <Skeleton width={240} height={22} /> : t('record.title')} />
-        <Card padded aria-busy={busy}>
-          {busy ? (
-            <div className="fw-ct-body">
-              <p className="fw-ct-hint" role="status">
-                <Spinner size={14} /> {t('record.loading')}
-              </p>
-              {Array.from({ length: 5 }, (_, index) => (
-                <Skeleton key={index} height={22} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={missing || loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              title={missing ? t('record.state.forbidden.title') : t(`record.state.${loaded.status === 'ready' ? 'missing' : loaded.status}.title`)}
-              description={missing ? t('noAccess.body', { right: rightRef(missing) }) : loaded.status === 'error' ? t(loaded.problem ?? 'problem.read') : t(`record.state.${loaded.status === 'ready' ? 'missing' : loaded.status}.body`)}
-              action={
-                loaded.status === 'error' && !missing ? (
-                  <Button size="sm" onClick={() => actions?.onRetry?.()}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  <Button size="sm" asChild>
-                    <Link href={listHref}>{t('record.backToList')}</Link>
-                  </Button>
-                )
-              }
-            />
-          )}
-        </Card>
-      </div>
+      <RecordFrame recordType="CutOrder" personId={null} thread={null} threadLabel={t('record.title')} band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: busy ? <Skeleton width={240} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}>
+        <div className="fw-ct">
+          <Card padded aria-busy={busy}>
+            {busy ? (
+              <div className="fw-ct-body">
+                <p className="fw-ct-hint" role="status">
+                  <Spinner size={14} /> {t('record.loading')}
+                </p>
+                {Array.from({ length: 5 }, (_, index) => (
+                  <Skeleton key={index} height={22} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={missing || loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
+                title={missing ? t('record.state.forbidden.title') : t(`record.state.${loaded.status === 'ready' ? 'missing' : loaded.status}.title`)}
+                description={missing ? t('noAccess.body', { right: rightRef(missing) }) : loaded.status === 'error' ? t(loaded.problem ?? 'problem.read') : t(`record.state.${loaded.status === 'ready' ? 'missing' : loaded.status}.body`)}
+                action={
+                  loaded.status === 'error' && !missing ? (
+                    <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                      {t('common.retry')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" asChild>
+                      <Link href={listHref}>{t('record.backToList')}</Link>
+                    </Button>
+                  )
+                }
+              />
+            )}
+          </Card>
+        </div>
+      </RecordFrame>
     )
   }
   return <Ready record={loaded.value} model={model} actions={actions} />
@@ -156,7 +159,11 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
   const backWhy = say(backHeld(record, model.can, model.busy))
   const cancelWhy = say(cancelHeld(record, model.can, model.busy))
   const held = record.lines.filter((line) => line.workOrder.status === 'ON_HOLD')
-  const more = [
+  // ONE main: Release (a planned cut order) │ Reconcile cut (else; the primary once cut) — today's. The lay sheet / cut ticket PDF (a paper,
+  // today the button beside it) is the ⋯'s TOP line, a link that opens it in a new tab; then today's lines: Back to planning, Cancel,
+  // Copy the number.
+  const more: MenuItemDef[] = [
+    { id: 'sheet', label: t('record.sheet'), icon: <FileText size={14} aria-hidden />, href: sheetHref(model.prefix, order.id), target: '_blank' as const },
     { id: 'back', label: t('record.toPlanning'), disabled: !!backWhy, description: backWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'back' }) },
     { id: 'cancel', label: t('record.cancelAction'), tone: 'danger' as const, disabled: !!cancelWhy, description: cancelWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) },
     {
@@ -168,51 +175,57 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
     },
   ]
   const customers = customersText(order.customers, model.customerNames ?? false)
+  const chip = (words: string, key: string) => (
+    <Tag key={key} tone="neutral" className={chipClassOf('neutral')}>
+      {words}
+    </Tag>
+  )
   return (
+    <RecordFrame
+      recordType="CutOrder"
+      personId={null}
+      thread={null /* a cut order has no conversation of its own */}
+      threadLabel={t('record.titleOf', { number: order.number })}
+      band={{
+        back: <Link href={`${model.prefix}/production/cutting`}>{t('record.back')}</Link>,
+        // owr-b-6c (plan § 3 D12, pattern M): ‹ Cutting · "Cut order · CO-…" (the noun stays, as today) · ONE pill (its status, today in
+        // the meta) · the chips (kind · material · the plan · due · its work orders and styles · its customers — today one hint in the
+        // band and one line under it), each the design's flag · Release │ Reconcile cut · ⋯ (the lay sheet first, the shell's Print INSIDE
+        // it, the Keyboard line). No Live word (W12).
+        title: t('record.titleOf', { number: order.number }),
+        status: (
+          <Pill tone={ORDER_TONE[order.status]} className={chipClassOf(ORDER_TONE[order.status])}>
+            {t(`status.${order.status}`)}
+          </Pill>
+        ),
+        meta: (
+          <>
+            {chip(t(`kind.${order.kind}`), 'kind')}
+            {chip(orderMaterial(order), 'material')}
+            {chip(t(plan.key, plan.params), 'plan')}
+            {order.dueDate ? chip(t('record.due', { date: formatDate(`${order.dueDate}T12:00:00Z`, { locale, timeZone: model.timeZone }) }), 'due') : null}
+            {chip(t('record.workOrders', { list: order.workOrders.map((workOrder) => workOrder.number).join(', '), styles: order.styles.map((style) => style.code).join(', ') }), 'orders')}
+            {/* F-PR-02 (06-tree A.5 O-CO-rec): its customers, names only to readers who may see them (else their codes). */}
+            {customers ? chip(words.t('customer.facts', { names: customers }), 'customers') : null}
+          </>
+        ),
+        primary:
+          order.status === 'PLANNED' ? (
+            <Button size="sm" variant="primary" heldReason={releaseWhy} onClick={() => actions?.onRelease?.()}>
+              {model.busy ? <Spinner size={12} /> : <Send size={14} aria-hidden />} {t('record.release')}
+            </Button>
+          ) : (
+            <Button size="sm" variant={order.status === 'CUT' ? 'primary' : undefined} heldReason={reconcileWhy} onClick={() => actions?.onDialog?.({ kind: 'reconcile' })}>
+              <CheckCheck size={14} aria-hidden /> {t('record.reconcile')}
+            </Button>
+          ),
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
+    >
     <div className="fw-ct">
-      <div className="fw-ct-band">
-        <DetailHeader
-          dense
-          backAsChild
-          backLabel={<Link href={`${model.prefix}/production/cutting`}>{t('record.back')}</Link>}
-          title={t('record.titleOf', { number: order.number })}
-          meta={
-            <span className="fw-ct-inline">
-              <Pill tone={ORDER_TONE[order.status]}>{t(`status.${order.status}`)}</Pill>
-              <span className="fw-ct-hint">
-                {t(`kind.${order.kind}`)} · {orderMaterial(order)} · {t(plan.key, plan.params)}
-                {order.dueDate ? ` · ${t('record.due', { date: formatDate(`${order.dueDate}T12:00:00Z`, { locale, timeZone: model.timeZone }) })}` : ''}
-              </span>
-            </span>
-          }
-          status={<span className="fw-ct-status">{t(`live.${model.live}`)}</span>}
-          actions={
-            <span className="fw-ct-actions">
-              <Button size="sm" asChild>
-                <a href={sheetHref(model.prefix, order.id)} target="_blank" rel="noopener noreferrer">
-                  <FileText size={14} aria-hidden /> {t('record.sheet')}
-                </a>
-              </Button>
-              {order.status === 'PLANNED' ? (
-                <Button size="sm" variant="primary" heldReason={releaseWhy} onClick={() => actions?.onRelease?.()}>
-                  {model.busy ? <Spinner size={12} /> : <Send size={14} aria-hidden />} {t('record.release')}
-                </Button>
-              ) : (
-                <Button size="sm" variant={order.status === 'CUT' ? 'primary' : undefined} heldReason={reconcileWhy} onClick={() => actions?.onDialog?.({ kind: 'reconcile' })}>
-                  <CheckCheck size={14} aria-hidden /> {t('record.reconcile')}
-                </Button>
-              )}
-              <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('record.more') }} items={more} />
-            </span>
-          }
-        />
-        <p className="fw-ct-hint">
-          {t('record.workOrders', { list: order.workOrders.map((workOrder) => workOrder.number).join(', '), styles: order.styles.map((style) => style.code).join(', ') })}
-          {/* F-PR-02 (06-tree A.5 O-CO-rec): its customers, names only to readers who may see them (else their codes). */}
-          {customers ? ` · ${words.t('customer.facts', { names: customers })}` : ''}
-        </p>
-        <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" />
-      </div>
+      <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" />
 
       {model.notice && (
         <Banner
@@ -244,5 +257,6 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       {model.dialog?.kind === 'void' && <VoidDialog record={record} model={model} ticketId={model.dialog.ticketId} actions={actions} />}
       {(model.dialog?.kind === 'back' || model.dialog?.kind === 'cancel') && <ReasonDialog record={record} model={model} kind={model.dialog.kind} actions={actions} />}
     </div>
+    </RecordFrame>
   )
 }
