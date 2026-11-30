@@ -6,6 +6,7 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
+import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-24: StatusPill's `flag` in the record band
 import { NAMESPACES, NS, STATUS_TONE, statusKey, targetPhrase, type Notice, type Phrase, type ProjectStatus } from './model'
 import './parts.css'
 
@@ -48,10 +49,17 @@ export function useWords(ns: string = NS) {
   return { t, shared, say, locale, day, when }
 }
 
-/** Active · On hold · Closed, in one word (the same in the list, the band and the portal). */
-export function StatusPill({ status }: { status: ProjectStatus }) {
+/**
+ * Active · On hold · Closed, in one word (the same in the list, the band and the portal). owr-b-24: `flag` — drawn in the record band
+ * as the design's flag in its tone (band-chip.ts chipClassOf, the one way); absent: as before.
+ */
+export function StatusPill({ status, flag = false }: { status: ProjectStatus; flag?: boolean }) {
   const shared = useT(NS)
-  return <Pill tone={STATUS_TONE[status]}>{shared(statusKey(status))}</Pill>
+  return (
+    <Pill tone={STATUS_TONE[status]} className={flag ? chipClassOf(STATUS_TONE[status]) : undefined}>
+      {shared(statusKey(status))}
+    </Pill>
+  )
 }
 
 /** The target date, and beside it its state in words when overdue (red) or near (amber): never colour alone. */

@@ -8,8 +8,6 @@
   "band": {
     "back": "Progetti",
     "moreLabel": "Altre azioni del progetto",
-    "lead": "Responsabile: {name}",
-    "season": "Stagione {season}",
     "more": {
       "edit": "Modifica i dettagli…",
       "hold": "Metti in pausa",
