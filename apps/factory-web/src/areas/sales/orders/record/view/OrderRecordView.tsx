@@ -203,7 +203,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
-  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
+  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -540,14 +540,14 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
-          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items, the
-          // shell's Live and Print move to the Overview (BandDoors: Order facts' Print + More ▾, Where it is now's Live).
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items and the
+          // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
           // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
           // `chatInBand` — the design draws Chat in the order's band.
           ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName } : {}),
         }}
       >
-        <BandDoorsContext.Provider value={model.flow ? { print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
+        <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
         {/* F-OP-210: the factory's TabLink (no prefetch: a pick re-writes every tab's href). */}
