@@ -23,7 +23,8 @@
     "why": "Metti in sospeso questa spedizione: perché?",
     "whyHint": "Per esempio: il cliente ha chiesto di aspettare",
     "whyHeld": "Prima di’ perché: lo storico lo tiene",
-    "put": "Metti in sospeso"
+    "put": "Metti in sospeso",
+    "failed": "Non è stato possibile leggere se questa spedizione è in sospeso"
   },
   "cancel": {
     "act": "Annulla la spedizione",
@@ -48,7 +49,9 @@
     "carrier": "Vettore",
     "eta": "Arrivo previsto (se lo sai)",
     "ourWarehouse": "Il nostro {name}",
-    "customer": "Indirizzo di {name}"
+    "customer": "Indirizzo di {name}",
+    "whereFailed": "Non è stato possibile leggere dove va",
+    "failed": "Non è stato possibile leggere il vettore, l’arrivo previsto e i numeri di tracciamento"
   },
   "carrier": {
     "DHL": "DHL",
@@ -90,7 +93,8 @@
     "add_other": "Aggiungi {count} capi",
     "draft_one": "bozza · {count} capo",
     "draft_other": "bozza · {count} capi",
-    "merge": "Unisci in questa"
+    "merge": "Unisci in questa",
+    "failed": "Non è stato possibile leggere cosa può ancora andare su questa spedizione"
   },
   "papers": "Il DDT, le etichette e i documenti:",
   "openInWarehouse": "Apri {number} in Magazzino",

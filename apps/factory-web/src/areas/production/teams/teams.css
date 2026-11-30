@@ -303,11 +303,15 @@
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
 }
+/* owr-s3-17 (look re-shoot 4, R4-2 "the row 77 high, design 81"; base.css:58 `body{…line-height:1.45}`, v2.css:1116 `.tm-t{…display:
+   grid;gap:3px}` with its `<b>` at 13 px and its `<small>` at 12 px): the row's two lines of words at the design's line height, so a
+   row (and an "Add a team" card) with a flag comes to the design's height. The flags keep their own line height (the base's band chip). */
 .fw-tm-row-t {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
+  line-height: 1.45;
 }
 .fw-tm-row-name {
   display: inline-flex;
@@ -491,6 +495,19 @@
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
+}
+/* owr-s3-17 (look re-shoot 4, R4-2; teams.js:105 `pFace(pid, 44)`, v2.css:67 `.av{…font-size:calc(var(--s) * .38)}`): the person's face
+   in "Lend {name}" is the design's 44 px (the picture part's large size is 48; three classes, so this rule stands over it whatever
+   the order of the two sheets) */
+.fw-tm-lend-who > .fw-ppic.is-lg {
+  width: 44px;
+  height: 44px;
+  font-size: calc(44px * 0.38);
+}
+/* owr-s3-17 (R4-2; teams.js:105 `<p class="muted" style="margin:0">`: the body's 13 px in the second text colour — not the 12 px of a
+   `.small` line): Lend's sentence "The home team stays. …" */
+.fw-tm-lend > .fw-tm-note {
+  font-size: var(--nds-font-size-base);
 }
 .fw-tm-fieldset {
   display: flex;

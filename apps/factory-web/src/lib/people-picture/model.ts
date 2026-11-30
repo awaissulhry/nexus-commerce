@@ -90,11 +90,6 @@ export function iconOf(id: string | null | undefined): PictureIcon | null {
   return isIcon(id) ? id : null
 }
 
-/** The tone of a colour; an unknown or missing colour → slate. */
-export function toneOf(colour: string | null | undefined): PictureTone {
-  return isTone(colour) ? colour : 'slate'
-}
-
 /**
  * owb-ss-lm3b (look match; prototype uPic / avatar: every picture with no colour of its own still has one, kept by its name) — the tone
  * of a name: the same name always the same of the 10 tones; no name → slate.
