@@ -10,7 +10,7 @@ import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { erasedAmong, erasedForOutside } from './feed-depth'
 import { mayOnThread, mayShare, wallScopeOf } from './records'
-import { contextOf, ensureThread, officeRecord, scopeOfThread, writeMessage, type RecordRef } from './threads'
+import { contextOf, ensureThread, officeRecord, writeMessage, type RecordRef } from './threads'
 import { walledForOutside } from '../files/content-wall' // fix-wall-1
 import { workerGatesFor } from '../../modules/people/privacy/worker-gate' // tw-s S.2: a pinned floor note behind the site's gate
 
@@ -129,7 +129,8 @@ export async function listPins(caller: CommandCaller, record: RecordRef): Promis
     // Row-level security shows a partner only its own party's thread and pins; "none" and "not yours" look the same.
     const partyId = context.audience === 'partner' ? context.partyId : null
     const thread = await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: { id: true, companyId: true, siteId: true, partyId: true } })
-    if (!thread || partyId === null || thread.partyId !== partyId || !mayOnThread(actor, THREADS_READ, record.type, scopeOfThread(thread))) return null
+    // owr-s1-1 (D2 a): the thread's scope with its group's facts (a chat group's people: the group wall).
+    if (!thread || partyId === null || thread.partyId !== partyId || !mayOnThread(actor, THREADS_READ, record.type, await wallScopeOf(client, { ...thread, recordType: record.type, recordId: record.id }))) return null
     // A portal reader never reads a floor note (an office note): no gate to read.
     return { pins: await pinsOf(client, thread.id, false), removed: null, workerShown: false }
   })

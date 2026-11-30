@@ -601,7 +601,8 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
       thread = await client.thread.findFirst({ where: recordWhere(record), select: THREAD_COMMON })
-      if (thread && !mayOnThread(actor, THREADS_READ, record.type, scopeOfThread(thread))) thread = null
+      // owr-s1-1 (D2 a): the thread's scope with its group's facts (a chat group's people: the group wall); any other type as its row.
+      if (thread && !mayOnThread(actor, THREADS_READ, record.type, await wallScopeOf(client, thread))) thread = null
     }
     if (!thread) return EMPTY
     const rows = (await client.message.findMany({
@@ -933,7 +934,8 @@ export async function mentionProblems(tx: CommandTx, context: RequestContext, th
       continue
     }
     // Their grants as a signed-in session would hold them (two-factor taken as proved: they will prove it to open it).
-    const reader: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
+    // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
+    const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
     if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope)) problems.push({ path, message: "This person cannot read this record's thread." })
   }
   return problems
@@ -963,7 +965,8 @@ export async function mentionablePeople(caller: CommandCaller, record: RecordRef
     })
     const people: Array<{ id: string; name: string }> = []
     for (const user of users) {
-      const reader: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, user.id, now), true) }
+      // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
+      const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, user.id, now), true) }
       if (mayOnThread(reader, THREADS_READ, record.type, scope)) people.push({ id: user.id, name: user.displayName })
     }
     // ---- T7 (production lane agreement): the tags a module registered (./people-tags: the record's production supervisor),

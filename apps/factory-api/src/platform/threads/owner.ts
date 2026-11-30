@@ -162,7 +162,8 @@ export async function setThreadOwner(caller: CommandCaller, record: RecordRef, b
       const words = 'Choose an active office person who can read this conversation.'
       const user = await tools.tx.user.findUnique({ where: { id: body.ownerId }, select: { id: true, status: true, audience: true } })
       if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') throw new ValidationError(words, [{ path: 'body/ownerId', message: words }])
-      const reader: Actor = { audience: 'office', tenantId: context.tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, user.id, tools.now), true) }
+      // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
+      const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, user.id, tools.now), true) }
       // B-PR-08a part 2: a work order's, hold's or NCR's thread is answered only by someone who reaches its customer (its wall party).
       if (!mayOnThread(reader, THREADS_READ, record.type, await wallScopeOf(tools.tx, thread))) throw new ValidationError(words, [{ path: 'body/ownerId', message: words }])
     }
