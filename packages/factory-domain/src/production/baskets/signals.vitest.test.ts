@@ -3,6 +3,7 @@ import { CALL_REFUSALS } from '../calls/rules'
 import {
   ACCESS_ASK_CODE,
   ACCESS_REFUSALS,
+  askCodesBy,
   askTakesIt,
   askTo,
   callFileKindOf,
@@ -15,6 +16,7 @@ import {
   floorTypesFor,
   isAccessAskCode,
   isAnyFloorAskCode,
+  isAskTo,
   isCallSpot,
   isFloorAskCode,
   isLateDays,
@@ -110,6 +112,33 @@ describe('owr-s5-15: the locked basket\'s one-tap ask (ASK_ACCESS, P/core.js:388
       expect(refusal.fix.length).toBeGreaterThan(0)
       expect(refusal.message).not.toMatch('\u22ef')
     }
+  })
+})
+
+describe('owr-s5-15: the ask goes to the person PICKED (lead 14\'s yes, W-19 (2); P help window: the five under both)', () => {
+  it('the picked person wins for every ask of the window; none picked (an old call: null) → by its code', () => {
+    for (const code of FLOOR_ASK_CODES) {
+      expect(askTo(code, 'DESIGNER'), code).toBe('DESIGNER')
+      expect(askTo(code, 'TEAM_LEADER'), code).toBe('TEAM_LEADER')
+    }
+    expect(askTo('ASK_LOGO', null)).toBe('DESIGNER')
+    expect(askTo('ASK_OTHER', null)).toBe('TEAM_LEADER')
+    expect(askTo('ASK_TO_PATCH', undefined)).toBe('TEAM_LEADER')
+  })
+
+  it('the locked basket\'s ask stays the team leader\'s; a problem or another call has no asked person', () => {
+    expect(askTo('ASK_ACCESS', 'DESIGNER')).toBe('TEAM_LEADER')
+    expect(askTo('DAMAGED', 'DESIGNER')).toBeNull()
+    expect(askTo('MAINTENANCE', 'TEAM_LEADER')).toBeNull()
+  })
+
+  it('the codes by their code\'s answerer (what a call that names nobody goes by)', () => {
+    expect(askCodesBy('DESIGNER')).toEqual(['ASK_LOGO', 'ASK_PATCH', 'ASK_UNCLEAR'])
+    expect(askCodesBy('TEAM_LEADER')).toEqual(['ASK_TO_PATCH', 'ASK_OTHER', 'ASK_ACCESS'])
+    expect(isAskTo('DESIGNER')).toBe(true)
+    expect(isAskTo('TEAM_LEADER')).toBe(true)
+    expect(isAskTo('OFFICE')).toBe(false)
+    expect(isAskTo(null)).toBe(false)
   })
 })
 

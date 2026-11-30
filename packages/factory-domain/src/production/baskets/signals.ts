@@ -40,8 +40,10 @@ export type FloorCallGroup = (typeof FLOOR_CALL_GROUPS)[number]
 /** Who answers an ask (the ask tile's "to" chip). */
 export const ASK_TO_KINDS = ['DESIGNER', 'TEAM_LEADER'] as const
 export type AskTo = (typeof ASK_TO_KINDS)[number]
+export const isAskTo = (value: unknown): value is AskTo => (ASK_TO_KINDS as readonly unknown[]).includes(value)
 
-/** Settle 5: who answers each ask, fixed by the code. */
+/** Settle 5: who answers each ask by its code — owr-s5-15 (lead 14's yes, W-19 (2)): the answerer when the worker picked nobody (every
+ *  call sent before HelpCall.askTo, and an ask that names nobody); the person PICKED in the Ask window wins (askTo below). */
 export const ASK_TO: Readonly<Record<FloorAskCode, AskTo>> = Object.freeze({
   ASK_LOGO: 'DESIGNER',
   ASK_PATCH: 'DESIGNER',
@@ -78,10 +80,22 @@ export const isAnyFloorAskCode = (code: unknown): code is FloorAnyAskCode => isF
 /** "I take it" stands on an ask that waits — never on the locked basket's ask: the team leader only answers it (P/fsteps.js:138). */
 export const askTakesIt = (code: string): boolean => !isAccessAskCode(code)
 
-/** Who answers a call of this code: an ask's fixed answerer (the locked basket's ask: the team leader); null for any other code. */
-export function askTo(code: string): AskTo | null {
+/**
+ * Who answers a call of this code. owr-s5-15 (lead 14's yes, W-19 (2); design P help window: the five needs under BOTH Designer and
+ * Team leader, the ask goes to the one picked): `chosen` — the person the worker PICKED (HelpCall.askTo) — wins for an ask of the
+ * window; none (null: every call sent before, an ask that names nobody) → by its code (ASK_TO). The locked basket's ask: always the team
+ * leader. Null for any other code (its type's team answers), whatever `chosen` says.
+ */
+export function askTo(code: string, chosen?: AskTo | null): AskTo | null {
   if (isAccessAskCode(code)) return 'TEAM_LEADER'
-  return isFloorAskCode(code) ? ASK_TO[code] : null
+  if (!isFloorAskCode(code)) return null
+  return chosen ?? ASK_TO[code]
+}
+
+/** owr-s5-15: the ask codes whose answerer BY THE CODE is `to` (a call that names nobody goes by these): the window's five and the
+ *  locked basket's ask. */
+export function askCodesBy(to: AskTo): readonly FloorAnyAskCode[] {
+  return FLOOR_ALL_ASK_CODES.filter((code) => askTo(code) === to)
 }
 
 /** The window a code belongs to, or null (a call type the basket page does not list: TEAM_LEADER, MAINTENANCE …). owr-s5-15: the
