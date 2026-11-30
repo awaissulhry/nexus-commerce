@@ -4,6 +4,10 @@ import { useState, type ReactNode } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation'
 import { MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives' // owr-s2-16b: the head's "How it adds up"
+import { List } from 'lucide-react' // owr-s2-16b (prototype ic('list'))
+import { useFlowWords } from '../../flow-words' // owr-s2-16b
+import { planOf } from '../plan' // owr-s2-16b: the payment steps left (the design's answer)
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { tabHref } from '../../../../../_shared/record-frame/address'
@@ -12,7 +16,7 @@ import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
-import { totalsOf, type TotalsDoor } from '../totals'
+import { stillToPayOf, totalsOf, type TotalsDoor } from '../totals'
 import { Facts, Fold, GapRow } from './parts' // F-CM-k1: the shared parts (a gap, the fold, the facts)
 import { useSay } from './say'
 
@@ -42,6 +46,27 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   const settlementPart = model.can.viewInvoices ? model.settlement : null
   const totals = totalsOf({ order, settlement: settlementPart?.value ?? null, can: model.can, marginNow: model.margin?.part?.value?.estimateMarginPct ?? null, today: model.today })
   const title = t('moneyTab.totals.title')
+  const f = useFlowWords() // owr-s2-16b
+  // owr-s2-16b (look round 2 S2-15; prototype rec.js:656-660 moneyTab "Totals"): on the design face the head holds "How it adds up" (price
+  // readers) and the ONE ⓘ; the answer is the design's sentence ("Not settled yet. 2 payment steps left." / "Settled. Nothing is left to
+  // pay."); the four tiles stay; what is left, how it adds up and the facts open under "How it adds up". The ⋯ only while it holds
+  // Close unsettled… (a working door). A reader without the price grain keeps what is left in words (the design's words face).
+  const design = !!model.flow
+  const fold = design && !!totals.tiles
+  const schedule = design ? (model.schedule?.value ?? null) : null
+  const stepsLeft = schedule ? planOf({ order, schedule, settlement: settlementPart?.value ?? null, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlementPart?.value ?? null) }).rows.filter((row) => !row.done).length : null
+  const answer: ReactNode =
+    design && totals.answer.key === 'moneyTab.totals.left' && stepsLeft !== null && stepsLeft > 0 ? (
+      <>
+        <strong>{f('owr.money.notSettled')}</strong> {f('owr.money.stepsLeft', { count: stepsLeft })}
+      </>
+    ) : design && totals.settled ? (
+      <>
+        <strong>{f('owr.money.settled')}</strong> {f('owr.money.nothingLeft')}
+      </>
+    ) : (
+      say(totals.answer)
+    )
   const doorOf = (door: TotalsDoor): ReactNode =>
     door === 'shipments' ? (
       <TabLink className="fw-pt-link" href={tabHref(recordHref, 'shipments', search)}>
@@ -74,8 +99,23 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   // A settlement read that failed (invoices.view): one line with its own Try again, where the tiles would be.
   const failed = settlementPart?.problem ? <PartFailed part={t('moneyTab.totals.part')} problem={settlementPart.problem} onRetry={() => actions?.onRetryPart?.('settlement')} /> : null
   return (
-    <Section id="totals" {...sectionMarkOf(model.flow, 'totals')} title={title} answer={say(totals.answer)} more={<LineMenuButton label={t('moneyTab.totals.more')} items={items} />} info={info}>
-      <div className={`fw-om-tt${totals.tiles ? '' : ' is-np'}${left ? '' : ' is-nr' /* F-OM-fx3 (W-05) */}${doorless ? ' is-nd' /* F-OM-fx5w (N10) */ : ''}`}>
+    <Section id="totals"
+      {...sectionMarkOf(model.flow, 'totals')}
+      title={title}
+      answer={answer}
+      buttons={
+        fold && (left || totals.facts.length > 0)
+          ? [
+              <Button key="adds" size="sm" aria-pressed={adding} aria-expanded={adding} onClick={() => setAdding((now) => !now)}>
+                <List size={13} aria-hidden /> {f('owr.money.addsUp')}
+              </Button>,
+            ]
+          : undefined
+      }
+      more={!design || totals.close ? <LineMenuButton label={t('moneyTab.totals.more')} items={design ? items.filter((item) => item.id === 'close') : items} /> : undefined}
+      info={info}
+    >
+      <div className={`fw-om-tt${totals.tiles ? '' : ' is-np'}${left && (!fold || adding) ? '' : ' is-nr' /* F-OM-fx3 (W-05); owr-s2-16b: folded on the design face */}${doorless ? ' is-nd' /* F-OM-fx5w (N10) */ : ''}`}>
         {failed ? <div className="fw-om-tt-t">{failed}</div> : null}
         {totals.tiles && !failed ? (
           <div className="fw-om-tt-t">
@@ -87,7 +127,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
           </div>
         ) : null}
         {/* F-OM-fx3 (W-05): an empty part is one line (the head's answer), never a heading over nothing. */}
-        {left ? (
+        {left && (!fold || adding) ? (
         <div className="fw-om-tt-r">
           {totals.settledRow || totals.gaps.length > 0 ? <h3 className="fw-pt-h3">{totals.settled ? t('moneyTab.totals.nothingLeft') : t('moneyTab.totals.whatIsLeft', { count: totals.gaps.length })}</h3> : null}
           {totals.settledRow ? (
@@ -97,7 +137,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
           )}
           {totals.adds ? (
             <>
-              <Fold open={adding} onToggle={() => setAdding((now) => !now)} label={t('moneyTab.totals.adds.title')} hint={t('moneyTab.totals.adds.hint')} />
+              {fold ? null : <Fold open={adding} onToggle={() => setAdding((now) => !now)} label={t('moneyTab.totals.adds.title')} hint={t('moneyTab.totals.adds.hint')} />}
               {adding ? (
                 <table className="fw-om-adds">
                   <tbody>
@@ -117,6 +157,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
           ) : null}
         </div>
         ) : null}
+        {fold && !adding ? null : (
         <Facts
           facts={totals.facts.map((fact) => ({
             key: fact.label.key,
@@ -131,6 +172,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
             ),
           }))}
         />
+        )}
       </div>
     </Section>
   )

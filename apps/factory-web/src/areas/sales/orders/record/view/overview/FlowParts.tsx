@@ -309,9 +309,15 @@ export function OrderTextCard({ card }: { readonly card: TextCard }) {
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend }: { readonly design: { readonly state: 'WAITS' | 'APPROVED' | 'CHANGE' | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: 'WAITS' | 'APPROVED' | 'CHANGE' | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
+  if (bare)
+    return (
+      <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>
+        <Send size={14} aria-hidden /> {f('design.send')}
+      </Button>
+    )
   return (
     <div className="fw-flow-design">
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>

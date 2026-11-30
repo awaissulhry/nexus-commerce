@@ -312,6 +312,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             picture={model.picture.read}
             confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.() } : null}
             linesHref={linesHref}
+            changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
+            people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
           />
           <Windows model={model} actions={actions} record={record} />
         </>

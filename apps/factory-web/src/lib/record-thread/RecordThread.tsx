@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
@@ -106,6 +106,11 @@ export interface RecordThreadActions extends FeedActions {
   onFollowUp?: (on: boolean) => void
   /** B-TH-288 (T1-F08): "/" from anywhere in the column outside a field opens "Search in the thread" (office, docked). */
   onSlash?: () => void
+  /**
+   * owr-s1-13 (look r8): the column stands in the chat panel — said once per record; the container starts a box nobody touched on the
+   * design's "Customer sees it" (the portal, when offered). Absent: the box keeps the container's start.
+   */
+  onChatStart?: () => void
 }
 
 /**
@@ -170,6 +175,14 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
       }
     : undefined
   // ---- end owr-s1-4
+  // owr-s1-13 (look r8): in the chat panel the container starts the box on "Customer sees it" — told once per record the column shows.
+  const chatStart = useRef(actions.onChatStart)
+  chatStart.current = actions.onChatStart
+  const inPanel = place !== null
+  const recordKey = `${composer.context.recordType}:${composer.context.recordId ?? ''}`
+  useEffect(() => {
+    if (inPanel) chatStart.current?.()
+  }, [inPanel, recordKey])
 
   // R / N from anywhere in the column outside a field (T5-F11); the feed's own J / K stay with the feed.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

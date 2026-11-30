@@ -5,7 +5,8 @@ import { amountProblem, floorPriceFound } from '../helpers/amount'
 
 /**
  * B-TH-205 — the composer's audience switch (threads plan T5; picture 3, approved 2026-11-17): who reads what I write, safe by
- * default. Every visit starts on "Office note", so nothing reaches a customer by mistake (P3); one click (or R) switches to
+ * default. Every visit starts on "Office note", so nothing reaches a customer by mistake (P3; owr-s1-13: in the chat panel the design's
+ * "Customer sees it" — the portal — first, `startDraft`); one click (or R) switches to
  * "Reply to <customer>" — the customer's real name, only when the record has a customer and the person may send mail. The whole
  * box takes the audience's colour and Send names it ("Add note" / "Send to Brand Alpha"). Typed text survives a switch;
  * @mentions are taken out of a mail and named. A work order's note may tick "For the floor". Held states: closed, no right,
@@ -251,9 +252,14 @@ export function withSavedReply(draft: ComposerDraft, filled: { body: string; aud
 }
 // ---- end th-backend-g step 1
 
-/** Every visit starts on Office note (P3); a person who may only send mail starts on the reply. */
-export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */): ComposerDraft {
-  return { mode: composerModes(context)[0] ?? 'note', body: '', forFloor: false }
+/**
+ * Every visit starts on Office note (P3); a person who may only send mail starts on the reply. owr-s1-13 (look r8; prototype core.js
+ * defaultUI `thread:'customer'`, chat.js :131): in the chat panel (`chat`) the box starts on "Customer sees it" — the customer's portal,
+ * when it is offered; never on the e-mail (a mail is not the chat the customer reads), so without the portal it stays on Office note.
+ */
+export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */, place: { readonly chat?: boolean } = {}): ComposerDraft {
+  const modes = composerModes(context)
+  return { mode: place.chat && modes.includes('portal') ? 'portal' : (modes[0] ?? 'note'), body: '', forFloor: false }
 }
 
 /** What stands in place of the box: the closed thread, no right to write, or the box itself. */

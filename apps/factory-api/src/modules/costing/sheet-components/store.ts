@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { pickOverhead } from '@nexus/factory-domain/costing/inputs'
 import type { ComponentFacts, ComponentStep, ComponentSubcontract, ComponentWorkshop, OtherCostFacts, PackagingTypeFacts } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -15,6 +15,7 @@ import { liveDefaults } from '../../shipping/cartons/store'
 import { companyOrTenant, dayOf, processCostingInputs } from '../inputs'
 import { activeRulesOf } from '../overhead-rules/overhead-rules'
 import { readCostingMaterials, type CostingStyleRow } from '../store'
+import { noColourway } from './refusals'
 // B-W2b-423: the garment without options (FIN-018) and the multi-level roll-up (FIN-019, KS4:02).
 import type { OptionParts } from '@nexus/factory-domain/costing/option-cost/rules'
 import { optionPartsOf, withoutOptionParts } from '../option-cost/parts'
@@ -261,7 +262,8 @@ export async function loadComponentFacts(db: Reader, style: CostingStyleRow, rev
   const colourway = options.colourwayId === undefined ? active[0] : active.find((entry) => entry.id === options.colourwayId)
   if (!colourway) {
     if (options.colourwayId !== undefined) throw new ValidationError('The colourway is not valid.', [{ path: 'colourwayId', message: 'Not an active colourway of this style.' }])
-    throw new NotFoundError('The style has no active colourway to cost.')
+    // owr-s4-15c (SP-16): still a 404 with the same words, now with its refusal code (./refusals noColourway).
+    throw noColourway()
   }
   const allLines = await withoutCustomerSupplied(db, revision.id, await readLines(db, revision.id, { sizes: style.sizes, colourwayIds: all.map((entry) => entry.id) }))
   // B-W2b-423 (FIN-018): the garment without options — a line or a step only for an option is the option's own cost.
