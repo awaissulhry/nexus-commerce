@@ -39,6 +39,9 @@ export type MoneyDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' |
 export type MoneyDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onSendLink' | 'onRecordPayment' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
 // ---- end F-CM-k2
 
+/** owr-s2-16 (prototype rec.js:483 `maxlength="200"`): the promise window's "Why (if you want)" — the office's own note. */
+export const PROMISE_WHY_MAX = 200
+
 /**
  * The order studio's dialogs: Change promise date (the order or chosen lines, the reason; the first promise never
  * changes), Mark ready (a reason; F-OO-112: only once quality released every piece), Close order (settled: a confirm; not settled:
@@ -170,6 +173,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   const [reasonCode, setReasonCode] = useState<string>(isPromiseReasonCode(draftCode) ? draftCode : '')
   const [note, setNote] = useState(model.draft?.reason ?? '')
   const [lineIds, setLineIds] = useState<string[]>(model.draft?.lineIds ?? (asked ? [...asked] : [])) // F-OL-04
+  const [tried, setTried] = useState(false) // owr-s2-16: Save pressed with something to fix (the design's window opens calm)
   // F-PT-201 (B9): a charge line (FEE) has no date: it is never offered as a line to promise.
   const promiseLines = order.lines.filter((line) => line.kind !== 'FEE')
   const problems = promiseProblems({ date, reasonCode, today: model.today, current: order.promiseDate, lineIds, allLines: scope === 'order' })
@@ -187,6 +191,15 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   // Kept from today's window, and why: the curated reasons as the Why (the customer reads them: free words would reach the customer
   // unchecked, F-OO-142); the chosen lines when a line's ⋯ opened it (F-OL-04); the customer's refusal first (F-OO-143). The office note
   // and the scope radios go (neither the law nor the order log needs them: the reason code and the new day are what the log keeps).
+  // owr-s2-16 (BASE look B-10c + look round 2 M-46; prototype rec.js:481-485): the design's head (the shared window title: the emerald
+  // calendar tile, the name and its line beside it), "Why (if you want)" a text field — the office's own note: the customer reads the
+  // server's automatic words, never these (F-OO-142's wall) —, and the window opens calm: no red line, the main button solid; a press
+  // with nothing to save says why under the date (a date typed says it at once).
+  const touched = tried || date !== (order.promiseDate ?? '')
+  const flowGo = () => {
+    if (firstProblem) setTried(true)
+    else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })
+  }
   if (model.flow) {
     return (
       <Modal
@@ -194,14 +207,9 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
         onClose={() => actions?.onDialog?.(null)}
         size="md"
         className="fw-promise-win"
-        title={
-          <span className="fw-promise-title">
-            <span className="fw-promise-tile" aria-hidden="true">
-              <CalendarDays size={16} />
-            </span>
-            {f('owr.promise.title')}
-          </span>
-        }
+        icon={CalendarDays}
+        tone="emerald"
+        title={f('owr.promise.title')}
         subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}
         footer={
           <>
@@ -209,7 +217,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
             <Button size="sm" onClick={() => actions?.onDialog?.(null)}>
               {t('common.cancel')}
             </Button>
-            <Button size="sm" variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
+            <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={flowGo} aria-keyshortcuts="Meta+Enter Control+Enter">
               <Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}
             </Button>
           </>
@@ -219,9 +227,9 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
           className="fw-so-dialog"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!held) go()
+            if (!model.busy) flowGo()
           }}
-          onKeyDown={confirmKeys(held, go)}
+          onKeyDown={confirmKeys(model.busy ? t('held.busy') : null, flowGo)}
         >
           <DialogProblem model={model} />
           {followUp && <Banner tone="warning" title={t(scope === 'lines' ? 'dates.refusedDialogLines' : 'dates.refusedDialog', { customer: order.party?.legalName ?? '', current: promised })} />}
@@ -240,18 +248,11 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
             </fieldset>
           )}
           <div className="fw-promise-two">
-            <Field label={f('owr.promise.date')} error={date && problems.date ? t(problems.date) : undefined}>
+            <Field label={f('owr.promise.date')} error={touched && problems.date ? t(problems.date) : undefined}>
               <DateField value={date} onChange={setDate} min={model.today} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
             </Field>
             <Field label={f('owr.promise.why')}>
-              <Select value={reasonCode} onChange={(event) => setReasonCode(event.target.value)}>
-                <option value="">{f('owr.promise.whyNone')}</option>
-                {promiseReasonChoices(locale, (key) => t(key)).map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </option>
-                ))}
-              </Select>
+              <Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')} onChange={(event) => setNote(event.target.value)} />
             </Field>
           </div>
           <p className="fw-so-hint">{f('owr.promise.sees')}</p>

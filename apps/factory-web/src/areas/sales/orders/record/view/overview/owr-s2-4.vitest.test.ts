@@ -206,11 +206,19 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
     expect(dialogs).toContain('<div className="fw-promise-two">')
     expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
     expect(read('../promise-window.css')).toContain('.nds-modal.md.fw-promise-win { width: min(520px,')
-    // the office note goes (neither the law nor the order log needs it); the reason stays the curated list (the customer reads it)
+    // owr-s2-16 (pins moved; BASE look B-10c, prototype rec.js:483): "Why (if you want)" is the design's text field — the office's own
+    // note (the customer reads the server's automatic words, never it: no reason code is sent); the head is the shared window title.
     const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))
-    expect(flow).not.toContain("t('promise.note')")
-    expect(flow).toContain('promiseReasonChoices(locale, (key) => t(key))')
-    for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyNone', 'owr.promise.sees', 'owr.promise.save']) has(key)
+    expect(flow).not.toContain('promiseReasonChoices(')
+    expect(flow).toContain("<Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')}")
+    expect(dialogs).toContain("else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })")
+    expect(flow).toContain('icon={CalendarDays}')
+    expect(flow).toContain('tone="emerald"')
+    expect(flow).not.toContain('fw-promise-tile')
+    // the window opens calm: no red line before a date is typed or Save is pressed, the main button solid
+    expect(flow).toContain("error={touched && problems.date ? t(problems.date) : undefined}")
+    expect(flow).toContain("heldReason={model.busy ? t('held.busy') : null} onClick={flowGo}")
+    for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyPh', 'owr.promise.sees', 'owr.promise.save']) has(key)
   })
 })
 
@@ -286,13 +294,21 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
   it('the order page and the draft page say it; no number, no customer, no field of the order is drawn', () => {
     expect(read('../../OrderRecord.tsx')).toContain("setOrder({ status: 'forbidden', ...(withSalesOf(error) ? { withSales: true } : {}) })")
     const page = read('../OrderRecordView.tsx')
-    expect(page).toContain("loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.title')")
+    // owr-s2-16 (pin moved; look round 2 S2-18, prototype office.js:109): the design's page — the band "‹ Design desk · With sales" with no
+    // ⋯, the lock in a blue circle, the two lines, no second way back.
+    expect(page).toContain("const withSales = loaded.status === 'forbidden' && loaded.withSales")
+    expect(page).toContain("{ back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }")
+    expect(page).toContain("<p className=\"fw-so-withsales-t\">{withSalesWords('owr.withSales.title')}</p>")
+    expect(page).toContain('<Lock size={22} />')
+    const branch = page.slice(page.indexOf(') : withSales ? ('), page.indexOf('<EmptyState'))
+    expect(branch).not.toContain('backToList')
+    expect(read('../../../orders.css')).toContain('.fw-so-withsales-i { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--nds-primary-soft); color: var(--nds-primary); }')
     const draft = read('../../../draft/view/OfficeDraftView.tsx')
     const branch = draft.slice(draft.indexOf("if (model.load === 'withSales') {"), draft.indexOf("if (model.load === 'missing'"))
     expect(branch).toContain("title={f('owr.withSales.title')}")
     expect(branch).not.toMatch(/record\.request|model\.customer|\bnumber\b/)
     expect(read('../../../draft/OfficeDraftPage.tsx')).toContain("setLoad(withSalesOf(error) ? 'withSales' : kindOf(error) === 'not_found' ? 'missing' : 'error')")
-    for (const key of ['owr.withSales.title', 'owr.withSales.body']) has(key)
+    for (const key of ['owr.withSales.title', 'owr.withSales.body', 'owr.withSales.head']) has(key)
   })
 })
 

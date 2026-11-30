@@ -357,9 +357,9 @@
       "notSet": "non impostata",
       "date": "Nuova data promessa",
       "why": "Perché (se vuoi)",
-      "whyNone": "Nessun motivo",
       "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
-      "save": "Salva la promessa"
+      "save": "Salva la promessa",
+      "whyPh": "Per esempio: la pelle è arrivata in ritardo"
     },
     "money": {
       "takingOut": "Il pagamento viene tolto…",
@@ -376,7 +376,8 @@
     },
     "withSales": {
       "title": "Questo ordine è con le vendite.",
-      "body": "Non sei su questo ordine. Le vendite te lo danno quando serve la designer."
+      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando è confermato.",
+      "head": "Presso le vendite"
     },
     "draftTabs": {
       "production": "Produzione",
