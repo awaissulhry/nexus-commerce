@@ -144,9 +144,27 @@ describe('the container (ThreadPrint.tsx) and the pages', () => {
     expect(quality).not.toMatch(/has-dock|fw-q-record-dock|fw-q-keys/)
   })
 
-  it('every record page prints its thread with ThreadPrint under its body', () => {
-    const pages = sources(join(SRC, 'areas')).filter((file) => readFileSync(file, 'utf8').includes('printThread'))
-    const mounting = pages.filter((file) => readFileSync(file, 'utf8').includes('<ThreadPrint '))
-    expect(mounting.length).toBeGreaterThanOrEqual(40)
+  // owr-b-25 (pin moved; was "every record page prints its thread with ThreadPrint", ≥ 40 pages): the frame draws nothing of
+  // `printThread` since owr-b-21, so no record page passes it. While RecordFrameProps keeps the deprecated prop for S2's sales pages
+  // (owr-s2-25), the scan covers every area but `areas/sales`; once owr-s2-25 lands it widens to all of `areas/**`.
+  it('no record page outside sales passes `printThread` or mounts ThreadPrint (owr-b-25)', () => {
+    // The two kept leftovers, each exactly once: the frame's deprecated prop, and PartyRecord's null that S2's CustomerRecord reads.
+    const kept: Readonly<Record<string, RegExp>> = {
+      'areas/_shared/record-frame/RecordFrame.tsx': /readonly printThread\?: ReactNode/,
+      'areas/parties/_shared/PartyRecord.tsx': /printThread: null,/,
+    }
+    const pages = sources(join(SRC, 'areas')).filter((file) => !file.includes('/areas/sales/') && !file.includes('/areas/_shared/record-thread/'))
+    expect(pages.length).toBeGreaterThan(100)
+    for (const file of pages) {
+      const name = file.slice(SRC.length)
+      // Code, not the comments that say the prop went.
+      let code = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+      const leftover = kept[name]
+      if (leftover) {
+        expect(code.match(new RegExp(leftover.source, 'g'))?.length, name).toBe(1)
+        code = code.replace(leftover, '')
+      }
+      expect(code, name).not.toMatch(/\bprintThread\b|\bThreadPrint\b/)
+    }
   })
 })
