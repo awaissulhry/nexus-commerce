@@ -389,6 +389,38 @@
       "noFiles": "Ancora nessun file, e niente è chiesto.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} file."
+    },
+    "floorAsk": {
+      "title": "Domande dal reparto",
+      "asks": "chiede al {to}: {what}",
+      "floorAsks": "Il reparto chiede al {to}: {what}",
+      "to": {
+        "DESIGNER": "designer",
+        "TEAM_LEADER": "capo squadra"
+      },
+      "what": {
+        "ASK_LOGO": "Manca il logo",
+        "ASK_PATCH": "Manca la toppa",
+        "ASK_TO_PATCH": "Mandalo alla squadra toppe",
+        "ASK_UNCLEAR": "Disegno non chiaro",
+        "ASK_OTHER": "Altro (voce)"
+      },
+      "state": {
+        "ASKED": "Chiesta",
+        "TAKEN": "Ci sta lavorando",
+        "WITH_CUSTOMER": "Dal cliente"
+      },
+      "askCustomer": "Chiedi al cliente",
+      "giveAnswer": "Dai la risposta al reparto…",
+      "busy": "Una domanda sta andando al cliente.",
+      "waits_one": "{count} domanda dal reparto aspetta.",
+      "waits_other": "{count} domande dal reparto aspettano.",
+      "window": "La risposta del cliente",
+      "askedAt": "chiesta alle {at}",
+      "field": "Che cosa ha risposto il cliente?",
+      "placeholder": "Per esempio: usate il logo del file 2026.",
+      "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
+      "send": "Dai la risposta al reparto"
     }
   }
 }

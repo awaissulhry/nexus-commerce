@@ -61,6 +61,7 @@ import type { StyleView } from '../../../products/styles/api' // F-PT-401: the o
 import type { ReceiptActions, ReceiptModel } from './production/receipt' // F-PT-304
 import type { ShortageLine } from '../../../purchasing/requests/ask/model' // F-PT-304
 import type { OrderFlowActions, OrderFlowModel } from './band/model' // owb-of5: the design band and the Overview's new parts
+import type { FloorAsksActions, FloorAsksModel } from './production/floor-asks' // owr-s2-9w G1
 
 /** F-OS-204: a notice's words — the order page's catalogue, or the Shipments tab's own (`order-shipments`, L11). */
 export type NoticeWords = Phrase & { readonly ns?: 'order-shipments' }
@@ -370,6 +371,8 @@ export interface OrderRecordModel {
    * orders.view; read while Production shows, again on the `quality` part); null / absent: not read here.
    */
   asks?: Part<OrderIssues> | null
+  /** owr-s2-9w G1 (walk 88): the order's open floor asks, Ask the customer and the answer window (use-floor-asks); null / absent: not read here. */
+  floorAsks?: FloorAsksModel | null
   /** F-SA-234: the materials' readiness of the work orders on Production (the production lane's word per work order); null: not read. */
   readiness?: Part<ReadinessRow[]> | null
   /**
@@ -570,6 +573,8 @@ export interface OrderRecordActions {
   onRetryProduction?: () => void
   /** F-PT-103: read the order's asks again (Try again on Production now's asks line). */
   onRetryAsks?: () => void
+  /** owr-s2-9w G1: the floor's asks — Ask the customer, the answer window, Try again. */
+  floorAsks?: FloorAsksActions
   /** F-PT-401 (L6): "What we make it to" came into view — its style reads start. */
   onSpecsSeen?: () => void
   /** F-PT-401: read one style again (its row's Try again). */

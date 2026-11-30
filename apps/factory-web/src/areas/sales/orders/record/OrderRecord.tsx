@@ -65,6 +65,7 @@ import { printHref } from '../../../../shell/print/print-model'
 import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
 import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
+import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
 // F-SA-230: the ⋯ menu's People — the production lane's dialogs' catalogues (the dialogs are use-band-acts').
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
@@ -352,6 +353,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-PT-103: the order's asks and questions (the ONE issues list, orders.view), read while Production shows ----
   const asks = useOrderAsks(api, order.status === 'ready' ? order.value.id : null, tab === 'production')
   // ---- end F-PT-103
+  // owr-s2-9w G1 (walk 88): the order's open floor asks (Problems & holds), read while Production shows.
+  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production', setNotice })
   // ---- F-PT-401 (L6): the order's styles, read once "What we make it to" came into view (product.styles.view) ----
   const [specsSeen, setSpecsSeen] = useState(false)
   const specsOrder = order.status === 'ready' ? order.value.id : null
@@ -743,6 +746,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     if (parts.includes('changes') && (tabRef.current === 'changes' || wantsRef.current /* F-SA-243 */)) readRequests()
     if (parts.includes('changes')) productionActs.rereadChanges() // F-OP-116: a work-order change proposed, applied or left as is
     if (parts.includes('quality')) asks.again() // F-PT-103: an ask raised, answered or escalated (production_issue.*)
+    if (parts.includes('quality') || parts.includes('work')) floorAsks.again() // owr-s2-9w G1: the floor's asks move with the baskets
     if (parts.includes('files')) orderFiles.reload() // F-OP-125: read again when shown, else the next time it is wanted
     // F-PT-303 (B-PT-017): the customer's goods received or used, or what we buy reserved or issued — Materials reads both again.
     if (parts.includes('materials')) {
@@ -778,6 +782,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     mockupPages, // owr-s2-7 (check-view-boundaries)
     production: production.state, // F-SA-232
     asks: asks.state, // F-PT-103
+    floorAsks: floorAsks.model, // owr-s2-9w G1
     styleSpecs: mayStyles ? { parts: styleSpecs.parts, more: specStyles.more } : null, // F-PT-401
     receipt: mayReceive ? { dialog: receipt.model } : null, // F-PT-304
     askBuyers: askBuyers.model, // F-PT-304
@@ -886,6 +891,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         // ---- F-SA-232 ----
         onRetryProduction: () => production.again(),
         onRetryAsks: asks.again, // F-PT-103
+        floorAsks: floorAsks.actions, // owr-s2-9w G1
         onSpecsSeen: () => setSpecsSeen(true), // F-PT-401 (L6)
         onRetrySpec: styleSpecs.again, // F-PT-401
         onOpenOrderFile: orderFilesHost.onOpen, // F-PT-402: the ONE viewer through the order's open route

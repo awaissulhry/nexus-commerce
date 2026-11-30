@@ -389,6 +389,38 @@
       "noFiles": "No files yet, and nothing is asked.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} files."
+    },
+    "floorAsk": {
+      "title": "Questions from the floor",
+      "asks": "asks the {to}: {what}",
+      "floorAsks": "The floor asks the {to}: {what}",
+      "to": {
+        "DESIGNER": "designer",
+        "TEAM_LEADER": "team leader"
+      },
+      "what": {
+        "ASK_LOGO": "Logo missing",
+        "ASK_PATCH": "Patch missing",
+        "ASK_TO_PATCH": "Send it to the patch team",
+        "ASK_UNCLEAR": "Design not clear",
+        "ASK_OTHER": "Something else (voice)"
+      },
+      "state": {
+        "ASKED": "Asked",
+        "TAKEN": "Works on it",
+        "WITH_CUSTOMER": "With the customer"
+      },
+      "askCustomer": "Ask the customer",
+      "giveAnswer": "Give the answer to the floor…",
+      "busy": "A question is on its way to the customer.",
+      "waits_one": "{count} question from the floor waits.",
+      "waits_other": "{count} questions from the floor wait.",
+      "window": "The customer’s answer",
+      "askedAt": "asked {at}",
+      "field": "What did the customer answer?",
+      "placeholder": "For example: Use the logo of the 2026 file.",
+      "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
+      "send": "Give the answer to the floor"
     }
   }
 }
