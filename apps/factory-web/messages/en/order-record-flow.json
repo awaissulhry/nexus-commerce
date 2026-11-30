@@ -278,12 +278,18 @@
         "TOGETHER": "Together with other orders",
         "ALONE": "Alone, in its own box",
         "NONE": "Not chosen yet"
-      }
+      },
+      "notDecided": "Not decided yet"
     },
     "lines": {
       "sizes": "Sizes",
       "sizesOpen": "Change the sizes of {line}",
-      "total": "total"
+      "total": "total",
+      "material": "Material",
+      "notDecided": "Not decided yet",
+      "notDecidedFlag": "Material: not decided",
+      "agreed": "agreed",
+      "byHand": "by hand"
     },
     "mock": {
       "openBig": "Open the mockup big",
