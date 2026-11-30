@@ -8,6 +8,7 @@ import { render, textOf } from '../parts/testing'
 import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderGroupsShown, orderSectionsOf, orderShownFilesOf, tabAnswerOf, type OrderFile, type OrderFilesRead } from './model'
 import { chipMarksOf, heldReasonKey } from './model' // F-OF-102
 import { FilesView, OrderFilesBody, UploadDialog } from './view/FilesView'
+import { AddFileWindow } from './view/AddFileWindow' // owr-s2-13 (M-59 / M-62): the order's "Add a file"
 import { uploadRefusalOf } from './use-file-upload' // F-OF-103
 import { ApiError } from '../../api/errors'
 import { uploadChoices } from '../../../record-panels/model'
@@ -351,7 +352,7 @@ describe('F-OF-102: the small bugs — "1 file", one Clear, Share hidden without
 })
 
 // ---- F-OF-103 (order FILES tab, W1; 13-backend §7 row 1): "Add files…" = the extraction of the dock's upload ---------------------------
-describe('F-OF-103: Add files… — the ONE upload, "Where it goes", no "Fiscal copy" on an order', () => {
+describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'s window on an order (Its name, Where it belongs, Who can see it)', () => {
   const kinds = uploadChoices({ can: { share: true }, party: { id: 'party-1', name: 'Seed Customer One', emails: [] }, record: { type: 'SalesOrder', siteId: null, companyId: 'company-a' } })
   const places: UploadPlace[] = [
     { key: 'order', record: { type: 'SalesOrder', id: ORDER.id }, kind: 'order', audiences: kinds.audiences },
@@ -359,18 +360,33 @@ describe('F-OF-103: Add files… — the ONE upload, "Where it goes", no "Fiscal
   ]
   const ask = (over: Partial<UploadAsk> = {}): UploadAsk => ({ files: [], kind: 'ATTACHMENT', audience: 'OFFICE', kinds: kinds.kinds, audiences: kinds.audiences, places, place: 'order', ...over })
 
-  // fx5w (W-05; 10-design §7 Add files): the subtitle, the sizes and the virus check, and What happens · The customer · What never changes.
-  it('Add files… on an order says where (its subtitle), the sizes it takes and the virus check, and the three lines', () => {
+  // owr-s2-13 (M-59 / M-62; prototype files.js `fadd`) — moved on purpose: the window was "Add files" 560 × 732 (drop zone, Where it goes /
+  // What it is selects, two ticks, Who sees it cards, What happens); the design's is "Add a file" 520 × 460.
+  it('Add a file on an order: "<number> · <subject>", The file, Its name, Where it belongs (chips), Who can see it (chips), Prices, Add the file', () => {
+    const drawn = (over: Partial<UploadAsk> = {}, seesPrices = true) => render(createElement(AddFileWindow, { ask: ask({ byFile: true, name: '', ...over }), party: { name: 'Seed Customer One' }, busy: false, number: 'SEED-SO-0002', subject: 'Race suits 2027', seesPrices }))
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      const text = textOf(render(createElement(UploadDialog, { ask: ask(), party: { name: 'Seed Customer One' }, busy: false, onAdd: () => undefined, subtitle: t('upload.subtitle', { record: 'SEED-SO-0002' }) }), locale))
-      for (const words of [t('upload.subtitle', { record: 'SEED-SO-0002' }), t('upload.hintOrder'), t('acts.happens'), t('upload.happens'), t('upload.customer'), t('upload.never')]) expect(text, `${locale}: ${words}`).toContain(words)
+      const f = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
+      const html = drawn({}, true)
+      const text = textOf(html)
+      for (const words of [t('add.title'), 'SEED-SO-0002 · Race suits 2027', t('add.file'), t('add.name'), t('add.where'), t('add.group.order'), t('add.group.lines'), t('add.who'), t('add.audience.OFFICE'), 'Seed Customer One', t('add.prices'), t('add.priced'), t('add.go')]) expect(text, `${locale}: ${words}`).toContain(words)
+      expect(html).toContain('type="file"')
+      expect(html).toContain(`placeholder="${t('add.namePh')}"`)
+      // Not the old window's parts: no What it is, no Fiscal copy, no measurement-sheet tick, no audience cards, no three lines.
+      for (const gone of [t('upload.kind'), t('upload.sheet'), t('upload.who'), t('acts.happens'), f('kind.FISCAL_ARCHIVE')]) expect(text, `${locale}: ${gone}`).not.toContain(gone)
+      // No file yet: Add the file is held with its words; without the price grain no Prices.
+      expect(html).toContain(t('add.needFile'))
+      expect(textOf(drawn({}, false))).not.toContain(t('add.priced'))
+      // Who may not share: one quiet line instead of the chips.
+      expect(textOf(drawn({ audiences: ['OFFICE'] }))).toContain(t('add.ownerShares'))
     }
-    // Another record's upload (no places): as before, no order words.
-    const other = textOf(render(createElement(UploadDialog, { ask: ask({ places: undefined, place: undefined }), party: null, busy: false })))
-    expect(other).not.toContain('Each file is checked for viruses first')
+    // Another record's upload (the dock's, no places): as before — What it is, the ticks, Who sees it.
+    const t = createTranslator('en', messagesFor('en', ['record-thread-files-view'])['record-thread-files-view']!)
+    const other = textOf(render(createElement(UploadDialog, { ask: ask({ files: [{ name: 'Carton marks v2.pdf', sizeBytes: 368_640 }], places: undefined, place: undefined }), party: null, busy: false })))
+    for (const words of [t('upload.kind'), t('upload.sheet'), t('upload.who')]) expect(other).toContain(words)
     const view = readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("subtitle={t('upload.subtitle', { record: read.order.number })}")
+    expect(view).toContain('<AddFileWindow')
+    expect(view).not.toContain("t('upload.subtitle'")
   })
 
   // fx5w (W-12, fx5s): a shipment's block head says when it left and its DDT; W-13: Download is an icon at S, its name kept for readers.
@@ -393,20 +409,41 @@ describe('F-OF-103: Add files… — the ONE upload, "Where it goes", no "Fiscal
     expect(readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')).toContain("aria-label={t('card.downloadOf', { name: file.name })}")
   })
 
-  it('the window asks where it goes (the order · Line 1 · …), what it is without "Fiscal copy", and takes the files itself', () => {
+  it('owr-s2-13: Where it belongs — a group of more lines asks which one; Production when the order has a work order; files dropped together keep their names', () => {
+    const more: UploadPlace[] = [...places, { key: 'line:l2', record: { type: 'SalesOrderLine', id: 'l2' }, kind: 'line', seq: 2, what: 'SEED-PNT-01 Black', audiences: ['OFFICE'] }, { key: 'wo:wo-41', record: { type: 'WorkOrder', id: 'wo-41' }, kind: 'workOrder', what: 'WO-0041', audiences: ['OFFICE'] }]
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      const f = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
-      const html = render(createElement(UploadDialog, { ask: ask(), party: { name: 'Seed Customer One' }, busy: false, onAdd: () => undefined }), locale)
-      for (const words of [t('upload.titleAdd'), t('upload.where'), t('upload.place.order'), t('upload.place.lineOf', { seq: 1, what: 'SEED-JKT-02 Black' }), t('upload.noFiscal'), t('upload.noneYet')]) expect(textOf(html) + html, `${locale}: ${words}`).toContain(words)
-      expect(html).not.toContain(`>${f('kind.FISCAL_ARCHIVE')}<`)
-      expect(html).toContain('type="file"')
+      const onLine = render(createElement(AddFileWindow, { ask: ask({ byFile: true, places: more, place: 'line:l2', name: 'Pattern.pdf', files: [{ name: 'Pattern.pdf', sizeBytes: 2048 }] }), party: null, busy: false, number: 'SEED-SO-0002' }), locale)
+      for (const words of [t('add.group.production'), t('add.whichLine'), t('upload.place.lineOf', { seq: 1, what: 'SEED-JKT-02 Black' }), t('upload.place.lineOf', { seq: 2, what: 'SEED-PNT-01 Black' })]) expect(textOf(onLine) + onLine, `${locale}: ${words}`).toContain(words)
+      expect(onLine).toContain('value="Pattern.pdf"')
+      // Two files dropped on Files: their names, "each keeps its own name", no Its name field.
+      const two = render(createElement(AddFileWindow, { ask: ask({ byFile: true, files: [{ name: 'Carton marks v2.pdf', sizeBytes: 368_640 }, { name: 'Hangtag proof.jpg', sizeBytes: 1_153_434 }] }), party: null, busy: false, number: 'SEED-SO-0002' }), locale)
+      expect(textOf(two)).toContain('Hangtag proof.jpg')
+      expect(textOf(two)).toContain(t('add.several', { count: 2 }))
+      expect(textOf(two)).not.toContain(t('add.name'))
     }
-    // Two files dropped: "Add 2 files", their names; the window opened by a drop has no drop area of its own unless asked.
-    const two = render(createElement(UploadDialog, { ask: ask({ files: [{ name: 'Carton marks v2.pdf', sizeBytes: 368_640 }, { name: 'Hangtag proof.jpg', sizeBytes: 1_153_434 }] }), party: null, busy: false }))
-    expect(textOf(two)).toContain('Add 2 files')
-    expect(textOf(two)).toContain('Hangtag proof.jpg')
-    expect(two).not.toContain('type="file"')
+  })
+
+  it('owr-s2-13: the pure rules — the chips by place, the name with its extension, the kind by the file, what holds Add the file', async () => {
+    const { addGroupsOf, placeForGroup, addNameOf, addHeldOf, addAudiencesOf } = await import('./model')
+    const { kindForFile } = await import('./use-file-upload')
+    expect(addGroupsOf(places)).toEqual(['order', 'lines'])
+    expect(addGroupsOf([...places, { key: 'wo:1', record: { type: 'WorkOrder', id: '1' }, kind: 'workOrder', what: 'WO-1', audiences: ['OFFICE'] }])).toEqual(['order', 'lines', 'production'])
+    expect(placeForGroup(places, 'lines', 'order')).toBe('line:l1')
+    expect(placeForGroup(places, 'order', 'line:l1')).toBe('order')
+    const one = { files: [{ name: 'Look-test-order-sheet.pdf', sizeBytes: 1 }] }
+    expect(addNameOf({ ...one, name: 'Look test price sheet' }, { name: 'Look-test-order-sheet.pdf' })).toBe('Look test price sheet.pdf')
+    expect(addNameOf({ ...one, name: 'Price sheet.pdf' }, { name: 'Look-test-order-sheet.pdf' })).toBe('Price sheet.pdf')
+    expect(addNameOf({ ...one, name: '   ' }, { name: 'Look-test-order-sheet.pdf' })).toBe('Look-test-order-sheet.pdf')
+    expect(addNameOf({ files: [...one.files, { name: 'b.png', sizeBytes: 1 }], name: 'Ignored' }, { name: 'b.png' })).toBe('b.png')
+    expect(kindForFile(['ATTACHMENT', 'DOCUMENT', 'PHOTO'], { type: 'application/pdf', size: 10 }, 'ATTACHMENT')).toBe('ATTACHMENT')
+    expect(kindForFile(['DOCUMENT', 'PHOTO'], { type: 'image/png', size: 10 }, 'DOCUMENT')).toBe('PHOTO')
+    expect(addHeldOf(ask({ files: [] }), false)).toEqual({ ns: 'view', key: 'add.needFile' })
+    expect(addHeldOf(ask({ files: [{ name: 'a.pdf', sizeBytes: 1 }] }), true)).toEqual({ ns: 'view', key: 'upload.busy' })
+    expect(addHeldOf(ask({ files: [{ name: 'a.pdf', sizeBytes: 1 }] }), false)).toBeNull()
+    // Who can see it: never a link here; the customer only when the order has one.
+    expect(addAudiencesOf(['OFFICE', 'PARTNER', 'LINK'], { name: 'Seed Customer One' })).toEqual(['OFFICE', 'PARTNER'])
+    expect(addAudiencesOf(['OFFICE', 'PARTNER'], null)).toEqual(['OFFICE'])
   })
 
   it('F5-B7: a refusal says why — the kind in words, the API\'s words when it gives them', () => {
@@ -426,7 +463,7 @@ describe('F-OF-103: Add files… — the ONE upload, "Where it goes", no "Fiscal
     expect(textOf(draw({ may: { ...may, upload: false } }))).not.toContain(t('files.add'))
     expect(textOf(draw({ may, face: 'customer' }))).not.toContain(t('files.add'))
     // The window's upload is drawn by the body (tab AND window); the outcome: refused with why, held by the scan with its names (F5-B6).
-    expect(textOf(draw({ may, upload: ask() }))).toContain(t('upload.where'))
+    expect(textOf(draw({ may, upload: ask() }))).toContain(t('add.where')) // owr-s2-13: the design's "Add a file"
     const said = textOf(draw({ may, uploadOutcome: { refused: [{ name: 'macro.exe', reason: 'This kind of file does not take this type.' }], held: ['Size spec v3.pdf'] } }))
     for (const words of ['macro.exe', 'This kind of file does not take this type.', t('upload.heldTitle', { count: 1 }), 'Size spec v3.pdf', t('keep.scanPending')]) expect(said, words).toContain(words)
   })

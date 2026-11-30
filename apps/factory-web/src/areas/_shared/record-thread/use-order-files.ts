@@ -153,6 +153,9 @@ export function useOrderFiles(
     ? [
         { key: 'order', record: { type: 'SalesOrder', id: orderId }, kind: 'order', audiences: choices.audiences },
         ...(input.lines ?? []).map((line): UploadPlace => ({ key: `line:${line.id}`, record: { type: 'SalesOrderLine', id: line.id }, kind: 'line', seq: line.seq, what: line.what, audiences: read?.may ? choices.audiences : choices.audiences.filter((one) => one === 'OFFICE') })),
+        // owr-s2-13 (M-59; prototype files.js `fadd` "Where it belongs" · Production): the order's work orders — a file there is the office's
+        // (the floor sees a work order's files through its own page); the API checks the record and the right again.
+        ...(input.workOrders ?? []).map((workOrder): UploadPlace => ({ key: `wo:${workOrder.id}`, record: { type: 'WorkOrder', id: workOrder.id }, kind: 'workOrder', what: workOrder.number, audiences: ['OFFICE'] })),
       ]
     : undefined
   const upload = useFileUpload(api, {
@@ -241,13 +244,13 @@ export function useOrderFiles(
       }
       fileActs.openAct(action, ids)
     },
-    // ---- F-OF-302: the card's ⋯ — Versions… opens the page's ONE depth; Use on another record… its window; the rest their window ----
+    // ---- F-OF-302: the card's menu — owr-s2-13 (M-59): "Versions and details…" opens the design's ONE window per file (New version, Who can
+    // see it, Prices, Delete inside, at once); Versions… (from that window) the page's ONE depth; Use on another record… and Rename… their window
     onOrderAct: (act, fileId) => {
       setActNotice(null)
       if (act === 'versions') return input.onVersions?.(fileId)
       if (act === 'useOn') return fileActs.openUseOn([fileId])
-      if (act === 'markPriced' || act === 'unmarkPriced') return fileActs.openAct('priced', [fileId], act === 'markPriced')
-      if (act === 'newVersion' || act === 'whoCanSee' || act === 'rename' || act === 'delete') return fileActs.openAct(act, [fileId])
+      if (act === 'details' || act === 'rename') return fileActs.openAct(act, [fileId])
     },
     ...fileActs.actActions, // F-OF-303: the windows' fields and act
     onActNoticeDismiss: () => setActNotice(null), // F-OF-304
@@ -256,6 +259,7 @@ export function useOrderFiles(
     // ---- F-OF-103: "Add files…" — the ONE upload window (the order or one of its lines) ----
     onOrderAdd: (files) => upload.open(files),
     onOrderUploadChange: upload.change,
+    onOrderUploadPick: upload.pick, // owr-s2-13 (M-59): the window's own "The file"
     onOrderUploadConfirm: upload.confirm,
     onOrderUploadCancel: upload.cancel,
     onOrderUploadDismiss: upload.dismiss,
@@ -280,6 +284,7 @@ export function useOrderFiles(
     versionsHere: !!input.onVersions,
     acts: { ...fileActs.acts, notice: actNotice, party: partyId ? (input.partyName ?? null) : null },
     useOn: fileActs.useOn.model,
+    ...(input.canSeePrices !== undefined ? { seesPrices: input.canSeePrices } : {}), // owr-s2-13 (M-59): "Prices" only with the grain
   }
   return { model, actions, reload: again }
 }

@@ -148,6 +148,7 @@
     "keys": {
       "add": "A department: drag it into the route, or press its +.",
       "move": "A step: drag it, press its ↑ ↓, or Alt + ↑ / Alt + ↓ anywhere on its row.",
+      "order": "Manage: a department moves with its ↑ ↓, or Alt + ↑ / Alt + ↓ anywhere on its row.",
       "save": "⌘ Enter (Ctrl Enter) saves; Esc leaves without saving."
     },
     "stepOf": "Step {no}, {name}",
@@ -225,7 +226,10 @@
     "NAME_TAKEN_TEMPLATE": "A ready-made route with this name is open already: give it another one.",
     "ONLY_PRODUCTION_MANAGER": "Only the production manager changes the route of one line.",
     "NOT_A_MODEL": "This is not a model route of this product for this customer.",
-    "ROUTE_IN_USE": "An order line uses this route: it stays until no line picks it."
+    "ROUTE_IN_USE": "An order line uses this route: it stays until no line picks it.",
+    "ORDER_TWICE": "The new order named a department twice. The list is read again: move it once more.",
+    "ORDER_UNKNOWN": "The new order named a department the factory does not have. The list is read again: move it once more.",
+    "ORDER_MISSING": "A department was added meanwhile, so the new order left it out. The list is read again: move it once more."
   },
   "manage": {
     "switch": "Manage",
@@ -238,6 +242,8 @@
     "closeHint": "It leaves the list. The routes that use it keep it. Nothing is deleted.",
     "openOf": "Open the department {name} again",
     "openHint": "It comes back in the list.",
+    "upOf": "Move the department {name} up",
+    "downOf": "Move the department {name} down",
     "newLabel": "The name of a new department",
     "newPlaceholder": "A new department",
     "add": "Add",
@@ -246,7 +252,8 @@
       "added": "{name} is a new department: drag it into the route, or press its +.",
       "renamed": "The department is called {name} now: every route shows it.",
       "closed": "{name} is closed. It leaves the list; the routes that use it keep it.",
-      "opened": "{name} is open again."
+      "opened": "{name} is open again.",
+      "moved": "{name} is in place {place} of {count} in the factory's order now."
     }
   },
   "line": {

@@ -1,8 +1,10 @@
 /* owb-b4 w4.2 (design § 5zl, § 9; ui.js stageChip, deptBar, deptStrip) — the department parts: layout only, DS tokens only. A department's
-   colour is one of the ten DS group tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, light and dark), set by its tone class, as the thread's
-   person tones are (lib/record-thread/parts/parts.css). The number dot has no "strong step" token (design § 9 gap): it draws the tone's
-   own text colour as its fill and the page surface as its number — AA in light and dark, no raw colour. Never colour alone: the number,
-   the icon and the short name say every chip. Sizes in `em`: a chip grows with the text around it (the floor's larger text). */
+   colour is one of the thirteen DS tones (`--nds-grid-tone-<tone>-{bg,fg,rule}`, light and dark: the ten group tones and, since owr-b-7,
+   indigo · brown · lime), set by its tone class, as the thread's person tones are (lib/record-thread/parts/parts.css). owr-s4-6b (6.5;
+   prototype css/v2.css `.chip`, `.chip .dotn`): the chip is tinted, its number dot SOLID — the tone's solid step (`--fw-dept-solid`,
+   lib/dept-solid: `--nds-grid-tone-<tone>-solid`, the same in light and dark) with a white number (`--fw-dept-on`); no icon. Never
+   colour alone: the number and the short name say every chip. Sizes in `em`: a chip grows with the text around it (the floor's larger
+   text); at 12 px they are the design's px (gap 6, 24 high, 2 · 10 · 2 · 3, a dot of 18). */
 
 .fw-dept-tone-slate {
   --fw-dept-bg: var(--nds-grid-tone-slate-bg);
@@ -54,19 +56,37 @@
   --fw-dept-fg: var(--nds-grid-tone-cyan-fg);
   --fw-dept-rule: var(--nds-grid-tone-cyan-rule);
 }
+/* owr-s4-6b (D3; owr-b-7 tokens, owr-b-8 the database's rule): the design's departments 7 · 8 · 9 — design, molding, assembly */
+.fw-dept-tone-indigo {
+  --fw-dept-bg: var(--nds-grid-tone-indigo-bg);
+  --fw-dept-fg: var(--nds-grid-tone-indigo-fg);
+  --fw-dept-rule: var(--nds-grid-tone-indigo-rule);
+}
+.fw-dept-tone-brown {
+  --fw-dept-bg: var(--nds-grid-tone-brown-bg);
+  --fw-dept-fg: var(--nds-grid-tone-brown-fg);
+  --fw-dept-rule: var(--nds-grid-tone-brown-rule);
+}
+.fw-dept-tone-lime {
+  --fw-dept-bg: var(--nds-grid-tone-lime-bg);
+  --fw-dept-fg: var(--nds-grid-tone-lime-fg);
+  --fw-dept-rule: var(--nds-grid-tone-lime-rule);
+}
 
-/* ---- the chip: number dot · icon · ONE short name ---- */
+/* ---- the chip: SOLID number dot · ONE short name (no icon) ---- */
 .fw-dept-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.375em;
+  gap: 0.5em;
   max-width: 100%;
-  min-height: 1.75em;
-  padding: 0.125em 0.75em 0.125em 0.1875em;
+  min-height: 2em;
+  /* owr-s5-4's ask (shared-asks 02:31): logical, so in Urdu the dot stands at the reading start */
+  padding-block: 0.1667em;
+  padding-inline: 0.25em 0.8333em;
+  border: 1px solid transparent;
   border-radius: var(--nds-radius-pill);
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
-  box-shadow: inset 0 0 0 1px var(--fw-dept-rule);
   font-weight: var(--nds-font-weight-semibold);
   line-height: 1.2;
   white-space: nowrap;
@@ -77,16 +97,18 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 1.5em;
-  height: 1.5em;
+  /* 1.5 chip em (18 px at 12 px) in the dot's own smaller text */
+  min-width: 1.7143em;
+  height: 1.7143em;
   padding: 0 0.25em;
   border-radius: var(--nds-radius-pill);
-  background: var(--fw-dept-fg);
-  color: var(--nds-surface);
-  font-size: 0.85em;
-  font-weight: var(--nds-font-weight-bold);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
+  font-size: 0.875em;
+  font-weight: var(--nds-font-weight-extrabold);
   font-variant-numeric: tabular-nums;
 }
+/* the strip's tiles and the route builder's flags still draw a department's icon */
 .fw-dept-icon {
   flex: none;
   width: 1.1em;
@@ -130,6 +152,7 @@
   color: var(--nds-text-2);
 }
 .fw-dept-step[data-state='done'] .fw-dept-chip {
+  border-color: var(--fw-dept-rule);
   background: transparent;
 }
 .fw-dept-step[data-state='now'] .fw-dept-chip {

@@ -102,7 +102,8 @@ export function Section({ id, title, answer, asOf, buttons, info, more, icon, to
  * tones, light and dark), the tinted icon tile before a title, the count chip after it (no chip for null; a zero is not drawn) and a
  * tab's ONE answer line (a tinted card with its icon tile and the tab's one sentence). Decorative tile: the title says it in words.
  */
-export const SECTION_TONES = ['slate', 'blue', 'emerald', 'yellow', 'orange', 'red', 'violet', 'pink', 'cyan', 'purple'] as const
+// owr-s4-6b (D3): + indigo, brown, lime — a department's tone reaches a section (the order's Where card takes the lead department's).
+export const SECTION_TONES = ['slate', 'blue', 'emerald', 'yellow', 'orange', 'red', 'violet', 'pink', 'cyan', 'purple', 'indigo', 'brown', 'lime'] as const
 export type SectionTone = (typeof SECTION_TONES)[number]
 
 export function SectionMark({ icon, tone = 'slate' }: { icon: ReactNode; tone?: SectionTone }) {

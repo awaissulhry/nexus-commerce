@@ -5,6 +5,7 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../../lib/record-picture/api'
+import { officeOrderPictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { pictureKindOf, type PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import { orderFilesOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
 import { basketsOf, departmentTilesOf, readOrderBaskets } from '../../../../../lib/production/baskets-board'
@@ -178,6 +179,13 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const read = useMemo(() => pictureReader(api), [api])
   const save = useMemo(() => (orderId && manages ? orderPictureSaver(api, orderPicturePath('office', 'order', orderId)) : null), [api, orderId, manages])
   const choices = useMemo(() => pictureChoicesOf(files), [files])
+  // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" — the order's own file (files.upload), shared with its customer
+  // for who may share (files.manage), then used at once; only for who may change the picture (orders.manage).
+  const companyId = order?.companyId ?? null
+  const partyId = order?.partyId ?? null
+  const uploads = permissions.includes('files.upload')
+  const shares = permissions.includes('files.manage')
+  const upload = useMemo(() => (orderId && save && uploads ? officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares }) : null), [api, orderId, save, uploads, companyId, partyId, shares])
 
   const onRestrict = useCallback(
     (restricted: boolean) => {
@@ -197,7 +205,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   return {
     model: {
       legs,
-      picture: { read, save, fileId: order.pictureFileId ?? null, choices },
+      picture: { read, save, fileId: order.pictureFileId ?? null, choices, upload },
       restrict: { may: mayRestrict(permissions), now: order.restricted ?? null, busy: restrict.busy, problem: restrict.problem },
       subject: request?.subject ?? null,
       text: request?.text ?? null,
