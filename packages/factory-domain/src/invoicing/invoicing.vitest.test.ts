@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, type IssueFacts } from './checks'
-import { depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
+import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
 import { billToOf, fatturaPaInputOf, invoiceCopyOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
@@ -100,10 +100,25 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
     expect(depositTreatment({ taxMode: 'EU_B2B', viesValid: true })).toEqual({ treatment: nonTaxable('N3.2', LEGAL_WORDING.INTRA_EU_SUPPLY) })
     expect(depositTreatment({ taxMode: 'EU_B2B', viesValid: false })).toEqual({ treatment: IT22 })
   })
+
+  // owr-s3-11 (lead decision, 2026-11-30): a new TD02 cites the customer's order — its PO first, else its own number — never the
+  // office's series (SO-…), which the customer never reads in its portal.
+  it("cites the customer's order reference: its PO, else its own number, never the office's series", () => {
+    expect(customerOrderCitation({ customerRef: 'PO-MADE-UP-7', customerSeq: 12 })).toBe('vostro ordine PO-MADE-UP-7')
+    expect(customerOrderCitation({ customerRef: '  ', customerSeq: 12 })).toBe('vostro ordine n. 12')
+    expect(customerOrderCitation({ customerRef: null, customerSeq: null })).toBeNull()
+    const line = (order: { customerRef: string | null; customerSeq: number | null }) =>
+      depositInvoiceDraft({ amount: 183000, currency: 'EUR', treatment: IT22, paidOn: '2026-11-02', depositPct: '30.0000', order: { ...order, date: '2026-10-30' } }).lines[0]!.description
+    expect(line({ customerRef: 'PO-MADE-UP-7', customerSeq: 12 })).toBe('Acconto 30% sul vostro ordine PO-MADE-UP-7 del 30/10/2026')
+    expect(line({ customerRef: null, customerSeq: 12 })).toBe('Acconto 30% sul vostro ordine n. 12 del 30/10/2026')
+    expect(line({ customerRef: null, customerSeq: null })).toBe('Acconto 30% sul vostro ordine del 30/10/2026')
+    expect(line({ customerRef: 'PO-MADE-UP-7', customerSeq: 12 })).not.toMatch(/\bSO-\d/)
+  })
 })
 
 const issued = (overrides: Partial<IssuedInvoice> = {}): IssuedInvoice => {
-  const draft = depositInvoiceDraft({ amount: 183000, currency: 'EUR', treatment: IT22, paidOn: '2026-11-02', depositPct: '30.0000', order: { number: 'SO-0001', date: '2026-10-30' } })
+  // owr-s3-11: the order as the customer knows it (its own number 12; no PO), never the office's number.
+  const draft = depositInvoiceDraft({ amount: 183000, currency: 'EUR', treatment: IT22, paidOn: '2026-11-02', depositPct: '30.0000', order: { customerRef: null, customerSeq: 12, date: '2026-10-30' } })
   const totals = computeInvoiceTotals(draft.lines, draft.priceBasis, 'EUR')
   const lines: StoredLine[] = draft.lines.map((line, index) => ({
     seq: index + 1,
@@ -147,7 +162,7 @@ describe('the issued invoice as FatturaPA and as its courtesy copy (FIN-057, FIN
     expect(await xsdValid(doc.xml)).toEqual([])
     expect(doc.xml).toContain('<TipoDocumento>TD02</TipoDocumento>')
     expect(doc.xml).toContain('<ImportoTotaleDocumento>1830.00</ImportoTotaleDocumento>')
-    expect(doc.xml).toContain('<Descrizione>Acconto 30% su ordine n. SO-0001 del 30/10/2026</Descrizione>')
+    expect(doc.xml).toContain('<Descrizione>Acconto 30% sul vostro ordine n. 12 del 30/10/2026</Descrizione>') // owr-s3-11
     expect(doc.xml).toContain('<CodiceDestinatario>FAKE001</CodiceDestinatario>')
     expect(doc.fileName).toBe(`IT12345670009_${progressiveOf('019a0000-0000-7000-8000-000000000001')}.xml`)
     expect(buildFatturaPa(fatturaPaInputOf(issued())).xml).toBe(doc.xml)

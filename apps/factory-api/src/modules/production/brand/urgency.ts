@@ -5,6 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 import { assertOneParty, urgencyChangedEvent, type URGENCY_CHANGES } from '@nexus/factory-domain/production-brand/events'
 import {
   listCompare,
@@ -98,6 +99,8 @@ export interface UrgencyOrderRow extends UrgencyRow {
   readonly rowId: string
   readonly companyId: string
   readonly customerRef: string | null
+  /** owr-s3-11: the customer's own number of the order (SalesOrder.customerSeq; null: none given) — how a portal refusal names it. */
+  readonly customerSeq: number | null
   readonly status: string
   readonly batchId: string | null
   readonly setAt: Date | null
@@ -124,7 +127,7 @@ const ROW_SELECT = {
   urgencyLockedAt: true,
   urgencyLockedById: true,
   version: true,
-  salesOrder: { select: { number: true, customerRef: true, orderDate: true, createdAt: true, status: true } },
+  salesOrder: { select: { number: true, customerRef: true, customerSeq: true, orderDate: true, createdAt: true, status: true } },
 } as const satisfies Prisma.BrandOrderProductionSelect
 
 type StoredRow = Prisma.BrandOrderProductionGetPayload<{ select: typeof ROW_SELECT }>
@@ -136,6 +139,7 @@ const rowOf = (row: StoredRow): UrgencyOrderRow => ({
   companyId: row.companyId,
   number: row.salesOrder.number,
   customerRef: row.salesOrder.customerRef,
+  customerSeq: row.salesOrder.customerSeq,
   orderDate: dayOf(row.salesOrder.orderDate),
   createdAt: row.salesOrder.createdAt,
   status: row.salesOrder.status,
@@ -636,7 +640,13 @@ export async function undoInCommand(tools: CommandTools, input: UndoInput): Prom
     return row ? [{ orderId, number: row.number, customerRef: row.customerRef, words }] : []
   })
   if (touched.size === 0) {
-    const issues: Issue[] = skippedView.map((entry) => ({ path: 'body/batchId/SKIPPED', message: `${entry.number}: ${entry.words.en}` }))
+    // owr-s3-11 (plan § 5 walls): the portal's refusal names each order as the customer knows it (its own number "#12", else its
+    // PO), never the office series.
+    const issues: Issue[] = skippedView.map((entry) => {
+      const row = byId.get(entry.orderId)!
+      const name = customerRefOf('ORDER', row.customerSeq) ?? row.customerRef
+      return { path: 'body/batchId/SKIPPED', message: name ? `${name}: ${entry.words.en}` : entry.words.en }
+    })
     throw new DomainError('conflict', NOTHING_UNDONE_WORDS.en, issues)
   }
   const current = urgentListOf(rows).filter((orderId) => urgency.get(orderId) !== 'REGULAR')

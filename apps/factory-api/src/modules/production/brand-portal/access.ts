@@ -98,10 +98,10 @@ export async function readOpenRequests(db: FactoryClient, orderIds: readonly str
   return open
 }
 
-/** Its own orders among these ids (the order a problem was answered in), as it names them. */
+/** Its own orders among these ids (the order a problem was answered in), as it names them (owr-s3-11: never the office's number). */
 export async function readOwnOrderNames(db: FactoryClient, orderIds: readonly string[]) {
-  if (orderIds.length === 0) return new Map<string, { id: string; number: string; customerRef: string | null; customerSeq: number | null }>()
-  const rows = await db.salesOrder.findMany({ where: { id: { in: [...orderIds] } }, select: { id: true, number: true, customerRef: true, customerSeq: true } })
+  if (orderIds.length === 0) return new Map<string, { id: string; customerRef: string | null; customerSeq: number | null }>()
+  const rows = await db.salesOrder.findMany({ where: { id: { in: [...orderIds] } }, select: { id: true, customerRef: true, customerSeq: true } })
   return new Map(rows.map((row) => [row.id, row]))
 }
 
@@ -360,6 +360,10 @@ export async function readPlanned(db: FactoryClient, ownWorkOrders: ReadonlyMap<
 /** One of the customer's own orders a bulk action names, where it stood in the body (results come back in the body's order). */
 export interface OwnOrder {
   readonly orderId: string
+  /**
+   * The office's own number: for the commands' and the audit rows' own use only (the urgency command, the zip's audit). owr-s3-11
+   * (plan § 5 walls): never in a portal answer — the answers send `number: null` and name the order by its PO and `customerSeq`.
+   */
   readonly number: string
   readonly customerRef: string | null
   /** fix-pr-5: the customer's own number of the order ("Your order 13"; null: none given). */
