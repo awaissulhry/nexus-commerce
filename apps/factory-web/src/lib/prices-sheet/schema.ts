@@ -20,8 +20,8 @@ export const priceLineSchema = z.object({
   own: z.object({ price: moneyText.nullable(), total: moneyText.nullable(), editable: z.boolean(), why: z.string().nullable(), version: z.number().nullable() }),
   /**
    * The factory's price: DRAFT / SENT = the live agreed-or-list price; ORDER = the line's price and its source. `agreed` = the live agreed
-   * price ("Back to the agreed price (€ n)"); `step` = the quantity step in words. `version` (owr-s4-4 asks server A): the version an
-   * office price write on an ORDER line is made at; absent until the server sends it.
+   * price ("Back to the agreed price (€ n)"); `step` = the quantity step in words. `version` (owr-s4-2's final Shape): the ORDER line's own
+   * version, the one the office's typed price and "Back" are checked at (409 when stale); null on a DRAFT / SENT line.
    */
   factory: z.object({
     price: moneyText.nullable(),
@@ -29,18 +29,18 @@ export const priceLineSchema = z.object({
     source: z.enum(['AGREED', 'OFFER', 'HAND', 'LIST']).nullable(),
     agreed: moneyText.nullable(),
     step: z.string().nullable(),
-    version: z.number().nullable().optional(),
+    version: z.number().nullable(),
   }),
   equal: z.enum(['EQUAL', 'NOT_EQUAL']).nullable(),
   /** Own − factory, for one piece (signed); null when either price is missing. */
   diff: moneyText.nullable(),
   /**
-   * owr-s4-4 (S4 lead: the line rows as the design — prototype sheetIdentity's 30 px picture, sheetCell 'where'; asked of server A): the
-   * line's small picture (the draft / sheet reads' `picture.small` shape, as a browser address) and where its work stands (the production
-   * stage of its slowest basket; null: not started). Absent from an answer that does not send them yet: the row draws the empty picture and "—".
+   * owr-s4-4 (the line rows as the design — prototype sheetIdentity's 30 px picture, sheetCell 'where'; owr-s4-2's final Shape): the line's
+   * small picture (the portal sheet's own picture read, as a browser address; null: none) and where its order's work stands
+   * (`BrandOrderProduction.stage`: PREPARING · CUTTING · SEWING · QUALITY · READY; null on a DRAFT / SENT line or unknown).
    */
-  picture: z.object({ url: z.string().transform(browserAddress) }).nullable().optional().catch(undefined),
-  where: z.object({ stage: z.string().nullable() }).nullable().optional().catch(undefined),
+  picture: z.object({ url: z.string().transform(browserAddress) }).nullable(),
+  where: z.object({ stage: z.string().nullable() }).nullable(),
 })
 export type PriceLine = z.infer<typeof priceLineSchema>
 
@@ -50,6 +50,8 @@ export const priceOrderSchema = z.object({
   number: z.string(),
   subject: z.string(),
   life: z.string(),
+  /** The request's or the order's own version (a draft's own price is a draft command at it). */
+  version: z.number(),
   customer: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   picture: z.object({ fileId: z.string(), url: z.string() }).nullable(),
   lines: z.array(priceLineSchema),
@@ -67,5 +69,8 @@ export const pricesReadSchema = z.object({
 })
 export type PricesRead = z.infer<typeof pricesReadSchema>
 
-/** A typed price's answer: the line as it is now. */
+/** A typed price's answer: the line as it is now (its `picture` is null: no picture on writes — the page reads again anyway). */
 export const priceLineAnswerSchema = z.object({ line: priceLineSchema })
+
+/** The ONE red count (owr-s4-2 `notEqualCount`): the lines whose own price is not the factory's (the menu rows' number). */
+export const notEqualSchema = z.object({ notEqual: z.number() })

@@ -1,6 +1,6 @@
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { PricesAct, PriceTab } from '../../../lib/prices-sheet/model'
-import { priceLineAnswerSchema, pricesReadSchema, type PricesRead } from '../../../lib/prices-sheet/schema'
+import { notEqualSchema, priceLineAnswerSchema, pricesReadSchema, type PricesRead } from '../../../lib/prices-sheet/schema'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer's calls (server A, build/briefs/owr-s4-server-A.md § "Shape", office routes): the read
@@ -12,6 +12,11 @@ import { priceLineAnswerSchema, pricesReadSchema, type PricesRead } from '../../
 export const readOfficePrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string; readonly partyId: string | null }, signal?: AbortSignal): Promise<PricesRead> =>
   api.get('/pricing/prices', { query: { tab: query.tab, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined }, schema: pricesReadSchema, signal })
 
+/** The ONE red count (owr-s4-2 `notEqualCount`) over the customers the person reaches, or one customer's. */
+export const readOfficeNotEqual = (api: ApiClient, partyId: string | null = null, signal?: AbortSignal): Promise<number> =>
+  api.get('/pricing/prices/not-equal', { query: { partyId: partyId ?? undefined }, schema: notEqualSchema, signal }).then((answer) => answer.notEqual)
+
+/** Our price on an ORDER line, at the line's own version (`factory.version`; 409 when stale). */
 export const setOurPrice = (api: ApiClient, lineId: string, body: { orderId: string; price: string; version: number }) =>
   api.request('PUT', `/pricing/prices/lines/${encodeURIComponent(lineId)}`, { body, schema: priceLineAnswerSchema, idempotencyKey: newIdempotencyKey() })
 

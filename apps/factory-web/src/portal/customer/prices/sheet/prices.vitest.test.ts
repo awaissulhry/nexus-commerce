@@ -5,7 +5,7 @@ import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import { NS } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
-import { OwnPriceClearOnOrder, readPortalPrices, runPortalPricesAct } from './api'
+import { OwnPriceClearOnOrder, readPortalNotEqual, readPortalPrices, runPortalPricesAct } from './api'
 import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
 
 /**
@@ -53,16 +53,29 @@ describe('owr-s4-4 4.2 — the portal routes', () => {
     expect(calls[0]).toEqual({ method: 'GET', path: '/portal/pricing/prices', body: undefined, query: { tab: 'eq', q: 'suits' } })
   })
 
-  it('the own price by the line’s kind: DRAFT → the draft line; SENT → …/prices/own (D6); ORDER → the order’s brand prices', async () => {
+  it('the ONE red count: GET /portal/pricing/prices/not-equal → its number (owr-s4-2 notEqualCount)', async () => {
+    const { api, calls } = recording({ notEqual: 3 })
+    expect(await readPortalNotEqual(api)).toBe(3)
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/portal/pricing/prices/not-equal' })
+  })
+
+  it('the own price by the line’s kind: DRAFT → the draft line at the DRAFT’s version; SENT → …/prices/own (D6); ORDER → the order’s brand prices', async () => {
     const { api, calls } = recording({ line: draft.lines[0] })
     await runPortalPricesAct(api, { kind: 'own', order: draft, line: draft.lines[0]!, price: '45.00' })
     await runPortalPricesAct(api, { kind: 'own', order: { ...draft, kind: 'SENT' }, line: draft.lines[0]!, price: '44.00' })
     await runPortalPricesAct(api, { kind: 'own', order: order14, line: order14.lines[1]!, price: '520.00' })
     expect(calls.map((call) => [call.method, call.path, call.body])).toEqual([
-      ['PUT', '/portal/order-requests/req-21/lines/d1', { version: 1, brandUnitPrice: '45.00' }],
+      ['PUT', '/portal/order-requests/req-21/lines/d1', { version: 4, brandUnitPrice: '45.00' }],
       ['PUT', '/portal/pricing/prices/own', { requestId: 'req-21', lineId: 'd1', price: '44.00', version: 1 }],
       ['PUT', '/portal/sales-orders/so-0107/brand-prices', { currency: 'EUR', rows: [{ lineId: 'l2', unitPrice: '520.00', version: 1 }], remove: [] }],
     ])
+  })
+
+  it('a first own price on an ORDER line carries no row version (the customer gave none before)', async () => {
+    const { api, calls } = recording({})
+    const line = { ...order14.lines[2]!, own: { ...order14.lines[2]!.own, version: null } }
+    await runPortalPricesAct(api, { kind: 'own', order: order14, line, price: '500.00' })
+    expect(calls[0]!.body).toEqual({ currency: 'EUR', rows: [{ lineId: 'l3', unitPrice: '500.00' }], remove: [] })
   })
 
   it('an order line’s own price is changed, never emptied from the sheet (the typed text stays: no call)', async () => {

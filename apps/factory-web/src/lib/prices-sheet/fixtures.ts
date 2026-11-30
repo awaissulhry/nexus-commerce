@@ -11,6 +11,8 @@ type Factory = PriceLine['factory']
 
 const own = (price: string | null, total: string | null, editable = true, version: number | null = 1): Own => ({ price, total, editable, why: editable ? null : 'Confirmed: an ask to the factory.', version })
 const factory = (price: string | null, total: string | null, source: Factory['source'], agreed: string | null = price, step: string | null = '1 – 50', version: number | null = 3): Factory => ({ price, total, source, agreed, step, version })
+/** A DRAFT / SENT line's factory part: the live price, no version (only an ORDER line has one). */
+const live = (price: string, total: string, source: Factory['source'], step: string): Factory => ({ price, total, source, agreed: price, step, version: null })
 
 const line = (lineId: string, seq: number, product: string, material: string | null, pieces: number, ownPart: Own, factoryPart: Factory, equal: PriceLine['equal'], diff: string | null): PriceLine => ({
   lineId,
@@ -22,6 +24,8 @@ const line = (lineId: string, seq: number, product: string, material: string | n
   factory: factoryPart,
   equal,
   diff,
+  picture: null,
+  where: null,
 })
 
 /** Order 14: line 1 equal, line 2 ≠ € 40 (yours is lower), line 3 not priced yet. */
@@ -31,6 +35,7 @@ export const ORDER_14 = (number: string, customer: PriceOrder['customer']): Pric
   number,
   subject: 'Team suits 2027',
   life: 'IN_PRODUCTION',
+  version: 7,
   customer,
   picture: null,
   lines: [
@@ -49,9 +54,10 @@ export const DRAFT_21 = (number: string, customer: PriceOrder['customer']): Pric
   number,
   subject: 'Gloves for the academy',
   life: 'DRAFT',
+  version: 4,
   customer,
   picture: null,
-  lines: [line('d1', 1, 'Gloves', 'Kangaroo', 12, own(null, null), factory('45.00', '540.00', 'OFFER', '45.00', '1 – 50'), null, null)],
+  lines: [line('d1', 1, 'Gloves', 'Kangaroo', 12, own(null, null), live('45.00', '540.00', 'OFFER', '1 – 50'), null, null)],
   totals: { pieces: 12, own: null, factory: '540.00', compared: 0, unequal: 0, open: 1, diff: '0.00' },
 })
 
@@ -62,6 +68,7 @@ export const ORDER_15 = (number: string, customer: PriceOrder['customer']): Pric
   number,
   subject: 'Jackets',
   life: 'CONFIRMED',
+  version: 2,
   customer,
   picture: null,
   lines: [line('j1', 1, 'Jacket', 'Cowhide', 2, own('280.00', '560.00'), factory('280.00', '560.00', 'HAND', '300.00', '1 – 50'), 'EQUAL', '0.00')],

@@ -5,7 +5,7 @@ import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { NS } from '../../../lib/prices-sheet/model'
 import { DRAFT_21, OFFICE_PRICES, ORDER_14, ORDER_15 } from '../../../lib/prices-sheet/fixtures'
 import { officeDoorOf } from '../agreed-prices/model'
-import { readOfficePrices, runOfficePricesAct } from './api'
+import { readOfficeNotEqual, readOfficePrices, runOfficePricesAct } from './api'
 import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
 
 /**
@@ -56,7 +56,17 @@ describe('owr-s4-4 4.3 — the office routes (server A Shape)', () => {
     ])
   })
 
-  it('our price on an ORDER line: PUT /pricing/prices/lines/:lineId at the factory price’s version; Back: POST …/back (P9, P10)', async () => {
+  it('the ONE red count: GET /pricing/prices/not-equal (every customer reached, or one) → its number', async () => {
+    const { api, calls } = recording({ notEqual: 5 })
+    expect(await readOfficeNotEqual(api)).toBe(5)
+    await readOfficeNotEqual(api, 'party-c1')
+    expect(calls.map((call) => [call.path, call.query])).toEqual([
+      ['/pricing/prices/not-equal', { partyId: undefined }],
+      ['/pricing/prices/not-equal', { partyId: 'party-c1' }],
+    ])
+  })
+
+  it('our price on an ORDER line: PUT /pricing/prices/lines/:lineId at the line’s own version (factory.version); Back: POST …/back (P9, P10)', async () => {
     const order = ORDER_15('SEED-SO-0110', SEED)
     const line = order.lines[0]!
     const { api, calls } = recording({ line })
