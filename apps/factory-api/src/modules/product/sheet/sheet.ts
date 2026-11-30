@@ -14,6 +14,7 @@ import { portalReader } from '../../sales/portal-orders/access'
 import { contextOf } from '../bom/store'
 import { mainMaterialOf } from '../leathers/leathers'
 import { readStyle } from '../styles/store'
+import { catalogueTextsOf } from '../style-texts/texts'
 import { pictureBytes } from '../techpack/documents'
 import { renderSheet } from './pdf'
 import type { SheetQuery } from './contract'
@@ -82,11 +83,29 @@ export async function materialsOf(db: Reader, styleId: string, revisionId: strin
   return mainMaterialOf(db, styleId, revisionId)
 }
 
-/** The facts of the sheet for one door (see the module comment); `revisionId` is the revision to read the material and pictures of. */
-async function sheetRead(db: Reader, styleId: string, revisionId: string | null, door: SheetDoor, companyId: string | null, partyId: string | null): Promise<SheetRead> {
+/**
+ * owr-s4-20c (look round 4 SP-5 / W67 d: the customer's page named the product "Seed motorcycle jacket 2", its PDF "Seed production jacket";
+ * design prod.js:142-143 ONE paper, :180 the file named by the product's name): the portal door names the product as the customer's
+ * catalogue does — its name in the person's language (the style's texts, else W1's nameI18n: style-texts catalogueTextsOf, the portal
+ * catalogue's own rule), else its name. The office door keeps the style's name.
+ */
+async function portalNameOf(db: Reader, style: { readonly id: string; readonly name: string; readonly nameI18n: unknown }, locale: string | null): Promise<string> {
+  const language = (locale ?? '').slice(0, 2).toLowerCase()
+  if (language !== 'it' && language !== 'en') return style.name
+  const texts = (await catalogueTextsOf(db, [style.id], language)).get(style.id)
+  const own = ((style.nameI18n ?? {}) as { readonly it?: unknown; readonly en?: unknown })[language]
+  const named = texts?.nameI18n[language] ?? (typeof own === 'string' ? own : undefined)
+  return named?.trim() || style.name
+}
+
+/**
+ * The facts of the sheet for one door (see the module comment); `revisionId` is the revision to read the material and pictures of.
+ * owr-s4-20c: `locale` = the portal person's language (the product's name as the customer reads it); the office passes none.
+ */
+async function sheetRead(db: Reader, styleId: string, revisionId: string | null, door: SheetDoor, companyId: string | null, partyId: string | null, locale: string | null = null): Promise<SheetRead> {
   const style = await db.style.findUnique({
     where: { id: styleId },
-    select: { name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, ppeStandard: true, ppeClass: true, companyId: true },
+    select: { id: true, name: true, nameI18n: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, ppeStandard: true, ppeClass: true, companyId: true },
   })
   if (!style) throw new NotFoundError('Style not found.')
   const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }) : null
@@ -98,7 +117,7 @@ async function sheetRead(db: Reader, styleId: string, revisionId: string | null,
   const pictures = await pictureFilesOf(db, styleId, revisionId)
   return {
     facts: {
-      name: style.name,
+      name: door === 'portal' ? await portalNameOf(db, style, locale) : style.name,
       code: style.code,
       productType: style.productType,
       typeName: type?.name ?? null,
@@ -143,17 +162,27 @@ export async function officeSheet(caller: CommandCaller, styleId: string, query:
 }
 
 /**
- * The portal's read, in the tenant's scope as the person (as the portal's inTenant runs it): null when its catalogue does not offer
- * the style today (the route's 404), else the facts, with a picture walled for this customer left out.
+ * The portal door's sheet of a style its catalogue offers (`revisionNow`: the newest released revision the catalogue names; null: none),
+ * with a picture walled for this customer left out. owr-s4-20c (look round 4 SP-5 / W67 d; design prod.js:142-143 ONE paper): ONE read for
+ * the customer's PDF (portalSheetFor) and the portal Sizes read's `sheet` (the product page draws the PDF's own facts and pictures).
  */
-export async function portalSheetFor(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleId: string }): Promise<SheetRead | null> {
+export async function portalSheetOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styleId: string; readonly revisionNow: number | null; readonly locale: string | null }): Promise<SheetRead> {
+  const revision = input.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: input.styleId, revision: input.revisionNow, status: 'RELEASED' }, select: { id: true } })
+  const read = await sheetRead(db, input.styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId, input.locale)
+  const walled = await contentWalledFor(db, input.partyId, [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
+  return { ...read, front: read.front && !walled.has(read.front) ? read.front : null, back: read.back && !walled.has(read.back) ? read.back : null }
+}
+
+/**
+ * The portal's read, in the tenant's scope as the person (as the portal's inTenant runs it): null when its catalogue does not offer
+ * the style today (the route's 404), else the facts, with a picture walled for this customer left out. owr-s4-20c: `locale` the
+ * person's language (the product's name as the customer reads it; absent: the style's name).
+ */
+export async function portalSheetFor(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleId: string; readonly locale?: string | null }): Promise<SheetRead | null> {
   const catalogue = await readCatalogue(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: [input.styleId] })
   const offered = catalogue.styles.get(input.styleId)
   if (!offered) return null
-  const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: input.styleId, revision: offered.revisionNow, status: 'RELEASED' }, select: { id: true } })
-  const read = await sheetRead(db, input.styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId)
-  const walled = await contentWalledFor(db, input.partyId, [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
-  return { ...read, front: read.front && !walled.has(read.front) ? read.front : null, back: read.back && !walled.has(read.back) ? read.back : null }
+  return portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, styleId: input.styleId, revisionNow: offered.revisionNow, locale: input.locale ?? null })
 }
 
 /** GET /portal/catalogue/:styleId/sheet.pdf */
@@ -161,7 +190,7 @@ export async function portalSheet(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const day = businessDate(appClock(app).now())
-  const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId }))
+  const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
   if (!read) throw new NotFoundError('Style not found.')
   // The store is read after the reach check, as the tenant's system (the partner role holds no store account).

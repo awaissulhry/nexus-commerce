@@ -14,8 +14,9 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { materialsOf } from '../sheet/sheet'
-import { millimetres, portalSizesFor, protectorZones } from './sizes'
+import { sheetFactsOf, sheetPaper, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import { materialsOf, portalSheetFor } from '../sheet/sheet'
+import { millimetres, portalSizesFor, protectorZones, sheetAnswerOf } from './sizes'
 import { ordersWith } from '../../sales/portal-ordering/catalogue-pictures'
 
 /**
@@ -72,6 +73,9 @@ async function replica(text: string, values: unknown[]): Promise<void> {
 /** The Sizes of a style for a customer, read as the route reads it (the tenant's scope, as the person). */
 const read = (partyId: string, styleId: string, locale = 'en') =>
   database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, (client) => portalSizesFor(client, { companyId: companyA, partyId, day: today, styleId, locale }))
+/** owr-s4-20c: the customer's sheet PDF's own read (the route's function), as the PDF route reads it. */
+const pdfRead = (partyId: string, styleId: string, locale: string | null = 'en') =>
+  database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, (client) => portalSheetFor(client, { companyId: companyA, partyId, day: today, styleId, locale }))
 /** Every key of an answer, at any depth. */
 const keysOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.flatMap(keysOf) : value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)]) : []
@@ -126,7 +130,8 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
     // Revision 1 is still a DRAFT: the range and the base size, no point, no protector.
     const before = await read(P1, jkt01)
     // owr-s4-14b (item 10): no released revision → no material name either.
-    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], materials: [] })
+    // owr-s4-20c (moved pin): + `sheet`, the customer's sheet PDF's own read (no released revision: its facts with no material).
+    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], materials: [], sheet: sheetAnswerOf((await pdfRead(P1, jkt01))!) })
 
     // Released (as only time does it here): its live spec in millimetres, how to measure, its protectors.
     await replica(`UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2 WHERE id = $1`, [sizes.jacket.revisionId, user])
@@ -198,5 +203,62 @@ describe("owr-s4-15b — the customer's order count with a product (SP-5 / W67)"
       }
     }
     expect(await countFor(P3)).toBe(0)
+  })
+})
+
+// owr-s4-20c (look round 4 SP-5 / W67 d: the customer's product page drew a sheet of its own — another name, TYPE "Jacket" against the PDF's
+// "Seed touring jacket", Front only, "This sheet never shows a price." — while "Download the sheet" gave the PDF; design prod.js:142-143 ONE
+// paper): the Sizes read sends the PDF's OWN facts and its Front / Back files; the page says them by the ONE facts function.
+describe('owr-s4-20c — the Sizes read\'s `sheet` IS the customer\'s sheet PDF', () => {
+  /** The facts the page builds from the answer's `sheet` (product-model portalSheetFactsOf: no code, no revision, `yours`). */
+  const pageFacts = (sheet: ReturnType<typeof sheetAnswerOf>): SheetFacts => ({ ...sheet, code: '', customerName: sheet.yours ? 'yours' : null, released: null, draft: null })
+
+  it('the same read as the PDF: its facts and its Front / Back — the paper the page draws is the PDF\'s paper, row for row', async () => {
+    const answer = (await read(P1, jkt01))!.answer
+    const pdf = (await pdfRead(P1, jkt01))!
+    expect(answer.sheet).toEqual(sheetAnswerOf(pdf))
+    expect(answer.sheet.front).toBe(pdf.front)
+    expect(answer.sheet.back).toBe(pdf.back)
+    const page = sheetPaper(pageFacts(answer.sheet), 'portal')
+    const paper = sheetPaper(pdf.facts, 'portal')
+    expect(page.title).toBe(paper.title)
+    expect(page.rows).toEqual(paper.rows)
+    expect(page.foot).toBe(paper.foot)
+    expect(page.fileName).toBe(paper.fileName)
+    expect(sheetFactsOf(pageFacts(answer.sheet), 'portal')).toEqual(sheetFactsOf(pdf.facts, 'portal'))
+    // TYPE: the product type's name when it has one (the PDF's word), the foot names the factory
+    expect(answer.sheet.typeName).toBe(pdf.facts.typeName)
+    expect(answer.sheet.companyName).toBe(pdf.facts.companyName)
+    expect(answer.sheet.yours).toBe(true)
+  })
+
+  it('never the code, a revision number or a customer\'s name in the sheet; customer B reads none of it (brand wall)', async () => {
+    const answer = (await read(P1, jkt01))!.answer
+    const pdf = (await pdfRead(P1, jkt01))!
+    for (const key of ['code', 'released', 'draft', 'customerName', 'revision']) expect(Object.keys(answer.sheet), key).not.toContain(key)
+    expect(JSON.stringify(answer.sheet)).not.toContain(pdf.facts.code)
+    const parties = await admin<{ tradeName: string | null; legalName: string }>('SELECT "tradeName", "legalName" FROM "Party" WHERE id::text = ANY($1)', [[P1, P3]])
+    for (const party of parties) for (const name of [party.tradeName, party.legalName]) if (name) expect(JSON.stringify(answer.sheet), name).not.toContain(name)
+    expect(await read(P3, jkt01)).toBeNull()
+    expect(await pdfRead(P3, jkt01)).toBeNull()
+  })
+
+  it('the name the customer reads (its language) titles the page\'s sheet AND the PDF; the office keeps the style\'s name', async () => {
+    const [style] = await admin<{ name: string; nameI18n: unknown }>('SELECT name, "nameI18n" FROM "Style" WHERE id = $1', [jkt01])
+    const texts = await admin<{ n: string }>(`SELECT count(*)::text AS n FROM "StyleText" WHERE "styleId" = $1`, [jkt01])
+    expect(texts[0]!.n, 'the seed gives SEED-JKT-01 no text of its own: its W1 name per language names it').toBe('0')
+    await admin(`UPDATE "Style" SET "nameI18n" = $2::jsonb, version = version + 1 WHERE id = $1`, [jkt01, JSON.stringify({ en: 'Seed motorcycle jacket 2' })])
+    try {
+      const en = (await read(P1, jkt01, 'en'))!.answer.sheet
+      expect(en.name).toBe('Seed motorcycle jacket 2')
+      const pdf = (await pdfRead(P1, jkt01, 'en'))!
+      expect(sheetPaper(pdf.facts, 'portal').title).toBe('Seed motorcycle jacket 2')
+      expect(sheetPaper(pdf.facts, 'portal').fileName).toBe('Seed-motorcycle-jacket-2-product-sheet.pdf')
+      // no name in Italian: the style's own name; no language known: the style's own name
+      expect((await read(P1, jkt01, 'it'))!.answer.sheet.name).toBe(style!.name)
+      expect((await pdfRead(P1, jkt01, null))!.facts.name).toBe(style!.name)
+    } finally {
+      await admin(`UPDATE "Style" SET "nameI18n" = $2::jsonb, version = version + 1 WHERE id = $1`, [jkt01, style!.nameI18n === null ? null : JSON.stringify(style!.nameI18n)])
+    }
   })
 })
