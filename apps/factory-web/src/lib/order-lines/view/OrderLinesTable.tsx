@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
+import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Info, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -205,7 +205,10 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
       {modeHeld ? <p className="fw-ol-mode">{t(sentAdds ? 'mode.sentAdds' : modeHeld)}</p> : null}
       {model.rows.length === 0 && !model.pending ? (
-        <p className="fw-ol-quiet">{t('empty')}</p>
+        // owr-s2-17 (look S2-5; P/portal.js composeWin `cmp-none`): "ⓘ No line yet. …" — the info mark before the words.
+        <p className="fw-ol-quiet fw-ol-none">
+          <Info size={14} aria-hidden /> {t('empty')}
+        </p>
       ) : room === 'narrow' ? (
         <ul className="fw-ol-cards" aria-label={t('title')}>
           {model.rows.map((row, index) => (

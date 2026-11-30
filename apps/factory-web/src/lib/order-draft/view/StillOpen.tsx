@@ -20,16 +20,15 @@ import { useDraftWords } from '../words'
 /** owr-s2-12 (walk 107): the window lists six rows, then "and n more". */
 export const STILL_SHOWN = 6
 
-export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page', subjectNeeded = false }: { entries: readonly StillOpenEntry[]; openCount: number; noProducts: boolean; onGo?: (entry: StillOpenEntry) => void; look?: 'page' | 'window'; subjectNeeded?: boolean }) {
+export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page', subjectNeeded = false, bare = false }: { entries: readonly StillOpenEntry[]; openCount: number; noProducts: boolean; onGo?: (entry: StillOpenEntry) => void; look?: 'page' | 'window'; subjectNeeded?: boolean; /** owr-s2-17 (look S2-5; P/portal.js `aside.cmp-side`): a part of the window's ONE side panel — no card of its own, its head a small capital label. */ bare?: boolean }) {
   const { t } = useDraftWords()
   if (look === 'window') {
     const rows: readonly StillOpenEntry[] = [...(subjectNeeded ? [{ id: 'subject', label: t('still.subject'), what: null, rowId: null }] : []), ...entries.map((entry) => (entry.id === 'date' ? { ...entry, label: t('still.date') } : entry))]
     const count = openCount + (subjectNeeded ? 1 : 0)
-    return (
-      <Card padded>
+    const part = (
         <section className="fw-od-section fw-od-stillwin" aria-labelledby="od-still-title">
           <div className="fw-od-parthead">
-            <h2 id="od-still-title" className="fw-od-h2">
+            <h2 id="od-still-title" className={bare ? 'fw-odw-cap' : 'fw-od-h2'}>
               {t('still.title')}
             </h2>
             {count > 0 ? <Tag tone="neutral">{count}</Tag> : null}
@@ -67,8 +66,8 @@ export function StillOpen({ entries, openCount, noProducts, onGo, look = 'page',
             <p className="fw-od-quiet">{t('still.none')}</p>
           )}
         </section>
-      </Card>
     )
+    return bare ? part : <Card padded>{part}</Card>
   }
   return (
     <Card padded>
