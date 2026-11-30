@@ -147,7 +147,7 @@
       "viesUnchecked": "Partita IVA non controllata con VIES"
     },
     "hold": {
-      "none": "Non in blocco: i nuovi ordini procedono.",
+      "none": "Nessun blocco. Gli ordini partono come sempre.",
       "answer": {
         "every": "In blocco dal {date}, per tutte le aziende ({reason}).",
         "with": "In blocco dal {date} con {company} ({reason}).",

@@ -287,8 +287,9 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
   it('not on hold: one quiet line, "Put on hold…" in the head, the released ones folded', () => {
     const none = holdSection(holdsInput({ read: ready({ ...HOLDS, onHold: false, holds: [HOLDS.holds[1]!], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) }))
     // owr-s2-21 (pins moved: "new orders and shipments") — the Owner, 2026-11-30 13:02: a hold stops only new orders; running orders ship.
-    expect(said1(none.answer!, 'en')).toBe('Not on hold: new orders go ahead.')
-    expect(said1(none.answer!, 'it')).toBe('Non in blocco: i nuovi ordini procedono.')
+    // owr-s2-29 (pin moved; prototype rec.js:236 Terms › Hold "<b>No hold.</b> Orders start as usual."): the design's words.
+    expect(said1(none.answer!, 'en')).toBe('No hold. Orders start as usual.')
+    expect(said1(none.answer!, 'it')).toBe('Nessun blocco. Gli ordini partono come sempre.')
     expect(none.inForce).toEqual([])
     expect(none.released.map((released) => released.reason)).toEqual(['CREDIT'])
     expect(none.place).toEqual({ shown: true, held: null })
