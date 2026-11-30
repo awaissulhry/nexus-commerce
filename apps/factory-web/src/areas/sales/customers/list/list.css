@@ -542,3 +542,12 @@ a.fw-cl-lean-chip:focus-visible {
   flex: none;
   color: var(--nds-text-2);
 }
+
+/* owr-s2-32 step 1 (look C-O8 / S2-23a; prototype v2.css:443 `.sheet .ck` — the native SQUARE tick box, 16 px, on every row): the customers
+   list's row tick boxes square as its head's, as the ONE orders sheet's (owr-s2-26). The engine draws its box with the DS grid token; the
+   page's own wrapper (CustomersPage) names the DS's smallest radius for this list only (the DS default, radius-sm 6 px on a 16 px box, read
+   as a circle) and draws no box of its own. */
+.fw-cul {
+  display: contents;
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}

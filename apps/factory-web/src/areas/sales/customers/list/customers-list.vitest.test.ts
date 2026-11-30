@@ -532,11 +532,14 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
   it('each role’s bar holds only its own acts; Read-only says so in words; Sales sees no amount', () => {
     // owr-s2-10b step 1 (O8) — MOVED: the design's bar "Add a task · Export N"; Set production supervisor sits in its More ▾ (a closed
     // menu draws no item: barOf's own test below pins where it went).
+    // owr-s2-32 step 1 (look S2-23a; prototype rec.js:258 "+ Add a task") — MOVED: the design's words, no "…".
     const owner = draw('bar-owner')
-    expect(owner).toContain('Add a task…')
+    expect(owner).toContain('Add a task')
+    expect(owner).not.toContain('Add a task…')
     expect(owner).not.toContain('Set production supervisor for 6…')
     const sales = draw('bar-sales')
-    expect(sales).toContain('Add a task…')
+    expect(sales).toContain('Add a task')
+    expect(sales).not.toContain('Add a task…')
     expect(sales).not.toContain('Set production supervisor for 6…')
     expect(sales).not.toMatch(/€/)
     expect(draw('bar-warehouse')).not.toContain('Check VIES')

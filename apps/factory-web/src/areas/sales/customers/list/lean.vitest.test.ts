@@ -119,3 +119,23 @@ describe('O8: every word of the face in en and it, the same placeholders, no "�
     expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.group.DONE']).toBe('Delivered')
   })
 })
+
+describe('owr-s2-32 step 1 (look S2-23a / C-O8; prototype rec.js:258 bulkBar, v2.css:443 `.sheet .ck`) — the strip’s Add a task and square row ticks', () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  it('Add a task in the design’s words: no "…", no count, in en and it', () => {
+    expect((CATALOGUE.en['customers-list'] as Record<string, string>)['lean.task']).toBe('Add a task')
+    expect((CATALOGUE.it['customers-list'] as Record<string, string>)['lean.task']).toBe('Aggiungi un’attività')
+  })
+  it('the design face relabels ONLY Add task, with the design’s plus (the page and the design view share leanBarActs)', () => {
+    const columns = read('./columns.tsx')
+    expect(columns).toContain("act.id === 'task' ? { ...act, label: c('lean.task'), icon: <Plus size={13} aria-hidden /> } : act")
+    expect(read('./use-customers-depth.tsx')).toContain('acts: lean ? leanBarActs(acts, c) : acts')
+    expect(read('../view/CustomersView.tsx')).toContain('lean ? leanBarActs(')
+  })
+  it('the rows’ tick boxes square: the page’s wrapper names the DS’s smallest radius, draws no box of its own; never packages/ui', () => {
+    const css = read('./list.css')
+    expect(css).toMatch(/\.fw-cul \{\s*display: contents;\s*--nds-grid-checkbox-radius: var\(--nds-radius-xs\);\s*\}/)
+    expect(read('../CustomersPage.tsx')).toContain('<div className="fw-cul">')
+    expect(read('../view/CustomersView.tsx')).toContain('<div className="fw-cul">')
+  })
+})
