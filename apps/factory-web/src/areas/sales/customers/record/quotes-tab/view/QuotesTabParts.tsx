@@ -26,7 +26,7 @@ export interface QuotesTabFrameModel {
 export type QuotesTabFrameActions = BeforeOrderBandActions
 
 /** The band, the empty card, then the sections in their order (what waits on us first; a section the role does not read: one quiet line). */
-export function QuotesTabFrame({ model, actions, rootRef, incoming, quotes, drafts }: { model: QuotesTabFrameModel; actions?: QuotesTabFrameActions; rootRef?: RefObject<HTMLDivElement | null>; incoming: ReactNode; quotes: ReactNode; drafts: ReactNode }) {
+export function QuotesTabFrame({ model, actions, rootRef, incoming, quotes, drafts, priceAsks = null }: { model: QuotesTabFrameModel; actions?: QuotesTabFrameActions; rootRef?: RefObject<HTMLDivElement | null>; incoming: ReactNode; quotes: ReactNode; drafts: ReactNode; /** owr-s2-7 step 2 (prototype rec.js:209): the Price asks section, beside the drafts; absent: none. */ priceAsks?: ReactNode }) {
   const b = useT(BEFORE_ORDER_NS)
   const { tab, band, customer } = model
   // F-CQ-101 (10-design §3.6): a customer with nothing before an order — ONE card (the New buttons move into it, never twice).
@@ -63,6 +63,8 @@ export function QuotesTabFrame({ model, actions, rootRef, incoming, quotes, draf
       {/* F-CQ-101 (L3): what waits on us first — Requests & portal orders, then Quotes. A section the role does not read: one quiet line. */}
       {tab.rights.requests ? incoming : !empty && <p className="fw-qt-quiet">{b('note.noRequests')}</p>}
       {tab.rights.quotes ? quotes : !empty && <p className="fw-qt-quiet">{b('note.noQuotes')}</p>}
+      {/* owr-s2-7 step 2 (prototype rec.js:209 secFlow(Price asks, Drafts)): the customer's price asks, then its drafts. */}
+      {priceAsks}
       {/* F-CQ-205 (10-design §3.5): the customer's portal drafts last — read only, never counted as waiting on us (orders.view). */}
       {tab.rights.drafts && drafts}
     </div>

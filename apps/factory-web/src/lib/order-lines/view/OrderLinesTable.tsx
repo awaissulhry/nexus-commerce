@@ -10,6 +10,7 @@ import { cleanOwnValue, ownValueText } from '../own-columns/rules'
 import { useCell, useHeldModel } from '../redraw'
 import type { OwnColumn, OwnValue, RemovedLine } from '../schema'
 import { useLinesWords, type LinesWords } from '../words'
+import { todayIn } from '../../order-draft/model' // owr-s2-7: the agreed prices' year (the one the Prices pages say)
 import '../order-lines.css'
 
 /**
@@ -657,7 +658,7 @@ function PriceCell({ prices, row, seq, held, words, actions, hint: withHint = tr
         <span>{words.money(mine?.own ?? null, prices.currency) ?? '—'}</span>
       )}
       {!withHint || row.model.kind === null || row.model.kind === 'TEXT' ? null : (
-        <span className={`fw-ol-hint is-pill${hint.kind === 'AGREED' ? ' is-ok' : ' is-ask'}`} title={hint.kind === 'FACTORY' ? t('price.noneTip') : hint.kind === 'MATERIAL' ? t('price.materialTip') : undefined}>
+        <span className={`fw-ol-hint is-pill${hint.kind === 'AGREED' ? ' is-ok' : ' is-ask'}`} title={hint.kind === 'FACTORY' ? t('price.noneTip') : hint.kind === 'MATERIAL' ? t('price.materialTip') : t('price.agreedTip', { year: todayIn().slice(0, 4) }) /* owr-s2-7 (prototype portal.js:76): the agreed price's tip */}>
           {hint.kind === 'AGREED' ? <Check size={12} aria-hidden /> : null}
           {hintWords}
         </span>

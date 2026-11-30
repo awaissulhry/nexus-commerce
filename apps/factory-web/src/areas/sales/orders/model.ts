@@ -79,6 +79,8 @@ export interface OrderAbilities {
   price: boolean
   cost: boolean
   margin: boolean
+  /** owr-s2-7 step 2: Finance's price pages (pricelists.view; with the price grain): "Open Prices", "Agreed prices <year>" — absent: hidden. */
+  pricelists?: boolean
   /** F-SA-214 / B-SA-020: rider profiles (sales.measurements.view): the riders' names, the review's door, the rider term. */
   measurements: boolean
   /** F-PT-302: raise a nonconformance from the order's final check (quality.ncr.raise; Quality's own New NCR). */
@@ -133,6 +135,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     manageQuotes: held.has('quotes.manage'),
     createShipment: held.has('shipping.manage'),
     price: held.has('money.price'),
+    pricelists: held.has('pricelists.view'), // owr-s2-7 step 2
     cost: held.has('money.cost'),
     margin: held.has('money.margin'),
     measurements: held.has('sales.measurements.view'), // F-SA-214

@@ -94,7 +94,7 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
       {check ? (
         <Flow>
           <Invoices read={read} money={legal} day={day} wide={false} />
-          <PriceCheckSection model={check} actions={actions?.priceCheck} />
+          <PriceCheckSection model={check} actions={actions?.priceCheck} pricesHref={model.pricesHref ?? null} />
         </Flow>
       ) : (
         <Invoices read={read} money={legal} day={day} wide />

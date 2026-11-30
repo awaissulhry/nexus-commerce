@@ -1,7 +1,7 @@
 import type { Translate } from '../../lib/i18n/messages'
 import { rowTimeOf } from '../../lib/chat-panel'
 import type { BarPin } from '../../lib/record-thread/head/pins-bar'
-import type { FloorFace, FloorPinned, MessageKind, SearchResult } from './api'
+import type { FloorChatFile, FloorFace, FloorPinned, MessageKind, SearchResult } from './api'
 import { whoOf, type ChatWords, type FindQuery, type FloorListRow } from './model'
 
 /**
@@ -54,6 +54,8 @@ export interface ListHit {
   readonly time: string | null
   /** The chat's row of the list (its picture and name); null: not in the list now (the hit still opens its chat). */
   readonly row: FloorListRow | null
+  /** owr-s5-8: a photo hit's photo (prototype hitRow draws it); null: words, voice, or no photo from the server. */
+  readonly file: FloorChatFile | null
 }
 
 const firstOf = (who: string, worker: boolean): string => (worker ? (who.trim().split(/\s+/)[0] ?? who) : who)
@@ -78,6 +80,7 @@ export function listHitsOf(results: readonly SearchResult[], query: FindQuery, r
         first: firstOf(who, !own && result.face === 'WORKER' && result.name !== null),
         time: rowTimeOf(result.at, words),
         row: byKey.get(result.key) ?? null,
+        file: result.kind === 'PHOTO' ? result.file : null,
       }
     })
     .filter((hit) => (query.kind === 'ALL' || hit.kind === query.kind) && (query.from === null || hit.who === query.from))

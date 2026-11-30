@@ -36,6 +36,7 @@ import { useBackPlace } from '../../../../../lib/record-frame/use-back'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
+import type { PictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { RequestBand } from '../../record/band/api'
 import { BandPeople, BandPicture, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
@@ -98,7 +99,7 @@ export interface OfficeDraftModel {
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
-  picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[] } | null
+  picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
 }
 
 export interface OfficeDraftActions {
@@ -348,6 +349,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
                   read={model.picture.read}
                   save={model.picture.save}
                   choices={model.picture.choices}
+                  upload={model.picture.upload ?? null /* owr-s2-13 (step 3): a reference of the request, then used */}
                   onSaved={actions?.onPictureSaved}
                 />
               ),

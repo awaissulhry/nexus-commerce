@@ -32,6 +32,15 @@ describe('owb-of-lm1 — the Orders sheet is the prototype’s', () => {
     expect(page).toContain('toolbarEnd={')
     expect(page).toContain("t('office.newRow')")
     expect(page).toContain("t('office.bulk.export')")
+    // owr-s2-7 (prototype sheet.js:165 sheetbar): "Prices ›" then the Withdrawn chip before the autosave words (toolbarAside); after them
+    // New row · Customise · Export, Export last.
+    const aside = page.slice(page.indexOf('toolbarAside={'), page.indexOf('toolbar={'))
+    expect(aside.indexOf("t('office.prices')")).toBeGreaterThan(0)
+    expect(aside.indexOf("t('office.prices')")).toBeLessThan(aside.indexOf("t('office.withdrawn')"))
+    const end = page.slice(page.indexOf('toolbarEnd={'))
+    expect(end.indexOf("t('office.newRow')")).toBeGreaterThan(0)
+    expect(end.indexOf("t('office.newRow')")).toBeLessThan(end.indexOf("t('office.customise.open')"))
+    expect(end.indexOf("t('office.customise.open')")).toBeLessThan(end.indexOf("t('office.bulk.export')"))
     expect(part).toContain('<Tabs')
     expect(part).not.toContain('FilterChip')
     // owr-s2-3 (walk 33, pin moved; prototype sheet.js sheetBulk): the selection's acts are their own band under the toolbar (both doors),

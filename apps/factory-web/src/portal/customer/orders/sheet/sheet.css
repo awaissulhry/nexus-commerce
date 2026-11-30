@@ -32,3 +32,7 @@
 @media (max-width: 719px) {
   .fw-pos-top .fw-pos-view { display: none; }
 }
+
+/* owr-s2-7 step 1 (prototype sheet.js bulk `data-bulkcust`): the bulk band's "For your customer…" select and its said line, side by side,
+   wrapping on a narrow band. */
+.fw-pos-bookbulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }

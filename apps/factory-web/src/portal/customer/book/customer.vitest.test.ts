@@ -11,6 +11,7 @@ import { bandKeyOf } from '../../shell/frame'
 import { MARCO } from './fixtures'
 import { cellPatch } from './model'
 import { changeValue, changeWords } from './view/CustomerBody'
+import { talkLabelsOf } from './view/parts'
 
 /**
  * owr-s3-3 — the brand customer page (design rec.js ccBand + ccBody, R33 a; walks 30, 31, 32, 41): its address and doors, the calls of its
@@ -212,11 +213,36 @@ describe('owr-s3-8b — the customer band\'s face (PortalBand.face; look C-11, C
     const page = read('CustomerPage.tsx')
     expect(page).toContain('badge: <CustomerPicture customer={record} px={34} />')
     expect(page).toContain("<span className=\"fw-bk-bandref\">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>")
-    expect(page).toContain("{m ? <PayFlag money={m} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}")
+    // owr-s3-8c: every word of the face is worded by the page (the shell draws the band outside the book's words: "state.PART" showed)
+    expect(page).toContain("{m ? <PayFlagView state={state} words={t(`state.${state}`)} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}")
     expect(page).toContain("{record.archivedAt ? <span className=\"fw-bk-flag fw-bk-tone-slate\">{t('page.archive')}</span> : null}")
-    expect(page).toContain('lead: <TalkButtons customer={record} person={mainContact(record)} text="" subject="" />')
+    expect(page).toContain('lead: <TalkLinks person={contact} text="" subject="" labels={talkLabelsOf(t, record, contact)} />')
+    expect(page).not.toMatch(/face: \{[\s\S]*?<(PayFlag|TalkButtons) [\s\S]*?actions: \[/)
     expect(page).not.toContain('status: m ?')
     expect(words('en')('page.openTail', { amount: '€ 950' })).toBe('€ 950 open')
     expect(words('it')('page.openTail', { amount: '950 €' })).toBe('950 € aperti')
+  })
+})
+
+describe('owr-s3-8c — the re-shoot on main f82b458742 (LF2/look/S3.md)', () => {
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+
+  it('the band\'s talk links are worded by the page (C-11: the shell draws the band outside the book\'s words)', () => {
+    const labels = talkLabelsOf(words('en'), { name: 'Team Alfa Racing' }, { name: 'Aldo Accounts', phone: null, email: 'accounts@example.com' })
+    expect(labels.wa).toBe('WhatsApp to Aldo Accounts (opens in a new tab)')
+    expect(labels.mail).toBe('E-mail to Aldo Accounts')
+    expect(labels.waOff).toBe('WhatsApp to Aldo Accounts (opens in a new tab): not given yet')
+    expect(talkLabelsOf(words('en'), { name: 'Rita Roma' }, null).tel).toBe('Call Rita Roma')
+    expect(talkLabelsOf(words('en'), { name: 'Marco Milano' }, null, true).wa).toBe('Remind Marco Milano by WhatsApp: the text is ready')
+  })
+
+  it('the band\'s letters stay small at 34; "Link an order…" keeps its frame; the window line and gap; the grids\' 13px (C-1, C-5, C-11)', () => {
+    expect(read('view/parts.tsx')).toContain("size={px >= 40 ? 'lg' : 'md'}")
+    const css = read('book.css')
+    expect(css).toContain('.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {')
+    expect(css).not.toMatch(/\.fw-bk-grid \.fw-bk-id \.nds-select select \{/)
+    expect(css).toMatch(/\.fw-bk-mtitle-t small \{[^}]*font-size: var\(--nds-font-size-sm-plus\);[^}]*font-weight: var\(--nds-font-weight-medium\);/)
+    expect(css).toMatch(/\.fw-bk-winbody \{[^}]*gap: var\(--nds-space-14\);/)
+    expect(css).toMatch(/\.fw-bk-grid \.ag-cell \{[^}]*font-size: var\(--nds-font-size-base\);/)
   })
 })

@@ -462,7 +462,9 @@
       "where": "Dove va",
       "line": "La riga",
       "needLine": "Scegliete la riga.",
-      "pickLine": "Scegliete una riga…"
+      "pickLine": "Scegliete una riga…",
+      "name": "Il suo nome",
+      "namePh": "Per esempio: logo.svg"
     },
     "zipFailed": "Non siamo riusciti a scaricare i file. Riprovate tra un momento.",
     "zipping": "Stiamo creando il file zip…",

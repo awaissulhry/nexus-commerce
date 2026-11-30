@@ -915,7 +915,8 @@
       "title": "Customise",
       "hint": "Here you pick the columns you want to see.",
       "act": "Next step"
-    }
+    },
+    "prices": "Prices"
   },
   "incoming": {
     "sentAsText": "Sent as text · product not picked",

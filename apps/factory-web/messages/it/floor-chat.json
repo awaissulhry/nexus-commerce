@@ -50,6 +50,7 @@
       "PHOTO": "Foto",
       "VOICE": "Vocali"
     },
+    "voice": "Vocale",
     "from": "Da chiunque",
     "fromLabel": "Da quale persona",
     "none": "Non trovato",
@@ -71,7 +72,6 @@
     "yesterday": "Ieri",
     "unread_one": "{count} messaggio non letto",
     "unread_other": "{count} messaggi non letti",
-    "older": "I messaggi più vecchi restano in ufficio.",
     "cut": "Il resto resta in ufficio.",
     "waiting": "In attesa",
     "voice": "Messaggio vocale",

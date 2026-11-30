@@ -642,8 +642,9 @@ describe('tw- W2.4 — the states in the new face (S13, B6)', () => {
   it('one word set: "thread" (IT too) and "email" in the thread’s words, never "conversation" / "conversazione" / "e-mail" (All of keeps its words until its own step)', () => {
     for (const locale of ['en', 'it'] as const) {
       for (const name of ['record-thread-feed', 'record-thread-card', 'record-thread-composer', 'record-thread-head', 'record-thread-files-view', 'record-thread-popups', 'record-thread-attach']) {
-        // files-view `upload.happens` names the order's file group as the API words it ("Ordine e conversazione"): the server's name, kept.
-        for (const [key, text] of Object.entries(CATALOGUE[locale][name] ?? {}).filter(([key]) => key !== 'upload.happens')) expect(text, `${locale} ${name} ${key}`).not.toMatch(/conversation|conversazion|e-mail/i)
+        // files-view `add.group.order` names the order's file group as the API words it ("Ordine e conversazione"): the server's name, kept
+        // (owr-s2-13: the "Add a file" chip "Where it belongs" moved it from `upload.happens`, which went with the old window).
+        for (const [key, text] of Object.entries(CATALOGUE[locale][name] ?? {}).filter(([key]) => key !== 'add.group.order')) expect(text, `${locale} ${name} ${key}`).not.toMatch(/conversation|conversazion|e-mail/i)
       }
       for (const [key, text] of Object.entries(CATALOGUE[locale]['record-thread'] ?? {}).filter(([key]) => !key.startsWith('allOfCustomer.'))) expect(text, `${locale} ${key}`).not.toMatch(/conversation|conversazion|e-mail/i)
     }

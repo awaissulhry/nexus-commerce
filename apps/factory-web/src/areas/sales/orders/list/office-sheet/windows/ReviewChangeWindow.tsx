@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { newIdempotencyKey } from '../../../../../../lib/api/client'
@@ -19,6 +20,8 @@ import { refusalWordsOf } from '../use-office-sheet'
  * save path of the order's Lines tab — the amendment's preview (`POST …/amendments/preview`), then Save (`POST …/amendments` at the
  * order's version). Built from the Lines tab's own pure draft (`record/lines-draft.ts`: `setCell`, `bodyLinesOf`), never a copy; never
  * a silent write. What the preview cannot settle here (pieces already cut, a problem it names) goes to the Lines tab, one press away.
+ * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/rec.js:392` leReviewModal "Review and
+ * save": `micon t-orange` + `list` (lucide List, orange).
  */
 export function stagedHistoryOf(order: Pick<Order, 'lines'>, lineId: string, sizes: Readonly<Record<string, number>>): DraftHistory {
   const line = order.lines.find((entry) => entry.id === lineId)
@@ -79,6 +82,8 @@ export function ReviewChangeWindow({ row, lineId, sizes, prefix, onClose, onDone
       open
       onClose={onClose}
       size="md"
+      icon={List}
+      tone="orange"
       title={t('office.review.title')}
       subtitle={`${row.number ?? ''} · ${row.subject ?? t('part.noSubject')} · ${row.party.name}`}
       footer={

@@ -58,9 +58,11 @@ export function withGroupWords(read: OrderFilesRead, wordOf: (key: (typeof PORTA
 }
 
 // ── the add window and the zip (the page mounts this hook; the tab draws its model) ──────────────────────────────────────────────────
-/** "Add a file": the file chosen, where it belongs (your order or one of its lines). */
+/** "Add a file": the file chosen, its name (owr-s2-13), where it belongs (your order or one of its lines). */
 export interface AddWindow {
   readonly fileName: string | null
+  /** owr-s2-13 (walk 62 on the portal; prototype files.js `fadd` "Its name"): the name the file gets — filled with the file's own name. */
+  readonly name: string
   readonly group: 'ORDER' | 'LINES'
   readonly lineId: string | null
   readonly busy: boolean
@@ -87,6 +89,16 @@ export interface AskWindow {
 export const ASK_WHAT_MAX = 200
 export const askProblemOf = (window: Pick<AskWindow, 'what'>): 'needWhat' | null => (window.what.trim() === '' ? 'needWhat' : null)
 
+/** owr-s2-13: "Its name" — at most 120 (the design's field). */
+export const ADD_NAME_MAX = 120
+/** The name the chosen file gets: "Its name" trimmed (its extension kept when the typed name has none); empty: the file's own name. */
+export function addNameOf(typed: string, file: { readonly name: string }): string {
+  const name = typed.trim().slice(0, ADD_NAME_MAX)
+  if (!name) return file.name
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0] ?? ''
+  return ext && !/\.[A-Za-z0-9]{1,8}$/.test(name) ? `${name}${ext}` : name
+}
+
 export interface FilesActsModel {
   readonly window: AddWindow | null
   /** owr-s2-12 P10: the ask window, or null. */
@@ -106,6 +118,8 @@ export interface FilesActs {
   readonly onDownloadAll: () => void
   readonly onAddPick: (file: File | null) => void
   readonly onAddPlace: (place: { group: 'ORDER' | 'LINES'; lineId: string | null }) => void
+  /** owr-s2-13: "Its name" typed. */
+  readonly onAddName?: (name: string) => void
   readonly onWindowSend: () => void
   readonly onWindowClose: () => void
   /** owr-s2-12 P10: "Ask the factory for a file…" and its window; "Cancel this ask" on your own open ask. */
@@ -160,7 +174,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     try {
       const bytes = await file.arrayBuffer()
       const contentType = file.type || 'application/octet-stream'
-      const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}) })
+      const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}) })
       await putToStore(upload, new Blob([bytes], { type: contentType }))
       await completePortalOrderFile(api, orderId, announced.id)
       picked.current = null
@@ -177,7 +191,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
       if (held || !may.add) return
       picked.current = null
       setSaid(null)
-      setWin({ fileName: null, group: 'ORDER', lineId: null, busy: false, problem: null, failed: false })
+      setWin({ fileName: null, name: '', group: 'ORDER', lineId: null, busy: false, problem: null, failed: false })
     },
     onDownloadAll: () => {
       if (held || !may.zip || zipping) return
@@ -190,8 +204,9 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     },
     onAddPick: (file) => {
       picked.current = file
-      setWin((current) => (current ? { ...current, fileName: file?.name ?? null, problem: null } : current))
+      setWin((current) => (current ? { ...current, fileName: file?.name ?? null, name: file?.name ?? '', problem: null } : current))
     },
+    onAddName: (name) => setWin((current) => (current && !current.busy ? { ...current, name } : current)),
     onAddPlace: (place) => setWin((current) => (current ? { ...current, group: place.group, lineId: place.group === 'LINES' ? place.lineId : null, problem: null } : current)),
     onWindowSend: () => void send(),
     onWindowClose: () => setWin((current) => (current?.busy ? current : null)),
