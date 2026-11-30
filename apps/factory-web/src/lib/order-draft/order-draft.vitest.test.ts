@@ -504,7 +504,8 @@ describe('owb-po-lm2d: the New order window', () => {
     expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
     expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
     // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose); owr-s2-12 (moved pin, owb-of-wf3): once sent the head says "Your order".
-    expect(win).toContain("subtitle={editing ? headLine : sent ? t('window.yourOrder') : undefined}")
+    // owr-s2-22 (moved pin): "Your order 7" when the send's answer names the number, else "Your order".
+    expect(win).toContain("subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}")
     expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
     expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
     expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)
