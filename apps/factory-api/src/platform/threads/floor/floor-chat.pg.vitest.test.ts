@@ -470,7 +470,7 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
     expect(typeof found.results[1].name).toBe('string')
     expect(found.results[1].text).toContain(word)
     // Pin moved (owr-s5-8 step 2, to the new truth): `file` too — null on a text.
-    for (const result of found.results) expect(Object.keys(result).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'text'])
+    for (const result of found.results) expect(Object.keys(result).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'seconds', 'text'])
     for (const result of found.results) expect(result.file).toBeNull()
     // Upper case finds the same.
     expect((await search('lead', `q=${word.toUpperCase()}`)).results.map((result: Json) => result.messageId)).toEqual([ids.basket, ids.room])
