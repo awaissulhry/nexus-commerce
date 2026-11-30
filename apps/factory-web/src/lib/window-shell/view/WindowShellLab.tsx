@@ -10,10 +10,10 @@ import { WindowShell, type WindowAct } from './WindowShell'
  * that acts (Cancel + its act), one that only shows (Close), a held act that says why, a running act, a danger act, and the room
  * rules inside a window (a table that keeps its smallest width and scrolls in its card, two parts that stack in a narrow room, one
  * button height in a title bar); owr-b-18: the design's options (a design width, the state chip in the head, a foot with no way-out
- * button). Draws its model; fetches nothing.
+ * button, a door right beside the act). Draws its model; fetches nothing.
  */
 export interface WindowShellLabModel {
-  readonly show: 'act' | 'show' | 'held' | 'busy' | 'danger' | 'room' | 'design'
+  readonly show: 'act' | 'show' | 'held' | 'busy' | 'danger' | 'room' | 'design' | 'draft'
   readonly title: string
   readonly subtitle?: string
   readonly lines: readonly string[]
@@ -22,13 +22,15 @@ export interface WindowShellLabModel {
   readonly moreWords?: string
   /** owr-b-18: the design case's state chip (made up). */
   readonly chip?: string
+  /** owr-b-18 (18.4): the draft case's door beside the act (made up). */
+  readonly besideWords?: string
   /** The room case: the table's columns and rows (made up). */
   readonly table?: { readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] }
 }
 
 export function WindowShellLab({ model }: { model: WindowShellLabModel }): ReactElement {
   const acts = model.show !== 'show'
-  const design = model.show === 'design'
+  const design = model.show === 'design' || model.show === 'draft'
   const act: WindowAct | null = acts && model.actWords ? { words: model.actWords, onAct: () => undefined, held: model.show === 'held' ? (model.held ?? null) : null, busy: model.show === 'busy', danger: model.show === 'danger' } : null
   return (
     <WindowShell
@@ -38,9 +40,10 @@ export function WindowShellLab({ model }: { model: WindowShellLabModel }): React
       subtitle={model.subtitle}
       act={act}
       more={model.moreWords ? <Button size="sm" variant="quiet">{model.moreWords}</Button> : undefined}
+      beside={model.besideWords ? <Button size="sm">{model.besideWords}</Button> : undefined}
       size={model.show === 'room' ? 'xl' : 'md'}
       width={design ? 760 : undefined}
-      headChip={model.chip ? <Tag tone="success">{model.chip}</Tag> : undefined}
+      headChip={model.chip ? <Tag tone={model.show === 'draft' ? 'neutral' : 'success'}>{model.chip}</Tag> : undefined}
       leave={design ? false : undefined}
     >
       {model.lines.map((line) => (

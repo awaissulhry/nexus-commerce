@@ -127,7 +127,7 @@ describe('owb-b5 w5.3: the frame\'s own words and its lab', () => {
 
   it('the lab draws one open window per case: acts, only shows, held, running, danger, the room', () => {
     expect(designScreen.screen).toBe('SCR-owb-window-shell')
-    // owr-b-18 (pin moved): + the design's options (a design width, the head chip, no way-out button in the foot)
-    expect(designScreen.cases.map((item) => item.id)).toEqual(['act', 'show', 'held', 'busy', 'danger', 'room', 'design'])
+    // owr-b-18 (pin moved): + the design's options (a design width, the head chip, no way-out button in the foot; a door beside the act)
+    expect(designScreen.cases.map((item) => item.id)).toEqual(['act', 'show', 'held', 'busy', 'danger', 'room', 'design', 'draft'])
   })
 })

@@ -28,5 +28,11 @@ export const designScreen = defineDesignScreen<WindowShellLabModel>({
       model: { title: 'Shipment SH-0101', subtitle: 'Rossi Moto Club · 3 pieces · 1 order · 1 parcel', chip: 'Delivered', lines: ['It arrived at Rossi Moto Club’s address.'], actWords: 'Close', show: 'design' },
       note: 'owr-b-18: width 760 (the design’s .sendmodal); the chip after the name, 12 px before the ×; no Cancel — Close is the act, as a delivered shipment (ship.js:186). Escape and the × still close it.',
     },
+    {
+      id: 'draft',
+      label: 'A door right beside the act: a draft shipment’s Mark as packed · Ship it now, no Cancel',
+      model: { title: 'Shipment SH-0102', subtitle: 'Rossi Moto Club · 2 pieces · 1 order · 1 parcel', chip: 'Draft', lines: ['Choose the carrier below, now or after it left.'], besideWords: 'Mark as packed', actWords: 'Ship it now', show: 'draft' },
+      note: 'owr-b-18 (18.4): `beside` stands right before the act on the right, 10 px apart (ship.js:186); on a phone it stacks under the act, the full width.',
+    },
   ],
 })

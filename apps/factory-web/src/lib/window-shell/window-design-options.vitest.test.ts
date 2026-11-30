@@ -14,7 +14,8 @@ import { WindowShell } from './view/WindowShell'
 /**
  * owr-b-18 — the window frame's design options, every one OPT-IN (a window that passes none draws as today): 18.1 the design's window
  * widths (`width`: 520 · 760 · 780 · 860 · 880 · 980 · 1180; prototype css/base.css:219 + each window's `--mw`); 18.2 a state chip in
- * the head (`headChip`; prototype js/ship.js:181); 18.3 a foot with no way-out button (`leave={false}`; prototype js/ship.js:186).
+ * the head (`headChip`; prototype js/ship.js:181); 18.3 a foot with no way-out button (`leave={false}`; prototype js/ship.js:186); 18.4 a
+ * door right beside the act (`beside`; prototype js/ship.js:186).
  */
 
 // The DS Modal opens only in a browser (null until hydrated, then a portal: packages/ui Modal.tsx), so a static render is ''. Here it
@@ -240,6 +241,52 @@ describe('owr-b-18 18.3 — a foot with no way-out button (opt-in: `leave={false
     expect(view).toContain('leaveButton: leave !== false')
     expect(view).toContain('{leave ?? t(foot.leave)}')
     expect(view).toContain("readonly leave?: string | false")
+  })
+})
+
+describe('owr-b-18 18.4 — a door right beside the act (opt-in: `beside`)', () => {
+  const footOf = (html: string): string => (html.includes('<div class="nds-modal-f">') ? html.slice(html.indexOf('<div class="nds-modal-f">')) : '')
+  const shipment = { open: true, onClose: close, title: 'Shipment SH-0101', width: 760 as const, children: BODY }
+
+  it('the foot\'s parts: beside right before the act, after the way out; absent or false: today\'s parts', () => {
+    expect(windowFootOf({ acts: true, more: false, leaveButton: false, beside: true }).parts).toEqual(['grow', 'beside', 'act'])
+    expect(windowFootOf({ acts: true, more: false, beside: true }).parts).toEqual(['grow', 'leave', 'beside', 'act'])
+    expect(windowFootOf({ acts: true, more: true, beside: true }).parts).toEqual(['more', 'grow', 'leave', 'beside', 'act'])
+    expect(windowFootOf({ acts: true, more: true, beside: false })).toEqual(windowFootOf({ acts: true, more: true }))
+    expect(windowFootShown(windowFootOf({ acts: false, more: false, leaveButton: false, beside: true }))).toBe(true)
+  })
+
+  it('a draft shipment (ship.js:186): Mark as packed then Ship it now, both on the right after the gap, each a button of the foot itself, no Cancel', () => {
+    const html = render(h(WindowShell, { ...shipment, leave: false, beside: h(Button, { size: 'sm' }, 'Mark as packed'), act: { words: 'Ship it now', onAct: ship } }))
+    expect(footOf(html)).toMatch(/^<div class="nds-modal-f"><span class="grow"><\/span><button[^>]*>Mark as packed<\/button><button[^>]*class="nds-btn primary sm"[^>]*>Ship it now<\/button><\/div>/)
+    expect(footOf(html)).not.toMatch(/>Cancel<|>Close</)
+  })
+
+  it('`more` keeps its place at the foot\'s left; `beside` stands after the way out, right before the act', () => {
+    const foot = footOf(
+      render(h(WindowShell, { ...shipment, more: h(Button, { size: 'sm', variant: 'quiet' }, 'Print again…'), beside: h(Button, { size: 'sm' }, 'Unpack'), act: { words: 'Ship it', onAct: ship } })),
+    )
+    const order = ['fw-wsh-more', 'class="grow"', '>Cancel<', '>Unpack<', '>Ship it<'].map((mark) => foot.indexOf(mark))
+    expect(order.every((at) => at > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('placed and spaced as the design: 10 px apart on a PC (v2.css:851); on a phone it stacks under the act at the full width (v2.css:860)', () => {
+    const frame = uncommented(source('./window-frame.css'))
+    expect(frame).toMatch(/> \.nds-modal-f \{\s*gap: 10px;\s*padding: 14px 20px;\s*\}/)
+    expect(frame).toMatch(/> \.nds-modal-f \{\s*flex-direction: column-reverse;\s*align-items: stretch;\s*\}/)
+    const shell = uncommented(source('./window-shell.css'))
+    const phone = shell.slice(shell.indexOf('@media (max-width: 719px)'))
+    expect(phone).toContain('.nds-modal.fw-wsh > .nds-modal-f { flex-direction: column-reverse; align-items: stretch; }')
+    // the host's button is the foot's own child (no wrapper), so the foot's button rules reach it as they reach the act
+    expect(phone).toContain('.nds-modal.fw-wsh > .nds-modal-f > .nds-btn,')
+    expect(source('./view/WindowShell.tsx')).toContain('return <Fragment key="beside">{beside}</Fragment>')
+  })
+
+  it('absent, null or false: the foot as today', () => {
+    const act = { words: 'Ship it now', onAct: ship }
+    const without = render(h(WindowShell, { ...shipment, act }))
+    for (const beside of [undefined, null, false]) expect(render(h(WindowShell, { ...shipment, act, beside })), String(beside)).toBe(without)
   })
 })
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { Info, Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
@@ -48,6 +48,13 @@ export interface WindowShellProps {
   /** The host's other doors, at the foot's left (a quiet "Print again…"). */
   readonly more?: ReactNode
   /**
+   * owr-b-18 (18.4; prototype js/ship.js:186, css/base.css:222 `.mfoot{justify-content:flex-end}`, css/v2.css:851 `.mfoot{gap:10px}`,
+   * :860 the phone's `column-reverse`): the host's door RIGHT BESIDE the act ("Mark as packed" · "Ship it now"; "Unpack" · "Ship it") — on
+   * the right, 10 px before the act (after the way out, if any); a direct button of the foot, so it wears the foot's buttons and, on a
+   * phone, stacks under the act at the full width. The host draws it (a DS Button). Absent (or false): none; `more` keeps its place.
+   */
+  readonly beside?: ReactNode
+  /**
    * How wide on a PC (the DS sizes: md 560 · lg 660 · xl 920; owb-of-lm6: `full` = the whole screen less 60 px at each edge, its body
    * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
    */
@@ -87,10 +94,10 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, beside, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
-  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false })
+  const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false })
   const held = act ? actHeldOf(act, t('busy')) : null
 
   // ⌘ Enter anywhere in THIS window (its body or its foot) does the act; a window opened over it keeps the key (its own target).
@@ -122,6 +129,9 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
             {leave ?? t(foot.leave)}
           </Button>
         )
+      case 'beside':
+        // owr-b-18 (18.4): no wrapper — the host's button is the foot's own child, as the design's `.btn` in `.mfoot`
+        return <Fragment key="beside">{beside}</Fragment>
       case 'act':
         return act ? (
           <Button key="act" size="sm" variant={act.danger ? 'danger' : 'primary'} heldReason={held} aria-busy={act.busy || undefined} aria-keyshortcuts="Meta+Enter Control+Enter" onClick={act.onAct}>

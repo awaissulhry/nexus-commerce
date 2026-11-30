@@ -26,8 +26,11 @@ export type WindowTone = (typeof WINDOW_TONES)[number]
 /** The way out of a window: Cancel when it acts, Close when it only shows. */
 export type WindowLeave = 'cancel' | 'close'
 
-/** A part of the foot, left to right: the host's other doors, the gap, the way out, the act. */
-export type FootPart = 'more' | 'grow' | 'leave' | 'act'
+/**
+ * A part of the foot, left to right: the host's other doors, the gap, the way out, the act.
+ * owr-b-18 (18.4): `beside` — the host's door right beside the act (between the way out and the act).
+ */
+export type FootPart = 'more' | 'grow' | 'leave' | 'beside' | 'act'
 
 export interface WindowFoot {
   readonly leave: WindowLeave
@@ -40,13 +43,17 @@ export interface WindowFoot {
  * owr-b-18 (18.3; prototype js/ship.js:186): `leaveButton: false` leaves the way-out button (Cancel / Close) out of the foot — the
  * design's feet that hold their acts only; the window still closes by Escape, the head's × and the backdrop (the DS Modal's own).
  * Absent or true: the foot as before.
+ * owr-b-18 (18.4; prototype js/ship.js:186 `btn(Mark as packed) + btn(Ship it now, primary)` in `.mfoot`, css/base.css:222
+ * `justify-content:flex-end`, css/v2.css:851 `gap:10px`): `beside: true` puts the host's door right beside the act, on the right — not at
+ * the foot's left as the other doors (`more`). Absent or false: the foot as before.
  */
-export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean }): WindowFoot {
+export function windowFootOf(input: { readonly acts: boolean; readonly more: boolean; readonly leaveButton?: boolean; readonly beside?: boolean }): WindowFoot {
   const leave: WindowLeave = input.acts ? 'cancel' : 'close'
   const parts: FootPart[] = []
   if (input.more) parts.push('more')
   parts.push('grow')
   if (input.leaveButton !== false) parts.push('leave')
+  if (input.beside) parts.push('beside')
   if (input.acts) parts.push('act')
   return { leave, parts }
 }
