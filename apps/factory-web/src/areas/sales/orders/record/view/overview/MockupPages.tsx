@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { Expand, FileText, QrCode, ScanLine } from 'lucide-react'
-import { Modal } from '@nexus/ui/components'
+import { Modal } from '../../../../../../lib/i18n/ds-parts' // the DS window with its words
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import type { ReadPictures } from '../../../../../../lib/record-picture/cache'
