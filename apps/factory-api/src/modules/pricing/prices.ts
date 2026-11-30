@@ -6,6 +6,9 @@ import { minorPlaces } from '@nexus/factory-domain/core/money'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s4-20d: the share level gates the departments (as S2's portal list)
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { AGREED_WORDS, priceText, stepFigures } from '@nexus/factory-domain/pricing/agreed'
 import type { OfficePricesQuery, PortalPricesQuery, PriceLineView, PriceOrderView, PricesView } from '@nexus/factory-domain/pricing/contracts'
 import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, type CompareLine, type PricesTab } from '@nexus/factory-domain/pricing/prices'
@@ -23,8 +26,11 @@ import { appClock } from '../../platform/portal/tasks/clock'
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { PORTAL_PRICE_WORDS } from '../sales/brand-prices/portal'
+import { mayOn } from '../sales/orders/access' // owr-s4-20d: the office orders sheet's production wall (orders.view OR workorders.view)
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
+import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '../sales/portal-orders/departments' // owr-s4-20d: S2's ONE rule
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
+import { shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it)
 import { systemCallerOf } from '../../platform/files/files'
 import { factsOfLine, readCatalogue } from '../sales/portal-ordering/catalogue'
 import { catalogueLines, readLines, type LineRow } from '../sales/portal-ordering/store'
@@ -389,6 +395,44 @@ export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: st
   }
 }
 
+// ---- owr-s4-20d (look S4 K17, P1 / P8): each ORDER row's department bar ------------------------------------------------------
+
+/**
+ * owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `deptBar(o)` after the order's name, js/ui.js:59): where an ORDER row's work stands,
+ * department by department — `departments: [{ no, state: DONE | NOW | TO_COME }]`, numbers and states only (the web names them) — from S2's
+ * ONE rule (sales/portal-orders/departments.ts `orderDepartmentsIn`, imported and called, never copied), behind the walls it has today:
+ *   portal   as the portal orders list (sales/portal-orders/sheet.ts): only from share level PROGRESS on (a "Status" customer reads no
+ *            department, owr-s2-21), and only the session's party's own orders (`orderDepartmentsOf` reads them again in the tenant's
+ *            scope for THAT party: an id of another customer reads nothing).
+ *   office   as the office orders sheet (sales/orders/sheet.ts `seesProduction`): the order's production wall — orders.view OR
+ *            workorders.view on its customer (`mayOn`); without it the row reads none.
+ * A DRAFT or SENT row (a request, not an order) has none (null). Only the ORDER rows the answer shows are read (the rule reads per
+ * order): never in the count, the writes' answers or the KPIs, which need no bar.
+ */
+export function withDepartments(view: PricesView, departments: ReadonlyMap<string, OrderDepartment[] | null>): PricesView {
+  return { ...view, orders: view.orders.map((order) => ({ ...order, departments: order.kind === 'ORDER' ? (departments.get(order.id) ?? null) : null })) }
+}
+
+/** The built ORDER rows the answer shows (a request has no department). */
+function shownOrders(view: PricesView, built: readonly BuiltOrder[]): BuiltOrder[] {
+  const shown = new Set(view.orders.flatMap((order) => (order.kind === 'ORDER' ? [order.id] : [])))
+  return built.filter((order) => order.kind === 'ORDER' && shown.has(order.id))
+}
+
+/** The office's bars: the ORDER rows behind the order's production wall only (the office orders sheet's `seesProduction`). */
+async function officeDepartments(caller: CommandCaller, context: OfficeContext, orders: readonly BuiltOrder[], now: Date): Promise<Map<string, OrderDepartment[] | null>> {
+  const seen = orders.filter((order) => mayOn(context, ORDERS_VIEW, order) || mayOn(context, WORKORDERS_VIEW, order))
+  if (seen.length === 0) return new Map()
+  return caller.withClient((client) => orderDepartmentsIn(client, seen.map((order) => ({ id: order.id, partyId: order.partyId, status: order.life })), now))
+}
+
+/** The portal's bars: from share level PROGRESS on, the session's party's own orders only (the portal orders list's read). */
+async function portalDepartments(reader: PortalReader, orders: readonly BuiltOrder[], now: Date): Promise<Map<string, OrderDepartment[] | null>> {
+  if (orders.length === 0) return new Map()
+  if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) return new Map()
+  return orderDepartmentsOf(reader, orders.map((order) => order.id), now)
+}
+
 /** THE ONE "not equal" count: the lines of the scope whose own price is not the factory's (the same build and compare as the reads). */
 export async function notEqualCount(db: Reader, scope: PricesScope, day: BusinessDate): Promise<number> {
   const built = await buildPriceOrders(db, scope, day)
@@ -430,7 +474,9 @@ export async function readOfficePrices(request: FastifyRequest, query: OfficePri
   const scope = await officeScope(request, query.partyId)
   const context = officeOf(request)
   const built = await request.withClient((client) => buildPriceOrders(client, scope, officeDay()))
-  return pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+  const view = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+  // owr-s4-20d (K17): each shown ORDER row's department bar, behind the order's production wall.
+  return withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), serverClock.now()))
 }
 
 /** GET /portal/pricing/prices (see the module's head). */
@@ -438,7 +484,9 @@ export async function readPortalPrices(app: FastifyInstance, request: FastifyReq
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
   const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
-  return pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q)
+  const view = pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q)
+  // owr-s4-20d (K17): each shown ORDER row's department bar, as the portal orders list reads it (share level, the party's own orders).
+  return withDepartments(view, await portalDepartments(reader, shownOrders(view, built), appClock(app).now()))
 }
 
 /** GET /pricing/prices/not-equal (the office's red count; see the module's head). */

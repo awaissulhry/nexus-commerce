@@ -2,7 +2,7 @@
 
 import { memo } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Send, Undo2, X } from 'lucide-react'
+import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Plus, Send, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -15,7 +15,8 @@ import { DeptChip } from '../../department/view/DeptChip'
 import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
-import { equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
+import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
+import { addPieceHrefOf, equalOf, factoryTagOf, lineDepartmentOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type PriceColumn, type PricesDoor, type RowAct, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
 /**
@@ -135,6 +136,8 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     const key = orderKey(order)
     const shut = ctx.shut.has(key)
     const name = orderNameOf(order, ctx.door, t, locale) // owr-s4-16: a SENT order on the portal "Your order 7"
+    const steps = orderStepsOf(order) // owr-s4-20d (K17)
+    const addPiece = mayAddPiece(order, ctx.door, ctx.acts) // owr-s4-21: the office's "+"
     return (
       <span className="fw-prs-id">
         <button type="button" className="fw-prs-chev" onClick={() => ctx.onToggle(key)} aria-expanded={!shut} aria-label={t(shut ? 'id.show' : 'id.hide')}>
@@ -145,6 +148,22 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         <Link href={ctx.hrefOf(order)} className="fw-prs-door fw-prs-strong" title={t('id.open')}>
           {name}
         </Link>
+        {/* owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `<span class="grow">` + `deptBar(o)`): the ORDER's department bar after
+            its name, the ONE part (lib/orders-sheet DeptDots), at the design's size (prices-sheet.css `.fw-prs-id > .fw-osh-dots`); a
+            request, or an order the read sends none for, draws none. The phone cards draw none (oplus.js:59). */}
+        {(steps.length > 0 || addPiece) && <span className="fw-prs-grow" aria-hidden />}
+        {steps.length > 0 && <DeptDots steps={steps} department={ctx.department} />}
+        {/* owr-s4-21 (prototype js/sheet.js:127 `canEditOrder … ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
+            css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, base.css:141 `.ibtn.ghost`): the office's "+" after the name and the bar,
+            on a CONFIRMED order (`mayAddPiece`, core.js:496 canEditOrder) — a door to S2's `?tab=lines&add=1` (the order's Lines tab and
+            "Add a line" once). Not at the portal, not on a request row, not on a phone card (oplus.js:59). Its words are its name and its tip. */}
+        {addPiece && (
+          <Button asChild size="sm" variant="quiet" className="icon fw-prs-add">
+            <Link href={addPieceHrefOf(ctx.hrefOf(order))} title={t('id.addPiece')} aria-label={t('id.addPiece')}>
+              <Plus size={16} aria-hidden />
+            </Link>
+          </Button>
+        )}
       </span>
     )
   }
@@ -258,7 +277,15 @@ function LineCell({ column, order, line, ctx }: { column: PriceColumn; order: Pr
     case 'where': {
       const no = lineDepartmentOf(line)
       const dept = no === null ? null : ctx.department(no)
-      return dept ? <DeptChip dept={dept} /> : dash()
+      // owr-s4-21 (look S4 round 5 P8): the chip in the door's own size — office 12 px / 24 px, portal 13 px / 26 px (prices-sheet.css
+      // `.fw-prs-dept`), as the P row's state chip (`LifeChip`)
+      return dept ? (
+        <span className="fw-prs-dept" data-door={door}>
+          <DeptChip dept={dept} />
+        </span>
+      ) : (
+        dash()
+      )
     }
     case 'ownPrice':
       if (line.own.price !== null) return <span className="fw-prs-num">{euroWords(line.own.price, locale)}</span>

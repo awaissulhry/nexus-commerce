@@ -83,6 +83,11 @@ const en = (namespace: string, key: string): string => CATALOGUE.en[namespace]![
 // owr-b-22b (brief owr-b-22, B2/B3): the band's chips (the ONE pill, at most 2 state flags) and the page's body (what follows the band).
 const flagsOf = (html: string): string[] => chipClassesOf(chipsOf(bandOf(html)))
 const chipWordsOf = (html: string): string => textOf(chipsOf(bandOf(html)))
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 const bodyOf = (html: string): string => textOf(fromBand(html).slice(bandOf(html).length))
 /** The words of the DS tags among the chips (the flags beside the ONE pill), in order. */
 const tagWordsOf = (html: string): string[] => [...chipsOf(bandOf(html)).matchAll(/class="nds-tag [^"]*">([\s\S]*?)<\/span>/g)].map((match) => textOf(match[1]!).trim())
@@ -407,5 +412,20 @@ describe('owr-b-22b — the band diet (brief owr-b-22 B1–B5): ONE pill + at mo
     expect(bodyOf(html)).toContain(en('compliance-register-depth', 'review.started'))
     expect(flagsOf(draw(screenOf(recallScreen), 'draft').html)).toHaveLength(1)
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['compliance-register-depth']!['review.started'], locale).toBeTruthy()
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-21): the ONE main is the primary (prototype v2.css:97 `.band .acts .btn.primary`)', () => {
+  it('declaration: Check or Issue…, whichever is the main, is the primary button in every case (Issue… was a plain 30 px button)', () => {
+    let seenMains = 0
+    for (const item of screenOf(declarationScreen).cases) {
+      const band = bandOf(draw(screenOf(declarationScreen), item.id).html)
+      if (!band || !mainOf(band)) continue
+      seenMains += 1
+      expect(mainControlOf(band), item.id).toContain('class="nds-btn primary sm"')
+    }
+    expect(seenMains).toBeGreaterThan(0)
+    expect(mainControlOf(bandOf(draw(screenOf(declarationScreen), 'signed').html))).toContain('class="nds-btn primary sm"')
+    expect(source('./declarations/view/RecordView.tsx')).not.toContain('variant="secondary" onClick={() => goDialog(\'issue\')}')
   })
 })

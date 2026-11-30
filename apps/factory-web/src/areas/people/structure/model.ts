@@ -1,4 +1,4 @@
-import { PICTURE_ICONS, PICTURE_TONES, iconOf, isPictureTone, offeredTonesOf, toneOf, type PictureIcon, type PictureTone } from '../../../lib/people-picture/model'
+import { PICTURE_ICONS, PICTURE_TONES, iconOf, isPictureTone, offeredTonesOf, pictureOf, type PictureIcon, type PictureTone } from '../../../lib/people-picture/model'
 import type { ApiPicture } from '../../../lib/people-picture/schema'
 import type { Field } from '../../admin/fields/api'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -349,9 +349,18 @@ export interface PictureDraft {
   readonly colour: PictureTone
 }
 
-export function pictureDraftOf(picture: ApiPicture | null | undefined, fallbackTone: PictureTone): PictureDraft {
+/**
+ * The picture as Edit the profile opens it.
+ * owr-s3-17 (look re-shoot 5, R5-1; prototype org.js:76 uPic, :184 oeInit, :218 the pressed dot = the picture's own colour): the
+ * colour is the one EVERY page already draws for this unit — the picture part's ONE rule (`pictureOf`: its stored tone; none stored,
+ * or one no list knows → the tone of its name). It was a fixed slate: a unit with no stored colour opened with Slate pressed and a
+ * slate picture, and Save then sent slate — a Save with no pick turned the unit slate on every page. Save sends the draft's colour,
+ * as the design's Save stores the picture it shows (org.js:294 `pic:E.pic`): with no pick that is the colour already drawn, so nothing
+ * changes on screen; from then on the unit keeps it when it is renamed, as the design's colour hangs on the unit, not on its name.
+ */
+export function pictureDraftOf(picture: ApiPicture | null | undefined, name: string): PictureDraft {
   const icon = iconOf(picture?.icon)
-  return { kind: picture?.kind === 'ICON' && icon ? 'ICON' : 'LETTERS', icon: picture?.kind === 'ICON' ? icon : null, colour: picture?.colour ? toneOf(picture.colour) : fallbackTone }
+  return { kind: picture?.kind === 'ICON' && icon ? 'ICON' : 'LETTERS', icon: picture?.kind === 'ICON' ? icon : null, colour: pictureOf({ name, who: 'team', colour: picture?.colour ?? null }).tone }
 }
 
 export const pickLetters = (draft: PictureDraft): PictureDraft => ({ ...draft, kind: 'LETTERS', icon: null })
@@ -434,7 +443,7 @@ export function unitDraftOf(record: UnitRecord): UnitDraft {
     name: record.name,
     kindWord: record.kindWord ?? '',
     about: record.about ?? '',
-    picture: pictureDraftOf(record.picture, 'slate'),
+    picture: pictureDraftOf(record.picture, record.name),
     leaderId: record.leader?.employeeId ?? null,
     standInId: record.standIn?.employeeId ?? null,
     standInUntil: record.standIn?.until?.slice(0, 10) ?? '',

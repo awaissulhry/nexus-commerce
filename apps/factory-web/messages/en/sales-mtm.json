@@ -326,7 +326,6 @@
   },
   "band": {
     "back": "Made-to-measure",
-    "title": "{rider} · {garment}",
     "revision": "Revision {revision} of {count}",
     "more": "More actions",
     "review": "Review measurements",

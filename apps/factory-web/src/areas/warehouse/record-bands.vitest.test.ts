@@ -64,6 +64,11 @@ const source = (path: string): string => readFileSync(new URL(path, import.meta.
 const bodyOf = (html: string): string => fromBand(html).slice(bandOf(html).length)
 /** owr-b-22b: the words of the band's chips (the ONE status, its flags). */
 const chipWords = (html: string): string => textOf(chipsOf(bandOf(html)))
+/** owr-b-28: the band's ONE main control — the first button or link from the main's place on; '' with no main. */
+const mainControlOf = (band: string): string => {
+  const at = band.indexOf('class="fw-rcf-primary"')
+  return at < 0 ? '' : (band.slice(at).match(/<(?:button|a)\b[^>]*>/)?.[0] ?? '')
+}
 
 /** The page table: its screen, a ready case with its conversation, one without, the states before the read, the thread's type. */
 const PAGES = [
@@ -255,5 +260,56 @@ describe('owr-b-6a — each warehouse record: its parts and where the old band p
     expect(textOf(bodyOf(later))).toContain('This count freezes its lines’ moves once counting starts')
     expect(textOf(bodyOf(draw(countScreen, 'draft-cycle').html))).toContain('Kind of count') // a draft's Lines tab too
     expect(source('./counts/parts.tsx')).not.toMatch(/export function KindTag\([^)]*flag/) // its band-only `flag` went
+  })
+})
+
+describe('owr-b-28 — the D12 re-shoot (look B-16)', () => {
+  // 28.1 (prototype v2.css:97 `.band .acts .btn.primary`): the ONE main is the primary.
+  it('hide: Reserve, the ONE main, is the primary button (was a plain 30 px button); held, it keeps its reason', () => {
+    const band = bandOf(draw(hideScreen, 'partly-cut').html)
+    expect(mainOf(band)).toMatch(/Reserve/)
+    expect(mainControlOf(band)).toContain('class="nds-btn primary sm"')
+    expect(source('./hides/record/view/HideRecordView.tsx')).toContain('<Button size="sm" variant="primary" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>')
+  })
+
+  // 28.2c (B5): the main's long words filled the phone's acts row and pushed the ⋯ to a 4th row.
+  it('lot: the main says the short act "Release checklist"; where it opens is its title hint (the old words); held without the right, the same', () => {
+    for (const id of ['thread-docked', 'quarantine', 'no-quality']) {
+      const band = bandOf(draw(lotScreen, id).html)
+      expect(mainOf(band), id).toBe('Release checklist')
+      expect(mainOf(band), id).not.toContain('Tests & substances')
+      expect(mainControlOf(band), id).toContain('title="Release checklist in Tests &amp; substances"')
+      expect(mainControlOf(band), id).toContain('class="nds-btn primary sm"')
+    }
+    expect(mainControlOf(bandOf(draw(lotScreen, 'thread-docked').html))).toMatch(/^<a\b[^>]*href="[^"]*\?tab=release"/)
+    expect(mainControlOf(bandOf(draw(lotScreen, 'no-quality').html))).toContain('aria-disabled="true"')
+    const view = source('./lots/record/view/LotRecordView.tsx')
+    expect(view).toContain("<Link href={decideHref} title={t('lt.record.toChecklist')}>")
+    expect(view).not.toContain("<ClipboardCheck size={14} aria-hidden /> {t('lt.record.toChecklist')}")
+  })
+
+  // 28.7 (B4; the lead's yes as S3's owner): two orders' numbers and POs made the ref so long the acts dropped to a 2nd row at PC.
+  it('shipment: ONE order — the order with its PO in the ref, as before; TWO or more — "customer · N orders · city", no link and no PO in the band', () => {
+    const plain = (html: string): string => {
+      const band = bandOf(html)
+      return textOf(band.slice(band.indexOf('>', band.indexOf('class="fw-rcf-dref"')) + 1, band.lastIndexOf('<', band.indexOf('class="fw-rcf-dchips"')))).trim()
+    }
+    const one = draw(shipmentScreen, 'draft').html
+    expect(plain(one)).toContain('Order SO-2026-0088')
+    expect(plain(one)).not.toMatch(/\d+ orders/)
+    for (const id of ['shared-draft', 'shared-packed']) {
+      const html = draw(shipmentScreen, id).html
+      const band = bandOf(html)
+      const refHtml = band.slice(band.indexOf('class="fw-rcf-dref"'), band.indexOf('class="fw-rcf-dchips"'))
+      expect(plain(html), id).toMatch(/^.+ · 2 orders( · .+)?$/)
+      expect(plain(html), id).not.toMatch(/Customer PO|SO-2026-|Order /)
+      expect(refHtml, id).not.toContain('<a ')
+      // PC 1440 (band content ≈ 1294 px): back · number · this ref · status + one flag · the main · ⋯ stay ONE row — the ref ≈ 7 px a letter.
+      expect(plain(html).length * 7, id).toBeLessThan(500)
+      expect(textOf(bodyOf(html)), id).toContain('SO-2026-0090 · Customer PO PO-MD-7740') // each order with its PO: the Lines groups
+    }
+    const view = source('./shipments/record/view/ShipmentRecordView.tsx')
+    expect(view).toContain("{orders.length > 1 ? ` · ${t('record.orders', { count: orders.length })}` : null}")
+    expect(view).toContain('{orders.length === 1 ? (')
   })
 })

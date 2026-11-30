@@ -55,17 +55,14 @@
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
 }
-/* Who decides the route: four columns where the section is wide, two, then one */
+/* Who decides the route: four columns where the section is wide, else two. owr-s4-20c (look round 4 SP-9 / W70, phone 390: one fact a row;
+   design prod.js:274 `kv([...])`, v2.css:893 `@container dev (max-width:719px){ .kv{grid-template-columns:1fr 1fr} }`): two a row on a
+   phone too, never one. */
 .fw-rt-who {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
-}
-@container sec (min-width: 560px) {
-  .fw-rt-who {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @container sec (min-width: 900px) {
   .fw-rt-who {

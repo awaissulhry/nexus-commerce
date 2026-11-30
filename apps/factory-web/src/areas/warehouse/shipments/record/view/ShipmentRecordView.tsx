@@ -237,11 +237,15 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
           // with their PO (a link with the right, as before) and the city; the chips = ONE status + its state flag only: the carrier's
           // tracking once it left, the open checks before. Left the band: the "made elsewhere" tag (the body's notice says it, the
           // ELSEWHERE banner below, and the Documents tab's tag) and the carrier · service (Carrier & tracking: CarrierTab's facts).
+          // owr-b-28 (28.7; look B-16 (1); the lead's yes as S3's owner, 2026-11-30): ONE order → as before (the order with its PO, a link
+          // with the right); TWO or more → "customer · N orders · city", the count in words, no links and no POs in the band (the Lines
+          // groups show each order with its PO): ONE row at PC.
           title: <span className="fw-sh-title">{shipment.number}</span>,
           ref: (
             <span>
               {shipment.party.legalName}
-              {orders.length > 0 ? (
+              {orders.length > 1 ? ` · ${t('record.orders', { count: orders.length })}` : null}
+              {orders.length === 1 ? (
                 <>
                   {' · '}
                   <span role="list" aria-label={d('shipOrders.of')}>

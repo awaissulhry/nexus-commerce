@@ -363,6 +363,8 @@
     "checksOpen_one": "{count} controllo aperto",
     "checksOpen_other": "{count} controlli aperti",
     "order": "Ordine {number}",
+    "orders_one": "{count} ordine",
+    "orders_other": "{count} ordini",
     "customerRef": "Ordine cliente {ref}",
     "changed": "Qualcuno ha cambiato questa spedizione alle {time}",
     "reload": "Ricarica",

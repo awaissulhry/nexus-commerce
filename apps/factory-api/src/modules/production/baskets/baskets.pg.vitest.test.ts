@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -17,6 +20,13 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+// owr-s5-21: the test file store for the design sheet's pictures (their small preview's short address), as instructions.pg sets it.
+import { localFileStore } from '../../../adapters/local-files/local'
+import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
 
 /**
  * owb-fl1 (S5 server A) — the basket read, the home, the department pick and the quality photo's refusals, on the local stack
@@ -796,20 +806,79 @@ describe('owr-s5-19 step 12 — the For-you line of a changed design names its n
  * else (Front · Back pictures, Measurements (cm), Details). Walls: no price key, no customer (not even its code), no person; another
  * site's floor and a floor limited to another customer get 404; the office has no door (403); a restricted order refuses a worker not given
  * the basket (403) and opens for the team leader. Measurements: the APPROVED spec of the work order's revision for the basket's size, in
- * the spec's order, in cm (a point in MM ÷ 10); a draft spec is never shown. Pictures: an office-only file never reaches the sheet, and a
- * floor file with no small preview yet is no picture (nothing made up; the choice itself: design.vitest.test.ts).
+ * the spec's order, in cm (a point in MM ÷ 10); a draft spec is never shown. Pictures: a file with no small preview yet is no picture
+ * (nothing made up; the choice itself: design-sheet.vitest.test.ts).
+ * owr-s5-21 — the Owner's "1" (LF2/OWNER-YES.md, addendum 2026-11-30 22:30): the style's own FRONT / BACK show WITHOUT the FLOOR mark —
+ * of no company or of the work order's company, AVAILABLE, the current version, never priced, of the cell's colourway or none — and only
+ * for a worker who may open the basket. Walls: another site's floor and a floor limited to another customer 404, a need-to-know worker
+ * 403 (none of them reads a picture); a priced file, another company's, a superseded version, a file being checked, another colourway's
+ * never; nothing is stamped (the files stay OFFICE only); the ORDER's picture keeps the FLOOR mark in the basket read.
  */
 describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the design sheet)', () => {
   const DESIGN_FIELDS = ['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product']
   const design = (bundle = A.bundle1) => `/production/baskets/${encodeURIComponent(bundle)}/design`
   const facts = async () =>
     (
-      await admin<{ styleId: string; revisionId: string; size: string; companyId: string }>(
-        `SELECT w."styleId"::text AS "styleId", w."styleRevisionId"::text AS "revisionId", c.size, w."companyId"::text AS "companyId"
+      await admin<{ styleId: string; revisionId: string; size: string; companyId: string; colourwayId: string }>(
+        `SELECT w."styleId"::text AS "styleId", w."styleRevisionId"::text AS "revisionId", c.size, w."companyId"::text AS "companyId", c."colourwayId"::text AS "colourwayId"
            FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE b.id = $1`,
         [A.bundle1],
       )
     )[0]!
+
+  // owr-s5-21: the files runtime on a local folder through the gateway, for this block only (as instructions.pg sets it): a picture the
+  // sheet shows carries its small preview's short address (a presign; no object is read). The tenant's file store at test rates: the
+  // seed's FAKE R2 account keeps the production burst of 10, fewer than this block's presigns (floor-chat.pg, owr-s5-21 Part B).
+  let redis: TestRedis | null = null
+  let localRoot = ''
+  let store = ''
+  beforeAll(async () => {
+    if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
+      await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+    }
+    await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])
+    store = (await admin<{ id: string }>(`SELECT id::text AS id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    redis = testRedis()
+    localRoot = mkdtempSync(join(tmpdir(), 'factory-basket-design-test-'))
+    const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+    const gateway = createGateway({ environment: 'test', redis: redis.connect(), prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+    useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  }, 60_000)
+  afterAll(async () => {
+    useFiles(undefined)
+    await redis?.cleanup()
+    if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+  }, 60_000)
+
+  /**
+   * owr-s5-21: a made-up picture of the work order's style — its file a PNG with its small preview, AVAILABLE, the current version, not
+   * priced, OFFICE only (NO FLOOR mark), of no company unless `file.companyId` — and its StyleImage marked `view`, of no revision and no
+   * colourway unless `image.colourwayId`. `file` and `image` change a column each. Its file's id; dropPictures removes what was made.
+   */
+  const made = { files: [] as string[], images: [] as string[] }
+  async function stylePicture(
+    view: 'FRONT' | 'BACK',
+    file: { readonly companyId?: string | null; readonly priced?: boolean; readonly status?: 'AVAILABLE' | 'QUARANTINED'; readonly superseded?: boolean } = {},
+    image: { readonly colourwayId?: string | null; readonly isMain?: boolean } = {},
+  ): Promise<string> {
+    const wo = await facts()
+    const [fileId, imageId] = [newId(), newId()]
+    const companyId = file.companyId ?? null
+    const owner = companyId ? `c/${companyId}` : 'tenant'
+    made.files.push(fileId)
+    await replica(
+      `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, priced, "supersededAt", "thumbnailKey", "exifStrippedAt", "availableAt", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, 'Style', $4, 'PHOTO', 'Made-up front.png', 'image/png', 4000, $5, $6, $7, $8, '{OFFICE}'::"FileAudience"[], $9, $10, $11, now(), now(), now(), now())`,
+      [fileId, A.tenant, companyId, wo.styleId, createHash('sha256').update(fileId).digest('hex'), store, `t/${A.tenant}/${owner}/2026/${newId()}`, file.status ?? 'AVAILABLE', file.priced ?? false, file.superseded ? new Date() : null, `t/${A.tenant}/${owner}/2026/${newId()}`],
+    )
+    made.images.push(imageId)
+    await replica(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "colourwayId", "fileId", kind, view, seq, "isMain") VALUES ($1, $2, $3, $4, $5, 'SKETCH', $6, 0, $7)`, [imageId, A.tenant, wo.styleId, image.colourwayId ?? null, fileId, view, image.isMain ?? false])
+    return fileId
+  }
+  async function dropPictures(): Promise<void> {
+    await replica('DELETE FROM "StyleImage" WHERE id = ANY($1::uuid[])', [made.images.splice(0)])
+    await replica('DELETE FROM "StoredFile" WHERE id = ANY($1::uuid[])', [made.files.splice(0)])
+  }
 
   it('the sheet and nothing else: product, what the basket is, Front · Back, measurements, details — by its id and by its card code', async () => {
     const read = await ok('worker', 'GET', design())
@@ -887,7 +956,9 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     }
   })
 
-  it('pictures: an office-only file never reaches the sheet; a floor file with no small preview yet is no picture (nothing made up)', async () => {
+  // Pin moved (owr-s5-21, the Owner's "1", to the new truth): an office-only file of the style no longer stays off the sheet for want of the
+  // FLOOR mark; without its small preview it is still no picture, with the mark or without it (nothing made up).
+  it('pictures: a file with no small preview yet is no picture (nothing made up) — without the FLOOR mark and with it', async () => {
     const wo = await facts()
     const [file, image] = [newId(), newId()]
     try {
@@ -903,6 +974,97 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     } finally {
       await replica('DELETE FROM "StyleImage" WHERE id = $1', [image])
       await replica('DELETE FROM "StoredFile" WHERE id = $1', [file])
+    }
+  })
+
+  // ---- owr-s5-21 — the Owner's "1" (LF2/OWNER-YES.md, addendum 2026-11-30 22:30) ----------------------------------------------------
+  it('owr-s5-21: the style\'s own Front and Back WITHOUT the FLOOR mark show — of no company, of the work order\'s company — and nothing is stamped', async () => {
+    const wo = await facts()
+    try {
+      const front = await stylePicture('FRONT')
+      const back = await stylePicture('BACK')
+      const read = await ok('worker', 'GET', design())
+      expect(read.front).toEqual({ fileId: front, src: expect.any(String), expiresAt: expect.any(String) })
+      expect(read.back).toEqual({ fileId: back, src: expect.any(String), expiresAt: expect.any(String) })
+      expect(JSON.stringify(read)).not.toContain('Made-up front.png')
+      // The work order's own company's picture of the cell's colourway comes first (designImageOf): shown too.
+      const own = await stylePicture('FRONT', { companyId: wo.companyId }, { colourwayId: wo.colourwayId })
+      expect((await ok('worker', 'GET', design())).front).toMatchObject({ fileId: own, src: expect.any(String) })
+      // No stamp: the files stay OFFICE only, with no floor site (the office's share step is untouched).
+      const rows = await admin<{ visibility: string[]; floorSiteId: string | null }>(`SELECT visibility::text[] AS visibility, "floorSiteId"::text AS "floorSiteId" FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[front, back, own]])
+      expect(rows).toEqual([0, 1, 2].map(() => ({ visibility: ['OFFICE'], floorSiteId: null })))
+    } finally {
+      await dropPictures()
+    }
+  })
+
+  it('owr-s5-21: never a priced file, another company\'s, a superseded version, a file being checked, another colourway\'s — even ranked first', async () => {
+    const wo = await facts()
+    const [other] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Colourway" WHERE "styleId" = $1 AND id <> $2 ORDER BY code LIMIT 1`, [wo.styleId, wo.colourwayId])
+    expect(other, 'WO-0001\'s style has two colourways (seed/production.ts BLK, RED)').toBeDefined()
+    // Each "never" picture is the cell's colourway's main one (it would rank first); another colourway's is the main one too.
+    const cases: readonly (readonly [string, Parameters<typeof stylePicture>[1], Parameters<typeof stylePicture>[2]])[] = [
+      ['a priced file', { priced: true }, { colourwayId: wo.colourwayId, isMain: true }],
+      ['another company\'s file', { companyId: A.companyB }, { colourwayId: wo.colourwayId, isMain: true }],
+      ['a superseded version', { superseded: true }, { colourwayId: wo.colourwayId, isMain: true }],
+      ['a file being checked', { status: 'QUARANTINED' }, { colourwayId: wo.colourwayId, isMain: true }],
+      ['another colourway\'s picture', {}, { colourwayId: other!.id, isMain: true }],
+    ]
+    for (const [what, file, image] of cases) {
+      try {
+        const never = await stylePicture('FRONT', file, image)
+        expect((await ok('worker', 'GET', design())).front, what).toBeNull()
+        const shown = await stylePicture('FRONT')
+        const read = await ok('worker', 'GET', design())
+        expect(read.front?.fileId, what).toBe(shown)
+        expect(JSON.stringify(read), what).not.toContain(never)
+      } finally {
+        await dropPictures()
+      }
+    }
+  })
+
+  it('owr-s5-21: only for a worker who may open the basket — another site\'s floor and a floor limited to another customer 404, a need-to-know worker 403; none reads the picture', async () => {
+    const [order] = await admin<{ id: string }>(`SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1`, [A.bundle1])
+    expect(order, 'WO-0001\'s cell names its order line (seed/production.ts)').toBeDefined()
+    try {
+      const front = await stylePicture('FRONT')
+      expect((await ok('worker', 'GET', design())).front.fileId).toBe(front)
+      for (const session of ['otherSite', 'otherCustomerFloor']) {
+        const refused = await call(session, 'GET', design())
+        expect(refused.statusCode, session).toBe(404)
+        expect(refused.body, session).not.toContain(front)
+      }
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order!.id])
+      const refused = await call('worker', 'GET', design())
+      expect(refused.statusCode).toBe(403)
+      expect(refused.body).not.toContain(front)
+      expect((await ok('lead', 'GET', design())).front.fileId).toBe(front)
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order!.id])
+      await dropPictures()
+    }
+  })
+
+  it('owr-s5-21: the ORDER\'s picture keeps the FLOOR mark — without it the basket read shows none, though the sheet shows the same file as the style\'s Front', async () => {
+    const wo = await facts()
+    const [order] = await admin<{ id: string; pictureFileId: string | null; pictureSetAt: Date | null; pictureSetById: string | null }>(
+      `SELECT o.id::text AS id, o."pictureFileId"::text AS "pictureFileId", o."pictureSetAt", o."pictureSetById"::text AS "pictureSetById"
+         FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $1`,
+      [A.bundle1],
+    )
+    expect(order, 'WO-0001\'s cell names its order line (seed/production.ts)').toBeDefined()
+    try {
+      const file = await stylePicture('FRONT', { companyId: wo.companyId })
+      await replica('UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now(), "pictureSetById" = $3 WHERE id = $1', [order!.id, file, idOf('actor')])
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toBeNull()
+      expect((await ok('worker', 'GET', design())).front.fileId).toBe(file)
+      // With the FLOOR mark of the basket's site (as the office's "Print and start the work" stamps it) the basket read shows it.
+      await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,FLOOR}'::"FileAudience"[], "floorSiteId" = $2 WHERE id = $1`, [file, A.siteA1])
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toMatchObject({ fileId: file, src: expect.any(String) })
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = $3, "pictureSetById" = $4 WHERE id = $1', [order!.id, order!.pictureFileId, order!.pictureSetAt, order!.pictureSetById])
+      await dropPictures()
     }
   })
 })

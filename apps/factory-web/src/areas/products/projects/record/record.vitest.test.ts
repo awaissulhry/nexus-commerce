@@ -26,7 +26,6 @@ import {
   RECORD_NS,
   threadAudience,
 } from './model'
-import { PROJECT_KEYS } from './ProjectFrame'
 import { latestFiles } from './view/ProjectRecordView'
 
 /**
@@ -123,15 +122,25 @@ describe('the thread’s audience (PROJ.thread-F02, F08; W01, W20, W38)', () => 
     }
   })
 
+  // owr-s4-20c (moved pin: the keys list belonged to the band's "Keyboard" line, which went — BASE owr-b-21's rule for every record band,
+  // the Owner 30 Nov; prototype ui.js:164-168 bandHTML draws no key window on a record): the frame lists no keys and opens no key window.
+  it('the frame lists no keys and opens no key window: the band\'s "Keyboard" line is gone (owr-s4-20c)', () => {
+    const frame = readFileSync(new URL('./ProjectFrame.tsx', import.meta.url), 'utf8')
+    for (const gone of ['PROJECT_KEYS', "t('keys.line')", "t('keys.lineHint')", "t('keys.title')", 'setKeysOpen', 'fw-rcf-keylist', '<Keyboard', 'sep-keys']) expect(frame, gone).not.toContain(gone)
+    // the ⋯ only with the page's own lines; none (the generic record page, a page being read) → no ⋯ at all
+    expect(frame).toContain('{band.more?.length ? <Menu label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t(\'more\')} />} items={[...band.more]} align="right"')
+    const view = readFileSync(new URL('./view/ProjectRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('PROJECT_KEYS')
+    expect(view).not.toContain('keys={keys}')
+  })
+
   // owr-b-24 (pin moved): the project page is on the shared record frame with `ownBody` — its Keyboard window lists no ⌘J (the thread is
-  // the page), no ⌘↵ and no R (the frame holds no thread), whether or not the project has someone to reply to. PROJECT_KEYS stays the
-  // generic record page's (ProjectFrame: no ⌘J, R kept).
-  it('the project page\'s keys list never names ⌘J (the thread is the page), ⌘↵ or R; the generic record page keeps PROJECT_KEYS', () => {
+  // the page), no ⌘↵ and no R (the frame holds no thread), whether or not the project has someone to reply to. (owr-s4-20c: the generic
+  // record page's ProjectFrame lists no keys at all — the pin above.)
+  it('the project page\'s keys list never names ⌘J (the thread is the page), ⌘↵ or R', () => {
     const words = frameKeysFor({ type: 'Project' }, { ownBody: true }).map((entry) => entry.words)
     for (const gone of ['keys.thread', 'keys.step', 'keys.reply']) expect(words).not.toContain(gone)
     expect(words).toEqual(['keys.walk', 'keys.note', 'keys.esc'])
-    expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.thread')).toBe(false)
-    expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.reply')).toBe(true)
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
-import { DEMO_ROUTE, DEMO_STYLE_ORDERS, demoStyle, recordModel, REVISIONS, StyleDesign } from '../demo/fixtures'
+import { DEMO_ROUTE, DEMO_STYLE_ORDERS, demoStyle, recordModel, REV, REVISIONS, StyleDesign } from '../demo/fixtures'
 import { demoProtectors } from './protectors/fixtures'
 import { protectorsHeld } from './protectors/protectors-model'
 import { demoSpec } from './spec/fixtures'
@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import * as productModel from './product-model'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
+import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, summaryRowsOf, whereUsedOf } from './product-model'
 
 /**
  * owb-pd4 — the product page's rules, written per step (not run: Owner rule, checks at the end).
@@ -421,5 +421,69 @@ describe('owr-s4-14b — the Overview as the design (C4)', () => {
     expect(textOf(card)).not.toMatch(/open orders?, \d+ pieces\./)
     const own = textOf(renderView(StyleDesign, recordModel('owner', { can: { ...recordModel('owner').can, ordersAll: false }, orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 } } } }), 'en'))
     expect(own).toContain('No open order of yours uses it yet.')
+  })
+})
+
+// ---- owr-s4-20c (look round 4 SP-3; prototype prod.js:76-84, v2.css:854). Written, not run (Owner rule: checks at the end).
+describe('owr-s4-20c — the Overview as the design: How it is sized 34 px, Product facts\' Change kept, Sam\'s Before release worded', () => {
+  const cell = { lineId: null, column: null, size: null, colourwayId: null, alternateId: null, stepId: null, recordId: null, field: null }
+  const finding = (code: string, over: Partial<typeof cell> = {}) => ({ code, severity: 'BLOCKER', message: '', cell: { ...cell, ...over } })
+  /** SEED-KS-01's three things (look round 4): no material, no active colourway, nothing to release. */
+  const gate = {
+    revision: { id: REV.r3, styleId: 's', revision: 3, status: 'DRAFT', version: 7 },
+    items: [
+      { code: 'BOM', state: 'BLOCKED', scored: true, fix: 'bom', message: '', findings: [finding('NO_LINES'), finding('NO_ACTIVE_COLOURWAY')] },
+      { code: 'SCOPE', state: 'BLOCKED', scored: false, fix: 'release', message: '', findings: [finding('SCOPE_EMPTY')] },
+    ],
+    blockers: [finding('NO_LINES'), finding('NO_ACTIVE_COLOURWAY'), finding('SCOPE_EMPTY')],
+    scope: { colourways: [], sizes: [] },
+  } as never
+  const things = [
+    { item: 'BOM' as const, code: 'NO_LINES' as const, size: null, field: null, named: false },
+    { item: 'BOM' as const, code: 'NO_ACTIVE_COLOURWAY' as const, size: null, field: null, named: false },
+    { item: 'SCOPE' as const, code: 'SCOPE_EMPTY' as const, size: null, field: null, named: false },
+  ]
+  const summary = { styleId: 's', code: 'DEMO-JKT-01', revision: { id: REV.r3, revision: 3, status: 'DRAFT' as const }, checked: true, completenessPct: '40', blockers: 3, warnings: 0, first: { code: 'BOM' as const, state: 'BLOCKED' as const, message: '', fix: 'bom' as const }, open: 2, things }
+  const card = (html: string) => /<section id="pd-release"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+  const rowsOf = (html: string) => [...card(html).matchAll(/<span class="fw-pd-req-text">([\s\S]*?)<\/span>/g)].map((match) => textOf(match[1]!))
+
+  it('(c) Sam (no BOM: no gate in detail) reads the SAME worded rows as Otto — one per thing, never "And n more things."', () => {
+    for (const locale of LOCALES) {
+      const otto = renderView(StyleDesign, recordModel('owner', { gateSummary: { status: 'ready', value: summary }, gateDetail: { status: 'ready', value: gate } }), locale)
+      const sam = renderView(StyleDesign, recordModel('sales', { gateSummary: { status: 'ready', value: summary } }), locale)
+      expect(rowsOf(otto), locale).toHaveLength(3)
+      expect(rowsOf(sam), locale).toEqual(rowsOf(otto))
+      expect(textOf(card(sam)), locale).not.toMatch(/And 2 more|E ancora 2/)
+      // no "Show me" for Sam: its tabs are not his
+      expect(card(sam), locale).not.toContain('?tab=bom')
+    }
+  })
+
+  it('(c) a thing that names a BOM line, a routing step or a colourway: its item\'s name (those words need the BOM read)', () => {
+    const rows = summaryRowsOf([...things.slice(0, 1), { item: 'BOM', code: 'QTY_MISSING' as never, size: '52', field: null, named: true }])
+    expect(rows[1]).toEqual({ item: 'BOM' })
+    expect(rows[0]).toEqual({ words: beforeReleaseRows(gate, { bom: null, routing: null }, { prefix: '/w/SCA', styleId: 's' })[0]!.words })
+    const overview = source('./view/OverviewTab.tsx')
+    expect(overview).toContain("{'words' in row ? say(row.words) : td(gateItemKey(row.item))}")
+    expect(overview.indexOf('summary?.things && summary.things.length > 0')).toBeLessThan(overview.indexOf('else if (summary?.first)'))
+  })
+
+  it('(a) "How it is sized" chips are the design\'s 34 px pills (44 a phone) — on Overview and the Sizes tab, with Sizes and Base size', () => {
+    expect(source('./view/SizedChips.tsx')).toContain('<span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-sized">')
+    const sizes = source('./view/SizesTab.tsx')
+    expect(sizes).toContain('<span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-sizes-l">')
+    expect(sizes).toContain('<span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-base-l">')
+    const css = source('./product.css')
+    expect(css).toContain('.fw-pd-mchips .nds-fchip { height: 34px; padding: 0 13px; border-radius: 17px; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); }')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-pd-mchips \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
+  })
+
+  it('(b) Product facts\' "Change" is KEPT: it is the only way to change the code, name, season, customer, customs and description', () => {
+    const overview = source('./view/OverviewTab.tsx')
+    expect(overview).toContain("{t('overview.facts.change')}")
+    expect(overview).toContain('<IdentityForm style={style} model={model} actions={actions} onDone={() => setEditing(false)} />')
+    // no other door saves the identity's own fields (the band has no ⋯ line for it; SizedChips and Compliance save only made-to-measure / PPE)
+    expect(source('./view/SizedChips.tsx')).toContain('onSaveIdentity?.({ mtmAllowed })')
+    expect(source('./view/StyleRecordView.tsx')).not.toContain('onSaveIdentity')
   })
 })

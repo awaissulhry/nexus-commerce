@@ -45,6 +45,7 @@
     "failedTitle": "The record could not be read",
     "back": "Inspections",
     "title": "Final inspection {label}",
+    "kind": "Final inspection",
     "batch": "batch {batch}",
     "overridden": "Overridden result",
     "sign": "Sign result…",

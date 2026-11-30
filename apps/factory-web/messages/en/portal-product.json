@@ -188,21 +188,6 @@
   },
   "sheet": {
     "label": "Product sheet of {name}",
-    "subtitle": "Product sheet",
-    "type": "Type",
-    "family": "Family",
-    "sizes": "Sizes",
-    "protection": "Protection",
-    "front": "Front",
-    "back": "Back",
-    "mtm": "Made to measure",
-    "noSizes": "Not chosen yet",
-    "noPicture": "No picture of the design yet.",
-    "note": "This sheet never shows a price.",
-    "material": "Material",
-    "ceClass": "CE class {class}",
-    "ceClassStandard": "CE class {class} · {standard}",
-    "notChosen": "Not chosen yet",
-    "fabric": "Fabric"
+    "subtitle": "Product sheet"
   }
 }

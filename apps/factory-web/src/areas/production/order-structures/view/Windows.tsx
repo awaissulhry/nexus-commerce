@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactElement, ReactNode } from 'react'
+import { useId, type ReactElement, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersVertical, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
@@ -344,6 +344,16 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
   const customers = model.customers ?? []
   const known = draft.partyId === null || customers.some((party) => party.id === draft.partyId)
   const same = model.held?.key === 'rule.held.same' ? Number(model.held.params?.n ?? 0) : 0
+  // owr-s3-17 (prototype rules.js:148-149): an open rule's other door, "Close this rule". On a PC it stands at the foot's left (the
+  // frame's `more`); on a phone the design's foot holds Save and Cancel only and the door stands at the END of the body (`qo-mend`). The
+  // SAME two classes as the structure window (owr-s3-16): both places are drawn, the stylesheet shows ONE of them.
+  const closeRule = (place?: string) =>
+    model.rule ? (
+      <Button size="sm" className={place} onClick={actions.onCloseRule}>
+        <Lock size={14} aria-hidden />
+        {t('rule.close')}
+      </Button>
+    ) : undefined
   return (
     <WindowShell
       open={model.open}
@@ -353,14 +363,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       icon={SlidersVertical}
       tone="violet"
       act={{ words: t(model.rule ? 'rule.save' : 'rule.add'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
-      more={
-        model.rule ? (
-          <Button size="sm" onClick={actions.onCloseRule}>
-            <Lock size={14} aria-hidden />
-            {t('rule.close')}
-          </Button>
-        ) : undefined
-      }
+      more={closeRule('fw-os-foot-pc')}
     >
       {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
       <div className="fw-os-sentence">
@@ -430,6 +433,7 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
       <Field label={t('rule.note')}>
         <Input size="sm" fieldClassName="fw-os-inp" value={draft.note} maxLength={RULE_NOTE_MAX} placeholder={t('rule.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
       </Field>
+      {model.rule ? <div className="fw-os-mend">{closeRule()}</div> : null}
     </WindowShell>
   )
 }
@@ -533,6 +537,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
   const t = useT(ORDER_STRUCTURES_NS)
   // Every hook before the first return (owb-ss-lm4d: a hook after it broke the page as the window opened — React #310).
   const to = useT('orders')
+  const handId = useId()
   const read = model.read
   const draft = model.draft
   if (!read || !draft) return null
@@ -659,16 +664,21 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
       ) : null}
       {model.may ? (
         <>
-          <fieldset className="fw-os-fieldset">
-            <legend className="fw-os-olabel">{t('order.byHand')}</legend>
+          {/* owr-s3-17 (look re-shoot 4, R4-1; prototype rules.js:193 `<div class="b" style="margin:14px 0 6px">` then `<div class="choices">`):
+              the heading is a part of the body of its own, as the design's — it starts at the body's left edge and keeps the design's
+              space to the first card. The group of choices is named by it. */}
+          <span id={handId} className="fw-os-olabel is-hand">
+            {t('order.byHand')}
+          </span>
+          <fieldset className="fw-os-fieldset" aria-labelledby={handId}>
             {open.map((row) => choice(row.id, row.name, summaryWordsOf(t, row)))}
             {choice(null, t('rules.normalWay'), t('rules.normalWayShort'))}
           </fieldset>
-          <Field label={t('order.why')}>
+          <Field label={t('order.why')} className="fw-os-why">
             <Input size="sm" fieldClassName="fw-os-inp" value={draft.why} maxLength={ORDER_WHY_MAX} placeholder={t('order.whyHint')} onChange={(event) => actions.onWhy(event.target.value)} />
           </Field>
           {model.makeRule && read.order ? (
-            <span className="fw-os-lock fw-os-sub">
+            <span className="fw-os-lock fw-os-sub fw-os-always">
               <Info size={13} aria-hidden />
               {t('order.always')}
               <Button size="sm" onClick={() => actions.onMakeRule({ partyId: read.order!.party.id, category: groups && groups.length === 1 ? groups[0]!.category : null, structureId: draft.structureId ?? null })}>
@@ -679,7 +689,7 @@ export function OrderStructureWindow({ model, actions }: { model: OrderWindowMod
           ) : null}
         </>
       ) : started ? null : (
-        <span className="fw-os-lock fw-os-sub">
+        <span className="fw-os-lock fw-os-sub fw-os-who">
           <Lock size={13} aria-hidden />
           {t('order.whoChooses')}
         </span>

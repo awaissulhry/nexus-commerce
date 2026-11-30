@@ -444,8 +444,10 @@
 .fw-ct-crin .nds-field {
   width: 76px;
 }
+/* owr-s4-21 (look S4 round 5 SP-13): the € numbers sit at the field's start, as the design's — prototype js/cost.js:106 `<input class="inp
+   num">` in the window (base.css:153 `.inp` has no alignment; the design right-aligns `.num` only in its tables, v2.css:823 / :888, and
+   the sheet's `.cin.num`, v2.css:456 — never the window's `.inp`) */
 .fw-ct-crin input {
-  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 .fw-ct-crerr {

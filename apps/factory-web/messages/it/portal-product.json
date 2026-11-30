@@ -188,21 +188,6 @@
   },
   "sheet": {
     "label": "Scheda prodotto di {name}",
-    "subtitle": "Scheda prodotto",
-    "type": "Tipo",
-    "family": "Famiglia",
-    "sizes": "Taglie",
-    "protection": "Protezione",
-    "front": "Davanti",
-    "back": "Dietro",
-    "mtm": "Su misura",
-    "noSizes": "Non ancora scelte",
-    "noPicture": "Ancora nessuna immagine del disegno.",
-    "note": "Questa scheda non mostra mai un prezzo.",
-    "material": "Materiale",
-    "ceClass": "Classe CE {class}",
-    "ceClassStandard": "Classe CE {class} · {standard}",
-    "notChosen": "Non ancora scelto",
-    "fabric": "Tessuto"
+    "subtitle": "Scheda prodotto"
   }
 }

@@ -242,6 +242,15 @@ export const priceOrderView = output({
   version: z.number().int(),
   customer: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
   picture: agreedPicture.nullable(),
+  /**
+   * owr-s4-20d (look S4 K17, P1 / P8; prototype js/sheet.js:127 `deptBar(o)` after the order's name, js/ui.js:59): an ORDER row's department
+   * bar — the departments of its route in order, each DONE, NOW (its work is there) or TO_COME — from S2's ONE rule
+   * (factory-api sales/portal-orders/departments.ts `orderDepartmentsIn`), numbers and states only (never a worker, a team or a basket; the
+   * web names them). null: a DRAFT or SENT row (a request), an order with no route, cancelled or waiting for our yes; at the portal a
+   * customer whose share level is "Status"; at the office a reader outside the order's production wall (orders.view or workorders.view on
+   * its customer). Optional: an answer built before owr-s4-20d sends none.
+   */
+  departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(),
   lines: z.array(priceLineView),
   totals: notMoney(
     output({

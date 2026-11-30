@@ -1,5 +1,7 @@
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
+import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { departmentNoOf } from '../orders-sheet/rows'
 import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
@@ -516,6 +518,49 @@ export function lineDepartmentOf(line: Pick<PriceLine, 'where'>): number | null 
   const stage = line.where?.stage ?? null
   return stage === null ? null : departmentNoOf({ life: 'IN_PRODUCTION', where: { stage, health: null, held: false } })
 }
+
+// ---- owr-s4-20d (look S4 K17, P1 / P8): the order's department bar on its P row ----------------------------------------------------
+
+/** The read's department state as the ONE part's (lib/orders-sheet DeptDots), mapped as S2's doors map theirs (office-sheet/map.ts). */
+const DEPARTMENT_STATE: Readonly<Record<NonNullable<PriceOrder['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
+
+/**
+ * owr-s4-20d (look S4 K17; prototype js/sheet.js:127 `deptBar(o)` after the order's name, js/ui.js:59): an ORDER row's department bar as
+ * the ONE part draws it (lib/orders-sheet DeptDots: done · now · later) — the read's steps in their order. A DRAFT or SENT row (a request)
+ * none, even if a read sent some; an order the read sends none for (no route, walled, an older answer): none. No step = no bar.
+ */
+export function orderStepsOf(order: Pick<PriceOrder, 'kind' | 'departments'>): SheetDepartmentStep[] {
+  if (order.kind !== 'ORDER') return []
+  return (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] }))
+}
+
+// ---- owr-s4-21 (look S4 K17, P8): the office's "+" (Add a piece to this order) on the P row ----------------------------------------
+
+/**
+ * The one ORDER status that takes the office's "+", as the design: prototype core.js:496 `canEditOrder = (o, door) => door === 'portal' ?
+ * ['draft','sent'] : ['draft','sent','confirmed']` — of the orders, only a CONFIRMED one (never In production, never Ready, though their
+ * lines may still be amended on the order page). The order status enum's name for it (factory-domain sales/orders `SalesOrderStatus`).
+ */
+export const ADD_PIECE_STATUS: SalesOrderStatus = 'CONFIRMED'
+
+/**
+ * owr-s4-21 (prototype js/sheet.js:127 `canEditOrder(o, door) ? ibtn('sheetAddLine', o.id, 'plus', 'Add a piece to this order', 'ghost')`,
+ * core.js:705 `sheetAddLine`): the office's "+" after the order's name and its department bar — only in the office, only on an ORDER row
+ * while the order is CONFIRMED (`ADD_PIECE_STATUS`, core.js:496), for a person who may change orders; the phone cards none (oplus.js:59).
+ * The design's "+" on a Draft / Sent request row (office and portal) is left out: no door adds a piece to a request from this page.
+ * Facts the page already has, never a new read: the row's life is the order's status; `may.confirm` is the office's orders.manage (Prices
+ * by customer `officeActsOf`), the right the order page's own "Add a line" asks (S2's amendHeld `can.manage`). The order page decides
+ * once more when it opens (S2's `?tab=lines&add=1` door: the daily rule; else Lines only, no window, no error).
+ */
+export function mayAddPiece(order: Pick<PriceOrder, 'kind' | 'life'>, door: PricesDoor, may: Pick<ActMay, 'confirm'>): boolean {
+  return door === 'office' && order.kind === 'ORDER' && may.confirm && order.life === ADD_PIECE_STATUS
+}
+
+/** S2's door on the order page (owr-s2-27, `areas/sales/orders/record/lines-add-door.ts`): its Lines tab, and "Add a line" once. */
+export const ADD_PIECE_TERMS = 'tab=lines&add=1'
+
+/** Where the "+" goes: the order's own page (the sheet's `hrefOf`) with S2's door terms — `/w/<company>/sales/orders/<id>?tab=lines&add=1`. */
+export const addPieceHrefOf = (orderHref: string): string => `${orderHref}${orderHref.includes('?') ? '&' : '?'}${ADD_PIECE_TERMS}`
 
 // ---- Export (the shown rows as a spreadsheet file) ------------------------------------------------------------------------------
 
