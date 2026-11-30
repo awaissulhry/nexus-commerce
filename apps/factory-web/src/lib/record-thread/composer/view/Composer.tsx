@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Ban, ChevronDown, Euro, Globe, HardHat, Link2, Lock, Mail, Paperclip, PencilLine, Plus, Ruler, UserPlus, X } from 'lucide-react'
+import { Ban, ChevronDown, Euro, Eye, Factory, Globe, Link2, Lock, Mail, Paperclip, PencilLine, Plus, Ruler, UserPlus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Checkbox, Tooltip } from '@nexus/ui/primitives'
+import { Button, Checkbox } from '@nexus/ui/primitives'
 import { MentionInput, type MentionInputHandle } from '../../helpers/view/MentionInput'
 import { useLocale, useT } from '../../../i18n/provider'
 import { shortDateOf, dayOf, timeOf } from '../../parts/time'
@@ -17,7 +17,6 @@ import {
   boxState,
   composerModes,
   enterSends,
-  floorOffered,
   floorTooLong,
   FLOOR_TEXT,
   heldReason,
@@ -37,6 +36,12 @@ import { namesPriceAsked } from '../model'
 import { NAMES_PRICE_SEND, namesPriceWords } from '../../send-check/model'
 // pt-w1 W1.2 (lane pt-, S3): the ONE row both doors draw — the bar, the chips, the box slot, Send, the counter; the keys; the box's growth.
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from './ComposerRow'
+// owr-s1-5 (5.2, 5.3, 5.5): the voice note (the app's ONE recorder), the camera, the three audience chips and the hint line.
+import { audienceOf, audiencesOf, AUDIENCE_TONE, draftForAudience, hintKey, voiceAudienceOf, type Audience } from '../model'
+import { showsMic } from '../../voice/model'
+import { useComposerVoice } from '../../voice/view/VoiceBar'
+import type { VoiceTake } from '../../../voice'
+import { CameraButton } from '../../attachments/view/AttachmentTray'
 import '../../parts/parts.css'
 import '../composer.css'
 
@@ -78,7 +83,19 @@ export interface ComposerProps {
   helpers?: ReactNode
   /** B-TH-283 (B-TH-083): files dropped on the box's "measurement sheet" side go up ticked as measurement sheets. */
   onSheets?: (files: File[]) => void
+  /**
+   * owr-s1-5 (5.2): a voice note recorded in the composer (the chat's 120 s) — the host uploads it for the chip's audience (an office note:
+   * OFFICE; the portal: PARTNER) and sends it. Absent: no mic.
+   */
+  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
+  /** owr-s1-5: the @ slot of the writing row (web B's MentionPicker button, owr-s1-7). */
+  mention?: ReactNode
+  /** owr-s1-5 (5.5): "Which work order?" — the floor note waits for one of the order's work orders (the ONE bar). */
+  floorPick?: { readonly options: readonly { readonly id: string; readonly label: string }[]; readonly onPick: (workOrderId: string) => void; readonly onCancel: () => void } | null
 }
+
+/** owr-s1-5 (5.5): each audience chip's icon — Eye (Customer sees it), Lock (Office note), Factory (For the floor). */
+const AUDIENCE_ICON = { customer: Eye, office: Lock, floor: Factory } as const
 
 /** The icon of each audience: the lock for an Office note, the mail for a reply, the globe for the portal (B-TH-237). */
 const MODE_ICON = { note: Lock, reply: Mail, portal: Globe } as const
@@ -108,12 +125,14 @@ export function Composer(props: ComposerProps) {
   const [dropSide, setDropSide] = useState<'files' | 'sheets'>('files')
   const [announce, setAnnounce] = useState('')
   const lastMode = useRef(draft.mode)
+  // owr-s1-5 (5.2): the chat's recording (the app's ONE recorder; 120 s); the note goes to the chip's audience.
+  const voiceTo = voiceAudienceOf(draft)
+  const voice = useComposerVoice(props.onVoice && voiceTo ? (take) => props.onVoice?.(take, voiceTo) : undefined)
 
   const state = boxState(context)
   const modes = composerModes(context)
   const party = audienceName(context)
   const prospect = !context.party && context.prospect ? context.prospect : null
-  const ModeIcon = MODE_ICON[draft.mode]
   const mentionMode = draft.mode === 'note' ? 'note' : 'reply'
   const held = heldReason(draft, context, { sending, hasFiles: props.hasFiles })
   const heldText = held ? t(held.key, held.params) : (props.extraHeld ?? null)
@@ -123,12 +142,15 @@ export function Composer(props: ComposerProps) {
   // (composer.css owns the height rule: never 0 px — a measured 0 is never written back). pt-w1 W1.2: ComposerRow's useBoxGrow.
   useBoxGrow(boxRef, draft)
 
-  // The new mode is read out ("Reply to Brand Alpha — Brand Alpha reads this").
+  // The new audience is read out in the hint line's words (owr-s1-5: "The customer reads this.").
+  const audience: Audience = audienceOf(draft)
+  const lastAudience = useRef(audience)
   useEffect(() => {
-    if (lastMode.current === draft.mode) return
+    if (lastMode.current === draft.mode && lastAudience.current === audience) return
     lastMode.current = draft.mode
-    setAnnounce(t(`live.${draft.mode}`, { party }))
-  }, [draft.mode, party, t])
+    lastAudience.current = audience
+    setAnnounce(t(hintKey(audience)))
+  }, [draft.mode, audience, t])
 
   if (state === 'closed') {
     const closed = context.closed ?? null
@@ -228,19 +250,34 @@ export function Composer(props: ComposerProps) {
 
   const modeWords = (mode: ComposerMode) => (mode === 'note' ? t('mode.note') : mode === 'portal' ? t('mode.portal', { party }) : t(prospect ? 'mode.replyProspect' : 'mode.reply', { party }))
   const sendLabel = namesPriceAsked(draft) ? sendWords(NAMES_PRICE_SEND) /* F-CP-147 */ : t(sendKey(draft.mode), { party })
-  const floor = floorOffered(context, draft.mode)
   // ── the "+" rows after the files' (10-design §10): Saved replies · Amount (price grain) · For the floor (work orders) ──
   const more: MenuItemDef[] = [
     ...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), onSelect: () => void openReplies() }] : []),
     ...(amount && draft.amount === undefined ? [{ id: 'amount', label: t('amount.add'), icon: <Euro size={14} aria-hidden />, onSelect: () => change({ amount: '', currency: draft.currency ?? AMOUNT_CURRENCIES[0] }) }] : []),
-    ...(floor && !draft.forFloor && !lockedFloor ? [{ id: 'floor', label: t('floor.label'), icon: <HardHat size={14} aria-hidden />, onSelect: () => change({ forFloor: true }) }] : []),
+    // owr-s1-5 (5.5): "For the floor" left this menu for its audience chip.
   ]
   const plus = props.plus ? props.plus(more) : props.clip ? props.clip : more.length > 0 ? <Menu className="fw-rt-clip-menu" label={<Plus size={16} aria-hidden />} items={more} triggerProps={{ 'aria-label': attachWords('clip.label'), className: 'nds-btn quiet sm icon' }} /> : null
 
   // ── ONE bar above the box (10-design §10): a hold first (it must be answered to send), then the reply or the correction, then a
   // switch note; the counter near the limit and the floor's length rule ride on it. ──
   const quote = link?.kind === 'reply' ? link.quote : undefined
-  const bar = namesOtherAsked(draft) ? (
+  const floorPick = props.floorPick ?? null
+  const bar = floorPick ? (
+    // owr-s1-5 (5.5): the order has several open work orders — the floor note goes to the one picked.
+    <div className="fw-rt-cx-bar is-held fw-rt-cx-floorpick" role="group" aria-label={t('floor.pick')}>
+      <p className="fw-rt-cx-line">{t('floor.pick')}</p>
+      <span className="fw-rt-cx-picks">
+        {floorPick.options.map((option) => (
+          <Button key={option.id} size="sm" onClick={() => floorPick.onPick(option.id)}>
+            <Factory size={13} aria-hidden /> {option.label}
+          </Button>
+        ))}
+        <Button size="sm" variant="quiet" className="icon" aria-label={t('floor.pickCancel')} onClick={floorPick.onCancel}>
+          <X size={13} aria-hidden />
+        </Button>
+      </span>
+    </div>
+  ) : namesOtherAsked(draft) ? (
     // F-SA-282a (B-SA-073): the API held the text — it names another customer of ours (never whom): the tick, and what it means.
     <div className="fw-rt-cx-bar is-held fw-rt-cx-tick">
       {heldText && <p className="fw-rt-cx-line">{heldText}</p>}
@@ -284,38 +321,66 @@ export function Composer(props: ComposerProps) {
 
   // ── the chips row (Follow up, Amount, For the floor, About): only when one is on (P6: at rest the composer is one row) ──
   const about = aboutWords(draft)
-  // ── the audience chip: a menu of radio rows (today's words), the lock / mail / globe; one audience alone is a plain chip ──
-  const chipNode =
-    modes.length > 1 ? (
-      <Menu
-        className="fw-rt-cx-aud"
-        label={
-          <>
-            <ModeIcon size={13} aria-hidden />
-            <span className="fw-rt-cx-aud-word">{modeWords(draft.mode)}</span>
-            <ChevronDown size={13} aria-hidden />
-          </>
-        }
-        items={modes.map((mode) => {
-          const Icon = MODE_ICON[mode]
-          return { id: `mode-${mode}`, label: mode === 'note' ? t('mode.note') : t(mode === 'portal' ? 'modeMenu.portal' : 'modeMenu.reply', { party }), icon: <Icon size={14} aria-hidden />, checked: mode === draft.mode, onSelect: () => setMode(mode) }
-        })}
-        triggerProps={{ className: 'fw-rt-cx-chipbtn', 'aria-label': `${t('modeLabel')}: ${modeWords(draft.mode)}` }}
-      />
-    ) : modes.length === 1 ? (
-      <span className="fw-rt-cx-chipbtn is-static" title={modeWords(draft.mode)}>
-        <ModeIcon size={13} aria-hidden />
-        <span className="fw-rt-cx-aud-word">{modeWords(draft.mode)}</span>
-      </span>
-    ) : null
+  // ── owr-s1-5 (5.5; prototype chat.js :131, AUD ui.js:98, css v2.css :572-574): the three audience chips above the writing row —
+  // Customer sees it (emerald; its two ways, e-mail · portal, as a small menu when both are offered) · Office note (yellow) · For the floor
+  // (orange, an order chat only). R / N still switch (keyMode). A floor note that corrects a floor note keeps the floor chip (locked). ──
+  const audiences = audiencesOf(context, modes)
+  const pick = (next: Audience) => {
+    if (lockedFloor && next !== 'floor') return
+    const made = draftForAudience(draft, next, modes, context.people)
+    props.onDraft(made.draft, made.notes)
+    mention.current?.focus()
+  }
+  const customerWays = modes.filter((mode) => mode === 'reply' || mode === 'portal')
+  const audienceChip = (one: Audience) => {
+    const Icon = AUDIENCE_ICON[one]
+    const pressed = audience === one
+    const cls = `fw-rt-cx-audp is-${AUDIENCE_TONE[one]}`
+    const title = one === 'floor' ? `${t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT })}${lockedFloor ? ` ${t('floor.locked')}` : ''}` : undefined
+    if (one === 'customer' && customerWays.length > 1) {
+      return (
+        <Menu
+          key={one}
+          className="fw-rt-cx-audmenu"
+          label={
+            <>
+              <Icon size={12} aria-hidden />
+              <span>{t('aud.customer')}</span>
+              <ChevronDown size={12} aria-hidden />
+            </>
+          }
+          items={customerWays.map((mode) => {
+            const ModeRowIcon = MODE_ICON[mode]
+            return { id: `mode-${mode}`, label: t(mode === 'portal' ? 'modeMenu.portal' : 'modeMenu.reply', { party }), icon: <ModeRowIcon size={14} aria-hidden />, checked: mode === draft.mode, onSelect: () => setMode(mode) }
+          })}
+          triggerProps={{ className: cls, 'aria-pressed': pressed, 'aria-label': `${t('modeLabel')}: ${t('aud.customer')}${pressed ? ` · ${modeWords(draft.mode)}` : ''}` }}
+        />
+      )
+    }
+    return (
+      <button key={one} type="button" className={cls} aria-pressed={pressed} title={title} disabled={lockedFloor && one !== 'floor'} onClick={() => pick(one)}>
+        <Icon size={12} aria-hidden />
+        <span>{t(`aud.${one}`)}</span>
+      </button>
+    )
+  }
+  const audienceRow = audiences.length > 1 ? <div className="fw-rt-cx-auds" role="group" aria-label={t('modeLabel')}>{audiences.map(audienceChip)}</div> : null
+  const HintIcon = AUDIENCE_ICON[audience]
+  const hint = audiences.length > 0 ? (
+    <p className={`fw-rt-cx-hint is-${AUDIENCE_TONE[audience]}`}>
+      <HintIcon size={12} aria-hidden />
+      {t(hintKey(audience))}
+    </p>
+  ) : null
 
-  // tw- fx2 (walk G-13; 10-design § 10 / P6): in a customer mode, or with an Amount, For the floor or About chip on, the chips take
-  // their own row above "+ · box · send" — the audience chip first, in words. At rest (an office note, no chip) it stays in the one row.
-  const chipInChips = toCustomer(draft.mode) || (amount && draft.amount !== undefined) || (floor && (draft.forFloor || lockedFloor)) || Boolean(about)
+  // The chips row (Follow up, Amount, About): above the writing row, under the audience chips — only when one is on (P6).
+  const chipsOn = (toCustomer(draft.mode) && Boolean(props.followUp)) || (amount && draft.amount !== undefined) || Boolean(about)
   const chips =
-    chipInChips ? (
+    audienceRow || chipsOn ? (
+      <>
+        {audienceRow}
+        {chipsOn ? (
       <div className="fw-rt-cx-chips">
-        {chipNode}
         {toCustomer(draft.mode) && props.followUp}
         {amount && draft.amount !== undefined && (
           <AmountField
@@ -331,24 +396,6 @@ export function Composer(props: ComposerProps) {
             }}
           />
         )}
-        {floor && (draft.forFloor || lockedFloor) && (
-          // The floor's rule in the chip's tooltip (the tablets' words), never a sentence under the box.
-          <Tooltip label={`${t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT })}${lockedFloor ? ` ${t('floor.locked')}` : ''}`} portal>
-            <span className="fw-rt-cx-chip is-floor" tabIndex={0}>
-              <HardHat size={13} aria-hidden />
-              {t('floor.label')}
-              {/* The rule for a screen reader too (a tooltip alone is hover-only). */}
-              <span className="nds-vh">
-                {` ${t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT })}${lockedFloor ? ` ${t('floor.locked')}` : ''}`}
-              </span>
-              {!lockedFloor && (
-                <button type="button" className="fw-rt-cx-chip-x" aria-label={`${t('floor.label')} ×`} onClick={() => change({ forFloor: false })}>
-                  <X size={12} aria-hidden />
-                </button>
-              )}
-            </span>
-          </Tooltip>
-        )}
         {/* F-SA-265: what the message is about ("About: SO-2026-0142 · line 2"; to the customer its own words), with × to let it go. */}
         {about && (
           <span className="fw-rt-cx-chip fw-rt-cx-about">
@@ -360,7 +407,11 @@ export function Composer(props: ComposerProps) {
           </span>
         )}
       </div>
+        ) : null}
+      </>
     ) : null
+  // owr-s1-5 (5.2): the mic stands where Send stands while the box is empty (an office note or the portal; never a mail, never the floor).
+  const mic = props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) ? { label: t('voice.office.record'), onRecord: voice.start } : null
 
   return (
     <ComposerRow
@@ -369,7 +420,10 @@ export function Composer(props: ComposerProps) {
       fields={draft.mode === 'reply' && props.recipients}
       chips={chips}
       plus={plus}
-      chip={!chipInChips && chipNode}
+      camera={props.onFiles ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
+      mention={props.mention}
+      mic={mic}
+      recording={voice.bar}
       box={{
         input: (
           <MentionInput
@@ -429,11 +483,11 @@ export function Composer(props: ComposerProps) {
           </>
         ),
       }}
-      send={{ label: sendLabel, held: heldText, onSend: send }}
+      send={{ label: draft.forFloor && context.recordType === 'SalesOrder' ? t('send.floor') : sendLabel, held: heldText, onSend: send }}
       length={length}
       lines={
         <>
-          {floor && floorTooLong(draft) && <p className="fw-rt-cx-line">{t('floor.long', { limit: FLOOR_TEXT })}</p>}
+          {draft.forFloor && floorTooLong(draft) && <p className="fw-rt-cx-line">{t('floor.long', { limit: FLOOR_TEXT })}</p>}
           {toCustomer(draft.mode) && prospect && (
             <p className="fw-rt-cx-warn">
               <span>{t('prospect.line', { party: prospect.name })}</span>
@@ -444,6 +498,8 @@ export function Composer(props: ComposerProps) {
               )}
             </p>
           )}
+          {hint}
+          {voice.failed && <p className="fw-rt-cx-line">{t('voice.office.failed')}</p>}
           {props.lines}
           {props.hint}
         </>

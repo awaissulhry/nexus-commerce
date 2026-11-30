@@ -24,6 +24,7 @@ import { HeadPickProvider } from './head/view/HeadPick'
 // and its bubbles; the head draws the panel's ONE row, a face opens the writer's profile.
 import { PanelPlaceContext, useHostedPanelPlace } from './head/panel-place'
 import { PanelHead, PanelPickMenu } from './head/view/PanelHead'
+import type { VoiceTake } from '../voice' // owr-s1-5 (5.2)
 import { PinnedBar } from './head/view/PinnedBar'
 import type { BarPin } from './head/pins-bar'
 // tw- W2.2 (B7, Z2): the ONE Email details window, opened from a message's menu, for every host.
@@ -49,6 +50,8 @@ export interface ThreadComposerModel {
   contacts: readonly Contact[]
   /** B-TH-289 (B-TH-096): the follow-up tick on a message to the customer; null or absent: not offered (an office note). */
   followUp?: FollowUpModel | null
+  /** owr-s1-5 (5.5): an order with several open work orders — "Which work order?" for the floor note waiting; null: none. */
+  floorPick?: readonly { readonly id: string; readonly label: string }[] | null
 }
 
 export interface RecordThreadModel {
@@ -74,6 +77,11 @@ export interface RecordThreadModel {
 export interface RecordThreadActions extends FeedActions {
   onDraft: (draft: ComposerDraft, notes: readonly SwitchNote[]) => void
   onSend: () => void
+  /** owr-s1-5 (5.2): a voice note recorded in the box, for the chip's audience (OFFICE · PARTNER). Absent: no mic. */
+  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
+  /** owr-s1-5 (5.5): the work order picked for the floor note that waits; and letting it go. */
+  onFloorPick?: (workOrderId: string) => void
+  onFloorPickCancel?: () => void
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
@@ -241,6 +249,8 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
             onFiles={composer.canUpload ? actions.onFiles : undefined}
+            {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
+            floorPick={composer.floorPick && actions.onFloorPick ? { options: composer.floorPick, onPick: actions.onFloorPick, onCancel: () => actions.onFloorPickCancel?.() } : null}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
             helpers={slots?.helpers}
