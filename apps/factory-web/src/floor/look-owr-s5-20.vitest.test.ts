@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
+import { CATALOGUE, catalogueFor, createTranslator, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
+import { ToldLine } from './basket/help/view/ToldLine'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, listRowsOf, NO_FIND, type ChatWords } from './chat/model'
 import { chatsNamed, listHitsOf } from './chat/search'
@@ -118,5 +119,36 @@ describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ d
     expect(css).toContain('.fw-fchat .fw-fchat-in::placeholder {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;')
     expect(css).toContain('  .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {\n    padding: 8px;')
     expect(drawComposer({})).toContain('placeholder="Write a message"')
+  })
+})
+
+describe('step 5 — after a Problem, the short floating line "The team leader and the office are told." (W-83 (3), S5-15 (4))', () => {
+  const drawLine = (at: number | null, leader = false) => draw(createElement(ToldLine, { at, leader }), ['floor', 'floor-help2'])
+
+  it('the floor\'s one floating line says it while it stands (P/app.js:196); a team leader reads "The office is told." (P/fplus.js:252)', () => {
+    const html = drawLine(Date.now())
+    expect(html).toContain('class="fw-float" role="status"')
+    expect(html).toContain('The team leader and the office are told.')
+    expect(drawLine(Date.now(), true)).toContain('The office is told.')
+    expect(drawLine(Date.now(), true)).not.toContain('team leader')
+    expect(drawLine(null)).toBe('')
+    expect(drawLine(Date.now() - 10_000)).toBe('')
+  })
+
+  it('the words in en, it and Urdu (P/app.js:196 ur, P/fplus.js:47 tOfficeTold)', () => {
+    expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('The team leader and the office are told.')
+    expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('The office is told.')
+    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe("Il caposquadra e l'ufficio sono avvisati.")
+    expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe("L'ufficio è avvisato.")
+    expect(URDU['floor-help2']!['problem.told']).toBe('ٹیم لیڈر اور دفتر کو بتا دیا گیا ہے۔')
+    expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بتا دیا گیا۔')
+  })
+
+  it('the Problem window says it when its problem went (and closes, as before); an ask keeps its own line', () => {
+    const window = src('./basket/help/HelpWindow.tsx')
+    expect(window).toContain("if (group === 'PROBLEM') setToldAt(Date.now())")
+    expect(window).toContain("{group === 'PROBLEM' ? <ToldLine at={toldAt} leader={leader} /> : null}")
+    expect(window).toContain("const leader = me?.permissions.includes('floor.lead') ?? false")
+    expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")
   })
 })
