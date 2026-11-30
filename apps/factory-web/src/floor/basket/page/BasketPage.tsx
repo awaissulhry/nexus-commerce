@@ -69,6 +69,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [steps, setSteps] = useState<readonly QualityStep[]>([])
   const [stepsOpen, setStepsOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
+  // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
+  const [designOpen, setDesignOpen] = useState(false)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
@@ -314,8 +316,12 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'retry':
         setLoad({ state: 'loading' })
         return void read(scanned)
+      // owr-s5-17 (look row W-82 (3); P/fplus.js:117, P/floor.js:62 `modal sheet|…`): "See the design" and "Design page" open the
+      // design as a window over this page — the instructions screen for this basket at the step it is at — never another page.
       case 'designPage':
-        return load.state === 'ready' && load.read.designPageHref ? router.push(load.read.designPageHref) : undefined
+        return load.state === 'ready' && load.read.designPageHref ? setDesignOpen(true) : undefined
+      case 'closeDesign':
+        return setDesignOpen(false)
       case 'closeSteps':
         return setStepsOpen(false)
       case 'closeAsk':
@@ -368,6 +374,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
         stepsOpen,
         askOpen,
+        design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code, operationId: hereOperationOf(view) } : null,
         photo,
         online,
       }}

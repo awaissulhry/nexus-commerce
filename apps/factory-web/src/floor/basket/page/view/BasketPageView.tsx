@@ -28,6 +28,8 @@ import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
 import { helpTakeHeld, takesToHelp } from '../../help-take'
 import { RestrictedFlag } from '../../hold-flags'
+// owr-s5-17 (look row W-82 (3)): the design window = the instructions screen as the floor's window (no second copy of it).
+import { FloorInstructions } from '../../../tasks/instructions/Instructions'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -51,6 +53,9 @@ import '../../basket.css'
  * on the left, the rest on the right — on one screen. A worker in another department sees the basket's number only, "This basket is in
  * another department." and Take it here in the department's colour (P: `maySeeBasket`); a lock says why and "Ask the team leader".
  * The ONE next action is the dock in the frame's foot. View only.
+ * owr-s5-17 (look row W-82 (3); P/fplus.js:117, P/floor.js:62 `modal sheet|…`): "See the design" (the yellow note) and "Design page"
+ * (the head) open the design as a WINDOW over this page — the instructions screen for this basket at its step, drawn in the floor's
+ * one window (640 px on a tablet or a PC, a sheet on a phone) with Close — never the instructions page. The taps stay one.
  */
 
 export interface BasketPageViewModel {
@@ -77,6 +82,11 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   readonly stepsOpen: boolean
   readonly askOpen: boolean
+  /**
+   * owr-s5-17 (look row W-82 (3)): the design window open over the page — the basket's code and the step it is at (the instructions
+   * screen as a window); null or absent: closed.
+   */
+  readonly design?: { readonly code: string; readonly operationId: string | null } | null
   /** The quality photo being taken (its step's code). */
   readonly photo: { readonly code: string; readonly words: string } | null
   readonly online: boolean
@@ -88,6 +98,8 @@ export type BasketPageAction =
   | { readonly type: 'qc'; readonly action: QcAction }
   | { readonly type: 'retry' }
   | { readonly type: 'designPage' }
+  // owr-s5-17: the design window's Close.
+  | { readonly type: 'closeDesign' }
   | { readonly type: 'closeSteps' }
   | { readonly type: 'closeAsk' }
   | { readonly type: 'photoTaken'; readonly photo: Blob }
@@ -220,6 +232,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
       </div>
       {model.stepsReady && model.stepsOpen ? <StepsWindow open onClose={() => onAction({ type: 'closeSteps' })} view={view} leader={model.leader} onChanged={changed} /> : null}
       {model.helpReady ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      {/* owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`, P/office.js:172 "Design page · …" + Close):
+          "See the design" and "Design page" open the design as the floor's window over this page. */}
+      {model.design ? <FloorInstructions window={{ code: model.design.code, operationId: model.design.operationId, title: designWord, closeLabel: tb('steps.close'), onClose: () => onAction({ type: 'closeDesign' }) }} /> : null}
       <Modal open={model.photo !== null} onClose={() => onAction({ type: 'photoCancel' })} title={model.photo ? tb('qc.photo', { words: model.photo.words }) : tb('qc.title')} size="md" sheet className="fw-floor-dialog">
         {model.photo ? <HidePhoto label={tb('qc.take')} heldReason={model.online ? null : tb('qc.photoOffline')} onCapture={(photo) => onAction({ type: 'photoTaken', photo: photo.photo })} onCancel={() => onAction({ type: 'photoCancel' })} /> : null}
       </Modal>
