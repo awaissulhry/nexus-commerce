@@ -329,11 +329,16 @@ describe('owb-po-lm7 — the sheet gets each order\u2019s departments and each l
   const departments = [{ no: 1, state: 'DONE' }, { no: 3, state: 'NOW' }, { no: 5, state: 'TO_COME' }]
   const linePicture = { small: { url: 'https://store.example/l-1.webp', expiresAt: '2026-11-29T10:01:00.000Z' } }
 
-  it('an order passes its departments in the part\u2019s words; a draft or a sent order none ([] = no strip)', () => {
+  // owr-s2-fx2 (moved with owr-s2-3 P8, on purpose; P/ui.js deptBar, P/portal.js:24 + :39): a draft and a sent order draw their bar too \u2014
+  // every department still to come, as the server sends it (a true "not started", never invented); none sent: no strip.
+  it('an order passes its departments in the part\u2019s words; a draft or a sent order its departments to come; none sent: [] = no strip', () => {
     expect(sheetOrderOf(row('ORDER', { departments }), ctx).departments).toEqual([{ no: 1, state: 'done' }, { no: 3, state: 'now' }, { no: 5, state: 'later' }])
     expect(sheetOrderOf(row('ORDER'), ctx).departments).toEqual([])
-    expect(sheetOrderOf(row('REQUEST', { departments }), ctx).departments).toEqual([])
-    expect(sheetOrderOf(row('DRAFT'), ctx).departments).toEqual([])
+    const toCome = [{ no: 1, state: 'TO_COME' }, { no: 3, state: 'TO_COME' }]
+    for (const kind of ['REQUEST', 'DRAFT'] as const) {
+      expect(sheetOrderOf(row(kind, { departments: toCome }), ctx).departments, kind).toEqual([{ no: 1, state: 'later' }, { no: 3, state: 'later' }])
+      expect(sheetOrderOf(row(kind), ctx).departments, kind).toEqual([])
+    }
     // A word the page does not know never fails the read (the strip is left out).
     expect(row('ORDER', { departments: [{ no: 1, state: 'SOMEWHERE' }] }).departments).toBeUndefined()
   })

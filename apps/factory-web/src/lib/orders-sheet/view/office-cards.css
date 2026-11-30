@@ -21,7 +21,9 @@
   min-height: var(--nds-density-target-min);
   padding: var(--nds-space-14) var(--nds-space-16);
   border: 1px solid var(--nds-border-subtle);
-  border-left: 4px solid var(--fw-dept-fg);
+  /* owr-s2-18 (look round 2, M-19 dark; prototype v2.css:105 `.kpi{border-left:4px solid var(--t-solid)}`, the solid never restated in
+     dark): the tone's SOLID step in light and dark (lib/dept-solid), never the pale text step of dark. */
+  border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface);
   box-shadow: var(--nds-shadow-card);
@@ -40,7 +42,7 @@ a.fw-oc-tile:hover {
 }
 .fw-oc-tile[aria-pressed='true'] {
   border-color: var(--fw-dept-rule);
-  border-left-color: var(--fw-dept-fg);
+  border-left-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
 }
 .fw-oc-tile:focus-visible {
@@ -56,7 +58,8 @@ a.fw-oc-tile:hover {
   height: 2.5rem;
   border-radius: var(--nds-radius-lg);
   background: var(--fw-dept-bg);
-  color: var(--fw-dept-fg);
+  /* owr-s2-18 (v2.css:108-109 `.kpi .kic{color:var(--t-solid)}`, dark `--t-fg`): lib/dept-solid's icon step */
+  color: var(--fw-dept-icon, var(--fw-dept-fg));
 }
 .fw-oc-tile-words {
   display: flex;
@@ -111,7 +114,8 @@ a.fw-oc-tile:hover {
   height: 1.875rem;
   border-radius: var(--nds-radius-lg);
   background: var(--fw-dept-bg);
-  color: var(--fw-dept-fg);
+  /* owr-s2-18 (v2.css:880 `.s2i{color:var(--t-solid)}`, no dark rule): the section's icon in the tone's solid step */
+  color: var(--fw-dept-solid, var(--fw-dept-fg));
 }
 .fw-oc-title {
   margin: 0;
@@ -195,7 +199,8 @@ a.fw-oc-tile:hover {
   min-width: 0;
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
-  border-left: 4px solid var(--fw-dept-fg);
+  /* owr-s2-18 (v2.css:172 `.bcard{border-left:4px solid var(--t-solid)}`): the tone's solid step, light and dark */
+  border-left: 4px solid var(--fw-dept-solid, var(--fw-dept-fg));
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface);
 }
