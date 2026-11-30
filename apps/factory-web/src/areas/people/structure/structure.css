@@ -405,6 +405,15 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
 }
+/* owr-s3-16 (v2.css:35 `.b{font-weight:600}` at the window body's 13 px; org.js:216, :221-225 the unit window, :252 the person's, :239
+   and :241 the Merge window): the windows' small headings — Its picture · Its leader · Who stands in when the leader is away · Works
+   for · New orders · Reads and speaks · Which profile stays · Who leads it — 13 px semibold in the text colour. A field's label (the
+   design's `.fld > span`) keeps `fw-fs-label`. */
+.fw-fs-b {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
 .fw-fs-field {
   display: flex;
   flex-direction: column;
@@ -980,6 +989,8 @@
 .fw-fs-swatch.t-red { background: var(--nds-grid-tone-red-solid); }
 .fw-fs-swatch.t-violet { background: var(--nds-grid-tone-violet-solid); }
 .fw-fs-swatch.t-cyan { background: var(--nds-grid-tone-cyan-solid); }
+/* owr-s3-16 (D10; org.js:27 PIC_BG): the design's tenth dot */
+.fw-fs-swatch.t-indigo { background: var(--nds-grid-tone-indigo-solid); }
 
 /* owr-s3-10b (R-78b; prototype org.js oe kind): the kind choice — two plain buttons in a row, no box; chosen = the primary's soft ground,
    line and words */
@@ -1010,6 +1021,14 @@
 }
 @media (max-width: 719px) {
   .fw-fs-pill.nds-btn {
+    height: 40px;
+  }
+}
+/* owr-s3-16 (q-office.css:61 a phone: `.oemodal .mbody .btn.sm{min-height:40px}` — EVERY small button of the body of Edit the profile /
+   A new unit): the other small buttons of the unit's and the person's window ("Add your own fact", "A new role…") are 40 high on a
+   phone too, as the pills beside them. ("Your own picture…" is not built: the Owner's pick K, no photo.) */
+@media (max-width: 719px) {
+  .nds-btn.sm.fw-fs-sbtn {
     height: 40px;
   }
 }

@@ -261,7 +261,8 @@
       "forbidden": "Not in your role.",
       "notFound": "It is not there any more.",
       "invalid": "The request was refused as it is.",
-      "noColourway": "This product has no colourway yet: add one on Overview & variants."
+      "noColourway": "This product has no colourway yet: add one on Overview & variants.",
+      "rateLimited": "Too many requests: wait a moment, then try again."
     },
     "write": {
       "unavailable": "Not saved: the factory can't be reached. Try again in a moment.",
@@ -269,7 +270,8 @@
       "forbidden": "Not saved: not in your role.",
       "stepUp": "Not saved: a fresh authenticator code is needed.",
       "notFound": "It is not there any more: the list was read again.",
-      "invalid": "Not saved: a value was refused. Look at the fields and try again."
+      "invalid": "Not saved: a value was refused. Look at the fields and try again.",
+      "rateLimited": "Not saved: too many requests. Wait a moment, then try again."
     }
   },
   "verRefusal": {

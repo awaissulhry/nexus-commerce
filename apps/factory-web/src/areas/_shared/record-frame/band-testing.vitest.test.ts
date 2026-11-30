@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { bandOf, chipsOf, fromBand, heldLinesOf, inOrder, linesOf, mainOf, unflaggedOf } from './band-testing'
+import { bandOf, beforeOwnBody, chipsOf, fromBand, heldLinesOf, inOrder, linesOf, mainOf, unflaggedOf } from './band-testing'
 
 /**
  * owr-b-19 (19.2) — the ONE band test kit (areas/_shared/record-frame/band-testing.ts): every record-band test reads the band through it;
@@ -52,6 +52,18 @@ describe('owr-b-19 19.2 — ONE band test kit', () => {
     expect(fromBand('<div>no band</div>')).toBe('')
     expect(chipsOf('<div class="fw-rcf-dband">no chips</div>')).toBe('')
     expect(mainOf('<div class="fw-rcf-dband">no main</div>')).toBe('')
+  })
+
+  // owr-b-24: a frame with `ownBody` draws no `fw-rcf` body column after its band — the page's own body follows it directly.
+  it('beforeOwnBody: the band of a page that draws its own body, without that body (its pills and menus never count as the band\'s)', () => {
+    const own = `${BAND.slice(0, BAND.indexOf('<div class="fw-rcf">'))}<div class="fw-prjr has-side"><span class="nds-pill info">Body pill</span><button type="button" aria-haspopup="menu">⋮</button></div>`
+    expect(bandOf(own)).toContain('Body pill')
+    const band = bandOf(beforeOwnBody(own, 'fw-prjr'))
+    expect(band.startsWith('class="fw-rcf-dband')).toBe(true)
+    expect(band).not.toContain('Body pill')
+    expect(band.match(/aria-haspopup="menu"/g)?.length).toBe(1)
+    expect(linesOf(band)).toEqual(['copy', 'hold'])
+    expect(beforeOwnBody(BAND, 'fw-prjr')).toBe(BAND)
   })
 
   it('inOrder: each part\'s first place after the one before — in a text (words) and in a list (whole items)', () => {

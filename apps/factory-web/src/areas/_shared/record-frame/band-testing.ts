@@ -24,6 +24,15 @@ export const bandOf = (html: string): string => {
   const end = html.slice(at).search(/class="fw-rcf[ "]/)
   return html.slice(at, end < 0 ? undefined : at + end)
 }
+/**
+ * owr-b-24: the page cut where its OWN body starts (the first element of `bodyClass`, e.g. the project's `fw-prjr`). A frame with
+ * `ownBody` draws no `fw-rcf` body column after its band, so `bandOf` would read on into the page's body (its pills, its menus): read such
+ * a band as `bandOf(beforeOwnBody(html, 'fw-prjr'))`, `brokenRulesOf(beforeOwnBody(html, 'fw-prjr'))`. No such element: the page whole.
+ */
+export const beforeOwnBody = (html: string, bodyClass: string): string => {
+  const at = html.indexOf(`class="${bodyClass}`)
+  return at < 0 ? html : html.slice(0, at)
+}
 /** The ⋯ lines' ids, in order (the Menu stand-in draws `data-line` per line; separators left out). */
 export const linesOf = (band: string): string[] => [...band.matchAll(/data-line="([^"]+)"/g)].map((match) => match[1]!)
 /** The held ⋯ lines' ids, in order (the Menu stand-in marks a disabled line `data-held="true"`). */

@@ -5,7 +5,7 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { StyleView } from '../../api'
+import { getLeathers, type LeathersView, type StyleView } from '../../api'
 import { moneyText, revisionInView } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 import { lineWords } from '../components/model'
@@ -27,7 +27,6 @@ import type { DepartmentAnswer } from '../../../../../lib/department/model'
 import { wantDepartments } from '../../../../../lib/department/use-departments'
 import { deptLooksOf } from '../../routing/route/model'
 import { whatIf, whatIfBaseOf, type WhatIfInput } from '../whatif/model'
-import { isMainLine } from '../../bom/materials-model'
 import { CostPageView, type CostPageModel } from './view/CostPageView'
 import { AGREED_PATH } from '../../../../finance/prices-by-customer/model'
 
@@ -167,6 +166,22 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     )
     return () => control.abort()
   }, [api, companyId, round, model.grains.cost])
+  // owr-s4-20b (look round 4 SP-13 a; prototype js/cost.js:98, :109): the rates window's reference = THE main material by the ONE rule
+  // of owr-s4-15b — the leathers read's `mainMaterial` (the Overview, the sheet, the gate and the Tech pack read it). The record's read
+  // when it has it (it reads it on Overview and Materials), else this tab's own; not read: the window says nothing of it.
+  const recordLeathers = model.leathers?.status === 'ready' ? model.leathers.value : null
+  const [ownLeathers, setOwnLeathers] = useState<LeathersView | null>(null)
+  const wantLeathers = recordLeathers === null
+  useEffect(() => {
+    if (!wantLeathers) return
+    const control = new AbortController()
+    getLeathers(api, style.id, control.signal).then(
+      (value) => setOwnLeathers(value),
+      () => undefined,
+    )
+    return () => control.abort()
+  }, [api, style.id, wantLeathers])
+  const leathersView = recordLeathers ?? ownLeathers
   const looks = useMemo(() => deptLooksOf(deptRows, locale), [deptRows, locale])
   const routeSteps = model.routing.status === 'ready' ? model.routing.value.steps : null
   const stepDepts = useMemo(() => stepDepartmentsOf(routeSteps ?? [], looks), [routeSteps, looks])
@@ -178,6 +193,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   const versionList = sheets.model.versions?.list
   const versionRows = versionList?.status === 'ready' ? versionList.value.versions : null
   const keptKey = useMemo(() => (versionRows ? keptVersionsOf(versionRows).map((row) => `${row.id}:${row.version}`).join(',') : ''), [versionRows])
+  // owr-s4-20b (look round 4 SP-15 i): how many kept versions "Standard cost, kept" lists — the line on top and the card's answer read
+  // this ONE number (prototype js/cost.js:48 and :86-87 read ONE `last`).
+  const keptCount = versionRows ? keptVersionsOf(versionRows).length : 0
   const [keptRecords, setKeptRecords] = useState<Readonly<Record<string, VersionRecord>>>({})
   useEffect(() => {
     const ids = keptKey ? keptKey.split(',').map((entry) => entry.split(':')[0]!) : []
@@ -348,7 +366,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       : 'success'
   const pageModel: CostPageModel = {
     tone,
-    top: topLineOf({ kept: pac ? shownStandard.kept : undefined, rough: shownStandard.rough, leather: leathers ? leathers.picked.name : null, costNow, rows: pac ? pac.rows : null, targetPct: target }, (amount) => money(amount)),
+    top: topLineOf({ kept: pac ? shownStandard.kept : undefined, rough: shownStandard.rough, shownKept: keptCount, leather: leathers ? leathers.picked.name : null, costNow, rows: pac ? pac.rows : null, targetPct: target }, (amount) => money(amount)),
     // owr-s4-6 (C9; prototype cost.js:49): "The material of the cost sheet" — only with more than one leather.
     leathers: leathers ? { chips: leathers.chips, picked: leathers.picked.valueId } : null,
     frozen: revision && revision.status !== 'DRAFT' ? { revision: revision.revision } : null,
@@ -392,7 +410,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     rates: rateRows && routeSteps ? routeRatesWordsOf({ routeDepartments: [...new Set(routeSteps.flatMap((step) => (step.department ? [step.department.id] : [])))], rows: deptRatesOf(looks, rateRows), overhead: view && size ? overheadOf(view, size) : undefined }, (amount) => money(amount)) : null,
     kept: {
       state: !versionList || versionList.status === 'idle' || versionList.status === 'loading' ? 'reading' : versionList.status === 'error' ? 'failed' : 'ready',
-      answer: keptAnswerOf(keptNow, money, day, rough, versionRows ? keptVersionsOf(versionRows).length : 0), // owr-s4-11 (bug)
+      answer: keptAnswerOf(keptNow, money, day, rough, keptCount), // owr-s4-11 (bug); owr-s4-20b: the line on top reads the same count
       rough: roughRowOf(rough, keptNow), // owr-s4-6 (C11)
       rows: versionRows ? keptRowsOf(versionRows, keptRecords, keptNow) : [],
       waiting: versionRows ? waitingOf(versionRows) : [],
@@ -432,9 +450,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       ratesDoor={
         <RatesDoor
           companyId={companyId}
-          // owr-s4-6 (C10; S4 lead answer 5): the product's main leather is the reference of the leathers' % (0 %). owr-s4-14c (SP-13):
-          // the cost in each leather names it (`main`) — the record's main line alone missed it, so the window said "open it from a Cost tab".
-          reference={referenceLeatherOf(leatherRead.status === 'ready' ? leatherRead.value : null, mainLeatherOf(model))}
+          // owr-s4-6 (C10; S4 lead answer 5): the product's main leather is the reference of the leathers' % (0 %). owr-s4-20b (look round
+          // 4 SP-13 a): by the ONE main-material rule (the leathers read's `mainMaterial`), never a second rule of this tab.
+          reference={referenceLeatherOf(leathersView, bomItems ?? [])}
           // owr-s4-15c (SP-13): from a product — no reference here means the product has no main leather yet (its own words).
           fromProduct
           onSaved={() => {
@@ -452,10 +470,4 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
 function sizeCards(view: ComponentsView | null, baseSize: string | null, money: (amount: string | null | undefined) => string): CostPageModel['sizes'] {
   const costs = view ? sizeCostsOf(view, baseSize, (amount) => money(amount)) : null
   return costs ? { ...costs, money } : null
-}
-
-/** owr-s4-6 (C10): the material of the main line when it is a leather (the read BOM of the revision in view); null: none. */
-function mainLeatherOf(model: StyleRecordViewModel): string | null {
-  const main = model.bom.status === 'ready' ? model.bom.value.lines.find(isMainLine) : undefined
-  return main && main.item.kind === 'LEATHER' ? main.item.id : null
 }

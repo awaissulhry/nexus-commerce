@@ -90,8 +90,18 @@ export const ALL_OF_KEYS: readonly { readonly keys: readonly string[]; readonly 
 /** The record types whose page docks All of <Customer> (the order page's OrderDock, the customer page's CustomerDock). */
 export const ALL_OF_PAGES: readonly string[] = ['SalesOrder', 'Party']
 
-/** The keys a page's Keyboard window lists after the record's own: the frame's, and All of <Customer>'s where the dock holds it. */
-export function frameKeysFor(record: { readonly type: string } | null | undefined): readonly { readonly keys: readonly string[]; readonly words: string }[] {
+// ---- owr-b-24 (D12 row 40): a frame whose page draws its own body (`RecordFrame` `ownBody`: the project, its thread IS the page) holds
+// no thread, so its Keyboard window leaves out the frame's keys that act on one: ⌘J (show / hide the dock), ⌘↵ (the band's step into the
+// thread) and R (reply) — and All of <Customer>'s rows (no dock holds it). A key its own body answers is the page's, in `band.keys`.
+export const OWN_BODY_LEFT_OUT: readonly string[] = ['keys.thread', 'keys.step', 'keys.reply']
+// ---- end owr-b-24
+
+/**
+ * The keys a page's Keyboard window lists after the record's own: the frame's, and All of <Customer>'s where the dock holds it.
+ * owr-b-24: with `ownBody`, the frame's without the ones that act on a thread it does not hold (OWN_BODY_LEFT_OUT).
+ */
+export function frameKeysFor(record: { readonly type: string } | null | undefined, options: { readonly ownBody?: boolean } = {}): readonly { readonly keys: readonly string[]; readonly words: string }[] {
+  if (options.ownBody) return FRAME_KEYS.filter((entry) => !OWN_BODY_LEFT_OUT.includes(entry.words))
   return record && ALL_OF_PAGES.includes(record.type) ? [...FRAME_KEYS, ...ALL_OF_KEYS] : FRAME_KEYS
 }
 // ---- end F-OP-206

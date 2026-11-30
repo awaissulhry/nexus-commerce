@@ -6,12 +6,18 @@ import { CONFIRMED_ROW, DRAFT_ROW, NO_NEWS, PRODUCTION_ROW, SENT_ROW, readRow } 
 import { designerPlanOf, orderKeyOf } from './map'
 
 describe('owb-of4 extra step — Give to the designer (bulk on the office sheet)', () => {
-  it('takes confirmed orders not with the designer yet; drafts, Sent orders and the ones already with the designer are skipped and counted', () => {
+  // owr-s2-26 (pin moved; look round 3, C-O6; prototype sheet.js:150 `bulkDesign`: draft, sent, confirmed): an order before production
+  // only — a Sent order (waiting for our yes) or a Confirmed one; in production and later: skipped and counted. A REQUEST row: skipped.
+  it('takes Sent and Confirmed orders not with the designer yet; requests, orders in production or later and the ones already with the designer are skipped and counted', () => {
     const withDesigner = readRow({ id: 'order-9', news: { ...NO_NEWS, withDesigner: true } })
-    const rows = [DRAFT_ROW, SENT_ROW, CONFIRMED_ROW, PRODUCTION_ROW, withDesigner]
+    const waiting = readRow({ id: 'order-3', number: 'SO-2026-0103', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null } })
+    const shipped = readRow({ id: 'order-4', number: 'SO-2026-0104', life: 'SHIPPED', may: { confirm: false, deleteDraft: false, editLines: null } })
+    const rows = [DRAFT_ROW, SENT_ROW, CONFIRMED_ROW, PRODUCTION_ROW, waiting, shipped, withDesigner]
     const plan = designerPlanOf(rows, rows.map(orderKeyOf))
-    expect(plan.go.map((row) => row.id)).toEqual(['order-1', 'order-2'])
-    expect(plan).toMatchObject({ already: 1, other: 2, tooMany: false })
+    expect(plan.go.map((row) => row.id)).toEqual(['order-1', 'order-3'])
+    expect(plan).toMatchObject({ already: 1, other: 4, tooMany: false })
+    // a Shipped order ticked alone: the act takes none (the band holds it, greyed, with why)
+    expect(designerPlanOf(rows, [orderKeyOf(shipped)]).go).toHaveLength(0)
   })
 
   it('at most 100 orders at once', () => {

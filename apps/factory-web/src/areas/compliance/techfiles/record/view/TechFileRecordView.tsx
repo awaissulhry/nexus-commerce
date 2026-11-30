@@ -37,17 +37,17 @@ const RECORD_TYPE = 'TechnicalFile'
  * panel), the
  * tabs 6 → 5: Annex III checklist · Risk assessment · Test reports · Production control · Evidence pack, each reading and failing on
  * its own; every banner in the ONE notice of the body column. Fetches nothing: TechFileRecord.tsx reads and writes; the thread comes
- * in as `thread` (the office's OfficeRecordThread docked, or a design case's) and `printThread` (what the print view shows of it).
+ * in as `thread` (the office's OfficeRecordThread docked, or a design case's).
  */
-export function TechFileRecordView({ model, actions, thread, printThread }: { model: RecordModel; actions?: RecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+export function TechFileRecordView({ model, actions, thread }: { model: RecordModel; actions?: RecordActions; thread?: ReactNode }) {
   return (
     <TechfilesMessages>
-      <RecordPage model={model} actions={actions} thread={thread} printThread={printThread} />
+      <RecordPage model={model} actions={actions} thread={thread} />
     </TechfilesMessages>
   )
 }
 
-function RecordPage({ model, actions, thread, printThread }: { model: RecordModel; actions?: RecordActions | undefined; thread?: ReactNode; printThread?: ReactNode }) {
+function RecordPage({ model, actions, thread }: { model: RecordModel; actions?: RecordActions | undefined; thread?: ReactNode }) {
   const t = useWords()
   const day = useDay()
   const when = useWhen()
@@ -124,7 +124,6 @@ function RecordPage({ model, actions, thread, printThread }: { model: RecordMode
       personId={model.personId ?? null}
       threadLabel={t('record.dockLabel', { number: file.number })}
       thread={thread ?? null}
-      printThread={printThread}
       defaultWidth={tab === 'risk' || tab === 'production' ? 'grid' : undefined /* F-SA-263 */}
       record={thread ? { type: RECORD_TYPE, id: file.id } : undefined /* owr-b-6b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{

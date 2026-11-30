@@ -123,11 +123,6 @@ export interface RecordFrameProps {
    */
   readonly dockTab?: string
   // ---- end F-SA-263
-  /**
-   * owr-b-21: no print; the owner lane removes the prop. The print view went (the Owner, 2026-11-30: the design has no Print), so the frame
-   * draws nothing of it — kept only so the pages that still pass their ThreadPrint compile until their owners take it out.
-   */
-  readonly printThread?: ReactNode
   /** The record's body: its tabs, its one notice, the tab's content. */
   readonly children: ReactNode
   // ---- B-TH-269 (R-10; 08-tabs: User and Worker threads never dock open): the thread docks CLOSED on arrival; the band's Thread
@@ -155,6 +150,14 @@ export interface RecordFrameProps {
   // provided by S1's panel in the office shell's slot) and the page's `record`; without either the frame keeps the dock, unchanged.
   readonly chatTarget?: FrameChatTarget
   // ---- end owr-b-3
+  // ---- owr-b-24 (D12 row 40; owr-b-19 19.3): a page that lays out its OWN body around its own thread (the project: its thread IS the
+  // page, beside its side column). The band draws as every band; the frame holds no thread — no dock, no full-width view, no Chat door,
+  // no ⌘J, and it never offers a record to the office's chat panel (no offer, no portal) — and draws the page's children as they are (no
+  // body column) and OUTSIDE its context: `useRecordFrame()` reads null in them, so their thread sees no width and is never compact, as
+  // on a page without a frame. Its Keyboard window leaves out the keys that act on a thread it does not hold (model.ts frameKeysFor).
+  // Pass `thread={null}`. Absent: today's frame, node for node.
+  readonly ownBody?: boolean
+  // ---- end owr-b-24
 }
 
 // B-TH-264 follow-up: the body's files in the thread's ONE viewer (the types live in model.ts).
@@ -370,7 +373,7 @@ export function RecordFrame(props: RecordFrameProps) {
   )
 }
 
-function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */ }: RecordFrameProps) {
+function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /* F-SA-263 */, dockTab /* F-SA-263 */, children, closed = true /* B-TH-269 · owb-of-lm16 (LOOK MATCH; prototype: the chat is closed until Chat opens it): every record page docks closed on arrival */, fields /* B-TH-280 */, threadButton: namedButton /* F-SA-279 */, answer /* F-SA-244 */, record /* F-OP-212 */, chatTarget = FRAME_CHAT_TARGET /* owr-b-3 */, ownBody = false /* owr-b-24 */ }: RecordFrameProps) {
   const t = useT(FRAME_NS)
   const slot = useBandSlot()
   const pathname = usePathname()
@@ -385,16 +388,17 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const panel = useChatPanel()
   const panelRef = useRef(panel)
   panelRef.current = panel
-  const toPanel = chatTargetOf(chatTarget, { door: panel !== null, record: Boolean(record?.type && record?.id) }) === 'panel'
+  // owr-b-24: with `ownBody` the frame holds no thread: nothing to put in the panel (no offer, no portal, the band's Chat never names it).
+  const toPanel = !ownBody && chatTargetOf(chatTarget, { door: panel !== null, record: Boolean(record?.type && record?.id) }) === 'panel'
   // ---- end owr-b-3
   const mode: FrameMode = toPanel ? 'docked' : frameMode(docked ? DOCK_FROM : DOCK_FROM - 1)
   // F-SA-263: with `dockTab` "hidden" is kept per record type.
   // F-OP-301 (walk #5): the chosen width is one per record type (never per tab); `dockTab` keeps "hidden".
   const sizes = useThreadWidth(recordType, personId, { keys: false, startHidden: closed /* B-TH-269 (R-10) */, rememberHidden: dockTab !== undefined })
   const width = dockWidth({ chosen: sizes.remembered ? sizes.width : null, defaultWidth, viewport: wideViewport ? 1600 : 1440 })
-  const hasThread = thread !== null
+  const hasThread = thread !== null && !ownBody // owr-b-24: the page's own body holds its thread (no dock, no ⌘J, no arrival)
   // F-SA-262: a dock scope in the address (`general`, `project:…`, `wo:…`, `all`: the order page's pick) keeps the narrow view open too.
-  const viewOpen = !toPanel && viewOpenOf(params?.get(THREAD_PARAM) ?? null) // owr-b-3 (item 1): with the panel, never the full-width view
+  const viewOpen = !toPanel && viewOpenOf(params?.get(THREAD_PARAM) ?? null) && !ownBody // owr-b-3 (item 1): with the panel, never the full-width view · owr-b-24: nor with the page's own body
   const [details, setDetails] = useState(false)
   const [metaRef, folded] = useFoldedPills() // F-OP-302
   const [keys, setKeys] = useState(false)
@@ -803,42 +807,50 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   return (
     <FrameContext.Provider value={state}>
       {slot.element ? createPortal(header, slot.element) : <div className="fw-rcf-band">{header}</div>}
-      <div
-        ref={root}
-        className={toPanel ? 'fw-rcf is-panel' /* owr-b-3 (item 1): the body alone; the conversation is in the office's chat panel */ : `fw-rcf${hasThread ? ' has-thread' : ''}${mode === 'docked' && sizes.hidden ? ' is-hidden' : ''}`}
-        data-width={width}
-        data-view={viewOpen ? 'thread' : 'body'}
-        style={{ ['--fw-rcf-cols' as string]: DOCK_COLUMNS[width] }}
-      >
-        <div className="fw-rcf-body">
+      {ownBody ? (
+        // owr-b-24: the page's own body as it is — no body column, no dock — and outside this frame's context (OutsideFrame).
+        <OutsideFrame>
           {children}
-          {fields /* B-TH-280 */}
-        </div>
-        {/* owr-b-3 (item 4): with the panel, the thread is portaled into the panel while it shows this record (inside this frame's
-            FrameContext: its asks still reach it); otherwise it stays mounted, hidden and inert, so its "Chat · n new", its followers count
-            and a kept draft keep working. Never a portal on the server render. */}
-        {hasThread && toPanel
-          ? mounted && panelShowsHere && panel?.recordHost
-            ? createPortal(thread, panel.recordHost)
-            : (
-                <div className="fw-rcf-held" hidden inert aria-hidden="true">
-                  {thread}
+          {fields /* owr-b-24: the record's custom fields after the page's own body */}
+        </OutsideFrame>
+      ) : (
+        <div
+          ref={root}
+          className={toPanel ? 'fw-rcf is-panel' /* owr-b-3 (item 1): the body alone; the conversation is in the office's chat panel */ : `fw-rcf${hasThread ? ' has-thread' : ''}${mode === 'docked' && sizes.hidden ? ' is-hidden' : ''}`}
+          data-width={width}
+          data-view={viewOpen ? 'thread' : 'body'}
+          style={{ ['--fw-rcf-cols' as string]: DOCK_COLUMNS[width] }}
+        >
+          <div className="fw-rcf-body">
+            {children}
+            {fields /* B-TH-280 */}
+          </div>
+          {/* owr-b-3 (item 4): with the panel, the thread is portaled into the panel while it shows this record (inside this frame's
+              FrameContext: its asks still reach it); otherwise it stays mounted, hidden and inert, so its "Chat · n new", its followers count
+              and a kept draft keep working. Never a portal on the server render. */}
+          {hasThread && toPanel
+            ? mounted && panelShowsHere && panel?.recordHost
+              ? createPortal(thread, panel.recordHost)
+              : (
+                  <div className="fw-rcf-held" hidden inert aria-hidden="true">
+                    {thread}
+                  </div>
+                )
+            : null}
+          {hasThread && !toPanel && (
+            <aside id={dockId} className="fw-rcf-dock" aria-label={threadLabel}>
+              {mode === 'stacked' && viewOpen && (
+                <div className="fw-rcf-back">
+                  <Button size="sm" variant="quiet" onClick={closeView}>
+                    <ArrowLeft size={14} aria-hidden /> {t('thread.back')}
+                  </Button>
                 </div>
-              )
-          : null}
-        {hasThread && !toPanel && (
-          <aside id={dockId} className="fw-rcf-dock" aria-label={threadLabel}>
-            {mode === 'stacked' && viewOpen && (
-              <div className="fw-rcf-back">
-                <Button size="sm" variant="quiet" onClick={closeView}>
-                  <ArrowLeft size={14} aria-hidden /> {t('thread.back')}
-                </Button>
-              </div>
-            )}
-            {thread}
-          </aside>
-        )}
-      </div>
+              )}
+              {thread}
+            </aside>
+          )}
+        </div>
+      )}
       {keys && (
         <Modal open size="sm" title={t('keys.title')} onClose={() => setKeys(false)}>
           <dl className="fw-rcf-keylist">
@@ -853,7 +865,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
                 <dd>{entry.label}</dd>
               </div>
             ))}
-            {frameKeysFor(pageRecord /* F-OP-206: All of <Customer>'s rows where the dock holds it */).map((entry) => (
+            {frameKeysFor(pageRecord /* F-OP-206: All of <Customer>'s rows where the dock holds it */, { ownBody } /* owr-b-24: none that acts on a thread the frame does not hold */).map((entry) => (
               <div key={entry.words} className="fw-rcf-keyrow">
                 <dt>
                   {entry.keys.map((key) => (
@@ -876,4 +888,12 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       )}
     </FrameContext.Provider>
   )
+}
+
+/**
+ * owr-b-24: the children of a frame with `ownBody` — drawn outside its context: `useRecordFrame()` reads null in them, whatever frame
+ * stands around (their thread sees no width and is never compact; no ask of the frame reaches it), as on a page without a frame.
+ */
+function OutsideFrame({ children }: { readonly children: ReactNode }) {
+  return <FrameContext.Provider value={null}>{children}</FrameContext.Provider>
 }

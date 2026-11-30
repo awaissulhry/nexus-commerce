@@ -674,7 +674,8 @@
       "pieces_other": "{pieces} pieces",
       "promised": "Promised {day}",
       "wanted": "Wanted for {day}",
-      "noDate": "No date yet"
+      "noDate": "No date yet",
+      "loading": "Loading the orders…"
     },
     "filters": "Show",
     "refused": {
