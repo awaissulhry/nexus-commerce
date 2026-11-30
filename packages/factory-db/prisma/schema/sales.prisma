@@ -891,9 +891,14 @@ model SalesOrderLine {
   closedShortQuantity  Int?
   closedShortAt        DateTime?     @db.Timestamptz(3)
   closedShortById      String?       @db.Uuid
+  /// Why it was closed short, in the office's words. owr-s2-fx4 (pp-s s.3 PG-O2: it never reaches the customer): office only,
+  /// the partner role neither reads nor writes it (the customer's order shows the pieces closed short and the day only).
+  /// @internal
   closeShortReason     String?
   /// W2b (B-W2b-03): why it was closed short as a code of the CANCEL reason list (reasons.prisma ReasonCode, kept as
   /// text), beside the words above; only on a line closed short, cleared with it (null on lines closed before W2b).
+  /// owr-s2-fx4: the office's reading, like the words: hidden from the partner role.
+  /// @internal
   closedShortReasonCode String?
   /// W2b-6 (schema wave 45/57, B-W2b-363; SAL-181, B-W2b-330): a FEE line (a development or sample fee) is invoiced once and
   /// credited against the customer's bulk order: that order (another order of the same company and customer, with goods

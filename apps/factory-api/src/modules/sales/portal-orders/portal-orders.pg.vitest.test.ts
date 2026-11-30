@@ -726,8 +726,9 @@ describe('B-OF-005: the order’s files in the portal leave a priced file out fo
 // ---- end B-OF-005
 
 // ---- pp-s s.3 PG-O2 (O3-W2): a line's floor note ("For the floor — no prices": office only, never shared with a customer) and its
-// close-short reason never reach the customer. Today only the code holds them (the portal's LINE_SELECT, the contracts, the web
-// schema: no @internal on the columns yet), so this pins the reads: the order, the sheet and its file hold neither; another customer
+// close-short reason never reach the customer. The code holds them (the portal's LINE_SELECT, the contracts, the web schema) and,
+// since owr-s2-fx4, the database too (note, closeShortReason, closedShortReasonCode @internal: hidden from the partner role, so a
+// portal read that selected one would fail). This pins the reads: the order, the sheet and its file hold neither; another customer
 // reads none of it. The rules read (the change pop-ups) is pinned the same way in change-requests.pg.vitest.test.ts.
 describe('PG-O2: a line\'s floor note and its close-short reason stay in the office', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('a line with a floor note, closed short with a reason: the order, the sheet and its file hold neither; another customer reads none', async () => {
