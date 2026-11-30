@@ -1,0 +1,294 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../api/errors'
+import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
+import { render, textOf } from '../record-thread/parts/testing'
+import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
+import {
+  NS,
+  TOAST_KEYS,
+  changedKeysOf,
+  columnsOf,
+  csvOf,
+  equalOf,
+  factoryTagOf,
+  groupsOf,
+  isCardsRoom,
+  isPriceTab,
+  kpiTilesOf,
+  lineKey,
+  lockedGroupOf,
+  mayBack,
+  mayTypeOurs,
+  mayTypeOwn,
+  orderEqualOf,
+  orderKey,
+  oursHeldOf,
+  priceTyped,
+  refusalToastOf,
+  refusalWhyOf,
+  sheetRowsOf,
+  takeableOf,
+  toastOf,
+  totalsOf,
+  touchesPrices,
+  type PricesDoor,
+} from './model'
+import type { PricesRead } from './schema'
+import { PriceCards } from './view/PriceCards'
+import { ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
+
+/**
+ * owr-s4-4 step 4.1 — THE PRICES SHEET (one part, two doors): a typed price in Decimal and its three refusals, the factory price's tag per
+ * source and door, the equal states, the totals in Decimal, the columns and strip per door, who types where, KPI words, the rows that
+ * flash, every toast word for word, the phone cards. Look rows P1–P15 (design/order-workflow-rest-2026-11-29/look/S4-prices.md).
+ */
+
+const en = createTranslator('en', catalogueFor('en', NS, 'office'))
+const it_ = createTranslator('it', catalogueFor('it', NS, 'office'))
+const SEED = { id: 'party-c1', code: 'SEED', name: 'Seed Racing' }
+const order14 = ORDER_14('Your order 14', null)
+const [equalLine, unequalLine, openLine] = order14.lines
+const draft = DRAFT_21('Your order 21', null)
+const byHand = ORDER_15('SEED-SO-0110', SEED)
+
+describe('owr-s4-4 4.1 — a typed price (prototype sheetSetLine yprice / fprice)', () => {
+  it('a number or a sum is worked out in Decimal: =480+20 → 500.00, 0.1+0.2 → 0.30 exactly', () => {
+    expect(priceTyped('=480+20')).toEqual({ kind: 'value', value: '500.00' })
+    expect(priceTyped('0.1+0.2')).toEqual({ kind: 'value', value: '0.30' })
+    expect(priceTyped('0')).toEqual({ kind: 'value', value: '0.00' })
+    expect(priceTyped('999999')).toEqual({ kind: 'value', value: '999999.00' })
+    expect(priceTyped('')).toEqual({ kind: 'empty' })
+  })
+
+  it('refused with the design’s words (P6), the typed value stays', () => {
+    expect(priceTyped('-5')).toEqual({ kind: 'negative' })
+    expect(priceTyped('−5')).toEqual({ kind: 'negative' })
+    expect(priceTyped('=480-500')).toEqual({ kind: 'negative' })
+    expect(priceTyped('1000000')).toEqual({ kind: 'big' })
+    expect(priceTyped('abc')).toEqual({ kind: 'bad' })
+    expect(en(refusalToastOf('price', 'portal').key)).toBe('Type a number, or a sum like =480+20.')
+    expect(en(refusalToastOf('negative', 'portal').key)).toBe('A price cannot be under 0.')
+    expect(en(refusalToastOf('big', 'portal').key)).toBe('A price has 6 digits at most: up to € 999,999.')
+    const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toMatch(/if \(refused\) \{\n\s+typedRef\.current\.set\(cell, raw\)/)
+    expect(sheet).toContain('const typed = typedRef.current.get(`${row.key}|${id}`)')
+  })
+})
+
+describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () => {
+  it('agreed · offered · by hand (office) / special (portal); a list price and no price carry none', () => {
+    const word = (line: typeof equalLine, door: PricesDoor) => {
+      const tag = factoryTagOf(line!, door)
+      return tag ? en(tag.key) : null
+    }
+    expect(word(equalLine, 'portal')).toBe('agreed')
+    expect(word(draft.lines[0], 'portal')).toBe('offered')
+    expect(word(byHand.lines[0], 'office')).toBe('by hand')
+    expect(word(byHand.lines[0], 'portal')).toBe('special')
+    expect(word(openLine, 'office')).toBeNull()
+    expect(word({ ...equalLine!, factory: { ...equalLine!.factory, source: 'LIST' } }, 'office')).toBeNull()
+    const hand = factoryTagOf(byHand.lines[0]!, 'office')!
+    expect(en(hand.tip, { price: '€ 300' })).toBe('Typed by hand. The agreed price is € 300.')
+  })
+
+  it('a line: "✓ Equal", "≠ € 40" (yours is lower) or nothing; an order: "≠ 1 of 2", "✓ Equal" or nothing', () => {
+    expect(equalOf(equalLine!)).toEqual({ kind: 'equal' })
+    expect(equalOf(unequalLine!)).toEqual({ kind: 'notEqual', diff: '40.00', lower: true })
+    expect(equalOf(openLine!)).toEqual({ kind: 'none' })
+    expect(orderEqualOf(order14)).toEqual({ kind: 'notEqual', unequal: 1, compared: 2 })
+    expect(orderEqualOf(byHand)).toEqual({ kind: 'equal' })
+    expect(orderEqualOf(draft)).toEqual({ kind: 'none' })
+    expect(en('eq.someOf', { unequal: 1, compared: 2 })).toBe('≠ 1 of 2')
+    expect(en('win.lower.portal')).toBe('yours is lower')
+    expect(en('win.lower.office')).toBe('theirs is lower')
+  })
+})
+
+describe('owr-s4-4 4.1 — the totals row (the server’s order totals, summed in Decimal)', () => {
+  it('"Totals of 3 orders", or of the selected ones', () => {
+    const all = totalsOf(PORTAL_PRICES.orders, new Set())
+    expect(all).toEqual({ orders: 3, selected: false, pieces: 17, own: '1560.00', factory: '2140.00', unequal: 1, compared: 3, diff: '-40.00' })
+    const one = totalsOf(PORTAL_PRICES.orders, new Set([orderKey(order14)]))
+    expect(one).toMatchObject({ orders: 1, selected: true, own: '1000.00', factory: '1040.00' })
+    expect(en('totals.all', { count: 3 })).toBe('Totals of 3 orders')
+    expect(en('totals.selected', { count: 1 })).toBe('Totals of 1 selected order')
+    expect(totalsOf([], new Set())).toMatchObject({ orders: 0, own: null, factory: null })
+  })
+
+  it('money wall: the rules never turn money into a JavaScript number', () => {
+    const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
+    expect(model).not.toMatch(/\bNumber\(|parseFloat/)
+  })
+})
+
+describe('owr-s4-4 4.1 — columns, strip, who types where', () => {
+  it('the office adds "Customer"; the strip: Order · Production · the customer’s prices · = · the factory’s; the lock on the side one cannot change', () => {
+    expect(columnsOf('portal')).toEqual(['what', 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal', 'act'])
+    expect(columnsOf('office')).toContain('customer')
+    expect(groupsOf(columnsOf('office')).map((band) => band.group)).toEqual(['order', 'production', 'yours', 'eq', 'ours', 'act'])
+    expect(lockedGroupOf('portal')).toBe('ours')
+    expect(lockedGroupOf('office')).toBe('yours')
+    expect(en('strip.yours.portal')).toBe('Your prices — you calculate')
+    expect(en('strip.yours.office')).toBe('The customer’s prices')
+    expect(en('strip.ours.portal')).toBe('Factory prices')
+    expect(en('strip.ours.office')).toBe('Our prices')
+    expect(en('col.ownPrice.office')).toBe('Their price (each)')
+    expect(en('col.factoryPrice.portal')).toBe('Factory price (each)')
+  })
+
+  it('the customer types its own price where the read allows it; the office types ours on an ORDER line only; the undo arrow on a hand price', () => {
+    expect(mayTypeOwn('portal', unequalLine!)).toBe(true)
+    expect(mayTypeOwn('office', unequalLine!)).toBe(false)
+    expect(mayTypeOwn('portal', { ...unequalLine!, own: { ...unequalLine!.own, editable: false } })).toBe(false)
+    expect(mayTypeOurs('office', order14, true)).toBe(true)
+    expect(mayTypeOurs('office', draft, true)).toBe(false)
+    expect(mayTypeOurs('office', order14, false)).toBe(false)
+    expect(mayTypeOurs('portal', order14, true)).toBe(false)
+    expect(oursHeldOf('office', draft, true)).toBe('confirmFirst')
+    expect(en('refused.confirmFirst')).toBe('Confirm the order first; then type our price.')
+    expect(mayBack('office', byHand, byHand.lines[0]!, true)).toBe(true)
+    expect(mayBack('office', order14, equalLine!, true)).toBe(false)
+    expect(mayBack('portal', byHand, byHand.lines[0]!, true)).toBe(false)
+  })
+})
+
+describe('owr-s4-4 4.2 — KPIs and tabs', () => {
+  it('the five tiles in words (singular / plural), the three that filter name their tab (P1, P4)', () => {
+    const tiles = kpiTilesOf(PORTAL_PRICES.kpis, 'portal')
+    expect(tiles.map((tile) => en(tile.key, tile.count === undefined ? undefined : { count: tile.count }))).toEqual(['Line not equal', 'Lines not priced yet', 'Lines equal', 'Your own total — your notes', 'Official total — only the factory changes it'])
+    expect(tiles.map((tile) => tile.tab)).toEqual(['neq', 'open', 'eq', null, null])
+    expect(en(kpiTilesOf(OFFICE_PRICES.kpis, 'office')[3]!.key)).toBe('The customer’s own total')
+    expect(['all', 'neq', 'open', 'eq'].every((tab) => isPriceTab(tab))).toBe(true)
+    expect(isPriceTab('nope')).toBe(false)
+    expect(en('tabs.open')).toBe('Not priced yet')
+  })
+})
+
+describe('owr-s4-4 4.4 — live: the rows that changed flash once', () => {
+  it('a new read names the changed line and its order; nothing on the first read', () => {
+    const after: PricesRead = { ...PORTAL_PRICES, orders: [{ ...order14, lines: [equalLine!, { ...unequalLine!, factory: { ...unequalLine!.factory, price: '480.00' }, equal: 'EQUAL', diff: '0.00' }, openLine!] }, ...PORTAL_PRICES.orders.slice(1)] }
+    expect(changedKeysOf(PORTAL_PRICES, after).sort()).toEqual([lineKey(order14, unequalLine!), orderKey(order14)].sort())
+    expect(changedKeysOf(null, after)).toEqual([])
+    expect(changedKeysOf(PORTAL_PRICES, PORTAL_PRICES)).toEqual([])
+    expect(touchesPrices('agreed_price.changed')).toBe(true)
+    expect(touchesPrices('sales_order.brand_price_changed')).toBe(true)
+    expect(touchesPrices('portal_order_request.line_changed')).toBe(true)
+    expect(touchesPrices('party.updated')).toBe(false)
+  })
+
+  it('reduced motion: no flash (the CSS)', () => {
+    const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\n\s+\.ag-row\.fw-prs-flash \.ag-cell \{\n\s+animation: none;/)
+  })
+})
+
+describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app.js)', () => {
+  it('reaches each line whose own price differs from (or misses) a priced factory price, and that the customer may change (P5)', () => {
+    expect(takeableOf([order14]).map(({ line }) => line.lineId)).toEqual(['l2'])
+    expect(takeableOf([draft]).map(({ line }) => line.lineId)).toEqual(['d1'])
+    expect(takeableOf([byHand])).toEqual([])
+  })
+
+  it('the toasts word for word; a typed price says nothing (the toolbar says "Saved")', () => {
+    const say = (toast: ReturnType<typeof toastOf>) => (toast ? en(toast.key, toast.params) : null)
+    expect(say(toastOf({ kind: 'take', lines: [{ order: order14, line: unequalLine! }], scope: 'one' }, { ok: true, count: 1 }, 'portal'))).toBe('The two prices are equal now.')
+    expect(say(toastOf({ kind: 'take', lines: [], scope: 'bulk' }, { ok: true, count: 2 }, 'portal'))).toBe('2 lines took the factory price.')
+    expect(say(toastOf({ kind: 'take', lines: [], scope: 'bulk' }, { ok: true, count: 0 }, 'portal'))).toBe('Every selected line is equal already.')
+    expect(say(toastOf({ kind: 'back', order: byHand, line: byHand.lines[0]! }, { ok: true, count: 1 }, 'office'))).toBe('The agreed price is back.')
+    expect(toastOf({ kind: 'own', order: order14, line: unequalLine!, price: '500.00' }, { ok: true, count: 1 }, 'portal')).toBeNull()
+    expect(say(toastOf({ kind: 'ours', order: order14, line: unequalLine!, price: '500.00' }, { ok: false, why: 'forbidden' }, 'office'))).toBe('Shown to people who see prices.')
+    expect(say(toastOf({ kind: 'own', order: order14, line: unequalLine!, price: '500.00' }, { ok: false, why: 'forbidden' }, 'portal'))).toBe('Prices are not part of your access.')
+  })
+
+  it('an API error becomes its reason (never a 500 page)', () => {
+    expect(refusalWhyOf(new ApiError('conflict', 409, 'STALE', 'stale'))).toBe('stale')
+    expect(refusalWhyOf(new ApiError('invalid', 422, 'BAD', 'bad'))).toBe('price')
+    expect(refusalWhyOf(new ApiError('forbidden', 403, 'forbidden', 'no'))).toBe('forbidden')
+    expect(refusalWhyOf(new ApiError('not_found', 404, 'not_found', 'gone'))).toBe('gone')
+    expect(refusalWhyOf(new Error('boom'))).toBe('failed')
+  })
+
+  it('every toast key, and every key of the part, in English AND Italian (same keys); every literal key a view or a door reads exists', () => {
+    const enKeys = Object.keys(CATALOGUE.en[NS] ?? {}).sort()
+    expect(Object.keys(CATALOGUE.it[NS] ?? {}).sort()).toEqual(enKeys)
+    const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
+    for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    for (const file of files) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)
+      for (const match of source.matchAll(/\bt\(`([a-zA-Z.]+)\.\$\{door\}`/g)) for (const door of ['office', 'portal']) expect(has(`${match[1]}.${door}`), `${file}: ${match[1]}.${door}`).toBe(true)
+    }
+    for (const column of [...columnsOf('office')].filter((id) => id !== 'act')) for (const door of ['office', 'portal']) expect(has(`col.${column}.${door}`), `col.${column}.${door}`).toBe(true)
+    expect(it_('win.title')).toBe('I due prezzi non sono uguali')
+  })
+})
+
+describe('owr-s4-4 — the cells and the phone cards', () => {
+  const ctx = (door: PricesDoor, over: Partial<PricesContext> = {}): PricesContext => ({
+    door,
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(PORTAL_PRICES.orders, new Set()),
+    mayPrice: door === 'office',
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+    ...over,
+  })
+  const cell = (context: PricesContext, row: GridRow, column: string) => render(createElement(ValueCell, { data: row, context, sheetColumn: column } as unknown as Parameters<typeof ValueCell>[0]))
+  const rows = sheetRowsOf([order14, draft, byHand], new Set())
+  const rowOf = (key: string) => rows.find((row) => row.key === key)! as GridRow
+
+  it('the portal’s factory price: lock + "agreed" + € 520; "≠ € 40" is a button that opens the window (P3)', () => {
+    const line2 = rowOf(lineKey(order14, unequalLine!))
+    expect(textOf(cell(ctx('portal'), line2, 'factoryPrice'))).toBe('agreed € 520')
+    expect(cell(ctx('portal'), line2, 'equal')).toContain('<button')
+    expect(textOf(cell(ctx('portal'), line2, 'equal'))).toBe('≠ € 40')
+  })
+
+  it('the portal’s own price on a draft says "Type a price or =a sum"; the office’s on a draft says "Not priced yet", on an ORDER "Type our price" (P10)', () => {
+    const draftLine = rowOf(lineKey(draft, draft.lines[0]!))
+    expect(textOf(cell(ctx('portal'), draftLine, 'ownPrice'))).toBe('Type a price or =a sum')
+    expect(textOf(cell(ctx('office'), rowOf(lineKey(order14, openLine!)), 'factoryPrice'))).toBe('Type our price')
+  })
+
+  it('the office’s hand price: the undo arrow "Back to the agreed price (€ 300)", the tag "by hand" (P9)', () => {
+    const html = cell(ctx('office'), rowOf(lineKey(byHand, byHand.lines[0]!)), 'factoryPrice')
+    expect(html).toContain('aria-label="Back to the agreed price (€ 300)"')
+    expect(textOf(html)).toBe('by hand € 280')
+  })
+
+  it('the order row: subject, pieces, both totals, "≠ 1 of 2"; the totals row "Totals of 3 orders"', () => {
+    const p = rowOf(orderKey(order14))
+    expect(textOf(cell(ctx('portal'), p, 'what'))).toBe('Team suits 2027')
+    expect(textOf(cell(ctx('portal'), p, 'ownTotal'))).toBe('€ 1,000')
+    expect(textOf(cell(ctx('portal'), p, 'equal'))).toBe('≠ 1 of 2')
+    const totals = { key: 'totals', kind: 'T', order: null, line: null } as GridRow
+    expect(textOf(cell(ctx('portal'), totals, 'what'))).toBe('Totals of 3 orders')
+    expect(textOf(cell(ctx('portal'), totals, 'ownTotal'))).toBe('€ 1,560')
+  })
+
+  it('the phone: one card per order — number, subject, the equal state, the own total, the lock + the official total; no order, no card (P7, P15)', () => {
+    const html = render(createElement(PriceCards, { orders: [order14, draft], door: 'portal', t: en, locale: 'en', hrefOf: (order: { id: string }) => `/x/${order.id}` }))
+    const text = textOf(html)
+    expect(text).toContain('Your order 14')
+    expect(text).toContain('≠ € 40')
+    expect(text).toContain('€ 1,000')
+    expect(text).toContain('€ 1,040')
+    expect(text).toContain('Not priced yet')
+    expect(render(createElement(PriceCards, { orders: EMPTY_PRICES.orders, door: 'portal', t: en, locale: 'en', hrefOf: () => '' }))).toBe('')
+    expect(isCardsRoom(390)).toBe(true)
+    expect(isCardsRoom(1440)).toBe(false)
+  })
+
+  it('Export: one line per order line, money as the server’s decimal strings', () => {
+    const csv = csvOf([order14], 'office', { order: 'Order', customer: 'Customer' })
+    expect(csv.split('\n')[0]).toBe('Order,Customer,subject,product,material,pieces,own,ownTotal,equal,factory,factoryTotal')
+    expect(csv.split('\n')[2]).toBe('Your order 14,,Team suits 2027,Race suit 2,Kangaroo,1,480.00,480.00,NOT_EQUAL,520.00,520.00')
+  })
+})

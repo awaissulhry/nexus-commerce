@@ -1,0 +1,297 @@
+{
+  "page": {
+    "title": {
+      "office": "Prices by customer",
+      "portal": "Prices"
+    },
+    "reading": "Reading the prices…",
+    "failed": "The prices could not be read.",
+    "retry": {
+      "office": "Try again",
+      "portal": "Try again"
+    }
+  },
+  "note": {
+    "title": "Only people who may see prices open this page.",
+    "body": {
+      "office": "A price fills itself from the prices agreed for the year. You can type another price for one line; the sheet marks it “by hand”.",
+      "portal": "A factory price comes from the prices you agreed for the year. You type your own prices; the factory prices are read only."
+    },
+    "agreed": "Agreed prices {year}"
+  },
+  "kpi": {
+    "notEqual_one": "Line not equal",
+    "notEqual_other": "Lines not equal",
+    "notPriced_one": "Line not priced yet",
+    "notPriced_other": "Lines not priced yet",
+    "equal_one": "Line equal",
+    "equal_other": "Lines equal",
+    "own": {
+      "office": "The customer’s own total",
+      "portal": "Your own total — your notes"
+    },
+    "official": "Official total — only the factory changes it"
+  },
+  "tabs": {
+    "label": "Which lines",
+    "all": "All",
+    "neq": "Not equal",
+    "open": "Not priced yet",
+    "eq": "Equal"
+  },
+  "toolbar": {
+    "orders_one": "{count} order",
+    "orders_other": "{count} orders",
+    "lines_one": "{count} piece line",
+    "lines_other": "{count} piece lines",
+    "find": "Find an order…",
+    "customise": "Customise",
+    "export": "Export",
+    "nothing": "Nothing to export.",
+    "save": {
+      "idle": "Autosave on",
+      "saving": "Saving…",
+      "saved": "Saved"
+    }
+  },
+  "bulk": {
+    "selected": "{count} selected",
+    "take": "Take the factory price",
+    "takeCount": "Take the factory price · {count}",
+    "clear": "Clear"
+  },
+  "strip": {
+    "identity": {
+      "office": "Orders",
+      "portal": "Your orders"
+    },
+    "order": {
+      "office": "Order",
+      "portal": "Order"
+    },
+    "production": {
+      "office": "Production",
+      "portal": "Production"
+    },
+    "yours": {
+      "office": "The customer’s prices",
+      "portal": "Your prices — you calculate"
+    },
+    "eq": {
+      "office": "=",
+      "portal": "="
+    },
+    "ours": {
+      "office": "Our prices",
+      "portal": "Factory prices"
+    }
+  },
+  "head": {
+    "identity": "Order"
+  },
+  "col": {
+    "what": {
+      "office": "Subject · product",
+      "portal": "Subject · product"
+    },
+    "customer": {
+      "office": "Customer",
+      "portal": "Customer"
+    },
+    "pieces": {
+      "office": "Pieces",
+      "portal": "Pieces"
+    },
+    "where": {
+      "office": "Where it is",
+      "portal": "Where it is"
+    },
+    "ownPrice": {
+      "office": "Their price (each)",
+      "portal": "Your price (each)"
+    },
+    "ownTotal": {
+      "office": "Total",
+      "portal": "Total"
+    },
+    "equal": {
+      "office": "Equal?",
+      "portal": "Equal?"
+    },
+    "factoryPrice": {
+      "office": "Our price (each)",
+      "portal": "Factory price (each)"
+    },
+    "factoryTotal": {
+      "office": "Total",
+      "portal": "Total"
+    }
+  },
+  "id": {
+    "show": "Show the pieces",
+    "hide": "Hide the pieces",
+    "open": "Open the order",
+    "piece": "Piece {seq} of {count}"
+  },
+  "cell": {
+    "noSubject": "No subject yet",
+    "open": "Open",
+    "piece": "{product} {seq}",
+    "typeOwn": "Type a price or =a sum",
+    "typeOurs": "Type our price",
+    "notPriced": "Not priced yet",
+    "back": "Back to the agreed price ({price})"
+  },
+  "tag": {
+    "agreed": "agreed",
+    "offered": "offered",
+    "byHand": "by hand",
+    "special": "special",
+    "tip": {
+      "agreed": "From the agreed prices",
+      "agreedStep": "From the agreed prices · {step} pieces",
+      "offered": "From the agreed prices · it waits for the customer’s yes",
+      "hand": "Typed by hand.",
+      "handAgreed": "Typed by hand. The agreed price is {price}."
+    }
+  },
+  "eq": {
+    "equal": "Equal",
+    "notEqual": "≠ {diff}",
+    "someOf": "≠ {unequal} of {compared}",
+    "open": "See the two prices"
+  },
+  "totals": {
+    "head": "Totals",
+    "all_one": "Totals of {count} order",
+    "all_other": "Totals of {count} orders",
+    "selected_one": "Totals of {count} selected order",
+    "selected_other": "Totals of {count} selected orders",
+    "unequal_one": "{count} line is not equal",
+    "unequal_other": "{count} lines are not equal"
+  },
+  "win": {
+    "title": "The two prices are not equal",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "noMaterial": "Leather not decided yet",
+    "own": {
+      "office": "The customer’s price",
+      "portal": "Your price"
+    },
+    "notEqual": "Not equal",
+    "factory": {
+      "office": "Our price",
+      "portal": "Factory price"
+    },
+    "lower": {
+      "office": "theirs is lower",
+      "portal": "yours is lower"
+    },
+    "higher": {
+      "office": "theirs is higher",
+      "portal": "yours is higher"
+    },
+    "line": {
+      "office": "Only the customer changes its own price. You can change ours in the sheet, or write to the customer.",
+      "portal": "You cannot change the factory price. You can take it, or ask the factory."
+    },
+    "ask": {
+      "office": "Write to the customer",
+      "portal": "Ask the factory"
+    },
+    "take": "Take the factory price ({price})",
+    "close": "Close"
+  },
+  "customise": {
+    "title": "Customise",
+    "sub": "Pick the columns you want to see."
+  },
+  "foot": {
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "live": "Live",
+    "liveAt": "Live · last change {time}",
+    "lock": {
+      "office": "A draft can be deleted. After Confirm the customer’s changes wait for your yes.",
+      "portal": "A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory."
+    }
+  },
+  "keys": {
+    "arrows": "Move from cell to cell",
+    "enter": "Type a price; Enter saves it and goes down",
+    "tab": "Save and go to the next cell",
+    "esc": "Leave the cell without saving",
+    "select": "Select the order of the row",
+    "range": "Select every order between two boxes"
+  },
+  "csv": {
+    "file": "prices.csv",
+    "order": {
+      "office": "Order",
+      "portal": "Order"
+    },
+    "customer": {
+      "office": "Customer",
+      "portal": "Customer"
+    },
+    "subject": {
+      "office": "Subject",
+      "portal": "Subject"
+    },
+    "product": {
+      "office": "Product",
+      "portal": "Product"
+    },
+    "material": {
+      "office": "Material",
+      "portal": "Material"
+    },
+    "pieces": {
+      "office": "Pieces",
+      "portal": "Pieces"
+    },
+    "own": {
+      "office": "Their price (each)",
+      "portal": "Your price (each)"
+    },
+    "ownTotal": {
+      "office": "Their total",
+      "portal": "Your total"
+    },
+    "equal": {
+      "office": "Equal?",
+      "portal": "Equal?"
+    },
+    "factory": {
+      "office": "Our price (each)",
+      "portal": "Factory price (each)"
+    },
+    "factoryTotal": {
+      "office": "Our total",
+      "portal": "Factory total"
+    }
+  },
+  "busy": "Saving…",
+  "toast": {
+    "back": "The agreed price is back.",
+    "takeOne": "The two prices are equal now.",
+    "takeMany_one": "{count} line took the factory price.",
+    "takeMany_other": "{count} lines took the factory price.",
+    "takeNone": "Every selected line is equal already."
+  },
+  "refused": {
+    "price": "Type a number, or a sum like =480+20.",
+    "negative": "A price cannot be under 0.",
+    "big": "A price has 6 digits at most: up to € 999,999.",
+    "confirmFirst": "Confirm the order first; then type our price.",
+    "forbidden": {
+      "office": "Shown to people who see prices.",
+      "portal": "Prices are not part of your access."
+    },
+    "stale": "Somebody changed these prices just now. They are read again.",
+    "gone": "This line is not here any more. The prices are read again.",
+    "offline": "No connection. Try again in a moment.",
+    "failed": "It did not work. Try again."
+  }
+}
