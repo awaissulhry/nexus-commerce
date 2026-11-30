@@ -1,6 +1,7 @@
+import { PROTECTIVE_TYPES } from '@nexus/factory-domain/product/sheet/paper'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { StyleDetail } from '../api'
-import { pictureSrc, sizeMatrix, styleName } from '../model'
+import { isPpe, pictureSrc, sizeMatrix, styleName } from '../model'
 import type { PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
 
 /**
@@ -23,14 +24,21 @@ export interface PortalProductPage {
   /** Their own design (private label) or the factory's range priced for them. */
   family: 'OWN' | 'RANGE'
   type: string
-  season: string | null
-  description: string | null
   ppe: StyleDetail['style']['ppe']
-  sizes: { range: string; base: string | null; matrix: ReturnType<typeof sizeMatrix> }
-  /** Your price per colour (decimal strings) — only for a person with the price grain; null otherwise (never a 0). */
-  price: { currency: string; from: string | null; byColour: Array<{ colour: string; price: string | null }> } | null
-  /** Your orders with it; null: not read (no orders right). */
-  orders: Array<{ id: string; href: string; label: string; state: string; pieces: number; on: string | null }> | null
+  /** owr-s4-14b (item 10; design prod.js:14 PROTECTIVE, :81): a protective kind (suit, jacket, gloves) or a style made as PPE — the facts'
+   *  Protection row and the sheet's PROTECTION only for these, as the customer's sheet PDF (factory-domain product/sheet isProtective). */
+  protective: boolean
+  /** owr-s4-14b: `list` = the sizes in the range's order (the Sizes card's chips, design prod.js:76 portal `.szb`). */
+  sizes: { range: string; list: string[]; base: string | null; matrix: ReturnType<typeof sizeMatrix> }
+  /** owr-s4-14b (item 10; design prod.js:81 "Materials"): the material names of the Sizes read (as the sheet PDF prints them); null: that read
+   *  is not there (the row is not drawn — never a "Not chosen yet" the page does not know). */
+  materials: string[] | null
+  /** Your price — only for a person with the price grain; null otherwise (never a 0). owr-s4-14b (item 10; design prod.js:82): no table per
+   *  colour any more (the design draws one sentence and the "Agreed prices" button; that page shows the agreed price of each). */
+  price: { currency: string; from: string | null } | null
+  /** Your orders with it; null: not read (no orders right). owr-s4-14b (item 10; design prod.js:80 `<b>${num(o)}</b> · ${o.subject}` +
+   *  `<small>${lifeWords(o)}</small>`): the order's own number, its subject when the read names one, its life words. */
+  orders: Array<{ id: string; href: string; number: string; subject: string | null; state: string }> | null
   // ---- owb-pd5 (step 5.0; pd4s s.3): the product's own Sizes read (its newest released revision) ----
   /** The main picture's address; null: none, or the read not answered. */
   picture: string | null
@@ -81,9 +89,54 @@ export function pictureOf(read: PortalProductSizes | null): string | null {
   return read?.picture ? pictureSrc(read.picture.url) : null
 }
 
-/** The order's own words in the customer's language: its number ("Your order 12"), else its PO, else the request's subject. */
-function orderLabel(row: PortalOrderRow, locale: Locale): string {
-  return row.yourNumber?.words[locale] ?? row.customerRef ?? row.subject ?? '—'
+/**
+ * The order's own words in the customer's language (design prod.js:80 `portalNo(o)` · `o.subject`): its number ("Your order 12") and its
+ * subject beside it; no number → its PO, else the request's subject alone (then no second part: never a dangling "·").
+ */
+function orderWords(row: PortalOrderRow, locale: Locale): { number: string; subject: string | null } {
+  const number = row.yourNumber?.words[locale] ?? null
+  const subject = row.subject?.trim() || null
+  if (number) return { number, subject }
+  return { number: row.customerRef ?? subject ?? '—', subject: row.customerRef && subject ? subject : null }
+}
+
+/** owr-s4-14b (item 10; design prod.js:76): the Sizes card's answer — made to measure, "50 to 54. The base size is 52.", one size, none. */
+export type SizesAnswer = { kind: 'mtm' } | { kind: 'range'; first: string; last: string; base: string | null } | { kind: 'one'; size: string; base: string | null } | { kind: 'none' }
+export function sizesAnswerOf(page: Pick<PortalProductPage, 'sizes' | 'measures'>): SizesAnswer {
+  if (page.measures?.mode === 'MADE_TO_MEASURE') return { kind: 'mtm' }
+  const list = page.sizes.list
+  if (list.length === 0) return { kind: 'none' }
+  const base = page.sizes.base && list.includes(page.sizes.base) ? page.sizes.base : null
+  return list.length === 1 ? { kind: 'one', size: list[0]!, base } : { kind: 'range', first: list[0]!, last: list[list.length - 1]!, base }
+}
+
+/**
+ * owr-s4-14b (item 10; design prod.js:81 `['Materials', p.leathers.length ? leathers.join(' · ') : PROTECTIVE ? 'Not chosen yet' : 'Fabric']`,
+ * :142 the sheet's MATERIAL): the names joined " · ", else "Not chosen yet" (a protective product), else "Fabric"; null: the Sizes read is
+ * not there (no row).
+ */
+export function materialOf(page: Pick<PortalProductPage, 'materials' | 'protective'>): { text: string } | { key: 'notChosen' | 'fabric' } | null {
+  if (page.materials === null) return null
+  if (page.materials.length > 0) return { text: page.materials.join(' · ') }
+  return { key: page.protective ? 'notChosen' : 'fabric' }
+}
+
+/** owr-s4-14b (item 10; design prod.js:82 acts `sbtn('go', 'portal|pricelist', 'Agreed prices', 'tag')`): the portal's Agreed prices page —
+ *  only for a person who sees prices and reads the orders (the page's own door: portal.salesOrders.view + the price grain); else none. */
+export const agreedPricesHref = (prefix: string, facts: { readonly seesPrices: boolean; readonly readsOrders: boolean }): string | null =>
+  facts.seesPrices && facts.readsOrders ? `${prefix}/agreed-prices` : null
+
+/** "What must change?" is at most 200 characters (design prod.js:137 `maxlength="200"`, :181 `.slice(0, 200)`). */
+export const CHANGE_MAX = 200
+
+/**
+ * owr-s4-14b (item 10; design prod.js:133-138 prodChanges, portal): "Ask for the change" is today's command — New order's request with the
+ * product carried in (askStyleHref) — and carries the typed words along (`change=`, cut at 200) for the request's message.
+ */
+export function changeHrefOf(askHref: string, text: string): string {
+  const words = text.trim().slice(0, CHANGE_MAX)
+  if (!words) return askHref
+  return `${askHref}${askHref.includes('?') ? '&' : '?'}change=${encodeURIComponent(words)}`
 }
 
 export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrderRow[] | null, prefix: string, locale: Locale, sizes: PortalProductSizes | null = null): PortalProductPage {
@@ -92,23 +145,19 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     name: styleName(style, locale),
     family: style.ownLabel ? 'OWN' : 'RANGE',
     type: style.productType,
-    season: style.season,
-    description: style.description,
     ppe: style.ppe,
-    sizes: { range: style.range, base: style.baseSize, matrix: sizeMatrix(style) },
-    price: detail.seesPrices
-      ? { currency: detail.currency, from: style.priceFrom ?? null, byColour: style.colourways.map((colourway) => ({ colour: `${colourway.name} (${colourway.code})`, price: colourway.price ?? null })) }
-      : null,
+    protective: (PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category),
+    sizes: { range: style.range, list: [...style.sizes], base: style.baseSize, matrix: sizeMatrix(style) },
+    materials: sizes ? (sizes.materials ?? null) : null,
+    price: detail.seesPrices ? { currency: detail.currency, from: style.priceFrom ?? null } : null,
     orders:
       orders === null
         ? null
         : orders.map((row) => ({
             id: row.id,
             href: row.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(row.id)}` : `${prefix}/orders/requests/${encodeURIComponent(row.id)}`,
-            label: orderLabel(row, locale),
+            ...orderWords(row, locale),
             state: row.words[locale],
-            pieces: row.pieces.ordered,
-            on: row.orderedOn,
           })),
     picture: pictureOf(sizes),
     measures: sizes ? measuresOf(sizes) : null,

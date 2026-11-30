@@ -16,6 +16,7 @@ import { MoreSection } from '../../record/view/MoreSection'
 import { VERSIONS_NS } from '../../release/model'
 import { byNewest, changeLines, countText, mayWiden, moneyOf, releasedText, revisionLinesOf, REVISION_TONE, type Read, type StyleChanges, type VersionsActions, type VersionsModel } from '../model'
 import { AsksSection } from './AsksSection'
+import { HistorySection } from './HistorySection'
 import { CompareBody } from './CompareBody'
 import { RevisionsSection, VersionsAnswer } from './VersionsFace'
 import '../versions.css'
@@ -30,8 +31,8 @@ export const VERSIONS_MORE = 'pd-vr-more'
  * "More" at the bottom (lead 68, plan.md § 2: nothing lost): Compare revisions (VersionCompare per part, the cost difference with its
  * grain), the revisions in full (why it changed, who released it, the work orders, quotes and orders made from each; Release…, Abandon
  * the draft, Start revision N; "Release more…"), the change requests and change orders (Products › Changes & versions) and the open
- * quotes and orders on older revisions (hidden when none). "What changed" waits for its read (not built: no product history read). It
- * draws one view model and fetches nothing.
+ * quotes and orders on older revisions (hidden when none). owr-s4-14b item 14: "What changed" (the product history read) after
+ * "Changes asked", before "More". It draws one view model and fetches nothing.
  */
 export function VersionsTab({ style, model, record, actions, recordActions }: { style: StyleView; model: VersionsModel; record: StyleRecordViewModel; actions?: VersionsActions; recordActions?: StyleRecordActions }) {
   const tv = useT(VERSIONS_NS)
@@ -42,6 +43,8 @@ export function VersionsTab({ style, model, record, actions, recordActions }: { 
       <VersionsAnswer style={style} />
       <RevisionsSection lines={lines} onRetry={() => actions?.onRetry?.('versions')} />
       <AsksSection model={record.asks} actions={recordActions?.asks} />
+      {/* owr-s4-14b item 14 (SP-22; prod.js:110): "What changed" after "Changes asked", before our closed "More". */}
+      <HistorySection model={record.history} actions={recordActions?.history} />
       <MoreSection id={VERSIONS_MORE} answer={t('versions.more.answer')} info={t('versions.more.info')}>
         <div className="fw-st-stack-lg">
           <Card header={tv('cmp.title')} description={tv('cmp.intro')} headingLevel={2} headerAction={<OpenCompare actions={actions} />}>

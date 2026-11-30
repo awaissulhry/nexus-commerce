@@ -4,6 +4,8 @@ import { Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
 import { revisionLinesOfStyle } from '../../versions/model'
 import { AsksSection } from '../../versions/view/AsksSection'
+import { peopleOf } from '../../versions/history-model'
+import { HistorySection } from '../../versions/view/HistorySection'
 import { RevisionsSection, VersionsAnswer } from '../../versions/view/VersionsFace'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { useProductWords } from '../product-words'
@@ -14,8 +16,9 @@ import { useProductWords } from '../product-words'
  *   HeldCompliance   a reader without the tab's right (compliance.certificates.view or product.compliance.view: the designer; Sales
  *                    reads it with product.compliance.view since owb-b-f1d): the tab says so, in words, instead of an empty page or an error.
  *   RevisionsOnly    Versions & changes without the BOM's right (sales; owr-s4-8, walk 66): the design's face — the answer line, the
- *                    revisions from the product's own read ("You" / "A colleague", the day, the flag), "Changes asked" with "Ask for the
- *                    change"; comparing revisions and their drift stay with the BOM's right (the tab's closed "More").
+ *                    revisions from the product's own read (the person's name from the product history's people, else "You" / "A
+ *                    colleague"; the day "17/10", the flag), "Changes asked" with "Ask for the change", "What changed" (owr-s4-14b);
+ *                    comparing revisions and their drift stay with the BOM's right (the tab's closed "More").
  */
 export function HeldCompliance() {
   const { t } = useProductWords()
@@ -33,8 +36,11 @@ export function RevisionsOnly({ style, model, actions }: { style: StyleView; mod
   return (
     <div className="fw-pt fw-pd-vr">
       <VersionsAnswer style={style} />
-      <RevisionsSection lines={{ status: 'ready', value: revisionLinesOfStyle(style.revisions, me) }} />
+      {/* owr-s4-14b (SP-23): the revision rows by name where the office reads names (the product history's people). */}
+      <RevisionsSection lines={{ status: 'ready', value: revisionLinesOfStyle(style.revisions, me, peopleOf(model.history?.part)) }} />
       <AsksSection model={model.asks} actions={actions?.asks} />
+      {/* owr-s4-14b item 14 (SP-23; prod.js:110 — the office's Versions & changes ends with "What changed", sales too). */}
+      <HistorySection model={model.history} actions={actions?.history} />
     </div>
   )
 }

@@ -30,7 +30,9 @@
     "revisionLabel": "Revision",
     "ceClass": "CE class {class}",
     "ceClassStandard": "CE class {class} · {standard}",
-    "noClass": "No class yet"
+    "noClass": "No class yet",
+    "fabric": "Fabric",
+    "noMaterial": "Not chosen yet"
   },
   "overview": {
     "answer": {
@@ -47,11 +49,9 @@
     "facts": {
       "title": "Product facts",
       "change": "Change",
-      "readOnly": "Read only: your role reads this product.",
       "info": "The fixed facts of this product. Product facts change with the right to manage products; the designer changes them while the newest revision is a draft.",
       "materials": "Materials",
       "notChosen": "Not chosen yet",
-      "none": "No main material",
       "ceClass": "CE class {class}",
       "noClass": "No class yet"
     },
@@ -60,7 +60,11 @@
       "archived": "This product is archived: it cannot be ordered.",
       "things_one": "{count} thing before release.",
       "things_other": "{count} things before release.",
-      "info": "What a draft still needs before it can be ordered. Press r to open the check."
+      "info": "What a draft still needs before it can be ordered. Press r to open the check.",
+      "ready": "Ready. The owner can release it.",
+      "released": "Revision {revision} is released. Orders use it.",
+      "more_one": "And {count} more thing.",
+      "more_other": "And {count} more things."
     },
     "prices": {
       "title": "Agreed prices",
@@ -80,15 +84,14 @@
     },
     "used": {
       "title": "Where it is used",
-      "answer_one": "{count} open order, {pieces} pieces.",
-      "answer_other": "{count} open orders, {pieces} pieces.",
       "none": "No open order uses it yet.",
       "info": "The open orders with this product: delivered, closed and cancelled orders are left out.",
       "noCustomer": "No customer",
       "more_one": "And {count} more order.",
       "more_other": "And {count} more orders.",
       "pieces_one": "{count} piece",
-      "pieces_other": "{count} pieces"
+      "pieces_other": "{count} pieces",
+      "noneOwn": "No open order of yours uses it yet."
     },
     "variants": {
       "title": "Variants and markets",
@@ -154,10 +157,12 @@
     },
     "lock": "Revision {revision} is released: it is frozen.",
     "answerShort": "{from} to {to}. The base size is {base}.",
-    "sizesLabel": "Sizes"
+    "sizesLabel": "Sizes",
+    "marked": "Sizes (the base size is marked)"
   },
   "mat": {
-    "lock": "Revision {revision} is released: its material list is frozen."
+    "lock": "Revision {revision} is released: its material list is frozen.",
+    "lockCost": "Revision {revision} is released: its material list is frozen. A cost can change at any time."
   },
   "more": {
     "title": "More",
@@ -254,6 +259,78 @@
       "marked": "Done.",
       "newest": "Only the newest {count} are shown here.",
       "tabHint": "A change is asked"
+    },
+    "history": {
+      "title": "What changed",
+      "info": "Every change that a tab of this product wrote: the product and its revisions, the materials, the route, the sizes. When, who, what. The amount of a cost is never here for sales or the designer: it is in the owner’s own list.",
+      "none": "No change yet. A change on Materials, Route, Sizes or Cost shows here.",
+      "failed": "What changed could not be read.",
+      "onlyYou": "only you see it",
+      "older_one": "{count} older line is kept.",
+      "older_other": "{count} older lines are kept.",
+      "done": "Done",
+      "rejected": "Rejected",
+      "who": {
+        "colleague": "A colleague",
+        "FLOOR": "Floor",
+        "CUSTOMER": "Customer",
+        "SYSTEM": "System"
+      },
+      "sized": {
+        "MADE_TO_MEASURE": "Made to measure",
+        "IN_SIZES": "In sizes"
+      },
+      "code": {
+        "PRODUCT_MADE": "Product",
+        "PRODUCT_CHANGED": "Product changed",
+        "NAME": "Name",
+        "CE_CLASS": "CE class",
+        "SIZED": "How it is sized",
+        "SIZES": "Sizes",
+        "SIZES_CHANGED": "Sizes changed",
+        "STATUS": "Status",
+        "REVISION_STARTED": "Revision",
+        "REVISION_RELEASED": "Revision",
+        "DRAFT_DROPPED": "Revision",
+        "MATERIALS": "Material list changed",
+        "LEATHERS": "Materials to choose from",
+        "ROUTE": "Route changed",
+        "PROTECTORS": "Protector changed",
+        "COLOURWAYS": "Colourways changed",
+        "PICTURE_ADDED": "Picture added",
+        "PICTURE_TAKEN_OUT": "Picture taken out",
+        "PICTURE_CHANGED": "Picture changed",
+        "PINS": "Pins changed",
+        "LOGO_ADDED": "Logo added",
+        "LOGO_CHANGED": "Logo changed",
+        "LOGO_TAKEN_OUT": "Logo taken out",
+        "LOGO_PUT_BACK": "Logo put back",
+        "TECH_PACK_PDF": "Tech pack PDF",
+        "COMPLIANCE": "Compliance changed",
+        "CHANGE_ASKED": "Change asked",
+        "CHANGE_DONE": "Change asked",
+        "CHANGE_REJECTED": "Change asked",
+        "OTHER": "Changed",
+        "STANDARD_COST_KEPT": "Standard cost kept",
+        "STANDARD_COST_ASKED": "Standard cost sent for a yes",
+        "COST_SHEET_MADE": "Cost sheet made",
+        "COST_SHEET_APPROVED": "Cost sheet approved",
+        "COST_SHEET_CHANGED": "Cost sheet changed",
+        "OTHER_COST": "Another cost",
+        "COST_CHANGED": "Cost changed"
+      },
+      "detail": {
+        "REVISION_STARTED": "Rev {subject} draft",
+        "REVISION_RELEASED": "Rev {subject} released",
+        "DRAFT_DROPPED": "Rev {subject} draft dropped",
+        "TECH_PACK_PDF": "Rev {subject}",
+        "PINS": "pins {subject}",
+        "STANDARD_COST_KEPT": "version {subject}",
+        "STANDARD_COST_ASKED": "version {subject}",
+        "COST_SHEET_MADE": "version {subject}",
+        "COST_SHEET_APPROVED": "version {subject}",
+        "COST_SHEET_CHANGED": "version {subject}"
+      }
     },
     "more": {
       "answer": "Compare revisions, each revision in full, the change requests and change orders, and the orders on older revisions.",

@@ -67,6 +67,11 @@ export interface StyleAbilities {
   materialsManage?: boolean
   /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row (product.materials.cost; the cost grain too). */
   materialsCost?: boolean
+  /**
+   * owr-s4-14b (look W80; owr-common honest UI): every order the person may see (orders.view); false with only orders.view.own (the
+   * designer: the orders she is on) — the open-order counts are then said as hers, never "no open order has this product".
+   */
+  ordersAll?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
@@ -97,6 +102,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     draftsEdit: has('product.drafts.edit'),
     materialsManage: has('product.materials.manage'), // owr-s4-6 (C6)
     materialsCost: has('product.materials.cost'), // owr-s4-6 (C6)
+    ordersAll: has('orders.view'), // owr-s4-14b (W80)
   }
 }
 
@@ -268,13 +274,17 @@ export function viewOf(value: string | null | undefined): StyleListView {
   return (STYLE_VIEWS as readonly string[]).includes(value ?? '') ? (value as StyleListView) : 'open'
 }
 
-/** The API's filter for a saved filter. */
-export function viewQuery(view: StyleListView): { status: 'OPEN' | 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'ALL'; draftRevision?: boolean } {
+/**
+ * The API's filter for a saved filter. owr-s4-14b (look SP-2; design prod.js:48 `draft: prodState === 'draft'`, `ready: prodState ===
+ * 'ready'`, :37 a draft with no gap is ready): Drafts and Ready for release are disjoint — the drafts with things before release, the
+ * drafts without (the server reads each draft's release gate).
+ */
+export function viewQuery(view: StyleListView): { status: 'OPEN' | 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'ALL'; ready?: boolean } {
   switch (view) {
     case 'drafts':
-      return { status: 'DRAFT' }
+      return { status: 'DRAFT', ready: false }
     case 'waiting':
-      return { status: 'OPEN', draftRevision: true }
+      return { status: 'DRAFT', ready: true }
     case 'active':
       return { status: 'ACTIVE' }
     case 'archived':
