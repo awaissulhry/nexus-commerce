@@ -236,19 +236,18 @@ describe('owr-b-14 14.2 — every office and portal danger button in the design\
   const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
   const primitives = uncommented(source('../../../../../packages/ui/src/styles/primitives.css'))
 
-  it('the button\'s two tokens point at the DS\'s own --nds-danger (#e5484d) and --nds-white, on the button, in the office and portal page scope', () => {
+  it('the button\'s two tokens point at the DS\'s --nds-red-700 (#c0392b, the Owner\'s pick owr-b-15) and --nds-white, on the button, in the office and portal page scope', () => {
     const danger = ruleOf(`${PAGE} ${DANGER}`)
-    expect(danger).toContain('--nds-danger-strong: var(--nds-danger);')
+    expect(danger).toContain('--nds-danger-strong: var(--nds-red-700);')
     expect(danger).toContain('--nds-text-inverse: var(--nds-white);')
     // nothing else: the DS rule keeps drawing the fill, the border and the words from these two tokens
     expect(danger.split(';').filter((part) => part.trim()).length).toBe(2)
     expect(primitives).toMatch(/\.nds-btn\.danger \{\s*background: var\(--nds-danger-strong\);\s*border-color: var\(--nds-danger-strong\);\s*color: var\(--nds-text-inverse\);/)
   })
 
-  it('the values are the design\'s in BOTH themes: --nds-danger = #e5484d and the dark scope never changes it; --nds-white = #ffffff', () => {
-    expect(tokens).toContain('--nds-red-500: #e5484d;')
-    expect(tokens).toContain('--nds-danger: var(--nds-red-500);')
-    expect(tokens.match(/--nds-danger:/g)).toHaveLength(1) // one value, light and dark alike (as the design, base.css:34 leaves it)
+  it('the values are one in BOTH themes: --nds-red-700 = #c0392b (white on it 5.44:1, AA) and the dark scope never changes it; --nds-white = #ffffff', () => {
+    expect(tokens).toContain('--nds-red-700: #c0392b;')
+    expect(tokens.match(/--nds-red-700:/g)).toHaveLength(1) // one value, light and dark alike
     expect(tokens.match(/--nds-white:/g)).toHaveLength(1)
     expect(tokens).toContain('--nds-white: #ffffff;')
     // the DS's own dark danger (salmon, dark words) is what the button no longer reads
