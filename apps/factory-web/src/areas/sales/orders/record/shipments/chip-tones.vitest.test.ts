@@ -4,76 +4,79 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { FileText, Package } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider, ReaderProvider } from '../../../../../lib/i18n/provider'
+import { GRID_CHIP_TONES, type StateChipModel } from '../../../../../lib/order-cells/model'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { PART_LOOK } from './look'
 
 /**
- * owr-s3-20 (look re-shoot 7, R7-3 = row W2-3; prototype ship.js:20 SH_STATE, :26 whereChip, rec.js:30 qline, v2.css:73-74) — the
- * order's Shipments tab: "Packed" is the design's violet line chip (on a shipment's line and in the piece table) and "On a draft
- * shipment" its purple one. The chip is S2's StateChip, used as it is; the tone is S3's wrapper + its rules in shipments.css.
- * Written, not run by the builder (the lead runs the checks).
+ * owr-s3-20 (look re-shoot 7, R7-3 = row W2-3; prototype ship.js:20 SH_STATE, :26 whereChip, rec.js:30 qline, v2.css:73-74) — a state
+ * only a shipment has wears the design's tone: "Packed" is the violet line chip (a shipment's line and the piece table of the order's
+ * Shipments tab, a shipment's row on Shipping › Ready to ship) and "On a draft shipment" the purple one. Round 2 (S2's yes, the
+ * lead's decision): the two tones are tones of the shared state chip itself (lib/order-cells) — the callers ask them through the
+ * chip's own `tone`, and no page writes a rule for the chip. Written, not run by the builder (the lead runs the checks).
  */
 
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-const css = source('./view/shipments.css')
-const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
-const draw = (tone: 'violet' | 'purple', words: string, mark: typeof Package) =>
-  renderToStaticMarkup(
-    createElement(
-      I18nProvider,
-      { locale: 'en', messages: {} },
-      createElement(ReaderProvider, { reader: 'office' }, createElement('span', { className: `fw-os-tchip is-${tone}` }, createElement(StateChip, { chip: { words, tone: 'neutral', mark, line: true } }))),
-    ),
-  )
+const draw = (chip: StateChipModel) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(ReaderProvider, { reader: 'office' }, createElement(StateChip, { chip }))))
 
-describe('owr-s3-20 R7-3 (ship.js:20, :26): "Packed" is violet and "On a draft shipment" purple — a line chip of the design\'s tone', () => {
-  it('a shipment\'s line: a PACKED shipment\'s chip stands in the violet wrapper; Draft, Returned and Cancelled keep their own chip', () => {
+describe('owr-s3-20 R7-3 (ship.js:20, :26): "Packed" is violet and "On a draft shipment" purple — through the state chip\'s own tone', () => {
+  it('a shipment\'s line: a PACKED shipment asks `violet`; Returned keeps the warning tone, Draft and Cancelled the neutral one', () => {
     const line = source('./view/ShipmentLine.tsx')
-    expect(line).toContain("<span className={line.status === 'PACKED' ? 'fw-os-tchip is-violet' : 'fw-os-tchip'}")
-    expect(line).toContain("<StateChip chip={{ words: s(`status.${line.status}`), tone: line.status === 'RETURNED' ? 'warning' : 'neutral', mark: line.status === 'PACKED' ? Package : line.status === 'RETURNED' ? Undo2 : line.status === 'CANCELLED' ? XCircle : FileText, line: true }} />\n      </span>")
+    expect(line).toContain("<StateChip chip={{ words: s(`status.${line.status}`), tone: line.status === 'PACKED' ? 'violet'")
+    expect(line).toContain(": line.status === 'RETURNED' ? 'warning' : 'neutral', mark: line.status === 'PACKED' ? Package : line.status === 'RETURNED' ? Undo2 : line.status === 'CANCELLED' ? XCircle : FileText, line: true }} />")
     expect(line).not.toContain("line.status === 'PACKED' ? 'info'")
-    expect(line.match(/fw-os-tchip is-violet/g)).toHaveLength(1)
-    // a shipment that left wears the order's life chip, as before (S2's lives): no wrapper
+    expect(line.match(/'violet'/g)).toHaveLength(1)
+    // a shipment that left wears the order's life chip, as before
     expect(line).toContain("<StateChip life={line.atWarehouse ? 'AT_OUR_WAREHOUSE' : 'SHIPPED'} />")
     expect(line).toContain('<StateChip life="DELIVERED" />')
   })
 
-  it('the piece table: Packed (and a shipment not packed yet, the bar\'s violet too) in the violet wrapper, On a draft shipment in the purple one', () => {
+  it('the piece table: Packed (and a shipment not packed yet, the bar\'s violet too) asks `violet`, On a draft shipment `purple`', () => {
     const where = source('./view/WhereSection.tsx')
-    expect(where).toContain("if (part === 'packed' || part === 'planned') return <span className=\"fw-os-tchip is-violet\"><StateChip chip={{ words: partWord(part), tone: 'neutral', mark: Package, line: true }} /></span>")
-    expect(where).toContain("if (part === 'draft') return <span className=\"fw-os-tchip is-purple\"><StateChip chip={{ words: partWord(part), tone: 'neutral', mark: FileText, line: true }} /></span>")
+    expect(where).toContain("if (part === 'packed' || part === 'planned') return <StateChip chip={{ words: partWord(part), tone: 'violet', mark: Package, line: true }} />")
+    expect(where).toContain("if (part === 'draft') return <StateChip chip={{ words: partWord(part), tone: 'purple', mark: FileText, line: true }} />")
     expect(where).not.toContain("tone: 'info', mark: Package")
     // the other places keep their chip: the order's lives, the yellow "came back", the grey ones
     expect(where).toContain('if (part === \'ready\') return <StateChip life="READY_TO_SHIP" />')
     expect(where).toContain("if (part === 'back') return <StateChip chip={{ words: partWord(part), tone: 'warning', mark: Undo2, line: true }} />")
-    expect(where.match(/fw-os-tchip/g)).toHaveLength(2)
+    expect(where).toContain("return <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: CircleSlash, line: true }} />")
   })
 
-  it('ONE tone per place: the chip\'s tone is the bar\'s and the legend dot\'s (look.ts PART_LOOK)', () => {
+  it('Shipping › Ready to ship (ship.js:207 → :140 shRow → :29 shChip): a packed shipment\'s row asks the same `violet`', () => {
+    const ready = source('../../../../warehouse/ready-to-ship/view/ReadyToShipView.tsx')
+    expect(ready).toContain("return <StateChip chip={{ words: s(`status.${status}`), tone: status === 'PACKED' ? 'violet' : 'neutral', mark, line: true }} />")
+    expect(ready).not.toContain("status === 'PACKED' ? 'info'")
+  })
+
+  it('ONE tone per place: the chip\'s tone is the bar\'s and the legend dot\'s (look.ts PART_LOOK), and both are tones the chip knows', () => {
     expect(PART_LOOK.packed.tone).toBe('violet')
     expect(PART_LOOK.planned.tone).toBe('violet')
     expect(PART_LOOK.draft.tone).toBe('purple')
+    expect([...GRID_CHIP_TONES]).toEqual(['violet', 'purple'])
   })
 
-  it('v2.css:73-74 `.chip.line` — the surface, the tone\'s line, the words in its text step, the icon in its solid step; the wrapper draws no box', () => {
-    expect(bare).toContain('.fw-os-tchip { display: contents; }')
-    for (const tone of ['violet', 'purple']) {
-      expect(bare, tone).toContain(`.fw-os-tchip.is-${tone} > .nds-pill.fw-sheet-st.is-line { color: var(--nds-grid-tone-${tone}-fg); background: var(--nds-surface); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-${tone}-rule); }`)
-      expect(bare, tone).toContain(`.fw-os-tchip.is-${tone} > .nds-pill.fw-sheet-st.is-line > svg { color: var(--nds-grid-tone-${tone}-solid); }`)
+  it('no wrapper and no page rule: the three views draw the chip bare, and the tab\'s sheet writes nothing for it', () => {
+    for (const file of ['./view/ShipmentLine.tsx', './view/WhereSection.tsx', '../../../../warehouse/ready-to-ship/view/ReadyToShipView.tsx']) {
+      const text = source(file)
+      expect(text, file).not.toContain('fw-os-tchip')
+      expect(text, file).not.toMatch(/<span[^>]*>\s*<StateChip /)
     }
-    // only these two tones; tokens only (light and dark come from them)
-    expect(bare.match(/\.fw-os-tchip\.is-[a-z]+/g)?.every((rule) => rule === '.fw-os-tchip.is-violet' || rule === '.fw-os-tchip.is-purple')).toBe(true)
-    expect(bare).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+    for (const sheet of ['./view/shipments.css', '../../../../warehouse/ready-to-ship/ready-to-ship.css']) {
+      const css = source(sheet)
+      expect(css, sheet).not.toContain('fw-os-tchip')
+      expect(css, sheet).not.toContain('fw-sheet-st')
+      expect(css, sheet).not.toContain('.nds-pill')
+    }
   })
 
-  it('the rules reach S2\'s chip as it is drawn today: a line chip is `nds-pill … fw-sheet-st is-line`, a direct child of the wrapper, its icon a direct child of the chip', () => {
-    const packed = draw('violet', 'Packed', Package)
-    expect(packed).toMatch(/^<span class="fw-os-tchip is-violet"><span class="nds-pill neutral fw-sheet-st is-line"><svg /)
-    expect(packed).toContain('>Packed</span></span></span>')
-    const draft = draw('purple', 'On a draft shipment', FileText)
-    expect(draft).toMatch(/^<span class="fw-os-tchip is-purple"><span class="nds-pill neutral fw-sheet-st is-line"><svg /)
-    expect(draft).toContain('>On a draft shipment</span></span></span>')
-    // the tab loads the sheet that holds the rules
-    expect(source('../view/ShipmentsTab.tsx')).toContain("import '../shipments/view/shipments.css'")
+  it('as drawn, with the models these views pass: the chip names its tone itself', () => {
+    const packed = draw({ words: 'Packed', tone: 'violet', mark: Package, line: true })
+    expect(packed).toMatch(/^<span class="nds-pill neutral fw-sheet-st is-line is-violet"><svg /)
+    expect(packed).toContain('>Packed</span></span>')
+    const onDraft = draw({ words: 'On a draft shipment', tone: 'purple', mark: FileText, line: true })
+    expect(onDraft).toMatch(/^<span class="nds-pill neutral fw-sheet-st is-line is-purple"><svg /)
+    expect(onDraft).toContain('>On a draft shipment</span></span>')
+    // a Draft shipment's chip is as it was
+    expect(draw({ words: 'Draft', tone: 'neutral', mark: FileText, line: true })).toMatch(/^<span class="nds-pill neutral fw-sheet-st is-line"><svg /)
   })
 })

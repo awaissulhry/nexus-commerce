@@ -78,16 +78,6 @@
 .fw-os-wpart.is-yellow, .fw-os-wdot.is-yellow { background: var(--nds-grid-tone-yellow-fg); }
 .fw-os-wpart.is-q2, .fw-os-wdot.is-q2 { opacity: 0.7; }
 .fw-os-wpart.is-q3, .fw-os-wdot.is-q3 { opacity: 0.42; }
-/* owr-s3-20 (look re-shoot 7, R7-3; prototype ship.js:20 SH_STATE packed = violet, :26 whereChip `qline('violet', 'package', 'Packed')` ·
-   `qline('purple', 'file', 'On a draft shipment')`; rec.js:30 qline = `chip line t-<tone>`, v2.css:73-74): a state only a shipment has
-   wears the design's tone in the piece table and on a shipment's line — the surface, the tone's line, the words in its text step, the
-   icon in its solid step. The chip is S2's StateChip, used as it is (its in-cell size and its mark are S2's); the tone comes from this
-   wrapper, which draws no box of its own, so the chip stands where it stood. The DS grid tones: light and dark from the tokens. */
-.fw-os-tchip { display: contents; }
-.fw-os-tchip.is-violet > .nds-pill.fw-sheet-st.is-line { color: var(--nds-grid-tone-violet-fg); background: var(--nds-surface); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-violet-rule); }
-.fw-os-tchip.is-violet > .nds-pill.fw-sheet-st.is-line > svg { color: var(--nds-grid-tone-violet-solid); }
-.fw-os-tchip.is-purple > .nds-pill.fw-sheet-st.is-line { color: var(--nds-grid-tone-purple-fg); background: var(--nds-surface); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-purple-rule); }
-.fw-os-tchip.is-purple > .nds-pill.fw-sheet-st.is-line > svg { color: var(--nds-grid-tone-purple-solid); }
 .fw-os-wleg { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); min-width: 0; }
 .fw-os-pt { display: flex; flex-direction: column; min-width: 0; }
 .fw-os-pr { display: grid; grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: center; gap: var(--nds-space-4) var(--nds-space-12); padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); min-width: 0; }

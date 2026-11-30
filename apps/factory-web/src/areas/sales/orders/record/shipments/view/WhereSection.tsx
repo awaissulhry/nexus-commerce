@@ -103,9 +103,8 @@ function WhereChip({ part, order, partWord }: { part: Part; order: Order; partWo
   if (part === 'atWarehouse') return <StateChip life="AT_OUR_WAREHOUSE" />
   if (part === 'ready') return <StateChip life="READY_TO_SHIP" />
   if (part === 'making') return makingWordOf(order) === 'waits' ? <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: Hourglass, line: true }} /> : <StateChip life="IN_PRODUCTION" />
-  // owr-s3-20 (R7-3; ship.js:26 whereChip `qline('violet', 'package', 'Packed')` · `qline('purple', 'file', 'On a draft shipment')`): the design's tones, the bar's own (look.ts PART_LOOK), from shipments.css; the chip is S2's
-  if (part === 'packed' || part === 'planned') return <span className="fw-os-tchip is-violet"><StateChip chip={{ words: partWord(part), tone: 'neutral', mark: Package, line: true }} /></span>
-  if (part === 'draft') return <span className="fw-os-tchip is-purple"><StateChip chip={{ words: partWord(part), tone: 'neutral', mark: FileText, line: true }} /></span>
+  if (part === 'packed' || part === 'planned') return <StateChip chip={{ words: partWord(part), tone: 'violet', mark: Package, line: true }} /> // owr-s3-20 (R7-3; ship.js:26 whereChip: packed is violet, as the bar)
+  if (part === 'draft') return <StateChip chip={{ words: partWord(part), tone: 'purple', mark: FileText, line: true }} /> // owr-s3-20 (R7-3; ship.js:26 whereChip: draft is purple, as the bar)
   if (part === 'back') return <StateChip chip={{ words: partWord(part), tone: 'warning', mark: Undo2, line: true }} />
   return <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: CircleSlash, line: true }} />
 }
