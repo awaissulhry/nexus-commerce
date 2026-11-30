@@ -111,6 +111,8 @@ export const linkedMessageView = output({
   fileCount: z.number().int().min(0).optional(),
   /** tw-s: the first of those files (never a locked or walled one); null: none. */
   firstFile: output({ id: id(), kind: z.enum(FILE_KINDS), contentType: z.string() }).nullable().optional(),
+  /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — `authorName` null, the web draws "The factory". */
+  authorHidden: z.boolean().optional(),
 })
 /** B-TH-050: what a new message answers or corrects — one at most, a message of the same conversation. */
 export const messageLinkInput = {
@@ -149,6 +151,8 @@ export const messageView = output({
     /** Office only. */
     id: id().nullable().optional(),
     name: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), a portal or link read only: a factory writer not given to the customer, a system or nameless one — no name ("The factory"). */
+    hidden: z.boolean().optional(),
   }),
   /** Office only: a floor worker wrote it and the site's PERFORMANCE gate keeps back who (no id, no name). */
   authorHidden: z.boolean().optional(),
@@ -601,6 +605,8 @@ const pinView = output({
   message: output({
     /** Null: a floor worker the site's gate keeps back (tw-s S.2, as the note's card), or no name. */
     authorName: z.string().nullable(),
+    /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name ("The factory"). */
+    authorHidden: z.boolean().optional(),
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     authorKind: z.enum(AUTHOR_KINDS).optional(),
     /** One line of its words (empty when it carries files only). */

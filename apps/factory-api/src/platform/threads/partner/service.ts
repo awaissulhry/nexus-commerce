@@ -57,6 +57,8 @@ import { feedEventOf, groupQuietLines } from '@nexus/factory-domain/threads/quie
 // ---- owr-s1-1 (S1 THE CHAT): a deleted group takes no post or file.
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
+// owr-s1-1 step 4: THE face rule on every portal read (a factory writer not given to the customer is "The factory", old messages too).
+import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- end owr-s1-1
 
 /**
@@ -184,15 +186,22 @@ export async function minePosts(request: FastifyRequest, caller: PartnerCaller, 
   return new Set(audits.map((row) => row.recordId))
 }
 
-function messageViewOf(caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map()): PartnerMessageView {
+/**
+ * owr-s1-1 step 4 (THE face rule, S1-contract § 0): a message of ours names its writer only when they are given to this customer (an
+ * open pool row: `shown`, read in the tenant's scope after the partner read); a system message, a nameless one and one of an office
+ * person not given to the customer answer `name: null, hidden: true` (the web draws "The factory") — old messages too. The party's own
+ * messages keep their writer's name. `shown` null: not read — every factory name stays hidden (fails closed).
+ */
+function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: ReadonlyMap<string, AttachmentView>, mine: ReadonlySet<string>, links: MessageLinks = NO_LINKS, /* owb- po2.3 */ quiet: ReadonlyMap<string, number> = new Map(), /* owr-s1-1 */ shown: ReadonlySet<string> | null = null): PartnerMessageView {
   const side = sideOf(row.direction)
   const linked = (id: string | null) => (id ? (links.linked.get(id) ?? null) : null) // B-TH-050
+  const named = side !== 'COMPANY' || (shown?.has(row.id) ?? false) // owr-s1-1
   return {
     id: row.id,
     side,
     event: feedEventOf(row, quiet), // owb- po2.3
     channel: row.channel,
-    author: { name: row.authorName ?? (side === 'COMPANY' ? caller.session.company.name : null), mine: mine.has(row.id) },
+    author: { name: named ? row.authorName : null, mine: mine.has(row.id), hidden: !named },
     body: row.bodyText,
     bodyHtml: row.bodyHtml,
     attachments: row.attachmentFileIds.flatMap((fileId) => {
@@ -277,12 +286,14 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   for (const fileId of walled) read.attachments.delete(fileId)
   const last = read.rows.slice(0, page.limit).at(-1)
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
-  const links = finishedLinks(read.links, { erased, mine, walled })
+  // owr-s1-1 step 4: the face rule over the page's factory messages and the factory messages it quotes (one tenant read).
+  const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, [...read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id), ...quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id)])
+  const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
   // ---- end tw-s S.1
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
-    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts), ...(erased.has(row.id) ? { erased: true } : {}) })),
+    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames), ...(erased.has(row.id) ? { erased: true } : {}) })),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -338,9 +349,12 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
     // ---- end B-TH-027
     // fix-wall-1: the last message's count leaves out a file whose content is another customer's.
     const walled = await walledForOutside(request as CommandCaller, conversations.flatMap(({ last }) => last.attachmentFileIds))
+    // owr-s1-1 step 4: the face rule — a message of ours names its writer only when given to this customer (else "The factory").
+    const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, conversations.filter(({ last }) => sideOf(last.direction) === 'COMPANY').map(({ last }) => last.id))
     return {
       conversations: conversations.map(({ thread, record, last }) => {
         const side = sideOf(last.direction)
+        const named = side !== 'COMPANY' || shownNames.has(last.id) // owr-s1-1
         return {
           record: recordViewOf(thread.recordType, record),
           thread: { id: thread.id, status: thread.status },
@@ -348,7 +362,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
             id: last.id,
             side,
             channel: last.channel,
-            authorName: last.authorName ?? (side === 'COMPANY' ? caller.session.company.name : null),
+            authorName: named ? last.authorName : null,
+            authorHidden: !named, // owr-s1-1
             excerpt: excerptOf(last.bodyText),
             attachmentCount: last.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length, // fix-wall-1
             at: toUtcIso(last.at),
@@ -415,7 +430,9 @@ async function quoteOfPost(request: FastifyRequest, caller: PartnerCaller, threa
   const mine = await minePosts(request, caller, quoted)
   const walled = await walledForOutside(request as CommandCaller, quoted.flatMap((source) => (source.files ?? []).map((file) => file.id)))
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, quoted)
-  return finishedLinks(read, { erased, mine, walled }).linked.get(message.replyToMessageId) ?? null
+  // owr-s1-1 step 4: the face rule on the quote too.
+  const shown = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id))
+  return finishedLinks(read, { erased, mine, walled, shown }).linked.get(message.replyToMessageId) ?? null
 }
 // ---- end pt-s S.4
 

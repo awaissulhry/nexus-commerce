@@ -31,7 +31,8 @@ import { discardOfficeDraft, getOfficeDraft, listOfficeDrafts, saveOfficeDraft }
 import { setDoneContract } from './contract'
 import { setThreadDone } from './work-state'
 // owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
-import { chatCountContract, conversationsContract } from './chat/contract'
+import { chatCountContract, chatPeopleContract, conversationsContract } from './chat/contract'
+import { officeChatPeople, portalChatPeople } from './chat/people'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
@@ -127,5 +128,7 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.get('/chat/count', { schema: chatCountContract }, async (request) => officeChatCount(request))
   app.get('/portal/chat/conversations', { schema: conversationsContract }, async (request) => portalConversations(request, request.query))
   app.get('/portal/chat/count', { schema: chatCountContract }, async (request) => portalChatCount(request))
+  app.get('/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => officeChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.get('/portal/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => portalChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
   // ---- end owr-s1-1
 })

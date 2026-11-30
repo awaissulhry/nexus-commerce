@@ -10,7 +10,8 @@ import { systemCallerOf } from '../../files/files'
 /**
  * The faces of the chat (owr- S1 THE CHAT, owr-s1-1 step 2; THE one face rule: factory-domain threads/chat/faces). The API's half:
  * ONE read of the people asked — their User rows, the portal people's live roles, the owner's pool rows for the portal reader's
- * customer (PartyOfficePerson) and, for the office, the customers' names — then the pure rule per person.
+ * customer (PartyOfficePerson), whether an office account is a floor worker's only (a Worker linked to it, no live office role: never
+ * a face) and, for the office, the customers' names — then the pure rule per person.
  *
  * Read in the TENANT's scope: a portal session's own scope reads no office User row, no role assignment and no pool row, so the
  * portal callers read here only AFTER their own partner check (the partner view, the party), through the person's tenant read
@@ -45,6 +46,10 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
   const roles = portalIds.length === 0 ? [] : await client.roleAssignment.findMany({ where: { userId: { in: portalIds }, ...liveAssignment(now), role: { audience: 'PARTNER' } }, select: { userId: true, role: { select: { name: true } } }, orderBy: [{ validFrom: 'asc' }, { id: 'asc' }] })
   // The owner's pool of the portal reader's customer: the only factory names its people read.
   const pooled = new Set(reader.door === 'PORTAL' && reader.partyId && officeIds.length > 0 ? (await client.partyOfficePerson.findMany({ where: { partyId: reader.partyId, userId: { in: officeIds }, endedAt: null }, select: { userId: true } })).map((row) => row.userId) : [])
+  // Never a floor person: a User linked to a floor Worker (Worker.userId) who holds no live office role works on the floor only.
+  const linked = officeIds.length === 0 ? [] : unique((await client.worker.findMany({ where: { userId: { in: officeIds }, status: 'ACTIVE' }, select: { userId: true } })).map((worker) => worker.userId))
+  const withOffice = new Set(linked.length === 0 ? [] : (await client.roleAssignment.findMany({ where: { userId: { in: linked }, ...liveAssignment(now), role: { audience: 'OFFICE' } }, select: { userId: true } })).map((row) => row.userId))
+  const floorOnly = new Set(linked.filter((userId) => !withOffice.has(userId)))
   // The office: a portal person's customer by name.
   const customerIds = reader.door === 'OFFICE' ? unique(users.filter((user) => user.audience === 'PARTNER').map((user) => user.partyId)) : []
   const customerNames = new Map(customerIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: customerIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, partyNameOf(party)] as const))
@@ -64,6 +69,7 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
       partyId: user.partyId,
       role: user.audience === 'PARTNER' ? (role ? { en: role, it: role } : null) : null,
       pooled: pooled.has(user.id),
+      floor: floorOnly.has(user.id),
     }
     faces.set(user.id, faceOf(person, facing, (userId) => numberOf(`u:${userId}`)))
   }

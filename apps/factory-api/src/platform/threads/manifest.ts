@@ -57,5 +57,8 @@ export const manifest = defineManifest({
   'GET /chat/count': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   'GET /portal/chat/conversations': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'GET /portal/chat/count': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  // The ONE people read of a chat (the office band's faces, the portal order band's People button).
+  'GET /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-1
 })

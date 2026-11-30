@@ -68,6 +68,10 @@ beforeAll(async () => {
   h.clock.set(new Date())
   freshGuard(h)
   world = await partnerWorld(h, NS)
+  // owr-s1-1 (THE face rule, S1-contract § 0): the portal names a factory writer only when given to the customer. The seeds' owner
+  // ("Seed Owner") is GIVEN to customer P1 here (its pool), so these tests read the name as before; the hidden case — an office person
+  // NOT given to P1 — is its own test at the end of this file ("owr-s1-1: …").
+  await inTenant(h, world, (client) => client.partyOfficePerson.create({ data: { id: newId(), companyId: world.companyA, partyId: world.p1, userId: world.officeId, createdById: world.officeId }, select: { id: true } }))
   buyer = await signIn(h, world, world.people.buyer)
   viewer = await signIn(h, world, world.people.viewer)
   orders = await signIn(h, world, world.people.orders)
@@ -499,3 +503,40 @@ describe('pt-s S.6: a portal post answers a shared message of its own record', {
   })
 })
 // ── end pt-s ──
+
+// ── owr-s1-1 (S1 THE CHAT, step 4: THE face rule on every portal read, old messages too) ──
+describe('owr-s1-1: a factory writer not given to the customer is "The factory" on every portal read', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the thread, the list and a quote name a pooled writer and hide one who is not (no name, no id)', async () => {
+    const order = await idOf('SalesOrder', 'SEED-SO-0003')
+    const planner = { id: newId(), name: 'Made-up Planner Pia' }
+    await inTenant(h, world, (client) => client.user.create({ data: { id: planner.id, email: `pia.planner.${NS}@example.com`, displayName: planner.name, status: 'ACTIVE', audience: 'OFFICE', locale: 'en' }, select: { id: true } }))
+    const { result: written } = await command(office(), { name: 'email.send', input: { type: 'SalesOrder', recordId: order, owr: 's1-1' } }, async (tools) => {
+      const { thread: row } = await ensureThread(tools, { type: 'SalesOrder', id: order }, world.officeId)
+      const pooled = await writeMessage(tools, row, { direction: 'OUTBOUND', channel: 'PORTAL', author: { kind: 'USER', id: world.officeId, name: 'Seed Owner' }, bodyText: 'Made-up owr-s1-1: from a person given to you.' })
+      const hidden = await writeMessage(tools, row, { direction: 'OUTBOUND', channel: 'PORTAL', author: { kind: 'USER', id: planner.id, name: planner.name }, bodyText: 'Made-up owr-s1-1: from a person not given to you.' })
+      return { pooled: pooled.id, hidden: hidden.id }
+    })
+    const page = await thread(buyer, 'SalesOrder', order, '?limit=200')
+    expect(page.status, JSON.stringify(page.body)).toBe(200)
+    const of = (id: string): Json => (page.body.messages as Json[]).find((message) => message.id === id)!
+    expect(of(written.pooled).author).toMatchObject({ name: 'Seed Owner', hidden: false })
+    expect(of(written.hidden)).toMatchObject({ side: 'COMPANY', author: { name: null, hidden: true, mine: false } })
+    expect(JSON.stringify(page.body)).not.toContain(planner.name)
+    expect(JSON.stringify(page.body)).not.toContain(planner.id)
+    // The list: its newest message is the hidden one.
+    const list = await buyer.get('/portal/threads?limit=50')
+    const row = (list.body.conversations as Json[]).find((entry) => entry.record.id === order)!
+    expect(row.last).toMatchObject({ id: written.hidden, authorName: null, authorHidden: true })
+    expect(JSON.stringify(list.body)).not.toContain(planner.name)
+    // A quote of the hidden writer's message (the post's answer and the read) hides the name too.
+    const answer = await post(buyer, 'SalesOrder', order, { body: 'Made-up owr-s1-1: thank you.', replyToMessageId: written.hidden }, newId())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    expect(answer.body.message.replyTo).toMatchObject({ id: written.hidden, authorName: null, authorHidden: true })
+    const again = await thread(buyer, 'SalesOrder', order, '?limit=200')
+    expect((again.body.messages as Json[]).find((message) => message.id === answer.body.message.id).replyTo).toEqual(answer.body.message.replyTo)
+    // A system message of ours (a quiet line, the factory's message) is "The factory" too.
+    const system = (again.body.messages as Json[]).filter((message) => message.side === 'COMPANY' && message.author.name === null)
+    for (const message of system) expect(message.author.hidden).toBe(true)
+  })
+})
+// ── end owr-s1-1 ──

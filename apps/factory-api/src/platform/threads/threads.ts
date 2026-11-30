@@ -69,6 +69,7 @@ import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, 
 // owb- po2.3 (order workflow): quiet lines in the feed — their event, grouped at read time.
 import { feedEventOf, groupQuietLines, quietActorOf } from '@nexus/factory-domain/threads/quiet-lines'
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
 
 /**
@@ -308,6 +309,8 @@ export interface LinkedMessage {
   readonly fileCount?: number
   readonly firstFile?: { readonly id: string; readonly kind: AttachmentView['kind']; readonly contentType: string } | null
   // ---- end tw-s S.1
+  /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name, the web draws "The factory". */
+  readonly authorHidden?: boolean
 }
 /** The messages a page's messages point at, and the newest correction of each, as far as its reader may see them. */
 export interface MessageLinks {
@@ -366,12 +369,16 @@ function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | n
 }
 
 /** The quote of a message pointed at, for its reader: its files counted from those THIS reader may open (never a locked or walled one). */
-function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; readonly mine?: boolean; readonly walled?: ReadonlySet<string> }): LinkedMessage {
+// owr-s1-1 step 4: `shown` (a portal reader's): the factory messages whose writer it may read by name; any other factory writer of a
+// quote is hidden (THE face rule). Absent: the office's quote, as before.
+function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; readonly mine?: boolean; readonly walled?: ReadonlySet<string>; readonly shown?: ReadonlySet<string> }): LinkedMessage {
   const open = source.files?.filter((file) => file.locked === undefined && file.status === 'AVAILABLE' && !(told.walled?.has(file.id) ?? false)) ?? null
   const first = open?.[0]
+  const faceHidden = told.shown !== undefined && source.authorKind !== 'PARTY' && !told.shown.has(source.id) // owr-s1-1
   return {
     id: source.id,
-    authorName: source.hidden ? null : source.authorName,
+    authorName: source.hidden || faceHidden ? null : source.authorName,
+    ...(faceHidden ? { authorHidden: true } : {}), // owr-s1-1
     excerpt: excerptOf(source.bodyText, LINKED_EXCERPT_LENGTH),
     at: toUtcIso(source.at),
     authorKind: source.authorKind,
@@ -387,9 +394,10 @@ function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; re
  * The links of a portal page finished with what its caller read after its own read, in the tenant's scope: which messages pointed at were
  * erased, which the reader posted (`mine`), which of their files are walled for it (fix-wall-1: never counted, never the quote's file).
  */
-export function finishedLinks(links: MessageLinks, told: { readonly erased: ReadonlySet<string>; readonly mine: ReadonlySet<string>; readonly walled: ReadonlySet<string> }): MessageLinks {
+// owr-s1-1 step 4: + `shown` — the face rule on a portal quote (a factory writer not given to the customer: "The factory").
+export function finishedLinks(links: MessageLinks, told: { readonly erased: ReadonlySet<string>; readonly mine: ReadonlySet<string>; readonly walled: ReadonlySet<string>; readonly shown?: ReadonlySet<string> }): MessageLinks {
   if (!links.sources || links.sources.size === 0) return links
-  const linked = new Map([...links.sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: told.erased.has(source.id), mine: told.mine.has(source.id), walled: told.walled })] as const))
+  const linked = new Map([...links.sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: told.erased.has(source.id), mine: told.mine.has(source.id), walled: told.walled, ...(told.shown ? { shown: told.shown } : {}) })] as const))
   return { ...links, linked }
 }
 // ---- end tw-s S.1
@@ -661,8 +669,16 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
   const unwalled = walled.size === 0 ? read : { ...read, messages: read.messages.map((message) => ({ ...message, attachments: message.attachments.filter((file) => !walled.has(file.id)) })) }
   // ---- end fix-wall-1
   const erased = await erasedForOutside(caller, context.tenantId, unwalled.messages.map((message) => ({ id: message.id, bodyText: message.body, authorName: message.author.name })))
-  return erased.size === 0 ? unwalled : { ...unwalled, messages: unwalled.messages.map((message) => (erased.has(message.id) ? { ...message, erased: true } : message)) }
+  const told = erased.size === 0 ? unwalled : { ...unwalled, messages: unwalled.messages.map((message) => (erased.has(message.id) ? { ...message, erased: true } : message)) }
   // ---- end B-TH-079
+  // ---- owr-s1-1 step 4 (THE face rule on every portal and link read, old messages too): a message of ours names its writer only when
+  // they are given to the reader's customer (an open pool row, read in the tenant's scope after this read); a system, nameless or
+  // not-given writer is hidden ("The factory"). The party's own messages keep their names.
+  const partyId = context.audience === 'partner' || context.audience === 'link' ? context.partyId : null
+  const ours = told.messages.filter((message) => message.direction !== 'INBOUND').map((message) => message.id)
+  const shown = partyId && ours.length > 0 ? await shownFactoryAuthorsFor(caller, context.tenantId, partyId, ours) : new Set<string>()
+  return { ...told, messages: told.messages.map((message) => (message.direction === 'INBOUND' || shown.has(message.id) ? message : { ...message, author: { ...message.author, name: null, hidden: true } })) }
+  // ---- end owr-s1-1
 }
 
 /** The parts of command()'s tools the seam needs. */
