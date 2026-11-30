@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
+import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
@@ -31,8 +32,12 @@ export const departmentLookSchema = z.object({
 })
 export type DepartmentLook = z.infer<typeof departmentLookSchema>
 
-/** The basket's picture: its order's picture stamped for this site (the floor never reads another file). `expiresAt`: added here. */
-export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string(), expiresAt: z.string().nullable().optional() })
+/**
+ * The basket's picture: its order's picture stamped for this site (the floor never reads another file). `expiresAt`: added here.
+ * owr-s5-23 step 6: `src` as the browser opens it (`browserAddress`: the local store's `/local-files?…` path through this app's `/api`;
+ * R2's absolute address as it is) — once, at the parse; every basket picture of the floor (page, rows, team, help windows) reads it.
+ */
+export const basketPictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().optional() })
 export type BasketPicture = z.infer<typeof basketPictureSchema>
 
 const teamSchema = z.object({

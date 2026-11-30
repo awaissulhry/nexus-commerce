@@ -6,7 +6,7 @@ import { Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../window-shell/view/WindowShell'
 import { useLocale, useT } from '../../../i18n/provider'
-import { dayWords } from '../day'
+import { ddmmOf, dayWords } from '../day'
 import { ACT_REASON, ADD_NAME_MAX, detailWhyHeld, type DetailStep, type FileActsState, type FileActWindow, type FileDetails, type OrderFile } from '../model'
 import { sharedWithCustomer } from '../model'
 import './files-tab.css'
@@ -47,7 +47,7 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
   if (!file) {
     // After a new version the window follows the file to it: the order's read brings it in a moment.
     return (
-      <WindowShell open onClose={close} icon={FileText} tone="blue" title={t('details.title')} size="md">
+      <WindowShell open onClose={close} icon={FileText} tone="blue" title={t('details.title')} size="md" width={520 /* owr-s2-30 (M-59) */}>
         <div className="fw-of-det" role="status" aria-label={t('loading')}>
           <Skeleton height={44} />
           <Skeleton height={44} />
@@ -58,7 +58,8 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
   const shared = sharedWithCustomer(file)
   const floor = (file.audiences ?? []).includes('FLOOR')
   const who = file.addedBy?.name ?? (file.addedBy?.kind === 'FLOOR' ? t('card.addedByFloor') : null)
-  const subtitle = [group, t('details.version', { n: file.versionNo }), who, dayWords(file.at, locale)].filter(Boolean).join(' · ')
+  // owr-s2-30 (look round 5 M-59; prototype files.js:64 `… · ${fmtT(d.t)}`): the day as the design writes it, "24/11 10:00".
+  const subtitle = [group, t('details.version', { n: file.versionNo }), who, ddmmOf(file.at, locale, undefined, true)].filter(Boolean).join(' · ')
   const earlier = Math.max(0, (file.versions ?? 1) - 1)
   const versionHeld = busy ? t('acts.held.busy') : details.version?.held ? t(details.version.held) : null
   const whyHeld = detailWhyHeld(window.reason)
@@ -79,7 +80,9 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
     </>
   )
   return (
-    <WindowShell open onClose={close} icon={FileText} tone="blue" title={file.name} subtitle={subtitle} size="md" more={more} closeHeld={busy ? t('acts.held.busy') : null}>
+    // owr-s2-30 (look round 5 M-59; prototype files.js:64-71 `.paymodal` 520, `.mfoot` Preview · Download · Close at the right): 520 wide on
+    // owr-b-18's `width`, Preview and Download right before Close (`before`, no longer at the foot's left).
+    <WindowShell open onClose={close} icon={FileText} tone="blue" title={file.name} subtitle={subtitle} size="md" width={520} before={more} closeHeld={busy ? t('acts.held.busy') : null}>
       <div className="fw-of-det">
         {state.problem ? (
           <p className="fw-of-act-problem" role="alert">
@@ -104,7 +107,7 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
                   <FileText size={16} />
                 </span>
                 <span className="fw-of-det-name">{version.name}</span>
-                <Pill tone="neutral">{t('details.earlierRow', { n: version.versionNo, day: dayWords(version.at, locale) })}</Pill>
+                <Pill tone="neutral">{t('details.earlierRow', { n: version.versionNo, day: ddmmOf(version.at, locale) /* owr-s2-30 (M-59): "24/11" */ })}</Pill>
               </div>
             ))}
             {earlier > 0 ? (

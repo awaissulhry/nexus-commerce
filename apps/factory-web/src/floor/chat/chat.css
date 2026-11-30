@@ -130,6 +130,16 @@
   unicode-bidi: plaintext;
 }
 
+/* owr-s5-23 step 3 (look S5-2 (5), S5-3; P chat.js:187 floorInfo `<span class="mono">B-0405</span>`, base.css `.mono`): a basket's NAME in
+   the chat list's row (S1's ChatRow: its chat key is the basket's, never "everybody"), the chat's head (S1's PanelHead under the section
+   FloorChatView marks `data-basket`) and a found message's row (`fw-fchat-bname`) is in the MONO face, as the floor names a basket
+   elsewhere (`fw-bk-code`); size and weight stay the row's and the head's. The chats found by name keep P's plain words. */
+.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody']) .fw-cp-r1 > b,
+.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,
+.fw-fchat .fw-fchat-bname {
+  font-family: var(--nds-font-mono);
+}
+
 .fw-fchat .fw-cp-r2 .fw-cp-ell {
   font-size: 15px;
   unicode-bidi: plaintext;
@@ -242,6 +252,15 @@
   padding: 0;
   border-inline-start: 0;
   background: transparent;
+}
+
+/* owr-s5-23 step 2 (look S5-3b (2), S5-2: two × while a word is typed; P chat.js:95 `.cd-q` holds a plain box and ONE × "Clear the
+   search"): the box keeps its search role, but the browser's own clear of a search box (Chromium / WebKit, the bold ×) is hidden — the
+   bar's thin × (`fw-fchat-x`, FindBar) is the one. Its own rule: a browser that does not know the pseudo-element drops only this rule. */
+.fw-fchat .nds-field.fw-fchat-q > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 
 .fw-fchat-fk {

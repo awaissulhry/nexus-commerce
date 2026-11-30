@@ -16,6 +16,7 @@ import { money } from '../../../../quotes/model'
 import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
+import { sectionMarkOf } from '../../marks' // owr-s2-30 (S2-15): the design's icon tile on the head
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { marginOf, type MarginView } from '../margin'
 import { Fold } from './parts' // F-CM-k1: the shared fold
@@ -50,14 +51,14 @@ export function MarginSection({ order, model, actions }: { order: Order; model: 
   )
   if (!part || (!part.value && !part.problem)) {
     return (
-      <Section id="margin" title={title} answer={t('moneyTab.margin.reading')} more={finance} info={info}>
+      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} answer={t('moneyTab.margin.reading')} more={finance} info={info}>
         <PartReading rows={2} height={46} />
       </Section>
     )
   }
   if (!part.value) {
     return (
-      <Section id="margin" title={title} more={finance} info={info}>
+      <Section id="margin" {...sectionMarkOf(model.flow, 'margin')} title={title} more={finance} info={info}>
         <PartFailed part={t('moneyTab.margin.part')} problem={part.problem ?? 'problem.read.unavailable'} onRetry={() => actions?.onRetryMargin?.()} />
       </Section>
     )
@@ -113,8 +114,13 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
         </div>
   )
 
+  // owr-s2-30 (S2-15; prototype rec.js:684-685 `low = M.pct < MARGIN_TARGET`, tone low ? 'yellow' : 'emerald'): the head's tile — yellow
+  // under the target (else the floor), as the answer's "under the target".
+  const against = view.meter.target ?? view.meter.floor
+  const low = view.meter.now !== null && against !== null && view.meter.now < against
+  const mark = design ? { ...sectionMarkOf(model.flow, 'margin'), ...(low ? { tone: 'yellow' as const } : {}) } : {}
   return (
-    <Section id="margin" title={title} answer={design ? <DesignMarginAnswer view={view} detail={detail} /> : lineOf(view.answer.map(say))} buttons={buttons} more={design ? undefined : <LineMenuButton label={t('moneyTab.margin.more')} items={items} />} info={info}>
+    <Section id="margin" {...mark} title={title} answer={design ? <DesignMarginAnswer view={view} detail={detail} /> : lineOf(view.answer.map(say))} buttons={buttons} more={design ? undefined : <LineMenuButton label={t('moneyTab.margin.more')} items={items} />} info={info}>
       <div className="fw-om-mg">
         {design ? null : tiles}
         <div className="fw-om-mg-m">

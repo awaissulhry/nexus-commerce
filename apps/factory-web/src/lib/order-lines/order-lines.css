@@ -87,10 +87,17 @@
    or the people sit in a read-only field (the DS field's border and radius). */
 .fw-ol-cell.is-field > .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-ol-cell.is-field > .fw-ol-cellbtn:hover { border-color: var(--nds-border-strong); }
+/* owr-s2-30 (opt-in `countedOpensSizes`; prototype rec.js linesTab `input.cin.le.num`): counted Pieces as the design's field, the number at
+   its right edge, as wide as the read-only box it replaces. */
+.fw-ol-cell.fw-ol-num.is-field > .fw-ol-cellbtn { justify-content: flex-end; max-width: 7rem; margin-inline-start: auto; }
 .fw-ol-fieldbox { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; max-width: 7rem; min-height: 2rem; padding: 0 var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-strong); }
 
 /* owr-s2-12 step 6 (walk 49; prototype rec.js): a confirmed order's Pieces typed and not asked yet — the cell in orange */
 .fw-ol-cell.is-asked input { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
+/* owr-s2-31 (look M-109; prototype rec.js linesTab `.cin.le.on`): with `confirmedFields` an asked Material keeps its select in orange too;
+   made to measure (no run to type over) reads in a field's box, its words from the left. Only the opt-in host draws these. */
+.fw-ol-cell.is-asked select { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }
+.fw-ol-fieldbox.is-text { justify-content: flex-start; max-width: none; color: var(--nds-text); }
 /* owr-s2-17 (P/portal.js composeWin `.s2e.cmp-none`): the empty table's line with its info mark before the words. */
 .fw-ol-none { display: flex; align-items: flex-start; gap: var(--nds-space-6); }
 .fw-ol-none > svg { flex: none; margin-top: 2px; }

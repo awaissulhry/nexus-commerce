@@ -297,7 +297,7 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
     expect(frame({ ...baseBand, chatInBand: true, doorsOnPage: true }, { props: PANEL, chat: chatPanel() })).toContain('aria-keyshortcuts="Meta+J Control+J"')
     expect(frame(baseBand, { props: PANEL, chat: chatPanel() })).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
     const order = readFileSync(new URL('../../sales/orders/record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(order).toContain('{ design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName }')
+    expect(order).toContain('{ design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.tradeName ?? order.party?.legalName }') // owr-s2-30: pin moved (B-4, the short name)
   })
 })
 

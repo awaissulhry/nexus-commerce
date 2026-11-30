@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, floorWrite, type TaskOutcome } from '../tasks/shared/task-api'
 
@@ -16,9 +17,12 @@ import { floorRead, floorWrite, type TaskOutcome } from '../tasks/shared/task-ap
 
 const department = z.object({ id: z.string(), number: z.number().int(), name: z.string(), shortName: z.string().nullable().optional(), nameI18n: z.record(z.string(), z.string()).nullable().optional(), tone: z.string(), icon: z.string() })
 
-/** owb-fl-lm8 (look row 31): an order's picture as the floor may see it; one with no address yet (`src` null) is no picture. */
-const chainPicture = z.object({ fileId: z.string(), src: z.string().nullable() })
-const pictureOrNull = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), z.object({ fileId: z.string(), src: z.string() }).nullable())
+/**
+ * owb-fl-lm8 (look row 31): an order's picture as the floor may see it; one with no address yet (`src` null) is no picture.
+ * owr-s5-23 step 6: `src` as the browser opens it (`browserAddress`: the local store's API path through this app's `/api`).
+ */
+const chainPicture = z.object({ fileId: z.string(), src: z.string().transform(browserAddress).nullable() })
+const pictureOrNull = z.preprocess((value) => (value && typeof value === 'object' && (value as { src?: unknown }).src == null ? null : value), z.object({ fileId: z.string(), src: z.string().transform(browserAddress) }).nullable())
 export type ChainPicture = { readonly fileId: string; readonly src: string }
 
 export const floorChainSchema = z.object({

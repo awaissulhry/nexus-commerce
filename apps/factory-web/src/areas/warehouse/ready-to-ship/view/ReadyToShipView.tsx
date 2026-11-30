@@ -181,7 +181,8 @@ function ShipmentChipOf({ status }: { status: ShipmentRow['status'] }): ReactEle
   if (status === 'SHIPPED') return <StateChip life="SHIPPED" />
   if (status === 'DELIVERED') return <StateChip life="DELIVERED" />
   const mark = status === 'PACKED' ? Package : status === 'CANCELLED' ? XCircle : FileText
-  return <StateChip chip={{ words: s(`status.${status}`), tone: status === 'PACKED' ? 'info' : 'neutral', mark, line: true }} />
+  // owr-s3-20 (ship.js:207 → :140 shRow → :29 shChip → :20 SH_STATE packed = violet): the same chip as the order's Shipments tab draws
+  return <StateChip chip={{ words: s(`status.${status}`), tone: status === 'PACKED' ? 'violet' : 'neutral', mark, line: true }} />
 }
 
 const ROW_ICON: Readonly<Partial<Record<ShipmentRow['status'], ReactNode>>> = Object.freeze({

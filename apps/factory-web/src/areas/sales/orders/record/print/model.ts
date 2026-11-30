@@ -255,3 +255,15 @@ export function againBodyOf(form: AgainForm, pages: readonly AgainPage[], cards:
 
 /** The reasons in the window's order, each with its word key. */
 export const AGAIN_REASON_KEYS: readonly { readonly reason: AgainReason; readonly key: string }[] = AGAIN_REASONS.map((reason) => ({ reason, key: `again.reason.${reason}` }))
+
+// ---- owr-s2-30 (M-118; prototype reprint.js rpMay, app.js:229 rpNoWord "You print again after the work started") ----------------------
+/** The order statuses after the first print where Print again… is offered (the design's `production` and `ready` lives). */
+export const PRINT_AGAIN_STATUSES = ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
+/**
+ * Whether the order page draws "Print again…": for who prints (production.print.start), on an order in production or later, and only
+ * once the order HAS work orders — the first print makes them. An order in production with none was never printed (the look copy's
+ * SEED-SO-W39-02: its print sheet answers 404 "Nothing was printed yet"), so there is nothing to print again.
+ */
+export function printAgainShownOf(order: { readonly status: string; readonly workOrders: number }, printStart: boolean): boolean {
+  return printStart && (PRINT_AGAIN_STATUSES as readonly string[]).includes(order.status) && order.workOrders > 0
+}

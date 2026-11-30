@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
 import { uploadTo } from '../basket/help/api'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
@@ -40,7 +41,12 @@ const name = z.string().nullable().catch(null)
 export const stateSchema = z.object({ on: z.boolean() })
 
 const lastSchema = z.object({ face, name, kind, text: z.string().catch(''), mention, erased: z.boolean().catch(false), at: z.string() })
-const pictureSchema = z.object({ fileId: z.string(), src: z.string(), expiresAt: z.string().nullable().catch(null) })
+/**
+ * owr-s5-23 step 6 (look4: a broken photo bubble): every `src` below is a stored file's short link as the API gives it — R2's absolute,
+ * the local store's a path ON THE API (`/local-files?token=…`) that this web host answers 404. Read through `browserAddress` (this app's
+ * `/api` proxy for a path; an absolute address as it is), as every office and portal reader does — once, here at the parse.
+ */
+const pictureSchema = z.object({ fileId: z.string(), src: z.string().transform(browserAddress), expiresAt: z.string().nullable().catch(null) })
 
 export const chatRowSchema = z.object({
   key: z.string(),
@@ -66,7 +72,7 @@ const seconds = z.number().int().positive().nullable().catch(null)
  * A photo or a voice message: `src` a short link (60 s) only for a checked file, else null (the held tile); `expiresAt` its end;
  * owr-s5-9 `seconds` a voice note's length (null: none said).
  */
-const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable().catch(null), expiresAt: z.string().nullable().catch(null), seconds })
+const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().transform(browserAddress).nullable().catch(null), expiresAt: z.string().nullable().catch(null), seconds })
 const quoteSchema = z.object({ id: z.string(), face, name, kind, text: z.string().catch(''), erased: z.boolean().catch(false) })
 
 /**

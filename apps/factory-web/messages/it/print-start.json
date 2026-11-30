@@ -80,6 +80,7 @@
     "allCards": "Tutte",
     "noCards": "Nessuna",
     "cardsMissing": "Non è stato possibile leggere le schede cesto. Le pagine si stampano comunque.",
+    "notPrinted": "Si stampa di nuovo dopo l’avvio del lavoro. Prima, stampa e avvia il lavoro.",
     "noCardsOnFloor": "Nessun cesto di questo ordine è in produzione.",
     "printedTimes_one": "stampata {count} volta",
     "printedTimes_other": "stampata {count} volte",

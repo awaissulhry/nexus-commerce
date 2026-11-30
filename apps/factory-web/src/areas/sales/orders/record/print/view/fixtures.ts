@@ -36,5 +36,6 @@ export const designScreen = defineDesignScreen<PrintAgainViewModel>({
     { id: 'small-change-empty', label: 'A small change without words', model: model({ ...ALL, reason: 'SMALL_CHANGE', note: '' }) },
     { id: 'lost-one-card', label: 'Lost: one card', model: model({ ...ALL, pages: new Set(), cards: new Set(['bn-3']), reason: 'LOST' }) },
     { id: 'cards-missing', label: 'The cards could not be read', model: model({ ...ALL, cards: new Set() }, { cards: [], cardsMissing: true }) },
+    { id: 'not-printed', label: 'Never printed (owr-s2-30, M-118): in production with no first print', model: model({ pages: new Set(), cards: new Set(), reason: null, note: '' }, { state: 'notPrinted', pages: [], cards: [] }), note: 'The design’s words: “You print again after the work started. Before that, print and start the work.” Close alone.' },
   ],
 })

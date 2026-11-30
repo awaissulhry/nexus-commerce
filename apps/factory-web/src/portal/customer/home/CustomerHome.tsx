@@ -191,7 +191,7 @@ function HomeContainer() {
 
   // ── the model ──
   const queue = approvalIds(tasks.model.groups)
-  const waitingRows = [...(seesOrders ? orderWaitsOf(orders.value, prefix, locale) : []), ...(tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals))]
+  const waitingRows = [...(seesOrders ? orderWaitsOf(orders.value, prefix, locale) : []), ...(tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null))]
   const waitingState: Async = tasks.model.state === 'loading' || (seesOrders && orders.state === 'loading') ? 'loading' : tasks.model.state === 'error' || (seesOrders && orders.state === 'error') ? 'error' : 'ready'
   const waitingCount = waitingCountOf(waitingRows)
   // New order for who may order and for who keeps drafts (the brand's Designer starts one there); nothing is sent from a preview.

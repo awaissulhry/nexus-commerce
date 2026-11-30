@@ -24,9 +24,9 @@ import './look.css'
  */
 
 /** Facts as small caps labels over their values, in as many columns as fit (the design's `kv`). */
-export function KeyValues({ rows }: { rows: readonly (readonly [string, ReactNode] | null | false)[] }): ReactNode {
+export function KeyValues({ rows, two = false }: { rows: readonly (readonly [string, ReactNode] | null | false)[]; /** owr-s2-31: two columns at every width (the Lines tab's Totals: 2 × 2). */ two?: boolean }): ReactNode {
   return (
-    <dl className="fw-pkv">
+    <dl className={two ? 'fw-pkv is-two' : 'fw-pkv'}>
       {rows
         .filter((row): row is readonly [string, ReactNode] => !!row)
         .map(([label, value]) => (
