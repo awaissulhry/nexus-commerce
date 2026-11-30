@@ -1,12 +1,13 @@
 'use client'
 
-import { AlertTriangle, CircleCheck, Hourglass, Info, Lock } from 'lucide-react'
+import { AlertTriangle, CircleCheck, Hourglass, Info, Lock, Send } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Textarea } from '../../i18n/ds-parts'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { reviewPointsOf, type ReviewDraft } from '../review-send'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import '../order-draft.css'
+import { formatMoney } from '../../i18n/format'
 
 /**
  * owb-po3.4 — the window "Review and send" (design § 5h; prototype sheet.js `sendModal`) for ONE or MANY drafts: each draft's lines and
@@ -49,7 +50,7 @@ function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: 
   const one = model.drafts.length === 1
   const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: model.held, busy: model.busy }
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={t('review.sub')} act={act} size="lg" closeHeld={model.busy ? t('window.busy') : null}>
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Send} tone="blue" title={one ? t('review.title') : t('review.titleMany', { n: model.drafts.length })} subtitle={t('review.sub')} act={act} size="lg" closeHeld={model.busy ? t('window.busy') : null}>
       <ReviewSendBody model={model} actions={actions} />
     </WindowShell>
   )
@@ -61,7 +62,7 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
   const { t } = words
   const money = (amount: string) => {
     const number = Number(amount)
-    return Number.isFinite(number) ? new Intl.NumberFormat(words.locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency: model.currency }).format(number) : amount
+    return Number.isFinite(number) ? formatMoney(number, model.currency, words.locale) : amount
   }
   if (model.results) {
     return (

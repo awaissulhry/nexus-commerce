@@ -303,13 +303,14 @@ describe('B-TH-236: Correct, “In reply to”, “Corrected below”, the amoun
   })
 
   it('an office note’s amount in the reader’s numbers, on its own line with the lock (the API sends it to price readers only)', () => {
-    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'en-GB')).toBe('€18,450.00')
-    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'it-IT')).toMatch(/18\.450,00\s?€/)
+    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'en-GB')).toBe('€ 18,450')
+    expect(amountWords({ value: 1_845_000, currency: 'EUR' }, 'it-IT')).toMatch(/^18\.450\s€$/)
+    expect(amountWords({ value: 1_845_050, currency: 'EUR' }, 'en-GB')).toBe('€ 18,450.50')
     const html = card({ ...NOTE, amount: { value: 125_000, currency: 'EUR' } })
-    expect(textOf(html)).toContain('Amount €1,250.00')
+    expect(textOf(html)).toContain('Amount € 1,250')
     expect(html).toContain('class="fw-rt-bline fw-rt-amount"')
-    // Italian numbers group from five digits (CLDR minimumGroupingDigits 2): 1250,00 €, 18.450,00 €.
-    expect(textOf(card({ ...NOTE, amount: { value: 125_000, currency: 'EUR' } }, CONTEXT, 'it'))).toMatch(/Importo 1\.?250,00\s?€/)
+    // Italian numbers group from five digits (CLDR minimumGroupingDigits 2): 1250 €, 18.450 € (owr-b-10: no cents on a whole amount).
+    expect(textOf(card({ ...NOTE, amount: { value: 125_000, currency: 'EUR' } }, CONTEXT, 'it'))).toMatch(/Importo 1\.?250\s€/)
     expect(textOf(card(NOTE))).not.toContain('Amount')
   })
 
