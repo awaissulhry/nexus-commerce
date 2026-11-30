@@ -816,7 +816,7 @@
       "restricted_other": "{count} ordini limitati",
       "skippedNotOrder_one": "{count} saltato: non ancora confermato, o già limitato",
       "skippedNotOrder_other": "{count} saltati: non ancora confermati, o già limitati",
-      "designer": "Dai al grafico…",
+      "designer": "Dai la grafica al grafico",
       "left_one": "{count} rimasto: confermalo dopo",
       "left_other": "{count} rimasti: confermali dopo"
     },
