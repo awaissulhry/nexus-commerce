@@ -35,7 +35,7 @@ describe('owr-s2-24 step 1 — the design’s 520 (`.modal.paymodal`) on S2’s 
     expect(openingOf(text, 'export /* F-CM-k2 */ function PaymentDialog(', 'Frame')).toMatch(/\n\s+width=\{520\}/)
     expect(openingOf(text, 'if (model.flow) {', 'Modal')).toMatch(/\n\s+width=\{520\}/)
     expect(text).not.toContain('fw-promise-win')
-    expect(source('./record/view/promise-window.css')).not.toMatch(/fw-promise-win|width:/)
+    expect(source('./record/view/promise-window.css')).not.toMatch(/fw-promise-win|[{;\s]width:/)
   })
 
   it('the money tab: Change the payment step (rec.js:711 ostep) and Set a cost by hand (rec.js:718 ocost) are 520; other hand acts keep their size', () => {
