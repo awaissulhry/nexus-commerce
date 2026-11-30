@@ -14,7 +14,7 @@ import { DraftDoorProvider } from './words'
 
 const file = (over: Partial<DraftFile> = {}): DraftFile => ({ id: 'f-1', lineId: null, originalName: 'race-suit-mockup.png', kind: 'PHOTO', contentType: 'image/png', sizeBytes: 24000, status: 'AVAILABLE', version: 1, createdAt: '2026-11-30T08:00:00.000Z', ...over })
 const model = (over: Partial<FilesBoxModel> = {}): FilesBoxModel => ({ files: [file()], logos: ['f-1'], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race suits', dropKey: 'mail.drop', accept: '.png', ...over })
-const draw = (over: Partial<FilesBoxModel> = {}, onUsePicture: ((value: DraftFile) => void) | undefined = () => undefined) =>
+const draw = (over: Partial<FilesBoxModel> = {}, onUsePicture: ((value: DraftFile) => void) | null = () => undefined) =>
   render(createElement(DraftDoorProvider, { door: 'portal', children: createElement(FilesBox, { model: model(over), actions: { onLogo: () => undefined, ...(onUsePicture ? { onUsePicture } : {}) }, logo: true }) }))
 
 describe('walk 108 — a mockup file row: "mockup", "Use … as the picture of the order", "the picture of the order"', () => {
@@ -31,7 +31,7 @@ describe('walk 108 — a mockup file row: "mockup", "Use … as the picture of t
     expect(now).not.toContain('as the picture of the order"')
     expect(draw({ files: [file({ status: 'SCANNING' })] })).not.toContain('as the picture of the order"')
     expect(draw({ files: [file({ contentType: 'text/csv', originalName: 'sizes.csv' })] })).not.toContain('as the picture of the order"')
-    expect(draw({}, undefined)).not.toContain('as the picture of the order"')
+    expect(draw({}, null)).not.toContain('as the picture of the order"')
   })
 
   it('the window passes the act on; the host saves it at once through the request’s picture door', () => {
