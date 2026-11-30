@@ -19,7 +19,8 @@ const later = (ms: number) => new Date(COUNTED.getTime() + ms)
 const op = (id: string, seq: number): ScanOperation => ({ id, seq, code: `OP-${seq}`, name: `Step ${seq}`, scanRequired: true, workCentreKind: 'SEWING', unplanned: false }) as ScanOperation
 const OPERATIONS = [op('op-cut', 10), op('op-sew', 20), op('op-qc', 30)]
 
-const scan = (over: Partial<ScanFact> & { readonly id: string }): ScanFact & { readonly reason: string | null; readonly subcontractReceiptLineId: string | null } => ({
+type OfficeScan = ScanFact & { readonly reason: string | null; readonly subcontractReceiptLineId: string | null }
+const scan = (over: Partial<OfficeScan> & { readonly id: string }): OfficeScan => ({
   kind: 'REPORT',
   bundleId: BUNDLE,
   workOrderOperationId: 'op-cut',
