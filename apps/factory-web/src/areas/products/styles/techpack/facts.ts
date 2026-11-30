@@ -2,6 +2,7 @@ import { TECH_PACK_SECTIONS, type TechPackAudience, type TechPackSection } from 
 import type { StyleView } from '../api'
 import type { StyleTab } from '../model'
 import type { StylePdf, TechPackView } from './api'
+import { lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
 
 /**
  * owr-s4-7 (round 38, prototype techpack.js techFacts / prodTechTab) — the Tech pack tab's facts, pure: what ONE reader's copy says, part by
@@ -95,8 +96,12 @@ export const isProtective = (style: Pick<StyleView, 'ppeCategory'>): boolean => 
 /** Made to measure: no size list, cut to the rider's measurements (the product's own read). */
 export const isMadeToMeasure = (style: Pick<StyleView, 'mtmAllowed' | 'sizes'>): boolean => style.mtmAllowed && style.sizes.length === 0
 export const bomLines = (view: Pick<TechPackView, 'bom'>): Line[] => (view.bom ? view.bom.sections.flatMap((section) => section.lines) : [])
-/** The leathers of the material list (the product's main material in the design: "Kangaroo or Cowhide"). */
-export const leathersOf = (view: Pick<TechPackView, 'bom'>): string[] => [...new Set(bomLines(view).filter((line) => line.material.kind === 'LEATHER').map((line) => line.material.name))]
+/**
+ * The product's main material by name (the design's "Kangaroo or Cowhide", techpack.js:79). owr-s4-15b (look round 3 TP-5 b / C4: the cover
+ * named the material list's leather while the Overview, the sheet and its PDF said "Not chosen yet"): the copy's `mainMaterial`, the
+ * server's ONE rule (factory-domain product/sheet/paper mainMaterialNamesOf) — the gate, Materials, the Overview and the sheet read it too.
+ */
+export const leathersOf = (view: Pick<TechPackView, 'style'>): string[] => [...(view.style.mainMaterial ?? [])]
 /** The pictures that carry the pins: the FRONT and the BACK (BASE StyleImage.view). */
 export const pictureOfView = (view: Pick<TechPackView, 'sketches'>, side: 'FRONT' | 'BACK') => (view.sketches ?? []).find((picture) => picture.view === side) ?? null
 /** A share of the picture ("0.4215") as percent (42.15). */
@@ -156,7 +161,8 @@ export function techFacts(view: TechPackView, style: StyleFacts): TechFacts {
       case 'BOM': {
         const miss: Gap[] = []
         if (lines.length === 0) miss.push({ words: { key: 'techpack.face.gap.bomEmpty' }, go: { tab: 'bom' } })
-        if (protective && leathersOf(view).length === 0) miss.push({ words: { key: 'techpack.face.gap.noMaterial' }, go: { tab: 'bom' } })
+        // owr-s4-15b (look SP-7 / TP-5, ONE rule): the gap is the release gate's leather check (factory-domain sheet/paper lacksLeather).
+        if (lacksLeather(style, leathersOf(view))) miss.push({ words: { key: 'techpack.face.gap.noMaterial' }, go: { tab: 'bom' } })
         const answer: Words = lines.length === 0 ? { key: 'techpack.face.mats.empty' } : style.baseSize ? { key: 'techpack.face.mats.answer', params: { count: lines.length, base: style.baseSize } } : { key: 'techpack.face.mats.answerNoBase', params: { count: lines.length } }
         return { ...base, count: lines.length || null, answer, miss }
       }
