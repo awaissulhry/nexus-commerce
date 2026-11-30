@@ -308,6 +308,50 @@
         "BOTTOM_MIDDLE": "in basso al centro",
         "BOTTOM_RIGHT": "in basso a destra"
       }
+    },
+    "now": {
+      "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
+      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+      "allReady": "Ogni pezzo è pronto.",
+      "lead": "{now} → poi {next}.",
+      "leadOnly": "Ora in {now}.",
+      "passed": "Passati:",
+      "ready": "Pronti {k} di {n}",
+      "onIt": "Ci lavora:",
+      "ask": "Chiedi un aggiornamento"
+    },
+    "baskets": {
+      "title": "Cesti",
+      "basket": "Cesto",
+      "piece": "Pezzo",
+      "where": "Dove si trova",
+      "howFar": "A che punto",
+      "worker": "Operaio",
+      "open": "Apri",
+      "stepOf": "Passo {k} di {n}",
+      "allDone_one": "{n} passo fatto",
+      "allDone_other": "Tutti i {n} passi fatti",
+      "before": "Non ancora seguito.",
+      "none_one": "Ancora nessun cesto. {count} riga aspetta un cesto: {lines}.",
+      "none_other": "Ancora nessun cesto. {count} righe aspettano un cesto: {lines}.",
+      "late_one": "{count} cesto è in ritardo.",
+      "late_other": "{count} cesti sono in ritardo."
+    },
+    "promise": {
+      "door": "Cambia la promessa…",
+      "title": "Cambia la promessa",
+      "sub": "{number} · ora {day}",
+      "notSet": "non impostata",
+      "date": "Nuova data promessa",
+      "why": "Perché (se vuoi)",
+      "whyNone": "Nessun motivo",
+      "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
+      "save": "Salva la promessa"
+    },
+    "money": {
+      "takingOut": "Il pagamento viene tolto…",
+      "takingOutHint": "Viene tolto tra 6 secondi. Annulla, e non viene tolto nulla.",
+      "undo": "Annulla"
     }
   }
 }

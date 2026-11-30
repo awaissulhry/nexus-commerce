@@ -308,6 +308,50 @@
         "BOTTOM_MIDDLE": "bottom middle",
         "BOTTOM_RIGHT": "bottom right"
       }
+    },
+    "now": {
+      "before": "Not followed yet: production starts when the order is confirmed.",
+      "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
+      "allReady": "Every piece is ready.",
+      "lead": "{now} → {next} next.",
+      "leadOnly": "{now} now.",
+      "passed": "Passed:",
+      "ready": "Ready {k} of {n}",
+      "onIt": "On it:",
+      "ask": "Ask for an update"
+    },
+    "baskets": {
+      "title": "Baskets",
+      "basket": "Basket",
+      "piece": "Piece",
+      "where": "Where it is",
+      "howFar": "How far",
+      "worker": "Worker",
+      "open": "Open",
+      "stepOf": "Step {k} of {n}",
+      "allDone_one": "All {n} step done",
+      "allDone_other": "All {n} steps done",
+      "before": "Not followed yet.",
+      "none_one": "No basket yet. {count} line waits for a basket: {lines}.",
+      "none_other": "No basket yet. {count} lines wait for a basket: {lines}.",
+      "late_one": "{count} basket is late.",
+      "late_other": "{count} baskets are late."
+    },
+    "promise": {
+      "door": "Change the promise…",
+      "title": "Change the promise",
+      "sub": "{number} · now {day}",
+      "notSet": "not set",
+      "date": "New promised date",
+      "why": "Why (if you want)",
+      "whyNone": "No reason given",
+      "sees": "The customer sees the new date at once. The history keeps the old one.",
+      "save": "Save the promise"
+    },
+    "money": {
+      "takingOut": "Taking out the payment…",
+      "takingOutHint": "It goes out in 6 seconds. Undo, and nothing is taken out.",
+      "undo": "Undo"
     }
   }
 }

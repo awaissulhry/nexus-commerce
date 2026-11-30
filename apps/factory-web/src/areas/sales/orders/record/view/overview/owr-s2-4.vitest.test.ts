@@ -8,6 +8,7 @@ import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
 import { cardChangedOf, sizesLineOf } from '../../lines-table'
 import { EMPTY_DRAFT } from '../../lines-draft'
 import { mockPagesOf, pageSizeWordsOf } from '../../overview/mockup'
+import { basketsAnswerOf, nowSentenceOf, onItOf, readyOfBaskets } from '../../production/flow-now'
 
 /**
  * owr-s2-4 (the office order page; LF2 look/S2 rows S2-11 … S2-18, re-shoot M-2, M-3, M-46, M-48, M-86) — the prototype's face of the
@@ -133,5 +134,87 @@ describe('owr-s2-4 step 1 (O7): the mockup viewer (prototype ui.js mockViewer)',
     expect(read('./WhereCard.tsx')).toContain('mockup={/* owr-s2-4 step 1 (O7)')
     expect(read('./FlowParts.tsx')).toContain('{mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}')
     for (const key of ['owr.mock.openBig', 'owr.mock.openBigShort', 'owr.mock.page', 'owr.mock.a4', 'owr.mock.mm', 'owr.mock.of', 'owr.mock.code', 'owr.mock.placedBy', 'owr.mock.usual', 'owr.mock.place', 'owr.mock.strip', 'owr.mock.thumb', 'owr.mock.close', 'owr.mock.drawing', 'owr.mock.failed', 'owr.mock.region.TOP_RIGHT', 'owr.mock.region.BOTTOM_LEFT']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design says them (prototype rec.js productionTab)', () => {
+  const stitching = { no: 3, tone: 'pink' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'd3' }
+  const cutting = { no: 2, tone: 'blue' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd2' }
+  const basket = (id: string, dept: typeof stitching | null, done: number, worker: string | null = null) => ({ card: { bundleId: id, code: id, progress: { done, total: 6 }, worker: worker ? { name: worker } : null }, dept })
+  it('the sentence: before the yes "Not followed yet"; never on an order in production (M-3); no basket; every piece ready; the one furthest behind', () => {
+    expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, next: null })).toEqual({ kind: 'before' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, next: null })).toEqual({ kind: 'none' })
+    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], next: null })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], next: 'SEWING' })).toEqual({ kind: 'lead', dept: 'Cutting', next: 'SEWING' })
+  })
+  it('"Ready k of n" counts the baskets past their last department; "On it:" names each worker once, never one of a ready basket', () => {
+    expect(readyOfBaskets([basket('B-1', null, 6), basket('B-2', stitching, 2)])).toEqual({ ready: 1, of: 2 })
+    expect(readyOfBaskets([])).toBeNull()
+    expect(onItOf([basket('B-1', stitching, 2, 'Omar Esempio'), basket('B-2', cutting, 1, 'Omar Esempio'), basket('B-3', null, 6, 'Nadia Esempio')])).toEqual(['Omar Esempio'])
+  })
+  it('the Baskets answer: before the yes; no basket names the lines that wait; late baskets counted', () => {
+    expect(basketsAnswerOf({ status: 'DRAFT', baskets: [], lines: [] })).toEqual({ kind: 'before' })
+    expect(basketsAnswerOf({ status: 'CONFIRMED', baskets: [], lines: ['Seed jacket · Black'] })).toEqual({ kind: 'none', lines: ['Seed jacket · Black'] })
+    expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [{ card: { bundleId: 'b', late: { days: 2 } }, dept: stitching }], lines: [] })).toEqual({ kind: 'late', count: 1 })
+  })
+  it('the tab: Production now draws FlowNow on the real page, Ask for an update is a plain head button; Baskets is the design\'s title', () => {
+    const now = read('../production/NowSection.tsx')
+    expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} />')
+    expect(now).toContain("const askButton = model.flow && mayAsk ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" onClick={ask}>")
+    const flowNow = read('../production/FlowNow.tsx')
+    expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments} kind="baskets" />')
+    expect(flowNow).toContain("<b>{f('owr.now.passed')}</b>")
+    expect(flowNow).toContain("{f('owr.now.onIt')}")
+    expect(read('../production/WorkOrdersSection.tsx')).toContain("title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')}")
+    // at 1440 the steps table follows its half column, never the tab: no column breaks words letter by letter (M-3)
+    const css = read('../production/flow-production.css')
+    expect(css).toContain('.fw-pt-col { container: ptcol / inline-size; }')
+    expect(css).toContain('.fw-pt-cols .fw-pt-steps-hd { display: none; }')
+    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.ready', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (prototype rec.js prodModal promise)', () => {
+  it('its way in is "Change the promise…" in the head of Dates & plan (not the tile\'s Change…) on the real page', () => {
+    const dates = read('../production/DatesSection.tsx')
+    expect(dates).toContain("buttons={model.flow && model.can.manage ? [<PromiseDoor key=\"promise\"")
+    expect(dates).toContain('door: model.can.manage && !model.flow ? (')
+  })
+  it('520 wide, the calendar tile, "<number> · now <day>", the two fields side by side, one sentence, "Save the promise"', () => {
+    const dialogs = read('../Dialogs.tsx')
+    expect(dialogs).toContain('className="fw-promise-win"')
+    expect(dialogs).toContain("subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}")
+    expect(dialogs).toContain('<div className="fw-promise-two">')
+    expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
+    expect(read('../promise-window.css')).toContain('.nds-modal.md.fw-promise-win { width: min(520px,')
+    // the office note goes (neither the law nor the order log needs it); the reason stays the curated list (the customer reads it)
+    const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))
+    expect(flow).not.toContain("t('promise.note')")
+    expect(flow).toContain('promiseReasonChoices(locale, (key) => t(key))')
+    for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyNone', 'owr.promise.sees', 'owr.promise.save']) has(key)
+  })
+})
+
+describe('owr-s2-4 step 4 (O15): "Taking out… · Undo" — the take-out is sent only after 6 s; Undo sends nothing', () => {
+  it('the wait is the design\'s 6 s', () => {
+    expect(read('../../use-money-acts.ts')).toContain('export const TAKE_OUT_WAIT_MS = 6000')
+  })
+  it('the press starts a timer, never the call; the call is the timer\'s; Undo clears it; the page left clears it (nothing sent)', () => {
+    const acts = read('../../use-money-acts.ts')
+    const press = acts.slice(acts.indexOf('    onUndoPayment: ({ paymentId, requestId, reason, lockReason }) => {'), acts.indexOf('    onTakeOutUndo: () => {'))
+    expect(press).not.toContain('undoDepositPayment(')
+    expect(press).toContain('takeOutTimer.current = setTimeout(() => {')
+    expect(press).toContain('sendTakeOut({ paymentId, requestId, reason, lockReason })')
+    expect(press).toContain('}, TAKE_OUT_WAIT_MS)')
+    const undo = acts.slice(acts.indexOf('    onTakeOutUndo: () => {'))
+    expect(undo.slice(0, 200)).toContain('clearTimeout(takeOutTimer.current)')
+    expect(acts).toContain('    () => () => {\n      if (takeOutTimer.current) clearTimeout(takeOutTimer.current)')
+    expect(acts.slice(acts.indexOf('const sendTakeOut'), acts.indexOf('  const actions: MoneyActsActions'))).toContain('undoDepositPayment(api, paymentId,')
+  })
+  it('the window closes at once; the Money tab says "Taking out…" with Undo while the 6 s run', () => {
+    expect(read('../../money/view/MoneyDialogs.tsx')).toContain("actions?.onUndoPayment?.({ paymentId, requestId, reason, ...(lockAsked ? { lockReason } : {}) })\n        actions?.onDialog?.(null)")
+    expect(read('../../money/view/MoneyTab.tsx')).toContain('{model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}')
+    for (const key of ['owr.money.takingOut', 'owr.money.takingOutHint', 'owr.money.undo']) has(key)
   })
 })
