@@ -56,6 +56,11 @@ function CatalogueContainer() {
   const offline = useOffline()
   const allowed = frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.catalogue.view')
   const mayOrder = frame.me.permissions.includes('portal.orderRequests.manage')
+  // owr-s4-20c (look round 4: Dario, the brand's designer, was held "Only colleagues who may order…" while the design opens the window for
+  // any portal person, prod.js:155): "A new design…" follows the SERVER's own rule — its path (POST /portal/order-requests, then
+  // …/custom-lines) needs portal.orderDrafts.edit (the Buyer and the Designer, B-CP-070), never portal.orderRequests.manage (that stays
+  // for Send). No new right: the draft it opens is sent by a colleague who may order.
+  const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit')
   const filters = useMemo(() => filtersOf(search), [search])
 
   const [load, setLoad] = useState<Load>('loading')
@@ -134,6 +139,7 @@ function CatalogueContainer() {
   }, [offline])
 
   const held = orderHeld({ mayOrder, preview: frame.me.preview, offline })
+  const designHeld = orderHeld({ mayOrder: mayDraft, preview: frame.me.preview, offline })
   const add = (ids: readonly string[]) => {
     if (held || ids.length === 0) return
     router.push(newOrderHref(frame.prefix, { way: 'pick', styles: ids }))
@@ -144,7 +150,7 @@ function CatalogueContainer() {
   const { toast } = useToast()
   const askFactory = async () => {
     const current = design
-    if (!current || current.busy || held) return
+    if (!current || current.busy || designHeld) return
     const name = current.name.trim().slice(0, NEW_DESIGN_NAME_MAX)
     // owr-s4-11 (look SP-P8): the button is solid; a press without a name says why at the name field (the design's prodNew).
     const refused = newDesignHeld(current)
@@ -183,7 +189,7 @@ function CatalogueContainer() {
       ? catalogueBandOf({
           words,
           start: newOrderHref(frame.prefix),
-          startHeld: held ? words.t(held) : null,
+          startHeld: designHeld ? words.t(designHeld) : null,
           labels: { title: tp('list.title'), start: tp('list.newDesign') },
           onStart: () => setDesign((open) => open ?? { name: '', kind: 'suit', busy: false, problem: null }),
           startIcon: <Plus size={14} aria-hidden />,
