@@ -25,9 +25,6 @@
     "accounting": "Accounting",
     "auditRoom": "Audit room"
   },
-  "rail": {
-    "withBadge": "{area}, {badge}"
-  },
   "top": {
     "home": "{name} portal: Home"
   },

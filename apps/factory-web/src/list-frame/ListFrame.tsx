@@ -12,7 +12,9 @@ import {
   LoadedRowsSelectionHeader,
   NexusGrid,
   SelectionLabel,
+  groupToneClasses,
   type ColDef,
+  type ColGroupDef,
   type GridApi,
   type GridReadyEvent,
   type GridRowKind,
@@ -221,6 +223,50 @@ export interface ListFrameProps<T> {
    */
   inCard?: boolean
   // ── end owb-pd-wf1 ──
+  // ── owr-s2-10c step 1 (O8, O10a; prototype rec.js custList / ordersGrid `tr.strip`, v2.css `.sheet thead tr.strip th`), opt-in ──
+  /**
+   * The design's column-GROUP header row over the column names (CUSTOMER · NEEDS US · WORK · TALK): each group's words in small
+   * capitals on its DS group tone, over the columns it names. Drawn in the grid's header only — saved views, Customise, export, the
+   * phone cards and the bulk edit keep the flat columns. A column no group names gets an empty cell above it; a column moved out of
+   * its group splits the strip there. Absent (or empty): the grid's ONE header row, every list exactly as before.
+   */
+  columnGroups?: readonly ListColumnGroup[] | null
+  // ── end owr-s2-10c ──
+}
+
+/** owr-s2-10c: one group of the column-group header row (see ListFrameProps.columnGroups). */
+export interface ListColumnGroup {
+  /** A stable name for the group. */
+  readonly id: string
+  /** The strip's words ("Customer", "Needs us"); the CSS draws them in capitals. */
+  readonly label: string
+  /** One of the DS group tones (`--nds-grid-tone-<tone>-*`, light and dark). */
+  readonly tone: 'slate' | 'blue' | 'emerald' | 'yellow' | 'orange' | 'red' | 'violet' | 'pink' | 'cyan' | 'purple'
+  /** The ids of the columns under it (their `colId`, else their `field`). */
+  readonly columns: readonly string[]
+}
+
+const columnIdOf = <T,>(column: ColDef<T>): string => column.colId ?? (typeof column.field === 'string' ? column.field : '')
+
+/**
+ * owr-s2-10c (pure): the grid's column defs with the column-group header row — each run of adjacent shown columns of one group under
+ * ONE group def (its words, its tone's classes and `fw-list-group`), every other column as it was (AG pads its group cell). A hidden
+ * column rides with the run it sits in (it draws nothing, so it never splits a group). No groups: the SAME array, untouched.
+ */
+export function withColumnGroups<T>(columns: ColDef<T>[], groups: readonly ListColumnGroup[] | null | undefined): Array<ColDef<T> | ColGroupDef<T>> {
+  if (!groups || groups.length === 0) return columns
+  const groupOf = new Map<string, ListColumnGroup>()
+  for (const group of groups) for (const id of group.columns) groupOf.set(id, group)
+  const runs: { group: ListColumnGroup | null; children: ColDef<T>[] }[] = []
+  for (const column of columns) {
+    const last = runs.length > 0 ? runs[runs.length - 1] : undefined
+    const group = groupOf.get(columnIdOf(column)) ?? null
+    if (last && (column.hide === true || last.group === group)) last.children.push(column)
+    else runs.push({ group, children: [column] })
+  }
+  return runs.flatMap((run, index): Array<ColDef<T> | ColGroupDef<T>> =>
+    run.group ? [{ groupId: `${run.group.id}.${index}`, headerName: run.group.label, headerClass: [...groupToneClasses(run.group.tone, false), 'fw-list-group'], children: run.children }] : run.children,
+  )
 }
 
 /** F-SA-279: what a list that drives a dock tells the frame (see ListFrameProps.active). */
@@ -266,7 +312,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -343,6 +389,10 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // B-W2b-13: inline edit (the cells save through the list's bulk target), the modes, the bulk edit.
   const inline = useInlineEdit<T>({ edit: printing ? undefined : (editWithCustom ?? undefined), transport: listTools.transport, listKey: listTools.listKey, rowId, api: () => apiRef.current, t, markLabels: ds.cellSaveMark })
   const gridColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
+  // owr-s2-10c step 1: the column-group header row, only for a list that names its groups (none: the same columns, untouched); keyed on
+  // the groups' content, so a page's new array of the same groups keeps the defs.
+  const groupsKey = columnGroups && columnGroups.length > 0 ? JSON.stringify(columnGroups) : ''
+  const drawnColumns = useMemo(() => withColumnGroups(gridColumns, columnGroups), [gridColumns, groupsKey])
   // B-W2b-18: the phone card list is on unless the list says `cards={null}`.
   const cardsOn = cards !== null
   const offered = offeredModes(modes, cardsOn)
@@ -784,7 +834,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}
           rows={rowKind}
           rowData={gridRows as T[]}
-          columnDefs={gridColumns}
+          columnDefs={drawnColumns /* owr-s2-10c: gridColumns, with the column-group row when the list names groups */}
           {...(listTools.layout.density ? { density: listTools.layout.density } : {})}
           getRowId={getRowId}
           onGridReady={onGridReady}

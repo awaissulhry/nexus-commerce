@@ -31,6 +31,7 @@ import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDia
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
 import { LinesTab } from './LinesTab'
+import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
 import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
@@ -43,6 +44,7 @@ import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
 import type { FilesActs, FilesActsModel, PortalFilesSide } from '../files-tab' // owb-po-lm4
 import '../orders.css'
 import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-143
+import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel } from './AskChangeWindow'
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from './ClaimWindow' // owr-s2-6 (P7)
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
@@ -140,6 +142,12 @@ export interface OrderRecordViewModel {
   // ---- F-CP-143 (customer page plan C3, D2): the customer's own price check on the Lines tab — a price holder's (its Buyer, Finance,
   // Admin); absent or null: none (anyone else reads "Prices are not part of your access.", and no call is made).
   priceCheck?: PriceCheckModel | null
+  /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
+  book?: OrderBookModel | null
+  /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
+  agreedHref?: string | null
+  /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
+  pricesHref?: string | null
   // ---- end F-CP-143
   /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
   lineAsks?: LineAsks  /** owb-po6.2: the money read (price grain; `hidden`: not built yet or refused — the round-1 cards) and the "I paid" window. */
@@ -151,6 +159,8 @@ export interface OrderRecordViewModel {
   claim?: ClaimWindowModel | null
   /** owr-s2-6 (walks 7 + 119; P/rec.js changesWindow): "Asks & changes" open — the ONE log's port, and whether its foot asks. */
   changes?: { readonly open: boolean; readonly log: ReadOrderLog | null; readonly ask: boolean } | null
+  /** owr-s2-17 (look S2-6; P/app.js `askchg`): the band's "Ask for a change…" window (three doors), open; absent or null: closed. */
+  askChange?: AskChangeWindowModel | null
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
@@ -197,8 +207,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   /** owr-s2-6 (walk 53): "<step> · € …" (this step) or "Another amount" (a part). */
   onNoticeMode?: (mode: 'step' | 'part') => void
   onNoticeClose?: () => void
-  /** owb-f1d: the proof of payment chosen (null: removed). */
-  onNoticeFile?: (file: File | null) => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
@@ -210,11 +218,15 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onChangesClose?: () => void
   onAskChange?: () => void
   claim?: ClaimWindowActions
+  /** owr-s2-17: the "Ask for a change" window's doors. */
+  askChange?: AskChangeWindowActions
   // F-PR-24: Report a problem on this order; its dialog.
   onReportProblem?: () => void
   report?: ReportProblemActions
   /** F-CP-143: "Your prices…", its window, read again. */
   priceCheck?: PriceCheckActions
+  /** owr-s2-7 step 1: link this order to a customer of the brand's book (it moves from another one). */
+  onBookPick?: (customerId: string) => void
   dialog?: {
     change?: ChangeDialogActions
     /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */
@@ -322,6 +334,8 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}
           />
         ) : null}
+        {/* owr-s2-17 (look S2-6): the band's "Ask for a change…" — the design's three doors */}
+        {model.askChange?.open ? <AskChangeWindow model={model.askChange} actions={actions?.askChange ?? { onClose: () => undefined }} /> : null}
         {/* owr-s2-6 (P7): Report a complaint or a return — the order's own window */}
         {model.claim ? <ClaimWindow model={model.claim} actions={actions?.claim ?? { onClose: () => undefined }} /> : null}
       </div>

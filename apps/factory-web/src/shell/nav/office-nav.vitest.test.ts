@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Banknote, Briefcase, ClipboardList, Handshake, Receipt, ShoppingBag } from 'lucide-react' // owr-b-12; owr-b-14: the Orders page's bag
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { bottomBarLayout } from '@nexus/ui/components/BottomBar/index'
 import { createScopedTranslator, messagesFor } from '../../lib/i18n/messages'
@@ -10,6 +11,7 @@ import { ALSO_NEEDS, builtRowsOnly } from './office-nav' // owr-b-2
 import { firstOfficePage, isOfficeDesigner } from './office-nav' // owb-of-lm15
 import { DESIGNER_AREAS, officePlacesFor, PERSON_MENU_ROWS, personMenuPages } from './office-nav' // owr-b-9
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { PHONE_TABS } from '../office/phone-bar' // owr-b-14 (14.4)
 
 const ids = (nav: typeof OFFICE_NAV) => nav.areas.map((area) => [area.id, (area.sections ?? []).flatMap((s) => s.items.map((i) => i.id))])
 const en = createScopedTranslator('en', messagesFor('en', ['shell']), 'shell')
@@ -382,7 +384,9 @@ describe('owr-: the rest\'s three office rows are declared, not shown — Prices
       expect(en(row.item.label), `en ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
       expect(it(row.item.label), `it ${row.item.label}`).not.toBe(row.item.label.slice(row.item.label.indexOf(':') + 1))
     }
-    expect(declaredRows.map((row) => it(row.item.label))).toEqual(["Di' all'ufficio", 'Prezzi per cliente', 'Prezzi concordati'])
+    // 11-30: none is left declared — S4 built both price pages (the NAV FLIPs of owr-s4-2 / owr-s4-4) and "Tell the office" is not
+    // built (no original design: the Owner, 2026-11-29 23:55). A row declared again must bring its en + it words (the loop above).
+    expect(declaredRows.map((row) => it(row.item.label))).toEqual([])
   })
 })
 // ── end owr- ──
@@ -450,3 +454,27 @@ describe('owr-: the office menu as the design — Design, Today · Sales · Prod
   })
 })
 // ── end owr- ──
+
+// ---- owr-b-12 (12.5 B-3; BASE look B-3): the rail's icons as the design draws them (prototype ui.js:117 Sales 'brief', :120 Finance 'bank';
+// the sprite's briefcase and banknote = lucide Briefcase and Banknote) ----
+describe('owr-b-12 B-3 — the rail icons: Sales a briefcase, Finance a banknote', () => {
+  it('the areas carry the design\'s icons (was a handshake and a receipt)', () => {
+    const areas = officeNavFor(permissionCheck([...templateOf('owner')!.permissions])).areas
+    expect(areas.find((area) => area.id === 'sales')?.icon).toBe(Briefcase)
+    expect(areas.find((area) => area.id === 'finance')?.icon).toBe(Banknote)
+    expect(areas.map((area) => area.icon)).not.toContain(Handshake)
+    expect(areas.map((area) => area.icon)).not.toContain(Receipt)
+  })
+})
+
+// ---- owr-b-14 (14.4; BASE look B-3): the Orders page in the Sales sub-sidebar draws the design's bag (prototype ui.js:117 Orders icon 'bag',
+// the sprite's i-bag `_sprite.html:3` = lucide ShoppingBag), the same icon as the phone bar's Orders tab ----
+describe('owr-b-14 B-3 — the Orders page icon: a shopping bag, as the design and the phone bar', () => {
+  it('Sales › Orders carries ShoppingBag (was a clipboard), the phone bar\'s Orders tab the same', () => {
+    const sales = officeNavFor(permissionCheck([...templateOf('owner')!.permissions])).areas.find((area) => area.id === 'sales')!
+    const orders = sales.sections!.flatMap((section) => section.items).find((item) => item.id === 'sales-orders')!
+    expect(orders.icon).toBe(ShoppingBag)
+    expect(orders.icon).not.toBe(ClipboardList)
+    expect(PHONE_TABS.find((tab) => tab.id === 'orders')?.icon).toBe(ShoppingBag)
+  })
+})

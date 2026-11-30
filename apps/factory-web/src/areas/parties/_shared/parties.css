@@ -344,3 +344,9 @@ a.fw-pty-name:focus-visible {
   box-shadow: inset 3px 0 0 var(--nds-border-strong);
 }
 /* ---- end F-CL-301 ---- */
+
+/* owr-s2-18 (BASE look B-11 O2; prototype rec.js:478 `<p class="muted" style="margin:0">`): the customer's hold window's ONE paragraph. */
+.fw-pty-hold-p {
+  margin: 0;
+  color: var(--nds-text-2);
+}

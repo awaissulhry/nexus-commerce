@@ -155,7 +155,10 @@ async function sentRequest(ref: string, withMtm: boolean): Promise<{ id: string;
   const read = await ok('aBuyer', 'GET', base(id))
   const sent = await ok('aBuyer', 'POST', `${base(id)}/send`, { version: read.request.version })
   expect(sent.request.status).toBe('SENT')
-  return { id, version: sent.request.version, number: sent.request.number, catalogue: catalogue.request.lines[0].id, described: describedId, mtm, logos: { draft: draftLogo.id, line: lineLogo.id } }
+  // owr-s2-9c (the portal series wall; pin moved from the portal's `number`): the portal reads no RQ- number; the office's is the row's.
+  expect(sent.request.number).toBeNull()
+  const number = (await admin<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [id]))[0]!.number
+  return { id, version: sent.request.version, number, catalogue: catalogue.request.lines[0].id, described: describedId, mtm, logos: { draft: draftLogo.id, line: lineLogo.id } }
 }
 
 beforeAll(async () => {

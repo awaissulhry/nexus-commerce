@@ -9,7 +9,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
  *   PATCH /costing/rates/:rateId   a correction under its version
  *   GET/PUT /costing/settings      the overhead in force, and (pd3) the company switch `oneKeeperAllowed` ("one person may keep a cost"):
  *                                  on the company's OWN row only (owb-pd8b: the server refuses it on the whole factory's row, 400)
- *   GET  /costing/leather-bases    the leathers against the reference (yield and grades; kept in Finance › Costing)
+ * owr-s4-6 (C10): the leathers' % reads their own prices (materials/api listMaterials, kind LEATHER), not the leather bases.
  */
 
 export const rateRow = z.object({
@@ -53,14 +53,6 @@ export type CostingSettings = z.infer<typeof costingSettings>
 /** The overhead rows (the company's own, the tenant-wide one) and which one is in force. */
 export function readSettings(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<CostingSettings> {
   return api.get('/costing/settings', { query: { companyId: companyId ?? undefined }, schema: costingSettings, signal })
-}
-
-const basis = z.object({ id: z.string(), item: z.object({ code: z.string(), name: z.string() }), expectedYieldPct: z.string(), inForce: z.boolean(), status: z.string(), styleId: z.string().nullable().optional() })
-export type LeatherBasis = z.infer<typeof basis>
-
-/** The leathers of the company (active), each with its expected yield against the reference. */
-export function readLeatherBases(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<LeatherBasis[]> {
-  return api.get('/costing/leather-bases', { query: { companyId: companyId ?? undefined }, schema: z.object({ bases: z.array(basis) }), signal }).then((answer) => answer.bases)
 }
 
 export interface CreateRate {

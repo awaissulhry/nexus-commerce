@@ -2365,7 +2365,8 @@
       "takeOverLines_other": "per {count} righe",
       "takeOverAction": "Riprendili",
       "taking": "Li riprendo…",
-      "takenOver": "I prezzi del cliente di {number} sono ripresi dalla sua richiesta."
+      "takenOver": "I prezzi del cliente di {number} sono ripresi dalla sua richiesta.",
+      "openPrices": "Apri Prezzi per cliente"
     }
   },
   "requests": {
@@ -2844,6 +2845,14 @@
         "right": "Registrare la merce del cliente in questo stabilimento richiede il diritto di ricevere merce."
       },
       "done": "Ricevimento {number} registrato"
+    },
+    "floorAsks": {
+      "asked": "Il cliente riceve la domanda nella chat dell’ordine.",
+      "answered": "L’operaio vede la risposta sul cesto.",
+      "answer": {
+        "empty": "Scrivi che cosa ha risposto il cliente.",
+        "long": "La risposta ha al massimo 500 caratteri."
+      }
     }
   },
   "changesTab": {

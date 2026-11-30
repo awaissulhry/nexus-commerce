@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowRight, CircleCheck, Repeat, X } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, CircleCheck, Repeat, X } from 'lucide-react'
 import { Button, Textarea } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
@@ -16,6 +17,8 @@ import { refusalWordsOf } from '../use-office-sheet'
 /**
  * owb-of3 step 4 — the window "The customer asks n changes" (the chip "n to answer"): each ask with from → to, who asked and when;
  * No (with the words the customer reads) · Yes, change it — today's change-request answers. "Every ask is answered." when none is left.
+ * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/sheet.js:277` modalShell('The customer
+ * asks for a change') → `ui.js:282` M_ICON /ask|chang/ = swap, blue (lucide ArrowRightLeft).
  */
 export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -70,6 +73,8 @@ export function AsksWindow({ row, onClose, onDone }: { row: SheetRowRead; onClos
       open
       onClose={close}
       size="md"
+      icon={ArrowRightLeft}
+      tone="blue"
       title={t('office.asks.title', { count: total })}
       subtitle={`${row.number ?? ''} · ${row.subject ?? t('part.noSubject')} · ${row.party.name}. ${t('office.asks.nothingBefore')}`}
       footer={

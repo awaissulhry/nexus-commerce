@@ -1,7 +1,8 @@
 'use client'
 
+import { useState } from 'react'
 import { ArrowRight, History } from 'lucide-react'
-import { Button, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip, Tag } from '@nexus/ui/primitives'
 import { departmentByNo, unknownDepartment, type Department } from '../../department/model'
 import { DeptChip } from '../../department/view/DeptChip'
 import { useDepartmentWords } from '../../department/words'
@@ -10,7 +11,7 @@ import type { ReadPictures } from '../../record-picture/cache'
 import type { PictureSource } from '../../record-picture/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { logIconOf } from '../icons'
-import { actionWordKeyOf, subjectKeyOf, whoViewOf, type ChangeLogState, type LogRow, type LogValue } from '../model'
+import { actionWordKeyOf, CHANGE_KINDS, changeKindOf, subjectKeyOf, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
 import { useChangeLogWords, type ChangeLogWords } from '../words'
 import '../change-log.css'
 
@@ -23,6 +24,8 @@ export interface ChangeLogModel {
   readonly departments: readonly Department[]
   /** The record whose picture a PICTURE value is (its batch read); absent: a picture value says its words. */
   readonly picture?: { readonly source: PictureSource; readonly recordId: string; readonly number: string; readonly read?: ReadPictures | null } | null
+  /** owr-s2-17 (look M-7; P/rec.js storiesTable): the design's chips All · Asks · Lines · Dates · Design · Status over the rows read; absent: none. */
+  readonly kinds?: boolean
 }
 
 export interface ChangeLogActions {
@@ -40,9 +43,35 @@ export interface ChangeLogActions {
  * life → the StateChip, a department → the DeptChip, a day, a text, a count, a picture → a small RecordPicture. A reason shows only
  * when the answer has one (a portal row never has: the server's wall). "Load more" through the host's port. It draws its model only.
  */
-export function ChangeLog({ model, actions }: { model: ChangeLogModel; actions?: ChangeLogActions }) {
+export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; actions?: ChangeLogActions }) {
   const words = useChangeLogWords()
   const { t } = words
+  // owr-s2-17 (look M-7): the kind chips filter the rows read (each chip its count; a kind with none is held, "All" never).
+  const [kind, setKind] = useState<ChangeKind>('all')
+  const counted = (which: ChangeKind) => (which === 'all' ? given.rows.length : given.rows.filter((row) => changeKindOf(row.action) === which).length)
+  const shown = given.kinds && kind !== 'all' ? given.rows.filter((row) => changeKindOf(row.action) === kind) : given.rows
+  const model = { ...given, rows: shown }
+  const chips =
+    given.kinds && given.rows.length > 0 ? (
+      <div className="fw-clog-kinds" role="group" aria-label={t('kind.label')}>
+        {CHANGE_KINDS.map((which) => {
+          const n = counted(which)
+          return (
+            <FilterChip key={which} size="md" pressed={kind === which} disabled={which !== 'all' && n === 0} onClick={() => setKind(which)}>
+              {t(`kind.${which}`)} <span className="fw-clog-kind-n">{n}</span>
+            </FilterChip>
+          )
+        })}
+      </div>
+    ) : null
+  if (given.kinds && given.rows.length > 0 && shown.length === 0) {
+    return (
+      <div className="fw-clog">
+        {chips}
+        <p className="fw-clog-quiet">{t('kind.none')}</p>
+      </div>
+    )
+  }
   if (model.rows.length === 0) {
     if (model.status === 'reading')
       return (
@@ -77,6 +106,7 @@ export function ChangeLog({ model, actions }: { model: ChangeLogModel; actions?:
   }
   return (
     <div className="fw-clog">
+      {chips}
       <div className="fw-clog-scroll">
         <table className="fw-clog-table">
           <caption className="nds-vh">{t('caption')}</caption>

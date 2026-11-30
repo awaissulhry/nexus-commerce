@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Lock, Plus, Users, X } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -25,6 +25,7 @@ import {
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
+import { Modal } from '../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
@@ -232,9 +233,17 @@ function Page() {
   return (
     <div className="fw-pbc">
       {/* owb-of-lm1 (LOOK MATCH, prototype chat.js peoplePage): the note, the grid card, then the card of the extra rights. */}
-      <Banner tone="info" icon={<Users size={18} aria-hidden />} title={t('intro.title')}>
-        {t('intro.body')}
-      </Banner>
+      {/* owr-s2-10c (M-20, look round 2 Batch F; prototype chat.js:236 `.note.info`): the note is ONE paragraph — its first sentence bold, the
+          rest after it on the same line (not a title over a second line). */}
+      <Banner
+        tone="info"
+        icon={<Users size={18} aria-hidden />}
+        title={
+          <span className="fw-pbc-note">
+            <b>{t('intro.title')}</b> <span className="fw-pbc-note-rest">{t('intro.body')}</span>
+          </span>
+        }
+      />
       {value && !write && <p className="fw-pbc-quiet"><Lock size={12} aria-hidden /> {t('readOnly')}</p>}
       {notice && <Banner tone={notice.tone} title={notice.words} action={<Button size="sm" variant="quiet" onClick={() => setNotice(null)}>{t('dismiss')}</Button>} />}
       {read.status === 'failed' && <Banner tone="danger" title={read.words} action={<Button size="sm" onClick={() => { setRead({ status: 'loading' }); load() }}>{t('retry')}</Button>} />}
@@ -287,9 +296,13 @@ function Page() {
       {value && value.people.length > 0 && <ExtraRights read={value} write={write} busy={busy} t={t} onExtra={(userId, right, on) => void onExtra(userId, right, on)} />}
 
       {asking && value && (
+        // owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` poolout
+        // askModal('users', 'red', 'Take out for every customer?') (lucide Users, red).
         <Modal
           open
           size="sm"
+          icon={Users}
+          tone="red"
           onClose={() => setAsking(null)}
           title={t('ask.title', { count: asking.length })}
           subtitle={t('ask.subtitle', { rows: value.given.filter((row) => asking.includes(row.userId)).length })}

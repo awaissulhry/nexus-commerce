@@ -63,6 +63,11 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { printHref } from '../../../../shell/print/print-model'
 // B-TH-256: what points at the order (complaints, returns, planning's re-promises, the gates' refusals).
 import { useOrderLinks } from './links/use-order-links'
+import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
+import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
+import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
+import { useAskAcceptance } from './changes/use-ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
+import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
 // F-SA-230: the ⋯ menu's People — the production lane's dialogs' catalogues (the dialogs are use-band-acts').
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
@@ -350,6 +355,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-PT-103: the order's asks and questions (the ONE issues list, orders.view), read while Production shows ----
   const asks = useOrderAsks(api, order.status === 'ready' ? order.value.id : null, tab === 'production')
   // ---- end F-PT-103
+  // owr-s2-9w G1 (walk 88): the order's open floor asks (Problems & holds), read while Production shows.
+  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production', setNotice })
   // ---- F-PT-401 (L6): the order's styles, read once "What we make it to" came into view (product.styles.view) ----
   const [specsSeen, setSpecsSeen] = useState(false)
   const specsOrder = order.status === 'ready' ? order.value.id : null
@@ -461,11 +468,19 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-OO-106: the order's own credit hold (read with sales.credit.view); after a credit act the yes's read and the headline again.
   // F-OO-106 (walk #2): mounted after the depth read — the credit part reads the yes's read (a credit hold the order read does not name).
   // F-MS-103: the stage set by hand (production.brand.manage) — Set, Change and Clear through the one write, the headline read again.
+  // owr-s2-9w G2 (walks 44, 50): "Ask <customer> to accept" — read while Changes shows (orders.manage), asked through the one write.
+  // owr-s2-9w G3 (walk 42): "Add a charge" on Lines › Charges (the price grain and the amendment's rule; live once owr-s2-9b lands).
+  const addCharge = useAddCharge({ base: actsBase, order: ready, can, busy })
+  const askAcceptance = useAskAcceptance({ base: actsBase, order: ready, enabled: tab === 'changes' && can.manage, againChanges: () => depth.actions.onRetry?.('changes') })
   const overview = useOverviewActs({ setDialog /* F-OO-144 */, base: actsBase /* F-OO-210 */, gates: { production: production.state, again: production.again, permissions: session.permissions, me: session.user.id, prefix, live: liveState } /* F-OO-145 */, credit: { permissions: session.permissions, reread: () => { depth.actions.onRetry?.('approval'); production.again(['headline']) }, approval: depth.model.approval?.value ?? null /* walk #2 */ } /* F-OO-106 */, stage: { permissions: session.permissions, production: production.state, reread: () => production.again(['headline']) } /* F-MS-103: the stage set by hand, then the headline again */ })
 
   const reviewBanner = useReviewBanner(api, order.status === 'ready' ? order.value : null, session.permissions, prefix) // B-W2b-368
   // B-TH-256: read with the order and again whenever it is read again; an accepted or declined re-promise reads the order again.
   const links = useOrderLinks(api, order.status === 'ready' ? order.value : null, () => void load())
+  // owr-s2-7 step 1: "Deliver directly to …" — the delivery name + address the brand put on this order (the factory's ONE read of the book).
+  const deliverTo = useDeliverTo(api, order.status === 'ready' ? order.value : null, session.permissions.includes('orders.view'))
+  // owr-s2-4 O7 (moved by owr-s2-7: a view fetches nothing): the Overview's design pages — S3's print read and the drawn pages.
+  const mockupPages = useMockupPages(api, order.status === 'ready' ? order.value : null, tab === 'overview')
   linksAgain.current = () => links.actions.onRetry?.() // F-OS-303
 
   // ---- B-TH-228: the request an order was made from straight (no quote between) — the band's "Made from INQ-… — Open". The source
@@ -737,6 +752,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     if (parts.includes('changes') && (tabRef.current === 'changes' || wantsRef.current /* F-SA-243 */)) readRequests()
     if (parts.includes('changes')) productionActs.rereadChanges() // F-OP-116: a work-order change proposed, applied or left as is
     if (parts.includes('quality')) asks.again() // F-PT-103: an ask raised, answered or escalated (production_issue.*)
+    if (parts.includes('quality') || parts.includes('work')) floorAsks.again() // owr-s2-9w G1: the floor's asks move with the baskets
     if (parts.includes('files')) orderFiles.reload() // F-OP-125: read again when shown, else the next time it is wanted
     // F-PT-303 (B-PT-017): the customer's goods received or used, or what we buy reserved or issued — Materials reads both again.
     if (parts.includes('materials')) {
@@ -768,8 +784,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
     madeFrom: madeFrom ?? null, // B-TH-228
     madeFromReading: madeFrom === undefined,
     links: links.model, // B-TH-256
+    deliverTo, // owr-s2-7 step 1
+    mockupPages, // owr-s2-7 (check-view-boundaries)
     production: production.state, // F-SA-232
     asks: asks.state, // F-PT-103
+    floorAsks: floorAsks.model, // owr-s2-9w G1
     styleSpecs: mayStyles ? { parts: styleSpecs.parts, more: specStyles.more } : null, // F-PT-401
     receipt: mayReceive ? { dialog: receipt.model } : null, // F-PT-304
     askBuyers: askBuyers.model, // F-PT-304
@@ -790,6 +809,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     stepUp,
     schedule,
     amendments,
+    askAcceptance: askAcceptance.state, // owr-s2-9w G2
+    addCharge: addCharge.model, // owr-s2-9w G3
     changeStyles,
     margin: margin.model,
     priceCheck: priceCheck.model, // F-CP-142
@@ -878,6 +899,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
         // ---- F-SA-232 ----
         onRetryProduction: () => production.again(),
         onRetryAsks: asks.again, // F-PT-103
+        floorAsks: floorAsks.actions, // owr-s2-9w G1
+        onAskAcceptance: askAcceptance.onAsk, // owr-s2-9w G2
+        addCharge: addCharge.actions, // owr-s2-9w G3
         onSpecsSeen: () => setSpecsSeen(true), // F-PT-401 (L6)
         onRetrySpec: styleSpecs.again, // F-PT-401
         onOpenOrderFile: orderFilesHost.onOpen, // F-PT-402: the ONE viewer through the order's open route

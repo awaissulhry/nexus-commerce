@@ -445,9 +445,12 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     const reordered = await as(R.buyer, 'POST', `/portal/order-requests/${request.id}/reorder`, { version: request.version, orderId: so2 })
     request = reordered.request
     expect(reordered.added).toBe(priced.length)
-    for (const line of request.lines as Json[]) expect(line).toMatchObject({ unitPriceShown: line.priceNow, source: expect.objectContaining({ orderNumber: 'SEED-SO-0002' }) })
+    // owr-s2-9b (the portal series wall; pin moved from 'SEED-SO-0002'): a copied line's source names the customer's own number words.
+    for (const line of request.lines as Json[]) expect(line).toMatchObject({ unitPriceShown: line.priceNow, source: expect.objectContaining({ orderNumber: expect.not.stringMatching(/SO-\d/) }) })
     const sent = await as(R.buyer, 'POST', `/portal/order-requests/${request.id}/send`, { version: request.version })
-    expect(sent.request).toMatchObject({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/) })
+    // owr-s2-9c (the portal series wall; pin moved from `number` ^RQ-\d{4}$): the portal reads no office series ("Your order" until Confirm).
+    expect(sent.request).toMatchObject({ status: 'SENT', number: null })
+    expect(JSON.stringify(sent)).not.toMatch(/\b(SO|RQ|SH)-\d/)
     G.request = sent.request
     keep(G.request.id)
     await settle()

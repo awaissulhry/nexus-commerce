@@ -10,7 +10,7 @@ import { cellEscape, cellFocus, cellLeave, cellOnModel, cellStart, cellType, hel
 import { OwnColumnsBody, type OwnColumnsWindowModel } from './own-columns/OwnColumnsWindow'
 import { ownChipsOf } from './own-columns/OwnChips'
 import { choicesOf, cleanOwnValue, newColumnProblem, OWN_COLUMNS_MAX, switchOff, toggledColumns } from './own-columns/rules'
-import { COLUMN_MIN_REM, gridStyleOf, lineSubOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
+import { COLUMN_MIN_REM, gridStyleOf, leastRemOf, lineSubOf, linesRoomOf, OrderLinesColumnsDoor, OrderLinesTable, stackRoomOf, type OrderLinesModel } from './view/OrderLinesTable'
 import { ORDER_LINES_NS } from './words'
 
 /**
@@ -300,3 +300,34 @@ describe('owb-po-lm2f — the line cell: the name at body size and "n pieces · 
   })
 })
 // ── end owb-po-lm2f
+
+// ── owr-s2-17 (S1's look round 09:4x: the order page's Lines cut at the right at a 974 px page; prototype rec.js linesTab
+// "THE TABLE FOLLOWS ITS ROOM", data-stackw = the columns' least widths) ──────────────────────────────────────────────────────────
+describe('owr-s2-17 — the order page’s table follows its room: one card a line below its columns’ least widths, never cut', () => {
+  it('`stack: least` — cards below the least width (and always under 520 px), the grid from it; 0 = not measured: the grid', () => {
+    // the order page's columns: Line 11 · Sizes 7.5 · Pieces 7.5 · Material 10.5 · Factory price 7.5 · Line total 7.5 · Your price 7.5
+    const least = leastRemOf([{ min: 11 }, { min: 7.5 }, { min: 7.5 }, { min: 10.5 }, { min: 7.5 }, { min: 7.5 }, { min: 7.5 }])
+    expect(least).toBe(66.75)
+    expect(gridStyleOf([{ min: 11 }, { min: 7.5 }])).toMatchObject({ '--fw-ol-least': `${leastRemOf([{ min: 11 }, { min: 7.5 }])}rem` })
+    expect(stackRoomOf(800, least)).toBe('narrow') // a 974 px page beside the rail: the card is ~800 px — cards, nothing cut
+    expect(stackRoomOf(least * 16, least)).toBe('wide')
+    expect(stackRoomOf(1400, least)).toBe('wide')
+    expect(stackRoomOf(400, 20)).toBe('narrow') // a phone always cards
+    expect(stackRoomOf(0, least)).toBe('wide')
+    // without `stack` (the New order window) the ~560 px column keeps its table, as before
+    expect(linesRoomOf(800)).toBe('wide')
+  })
+
+  it('the order page (layout record) has no "N pieces in all" foot — the card head says its pieces (M-49 / M-109)', () => {
+    const html = table({ layout: 'record', room: 'wide' })
+    expect(html).not.toContain('fw-ol-total')
+    expect(html).not.toMatch(/pieces in all/)
+  })
+
+  it('the portal Lines tab and the request page ask for `stack: least`', () => {
+    const lines = readFileSync(new URL('../../portal/customer/orders/view/LinesTab.tsx', import.meta.url), 'utf8')
+    const request = readFileSync(new URL('../../portal/customer/orders/request-lines.ts', import.meta.url), 'utf8')
+    expect(lines).toContain("stack: 'least'")
+    expect(request).toContain("stack: 'least'")
+  })
+})

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react' // B-W2b-340
+import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
+import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
 import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
 import type { AmendmentsAnswer, CancelCheck, CancelReason, CloseLinesAnswer, CopyAnswer, DepositLinkAnswer, DepositReceived, Order, OrderWorkOrder, Schedule, SdiStatus, Settlement } from '../api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-107 (B2)
@@ -59,6 +61,9 @@ import type { StyleView } from '../../../products/styles/api' // F-PT-401: the o
 import type { ReceiptActions, ReceiptModel } from './production/receipt' // F-PT-304
 import type { ShortageLine } from '../../../purchasing/requests/ask/model' // F-PT-304
 import type { OrderFlowActions, OrderFlowModel } from './band/model' // owb-of5: the design band and the Overview's new parts
+import type { FloorAsksActions, FloorAsksModel } from './production/floor-asks' // owr-s2-9w G1
+import type { AskAcceptanceView } from './changes/ask-acceptance' // owr-s2-9w G2
+import type { AddChargeActions, AddChargeModel } from './lines-charge' // owr-s2-9w G3
 
 /** F-OS-204: a notice's words — the order page's catalogue, or the Shipments tab's own (`order-shipments`, L11). */
 export type NoticeWords = Phrase & { readonly ns?: 'order-shipments' }
@@ -330,6 +335,10 @@ export interface OrderRecordModel {
   schedule: Part<Schedule> | null
   /** The Changes tab's amendments: null until read. */
   amendments: Part<AmendmentsAnswer> | null
+  /** owr-s2-9w G2 (walks 44, 50): whether "Ask <customer> to accept" applies now, else why not (use-ask-acceptance); null / absent: no button. */
+  askAcceptance?: AskAcceptanceView | null
+  /** owr-s2-9w G3 (walk 42): Lines › Charges "Add a charge" — its row (use-add-charge); null / absent: not live (today's Charges card). */
+  addCharge?: AddChargeModel | null
   /** Styles the Changes tab names that the order no longer holds (their codes). */
   changeStyles: Record<string, StyleDetail | null | undefined>
   /** The cancel dialog's impact check: null until read. */
@@ -355,6 +364,10 @@ export interface OrderRecordModel {
   reviewBanner?: ReactNode
   /** B-TH-256: what points at the order (./links) — its complaints and returns, planning's open re-promises, the gates' refusals; absent: not read. */
   links?: LinksModel | null
+  /** owr-s2-7 step 1: "Deliver directly to …" — the brand's delivery name + address on this order (S3's copy); null or absent: no row. */
+  deliverTo?: DeliverToView | null
+  /** owr-s2-4 O7, owr-s2-7: the Overview mockup viewer's read (S3's placements + the drawn pages), made by the page; absent: the order's picture. */
+  mockupPages?: MockupPagesRead | null
   /** F-SA-230: ⋯ People — Assign supervisor… (production.brand.manage) and Ask the supervisor… (threads.post), with their open dialogs. */
   people?: { readonly mayAssign: boolean; readonly mayNote: boolean; readonly assign: AssignSupervisorModel | null; readonly note: NoteDialogModel | null }
   /** F-SA-232: the order's production read (OR1: stage, health, waiting, own pieces per line …); absent: not read here (a design case). */
@@ -364,6 +377,8 @@ export interface OrderRecordModel {
    * orders.view; read while Production shows, again on the `quality` part); null / absent: not read here.
    */
   asks?: Part<OrderIssues> | null
+  /** owr-s2-9w G1 (walk 88): the order's open floor asks, Ask the customer and the answer window (use-floor-asks); null / absent: not read here. */
+  floorAsks?: FloorAsksModel | null
   /** F-SA-234: the materials' readiness of the work orders on Production (the production lane's word per work order); null: not read. */
   readiness?: Part<ReadinessRow[]> | null
   /**
@@ -564,6 +579,12 @@ export interface OrderRecordActions {
   onRetryProduction?: () => void
   /** F-PT-103: read the order's asks again (Try again on Production now's asks line). */
   onRetryAsks?: () => void
+  /** owr-s2-9w G1: the floor's asks — Ask the customer, the answer window, Try again. */
+  floorAsks?: FloorAsksActions
+  /** owr-s2-9w G2: "Ask <customer> to accept" (Changes › Customer's agreement) — asks at once through the page's one write. */
+  onAskAcceptance?: () => void
+  /** owr-s2-9w G3: "Add a charge" — what is typed, and the add through the page's one write. */
+  addCharge?: AddChargeActions
   /** F-PT-401 (L6): "What we make it to" came into view — its style reads start. */
   onSpecsSeen?: () => void
   /** F-PT-401: read one style again (its row's Try again). */

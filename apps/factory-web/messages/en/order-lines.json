@@ -12,7 +12,6 @@
     "some": "Columns · {n}…",
     "none": "Add a column…"
   },
-  "total": "{pieces} pieces in all",
   "removed": {
     "title": "Lines taken out",
     "line": "Line {seq} is taken out: {words}.",
@@ -132,7 +131,8 @@
     "agreedTag": "agreed",
     "none": "no agreed price yet",
     "noneTip": "No agreed price yet. The factory answers with a price.",
-    "materialTip": "The agreed price depends on the material."
+    "materialTip": "The agreed price depends on the material.",
+    "agreedTip": "The price agreed for {year}. It goes on the prices grid by itself."
   },
   "chips": {
     "more_one": "{count} more: {rest}",
@@ -144,8 +144,7 @@
     },
     "mode": {
       "sent": "Sent by the customer: it reads until you confirm it or the customer takes it back.",
-      "confirmed": "Confirmed: change it with Amend.",
-      "sentAdds": "Sent by the customer: its lines read until you confirm it. You may add a line; the Confirm window asks what it still needs."
+      "confirmed": "Confirmed: change it with Amend."
     },
     "price": {
       "factory": "no list price yet",

@@ -4,12 +4,12 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { FILE_ASK_ACTION, FILE_ASK_WITHDRAW_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_WITHDRAW_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s2-9b: + accept, again
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { FileAskRecord, PortalFileAskView } from './contract'
-import { ASK_NOT_FOUND, LISTED_WHERE, PORTAL_ASK_COLUMNS, portalIdsOf, portalViewOf, stateOf, type PortalAskRow } from './views'
+import { ASK_NOT_FOUND, earlierWhysOf, LISTED_WHERE, PORTAL_ASK_COLUMNS, portalIdsOf, portalViewOf, stateOf, type PortalAskRow } from './views'
 
 /**
  * owr-s2-2 P10 (R5 P10; prototype files.js:52-55, 78-79, 90): "Ask the factory for a file…" in the portal — on one of the customer's
@@ -70,6 +70,8 @@ export async function portalViewsOf(request: FastifyRequest, reader: PortalReade
   const ids = portalIdsOf(rows)
   // The answered files the portal may open: shared with the party (its partner read), then the content wall.
   const shared = ids.files.length > 0 ? await request.withClient((client) => client.storedFile.findMany({ where: { id: { in: ids.files }, status: 'AVAILABLE', visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, originalName: true } })) : []
+  // owr-s2-9b: the why of each later round's round before (the party's own rows: the partner read).
+  const whys = await request.withClient((client) => earlierWhysOf(client, rows))
   const { people, walled } = await reader.inTenant(async (client) => ({
     people: await client.user.findMany({ where: { id: { in: ids.people } }, select: { id: true, displayName: true, audience: true, partyId: true } }),
     walled: shared.length > 0 ? await contentWalledFor(client, partyId, shared.map((file) => file.id)) : new Set<string>(),
@@ -80,6 +82,7 @@ export async function portalViewsOf(request: FastifyRequest, reader: PortalReade
     people: new Map(people.map((person) => [person.id, person])),
     files: new Map(shared.filter((file) => !walled.has(file.id)).map((file) => [file.id, file.originalName])),
     mayWithdraw: mayAskOn(reader, record),
+    whys,
     today: businessDate(now),
   }
   return rows.map((row) => portalViewOf(row, facts))
@@ -159,7 +162,7 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
   const record = { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }
   if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not cancel asks on this order.')
   const state = stateOf(row)
-  if (state === 'ARRIVED') throw new InvalidStateError('The factory sent the file for this ask: it can no longer be cancelled.')
+  if (state === 'ARRIVED' || state === 'ACCEPTED' || state === 'ASKED_AGAIN') throw new InvalidStateError('The factory sent the file for this ask: it can no longer be cancelled.') // owr-s2-9b: + the customer's answer
   if (state === 'WITHDRAWN') throw new InvalidStateError('This ask was cancelled already.')
   if (row.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`)
   const now = appClock(app).now()
@@ -171,4 +174,75 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
     return null
   })
   return { ask: await oneAsk(request, reader, record, row.id, now) }
+}
+
+// ---- owr-s2-9b: the customer's answer to the file that came (prototype files.js:28 "Accept" / "Ask again…", 101-104) ------------
+
+export const ACCEPT_WORDS = Object.freeze({
+  OPEN: 'The factory has not sent the file for this ask yet.',
+  WITHDRAWN: 'This ask was cancelled already.',
+  ACCEPTED: 'You accepted this file already.',
+  ASKED_AGAIN: 'You asked again for this file already: its next round waits for the factory.',
+})
+
+/** The party's own ARRIVED ask of the portal's company, for a person who may act on it (partner read first: else 404). */
+async function arrivedAsk(request: FastifyRequest, reader: PortalReader, askId: string, version: number, verb: 'accept' | 'ask again for'): Promise<PortalAskRow> {
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  const row = isUuid(askId) ? await request.withClient((client) => client.customerFileAsk.findFirst({ where: { id: askId }, select: PORTAL_ASK_COLUMNS })) : null
+  if (!row || row.companyId !== reader.session.company.id) throw new NotFoundError(ASK_NOT_FOUND)
+  if (!mayAskOn(reader, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(`You may not ${verb} files on this order.`)
+  const state = stateOf(row)
+  if (state !== 'ARRIVED') throw new InvalidStateError(ACCEPT_WORDS[state])
+  if (row.version !== version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`)
+  return row
+}
+
+/** POST /portal/file-asks/:askId/accept { version } — "Accept": the file that came is right; the ask is ACCEPTED (it leaves the list). */
+export async function acceptAsk(app: FastifyInstance, request: FastifyRequest, askId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ ask: PortalFileAskView }> {
+  const reader = portalReader(app, request)
+  const row = await arrivedAsk(request, reader, askId, body.version, 'accept')
+  const now = appClock(app).now()
+  await commandOn(app, request, { name: 'portal.customerFileAsk.accept', idempotencyKey, input: { askId, version: body.version } }, async (tools) => {
+    const done = await tools.tx.customerFileAsk.updateMany({
+      where: { id: row.id, version: body.version, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null },
+      data: { acceptedAt: tools.now, acceptedById: reader.session.userId, version: { increment: 1 }, updatedAt: tools.now },
+    })
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    tools.audit({ action: 'portal.customerFileAsk.accept', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'ARRIVED' }, after: { state: 'ACCEPTED', acceptedAt: toUtcIso(tools.now) } })
+    // The ONE log's row on the order: "File accepted" (both doors; the file by id only — the reader's own wall names it).
+    tools.audit({ action: FILE_ASK_ACCEPT_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, what: row.what, fileId: row.answeredFileId } })
+    return null
+  })
+  return { ask: await oneAsk(request, reader, { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }, row.id, now) }
+}
+
+/**
+ * POST /portal/file-asks/:askId/ask-again { version, why } — "Ask again…": the ask is ASKED_AGAIN with the why (it keeps its file:
+ * nothing is erased) and its next round is a new OPEN ask of the same order, words and day (round + 1), asked by this person. ONE
+ * command; BASE's guard: one later round for each asked-again ask. The order must still take files (as a new ask).
+ */
+export async function askAgain(app: FastifyInstance, request: FastifyRequest, askId: string, body: { readonly version: number; readonly why: string }, idempotencyKey?: string): Promise<{ ask: PortalFileAskView; earlier: PortalFileAskView }> {
+  const reader = portalReader(app, request)
+  const row = await arrivedAsk(request, reader, askId, body.version, 'ask again for')
+  const record = row.recordType === 'SalesOrder' ? await orderRecord(request, reader, row.recordId) : await requestRecord(request, reader, row.recordId)
+  if (!record.open) throw new InvalidStateError(record.closedWords)
+  const now = appClock(app).now()
+  const id = newId()
+  await commandOn(app, request, { name: 'portal.customerFileAsk.askAgain', idempotencyKey, input: { askId, version: body.version, why: body.why } }, async (tools) => {
+    const done = await tools.tx.customerFileAsk.updateMany({
+      where: { id: row.id, version: body.version, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null },
+      data: { askedAgainAt: tools.now, askedAgainWhy: body.why, version: { increment: 1 }, updatedAt: tools.now },
+    })
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    await tools.tx.customerFileAsk.create({
+      data: { id, companyId: row.companyId, partyId: row.partyId, recordType: row.recordType, recordId: row.recordId, what: row.what, dueOn: row.dueOn, askedById: reader.session.userId, rounds: row.rounds + 1, createdAt: tools.now, updatedAt: tools.now },
+      select: { id: true },
+    })
+    tools.audit({ action: 'portal.customerFileAsk.askAgain', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'ARRIVED' }, after: { state: 'ASKED_AGAIN', nextAskId: id, round: row.rounds + 1 } })
+    // The ONE log's row on the order: "File asked again" with the customer's why (both doors read it; the factory reads the why).
+    tools.audit({ action: FILE_ASK_AGAIN_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, nextAskId: id, what: row.what, why: body.why, fileId: row.answeredFileId } })
+    return null
+  })
+  const place = { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }
+  return { ask: await oneAsk(request, reader, place, id, now), earlier: await oneAsk(request, reader, place, row.id, now) }
 }

@@ -3,6 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { buildOrderLog, CUSTOMER_RECORD_TYPES } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import { CUSTOMER_ALLOWED_ACTIONS, PICTURE_SET_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s2-9c
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { orderRecordsOf, peopleOf, readLogPage, requestRecordsOf, type LogRecords, type Reader } from '../orders/log'
 import { readRequest } from '../portal-ordering/store'
@@ -38,13 +39,37 @@ const pictureIdsOf = (rows: readonly { readonly action: string; readonly before:
     return typeof fileId === 'string' ? [fileId] : []
   })
 
+/**
+ * owr-s2-9c (the portal series wall): the records' labels as the customer reads them — the shared read (../orders/log) labels an order,
+ * a request and a shipment by the OFFICE's series (SO- / RQ- / SH-), which the portal never reads. Here: the order by the customer's own
+ * number ("#12", customerRefOf; else no label), a request by the order it became ("#12"; else no label: "Your order" until Confirm, D7),
+ * a shipment by no label (the subject's kind says "Shipment"). Lines ("Line 3") and file names keep theirs.
+ */
+async function customerLabelsOf(db: Reader, records: LogRecords): Promise<Map<string, string>> {
+  const labels = new Map(records.labels)
+  const orderIds = records.ids.get('SalesOrder') ?? []
+  const requestIds = records.ids.get('PortalOrderRequest') ?? []
+  for (const id of [...orderIds, ...requestIds, ...(records.ids.get('Shipment') ?? [])]) labels.delete(id)
+  const orders = orderIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: [...orderIds] } }, select: { id: true, customerSeq: true } }) : []
+  for (const order of orders) {
+    const own = customerRefOf('ORDER', order.customerSeq)
+    if (own) labels.set(order.id, own)
+  }
+  const requests = requestIds.length > 0 ? await db.portalOrderRequest.findMany({ where: { id: { in: [...requestIds] } }, select: { id: true, salesOrder: { select: { customerSeq: true } } } }) : []
+  for (const request of requests) {
+    const own = customerRefOf('ORDER', request.salesOrder?.customerSeq ?? null)
+    if (own) labels.set(request.id, own)
+  }
+  return labels
+}
+
 /** One page of the customer's log, read in the tenant's scope. */
 async function portalAnswer(db: Reader, records: LogRecords, partyId: string, query: { readonly cursor?: string | undefined; readonly limit: number }): Promise<OrderLogAnswerView> {
   const page = await readLogPage(db, records, query, { actions: [...CUSTOMER_ALLOWED_ACTIONS], recordTypes: CUSTOMER_RECORD_TYPES })
   const people = await peopleOf(db, page.rows, 'portal')
   const visibleFileIds = await sharedFiles(db, [...records.fileIds, ...pictureIdsOf(page.rows)], partyId)
-  // A file's name labels its row only when the customer may see the file (its row is dropped otherwise).
-  const labels = new Map([...records.labels].filter(([recordId]) => !records.fileIds.includes(recordId) || visibleFileIds.has(recordId)))
+  // A file's name labels its row only when the customer may see the file (its row is dropped otherwise). owr-s2-9c: never an office series.
+  const labels = new Map([...(await customerLabelsOf(db, records))].filter(([recordId]) => !records.fileIds.includes(recordId) || visibleFileIds.has(recordId)))
   const rows = buildOrderLog(page.rows, { door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: partyId }, ...people, labels, visibleFileIds })
   return { rows: [...rows], nextCursor: page.nextCursor }
 }

@@ -242,6 +242,16 @@ describe('the face draws its model', () => {
     expect(textOf(html)).toContain('Revision 2 is released: it is frozen. Start the next revision to change it.')
   })
 
+  it('owr-s4-11 (look SP-9 / W70): the steps table spans the card — this tab\'s own classes, never the record thread\'s; "Which route" 34 px pills', () => {
+    const html = render(createElement(RouteView, { model: ready({ lock: { revision: 2 } }), actions }))
+    for (const own of ['fw-rtv-body', 'fw-rtv-scroll', 'fw-rtv-lock', 'fw-rtv-chip']) expect(html, own).toContain(`class="${own}"`)
+    for (const thread of ['fw-rt-body', 'fw-rt-scroll', 'fw-rt-lock', 'fw-rt-chip']) expect(html, thread).not.toContain(`class="${thread}"`)
+    const css = readFileSync(join(HERE, 'route.css'), 'utf8')
+    expect(css).not.toMatch(/^\.fw-rt-(body|scroll|lock|chip)(?![\w-])/m)
+    expect(css).toMatch(/\.fw-rt-chips \.nds-fchip \{\s*height: 34px;\s*padding: 0 13px;/)
+    expect(readFileSync(join(HERE, '../view/RouteView.tsx'), 'utf8')).not.toContain('size="md"')
+  })
+
   it('a new department: its tag in the table and the note at the end', () => {
     const molding = looks.find((look) => look.dept.shortName === 'Molding')!.dept
     const text = textOf(render(createElement(RouteView, { model: ready({ fresh: [molding], rows: [{ no: 1, dept: molding, name: '', minutes: '6' }] }), actions })))
@@ -278,5 +288,19 @@ describe('words and looks', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
     expect(css).toContain('@container sec (min-width: 900px)')
     expect(css).not.toContain('@media')
+  })
+})
+
+// owr-s4-6b (S5's ask, shared-asks 2026-11-29 23:11; S4's yes 23:29): ONE hint line under Instructions — how a line of the instructions
+// becomes a floor step (the floor's checklist reads `[ ] CODE words`, `[o]`, `[p]`; factory-domain production/checklists).
+describe('the Instructions window: how a line becomes a floor step', () => {
+  it('ONE hint line under the field (only where the instructions are typed), its words in both languages', () => {
+    const tab = readFileSync(join(HERE, '../view/RoutingTab.tsx'), 'utf8')
+    expect(tab.match(/t\('routing\.instructionsMarks'\)/g)?.length).toBe(1)
+    const dialog = tab.slice(tab.indexOf('function InstructionsDialog'), tab.indexOf('function SubcontractCell'))
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeGreaterThan(dialog.indexOf("hint={t('routing.instructionsHint')}"))
+    expect(dialog.indexOf("t('routing.instructionsMarks')")).toBeLessThan(dialog.indexOf(') : ('))
+    expect(CATALOGUE.en['products']?.['routing.instructionsMarks']).toBe('[ ] CODE words = a step to tick · [o] = may stay open · [p] = needs a photo')
+    expect(CATALOGUE.it['products']?.['routing.instructionsMarks']).toBe('[ ] CODICE parole = un passo da spuntare · [o] = può restare aperto · [p] = serve una foto')
   })
 })

@@ -1,11 +1,13 @@
 'use client'
 
-import { Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, X } from 'lucide-react'
+import { useId } from 'react'
+import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send, Undo2, X } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord, PortalFileAsk } from '../api'
-import { ASK_WHAT_MAX, filesAnswerOf, withGroupWords, type AddWindow, type AskWindow, type FilesActsModel } from '../files-tab'
+import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
+import { ASK_AGAIN_WHY_MAX } from '../api'
 import { DateField } from '../../../../lib/i18n/ds-parts'
 import { orderNameOf, shownLinesOf } from '../model'
 import { usePageWords } from '../page-words'
@@ -107,6 +109,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={order} actions={actions} /> : null}
+      {acts?.againWindow ? <AskAgainWindow window={acts.againWindow} actions={actions} /> : null}
     </div>
   )
 }
@@ -147,14 +150,28 @@ function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts
                   <X size={14} aria-hidden />
                 </Button>
               ) : null
+            // owr-s2-17 (owr-s2-9b; P/files.js:28 askRow): your own ask that ARRIVED — "Accept" (the ask is closed) and "Ask again…" (why).
+            const answer =
+              acts && mayAnswerAsk(one, acts.may, acts.held) && actions?.onAcceptAsk && actions.onAskAgain ? (
+                <>
+                  <Button size="sm" variant="secondary" heldReason={acts.accepting?.includes(one.id) ? page('filesTab.ask.accepting') : null} onClick={() => actions.onAcceptAsk?.(one)}>
+                    <Check size={14} aria-hidden /> {page('filesTab.ask.accept')}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => actions.onAskAgain?.(one)}>
+                    <Undo2 size={14} aria-hidden /> {page('filesTab.ask.again')}
+                  </Button>
+                </>
+              ) : null
             return (
               <Row
                 key={one.id}
+                mine={answer !== null}
                 icon={one.state === 'ARRIVED' ? <FileText aria-hidden /> : <Hourglass aria-hidden />}
                 end={
-                  cancel ? (
+                  cancel || answer ? (
                     <>
                       {state}
+                      {answer}
                       {cancel}
                     </>
                   ) : (
@@ -173,32 +190,40 @@ function Waiting({ asks, acts, actions }: { asks: readonly PortalFileAsk[]; acts
   )
 }
 
-/** "Add a file": the file; where it belongs — your order, or one of its lines (then which line); the factory sees it. */
+/**
+ * "Add a file" (owr-s2-13, walk 62 on the portal; prototype files.js `fileModal('fadd')` on the portal): The file · Its name (filled with
+ * the file's name) · Where it belongs — the design's chips "Your order" · "Lines & mockups" (then which line, when the order has more than
+ * one) · "The factory sees this file." · Cancel · ✓ Add the file. The design's window: 520 × 460 (the frame is the factory window's).
+ */
 function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; order: string; lines: readonly OrderRecord['lines'][number][]; actions?: OrderRecordActions }) {
   const page = usePageWords()
+  const whereId = useId()
   const lineName = (line: OrderRecord['lines'][number]) => [page('ship.where.line', { seq: line.seq }), line.style?.name ?? line.description ?? '', line.colourway?.name ?? ''].filter(Boolean).join(' · ')
+  const place = (group: 'ORDER' | 'LINES') => actions?.onAddPlace?.({ group, lineId: group === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })
   return (
-    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page('filesTab.add.title')} subtitle={order || undefined} act={{ words: page('filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md">
       {window.failed ? <Banner tone="danger" title={page('filesTab.add.failed')} /> : null}
       <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : undefined}>
         <Input type="file" onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
       </Field>
+      <Field label={page('filesTab.add.name')}>
+        <Input value={window.name} maxLength={ADD_NAME_MAX} placeholder={page('filesTab.add.namePh')} disabled={window.busy} onChange={(event) => actions?.onAddName?.(event.target.value)} />
+      </Field>
       {lines.length > 0 ? (
-        <Field label={page('filesTab.add.where')}>
-          <SegmentedControl
-            ariaLabel={page('filesTab.add.where')}
-            size="sm"
-            wrap
-            value={window.group}
-            options={[
-              { value: 'ORDER', label: page('filesTab.files.group.ORDER') },
-              { value: 'LINES', label: page('filesTab.files.group.LINES') },
-            ]}
-            onChange={(value) => actions?.onAddPlace?.({ group: value === 'LINES' ? 'LINES' : 'ORDER', lineId: value === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })}
-          />
-        </Field>
+        <div className="fw-pord-add-f">
+          <span className="nds-field-lbl" id={whereId}>
+            {page('filesTab.add.where')}
+          </span>
+          <div className="fw-pord-add-chips" role="group" aria-labelledby={whereId}>
+            {(['ORDER', 'LINES'] as const).map((group) => (
+              <FilterChip key={group} size="md" pressed={window.group === group} disabled={window.busy} onClick={() => place(group)}>
+                {page(`filesTab.files.group.${group}`)}
+              </FilterChip>
+            ))}
+          </div>
+        </div>
       ) : null}
-      {window.group === 'LINES' ? (
+      {window.group === 'LINES' && lines.length > 1 ? (
         <Field label={page('filesTab.add.line')} error={window.problem === 'needLine' ? page('filesTab.add.needLine') : undefined}>
           <Select value={window.lineId ?? ''} onChange={(event) => actions?.onAddPlace?.({ group: 'LINES', lineId: event.target.value || null })}>
             <option value="">{page('filesTab.add.pickLine')}</option>
@@ -216,10 +241,11 @@ function AddFileWindow({ window, order, lines, actions }: { window: AddWindow; o
 }
 
 /** owr-s2-12 P10 (prototype files.js `fask`): "Ask the factory for a file" — Which file?, Due day (if you want), Cancel · Ask. */
+// owr-s2-17 (look S2-8; P/files.js fileModal 'fask'): "Ask" carries the design's send icon.
 function AskFileWindow({ window, order, actions }: { window: AskWindow; order: string; actions?: OrderRecordActions | undefined }) {
   const page = usePageWords()
   return (
-    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
+    <WindowShell open onClose={() => actions?.onAskClose?.()} icon={Plus} tone="yellow" title={page('filesTab.ask.title')} subtitle={order || undefined} act={{ words: page('filesTab.ask.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAskSend?.(), busy: window.busy, held: null }} size="md">
       {window.failed ? <Banner tone="danger" title={page('filesTab.ask.failed')} /> : null}
       <Field label={page('filesTab.ask.what')} error={window.problem === 'needWhat' ? page('filesTab.ask.needWhat') : undefined}>
         <Input value={window.what} maxLength={ASK_WHAT_MAX} placeholder={page('filesTab.ask.whatPh')} disabled={window.busy} onChange={(event) => actions?.onAskWhat?.(event.target.value)} />
@@ -228,6 +254,26 @@ function AskFileWindow({ window, order, actions }: { window: AskWindow; order: s
         <DateField value={window.dueOn} clearable disabled={window.busy} onChange={(value) => actions?.onAskDue?.(value)} />
       </Field>
       <p className="fw-pord-hint">{page('filesTab.ask.note')}</p>
+    </WindowShell>
+  )
+}
+
+/**
+ * owr-s2-17 (owr-s2-9b; P/files.js `fask|<order>|<ask>`, round 37 W2-43: "Ask again…" asks WHY, in a small window with one field) — the
+ * yellow undo tile, "Ask again", "<which file> · <the file that came>", "Why? What must be different?", the line under it, Cancel · Ask
+ * again (send icon). The file that came stays as a version.
+ */
+function AskAgainWindow({ window, actions }: { window: AgainWindow; actions?: OrderRecordActions | undefined }) {
+  const page = usePageWords()
+  const words = useOrderWords()
+  const subtitle = [window.ask.words[words.locale], window.ask.file?.name ?? ''].filter(Boolean).join(' · ')
+  return (
+    <WindowShell open onClose={() => actions?.onAgainClose?.()} icon={Undo2} tone="yellow" title={page('filesTab.again.title')} subtitle={subtitle || undefined} act={{ words: page('filesTab.again.act'), icon: <Send size={14} aria-hidden />, onAct: () => actions?.onAgainSend?.(), busy: window.busy, held: null }} size="md">
+      {window.failed ? <Banner tone="danger" title={page('filesTab.again.failed')} /> : null}
+      <Field label={page('filesTab.again.why')} error={window.problem === 'needWhy' ? page('filesTab.again.needWhy') : undefined}>
+        <Input value={window.why} maxLength={ASK_AGAIN_WHY_MAX} placeholder={page('filesTab.again.whyPh')} disabled={window.busy} onChange={(event) => actions?.onAgainWhy?.(event.target.value)} />
+      </Field>
+      <p className="fw-pord-hint">{page('filesTab.again.note')}</p>
     </WindowShell>
   )
 }

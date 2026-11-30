@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -16,7 +17,7 @@ import { serverClock } from '../../core/time'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
-import { officeContextOf } from '../sales/orders/access'
+import { assertSees, officeContextOf } from '../sales/orders/access'
 import { applyAmendment } from '../sales/orders/amend'
 import { officeOrder } from '../sales/orders/moves'
 import { orderPriceChain } from '../sales/orders/pricing'
@@ -42,15 +43,23 @@ import { builtLineOf, buildPriceOrders, ownPriceProblem, portalPricesScope, type
  *                                              request is no longer a draft.").
  *   PUT  /pricing/prices/lines/:lineId         the office types OUR price on an ORDER line: an amendment (orders amend.ts
  *                                              applyAmendment, its after-Confirm rules: a total that goes up asks the customer again),
- *                                              the line's `priceSource` HAND with the agreed price it knew. A DRAFT or SENT line:
- *                                              refused ("Confirm the order first; then type our price." — request lines have no price
- *                                              source, S4 lead answer 4).
+ *                                              the line's `priceSource` HAND with the agreed price it knew. owb-of-wf4 (walk fix, the
+ *                                              Owner 2026-11-30 "Follow the design": prototype sheet.js:110 fprice and rec.js:328
+ *                                              lineMay, the office with the price right types our price on a line of ANY life): on a
+ *                                              DRAFT or SENT request line it is the line's `handUnitPrice` (ONE office command, the
+ *                                              line at the version read, only the line's version moves; the database lets the office
+ *                                              change that one column of a SENT line, …_owb_wf4_hand_price_guards). The customer reads
+ *                                              it as the factory's price ("special") before Confirm; the Confirm makes it the order
+ *                                              line's price (portal-ordering office.ts acceptInCommand: HAND).
  *   POST /pricing/prices/lines/:lineId/back    "Back to the agreed price": the LIVE agreed price now (the one price function, on the
  *                                              order's basis; S4 lead answer 3), `priceSource` AGREED — an amendment when the price
- *                                              moves, else the source alone (audited).
+ *                                              moves, else the source alone (audited). owb-of-wf4: on a request line, our price typed
+ *                                              by hand goes (`handUnitPrice` null): the line follows the live price again (core.js
+ *                                              priceBack → repriceLine).
  *
  * A confirmed line's price moves only by these two office acts (and the amendments of the order page). The office needs orders.manage
- * over the order (the manifest; the amendment checks it again) AND the price grain; the portal the price grain and, per act, the right
+ * over the order (the manifest; the amendment checks it again; owb-of-wf4: on a request access.ts assertSees, the confirmed order's
+ * right exactly — out of reach "not found", the brand wall) AND the price grain; the portal the price grain and, per act, the right
  * the writer asks (portal.orderDrafts.edit on a draft, portal.salesOrders.ask on a sent request or an order).
  */
 
@@ -59,7 +68,8 @@ export const PRICES_WRITE_WORDS = Object.freeze({
   frozen: { en: 'This request is no longer a draft.', it: 'Questa richiesta non è più una bozza.' },
   draftHere: { en: 'A draft takes its own price in its lines: type it there.', it: 'Una bozza prende il proprio prezzo nelle sue righe: scrivetelo lì.' },
   notSent: { en: 'This request is no longer sent: its prices stay as they were.', it: 'Questa richiesta non è più inviata: i suoi prezzi restano com’erano.' },
-  confirmFirst: { en: 'Confirm the order first; then type our price.', it: 'Prima conferma l’ordine; poi scrivi il nostro prezzo.' },
+  // owb-of-wf4: a request confirmed, refused or withdrawn meanwhile keeps its lines' prices (the order's lines have their own).
+  notOpen: { en: 'This order is no longer a draft or sent: type our price on its lines now.', it: 'Questo ordine non è più una bozza né inviato: scrivi ora il nostro prezzo sulle sue righe.' },
   noAgreed: { en: 'This line has no agreed price now.', it: 'Questa riga ora non ha un prezzo concordato.' },
   frozenLine: { en: 'This order keeps its prices now: it is past ready.', it: 'Questo ordine ora tiene i suoi prezzi: è oltre pronto.' },
   typed: 'Our price typed on the Prices sheet.',
@@ -191,11 +201,60 @@ function officePriceHolder(caller: CommandCaller) {
   return { context, actor }
 }
 
-/** The goods lines of an order as an amendment keeps them; a request line asked here: "Confirm the order first". */
+// ---- owb-of-wf4: OUR price on a DRAFT or SENT request line (its `handUnitPrice`) -------------------------------------------------
+
+type RequestLineFound = { readonly request: { readonly id: string; readonly companyId: string; readonly partyId: string }; readonly line: { readonly id: string; readonly version: number; readonly handUnitPrice: { toString(): string } | null } }
+
+/**
+ * The request a line of the Prices sheet is on, when `orderId` names a request (null: it names an order). The right is the confirmed
+ * order's exactly (access.ts assertSees with orders.manage: out of reach "Order request not found.", the brand wall; seen without
+ * orders.manage 403); then the request still a DRAFT or SENT (else 409) and the line on it (not taken out; else "gone").
+ */
+async function requestLineFor(caller: CommandCaller, orderId: string, lineId: string): Promise<RequestLineFound | null> {
+  const request = await caller.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true } }))
+  if (!request) return null
+  const { context } = officePriceHolder(caller)
+  await caller.withClient((client) => assertSees(client, context, ORDERS_MANAGE, { companyId: request.companyId, partyId: request.partyId }, { requestId: request.id }, 'Order request'))
+  if (request.status !== 'DRAFT' && request.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  const line = isUuid(lineId) ? await caller.withClient((client) => client.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: request.id, removedAt: null }, select: { id: true, version: true, handUnitPrice: true } })) : null
+  if (!line) throw new NotFoundError(AGREED_WORDS.gone.en)
+  return { request: { id: request.id, companyId: request.companyId, partyId: request.partyId }, line }
+}
+
+/**
+ * Our price on a request line (null: back to the live price): ONE office command — the request still DRAFT or SENT inside it, the line
+ * at the version read (else 409), only the line's version moves, audited with the price grain; `portal_order_request.draft_changed`
+ * (ids only) tells the customer's live pages to read again. A refusal of the database (the request decided meanwhile) is a 409 in words.
+ */
+async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFound, input: { readonly version: number; readonly price: string | null }, idempotencyKey?: string): Promise<void> {
+  const { request, line } = found
+  const before = line.handUnitPrice === null ? null : priceText(line.handUnitPrice.toString())
+  try {
+    await command(caller, { name: 'pricing.requestLinePrice', idempotencyKey, input: { requestId: request.id, lineId: line.id, ...input } }, async (tools) => {
+      const current = await tools.tx.portalOrderRequest.findFirst({ where: { id: request.id }, select: { status: true } })
+      if (!current || (current.status !== 'DRAFT' && current.status !== 'SENT')) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+      const { count } = await tools.tx.portalOrderRequestLine.updateMany({ where: { id: line.id, requestId: request.id, removedAt: null, version: input.version }, data: { handUnitPrice: input.price, version: { increment: 1 } } })
+      if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+      tools.audit({
+        action: 'pricing.requestLinePrice',
+        recordType: 'PortalOrderRequest',
+        recordId: request.id,
+        companyId: request.companyId,
+        before: { lineId: line.id, handUnitPrice: markMoney('price', before) },
+        after: { lineId: line.id, handUnitPrice: markMoney('price', input.price), status: current.status },
+      })
+      tools.emit({ type: 'portal_order_request.draft_changed', subject: request.id, companyId: request.companyId, payload: { requestId: request.id, partyId: request.partyId } })
+      return null
+    })
+  } catch (error) {
+    if (isRuleRefusal(error)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+    throw error
+  }
+}
+// ---- end owb-of-wf4
+
+/** The goods lines of an order as an amendment keeps them. */
 async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
-  // A draft's or sent order's line has no price source (request lines): the office prices it at Confirm.
-  const isRequest = await caller.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: orderId }, select: { id: true } }))
-  if (isRequest) throw new ConflictError(PRICES_WRITE_WORDS.confirmFirst.en)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: { seq: 'asc' } }))
   const goods = lines.filter(isGoodsLine)
@@ -252,9 +311,16 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   officePriceHolder(caller)
   const typed = body.price === undefined ? '' : body.price.trim()
   if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', message: AGREED_WORDS.price.en }])
+  const price = priceText(typed)
+  // owb-of-wf4: a DRAFT or SENT request line takes our price as its own column (typed again the same: nothing changes).
+  const onRequest = await requestLineFor(caller, body.orderId, lineId)
+  if (onRequest) {
+    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (!samePrice(onRequest.line.handUnitPrice?.toString() ?? null, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price }, idempotencyKey)
+    return { line: await officeLineView(caller, body.orderId, lineId) }
+  }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
-  const price = priceText(typed)
   if (samePrice(found.line.unitPrice.toString(), price) && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
@@ -266,6 +332,13 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
 /** POST /pricing/prices/lines/:lineId/back (see the module's head). */
 export async function backToAgreedPrice(caller: CommandCaller, lineId: string, body: BackBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
   officePriceHolder(caller)
+  // owb-of-wf4: on a request line our price typed by hand goes; the line follows the live price again (none typed: nothing changes).
+  const onRequest = await requestLineFor(caller, body.orderId, lineId)
+  if (onRequest) {
+    if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (onRequest.line.handUnitPrice !== null) await writeRequestLinePrice(caller, onRequest, { version: body.version, price: null }, idempotencyKey)
+    return { line: await officeLineView(caller, body.orderId, lineId) }
+  }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
   const agreed = await liveAgreedOf(caller, found)

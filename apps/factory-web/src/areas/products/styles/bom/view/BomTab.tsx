@@ -13,7 +13,7 @@ import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, leatherPick, lineFactsOf, longestWaits, mainOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
+import { bomRefusalOf, ceRecheckOf, costsOf, customerSent, isMainLine, leatherChipsOf, leatherPress, lineFactsOf, longestWaits, mainOf, productLeathersOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 // B-W2b-241: the BOM in depth (sections and group rows, the sub-assembly tree, alternates, customer-supplied and option
@@ -831,31 +831,39 @@ function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordVi
 function MainSection({ bom, facts, editable, model, actions }: { bom: BomView; facts: readonly LineFacts[]; editable: boolean; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const td = useT('products-bom-depth')
   const t = useT('products')
+  const locale = useLocale()
   const main = mainOf(facts)
-  const mainLine = main ? (bom.lines.find((line) => line.id === main.id) ?? null) : null
   const read = model.leathers
-  const leathers = read?.status === 'ready' ? read.value : []
+  const view = read?.status === 'ready' ? read.value : null
   const mainIsLeather = main?.kind === 'LEATHER'
-  const held = !editable ? td('mat.main.chipHeld') : model.busy ? t('held.busy') : null
-  const pick = (leatherId: string) => {
-    if (held) return
-    const plan = leatherPick(bom.lines, leatherId)
-    if (plan.kind === 'mark') void actions?.onEditLine?.(plan.lineId, { isMain: true })
-    else if (plan.kind === 'swap') void actions?.onEditLine?.(plan.lineId, { itemId: leatherId })
-    else if (plan.kind === 'add') actions?.onDialog?.({ kind: 'bomLine', lineId: null, itemId: leatherId, main: true })
+  const mainLine = main ? (bom.lines.find((line) => line.id === main.id) ?? null) : null
+  // owr-s4-6 (C9; prototype mat.js:49): the leathers the product can be made in — SEVERAL pressed; the read's own "why not" first.
+  const held = !editable ? td('mat.main.chipHeld') : view?.held ? view.held[locale] : model.busy ? t('held.busy') : null
+  const pressed = view ? productLeathersOf(view, bom.lines) : []
+  const chips = view ? leatherChipsOf(view) : []
+  const press = (itemId: string) => {
+    if (held || !view) return
+    const plan = leatherPress(view, bom.lines, itemId)
+    if (plan.kind === 'set') void actions?.onLeathers?.(plan.itemIds)
+    else if (plan.kind === 'bom') {
+      if (plan.pick.kind === 'mark') void actions?.onEditLine?.(plan.pick.lineId, { isMain: true })
+      else if (plan.pick.kind === 'swap') void actions?.onEditLine?.(plan.pick.lineId, { itemId })
+      else if (plan.pick.kind === 'add') actions?.onDialog?.({ kind: 'bomLine', lineId: null, itemId, main: true })
+    }
   }
-  const answer = main ? (mainIsLeather ? undefined : td('mat.main.answer', { code: main.code, name: main.name })) : leathers.length > 0 ? td('mat.main.noLeather') : td('mat.main.none')
+  const answer = main && !mainIsLeather ? td('mat.main.answer', { code: main.code, name: main.name }) : pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather') : undefined
   return (
     <Section id="pd-mat-main" icon={<Layers3 />} tone="orange" title={td('mat.main.title')} answer={answer} info={<p>{td('mat.main.info')}</p>}>
       {read?.status === 'loading' ? <PartReading rows={1} height={32} /> : null}
       {read?.status === 'error' ? <Quiet>{td('mat.main.leathersFailed')}</Quiet> : null}
-      {leathers.length > 0 ? (
+      {chips.length > 0 ? (
         <span className="fw-pd-chips" role="group" aria-label={td('mat.main.chips')}>
-          {leathers.map((leather) => {
-            const on = mainLine?.item.id === leather.id
+          {chips.map((chip) => {
+            const on = pressed.includes(chip.itemId)
+            const isMain = mainIsLeather && mainLine?.item.id === chip.itemId
             return (
-              <FilterChip key={leather.id} pressed={on} disabled={held !== null} title={held ?? (on ? td('mat.main.fixed') : undefined)} onClick={() => (on ? undefined : pick(leather.id))}>
-                {leather.name}
+              <FilterChip key={chip.itemId} pressed={on} disabled={held !== null} title={held ?? (isMain ? td('mat.main.mainStays') : undefined)} onClick={() => (isMain ? undefined : press(chip.itemId))}>
+                {chip.name}
               </FilterChip>
             )
           })}
@@ -873,7 +881,8 @@ function BeforeSection({ facts }: { facts: readonly LineFacts[] }) {
   const waits = longestWaits(facts)
   const sent = customerSent(facts)
   return (
-    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { code: waits[0].code, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
+    // owr-s4-11 (look W80; prototype mat.js:50): "Order first: <material>. It takes n days." — the material's name, as the design.
+    <Section id="pd-mat-before" icon={<Clock />} tone="yellow" title={td('mat.before.title')} answer={waits[0] ? td('mat.before.answer', { name: waits[0].name, count: waits[0].wait ?? 0 }) : td('mat.before.noWaits')} info={<p>{td('mat.before.info')}</p>}>
       {waits.length > 0 ? (
         <ol className="fw-pd-mat-rows">
           {waits.map((line) => (
@@ -940,7 +949,8 @@ function OrderNeedSection({ bom, facts, costs }: { bom: BomView; facts: readonly
   const pieces = piecesOf(piecesText)
   const rows = pieces === null ? [] : orderNeedOf(bom, facts, size || null, pieces)
   return (
-    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} answer={td('mat.need.answer')} info={<p>{td('mat.need.info')}</p>}>
+    // owr-s4-11 (look W80; prototype mat.js:56): no answer sentence — the pieces, the size and the needs say it.
+    <Section id="pd-mat-need" icon={<ChartColumn />} tone="emerald" title={td('mat.need.title')} info={<p>{td('mat.need.info')}</p>}>
       <div className="fw-pd-mat-need">
         <Field label={td('mat.need.pieces')} error={pieces === null ? td('mat.need.piecesHeld') : undefined}>
           <Input inputMode="numeric" value={piecesText} onChange={(event) => setPiecesText(event.target.value)} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_LINE_ADDED_ACTION, whoFaceOf, type LogActorRow } from './faces'
+import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION, whoFaceOf, type LogActorRow } from './faces'
 
 /** owb- (order workflow, b2.4): who each door sees on a log row, and the customer's ALLOW-list. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -111,5 +111,27 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(whoFaceOf({ audience: 'OFFICE', actorId: 'sam', actorName: 'Sam Sales' }, 'portal', { workerNamesOpen: false, viewerPartyId: ALPHA })).toEqual({ face: 'THE_FACTORY', name: null, departmentNo: null })
     // the factory's own lines on a DRAFT stay inside (unchanged)
     expect(customerMayRead({ action: 'portalOrdering.addCustomLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+  })
+
+  // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": the office edits a SENT order's cells and takes a line out; prototype P_WHAT
+  // "Sizes · piece n" … and "Line taken out" — but never "Subject" or "Wanted date").
+  it('a line the office changed or took out of a SENT order is the customer\'s news, by "The factory"; its subject or wanted day stays inside', () => {
+    expect(SENT_LINE_CHANGED_ACTION).toBe('portalOrdering.changeSentLine')
+    expect(SENT_LINE_REMOVED_ACTION).toBe('portalOrdering.removeSentLine')
+    expect(actionFaceOf(SENT_LINE_CHANGED_ACTION)).toEqual({ key: 'LINE_CHANGED', icon: 'pencil-line' })
+    expect(actionFaceOf(SENT_LINE_REMOVED_ACTION)).toEqual({ key: 'LINE_TAKEN_OUT', icon: 'list-minus' })
+    for (const action of [SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION]) {
+      expect(CUSTOMER_ALLOWED_ACTIONS.has(action), action).toBe(true)
+      expect(CUSTOMER_OWN_ROWS_ONLY.has(action), action).toBe(false)
+      expect(customerMayRead({ action, audience: 'OFFICE', actorPartyId: null }, ALPHA), action).toBe(true)
+    }
+    // the header of a sent order: office only ("A change"), on no customer list
+    expect(SENT_HEADER_CHANGED_ACTION).toBe('portalOrdering.changeSentHeader')
+    expect(actionFaceOf(SENT_HEADER_CHANGED_ACTION)).toEqual({ key: 'OTHER', icon: 'history' })
+    expect(CUSTOMER_ALLOWED_ACTIONS.has(SENT_HEADER_CHANGED_ACTION)).toBe(false)
+    expect(customerMayRead({ action: SENT_HEADER_CHANGED_ACTION, audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+    // the factory's changes on a DRAFT stay inside (unchanged)
+    expect(customerMayRead({ action: 'portalOrdering.changeLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
+    expect(customerMayRead({ action: 'portalOrdering.removeLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
 })

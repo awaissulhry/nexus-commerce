@@ -12,7 +12,6 @@
     "some": "Colonne · {n}…",
     "none": "Aggiungete una colonna…"
   },
-  "total": "{pieces} pezzi in tutto",
   "removed": {
     "title": "Righe tolte",
     "line": "La riga {seq} è stata tolta: {words}.",
@@ -132,7 +131,8 @@
     "agreedTag": "concordato",
     "none": "ancora nessun prezzo concordato",
     "noneTip": "Ancora nessun prezzo concordato. La fabbrica risponde con un prezzo.",
-    "materialTip": "Il prezzo concordato dipende dal materiale."
+    "materialTip": "Il prezzo concordato dipende dal materiale.",
+    "agreedTip": "Il prezzo concordato per il {year}. Va da solo nella griglia dei prezzi."
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",
@@ -144,8 +144,7 @@
     },
     "mode": {
       "sent": "Inviato dal cliente: resta in lettura finché non lo confermi o il cliente lo ritira.",
-      "confirmed": "Confermato: cambialo con Modifica.",
-      "sentAdds": "Inviato dal cliente: le sue righe restano in lettura finché non lo confermi. Puoi aggiungere una riga; la finestra di conferma chiede ciò che le manca."
+      "confirmed": "Confermato: cambialo con Modifica."
     },
     "price": {
       "factory": "ancora nessun prezzo di listino",

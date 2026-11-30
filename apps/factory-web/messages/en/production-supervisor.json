@@ -9,7 +9,8 @@
     "inactive": "no longer active",
     "muted": "You muted this order",
     "mutedHint": "A muted follow stays muted: this order's messages reach you again only when you unmute it in its thread.",
-    "change": "Change…"
+    "change": "Change…",
+    "changeLine": "Change the supervisor…"
   },
   "mark": {
     "ME": "Me",

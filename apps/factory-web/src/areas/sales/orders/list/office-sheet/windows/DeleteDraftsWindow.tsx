@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
-import { Banner, Modal } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
+import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
 import { discardDraft, type SheetRowRead } from '../api'
@@ -13,6 +15,8 @@ import { refusalWordsOf } from '../use-office-sheet'
  * owb-of3 step 3 — Delete this draft: it asks first (a draft was never sent, so no record is lost; a sent order is never deleted), then
  * today's office discard for each row it is given, at the version read; what was refused is said with its count. owb-of-wf2 (O6): the
  * sheet opens it for ONE draft, from the P row's bin (the design's office bulk bar has no "Delete the drafts").
+ * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` bindraft askModal('trash',
+ * 'red', 'Delete this draft?') (lucide Trash2, red).
  */
 export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly SheetRowRead[]; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
@@ -46,6 +50,8 @@ export function DeleteDraftsWindow({ rows, onClose, onDone }: { rows: readonly S
       open
       onClose={onClose}
       size="sm"
+      icon={Trash2}
+      tone="red"
       title={t('office.delete.title', { count: rows.length })}
       subtitle={t('office.delete.subtitle')}
       footer={

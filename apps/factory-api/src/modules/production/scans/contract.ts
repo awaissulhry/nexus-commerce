@@ -131,8 +131,10 @@ const scanAnswer = output({ scan, replayed: z.boolean() })
 /**
  * owb-fl2 (S5): a report's answer. A second Done at a step where a hand move put the basket back writes a FORWARD move and no
  * scan: `scan` null, `moved` true, `to` the next step of the basket's route (null: Ready to ship). Else the scan, `moved` false.
+ * owr-s5-11 (S5): `movedGroupId` names that move's group (null: the report made no move), so the phone's Undo of a second Done
+ * takes it back as any move (`POST /production/baskets/moves/:groupId/undo`), as the queue's answer already lets it offline.
  */
-const reportAnswer = output({ scan: scan.nullable(), replayed: z.boolean(), moved: z.boolean(), to: id().nullable() })
+const reportAnswer = output({ scan: scan.nullable(), replayed: z.boolean(), moved: z.boolean(), to: id().nullable(), movedGroupId: id().nullable() })
 const requestAnswer = output({ request, replayed: z.boolean() })
 
 const report = {

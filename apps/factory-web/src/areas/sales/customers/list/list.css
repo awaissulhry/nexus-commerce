@@ -461,3 +461,84 @@
   font-size: var(--nds-font-size-sm);
   white-space: nowrap;
 }
+
+/* ---- owr-s2-10c step 2 (O8; prototype rec.js custList, v2.css `.idc` · `.flag` · `.qcard`): the design face's cells — the round letter
+   beside the name and code, the chips in the design's words and tones (all of them, wrapping), the date with a red "Late", the phone
+   card's head. The chip is the shared office flag (`fw-oc-flag` + a department tone class = a DS group tone); here it is a door. ---- */
+.fw-cl-lean-customer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  min-width: 0;
+  padding-block: var(--nds-space-6);
+  line-height: 1.3;
+}
+
+.fw-cl-lean-code {
+  color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.fw-cl-lean-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-block: var(--nds-space-6);
+}
+
+a.fw-cl-lean-chip {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.fw-cl-lean-chip:hover {
+  background: color-mix(in srgb, var(--fw-dept-bg) 82%, var(--fw-dept-rule));
+}
+
+a.fw-cl-lean-chip:focus-visible {
+  outline: var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fw-cl-lean-promise {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.fw-cl-lean-card {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  width: 100%;
+}
+
+.fw-cl-lean-card-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-cl-lean-card-name {
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.fw-cl-lean-card-line {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-cl-lean-card-go {
+  flex: none;
+  color: var(--nds-text-2);
+}

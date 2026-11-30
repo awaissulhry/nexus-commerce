@@ -1,7 +1,6 @@
 {
   "page": {
     "title": "Prezzi concordati {year}",
-    "titleNoYear": "Prezzi concordati",
     "reading": "Lettura dei prezzi concordati…",
     "failed": "Non è stato possibile leggere i prezzi concordati.",
     "retry": {

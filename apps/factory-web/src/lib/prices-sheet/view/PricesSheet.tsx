@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, CheckCheck, Download, Hourglass, Lock, Search, SlidersHorizontal } from 'lucide-react'
+import { Check, CheckCheck, Download, Hourglass, Lock, Search, X } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Banner, MetricStrip, Tabs, useToast } from '@nexus/ui/components'
 import {
@@ -135,8 +135,10 @@ const DEFAULT_COLUMN: ColDef<GridRow> = {
   filter: false,
   suppressHeaderMenuButton: true,
   suppressHeaderContextMenu: true,
-  // A door in a cell (the order's number, "≠", the undo arrow, "Open") keeps its own keys; the cell itself edits with Enter.
-  suppressKeyboardEvent: rendererOwnsKeyboard,
+  // A door in a cell (the order's number, "≠", the undo arrow, "Open") keeps its own keys; the cell itself edits with Enter. owr-s4-10
+  // (P6 bug): while a cell EDITS, its editor's own field has the keys — the grid must still take Enter / Tab / Esc there, or a typed
+  // price is never handed in (no save, no refusal words: the editor just stayed open).
+  suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),
 }
 
 /** A KPI tile's colour (the DS tokens of its tone). */
@@ -299,7 +301,7 @@ function Sheet(props: PricesSheetProps) {
       }
       const answer = await run(act)
       if (answer.ok) typedRef.current.delete(cell)
-      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big' || answer.why === 'confirmFirst') {
+      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big') {
         typedRef.current.set(cell, raw)
         reopen(row.key, column)
       } else typedRef.current.delete(cell)
@@ -346,7 +348,7 @@ function Sheet(props: PricesSheetProps) {
       const editableOf = (row: GridRow | undefined): boolean => {
         if (!row || row.kind !== 'C' || !row.line) return false
         if (id === 'ownPrice') return mayTypeOwn(door, row.line)
-        if (id === 'factoryPrice') return mayTypeOurs(door, row.order, propsRef.current.mayPrice)
+        if (id === 'factoryPrice') return mayTypeOurs(door, propsRef.current.mayPrice)
         return false
       }
       return {
@@ -370,7 +372,6 @@ function Sheet(props: PricesSheetProps) {
         cellRendererParams: { sheetColumn: id },
         tooltipValueGetter: (params) => {
           const row = params.data
-          if (id === 'factoryPrice' && row && row.kind === 'C' && door === 'office' && propsRef.current.mayPrice && row.order.kind !== 'ORDER') return t('refused.confirmFirst')
           if (id === 'ownPrice' && row && row.kind === 'C' && row.line && door === 'portal' && !row.line.own.editable && row.line.own.why) return row.line.own.why
           return undefined
         },
@@ -379,6 +380,7 @@ function Sheet(props: PricesSheetProps) {
           if (NUMBER_COLUMNS.has(id)) classes.push('fw-prs-cell-num')
           if (editableOf(params.data)) classes.push('fw-prs-cell-ed')
           if ((id === 'ownPrice' && door === 'office') || (id === 'factoryPrice' && door === 'portal')) classes.push('fw-prs-cell-lock')
+          if (id === 'ownPrice' && door === 'office') classes.push('fw-prs-cell-theirs')
           return classes
         },
       }
@@ -505,24 +507,32 @@ function Sheet(props: PricesSheetProps) {
 
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
   const keys = useMemo<ListKey[]>(() => PRICE_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), [t])
+  // owr-s4-10 (P5-a; prototype sheet.js sheetBulk): the selection's acts as ONE band across the card under the toolbar (the toolbar
+  // keeps "Find an order…") — "✓✓ n selected", "Take the factory price · n", Export, and "× Clear" at the right end (S2's orders sheet band).
   const bulkBar =
     selected.length > 0 ? (
-      <GridSelectionActions>
-        <span className="fw-prs-selcount">{t('bulk.selected', { count: selected.length })}</span>
-        {door === 'portal' && props.mayTake && (
-          <Button size="sm" variant="primary" heldReason={busy ? t('busy') : takeCount === 0 ? t('toast.takeNone') : null} onClick={onTakeMany}>
-            <CheckCheck size={14} aria-hidden />
-            <SelectionLabel>{takeCount > 0 ? t('bulk.takeCount', { count: takeCount }) : t('bulk.take')}</SelectionLabel>
+      <div className="fw-prs-bulk" role="region" aria-label={t('bulk.selected', { count: selected.length })}>
+        <GridSelectionActions>
+          <span className="fw-prs-selcount">
+            <CheckCheck size={16} aria-hidden />
+            {t('bulk.selected', { count: selected.length })}
+          </span>
+          {door === 'portal' && props.mayTake && (
+            <Button size="sm" variant="primary" heldReason={busy ? t('busy') : takeCount === 0 ? t('toast.takeNone') : null} onClick={onTakeMany}>
+              <Check size={14} aria-hidden />
+              <SelectionLabel>{takeCount > 0 ? t('bulk.takeCount', { count: takeCount }) : t('bulk.take')}</SelectionLabel>
+            </Button>
+          )}
+          <Button size="sm" onClick={onExport}>
+            <Download size={14} aria-hidden />
+            <SelectionLabel>{t('toolbar.export')}</SelectionLabel>
           </Button>
-        )}
-        <Button size="sm" onClick={onExport}>
-          <Download size={14} aria-hidden />
-          <SelectionLabel>{t('toolbar.export')}</SelectionLabel>
-        </Button>
-        <Button size="sm" variant="link" onClick={clear}>
-          {t('bulk.clear')}
-        </Button>
-      </GridSelectionActions>
+          <span className="fw-prs-grow" />
+          <Button size="sm" variant="quiet" onClick={clear}>
+            <X size={14} aria-hidden /> {t('bulk.clear')}
+          </Button>
+        </GridSelectionActions>
+      </div>
     ) : null
 
   const sheet = (
@@ -537,28 +547,26 @@ function Sheet(props: PricesSheetProps) {
             right={
               <>
                 <SaveWords save={save} t={t} />
+                {/* owr-s4-10 (P1): the design's two toolbar buttons are words only */}
                 <Button size="sm" onClick={() => setCustomising(true)}>
-                  <SlidersHorizontal size={14} aria-hidden />
                   {t('toolbar.customise')}
                 </Button>
                 <Button size="sm" heldReason={orders.length === 0 ? t('toolbar.nothing') : null} onClick={onExport}>
-                  <Download size={14} aria-hidden />
                   {t('toolbar.export')}
                 </Button>
               </>
             }
           >
-            {bulkBar ?? (
-              <span className="fw-prs-find">
-                <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={props.query} placeholder={t('toolbar.find')} aria-label={t('toolbar.find')} onChange={(event) => props.onQuery(event.target.value)} />
-              </span>
-            )}
+            <span className="fw-prs-find">
+              <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={props.query} placeholder={t('toolbar.find')} aria-label={t('toolbar.find')} onChange={(event) => props.onQuery(event.target.value)} />
+            </span>
           </GridToolbar>
+          {bulkBar}
         </>
       }
       footer={
         <GridFooterStrip>
-          <span>{t('foot.rows', { count: rows.length })}</span>
+          <span className="fw-prs-foot">{t('foot.rows', { count: rows.length })}</span>
           <span className="fw-prs-live">
             <i aria-hidden />
             {read?.lastChange ? t('foot.liveAt', { time: formatTime(read.lastChange, { locale }) }) : t('foot.live')}

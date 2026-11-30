@@ -136,3 +136,29 @@ export function shortWhenOf(at: string, locale: Locale, timeZone: string = DEFAU
   const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit' }).format(new Date(at))
   return `${day} ${formatTime(at, { locale, timeZone })}`
 }
+
+// ---- owr-s2-17 (look M-7 / M-119; prototype rec.js storiesTable `CHG_KINDS`: All · Asks · Lines · Dates · Design · Status) -----------
+/** The kinds a "What changed" list filters by (the design's chips), "all" first. */
+export const CHANGE_KINDS = ['all', 'asks', 'lines', 'dates', 'design', 'status'] as const
+export type ChangeKind = (typeof CHANGE_KINDS)[number]
+
+const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, 'all'>>>> = {
+  CHANGE_ACCEPTED: 'asks',
+  DRAFT_CHANGED: 'lines',
+  LINES_ADDED: 'lines',
+  LINE_CHANGED: 'lines',
+  LINE_TAKEN_OUT: 'lines',
+  PEOPLE_CHANGED: 'lines',
+  PRICES_TAKEN: 'lines',
+  PROMISE_MOVED: 'dates',
+  FILE_ADDED: 'design',
+  ARTWORK_SHARED: 'design',
+  PICTURE_SET: 'design',
+}
+
+/** The kind of a row's action (the design's `kindOf`): its lines, its dates, its design and files, an ask answered, else its status. */
+export function changeKindOf(action: string): Exclude<ChangeKind, 'all'> {
+  const key = actionKeyOf(action)
+  return KIND_OF_KEY[key] ?? (key.startsWith('FILE_') ? 'design' : 'status')
+}
+// ---- end owr-s2-17

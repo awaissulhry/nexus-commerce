@@ -2,11 +2,14 @@
   "open": "Open the product page",
   "tab": {
     "overview": "Overview",
-    "sizes": "Sizes",
+    "sizes": "Sizes & measurements",
     "label": "Parts of the product"
   },
   "band": {
-    "order": "Order it…"
+    "order": "Order it again…",
+    "own": "Your design",
+    "range": "The factory's range",
+    "active": "Active"
   },
   "state": {
     "missing": "This product is not in your catalogue.",
@@ -15,9 +18,9 @@
   "overview": {
     "answer": {
       "own": "Your own design.",
-      "range": "From the factory's range, priced for you.",
-      "orders_one": "It is in {count} of your orders.",
-      "orders_other": "It is in {count} of your orders."
+      "range": "From the factory's range.",
+      "orders_one": "It is in {count} order of yours.",
+      "orders_other": "It is in {count} orders of yours."
     },
     "facts": {
       "title": "Product facts",
@@ -145,6 +148,28 @@
     "from": "from {price}",
     "orderIt": "Order it…",
     "orderAgain": "Order it again…"
+  },
+  "newDesign": {
+    "title": "A new design",
+    "subtitle": "The factory makes a product of it. You can then order it.",
+    "name": "Its name",
+    "nameLabel": "The name of the product",
+    "namePlaceholder": "For example: Race suit 2027, blue",
+    "type": "Type",
+    "kind": {
+      "suit": "Race suit",
+      "jacket": "Jacket",
+      "gloves": "Gloves",
+      "hoodie": "Hoodie",
+      "tee": "T-shirt",
+      "molded": "Molded part"
+    },
+    "note": "Send the mockup in the chat or in Files. The factory designer makes the design page with you.",
+    "ask": "Ask the factory",
+    "nameFirst": "Type the name of the product first.",
+    "done": "Your new design is in a draft order now: add the mockup, then send it. The factory makes the product with you.",
+    "lineFailed": "The draft order is open, but the new design did not go in: add it in the draft.",
+    "failed": "The factory could not be asked. Try again."
   },
   "design": {
     "title": "Design",

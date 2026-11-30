@@ -2365,7 +2365,8 @@
       "takeOverLines_other": "for {count} lines",
       "takeOverAction": "Take them over",
       "taking": "Taking them over…",
-      "takenOver": "The customer's prices of {number} are taken over from its request."
+      "takenOver": "The customer's prices of {number} are taken over from its request.",
+      "openPrices": "Open Prices"
     }
   },
   "requests": {
@@ -2844,6 +2845,14 @@
         "right": "Recording the customer's goods at this site needs the right to receive goods."
       },
       "done": "Receipt {number} recorded"
+    },
+    "floorAsks": {
+      "asked": "The customer is asked in the chat of the order.",
+      "answered": "The worker sees the answer on the basket.",
+      "answer": {
+        "empty": "Type what the customer answered.",
+        "long": "The answer has at most 500 characters."
+      }
     }
   },
   "changesTab": {

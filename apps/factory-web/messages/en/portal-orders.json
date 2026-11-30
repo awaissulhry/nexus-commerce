@@ -890,7 +890,8 @@
     "readsOnly": "Your price is given by a colleague who orders for you (a Buyer or your Admin).",
     "refused": "These prices cannot be saved as they are: check the lines marked.",
     "notSaved": "Your prices were not saved: try again.",
-    "failed": "The prices could not be read."
+    "failed": "The prices could not be read.",
+    "openPrices": "Open Prices"
   },
   "overview": {
     "strips": "What waits for you, and what holds the order",
@@ -977,7 +978,12 @@
         "ALONE": "Alone, in its own box",
         "TOGETHER": "Together with other orders",
         "WAREHOUSE": "By the factory's warehouse"
-      }
+      },
+      "forCustomer": "For your customer",
+      "forCustomerAria": "For which of your customers is this order",
+      "notLinked": "Not linked yet",
+      "notLinkedPick": "Not linked yet…",
+      "deliverDirectly": "The factory delivers directly: {line}"
     },
     "lines": {
       "madeToMeasure": "Made to measure",
@@ -1059,7 +1065,9 @@
       "total": "Factory total",
       "paid": "paid {paid}",
       "still": "still to pay",
-      "noPrices": "Prices are not part of your access."
+      "noPrices": "Prices are not part of your access.",
+      "notEqual": "Not equal to your price",
+      "equal": "Equal to your price"
     },
     "quality": {
       "info": "Photos and checks that the factory shares with you for this order.",
@@ -1095,14 +1103,16 @@
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",
-      "vat": "VAT",
       "total": "Total"
     },
     "linked": {
       "title": "Linked records",
       "info": "The records that belong to this order.",
       "remake": "Remake of",
-      "anOrder": "an earlier order"
+      "anOrder": "an earlier order",
+      "forCustomer": "For your customer",
+      "deliverTo": "Deliver directly to",
+      "agreed": "Agreed prices {year}"
     },
     "retry": "Try again",
     "gate": {
@@ -1119,7 +1129,12 @@
       "lines": "The lines in your words",
       "line": "Line {seq}",
       "files": "The files you sent",
-      "remakeTip": "Open the order it is a remake of"
+      "remakeTip": "Open the order it is a remake of",
+      "noText": "No text. Only a subject."
     }
+  },
+  "book": {
+    "linked": "This order is for {name} now.",
+    "linkFailed": "The order was not linked. Try again in a moment."
   }
 }

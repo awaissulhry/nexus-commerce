@@ -452,7 +452,7 @@
     "loading": "Reading your draft…",
     "failed": "This draft could not be read.",
     "send": "Send to the factory",
-    "sendFirst": "Type a subject or a line first: then there is a draft.",
+    "sendFirst": "Type a subject first. One word is enough.",
     "openOrder": "Open the order",
     "another": "Write another order",
     "delete": "Delete this draft",
@@ -483,7 +483,7 @@
     "messagePh": "Write your order like a mail. Plain text is enough. Sizes, a mockup and prices can come later.",
     "oneLook": "Your order at one look",
     "summary": "{lines} lines · {pieces} pieces",
-    "summaryNone": "No line: it goes as a message.",
+    "summaryNone": "No line: sent as a message",
     "sum": "About {sum}",
     "nextTitle": "What happens next",
     "next1": "The factory reads your order.",
@@ -513,7 +513,10 @@
     "pieceCount_one": "{n} piece",
     "pieceCount_other": "{n} pieces",
     "fileCount_one": "{count} file",
-    "fileCount_other": "{count} files"
+    "fileCount_other": "{count} files",
+    "forCustomer": "For your customer",
+    "forCustomerAria": "For which of your customers",
+    "forCustomerRead": "Only a colleague who keeps your customers changes it."
   },
   "review": {
     "title": "Review and send to the factory",
@@ -545,5 +548,9 @@
     "done": "Remake of your order {n}: its lines are on this order now.",
     "none": "We find no order {n} of yours. Check the number in the subject.",
     "failed": "Order {n} could not be copied now. Try again in a moment."
+  },
+  "book": {
+    "linked": "This order is for {name} now.",
+    "linkFailed": "The order was not linked. Try again in a moment."
   }
 }

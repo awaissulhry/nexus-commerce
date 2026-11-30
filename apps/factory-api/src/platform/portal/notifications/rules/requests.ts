@@ -83,14 +83,15 @@ export const REQUEST_NEWS_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['portal_order_request.refused'],
     async drafts(context, raw) {
       const event = refused(raw)
-      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, number: true, companyId: true, partyId: true, status: true } })
+      const row = await context.tx.portalOrderRequest.findUnique({ where: { id: event.requestId }, select: { id: true, customerRef: true, companyId: true, partyId: true, status: true } })
       if (!row || row.status !== 'REFUSED') return []
       const place = { companyId: row.companyId, partyId: row.partyId }
       return [
         {
           partyId: row.partyId,
           companyId: row.companyId,
-          record: { type: 'PortalOrderRequest', id: row.id, label: row.number ?? event.number },
+          // owr-s2-9c (the portal series wall): a refused request has no number of the customer's own — its PO, never the office's RQ- number.
+          record: { type: 'PortalOrderRequest', id: row.id, label: row.customerRef ?? '—' },
           messageKey: 'portal.order_request.refused',
           params: {},
           anchor: null,

@@ -2,11 +2,14 @@
   "open": "Aprite la pagina del prodotto",
   "tab": {
     "overview": "Panoramica",
-    "sizes": "Taglie",
+    "sizes": "Taglie e misure",
     "label": "Parti del prodotto"
   },
   "band": {
-    "order": "Ordinatelo…"
+    "order": "Ordinatelo di nuovo…",
+    "own": "Il vostro design",
+    "range": "La gamma della fabbrica",
+    "active": "Attivo"
   },
   "state": {
     "missing": "Questo prodotto non è nel vostro catalogo.",
@@ -15,7 +18,7 @@
   "overview": {
     "answer": {
       "own": "Il vostro design.",
-      "range": "Dalla gamma della fabbrica, con un prezzo per voi.",
+      "range": "Dalla gamma della fabbrica.",
       "orders_one": "È in {count} dei vostri ordini.",
       "orders_other": "È in {count} dei vostri ordini."
     },
@@ -145,6 +148,28 @@
     "from": "da {price}",
     "orderIt": "Ordinalo…",
     "orderAgain": "Ordinalo di nuovo…"
+  },
+  "newDesign": {
+    "title": "Un nuovo design",
+    "subtitle": "La fabbrica ne fa un prodotto. Poi puoi ordinarlo.",
+    "name": "Il suo nome",
+    "nameLabel": "Il nome del prodotto",
+    "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
+    "type": "Tipo",
+    "kind": {
+      "suit": "Tuta da gara",
+      "jacket": "Giacca",
+      "gloves": "Guanti",
+      "hoodie": "Felpa",
+      "tee": "T-shirt",
+      "molded": "Parte stampata"
+    },
+    "note": "Manda il mockup nella chat o in File. Il designer della fabbrica fa con te la pagina del design.",
+    "ask": "Chiedi alla fabbrica",
+    "nameFirst": "Scrivi prima il nome del prodotto.",
+    "done": "Il tuo nuovo design ora è in una bozza d’ordine: aggiungi il mockup, poi inviala. La fabbrica fa il prodotto con te.",
+    "lineFailed": "La bozza d’ordine è aperta, ma il nuovo design non è entrato: aggiungilo nella bozza.",
+    "failed": "Non è stato possibile chiedere alla fabbrica. Riprova."
   },
   "design": {
     "title": "Disegno",

@@ -184,6 +184,15 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     expect(done).toMatchObject({ scan: null, moved: true, to: A.qc })
     expect(await counts()).toEqual(before)
     expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    // owr-s5-11: the answer names the move's group: the one FORWARD row the second Done wrote, 20 sew → 30 QC.
+    expect(done.movedGroupId).toEqual(expect.any(String))
+    expect(await admin('SELECT kind::text AS kind, "fromOperationId"::text AS "from", "toOperationId"::text AS "to" FROM "BasketMove" WHERE "groupId" = $1', [done.movedGroupId])).toEqual([{ kind: 'FORWARD', from: A.sew, to: A.qc }])
+    // The phone's Undo takes it back as any move (the undo bar's move-back, no second path): the worker's own newest move, so
+    // the worker may; the basket is back at 20 sew (the hand move there still counts), and still no scan, no pay, no cost.
+    const undone = await ok('worker', 'POST', `/production/baskets/moves/${done.movedGroupId}/undo`, { clientEventId: clientId() }, 201)
+    expect(undone).toMatchObject({ undone: 1, stay: 0 })
+    expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.sew, how: 'MOVE' })
+    expect(await counts()).toEqual(before)
   })
 
   it('a hold still refuses the REPORT after a move (pick B: the scan rule untouched)', async () => {

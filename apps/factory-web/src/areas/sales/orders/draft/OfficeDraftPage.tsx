@@ -34,6 +34,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../../lib/record-picture/order-picture'
+import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { withSalesOf } from '../record/with-sales' // owr-s2-4 step 5 (O16)
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 // ---- end owb-of5
@@ -92,6 +93,8 @@ interface StyleState {
 }
 
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
+/** owb-of-wf5: the head fields the office saves on a SENT order (the design's two head cells: the subject and the wanted day). */
+const SENT_HEAD: readonly HeaderField[] = ['subject', 'requestedDate']
 
 function OfficeDraftContainer() {
   const api = useOfficeApi()
@@ -317,8 +320,13 @@ function OfficeDraftContainer() {
             return false
           })
       }
-      if (current.request.status !== 'DRAFT') return Promise.resolve(true)
-      const fields: HeaderField[] = field ? [field] : HEADER_FIELDS
+      // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": canEditOrder, sheet.js `can`): on a SENT order the office saves its subject
+      // and wanted day (the server's two head cells of a sent order, with the confirmed order's right); the rest of its head waits for
+      // the Confirm window, as before.
+      const sentHead = current.request.status === 'SENT' && (office?.may.confirm ?? manages)
+      if (current.request.status !== 'DRAFT' && !sentHead) return Promise.resolve(true)
+      const fields: HeaderField[] = (field ? [field] : HEADER_FIELDS).filter((name) => !sentHead || SENT_HEAD.includes(name))
+      if (fields.length === 0) return Promise.resolve(true)
       const errors = Object.fromEntries(fields.flatMap((name) => {
         const key = headerProblem(name, typed, today)
         return key ? [[name, key]] : []
@@ -330,12 +338,13 @@ function OfficeDraftContainer() {
       })
       const body = headerChanges(headerDraftOf(current.request), typed, field)
       for (const name of Object.keys(errors) as HeaderField[]) delete body[name]
+      if (sentHead) for (const name of Object.keys(body) as HeaderField[]) if (!SENT_HEAD.includes(name)) delete body[name] // owb-of-wf5
       if (Object.keys(body).length === 0) return Promise.resolve(Object.keys(errors).length === 0)
       setSave({ kind: 'saving' })
       return write(`head:${JSON.stringify(body)}`, (version, key) => port.header(current.request.id, { version, ...body }, key)).then((next) => next !== null)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [held, partyId, ensureDraft, write, port, today],
+    [held, partyId, ensureDraft, write, port, today, office, manages],
   )
 
   // ── the products table ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -601,6 +610,9 @@ function OfficeDraftContainer() {
   const requestId = record?.request.id ?? null
   const mayPicture = band ? band.may.picture : manages
   const pictureSave = useMemo(() => (requestId && mayPicture ? orderPictureSaver(api, orderPicturePath('office', 'request', requestId)) : null), [api, requestId, mayPicture])
+  // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" — a reference of the request (the draft's own upload, orders.manage
+  // as every draft write), then used at once; the draft is read again so the file shows among the references.
+  const pictureUpload = useMemo(() => (requestId && pictureSave ? draftPictureUpload(port, requestId, () => readOffice(requestId)) : null), [port, requestId, pictureSave, readOffice])
   const pictureChoices: PictureChoice[] = record
     ? [...draftFilesOf(record.request).references, ...draftFilesOf(record.request).logos]
         .filter((file) => file.originalName !== null && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf'))
@@ -648,11 +660,12 @@ function OfficeDraftContainer() {
         done,
         band, // owb-of5
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
-        picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices } : null, // owb-of5
+        picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
+        // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
       }}
       actions={{

@@ -452,7 +452,7 @@
     "loading": "Lettura della vostra bozza…",
     "failed": "Non è stato possibile leggere questa bozza.",
     "send": "Inviate alla fabbrica",
-    "sendFirst": "Scrivete prima un oggetto o una riga: così nasce la bozza.",
+    "sendFirst": "Scrivete prima un oggetto. Basta una parola.",
     "openOrder": "Aprite l’ordine",
     "another": "Scrivete un altro ordine",
     "delete": "Eliminate questa bozza",
@@ -483,7 +483,7 @@
     "messagePh": "Scrivete l’ordine come una mail. Basta il testo. Taglie, mockup e prezzi possono arrivare dopo.",
     "oneLook": "Il vostro ordine a colpo d’occhio",
     "summary": "{lines} righe · {pieces} pezzi",
-    "summaryNone": "Nessuna riga: parte come messaggio.",
+    "summaryNone": "Nessuna riga: inviato come messaggio",
     "sum": "Circa {sum}",
     "nextTitle": "Cosa succede dopo",
     "next1": "La fabbrica legge il vostro ordine.",
@@ -513,7 +513,10 @@
     "pieceCount_one": "{n} pezzo",
     "pieceCount_other": "{n} pezzi",
     "fileCount_one": "{count} file",
-    "fileCount_other": "{count} file"
+    "fileCount_other": "{count} file",
+    "forCustomer": "Per il vostro cliente",
+    "forCustomerAria": "Per quale dei vostri clienti",
+    "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
@@ -545,5 +548,9 @@
     "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",
     "none": "Non troviamo un vostro ordine {n}. Controllate il numero nell'oggetto.",
     "failed": "Ora non si è potuto copiare l'ordine {n}. Riprovate tra poco."
+  },
+  "book": {
+    "linked": "Ora questo ordine è per {name}.",
+    "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
   }
 }

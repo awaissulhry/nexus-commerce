@@ -41,9 +41,13 @@ export const startBody = input({
 export const pauseBody = input({
   ...bundleRef,
   ...envelope,
-  /** A code of the PAUSE reason list (GET /reasons?list=PAUSE). */
-  reasonCode: z.string().regex(REASON_CODE),
-  /** A few words; required when the code asks them (an "Other"). */
+  /**
+   * A code of the PAUSE reason list (GET /reasons?list=PAUSE): the Operation screen's reason pick. owr-s5-10 (lead 14's decision C):
+   * absent = no reason given (the basket page's one-tap Pause; its queued Pause too): the server writes NO_REASON_PAUSE
+   * (factory-domain production/events), with no note.
+   */
+  reasonCode: z.string().regex(REASON_CODE).optional(),
+  /** A few words; required when the code asks them (an "Other"). Without a code: not kept. */
   note: z.string().trim().min(1).max(TERMINAL_LIMITS.noteMax).optional(),
 })
 export const resumeBody = input({ ...bundleRef, ...envelope, memberIds: members() })

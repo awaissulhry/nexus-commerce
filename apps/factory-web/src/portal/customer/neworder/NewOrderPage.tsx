@@ -11,6 +11,7 @@ import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { saveText, useOffline } from '../orders/hooks'
+import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import {
   addLines,
   changeLine,
@@ -433,6 +434,22 @@ function NewOrderContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, port, apply, startFrom, router, frame.prefix, way, arrived],
   )
+
+  // owr-s2-7 step 1 (R5 P3): "For your customer" — the brand's own book (its own people only, never the office's preview); a pick makes
+  // the draft first, then links it. A shut book keeps Ship to.
+  const draftBook = useDraftBook({
+    api,
+    requestId: record?.request.id ?? draftId ?? null,
+    enabled: allowed && !preview && can('portal.brandCustomers.view'),
+    preset: search?.get('forCustomer') ?? null, // owr-s2-7 (shared-asks 03:13): the brand customer page's New order
+    ensure: () =>
+      ensureDraft()
+        .then((next) => next.request.id)
+        .catch((error: unknown) => {
+          refused(error)
+          return null
+        }),
+  })
 
   // The styles the Product cell offers: the customer's catalogue, read once.
   useEffect(() => {
@@ -922,7 +939,14 @@ function NewOrderContainer() {
 
   const send = async () => {
     const current = recordRef.current
-    if (!current || busy) return
+    if (busy) return
+    if (!current) {
+      // owr-s2-17 (look S2-5; P/app.js:245): Send is pressable before anything is typed — a press says "Type a subject first. One word is
+      // enough." and puts the cursor in the Subject; nothing is made or sent.
+      setNoSendSaid(dw.t('window.sendFirst'))
+      window.requestAnimationFrame(() => document.getElementById('od-subject')?.focus())
+      return
+    }
     if (!(await flush())) return
     const now = recordRef.current!
     if (draftSendHeld(now.request, { preview, offline, busy: false })) return // F-CP-150; od-w1.2: only an invalid value holds it
@@ -1153,7 +1177,13 @@ function NewOrderContainer() {
   const od = request ? productRowsOf(request, locale) : []
   const ownFiles = request ? draftFilesOf(request) : null
   // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
-  const windowEntries = request ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 }) : []
+  // owr-s2-17 (look S2-5; P/portal.js cmpOpenHTML `if (!d.wanted) open.push(['later', 'The date you want it' …])`): before the draft
+  // exists (nothing typed yet) the window still lists "The date you want it" while no date is typed — as the design.
+  const windowEntries = request
+    ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 })
+    : header.requestedDate
+      ? []
+      : [{ id: 'date', label: dw.t('still.date'), what: null, rowId: null }]
   const refusals = { ...Object.fromEntries(Object.entries(ownPriceProblems).map(([lineId, key]) => [lineId, t(key)])), ...lineRefusals }
   const usedIds = ownColumnsOfRecord(request?.ownColumns).map((column) => column.id)
   const windowPhase: DraftWindowModel['phase'] =
@@ -1346,6 +1376,8 @@ function NewOrderContainer() {
     header,
     headerErrors,
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
+    // owr-s2-7 step 1 (R5 P3): the book open here → "For your customer" in Ship to's place; else Ship to as before.
+    forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
     today,
     lines: {
       rows: lineRows,
@@ -1377,7 +1409,7 @@ function NewOrderContainer() {
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
     side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: windowEntries, openCount: windowEntries.length },
-    sendHeld: request ? sendWords : dw.t('window.sendFirst'),
+    sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     deleteAsk: discard !== null,
@@ -1431,6 +1463,7 @@ function NewOrderContainer() {
           },
           onHeaderLeave: (field) => void saveHeader(field).then((ok) => (ok && field === 'subject' ? remakeIfNamed() : undefined)), // owr-s2-12 P4
           ...(addAddressHeld === null ? { onAddAddress: () => setAddress({ draft: EMPTY_ADDRESS, showProblems: false, busy: false, failed: null, refused: {} }) } : {}),
+          onForCustomer: draftBook.onPick, // owr-s2-7 step 1
           onPicture: () => setPictureOpen(true),
           onOpenDraft: (id) => router.push(newOrderHref(frame.prefix, { draft: id })),
           onDeleteDraft: (id) => {

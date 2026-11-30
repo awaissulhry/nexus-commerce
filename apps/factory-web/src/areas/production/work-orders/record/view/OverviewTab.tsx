@@ -7,7 +7,7 @@ import { Banner, Card, Field, KeyValue, ProgressBar } from '@nexus/ui/components
 import { SizeGridEditor, SizeGridView } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WorkOrder } from '../../../_shared/api'
 import { sizeGridCopy } from '../../../_shared/grid-copy'
@@ -185,7 +185,11 @@ function FactsCard({ workOrder, model, actions }: { workOrder: WorkOrder; model:
             { label: t('overview.style'), value: `${workOrder.style.code} · ${workOrder.style.name}`, hint: workOrder.revision ? t('overview.revisionValue', { revision: workOrder.revision.revision }) : t('overview.noRevision') },
             { label: t('overview.kind'), value: t(`kindOf.${workOrder.kind}`) },
             { label: t('overview.site'), value: `${workOrder.site.code} · ${workOrder.site.name}` },
-            // F-PR-05a: the customer, its sales orders and the due date are the band's facts now (06-tree A.4 O-WO-facts).
+            // owr-b-12 (12.4): the batch left the band's chips; after the release the Frozen spec card says it, before it here.
+            ...(beforeRelease(workOrder) && workOrder.batchNumber ? [{ label: t('overview.batch'), value: workOrder.batchNumber, hint: t('overview.batchHint') }] : []),
+            // F-PR-05a: the customer and its sales orders are the band's words (06-tree A.4 O-WO-facts). owr-b-14 (14.1): the due date is a
+            // fact here again — the design's band carries a flag only when it is late (prototype ui.js:49 lateFlag "Late").
+            { label: t('overview.due'), value: workOrder.dueDate ? formatDate(`${workOrder.dueDate}T12:00:00Z`, { locale }) : '—' },
             { label: t('overview.priority'), value: workOrder.rush ? ts('rush.priority', { priority: workOrder.priority }) : String(workOrder.priority) },
             ...(workOrder.splitFrom ? [{ label: ts('split.fromLabel'), value: <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${workOrder.splitFrom.id}`}>{workOrder.splitFrom.number}</Link> }] : []),
             ...(workOrder.splits?.length ? [{ label: ts('split.toLabel'), value: <span className="fw-pr-inline">{workOrder.splits.map((split) => <Link key={split.id} className="fw-pr-link" href={`${model.prefix}/production/work-orders/${split.id}`}>{ts('split.child', { number: split.number, count: split.pieces })}</Link>)}</span> }] : []),

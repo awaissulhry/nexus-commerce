@@ -186,12 +186,6 @@
     "tabsLabel": "Work order",
     "more": "More actions",
     "dockLabel": "The work order's thread",
-    "batch": "Batch {batch}",
-    "revFrozen": "Rev {revision} · frozen",
-    "revDraft": "Rev {revision} · not frozen yet",
-    "due": "Due {date}",
-    "dueLate_one": "Due {date} · {count} day late",
-    "dueLate_other": "Due {date} · {count} days late",
     "changed": "Someone changed this work order at {time}",
     "reload": "Reload",
     "cancelled": "Cancelled: {reason}",
@@ -1162,8 +1156,7 @@
     "customer": "Customer"
   },
   "band": {
-    "done": "{percent} % done",
-    "doneUnknown": "Finished not counted here",
+    "late": "Late",
     "customerOpen": "Open the customer {name}",
     "preview": "Preview as {name}",
     "theCustomer": "the customer",

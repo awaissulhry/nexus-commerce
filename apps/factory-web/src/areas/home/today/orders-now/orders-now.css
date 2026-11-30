@@ -79,3 +79,8 @@
   font-size: var(--nds-font-size-xs);
   overflow-wrap: anywhere;
 }
+/* owr-s2-18 (look round 2, S2-21; prototype office.js:49 `<span class="small muted">—</span>`): an empty department tile says "—". */
+.fw-onow-dash {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}

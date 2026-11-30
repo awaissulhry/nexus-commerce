@@ -12,7 +12,7 @@ import { customerBarActs, customerRowItems, customiseAboutOf, useCustomerColumns
 import { CUSTOMERS_LIST_NS, WORK_WORDS, type CustomerRights, type CustomersWorkModel } from '../list/model'
 import { bandHintOf, CustomersBand, groupName } from '../list/view/CustomersBand'
 import { CustomersTop } from '../list/view/CustomersTop' // owr-s2-10b step 1 (O8)
-import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED } from '../list/lean' // owr-s2-10b step 1 (O8)
+import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanColumnGroupsOf } from '../list/lean' // owr-s2-10b step 1 (O8); owr-s2-10c: + leanColumnGroupsOf
 import { useOverdueColumns, type OverdueListModel } from '../money/columns'
 import { CUSTOMER_MONEY_NAMESPACE } from '../money/model'
 
@@ -56,13 +56,15 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
   const ord = useT('orders')
   const sheet = useT('orders-sheet')
   const overdueColumns = useOverdueColumns(overdue ?? null)
-  const columns = useCustomerColumns({ prefix: model.prefix, unread, overdue: overdueColumns, work: work?.facts ?? null, ...(work ? { today: work.today, wide: work.wide === true } : {}) })
-  const ticked = useMemo(() => (model.rows.items ?? []).filter((row) => model.selected.includes(row.id)), [model.rows.items, model.selected])
-  const bandWords = useMemo(() => ({ c, ord, sheet, p }), [c, ord, sheet, p])
-  const pressed = model.work ?? null
   // owr-s2-10b step 1 (O8): with the work facts the design's face, as the page draws it (the "All customers" card, the design's columns
   // first, today's extras in ONE closed "More", the bar "Add a task · Export N"); the classic face only with `work.classic`.
   const lean = !!work && work.classic !== true
+  // owr-s2-10c step 2 (O8): the design face's cells and strip, as the page draws them.
+  const columns = useCustomerColumns({ prefix: model.prefix, unread, overdue: overdueColumns, work: work?.facts ?? null, ...(work ? { today: work.today, wide: work.wide === true } : {}), lean })
+  const leanGroups = useMemo(() => leanColumnGroupsOf(c), [c])
+  const ticked = useMemo(() => (model.rows.items ?? []).filter((row) => model.selected.includes(row.id)), [model.rows.items, model.selected])
+  const bandWords = useMemo(() => ({ c, ord, sheet, p }), [c, ord, sheet, p])
+  const pressed = model.work ?? null
   const depth = useMemo<ListDepth>(
     () => ({
       beforeName: columns.beforeName,
@@ -80,6 +82,7 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
               count: c('lean.count', { count: model.total ?? (model.rows.items ?? []).length }),
               foot: c('lean.rows', { count: (model.rows.items ?? []).length }),
               promoted: LEAN_PROMOTED,
+              columnGroups: leanGroups, // owr-s2-10c step 2 (O8)
               ...(pressed === 'NEEDS_US' ? { open: true } : {}),
             },
           }
@@ -88,7 +91,7 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
       exportAbout: { heading: c('export.heading'), note: c('export.note') },
       customiseAbout: customiseAboutOf(c, overdue?.can.price === true), // F-CL-301 (walk W-13)
     }),
-    [columns, rights, model.prefix, model.total, model.rows.items, c, p, ticked, work, lean, pressed, bandWords, actions, overdue],
+    [columns, rights, model.prefix, model.total, model.rows.items, c, p, ticked, work, lean, leanGroups, pressed, bandWords, actions, overdue],
   )
   return <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
 }

@@ -70,7 +70,10 @@
     "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
   },
   "linked": {
-    "customer": "Cliente"
+    "customer": "Cliente",
+    "deliverTo": "Consegna diretta a",
+    "prices": "Prezzi",
+    "agreed": "Prezzi concordati {year}"
   },
   "cf": {
     "windowTitle": "Conferma l’ordine",
@@ -354,7 +357,7 @@
       "undo": "Annulla"
     },
     "confirm": {
-      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: Produzione › \"Cambia la promessa…\"."
+      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: scheda Produzione, “Cambia la promessa…”."
     },
     "band": {
       "people": "Le persone di questo ordine",
@@ -386,6 +389,55 @@
       "noFiles": "Ancora nessun file, e niente è chiesto.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} file."
+    },
+    "floorAsk": {
+      "title": "Domande dal reparto",
+      "asks": "chiede al {to}: {what}",
+      "floorAsks": "Il reparto chiede al {to}: {what}",
+      "to": {
+        "DESIGNER": "designer",
+        "TEAM_LEADER": "capo squadra"
+      },
+      "what": {
+        "ASK_LOGO": "Manca il logo",
+        "ASK_PATCH": "Manca la toppa",
+        "ASK_TO_PATCH": "Mandalo alla squadra toppe",
+        "ASK_UNCLEAR": "Disegno non chiaro",
+        "ASK_OTHER": "Altro (voce)"
+      },
+      "state": {
+        "ASKED": "Chiesta",
+        "TAKEN": "Ci sta lavorando",
+        "WITH_CUSTOMER": "Dal cliente"
+      },
+      "askCustomer": "Chiedi al cliente",
+      "giveAnswer": "Dai la risposta al reparto…",
+      "busy": "Una domanda sta andando al cliente.",
+      "waits_one": "{count} domanda dal reparto aspetta.",
+      "waits_other": "{count} domande dal reparto aspettano.",
+      "window": "La risposta del cliente",
+      "askedAt": "chiesta alle {at}",
+      "field": "Che cosa ha risposto il cliente?",
+      "placeholder": "Per esempio: usate il logo del file 2026.",
+      "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
+      "send": "Dai la risposta al reparto"
+    },
+    "accept": {
+      "ask": "Chiedi a {customer} di accettare",
+      "noBuyer": "Il cliente non ha un compratore con un’e-mail: aggiungine uno sul cliente (il ruolo Ordini)."
+    },
+    "charge": {
+      "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",
+      "label": "Per che cosa è il costo",
+      "labelHint": "Per esempio: supplemento urgenza",
+      "amount": "L’importo del costo",
+      "amountHint": "0",
+      "add": "Aggiungi un costo",
+      "problem": {
+        "label": "Scrivi per che cosa è il costo.",
+        "long": "Le parole di un costo hanno al massimo 120 caratteri.",
+        "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
+      }
     }
   }
 }

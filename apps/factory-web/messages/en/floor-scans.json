@@ -343,6 +343,7 @@
     "piecesSoFar_other": "{count} pieces so far",
     "other": "Another person is working on it. Your team leader can see who.",
     "pausedAtClockOut": "Paused when you clocked out",
+    "noReason": "No reason given",
     "team_one": "Team of {count}",
     "team_other": "Team of {count}",
     "qualification": "This operation is not on your skills yet: your team leader is told."

@@ -2,7 +2,7 @@ import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { actionFaceOf, customerMayRead, PICTURE_SET_ACTION, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
-import { FILE_ASK_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION } from './faces' // owr-s2-2 P10
+import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -124,6 +124,9 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   if (row.action === FILE_ASK_ACTION) return { from: null, to: textValue(after.what) }
   if (row.action === FILE_ASK_ANSWER_ACTION) return { from: textValue(after.what), to: textValue(after.fileName) }
   if (row.action === FILE_ASK_WITHDRAW_ACTION) return { from: textValue(after.what), to: null }
+  // owr-s2-9b: the customer's answer to the file that came — the ask's words, then (asked again) the customer's own why.
+  if (row.action === FILE_ASK_ACCEPT_ACTION) return { from: textValue(after.what), to: null }
+  if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
   if (row.action === 'portalOrdering.addLines' || row.action === 'portalOrdering.reorder') {
     const added = Array.isArray(after.lines) ? after.lines.length : typeof after.added === 'number' ? after.added : Array.isArray(after.added) ? after.added.length : null
     return { from: null, to: added === null ? null : { kind: 'COUNT', n: added } }

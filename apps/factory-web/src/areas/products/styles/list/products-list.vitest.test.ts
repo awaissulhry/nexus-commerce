@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { messagesFor } from '../../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
@@ -51,9 +51,11 @@ describe('the family and the type in words', () => {
   })
   it('sizes, protection, the agreed range and where the margin comes from', () => {
     expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: null }))).toEqual({ text: 'S–XL' })
-    // owb-pd-lm1 (A1): one line with the base, as the prototype ("S–XXL, base L"); one size is just its name.
+    // owb-pd-lm1 (A1): one line with the base, as the prototype ("S–XXL, base L"). owr-s4-11 (look SP-1): a one-size scale's only code
+    // says "One size", as the design; any other single size stays its code.
     expect(sizesWords(row({ sizes: ['S', 'M', 'L', 'XL'], baseSize: 'L' }))).toEqual({ key: 'list.sizesBase', params: { range: 'S–XL', base: 'L' } })
-    expect(sizesWords(row({ sizes: ['ONE'], baseSize: 'ONE' }))).toEqual({ text: 'ONE' })
+    expect(sizesWords(row({ sizes: ['ONE'], baseSize: 'ONE' }))).toEqual({ key: 'list.oneSize' })
+    expect(sizesWords(row({ sizes: ['52'], baseSize: '52' }))).toEqual({ text: '52' })
     expect(sizesWords(row({ sizes: [], mtmAllowed: true }))).toEqual({ key: 'list.mtm' })
     expect(protectionWords(row({ ppeCategory: 'NOT_PPE' }))).toBeNull()
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: 'AA' }))).toEqual({ key: 'list.protection.ce', params: { class: 'AA' } })
@@ -63,6 +65,9 @@ describe('the family and the type in words', () => {
     expect(agreedText(null, 'en')).toBeNull()
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KEPT' as const) }))).toBe('list.margin.fromKept')
     expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'KIND' as const) }))).toBe('list.margin.fromKind')
+    // owr-s4-6 (owr-s4-5 step 2, C11): the rough standard of its kind has its own word (it was read as "from the kept cost").
+    expect(marginHintKey(row({ marginPct: asMoney('margin', '35'), marginFrom: asMoney('margin', 'ROUGH' as const) }))).toBe('list.margin.fromRough')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].products!['list.margin.fromRough'], locale).toBeTruthy()
     expect(marginHintKey(row({ marginPct: asMoney('margin', null) }))).toBeNull()
   })
   it('"n things before release" only for a draft the gate checked', () => {

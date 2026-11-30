@@ -22,6 +22,8 @@ import { agreedOrListPrices } from './agreed-or-list'
  *                        year per product + leather. A product with one is offered even without a list entry.
  *   requestLinePricesOf  the ONE price of each catalogue line of one request: its leather (PortalOrderRequestLine.materialValueId) and
  *                        the pieces of ALL its lines of that product + leather (R19 a) — drafts and SENT requests read it live (R16 a).
+ *                        owb-of-wf4: OUR price typed by hand on the line (`handUnitPrice`, the office's Prices sheet) comes first:
+ *                        the line's price is then that one, not the live one (the design's priceBy 'hand', core.js repriceLine).
  *
  * Reads only, in the caller's scope (the tenant's office scope as the portal person, as the catalogue reads it). Only the asking
  * customer's agreed rows are read: customer B's never price customer A.
@@ -72,7 +74,7 @@ export async function requestLinePricesOf(
   request: { readonly companyId: string; readonly partyId: string },
   day: BusinessDate,
   chain: readonly ChainLevel[],
-  lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string; readonly materialValueId: string | null; readonly sizes: readonly { readonly quantity: number }[] }[],
+  lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string; readonly materialValueId: string | null; readonly sizes: readonly { readonly quantity: number }[]; readonly handUnitPrice?: { toString(): string } | null }[],
 ): Promise<Map<string, string | null>> {
   const prices = await agreedOrListPrices(db, {
     companyId: request.companyId,
@@ -81,5 +83,7 @@ export async function requestLinePricesOf(
     chain,
     lines: lines.map((line) => ({ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, pieces: line.sizes.reduce((total, size) => total + size.quantity, 0) })),
   })
-  return new Map([...prices.entries()].map(([id, price]) => [id, price?.unitPrice ?? null]))
+  // owb-of-wf4: a price of ours typed by hand on the line is the line's price (the live one stays behind it, for "Back").
+  const hand = new Map(lines.flatMap((line) => (line.handUnitPrice === null || line.handUnitPrice === undefined ? [] : [[line.id, line.handUnitPrice.toString()] as const])))
+  return new Map([...prices.entries()].map(([id, price]) => [id, hand.get(id) ?? price?.unitPrice ?? null]))
 }

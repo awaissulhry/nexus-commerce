@@ -274,14 +274,18 @@ export interface PaletteRow {
   readonly dept: Department
   /** How often it is in the route now (0: not in it). */
   readonly count: number
-  /** Made in this window (the mark "new"). */
+  /** The mark "new": a department that is not on the floor (no floor screens yet), or one made in this window. */
   readonly fresh: boolean
 }
 
-/** The departments to add: the open ones, in the factory's order. */
+/**
+ * The departments to add: the open ones, in the factory's order. owr-s4-11 (look SP-10, prototype prod.js routeBuilder `pal` + DEPTS
+ * `fresh`): the design marks every department that is not on the floor "new" (Design, Molding, Assembly), as the Route tab does
+ * (route/model freshDepartmentsOf: not floorReady), and one made in this window too.
+ */
 export function paletteOf(state: BuilderState, looks: readonly DeptLook[], fresh: ReadonlySet<string>): PaletteRow[] {
   const counts = countsOf(state)
-  return looks.filter((look) => !look.closed).map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) }))
+  return looks.filter((look) => !look.closed).map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) || !look.floorReady }))
 }
 
 export interface StepRow {
@@ -305,7 +309,22 @@ export function stepRowsOf(state: BuilderState, looks: readonly DeptLook[]): Ste
  * FROZEN 409, ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400; NAME_TAKEN 409 means another thing by what was saved (a department, a route
  * of the revision, an open ready-made route).
  */
-export const REFUSAL_CODES = ['NAME_EMPTY', 'NAME_TAKEN', 'FLOOR_FIXED', 'CLOSED', 'CODE_TAKEN', 'FROZEN', 'PRINTED', 'NOT_DRAFT', 'ONLY_PRODUCTION_MANAGER', 'NOT_A_MODEL', /* owb-pd-f1d (pd-f1b): a route an order line picked */ 'ROUTE_IN_USE'] as const
+export const REFUSAL_CODES = [
+  'NAME_EMPTY',
+  'NAME_TAKEN',
+  'FLOOR_FIXED',
+  'CLOSED',
+  'CODE_TAKEN',
+  'FROZEN',
+  'PRINTED',
+  'NOT_DRAFT',
+  'ONLY_PRODUCTION_MANAGER',
+  'NOT_A_MODEL',
+  /* owb-pd-f1d (pd-f1b): a route an order line picked */ 'ROUTE_IN_USE',
+  /* owr-s4-6b (D4; owr-s4-5 step 4): the factory's order of its departments */ 'ORDER_TWICE',
+  'ORDER_UNKNOWN',
+  'ORDER_MISSING',
+] as const
 const RULE_CODES: readonly string[] = ['TOO_FEW', 'LAST_NOT_PACKING', 'DEPARTMENT_CLOSED']
 /** What a refused write was about: NAME_TAKEN says the department's, the route's or the ready-made route's words. */
 export type RefusalAbout = 'department' | 'route' | 'template' | 'line'

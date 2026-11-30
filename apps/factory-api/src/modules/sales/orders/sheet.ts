@@ -324,7 +324,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       restricted: false,
       customerOnHold,
       pieces: facts.pieces,
-      may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: row.status === 'DRAFT' && mayManage ? 'DRAFT' : null },
+      // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`): a SENT request's cells
+      // are typed as a draft's by the office with orders.manage (the right the confirmed row's AMEND reads too).
+      may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
       departments: null,
       lastChange: lastChanges.get(row.id) ?? null,

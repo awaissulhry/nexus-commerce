@@ -186,12 +186,6 @@
     "tabsLabel": "Ordine di produzione",
     "more": "Altre azioni",
     "dockLabel": "Conversazione dell'ordine di produzione",
-    "batch": "Lotto {batch}",
-    "revFrozen": "Rev {revision} · congelata",
-    "revDraft": "Rev {revision} · non ancora congelata",
-    "due": "Consegna {date}",
-    "dueLate_one": "Consegna {date} · {count} giorno di ritardo",
-    "dueLate_other": "Consegna {date} · {count} giorni di ritardo",
     "changed": "Qualcuno ha modificato quest'ordine alle {time}",
     "reload": "Ricarica",
     "cancelled": "Annullato: {reason}",
@@ -1162,8 +1156,7 @@
     "customer": "Cliente"
   },
   "band": {
-    "done": "{percent}% fatto",
-    "doneUnknown": "Finiti non contati qui",
+    "late": "In ritardo",
     "customerOpen": "Apri il cliente {name}",
     "preview": "Anteprima come {name}",
     "theCustomer": "il cliente",

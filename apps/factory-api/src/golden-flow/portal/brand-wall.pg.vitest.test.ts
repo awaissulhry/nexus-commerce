@@ -147,6 +147,14 @@ async function alphaIds(): Promise<Record<string, string[]>> {
   }
 }
 
+/** owr-s2-9c: an office series in an answer (SEED-SO-0001, RQ-0012, SH-0004 …): the portal never reads one. */
+const OFFICE_SERIES = /\b(SO|RQ|SH)-\d/
+
+/** owr-s2-9c: Brand Alpha's sent requests' RQ- numbers, from their rows (the portal's answers name none). */
+async function alphaRequestNumbers(): Promise<string[]> {
+  return (await admin<{ number: string }>(w, `SELECT number FROM "PortalOrderRequest" WHERE "partyId" = $1 AND number IS NOT NULL ORDER BY id LIMIT 2`, [P1()])).map((row) => row.number)
+}
+
 /** Brand Alpha's records for `:recordType/:recordId` (each record its thread names, its orders, the party itself). */
 async function alphaRecords(orders: readonly string[]): Promise<[string, string][]> {
   const threads = await admin<{ type: string; id: string }>(w, `SELECT "recordType" AS type, "recordId"::text AS id FROM "Thread" WHERE "partyId" = $1 ORDER BY id`, [P1()])
@@ -390,7 +398,9 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     draft = (await asBrand(buyer, seen, 'PUT', `${url}/custom-lines/${described!.id}`, { version: draft.version, brandUnitPrice: '95' })).request
     expect(draft.customLines.find((line: Json) => line.id === described!.id).brandUnitPrice).toBe('95.00')
     const sent = (await asBrand(buyer, seen, 'POST', `${url}/send`, { version: draft.version })).request
-    expect(sent).toMatchObject({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/) })
+    // owr-s2-9c (the portal series wall; pin moved from `number` ^RQ-\d{4}$): the portal reads no office series; the row holds it.
+    expect(sent).toMatchObject({ status: 'SENT', number: null })
+    expect((await admin<{ number: string }>(w, `SELECT number FROM "PortalOrderRequest" WHERE id = $1`, [sent.id]))[0]!.number).toMatch(/^RQ-\d{4}$/)
     G.alphaDraft = sent
     await settle()
 
@@ -464,7 +474,8 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const ids = await alphaIds()
     const records = await alphaRecords(ids.orderId!)
     const markers = await markersOf(w, BRAND_ALPHA, P1())
-    const words = [BRAND_ALPHA.tradeName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(G.alphaRequest?.number ? [G.alphaRequest.number] : [])]
+    // owr-s2-9c: Alpha's request number from its row (the portal's answer names none now), so Beta still types it into the search.
+    const words = [BRAND_ALPHA.tradeName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers())]
     const routes = w.h.app.factoryRouteManifest
       .routes()
       .filter(([key, entry]) => key.startsWith('GET ') && entry.audiences !== 'public' && (entry.audiences.includes('partner') || entry.audiences.includes('link')))
@@ -516,6 +527,31 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     expect(alphaOrder.order).not.toHaveProperty('number')
     G.statuses = statuses
   })
+
+  // ---- owr-s2-9c (the portal series wall; owr-s2-9b finding: the portal received the request's own RQ- number): every GET of the
+  // partner audience — found BY AUDIENCE in the route registry, so every later portal route is in the sweep by itself — called as Brand
+  // ALPHA with ITS OWN ids (and its own words in the search): no answer holds an office series SO- / RQ- / SH- (the customer reads its
+  // own numbers only: "Your order 12", "#12"; a draft and a sent order no number, D7). The search's echo of what was typed is left out.
+  it('T02s every GET of the partner audience, called as Brand Alpha with its own ids: no office series SO- / RQ- / SH- in any answer', async () => {
+    const ids = await alphaIds()
+    const records = await alphaRecords(ids.orderId!)
+    const words = [BRAND_ALPHA.customerRef, 'SEED-SO-0001', ...(await alphaRequestNumbers())]
+    const routes = w.h.app.factoryRouteManifest.routes().filter(([key, entry]) => key.startsWith('GET ') && entry.audiences !== 'public' && entry.audiences.includes('partner'))
+    // Not vacuous: the S2 portal reads are in the sweep.
+    expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search']))
+    const problems: string[] = []
+    for (const [key] of routes) {
+      if (NOT_SWEPT[key]) continue
+      for (const url of urlsFor(key.slice(4), ids, records, words)) {
+        const body = await asBrand(alpha, seen, 'GET', url, undefined, null)
+        const text = JSON.stringify(withoutEcho(url, body)) ?? ''
+        const found = OFFICE_SERIES.exec(text)
+        if (found) problems.push(`${url} (${seen.at(-1)!.status}): …${text.slice(Math.max(0, found.index - 80), found.index + 40)}…`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+  // ---- end owr-s2-9c
 
   it('T03 an office person limited to Brand Beta cannot open Brand Alpha’s portal preview (not found); Brand Beta’s opens', async () => {
     const email = 'limited.beta@golden.example.com'

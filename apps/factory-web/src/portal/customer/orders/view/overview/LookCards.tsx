@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Undo2 } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Calendar, Check, Clock, FileSignature, FileText, History, Hourglass, ImageIcon, KanbanSquare, Landmark, List, Mail, MapPin, MessageSquare, MessageSquareWarning, PauseCircle, ChevronRight, Link2, Tag, Undo2, User } from 'lucide-react'
 import { Banner, DetailPopover } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { CardState } from '../../../../../lib/record-overview/Overview'
@@ -332,8 +332,18 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null }): ReactNode {
   const { t } = useOrderWords()
+  const chip =
+    sentence && match === 'NOT_EQUAL' ? (
+      <Pill key="match" tone="danger">
+        {t('look.pay.notEqual')}
+      </Pill>
+    ) : sentence && match === 'EQUAL' ? (
+      <Pill key="match" tone="success" icon={<Check size={12} aria-hidden />}>
+        {t('look.pay.equal')}
+      </Pill>
+    ) : null
   return (
     <Section
       id="pay"
@@ -345,6 +355,7 @@ export function PayLook({ sentence, moneyHref }: { sentence: { readonly total: s
       buttons={
         moneyHref
           ? [
+              ...(chip ? [chip] : []),
               <Button key="money" asChild size="sm" variant="secondary">
                 <a href={moneyHref}>
                   <Banknote size={14} aria-hidden /> {t('look.pay.money')}
@@ -366,7 +377,7 @@ export function PayLook({ sentence, moneyHref }: { sentence: { readonly total: s
   )
 }
 
-export function FactsLook({ rows }: { rows: readonly (readonly [string, string])[] }): ReactNode {
+export function FactsLook({ rows }: { rows: readonly (readonly [string, ReactNode] | null | false)[] }): ReactNode {
   const { t } = useOrderWords()
   return (
     <Section id="facts" wide={false} title={t('look.facts.title')} icon={<FileText size={16} aria-hidden />} tone="slate" info={t('look.facts.info')}>
@@ -405,21 +416,64 @@ export function ProgressLook({ model, lines, pieces, linesHref, fresh, onRetry }
 }
 
 /** Linked records: the order this one remakes (the design's "Remake of Your order 9" row); not drawn without a link. */
-export function LinkedLook({ remake }: { remake: { readonly href: string; readonly name: string } }): ReactNode {
+/**
+ * Linked records (prototype rec.js:110-113): Remake of <order> ›, owr-s2-7: For your customer <name> › (the brand's own book), Deliver
+ * directly to <name> + its line (no door: the copy on the order), Agreed prices <year> › (price holders only). No row: no section.
+ */
+export interface LinkedRows {
+  readonly remake?: { readonly href: string; readonly name: string } | null
+  readonly customer?: { readonly href: string; readonly name: string } | null
+  readonly deliver?: { readonly name: string; readonly line: string } | null
+  readonly agreed?: { readonly href: string; readonly year: string } | null
+}
+
+export function LinkedLook({ remake = null, customer = null, deliver = null, agreed = null }: LinkedRows): ReactNode {
   const { t } = useOrderWords()
+  const count = [remake, customer, deliver, agreed].filter(Boolean).length
+  if (count === 0) return null
+  const door = (href: string, icon: ReactNode, words: ReactNode) => (
+    <a className="fw-pord-row fw-plk-link" href={href}>
+      <span className="fw-pord-row-i" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="fw-pord-row-t">{words}</span>
+      <span className="fw-pord-row-e">
+        <ChevronRight size={16} aria-hidden />
+      </span>
+    </a>
+  )
   return (
-    <Section id="linked" wide={false} title={t('look.linked.title')} icon={<Link2 size={16} aria-hidden />} tone="violet" count={1} info={t('look.linked.info')}>
-      <a className="fw-pord-row fw-plk-link" href={remake.href}>
-        <span className="fw-pord-row-i" aria-hidden="true">
-          <Undo2 size={16} />
-        </span>
-        <span className="fw-pord-row-t">
-          {t('look.linked.remake')} <strong>{remake.name}</strong>
-        </span>
-        <span className="fw-pord-row-e">
-          <ChevronRight size={16} aria-hidden />
-        </span>
-      </a>
+    <Section id="linked" wide={false} title={t('look.linked.title')} icon={<Link2 size={16} aria-hidden />} tone="violet" count={count} info={t('look.linked.info')}>
+      {remake
+        ? door(
+            remake.href,
+            <Undo2 size={16} />,
+            <>
+              {t('look.linked.remake')} <strong>{remake.name}</strong>
+            </>,
+          )
+        : null}
+      {customer
+        ? door(
+            customer.href,
+            <User size={16} />,
+            <>
+              {t('look.linked.forCustomer')} <strong>{customer.name}</strong>
+            </>,
+          )
+        : null}
+      {deliver ? (
+        <div className="fw-pord-row">
+          <span className="fw-pord-row-i" aria-hidden="true">
+            <MapPin size={16} />
+          </span>
+          <span className="fw-pord-row-t">
+            {t('look.linked.deliverTo')} <strong>{deliver.name}</strong>
+            <small>{deliver.line}</small>
+          </span>
+        </div>
+      ) : null}
+      {agreed ? door(agreed.href, <Tag size={16} />, t('look.linked.agreed', { year: agreed.year })) : null}
     </Section>
   )
 }
@@ -493,7 +547,7 @@ export function WrittenLook({ card, remake = null }: { card: TextCard; remake?: 
           : []
       }
     >
-      {card.text ? <p className="fw-plk-written">{card.text}</p> : null}
+      {card.text ? <p className="fw-plk-written">{card.text}</p> : card.lines.length === 0 ? <p className="fw-plk-sub">{t('look.written.noText') /* owr-s2-17 (C-P3; P/ui.js orderTextCard) */}</p> : null}
       {card.lines.length > 0 ? (
         <ul className="fw-plk-written-lines" aria-label={t('look.written.lines')}>
           {card.lines.map((line) => (

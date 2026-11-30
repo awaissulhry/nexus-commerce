@@ -581,7 +581,7 @@ const OURS = Object.freeze({
 })
 
 /**
- * GET /sales/incoming/waiting-count: how many rows of Incoming wait on us now — requests NEW or ASSIGNED, catalogue orders SENT,
+ * waitingCount (owr-s2-9b: its own route is gone; the shell reads it in GET /shell/nav-counts 'incoming'): how many rows of Incoming wait on us now — requests NEW or ASSIGNED, catalogue orders SENT,
  * change and cancel requests OPEN (agreement T3: the other kinds are answered in Home › Approvals and are no Incoming row) —
  * under the list's own kinds and walls (each kind its own view permission over the row's company and customer: a person limited
  * to customer A never counts a row of customer B). Exact (three count() queries): no tiles, no working-day calendar, no thread

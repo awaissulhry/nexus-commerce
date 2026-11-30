@@ -6,7 +6,7 @@ import { Button, FilterChip, Skeleton, Tag } from '@nexus/ui/primitives'
 import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { Section } from '../../../../../lib/record-sections/Kit'
+import { AnswerLine, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleRouteView } from '../route/api'
 import { minutesWords, type RouteChip, type RouteRow, type Words } from '../route/model'
 import '../route/route.css'
@@ -19,6 +19,10 @@ import '../route/route.css'
  * department's name in bold with "new department", the minutes; "N minutes for one piece."; the three doors in the head; ⓘ), the
  * section "Who decides the route" (four columns: the product, a model or a customer, one order line, when), and the note of the new
  * departments. Draws its model; fetches nothing (route/RouteContainer.tsx reads). Words: `products-route`.
+ * owr-s4-11 (look SP-9 / W70): the steps table spans the whole card — its body, scroll, lock line and chip classes were the record
+ * thread's (`.fw-rt-body` 72ch, `.fw-rt-scroll` padding, `.fw-rt-lock` warning colour, `.fw-rt-chip`: lib/record-thread) and are this
+ * tab's own now (`fw-rtv-*`); "Which route" is the design's 34 px pills (`.mfield .pchip`), its label and the department names in the
+ * design's weight.
  */
 
 export interface RouteViewModel {
@@ -102,20 +106,16 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
   return (
     <div className="fw-rt-room">
       <div className="fw-rt">
+        {/* owr-s4-11 (look SP-9; prototype answerLine 'route' blue): the kit's answer line — a bordered card, its white icon tile. */}
         {ready && (
-          <p className="fw-rt-line">
-            <span className="fw-rt-line-tile" aria-hidden>
-              <Route size={16} />
-            </span>
-            <span>
-              <b>{say(model.line.lead)}</b>
-              {model.line.path ? ` ${model.line.path}.` : ''}
-              {model.line.others ? ` ${say(model.line.others)}` : ''}
-            </span>
-          </p>
+          <AnswerLine icon={<Route />} tone="blue">
+            <b>{say(model.line.lead)}</b>
+            {model.line.path ? ` ${model.line.path}.` : ''}
+            {model.line.others ? ` ${say(model.line.others)}` : ''}
+          </AnswerLine>
         )}
         {model.lock && (
-          <p className="fw-rt-lock">
+          <p className="fw-rtv-lock">
             <Lock size={13} aria-hidden /> {t('routes.lock', { revision: model.lock.revision })}
           </p>
         )}
@@ -144,18 +144,18 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
             </Banner>
           )}
           {ready && (
-            <div className="fw-rt-body">
+            <div className="fw-rtv-body">
               <div className="fw-rt-which">
                 <span className="fw-rt-label" id="fw-rt-which">
                   {t('routes.which')}
                 </span>
                 <div className="fw-rt-chips" role="group" aria-labelledby="fw-rt-which">
                   {model.chips.map((chip) => (
-                    <FilterChip key={chip.id ?? 'product'} size="md" pressed={chip.pressed} onClick={() => actions.onChoose(chip.id)}>
+                    <FilterChip key={chip.id ?? 'product'} pressed={chip.pressed} onClick={() => actions.onChoose(chip.id)}>
                       {chip.kind === 'PRODUCT' ? (
                         t('routes.product')
                       ) : (
-                        <span className="fw-rt-chip">
+                        <span className="fw-rtv-chip">
                           {chip.kind === 'CUSTOMER' ? <Users size={13} aria-hidden /> : <TagIcon size={13} aria-hidden />}
                           <span className="fw-rt-chip-name">{chip.name}</span>
                           {chip.party ? <span className="fw-rt-chip-party">· {chip.party.name}</span> : null}
@@ -169,7 +169,7 @@ export function RouteView({ model, actions }: { model: RouteViewModel; actions: 
               {model.rows.length === 0 ? (
                 <p className="fw-rt-quiet">{t('routes.empty')}</p>
               ) : (
-                <div className="fw-rt-scroll">
+                <div className="fw-rtv-scroll">
                   <table className="fw-rt-table" aria-label={t('routes.tableOf', { name: model.chosen ? model.chosen.name : t('routes.product') })}>
                     <thead>
                       <tr>

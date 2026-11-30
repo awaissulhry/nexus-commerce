@@ -12,6 +12,8 @@ import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
+import { BookFactValue } from './BookFact' // owr-s2-7 step 1: For your customer
+import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, type SectionTone } from './sections'
 
@@ -42,6 +44,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const stage = !statusLevel && production?.inProduction && production.stage ? production.stage.words[locale] : null
   const lines = shownLinesOf(record.lines)
   const linesHref = recordHref(model.prefix, order.id, 'lines')
+  const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
+  const customerHref = (customerId: string) => `${model.prefix}/customers/${encodeURIComponent(customerId)}`
 
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
@@ -139,7 +143,9 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: order.promiseDate ? day(order.promiseDate) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: stepsOf(order.status, words) }} /> : null}
         </div>
         <div className="fw-plk-col">
-        <PayLook sentence={pay} moneyHref={record.seesPrices ? recordHref(model.prefix, order.id, 'money') : null} />
+        {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
+            price check (the ONE price function's answer, read by the page; price holders only). */}
+        <PayLook sentence={pay} moneyHref={record.seesPrices ? recordHref(model.prefix, order.id, 'money') : null} match={record.seesPrices ? matchOf(model) : null} />
         {quality}
         <FactsLook
           rows={[
@@ -148,9 +154,17 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             [t('look.facts.pieces'), String(record.pieces.ordered)],
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
             [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : (shipTo ?? t('look.facts.notChosen'))],
+            // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
+            book && book.state === 'ready' ? [t('look.facts.forCustomer'), <BookFactValue key="book" model={book} customerHref={customerHref} onPick={actions?.onBookPick} />] : null,
           ]}
         />
-        {order.remakeOf ? <LinkedLook remake={{ href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') }} /> : null}
+        {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
+        <LinkedLook
+          remake={order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null}
+          customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null}
+          deliver={book?.deliver ?? null}
+          agreed={record.seesPrices && model.agreedHref ? { href: model.agreedHref, year: todayIn().slice(0, 4) } : null}
+        />
         </div>
       </Flow>
       {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
@@ -229,4 +243,11 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
 export function asksOf(model: OrderRecordViewModel, record: OrderRecord, words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[]; readonly requests: RequestsModel | null } {
   const cards = overviewOf({ ...model, record, words })
   return { ...waitRowsOf(model, cards.where.strips, words), requests: cards.requests }
+}
+
+/** owr-s2-7 step 2: the order's own price check as the What you pay chip reads it (the page's read; nothing compared yet: null). */
+function matchOf(model: OrderRecordViewModel): 'EQUAL' | 'NOT_EQUAL' | null {
+  const check = model.priceCheck?.state === 'ready' ? model.priceCheck.check : null
+  const match = check?.total.priceMatch ?? null
+  return match === 'EQUAL' || match === 'NOT_EQUAL' ? match : null
 }

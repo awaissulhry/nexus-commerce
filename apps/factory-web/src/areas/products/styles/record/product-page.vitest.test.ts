@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
-import { DEMO_ROUTE, DEMO_STYLE_ORDERS, demoStyle, recordModel, REVISIONS, STYLE_ID, StyleDesign } from '../demo/fixtures'
+import { DEMO_ROUTE, DEMO_STYLE_ORDERS, demoStyle, recordModel, REVISIONS, StyleDesign } from '../demo/fixtures'
 import { demoProtectors } from './protectors/fixtures'
 import { protectorsHeld } from './protectors/protectors-model'
 import { demoSpec } from './spec/fixtures'
 import { cellProblemOf, specHeld } from './spec/spec-model'
 import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
-import { howItIsMadeOf, howToOf, isSheet, overviewSectionsFor, ridersOf, routeSummaryOf, sheetHref, sizesAnswerOf, whereUsedOf } from './product-model'
+import { readFileSync } from 'node:fs'
+import { howItIsMadeOf, howToOf, isSheet, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
 
 /**
  * owb-pd4 — the product page's rules, written per step (not run: Owner rule, checks at the end).
@@ -91,10 +92,25 @@ describe('step 4.2 — the designer edits only while the revision is a DRAFT (S4
 })
 
 describe('step 4.2 — the Product sheet', () => {
-  it('opens the product page for paper in the Office\'s print view, in a new tab', () => {
-    expect(sheetHref('/w/DEMO', STYLE_ID, 'r3')).toBe(`/w/DEMO/products/styles/${STYLE_ID}?sheet=1&print=1&rev=r3`)
+  // owr-s4-6 (C4; prototype prod.js:180): the press downloads the API's PDF at once, named as the API names it; the print view stays
+  // for an old link. Moved from "opens the print view in a new tab" (the band's and Design's links are buttons now).
+  it('downloads the PDF at once as "<Name>-product-sheet.pdf" — the band and Overview › Design alike; the print view stays for an old link', () => {
+    expect(sheetFileName('Race suit No. 8')).toBe('Race-suit-No-8-product-sheet.pdf')
     expect(isSheet(new URLSearchParams('sheet=1&print=1'))).toBe(true)
     expect(isSheet(new URLSearchParams('tab=overview'))).toBe(false)
+    const band = readFileSync(new URL('./view/StyleRecordView.tsx', import.meta.url), 'utf8')
+    const overview = readFileSync(new URL('./view/OverviewTab.tsx', import.meta.url), 'utf8')
+    for (const source of [band, overview]) {
+      expect(source).toContain('onClick={() => actions?.onSheet?.()}')
+      expect(source).not.toContain('sheetHref')
+      expect(source).not.toContain('target="_blank"')
+    }
+    const container = readFileSync(new URL('./StyleRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('productSheetPdf(api, style.id, revisionId)')
+    expect(container).toContain("toast(t('notice.sheetDownloaded', { name }), 'success')")
+    expect(container).toContain("toast(t('notice.sheetFailed'), 'danger')")
+    const api = readFileSync(new URL('../api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('`/product/styles/${enc(styleId)}/sheet.pdf`')
   })
   it('the sheet model has no price, cost or margin key, whoever opens it', () => {
     const sheet = productSheetOf({ style: demoStyle(), gallery: null, material: 'Cowhide', locale: 'en' })

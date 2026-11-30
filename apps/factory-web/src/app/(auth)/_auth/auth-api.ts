@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError, type ApiError } from '../../../lib/api/errors'
 import { fetchOfficeMe, type OfficeMe } from '../../../lib/api/office'
+import { pickLocale, type Locale } from '../../../lib/i18n/locales'
 import { companyPrefix } from '../../../lib/session/session'
 import { landingCompany } from '../../../lib/session/scope-memory'
 import { newPasswordProblem, signInProblem, type AuthProblem } from './auth-model'
@@ -34,6 +35,12 @@ export interface OpenSession {
   /** Where it opens: the set-up while the person's role needs two-factor they have not set up, else the entry. */
   to: string
   mfaRequired: boolean
+  /**
+   * owr-b-14 (14.3; BASE look B-1): the person's own language, picked as the office layout picks it (`app/(office)/layout.tsx`:
+   * `pickLocale({ person })`). The sign-in writes it into the language cookie before the first office page, so that page's first render
+   * — the root layout's skip link and `<html lang>`, read from the cookie (lib/i18n/server.ts) — speaks the reader's language.
+   */
+  locale: Locale
 }
 
 export type Refused = { kind: 'problem'; problem: AuthProblem }
@@ -53,7 +60,7 @@ export function sessionPlaces(me: MeWithCompanies, scopeCookie: string | null | 
   const entry = companyPrefix(company)
   const authenticator = `${companyPrefix(company)}/me#authenticator`
   const setupFirst = me.mfa.required && !me.mfa.enabled
-  return { kind: 'open', tenantSlug: me.tenant.slug, entry, authenticator, to: setupFirst ? authenticator : entry, mfaRequired: me.mfa.required }
+  return { kind: 'open', tenantSlug: me.tenant.slug, entry, authenticator, to: setupFirst ? authenticator : entry, mfaRequired: me.mfa.required, locale: pickLocale({ person: me.user.locale }) }
 }
 
 async function openSession(api: ApiClient, scopeCookie: string | null | undefined): Promise<OpenSession | Refused> {

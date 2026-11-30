@@ -109,12 +109,34 @@ export const FILE_ASK_ACTION = 'orders.customerFileAsk.ask'
 export const FILE_ASK_ANSWER_ACTION = 'orders.customerFileAsk.answer'
 export const FILE_ASK_WITHDRAW_ACTION = 'orders.customerFileAsk.withdraw'
 /**
+ * owr-s2-9b (prototype files.js:101-104 flog "File accepted" / "File asked again"): the customer's answer to the file that came — accepted
+ * (after { askId, what, fileId }) or asked again with its why (after { askId, nextAskId, what, why, fileId }): both doors read it.
+ */
+export const FILE_ASK_ACCEPT_ACTION = 'orders.customerFileAsk.accept'
+export const FILE_ASK_AGAIN_ACTION = 'orders.customerFileAsk.askAgain'
+/**
  * owb-of-wf3 (walk fix; the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a
  * draft, a SENT or a confirmed order; P_WHAT shows "Line added" to the customer): a line the OFFICE added to a SENT request
  * (apps/factory-api portal-ordering requests.ts addSentLine). On the customer's ALLOW-list but NOT own-rows-only: once the order is
  * sent, the factory's added line is the customer's news ("Lines added" by "The factory"); the factory's lines on a draft stay inside.
  */
 export const SENT_LINE_ADDED_ACTION = 'portalOrdering.addSentLine'
+/**
+ * owb-of-wf5 (walk fix; the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder — the office edits a SENT order's
+ * cells and takes a line out as on a confirmed one; P_WHAT shows "Sizes · piece n", "Pieces · piece n", "Material · piece n", "Product ·
+ * piece n", "Note on the order · piece n" and "Line taken out" to the customer): a line the OFFICE changed or took out of a SENT request
+ * (apps/factory-api portal-ordering requests.ts, the SENT branch of changeLine / changeCustomLine / removeLine). On the customer's
+ * ALLOW-list but NOT own-rows-only, as SENT_LINE_ADDED_ACTION: once the order is sent, the factory's change is the customer's news ("Line
+ * changed" / "Line taken out" by "The factory"); the factory's changes on a draft stay inside.
+ */
+export const SENT_LINE_CHANGED_ACTION = 'portalOrdering.changeSentLine'
+export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
+/**
+ * owb-of-wf5: the office changed the subject or the wanted day of a SENT request (requests.ts changeHeader, its SENT branch). OFFICE only:
+ * the design's log rows "Subject" and "Wanted date" are not on P_WHAT (the customer reads the new subject and day on its order itself),
+ * so it is on no customer list and reads "A change" (OTHER) in the office's log.
+ */
+export const SENT_HEADER_CHANGED_ACTION = 'portalOrdering.changeSentHeader'
 
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
@@ -148,6 +170,9 @@ export const ORDER_LOG_ACTIONS = [
   'FILE_ASKED',
   'FILE_ARRIVED',
   'FILE_ASK_CANCELLED',
+  // owr-s2-9b: the customer's answer to the file that came — on the customer's ALLOW-list (both doors read it).
+  'FILE_ACCEPTED',
+  'FILE_ASKED_AGAIN',
   // owb-b7 (S2 ask 09:18, S5 ask 09:28; the base's allow-list): OFFICE words only — none of their actions is on the customer's
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
@@ -198,6 +223,9 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FILE_ASKED: 'file-plus',
   FILE_ARRIVED: 'paperclip',
   FILE_ASK_CANCELLED: 'undo-2',
+  // owr-s2-9b: icons the log already draws (LOG_ICONS): no new icon.
+  FILE_ACCEPTED: 'circle-check',
+  FILE_ASKED_AGAIN: 'rotate-ccw',
   RESTRICTION_CHANGED: 'lock',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
@@ -216,7 +244,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'portalOrdering.reorder': 'LINES_ADDED',
   'portalOrdering.changeLine': 'LINE_CHANGED',
   'portalOrdering.changeCustomLine': 'LINE_CHANGED',
+  [SENT_LINE_CHANGED_ACTION]: 'LINE_CHANGED', // owb-of-wf5
   'portalOrdering.removeLine': 'LINE_TAKEN_OUT',
+  [SENT_LINE_REMOVED_ACTION]: 'LINE_TAKEN_OUT', // owb-of-wf5
   'portalOrdering.addPeople': 'PEOPLE_CHANGED',
   'portalOrdering.changePerson': 'PEOPLE_CHANGED',
   'portalOrdering.removePerson': 'PEOPLE_CHANGED',
@@ -252,6 +282,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [FILE_ASK_ACTION]: 'FILE_ASKED',
   [FILE_ASK_ANSWER_ACTION]: 'FILE_ARRIVED',
   [FILE_ASK_WITHDRAW_ACTION]: 'FILE_ASK_CANCELLED',
+  // owr-s2-9b
+  [FILE_ASK_ACCEPT_ACTION]: 'FILE_ACCEPTED',
+  [FILE_ASK_AGAIN_ACTION]: 'FILE_ASKED_AGAIN',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -296,7 +329,9 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'portalOrdering.reorder',
   'portalOrdering.changeLine',
   'portalOrdering.changeCustomLine',
+  SENT_LINE_CHANGED_ACTION, // owb-of-wf5: the office's change of a SENT order's line (never own-rows-only: the factory wrote it)
   'portalOrdering.removeLine',
+  SENT_LINE_REMOVED_ACTION, // owb-of-wf5: the office took a line out of a SENT order (never own-rows-only)
   'portalOrdering.upload',
   'portalOrdering.send',
   TAKE_BACK_ACTION,
@@ -326,6 +361,9 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   FILE_ASK_ACTION,
   FILE_ASK_ANSWER_ACTION,
   FILE_ASK_WITHDRAW_ACTION,
+  // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
+  FILE_ASK_ACCEPT_ACTION,
+  FILE_ASK_AGAIN_ACTION,
 ])
 
 /**

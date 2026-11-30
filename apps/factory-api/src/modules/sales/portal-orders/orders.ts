@@ -422,7 +422,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
       picture: linePicture(line), // owb-po-lms1
-      mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1
+      mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
+      note: more.noteOf.get(line.id) ?? null, // owr-s2-9c (M-49)
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
     }
   })
@@ -486,7 +487,10 @@ type ShipWay = 'ALONE' | 'TOGETHER' | 'WAREHOUSE'
  *              Factory designer (or backup) follows the order or the request it came from and its newest design approval is not
  *              approved (../orders/designer-helps.ts, the office sheet's "With the designer"; a yes/no, never a name); else null.
  *   mockupOf   per line: its newest artwork file the customer may open (ARTWORK, shared with the party, available, the content
- *              wall, a priced one only with prices): its name and pages — no page count is stored, so 1.
+ *              wall, a priced one only with prices): its name and pages — no page count is stored, so 1. owr-s2-9c: + its fileId
+ *              ("Open big": the portal opens it through the files' own routes and walls).
+ *   noteOf     owr-s2-9c: per line, its note on the order (SalesOrderLine.note: the design's "On the order — the factory sees it";
+ *              the partner role reads the column) — never the order's own office note.
  *   remakeOf   the past order a reorder copied (its Draft/Sent order of source REORDER: its lines' sourceOrderLineId → their order,
  *              the party's own, the most named), else the order a return's remake replaces (the office sheet's own rule:
  *              ReturnAuthorisation.replacementOrderId), by the customer's own number; null: none. owr-s2-1: the ONE rule is
@@ -505,8 +509,11 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const waiting = waitingApproval ? 1 : 0
     const artwork = lineIds.length > 0 ? await client.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, partyId, category: 'ARTWORK', status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true, originalName: true }, orderBy: [{ availableAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] }) : []
     const walled = artwork.length > 0 ? await contentWalledFor(client, partyId, artwork.map((file) => file.id)) : new Set<string>()
-    const mockupOf = new Map<string, { name: string; pages: number }>()
-    for (const file of artwork) if (!walled.has(file.id) && !mockupOf.has(file.recordId)) mockupOf.set(file.recordId, { name: file.originalName, pages: 1 })
+    // owr-s2-9c (web C's ask 10:25, "Open big"): + the file itself — the customer's own, shared, past the content wall (as above).
+    const mockupOf = new Map<string, { name: string; pages: number; fileId: string }>()
+    for (const file of artwork) if (!walled.has(file.id) && !mockupOf.has(file.recordId)) mockupOf.set(file.recordId, { name: file.originalName, pages: 1, fileId: file.id })
+    // owr-s2-9c (look M-49): each line's note on the order (the customer and the factory both read it; never the order's office note).
+    const noteOf = new Map(lineIds.length > 0 ? (await client.salesOrderLine.findMany({ where: { id: { in: [...lineIds] }, orderId: order.id }, select: { id: true, note: true } })).map((line) => [line.id, line.note]) : [])
     // owr-s2-1: the remake rule in ONE place (./remakes.ts; the sheet's rows read it too).
     const remake = (await remakesOf(client, partyId, { orderIds: [order.id], requestIds: [] })).get(order.id) ?? null
     // owr-s2-1 P4: the customer's Factory designer helps (the office sheet's rule) — only when no design waits for the person.
@@ -519,6 +526,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       mockupOf,
+      noteOf, // owr-s2-9c
       remakeOf: remake,
       delivery,
     }
