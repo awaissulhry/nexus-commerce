@@ -26,12 +26,24 @@ export type NowSentence =
 export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly next: string | null }): NowSentence {
   if (BEFORE.includes(input.status)) return { kind: 'before' }
   if (input.baskets === null) return { kind: 'none' }
-  if (input.baskets.length === 0) return input.status === 'CONFIRMED' ? { kind: 'noBasket' } : { kind: 'none' }
+  // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
+  if (input.baskets.length === 0) return { kind: 'noBasket' }
   const open = input.baskets.filter((entry) => entry.dept !== null)
   if (open.length === 0) return { kind: 'allReady' }
   const share = (entry: (typeof open)[number]) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
   const lead = open.reduce((a, b) => (share(b) < share(a) ? b : a))
   return { kind: 'lead', dept: lead.dept!.shortName, next: input.next }
+}
+
+/**
+ * owr-s2-16 (look round 2 S2-14; prototype rec.js:441 `passed`): "Passed:" per department of THIS order's route — how many baskets went past
+ * each one (S5's board columns are the route's departments in order: a basket in a later column, or ready, passed it). None without baskets.
+ */
+export function passedOf(departments: readonly { readonly dept: Department }[] | null, baskets: Baskets): { readonly dept: Department; readonly count: number }[] | null {
+  if (!departments || departments.length === 0 || !baskets || baskets.length === 0) return null
+  const keyOf = (dept: Department) => dept.id ?? `no:${dept.no}`
+  const at = (entry: NonNullable<Baskets>[number]) => (entry.dept ? departments.findIndex((tile) => keyOf(tile.dept) === keyOf(entry.dept!)) : departments.length)
+  return departments.map((tile, index) => ({ dept: tile.dept, count: baskets.filter((entry) => at(entry) > index).length }))
 }
 
 /** "Ready k of n": the baskets past their last department (the board's Ready to ship: no department) of all; null when none is read. */

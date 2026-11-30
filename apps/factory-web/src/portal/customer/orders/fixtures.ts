@@ -61,7 +61,7 @@ function listCase(build: (locale: Locale) => Partial<OrdersListViewModel> = () =
   return (locale) => {
     const model = listModel(build(locale))
     return {
-      shell: shellOf(locale, listBandOf({ words: orderWords(locale), asOf: model.read?.asOf ?? null, onDownloadAll: () => undefined })),
+      shell: shellOf(locale, listBandOf({ words: orderWords(locale), asOf: model.read?.asOf ?? null })),
       body: { kind: 'list', model },
     }
   }
@@ -75,7 +75,7 @@ function betaCase(build: (locale: Locale) => Partial<OrdersListViewModel> = () =
     const read = built.read === undefined ? betaRead(built.group ?? null) : built.read
     const model = listModel({ prefix: BETA, read, rows: read?.items ?? [], requests: { state: 'ready', rows: REQUESTS, complete: true }, newOrderHref: newOrder ? `${BETA}/orders/new` : null, ...built })
     return {
-      shell: betaShellOf(locale, listBandOf({ words: orderWords(locale), asOf: model.read?.asOf ?? null, ...(newOrder ? { newOrder: `${BETA}/orders/new` } : {}), onDownloadAll: () => undefined /* B-TH-246 */ }), '/orders'),
+      shell: betaShellOf(locale, listBandOf({ words: orderWords(locale), asOf: model.read?.asOf ?? null, ...(newOrder ? { newOrder: `${BETA}/orders/new` } : {}) }), '/orders'),
       body: { kind: 'list', model },
     }
   }

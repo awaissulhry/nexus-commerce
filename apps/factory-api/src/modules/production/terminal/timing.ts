@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { NO_REASON_PAUSE } from '@nexus/factory-domain/production/events'
+import { standingForStart } from '@nexus/factory-domain/production/baskets/place'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { clientIdReusedRefusal, reportDecision, scansReadyRefusal, standingScans, subjectRefusal, unknownBundleRefusal, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
@@ -34,6 +35,7 @@ import { floorReadinessFor } from '../../../platform/privacy/read'
 import { reasonFor } from '../../../platform/reasons/service'
 import { stationBlock } from '../../plant/checks'
 import { qualificationCheck, qualificationGuard } from '../../people/skills/check'
+import { readMoves } from '../baskets/store'
 import { bundleFlowOf } from '../bundles/flow'
 import { couponForScan } from '../bundles/coupons'
 import { lockBundleForScan, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
@@ -46,6 +48,7 @@ import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOper
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { startOnFirstWork } from '../work-orders/moves'
 import { refuseTiming } from './access'
+import { timedEvent } from './timed-event'
 import { employeesOf, openCandidates, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
 
 /**
@@ -363,6 +366,11 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   if (action === 'START') {
     const stations = await readStations(tx, [stationId, ...countRows.map((row) => row.stationId)])
     const station = stationId ? (stations.get(stationId) ?? null) : null
+    // owr-s5-13 (look row W-93; the Owner's yes of 2026-11-30): a step a "Work again" move reopened starts again — its report older than
+    // the REDO move no longer counts for the START (factory-domain baskets/place standingForStart; the database's rule too,
+    // …_production_redo_start_guards). "Moved by mistake", "Other" and the move's Undo keep today's ALREADY_REPORTED.
+    const moves = (await readMoves(tx, [locked.bundle.id])).get(locked.bundle.id) ?? []
+    const standing = standingForStart(operations, flow!.standing, locked.bundle.id, moves)
     const decision = reportDecision({
       workOrder,
       bundleId: locked.bundle.id,
@@ -372,7 +380,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       operationId: namedOperation,
       station: station ? { code: station.code, kind: station.kind } : null,
       kindReason: input.kindReason?.trim() || null,
-      standing: flow!.standing,
+      standing,
       // A START carries no counts: one garment stands in for the bundle so the report's rules decide the operation only.
       counts: { good: 1, scrap: 0, rework: 0 },
       viewer: { scanSubject, workerId: context.actorId, stationId },
@@ -517,29 +525,5 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     words: doneWords(action, place, pieces),
     qualification: warning,
     override: overridden,
-  }
-}
-
-/** production.operation_timed: ids, the kind, a pause's code, the pieces so far and the team's size; never a person, station or minutes. */
-export function timedEvent(workOrder: Pick<ScanHeader, 'id' | 'number' | 'companyId' | 'siteId'>, row: Pick<TimingScanRow, 'id' | 'bundleId' | 'workOrderOperationId' | 'kind' | 'pauseReasonCode' | 'goodQuantity' | 'scrapQuantity' | 'reworkQuantity'>, operationSeq: number, team: number, postedBy: 'FLOOR' | 'SYSTEM') {
-  return {
-    type: 'production.operation_timed',
-    subject: workOrder.id,
-    companyId: workOrder.companyId,
-    siteId: workOrder.siteId,
-    payload: {
-      workOrderId: workOrder.id,
-      number: workOrder.number,
-      siteId: workOrder.siteId,
-      bundleId: row.bundleId,
-      scanId: row.id,
-      operationId: row.workOrderOperationId,
-      operationSeq,
-      kind: row.kind as TimingKind,
-      pauseReasonCode: row.pauseReasonCode,
-      pieces: row.kind === 'PARTIAL' ? row.goodQuantity + row.scrapQuantity + row.reworkQuantity : 0,
-      team,
-      postedBy,
-    },
   }
 }

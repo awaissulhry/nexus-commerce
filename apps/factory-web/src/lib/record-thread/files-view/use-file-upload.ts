@@ -156,8 +156,11 @@ export function useFileUpload(
 
   // ---- moved from DockedOfficeThread (sendUploads), unchanged but for F5-B6 / F5-B7 and the place ----
   const sendUploads = async (ask: UploadAsk, dropped: readonly File[]) => {
-    const { companyId, record, siteId, partyId } = latest.current
-    const target = ask.places?.find((one) => one.key === ask.place)?.record ?? record
+    const { companyId: recordCompanyId, record, siteId, partyId } = latest.current
+    const chosen = ask.places?.find((one) => one.key === ask.place)
+    const target = chosen?.record ?? record
+    // owr-s2-16 (owr-s2-9c `places`): an inspection's or a shipment's file is announced in that place's own company.
+    const companyId = chosen?.companyId ?? recordCompanyId
     if (!target) return
     setBusy(true)
     const failed: { name: string; reason: string }[] = []

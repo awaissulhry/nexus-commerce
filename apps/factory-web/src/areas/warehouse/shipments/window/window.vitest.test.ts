@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
@@ -163,5 +164,33 @@ describe('the hold and the foot', () => {
     expect(footOf('draft', { ...input, held: true })).toEqual({ act: null, more: null, planner: false })
     expect(footOf('draft', { ...input, rights: PLAN })).toEqual({ act: null, more: null, planner: true })
     expect(footOf('done', input)).toEqual({ act: null, more: null, planner: false })
+  })
+})
+
+// ---- owr-s3-10 (S3 look round W2: W2-4, W2-5; prototype ship.js:173-187, v2.css; owr-b-13 13.2) ----
+describe('owr-s3-10: the shipment window as the design draws it', () => {
+  const view = readFileSync(new URL('./view/ShipmentWindowView.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./window.css', import.meta.url), 'utf8')
+
+  it('ship.js:182 the notes (on hold · a payment that is due · No carrier yet) are lib/note warn notes with the bold first sentence', () => {
+    expect(view).toContain("<Note tone=\"warn\" icon={<Pause aria-hidden />} lead={t('hold.on')}>")
+    expect(view).toContain("<Note tone=\"warn\" icon={<Landmark aria-hidden />} lead={t('owing.title')}>")
+    expect(view).toContain("<Note tone=\"warn\" icon={<Truck aria-hidden />} lead={t('noCarrier.title')}>")
+    expect(view).not.toContain('<Banner tone="warning"')
+  })
+
+  it('ship.js:186 — a shipment that left says Close beside its act, and the act wears the design\'s check', () => {
+    expect(view).toContain("leave={ready && model.foot.act && model.foot.act.kind !== 'ship' ? t('foot.close') : undefined}")
+    expect(view).toContain(": <Check size={14} aria-hidden /> }")
+  })
+
+  it('v2.css:921 the sunken body · :696/:854 the pills · :884 the row cards · :933 the parcel box · :854 the 40-high fields', () => {
+    expect(css).toMatch(/\.nds-modal > \.nds-modal-b:has\(> \.fw-wsh-body > \.fw-sw\) \{\s*background: var\(--nds-surface-sunken\);/)
+    expect(css).toMatch(/\.fw-sw \.fw-sw-field \.fw-sw-pchip\.nds-btn \{\s*height: 34px;\s*padding: 0 13px;\s*border-radius: 17px;/)
+    expect(css).toMatch(/\.fw-sw \.fw-sw-pchip\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);/)
+    expect(css).toMatch(/\.fw-sw-row \{[^}]*padding: var\(--nds-space-8\) var\(--nds-space-10\);[^}]*border-radius: var\(--nds-radius-xl\);[^}]*background: var\(--nds-surface-raised\);/)
+    expect(css).toMatch(/\.fw-sw-pcl \{[^}]*border-radius: var\(--nds-radius-2xl\);[^}]*background: var\(--nds-surface\);/)
+    expect(css).toMatch(/\.fw-sw \.nds-field\.fw-sw-inp \{\s*height: 40px;/)
+    expect(view.match(/fieldClassName="fw-sw-inp"/g)).toHaveLength(2)
   })
 })

@@ -405,7 +405,7 @@ describe('lm4b the windows as the prototype draws them (ruleModal, planModal)', 
 
   it('the structure window: "1 · The route" (owr-s3-5: As the product says · the ready-made routes · Its own route · Build the route…), team and people chips with their picture, Where it is used', () => {
     const text = source('./view/Windows.tsx')
-    for (const part of ["t('structure.asProduct')", "t('structure.ownRoute')", "t('structure.build')", 'actions.onBuild', 'actions.onRoute', 'RouteSteps', "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
+    for (const part of ["t('structure.asProduct')", "t('structure.ownRoute')", "t('structure.build')", 'actions.onBuild', 'actions.onRoute', /* owr-s3-10: the design's flags */ '<RouteFlags big', "t('structure.whereUsed')", "t('structure.usedBy'", "t('structure.follows'", 'fw-os-pick']) expect(text, part).toContain(part)
     expect(windowsScreen.cases.map((item) => item.id)).toEqual(['rule-new', 'rule-new-above', 'rule-edit', 'rule-new-does-now', 'rule-new-no-change', 'rule-same', 'structure-manager', 'structure-new', 'structure-template', 'structure-own-route', 'structure-sales', 'order-change', 'order-by-hand', 'order-read'])
     // the route builder opens for the structure in its own mode, with the design's words (S4's catalogue)
     const page = source('./OrderStructuresPage.tsx')
@@ -549,5 +549,44 @@ describe('owb-ss-lm4h the page is the kit\'s `pt` room (lead 88 + S2 after #2241
     expect(source('./view/OrderStructuresView.tsx')).toContain('<div className="fw-os fw-os-page">')
     expect(source('./order-structures.css')).toMatch(/\.fw-os-page \{ container: pt \/ inline-size; \}/)
     expect(source('../../../lib/record-sections/record-sections.css')).toContain('@container pt (max-width: 619px)')
+  })
+})
+
+// ---- owr-s3-10 (S3 look round W2: W2-6a, W2-7; owr-b-13 13.2) ----
+describe('owr-s3-10: the structure and rule windows as the design — its notes, its pills, its 40-high fields', () => {
+  const windows = source('./view/Windows.tsx')
+  const css = source('./order-structures.css')
+
+  it('rules.js:157 / :142 / :143 — the read-only, "Choose a structure." and "Rule n is for exactly these orders." notes are lib/note', () => {
+    expect(windows).toContain("import { Note } from '../../../../lib/note/Note'")
+    expect(windows).toContain('<Note tone="info" icon={<Lock aria-hidden />}>')
+    expect(windows).toContain("<Note tone=\"warn\" icon={<AlertTriangle aria-hidden />} lead={t('rule.chooseStructure')}>")
+    expect(windows).toContain("<Note tone=\"warn\" icon={<AlertTriangle aria-hidden />} lead={t('rule.sameTitle', { n: same })}>")
+    expect(windows).not.toContain("<Banner tone=\"warning\" title={t('rule.chooseStructure')}>")
+  })
+
+  it('v2.css:854 / :1327 — the choices are 34-high pills (corner 17), chosen = the primary\'s soft ground and line; the fields 40 high', () => {
+    expect(css).toMatch(/\.fw-os-part \.fw-os-pick\.nds-btn,[\s\S]*?min-height: 34px;[\s\S]*?border-radius: 17px;/)
+    expect(css).toMatch(/\.fw-os-part \.fw-os-pick\.nds-btn\[aria-pressed='true'\],[\s\S]*?background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);/)
+    expect(css).toMatch(/\.nds-field\.fw-os-inp \{\s*height: 40px;/)
+    expect(windows.match(/fieldClassName="fw-os-inp"/g)).toHaveLength(4)
+  })
+})
+
+describe('owr-s3-10 (W2-6b; prod.js:345 rbOpen plan): Build the route… on "As the product says" starts from the first ready-made route', () => {
+  it('the builder opens on the first open ready-made route\'s steps, never an empty route', () => {
+    expect(source('./OrderStructuresPage.tsx')).toContain("const steps = draft.route.kind === 'PRODUCT' ? (templates?.[0]?.steps ?? []) : draft.route.steps")
+  })
+})
+
+describe('owr-s3-10 (R-120; rules.js:93 planStepsHTML, :160 plsteps big): a structure\'s route as the design\'s department flags', () => {
+  it('the cards: icon + step number flags (the name as the title); the window: the big flags with the name and a chevron between', () => {
+    const view = source('./view/OrderStructuresView.tsx')
+    expect(view).toContain('export function RouteFlags(')
+    expect(view).toContain("<RouteFlags steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])}")
+    expect(view).not.toContain('function RouteSteps(')
+    expect(view).toContain("className={`fw-rt-flag ${dept ? departmentToneClass(dept.tone) : 'fw-dept-tone-slate'}`} title={big ? undefined : name}")
+    expect(source('./order-structures.css')).toMatch(/\.fw-os-plsteps \{\s*display: inline-flex;\s*flex-wrap: wrap;\s*align-items: center;\s*gap: var\(--nds-space-4\);/)
+    expect(source('./order-structures.css')).toMatch(/\.fw-os-sentence-r > \.nds-select\.sm select \{\s*height: 40px;\s*font-size: var\(--nds-font-size-md\);/)
   })
 })
