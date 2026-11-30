@@ -1,0 +1,70 @@
+import type { FastifyRequest } from 'fastify'
+import { ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { actorOf } from '../../../core/context'
+import { command } from '../../../core/command'
+import { askApproval } from '../../../platform/approvals-out/office'
+import { mayOn, officeContextOf } from './access'
+import { officeOrder } from './moves'
+import type { OrderRow } from './store'
+import { ACCEPTANCE_HELD, acceptanceFactsOf } from './acceptance-state'
+
+/**
+ * owr-s2-9 G2 (walks 44, 50; prototype rec.js:89, 354, 510 "Ask <customer> to accept"; LF2/plan/PL-walks.md § B): a change saved
+ * WITHOUT the tick in Review and save asks the customer after all — the SAME re-acceptance the tick starts:
+ *
+ *   1. the order waits for the customer (reapprovalNeededAt: the tick's own mark, amend.ts), in ONE command at the version read, with
+ *      its audit row `orders.askAcceptance` (the amendment it is for)
+ *   2. the REVISED_ORDER request on the order's latest amendment, through approvals-out's own ask (platform/approvals-out askApproval:
+ *      the link, the e-mail, the customer's Waiting list) — to the customer's BUYER only: its ACTIVE contact with the ORDERS role and an
+ *      e-mail (the oldest). The re-acceptance adapter (./reacceptance.ts) lets an amendment saved without the tick be asked while the
+ *      order waits.
+ *
+ * Refused in words (InvalidStateError, the same words `askAcceptanceStateOf` gives the Changes tab): a closed or cancelled order, no
+ * change saved, the latest change accepted already, a request waiting already, no buyer with an e-mail. orders.manage over the order
+ * (officeOrder: out of reach is not found). Same party only: the buyer is a contact of the order's own customer.
+ */
+
+/** The question the customer reads, in its language (the buyer's, else the customer's). */
+function questionOf(revision: number, language: string | null): string {
+  return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
+}
+
+export const NEEDS_ASK_RIGHT = "Asking the customer to accept needs the right to send requests to customers (partners.approvals.ask)."
+
+/** POST /sales/orders/:orderId/ask-acceptance (see the file's head). */
+export async function askAcceptance(request: FastifyRequest, orderId: string, body: { readonly version: number; readonly question?: string | undefined }, idempotencyKey?: string) {
+  const order = await officeOrder(request, orderId, ORDERS_MANAGE)
+  // approvals-out's own ask needs partners.approvals.ask over the customer: checked BEFORE any write (never an order left waiting
+  // without its request because the second step was refused).
+  if (!can(actorOf(officeContextOf(request)), PARTNERS_APPROVALS_ASK, { companyId: order.companyId, partyId: order.partyId })) throw new ForbiddenError(NEEDS_ASK_RIGHT)
+  const facts = await request.withClient((db) => acceptanceFactsOf(db, order))
+  if (facts.held || !facts.amendment || !facts.buyer) throw new InvalidStateError(facts.held ?? ACCEPTANCE_HELD.nothingSaved)
+  if (order.version !== body.version) throw new ConflictError(`The order changed since you read it (now version ${order.version}). Read it again.`)
+  const amendment = facts.amendment
+  let version = order.version
+  // 1. The order waits for the customer (the tick's own mark), unless it waits already (a ticked change never asked).
+  if (order.reapprovalNeededAt === null) {
+    await command(request, { name: 'orders.askAcceptance', idempotencyKey, input: { orderId: order.id, version: body.version, amendmentId: amendment.id } }, async (tools) => {
+      const done = await tools.tx.salesOrder.updateMany({ where: { id: order.id, version: body.version, reapprovalNeededAt: null }, data: { reapprovalNeededAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
+      if (done.count === 0) throw new ConflictError('The order changed since you read it. Read it again.')
+      tools.audit({ action: 'orders.askAcceptance', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { reapprovalNeededAt: null }, after: { reapprovalNeededAt: toUtcIso(tools.now), amendmentId: amendment.id, revision: amendment.revision } })
+      return null
+    })
+    version += 1
+  }
+  // 2. The same request the tick's path asks: REVISED_ORDER on the latest amendment, its link e-mailed to the buyer only.
+  const asked = await askApproval(
+    request,
+    { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amendment.id, partyId: order.partyId, contactId: facts.buyer.id, question: body.question ?? questionOf(amendment.revision, facts.buyer.language ?? facts.partyLanguage), send: true },
+    idempotencyKey ? `${idempotencyKey}:revised-order` : undefined,
+  )
+  return { orderId: order.id, version, amendment: { id: amendment.id, revision: amendment.revision }, approvalRequestId: asked.request.id, sentTo: facts.buyer.email }
+}
+
+/** May the person ask (orders.manage over the order) — the Changes tab's `may` before the facts. */
+export const mayAskAcceptance = (request: FastifyRequest, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean => mayOn(officeContextOf(request), ORDERS_MANAGE, order)

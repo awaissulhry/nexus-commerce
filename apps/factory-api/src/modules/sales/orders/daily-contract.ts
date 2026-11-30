@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askAcceptanceState } from './walk-gaps-contract' // owr-s2-9 G2
 import { amountMinor, businessDate, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
@@ -284,7 +285,8 @@ export const applyAmendmentContract = defineContract({
 
 export const listAmendmentsContract = defineContract({
   params: orderParams,
-  response: { 200: output({ orderId: id(), number: z.string(), reapprovalNeededAt: instant().nullable(), amendments: z.array(amendmentView) }) },
+  // owr-s2-9 G2: + askAcceptance — whether "Ask <customer> to accept" applies now (its `held` words when not): ./walk-gaps-contract.ts.
+  response: { 200: output({ orderId: id(), number: z.string(), reapprovalNeededAt: instant().nullable(), amendments: z.array(amendmentView), askAcceptance: askAcceptanceState.optional() }) },
 })
 
 // ---- close and reopen lines ----------------------------------------------------------------------------------------------------

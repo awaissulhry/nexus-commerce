@@ -2,9 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
-import { ROWS } from '../demo/fixtures'
-import { designScreen as galleryScreen } from './fixtures'
-import { cardsOf, galleryOn, lookPages, selectionAfter, swatchColour, withGallery } from './gallery-model'
+import { lookPages, looksProblem } from './gallery-model'
 import { designScreen as picturesScreen } from '../record/gallery/fixtures'
 import { addCallout, calloutsToSend, captionToSend, draftsOf, fileProblem, galleryHeld, galleryProblem, movedOrder, NO_GALLERY, pictureSrc } from '../record/gallery/gallery-model'
 import { designScreen as patternsScreen } from '../record/files-w2b/fixtures'
@@ -25,39 +23,13 @@ const patternsView = (id = 'owner') => {
   return part.value
 }
 
-describe('Styles › Gallery (SCR-303)', () => {
-  it('keeps the gallery in the address beside the filters, so a saved view keeps it', () => {
-    expect(galleryOn(new URLSearchParams('view=waiting&mode=gallery'))).toBe(true)
-    expect(galleryOn(new URLSearchParams('mode=board'))).toBe(false)
-    expect(withGallery('?view=waiting&q=jkt', true)).toBe('?view=waiting&q=jkt&mode=gallery')
-    expect(withGallery('?mode=gallery&view=waiting', false)).toBe('?view=waiting')
-    expect(withGallery('', false)).toBe('')
-  })
-
-  it('makes a card of each row with its picture and swatches; a style without a main picture has none', () => {
-    const model = galleryScreen.cases.find((entry) => entry.id === 'owner')!.model
-    const cards = cardsOf(model.rows.items!, model.gallery!.looks)
-    expect(cards).toHaveLength(model.rows.items!.length)
-    expect(cards.find((card) => card.row.code === 'DEMO-JKT-01')).toMatchObject({ caption: 'Nero, davanti', pictures: 6, waiting: false })
-    expect(cards.find((card) => card.row.code === 'DEMO-JKT-01')!.src).toMatch(/^data:image\/svg\+xml/)
-    expect(cards.find((card) => card.row.code === 'DEMO-PNT-02')!.src).toBeNull()
-    expect(cardsOf(ROWS.slice(0, 1), { status: 'loading' })[0]).toMatchObject({ src: null, waiting: true, swatches: [] })
-    // A store address goes through this app's /api; anything else is not drawn.
-    const look = { styleId: ROWS[0]!.id, picture: { id: ROWS[0]!.id, kind: 'PHOTO' as const, caption: null, look: { url: '/local-files?token=abc' } }, pictures: 1, colourways: [] }
-    expect(cardsOf(ROWS.slice(0, 1), { status: 'ready', byStyle: { [ROWS[0]!.id]: look }, at: 'x' })[0]!.src).toBe('/api/local-files?token=abc')
-    const outside = { ...look, picture: { ...look.picture, look: { url: 'ftp://elsewhere/x' } } }
-    expect(cardsOf(ROWS.slice(0, 1), { status: 'ready', byStyle: { [ROWS[0]!.id]: outside }, at: 'x' })[0]!.src).toBeNull()
-  })
-
-  it('asks the looks 60 styles at a time, draws only a plain hex swatch, and selects a range with shift', () => {
+// owb-pd-wf1 (walk W7): the List · Gallery switch and the Gallery view (SCR-303) are gone — the design's list has none; their tests went
+// with them. The looks stay: they are the list's picture column.
+describe('the products list\'s pictures (the looks)', () => {
+  it('asks the looks 60 products at a time, and says a refused or failed read in its own words', () => {
     expect(lookPages(Array.from({ length: 130 }, (_, index) => `s${index}`)).map((page) => page.length)).toEqual([60, 60, 10])
-    expect(swatchColour('#1A1A1A')).toBe('#1A1A1A')
-    expect(swatchColour('red; background:url(x)')).toBeNull()
-    expect(swatchColour(null)).toBeNull()
-    const ids = ['a', 'b', 'c', 'd']
-    expect(selectionAfter(ids, [], 'b', false, null)).toEqual(['b'])
-    expect(selectionAfter(ids, ['b'], 'b', false, 'b')).toEqual([])
-    expect(selectionAfter(ids, ['b'], 'd', true, 'b')).toEqual(['b', 'c', 'd'])
+    expect(looksProblem(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('styles.gallery.looksForbidden')
+    expect(looksProblem(new Error('x'))).toBe('styles.gallery.looksFailed')
   })
 })
 

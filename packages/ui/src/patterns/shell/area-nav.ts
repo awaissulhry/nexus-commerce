@@ -21,6 +21,7 @@
 import { createElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { WorkspaceNavGroup, WorkspaceNavItem } from '../WorkspaceSubheader'
+import type { NavBadgeTone } from '../navBadgeTone'
 import type { RailNavItem } from './AppRail'
 import { hrefMatchesPath } from './app-rail-active'
 
@@ -39,6 +40,11 @@ interface AreaNavEntry {
   permission?: string
   /** The key of a count the shell looks up (`count`); shown when above 0. */
   badge?: string
+  /**
+   * owr-b-7 (D8): the colour of a page row's count in the sub-sidebar (`WorkspaceNavItem.badgeTone`): blue, yellow, emerald,
+   * slate or red. Absent: the neutral count, as before. The main sidebar's count keeps its own look (an area's tone is not read).
+   */
+  badgeTone?: NavBadgeTone
   /** Only for these kinds: a floor station mode, a portal partner kind. Absent: every kind. */
   kinds?: readonly string[]
   /** On a phone: a tab of the bottom bar, or a row under More. */
@@ -219,7 +225,7 @@ export function areaSubNavGroups(area: AreaNavArea, options: AreaSubNavOptions):
       ...(item.ariaLabel ? { ariaLabel: item.ariaLabel } : {}),
       ...(item.target ? { target: item.target, ...(item.targetLabel ? { targetLabel: item.targetLabel } : {}) } : {}),
       active: item === current,
-      ...(n !== undefined && n > 0 ? { badge: n.toLocaleString('en') } : {}),
+      ...(n !== undefined && n > 0 ? { badge: n.toLocaleString('en'), ...(item.badgeTone ? { badgeTone: item.badgeTone } : {}) } : {}),
       ...(children.length > 0 ? { children, ...(item.childrenLabel ? { childrenLabel: item.childrenLabel } : {}) } : {}),
     }
   }

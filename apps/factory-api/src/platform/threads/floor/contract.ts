@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { fileView, presignedView } from '../../files/contract'
-import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS } from './rules'
+import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS, FLOOR_SEARCH_KINDS } from './rules'
 
 /**
  * The floor chat's routes (owr-s5-1; registered by modules/production/floornotes — the route loader does not look under
@@ -65,11 +65,51 @@ const messageView = output({
   erased: z.boolean(),
 })
 
+/**
+ * owr-s5-7 step 3 (prototype chat.js:201/204 `cd-pin`): the chat's newest pinned message (by its time; one deleted for everyone is
+ * passed over), the line above the bubbles. Pinned in the office (threads pins, B-TH-091): the floor only reads it — never who pinned
+ * it. Its words cut as a list row's; `face` + `name` by the ONE allow-list (a name only where the site names workers).
+ */
+const pinnedView = output({ messageId: id(), text: z.string(), face, name: z.string().nullable(), kind })
+
 export const floorChatMessagesContract = defineContract({
   params: keyParams,
   /** `after`: a message of this chat — what came since (oldest first); left out: the newest page. */
   querystring: input({ after: id().optional() }),
-  response: { 200: output({ key: z.string(), messages: z.array(messageView), more: z.boolean() }) },
+  response: { 200: output({ key: z.string(), messages: z.array(messageView), more: z.boolean(), pinned: pinnedView.nullable() }) },
+})
+
+/**
+ * owr-s5-7 step 3 — search across the floor chats (prototype chat.js:93-104 chatSearchBar / chatHits / hitRow, :198 the list's
+ * search, :204 the open chat's "Search in this chat"): the messages of the chats this device may read — the list's chats (GET
+ * /floor/chat: "Floor · everybody" and its baskets, need to know applied), or the ONE chat `key` names (after its walls: 404 "Chat not
+ * found." as its messages) — newest first, at most FLOOR_CHAT_LIMITS.results. `q`: words in the text, any case; `kind`: PHOTO or
+ * VOICE ("Find in"); neither → no result (never an error). A message deleted for everyone never hits. "From anybody" and the "Chats ·
+ * n" title matches are the device's (the list carries the titles). No person id, no customer name, no money.
+ */
+export const floorChatSearchContract = defineContract({
+  querystring: input({
+    q: z.string().max(500).optional(),
+    kind: z.enum(FLOOR_SEARCH_KINDS).optional(),
+    key: z.string().min(1).max(64).optional(),
+  }),
+  response: {
+    200: output({
+      results: z.array(
+        output({
+          /** The chat it is in: "everybody" or the basket's id (a work order's own floor note: the first basket of the list that holds it). */
+          key: z.string(),
+          messageId: id(),
+          /** Its words from a little before the hit (markQ), cut as a list row's. */
+          text: z.string(),
+          face,
+          name: z.string().nullable(),
+          kind,
+          at: instant(),
+        }),
+      ),
+    }),
+  },
 })
 
 export const floorChatPostBody = input({

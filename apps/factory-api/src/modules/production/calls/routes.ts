@@ -28,6 +28,9 @@ import { createType, listTypes, updateType } from './types'
 // owb-fl3 (S5 server B): problems and asks on a phone.
 import { basketCallsContract, callFileAnnounceContract, callFileCompleteContract, callSpotContract, floorTypesContract } from './contract'
 import { announceCallFile, basketCalls, completeCallFile, floorTypes, setCallSpot } from './floor'
+// owr-s5-7 step 2 (S5): "It is clear now" on the Design desk.
+import { clearNowContract } from './contract'
+import { clearDesignProblem } from './asks'
 
 /**
  * Help calls (B-W2b-35; ./station.ts, ./answer.ts, ./reads.ts, ./types.ts). Each write is one command with an
@@ -91,4 +94,7 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/:callId/spot', { schema: callSpotContract }, async (request) => setCallSpot(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/baskets/:code/calls', { schema: basketCallsContract }, async (request) => basketCalls(request, request.params.code))
+
+  // ---- owr-s5-7 step 2 (prototype office.js:91): the Design desk's "It is clear now" on the floor's "Design not clear" (./asks.ts) ----
+  app.post('/production/calls/:callId/clear-now', { schema: clearNowContract }, async (request) => clearDesignProblem(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
 })

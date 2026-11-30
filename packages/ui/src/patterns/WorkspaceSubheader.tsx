@@ -14,6 +14,7 @@ import {
   writeNavOpenChoice,
 } from './secondaryNavTree'
 import { WORKSPACE_SUBHEADER_LABELS, type WorkspaceSubheaderLabels } from './WorkspaceSubheaderLabels'
+import type { NavBadgeTone } from './navBadgeTone'
 
 export interface WorkspaceNavItem {
   id: string
@@ -22,6 +23,11 @@ export interface WorkspaceNavItem {
   icon?: ReactNode
   active?: boolean
   badge?: string | number
+  /**
+   * owr-b-7 (D8): the colour of the count (`badge`) — blue, yellow, emerald, slate or red, the tone's ground and text in light
+   * and dark (`NAV_BADGE_TONES`). Absent: the neutral count, exactly as before.
+   */
+  badgeTone?: NavBadgeTone
   /** The link's accessible name when its visible label is short: "Italy" under Amazon is "Amazon Italy". */
   ariaLabel?: string
   /**
@@ -114,7 +120,7 @@ function SecondaryNavLink({ item, onNavigate, children }: Pick<SecondaryNavRowPr
     >
       {item.icon && <span className="nds-secondary-nav-icon" aria-hidden>{item.icon}</span>}
       <span className="nds-secondary-nav-label">{item.label}</span>
-      {item.badge != null && <Tag>{item.badge}</Tag>}
+      {item.badge != null && <Tag className={item.badgeTone ? `nds-nav-count-${item.badgeTone}` : undefined}>{item.badge}</Tag>}
       {item.target && <>
         <ExternalLink size={12} aria-hidden className="nds-secondary-nav-newtab" />
         {item.targetLabel && <span className="nds-vh">{` (${item.targetLabel})`}</span>}

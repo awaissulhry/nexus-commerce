@@ -704,8 +704,9 @@ describe('the floor tiles and the scan router (floor/model.ts, floor/tasks/route
     // a phone (its rows open jobs that need a station). A subcontract station: Scan only.
     const onDevice = (device: string) => homeTiles(null, everything, false, device).map((tile) => tile.key)
     // B-W2b-105: In-line inspection on a team leader's line tablet (design floor.inline Modes: supervisor).
-    expect(onDevice('LINE')).toEqual(['inline', 'clock', 'training', 'incident', 'lineview', 'scan'])
-    expect(onDevice('PHONE')).toEqual(['clock', 'myday', 'incident', 'lineview', 'scan'])
+    // owb-fl-safety (#2257, the Owner's "Put them back now"): Call for help on a line tablet and a phone too, as Report an incident.
+    expect(onDevice('LINE')).toEqual(['inline', 'clock', 'training', 'help', 'incident', 'lineview', 'scan'])
+    expect(onDevice('PHONE')).toEqual(['clock', 'myday', 'help', 'incident', 'lineview', 'scan'])
     expect(onDevice('STATION')).toEqual(['scan'])
     for (const locale of LOCALES) {
       const floor = CATALOGUE[locale].floor ?? {}
@@ -905,6 +906,32 @@ describe('Sales opens on Orders; Incoming declares its badge (F-SA-210)', () => 
   it('the Sales area (the rail) carries Incoming\'s badge key; no other area does', () => {
     expect(OFFICE_NAV.areas.find((area) => area.id === 'sales')!.badge).toBe('sales.incoming.waiting')
     expect(OFFICE_NAV.areas.filter((area) => area.badge).map((area) => area.id)).toEqual(['sales'])
+  })
+
+  // owr-b-7 (D8; P/ui.js pageCount 'incoming' → 'blue'): the Incoming count wears the design's blue; no other Sales row has a tone.
+  it('the Incoming count is blue, as the design draws it (badgeTone)', () => {
+    const sales = OFFICE_NAV.areas.find((area) => area.id === 'sales')!
+    const rows = sales.sections!.flatMap((section) => section.items)
+    expect(rows.filter((item) => item.badgeTone).map((item) => [item.id, item.badgeTone])).toEqual([['sales-incoming', 'blue']])
+    expect(sales.badgeTone).toBeUndefined()
+  })
+
+  // owr-b-7 (P/ui.js pageCount): every office count wears the design's tone — teams + order structures yellow, ready to ship
+  // emerald, our warehouses slate, prices red, incoming blue; Orders and the Baskets board stay plain; no area (rail) has a tone.
+  it('every office count wears the design\'s tone; Orders and the Baskets board stay plain', () => {
+    const rows = OFFICE_NAV.areas.flatMap((area) => (area.sections ?? []).flatMap((section) => section.items))
+    expect(Object.fromEntries(rows.filter((item) => item.badge).map((item) => [item.id, item.badgeTone ?? null]))).toEqual({
+      'sales-orders': null,
+      'sales-incoming': 'blue',
+      'production-baskets': null,
+      'production-teams': 'yellow',
+      'production-order-structures': 'yellow',
+      'shipping-ready-to-ship': 'emerald',
+      'shipping-our-warehouses': 'slate',
+      'finance-prices-by-customer': 'red',
+    })
+    expect(rows.filter((item) => item.badgeTone && !item.badge)).toEqual([])
+    expect(OFFICE_NAV.areas.filter((area) => area.badgeTone)).toEqual([])
   })
 })
 // ── end F-SA-210 ──

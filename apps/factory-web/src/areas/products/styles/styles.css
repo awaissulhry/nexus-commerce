@@ -471,6 +471,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* owb-pd-wf1 (walk W9; prototype prodList `.cardhead`: tile · h2 · count · the sentence · the keys button at the end): the card's head
+   on ONE line — the sentence beside the count, the ⓘ at the right end; where the line is too short (a phone) the sentence and the ⓘ
+   take the next line together. */
+.fw-stlc-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-stlc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+}
+.fw-stlc-title {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-text-strong);
+}
+.fw-stlc-sub {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-stlc-sub-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
 .fw-stl-chips {
   display: flex;
   flex-wrap: wrap;
@@ -597,35 +633,6 @@
   min-width: 140px;
 }
 
-/* ---- the operation picker (Add operations) ---- */
-.fw-st-pick {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  max-height: 46vh;
-  overflow-y: auto;
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-lg);
-}
-
-.fw-st-pick li + li {
-  border-top: 1px solid var(--nds-border);
-}
-
-.fw-st-pick-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-8) var(--nds-space-12);
-  cursor: pointer;
-}
-
-.fw-st-pick-row:hover {
-  background: var(--nds-surface-hover);
-}
-
 /* ---- the cost sheet (the DS has no Waterfall yet: rows with a share bar) ---- */
 .fw-st-cellpick {
   display: flex;
@@ -740,20 +747,6 @@
   min-width: 0;
 }
 
-.fw-st-pick-button {
-  width: 100%;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.fw-st-pick-button:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: -2px;
-}
-
 /* The routing grid's Subcontracted column. */
 .fw-st-routing td:nth-child(7) {
   min-width: 170px;
@@ -767,21 +760,11 @@
   min-width: 0;
 }
 
-.fw-stc-bar,
 .fw-stc-bulk {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-stc-bar {
-  justify-content: space-between;
-}
-
-.fw-stc-search {
-  flex: 1 1 100%;
   min-width: 0;
 }
 
@@ -852,10 +835,6 @@
   margin: 0;
   font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
-}
-
-.fw-stc-search > * {
-  width: 100%;
 }
 
 /* W2a (B-W2a-66): Compliance › Changes that may need the notified body: each change as before → after (a composed

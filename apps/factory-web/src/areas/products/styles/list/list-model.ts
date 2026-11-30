@@ -1,15 +1,8 @@
 import type { BrandRow, ProductRow, ScaleRow, StyleRow } from '../api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
-import type { DuplicateModel } from '../duplicate/duplicate-model'
-import type { DuplicateActions } from '../duplicate/view/DuplicateDialog'
-import type { WizardActions } from '../../../admin/import/view/ImportWizard'
-import type { CommerceImportActions } from '../import/commerce/commerce-model'
-import type { CommerceImportState } from '../import/commerce/use-commerce-import'
 import type { PpeValue, RangeValue } from '../forms'
 import { moneyText, type Grains, type StyleAbilities, type StyleListView } from '../model'
-// B-W2b-236: List · Gallery.
-import type { StylesGalleryModel } from '../gallery/gallery-model'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import type { ListGate, SeasonResult } from './depth/model'
 // B-TH-251: "Add to project" (the bulk bar's button and its dialog).
@@ -91,9 +84,21 @@ export function codeFromName(name: string): string {
 }
 // ---- end owb-pd-lm1
 
+// ---- owb-pd-wf1 (walk O11): "A new product" has no Code field — the code is made from the name, and stays the server's rule ----
+/** A product code the server takes: 1 to 24 capital letters or digits, with . _ - inside. */
+export const isStyleCode = (code: string): boolean => /^[A-Z0-9](?:[A-Z0-9._-]{0,22}[A-Z0-9])?$/.test(code)
+/** How many codes "Make the draft" tries when one made from the name is taken already (the name's code, then -2 … -9). */
+export const CODE_TRIES = 9
+/** The code of try `n` (1 = the name's code; then the name's code cut to room for "-n"), never past 24 characters. */
+export function codeTry(base: string, n: number): string {
+  if (n <= 1) return base
+  const tail = `-${n}`
+  return `${base.slice(0, 24 - tail.length).replace(/[-._]+$/, '')}${tail}`
+}
+// ---- end owb-pd-wf1
+
 export interface NewStyleDraft {
   companyId: string | null
-  code: string
   name: string
   productType: StyleRow['productType']
   season: string
@@ -113,9 +118,6 @@ export interface NewStyleModel {
   refused: string[]
 }
 
-/** New product's foot (owb-pd-lm1): start from a copy of a product (W2a) or a Nexus Commerce export (W2b, B-W2b-209). */
-export type StartFrom = 'copy' | 'commerce'
-
 // ---- owb-pd4 (step 4.1; design § 5q "Office › Products", prototype prod.js prodList) — the Products list, pure ----------------------
 
 /**
@@ -124,7 +126,7 @@ export type StartFrom = 'copy' | 'commerce'
  */
 export type ProductColumn = 'picture' | 'product' | 'type' | 'status' | 'revision' | 'sizes' | 'protection' | 'orders' | 'price' | 'margin'
 export function productColumns(grains: Pick<Grains, 'price' | 'margin'>): ProductColumn[] {
-  // owb-pd-lm1 (look match A1): no ⋯ column — the prototype's table has none (the name opens the product; a copy starts in New product…).
+  // owb-pd-lm1 (look match A1): no ⋯ column — the prototype's table has none (the name opens the product; a copy starts from its own ⋯ › Duplicate).
   return ['picture', 'product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', ...(grains.price ? (['price'] as const) : []), ...(grains.margin ? (['margin'] as const) : [])]
 }
 
@@ -231,8 +233,6 @@ export interface StylesListViewModel {
   grains: Grains
   /** owb-pd4 (step 4.1): the main picture of each row on screen (the gallery's looks read); absent: no picture column yet. */
   looks?: LooksState
-  /** Duplicate a product (New product › A copy of a product). */
-  duplicate: DuplicateModel | null
   filters: StyleFilters
   rows: { items: ProductRow[] | null; more: boolean; count: number | null; problem: string | null }
   /** The status chips' counts (owb-pd-lm1: the tiles' counts, Open too): null while unknown (drawn "—", never 0). */
@@ -240,10 +240,6 @@ export interface StylesListViewModel {
   /** Live changes waiting behind "N updates · Show". */
   updates: number
   newStyle: NewStyleModel | null
-  /** W2b (B-W2b-209): New product › a Nexus Commerce export (its steps and the import wizard). */
-  commerce?: CommerceImportState
-  /** Why New product › a Nexus Commerce export is held (a key of `products-commerce-import`), null when it is not. */
-  importHeld?: string | null
   busy: boolean
   notice: { key: string; tone: 'info' | 'success' | 'warning' | 'danger'; params?: Record<string, string | number> } | null
   /** Design cases: the rows already selected, the focused row. */
@@ -251,8 +247,6 @@ export interface StylesListViewModel {
   focusRow?: number
   /** Design cases: the phone card list (below 720 px) drawn whatever the width. */
   phone?: boolean
-  /** B-W2b-236 (SCR-303): the Gallery view (on, and the looks of the rows on screen); absent: the list. */
-  gallery?: StylesGalleryModel
   /** B-W2b-237 (SCR-343): the release gate summed up per row (absent: W1's readiness only). */
   gate?: ListGate
   /** B-W2b-237: Set season's outcome (the pop-up says it), and the design cases' pop-up already open. */
@@ -270,16 +264,9 @@ export interface StylesListActions {
   onExport?: (ids: string[]) => void
   onArchiveMany?: (ids: string[], reason: string) => Promise<boolean>
   onNewStyle?: (open: boolean) => void
-  /** New style › Start from: Copy of a style opens the Duplicate dialog on its source picker; a Nexus Commerce product the import's source step. */
-  onStartFrom?: (from: StartFrom) => void
-  commerce?: CommerceImportActions
-  commerceSheet?: WizardActions
-  duplicate?: DuplicateActions
   onNewDraft?: (draft: NewStyleDraft) => void
   onCreate?: () => void
   onDismissNotice?: () => void
-  /** B-W2b-236: List · Gallery. */
-  onGallery?: (on: boolean) => void
   /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
   onSetSeason?: (ids: string[], season: string | null) => Promise<void>
   onSeasonClosed?: () => void
