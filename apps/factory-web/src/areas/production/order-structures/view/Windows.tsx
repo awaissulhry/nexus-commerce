@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactElement, ReactNode } from 'react'
-import { ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Check, ChevronRight, Hand, Info, Layers, List, Lock, MoreHorizontal, Plus, Route, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -12,8 +12,10 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { ApiPicture } from '../../../../lib/people-picture/schema'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
-import type { OrderStructure, RuleRow, StructureRow } from '../api'
+import type { Department } from '../../../../lib/department/model'
+import type { OrderStructure, RulePreview, RuleRow, StructureRow } from '../api'
 import {
+  AS_PRODUCT,
   CATEGORIES,
   FROM_TONE,
   fromTagOf,
@@ -22,6 +24,9 @@ import {
   linesOf,
   ORDER_STRUCTURES_NS,
   ORDER_WHY_MAX,
+  previewOf,
+  routeChipOf,
+  routeStepsOf,
   startedOf,
   RULE_NOTE_MAX,
   STRUCTURE_NAME_MAX,
@@ -29,11 +34,12 @@ import {
   teamsNoteOf,
   tryOf,
   type OrderDraft,
+  type RouteDraft,
   type RuleDraft,
   type StructureDraft,
   type Words,
 } from '../model'
-import { categoryWordOf, Lead, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
+import { categoryWordOf, Lead, RouteSteps, summaryWordsOf, whenWordsOf } from './OrderStructuresView'
 import '../order-structures.css'
 
 /**
@@ -64,6 +70,10 @@ export interface StructureWindowModel {
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
+  /** owr-s3-5 (R6 B6): the open ready-made routes, each a chip of "1 · The route" (undefined: being read; null: could not be read). */
+  readonly templates?: readonly { readonly id: string; readonly name: string; readonly steps: readonly { readonly departmentId: string; readonly minutes: string | null }[] }[] | null
+  /** owr-s3-5: the factory's departments (the route's steps as chips). */
+  readonly departments?: readonly Department[]
 }
 
 export interface StructureWindowActions {
@@ -76,6 +86,10 @@ export interface StructureWindowActions {
   readonly onCloseStructure: () => void
   readonly onCopy: () => void
   readonly onNewRule: () => void
+  /** owr-s3-5: a chip of "1 · The route" (as the product says, a ready-made route). */
+  readonly onRoute?: (route: RouteDraft) => void
+  /** owr-s3-5: "Build the route…" / "Its own route" — the route builder for the structure. */
+  readonly onBuild?: () => void
 }
 
 /** Words with ONE part in bold: the text is said with a marker in `{slot}`, then the marker becomes `bold` (rule.place "It goes to **place 4**, …"). */
@@ -88,6 +102,51 @@ export function WithBold({ text, bold }: { text: (marker: string) => string; bol
       <b>{bold}</b>
       {after}
     </>
+  )
+}
+
+/**
+ * owr-s3-5 step 3 (R6 B6; prototype rules.js planModal "1 · The route") — where the steps of the structure's orders come from: **As the
+ * product says** · each open ready-made route · **Its own route** (pressed, when it has its own steps) · **Build the route…** (the route
+ * builder, opened for the structure). Under it the steps as department chips in their order, or the words for "as the product says". Read
+ * only (no production.structures.manage): the chosen one and its steps.
+ */
+function RoutePart({ model, draft, actions }: { model: StructureWindowModel; draft: StructureDraft; actions: StructureWindowActions }): ReactElement {
+  const t = useT(ORDER_STRUCTURES_NS)
+  const route = draft.route
+  const chip = routeChipOf(route)
+  const steps = routeStepsOf(route)
+  // A ready-made route closed since it was chosen: it stays chosen (the list offers only the open ones).
+  const keptName = route.kind === 'TEMPLATE' && !(model.templates ?? []).some((tpl) => tpl.id === route.templateId) ? route.name : null
+  const pick = (on: boolean, key: string, words: string, onPress: () => void, title?: string) => (
+    <Button key={key} size="sm" className="fw-os-pick" variant={on ? 'tonal' : 'secondary'} aria-pressed={on} title={title} disabled={model.busy} onClick={onPress}>
+      {words}
+    </Button>
+  )
+  return (
+    <div className="fw-os-part">
+      <span className="fw-os-label">{t('structure.steps')}</span>
+      {model.manage ? (
+        <div className="fw-os-pills" role="group" aria-label={t('structure.steps')}>
+          {pick(chip === 'PRODUCT', 'product', t('structure.asProduct'), () => actions.onRoute?.(AS_PRODUCT))}
+          {(model.templates ?? []).map((tpl) => pick(chip === `TEMPLATE:${tpl.id}`, tpl.id, tpl.name, () => actions.onRoute?.({ kind: 'TEMPLATE', templateId: tpl.id, name: tpl.name, steps: tpl.steps })))}
+          {keptName !== null ? pick(true, 'kept', keptName, () => undefined) : null}
+          {route.kind === 'OWN' ? pick(true, 'own', t('structure.ownRoute'), () => actions.onBuild?.(), t('structure.openBuilder')) : null}
+          <Button size="sm" disabled={model.busy} onClick={() => actions.onBuild?.()}>
+            <SlidersHorizontal size={14} aria-hidden />
+            {t('structure.build')}
+          </Button>
+          {model.templates === null ? <span className="fw-os-sub">{t('structure.templatesUnread')}</span> : null}
+        </div>
+      ) : (
+        <span className="fw-os-pills">
+          <Tag tone="info" className="fw-os-chip fw-os-chosen">
+            {route.kind === 'PRODUCT' ? t('structure.asProduct') : route.kind === 'TEMPLATE' ? route.name : t('structure.ownRoute')}
+          </Tag>
+        </span>
+      )}
+      <RouteSteps steps={steps} departments={model.departments} empty={<span className="fw-os-sub">{t('structure.stepsHint')}</span>} />
+    </div>
   )
 }
 
@@ -142,15 +201,7 @@ export function StructureWindow({ model, actions }: { model: StructureWindowMode
       <Field label={t('structure.name')}>
         <Input size="sm" value={draft.name} maxLength={STRUCTURE_NAME_MAX} placeholder={t('structure.nameHint')} disabled={dis} onChange={(event) => actions.onName(event.target.value)} />
       </Field>
-      <div className="fw-os-part">
-        <span className="fw-os-label">{t('structure.steps')}</span>
-        <span className="fw-os-pills">
-          <Tag tone="info" className="fw-os-chip fw-os-chosen">
-            {t('structure.asProduct')}
-          </Tag>
-        </span>
-        <span className="fw-os-sub">{t('structure.stepsHint')}</span>
-      </div>
+      <RoutePart model={model} draft={draft} actions={actions} />
       <div className="fw-os-part">
         <span className="fw-os-label">{t('structure.teamsLabel')}</span>
         {model.manage ? (
@@ -256,6 +307,8 @@ export interface RuleWindowModel {
   readonly held: Words | null
   readonly busy: boolean
   readonly problem: string | null
+  /** owr-s3-5 G5 (walk 122): what the rule as drafted does now — undefined: being read; null: could not be read (the old sentence stays). */
+  readonly preview?: RulePreview | null
 }
 
 export interface RuleWindowActions {
@@ -358,35 +411,77 @@ export function RuleWindow({ model, actions }: { model: RuleWindowModel; actions
           {t('rule.sameBody')}
         </Banner>
       ) : null}
-      {chosen && !same ? (
-        <div className="fw-os-box">
-          <span className="fw-os-box-h">
-            <Search size={15} aria-hidden />
-            {t('rule.doesNow')}
-          </span>
-          <p className="fw-os-box-p">
-            {model.rule ? (
-              model.rule.fitsNow.count ? (
-                <WithBold text={(marker) => t('rule.fitsWhat', { what: marker, orders: model.rule!.fitsNow.orders.slice(0, 4).map((order) => order.number).join(', ') })} bold={t('rules.fits', { count: model.rule.fitsNow.count })} />
-              ) : (
-                t('rule.fitsNone')
-              )
-            ) : model.under ? (
-              <WithBold text={(marker) => t('rule.place', { place: marker, when: whenWordsOf(t, model.under!) })} bold={t('rule.placeN', { n: model.place })} />
-            ) : (
-              <WithBold text={(marker) => t('rule.placeLast', { place: marker })} bold={t('rule.placeN', { n: model.place })} />
-            )}
-          </p>
-          <span className="fw-os-lock fw-os-sub">
-            <Lock size={13} aria-hidden />
-            {t('rule.keptNote')}
-          </span>
-        </div>
-      ) : null}
+      {chosen && !same ? <DoesNow model={model} /> : null}
       <Field label={t('rule.note')}>
         <Input size="sm" value={draft.note} maxLength={RULE_NOTE_MAX} placeholder={t('rule.noteHint')} onChange={(event) => actions.onNote(event.target.value)} />
       </Field>
     </WindowShell>
+  )
+}
+
+/**
+ * owr-s3-5 step 3 — "What this rule does now" (walk 122, PL-walks G5; prototype rules.js ruleModal): "It fits **3 open orders** (4 lines):
+ * SO-…." (or "No open order fits it now. It waits for the next order."), a NEW rule's place ("It goes to **place 2**, above …"), then the
+ * lines that change their structure ("SO-… · line: The normal way → **Club jackets**", five, "and n more") or "No open order changes its
+ * structure.", and the lock line. Before the read answers (or when it failed), the rule's own count as before.
+ */
+function DoesNow({ model }: { model: RuleWindowModel }): ReactElement {
+  const t = useT(ORDER_STRUCTURES_NS)
+  const said = previewOf(model.preview)
+  const nameOf = (side: { readonly name: string | null }) => side.name ?? t('rules.normalWay')
+  const fits = said ? (
+    said.fits ? (
+      <WithBold text={(marker) => t('rule.fitsLines', { what: marker, lines: t('rule.lines', { count: said.lines }), orders: said.orders.join(', ') + (said.moreOrders ? '…' : '') })} bold={t('rules.fits', { count: said.fits })} />
+    ) : (
+      t('rule.fitsNone')
+    )
+  ) : model.rule ? (
+    model.rule.fitsNow.count ? (
+      <WithBold text={(marker) => t('rule.fitsWhat', { what: marker, orders: model.rule!.fitsNow.orders.slice(0, 4).map((order) => order.number).join(', ') })} bold={t('rules.fits', { count: model.rule.fitsNow.count })} />
+    ) : (
+      t('rule.fitsNone')
+    )
+  ) : model.preview === undefined ? (
+    t('rule.reading')
+  ) : null
+  const place = model.rule ? null : model.under ? (
+    <WithBold text={(marker) => t('rule.place', { place: marker, when: whenWordsOf(t, model.under!) })} bold={t('rule.placeN', { n: model.place })} />
+  ) : (
+    <WithBold text={(marker) => t('rule.placeLast', { place: marker })} bold={t('rule.placeN', { n: model.place })} />
+  )
+  return (
+    <div className="fw-os-box">
+      <span className="fw-os-box-h">
+        <Search size={15} aria-hidden />
+        {t('rule.doesNow')}
+      </span>
+      <p className="fw-os-box-p">
+        {fits}
+        {fits && place ? ' ' : null}
+        {place}
+      </p>
+      {said ? (
+        said.changes.length > 0 ? (
+          <div className="fw-os-diff">
+            {said.changes.map((change) => (
+              <div key={`${change.orderId}-${change.lineId}`} className="fw-os-diff-r">
+                <ArrowLeftRight size={14} aria-hidden />
+                <span>
+                  <b>{change.orderNumber}</b> · {change.label}: {nameOf(change.from)} → <b>{nameOf(change.to)}</b>
+                </span>
+              </div>
+            ))}
+            {said.moreChanges > 0 ? <span className="fw-os-sub">{t('rule.moreChanges', { count: said.moreChanges })}</span> : null}
+          </div>
+        ) : (
+          <p className="fw-os-sub fw-os-nochange">{t('rule.noChange')}</p>
+        )
+      ) : null}
+      <span className="fw-os-lock fw-os-sub">
+        <Lock size={13} aria-hidden />
+        {t('rule.keptNote')}
+      </span>
+    </div>
   )
 }
 
