@@ -160,8 +160,8 @@ export function useOrderFiles(
         ...(input.workOrders ?? []).map((workOrder): UploadPlace => ({ key: `wo:${workOrder.id}`, record: { type: 'WorkOrder', id: workOrder.id }, kind: 'workOrder', what: workOrder.number, audiences: ['OFFICE'] })),
         // owr-s2-16 (owr-s2-9c `places`; prototype files.js `fadd` "Where it belongs" · Quality · Shipments): only where the reader may
         // upload (the server says so), announced in the place's own company; a file there is the office's (the API checks again, B-OF-014).
-        ...(read?.places?.inspections ?? []).map((place): UploadPlace => ({ key: `qi:${place.id}`, record: { type: 'Inspection', id: place.id }, kind: 'quality', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),
-        ...(read?.places?.shipments ?? []).map((place): UploadPlace => ({ key: `sh:${place.id}`, record: { type: 'Shipment', id: place.id }, kind: 'shipment', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),
+        ...(read?.places?.inspections ?? []).map((place): UploadPlace => ({ key: `qi:${place.id}`, record: { type: 'Inspection', id: place.id }, kind: 'quality', what: place.label, audiences: ['OFFICE'], ...(place.companyId ? { companyId: place.companyId } : {}) })),
+        ...(read?.places?.shipments ?? []).map((place): UploadPlace => ({ key: `sh:${place.id}`, record: { type: 'Shipment', id: place.id }, kind: 'shipment', what: place.label, audiences: ['OFFICE'], ...(place.companyId ? { companyId: place.companyId } : {}) })),
       ]
     : undefined
   const upload = useFileUpload(api, {

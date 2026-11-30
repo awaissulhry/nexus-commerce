@@ -558,8 +558,8 @@ export const orderFilesSchema = z.object({
   // when ONE (the Floor chip of "Who can see it"); absent in an older answer: no such chip.
   places: z
     .object({
-      inspections: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string() })),
-      shipments: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string() })),
+      inspections: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string().nullable() })),
+      shipments: z.array(z.object({ id: z.string(), label: z.string(), companyId: z.string().nullable() })),
     })
     .optional()
     .catch(undefined),

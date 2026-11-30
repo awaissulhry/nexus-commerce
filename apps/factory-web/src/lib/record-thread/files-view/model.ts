@@ -320,6 +320,13 @@ export interface OrderFilesRead {
   /** The customer's open portal tasks "upload a document" on this order (its own home: no ask command on them). */
   readonly customerAsks?: readonly CustomerAsk[]
   // ---- end F-OF-201
+  // ---- owr-s2-16 (owr-s2-9c #2353): where "Add a file" may land a file for Quality / Shipments (only where the reader may upload), and the
+  // site of the order's live work orders when ONE (the Floor chip); absent in an older answer: no such chip. companyId null: the order's.
+  readonly places?: {
+    readonly inspections: readonly { readonly id: string; readonly label: string; readonly companyId: string | null }[]
+    readonly shipments: readonly { readonly id: string; readonly label: string; readonly companyId: string | null }[]
+  }
+  readonly floorSiteId?: string | null
 }
 
 /** The order's files on screen: the read (null while it is read), a failed read, and what this person may do. */
