@@ -77,7 +77,7 @@
 }
 
 /* owr-s4-14c (SP-15; prototype css/v2.css:1232 `.cbar{display:flex;gap:3px;height:26px;border-radius:8px} .cbar i{min-width:6px;
-   background:var(--t-solid);border-radius:4px} .cbar i span{color:#fff;font-size:12px;font-weight:700;padding:0 6px}`): each part in its
+   background:var(--t-solid);border-radius:4px} .cbar i span{color:white;font-size:12px;font-weight:700;padding:0 6px}`): each part in its
    tone's SOLID step (the same in light and dark), its percent in white */
 .fw-ct-bar {
   display: flex;

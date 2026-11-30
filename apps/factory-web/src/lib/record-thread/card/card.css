@@ -794,6 +794,31 @@ button.fw-rt-corr {
   justify-content: center;
 }
 
+/* owr-s1-14 (look r10; prototype v2.css:515 `.wsep span`, :687 `.wsep.sys span`, :1288 `.wsep.sys.ev > span > small`): in the chat panel a
+   system line is the design's pill — ONE row: icon · words · time (the words wrap inside it, the time stays beside them), 11.5 px medium,
+   a thin rule on the raised ground. */
+.fw-cp .fw-rt-sys {
+  padding: 3px 12px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: var(--nds-font-weight-medium);
+}
+
+.fw-cp .fw-rt-sys-line {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.fw-cp .fw-rt-sys-ic {
+  flex: none;
+}
+
+.fw-cp .fw-rt-sys time {
+  flex: none;
+  font-size: smaller;
+}
+
 /* SCR-006-card (design review): the bubbles on the thread's ground, in a column that measures itself like the thread's. */
 .fw-rt-card-gallery {
   --L: calc(100cqi - 32px);

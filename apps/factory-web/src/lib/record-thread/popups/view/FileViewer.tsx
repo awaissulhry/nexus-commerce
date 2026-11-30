@@ -144,6 +144,7 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
       open
       onClose={onClose}
       size="xl"
+      width={760} /* owr-s1-14 (owr-b-18; prototype dl.js:78 `.modal.wide.sendmodal`): the design's 760 px */
       title={current.name}
       subtitle={`${counter} · ${kind}${current.versionNo && current.versionNo > 1 ? ` · v${current.versionNo}` : ''} · ${size}`}
       returnFocusTo={returnFocusTo ?? undefined}

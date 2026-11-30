@@ -636,6 +636,13 @@ export async function officeChatCount(caller: CommandCaller): Promise<ChatCountA
 
 type PortalCandidateRow = { threadId: string; recordType: string; recordId: string; companyId: string | null; partyId: string | null; messageId: string; at: Date }
 
+/**
+ * owr-s1-14 (look cv-C5; prototype chat.js:31 `chatThreads` over `ordersFor(door)`): the requests whose chat the portal lists — a draft
+ * (for its keeper) and a sent request with no order yet, as the Orders page lists them. A request taken back or deleted (WITHDRAWN) and a
+ * refused one (REFUSED) are gone from Orders, so their chats leave the list too (a discarded draft's row is deleted already).
+ */
+export const PORTAL_LISTED_REQUEST_STATES = ['DRAFT', 'SENT'] as const
+
 /** The party's chat threads with a PARTNER message, newest first, in the partner scope (never the thread's last activity: no grant). */
 async function portalCandidates(client: FactoryClient, userId: string, partyId: string, max: number, since: Date | null): Promise<PortalCandidateRow[]> {
   return client.$queryRaw<PortalCandidateRow[]>`
@@ -673,7 +680,8 @@ async function portalOpened(client: FactoryClient, caller: PartnerCaller, reader
 
 /**
  * The portal person's chat threads with a PARTNER message, newest first (the walls before any cut): its partner view opens the record,
- * a request only while it has no order yet (its order is the chat), never a deleted group. `capped`: more than `max` had one.
+ * a request only while it has no order yet (its order is the chat) and is a draft or sent (owr-s1-14), never a deleted group. `capped`:
+ * more than `max` had one.
  */
 export async function portalChatThreads(client: FactoryClient, caller: PartnerCaller, reader: PartnerReader, kinds: readonly PartnerKind[], options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
   const found = await portalCandidates(client, caller.context.actorId, caller.context.partyId, options.max, options.since ?? null)
@@ -682,7 +690,7 @@ export async function portalChatThreads(client: FactoryClient, caller: PartnerCa
   if (threads.length === 0) return { threads, capped }
   const opened = await portalOpened(client, caller, reader, kinds, threads)
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
-  const withoutOrder = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, salesOrderId: null }, select: { id: true } })).map((request) => request.id))
+  const withoutOrder = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, salesOrderId: null, status: { in: [...PORTAL_LISTED_REQUEST_STATES] } }, select: { id: true } })).map((request) => request.id))
   return {
     threads: threads.filter((thread) => {
       const key = `${thread.recordType}:${thread.recordId}`
@@ -725,8 +733,9 @@ async function portalQuietChats(client: FactoryClient, caller: PartnerCaller, re
       select: { id: true, createdAt: true },
     })
     for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
-    // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL).
-    const draftRule = anyOf([{ status: { not: 'DRAFT' } }, { AND: [{ status: 'DRAFT' }, scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS)] }])
+    // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL); owr-s1-14: else only a SENT
+    // one (PORTAL_LISTED_REQUEST_STATES: never a withdrawn or refused request).
+    const draftRule = anyOf([{ status: 'SENT' }, { AND: [{ status: 'DRAFT' }, scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS)] }])
     const requests = await client.portalOrderRequest.findMany({
       where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, draftRule as Prisma.PortalOrderRequestWhereInput, { salesOrderId: null }, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

@@ -147,8 +147,6 @@
     "defects": "Difetti",
     "defect": "Difetto",
     "suggested": "Semaforo suggerito",
-    "operation": "Operazione {seq} · {name}",
-    "bundle": "Fascio {code}",
     "holdsRun": "Blocca la produzione",
     "openFirstPiece": "Aperto: la produzione aspetta che questo primo capo sia approvato sul tablet di linea (Ispezione in linea).",
     "openOnLine": "Aperto: si compila sul tablet di linea (Ispezione in linea).",

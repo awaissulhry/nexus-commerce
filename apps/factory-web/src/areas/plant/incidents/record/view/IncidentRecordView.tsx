@@ -115,28 +115,25 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
       band={{
         back: <Link href={listHref}>{t('record.back')}</Link>,
         // ‹ Incidents · the number · its kind in plain words (was "· kind" in the title and a kind chip) · ONE pill (its status, today a
-        // chip, R3) · the chips (severity · site · seen by safety │ not seen), each the design's flag in its own tone · Record INAIL filing ·
-        // ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live line (W12).
+        // chip, R3) · the flags, each the design's flag in its own tone · Record INAIL filing · ⋯ (the shell's Print INSIDE it, the
+        // Keyboard line). No Live line (W12).
+        // owr-b-22b (B2/B3): at most 2 STATE flags, only while true: an injury's severity (first aid │ lost days: the problem) and Not seen
+        // (an open report that waits on safety). The site, a severity that is no injury (none │ unknown) and "Seen by safety <when>" left
+        // the band: the Report tab's facts show them (Where — the site as its hint —, Severity, Seen by safety).
         title: incident.number,
         ref: t(`kind.${incident.kind}`),
         status: <StatusTag status={incident.status} flag />,
-        meta: (
-          <>
-            <SeverityTag severity={incident.severity} flag />
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {incident.site.name}
-            </Tag>
-            {incident.seen ? (
-              <Tag tone="success" className={chipClassOf('success')}>
-                {t('record.seenAt', { at: when.at(incident.seen.at) })}
-              </Tag>
-            ) : incident.status === 'OPEN' ? (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('record.notSeen')}
-              </Tag>
-            ) : null}
-          </>
-        ),
+        meta:
+          injured(incident.severity) || notSeen(incident) ? (
+            <>
+              {injured(incident.severity) && <SeverityTag severity={incident.severity} flag />}
+              {notSeen(incident) && (
+                <Tag tone="warning" className={chipClassOf('warning')}>
+                  {t('record.notSeen')}
+                </Tag>
+              )}
+            </>
+          ) : undefined,
         primary: (
           <Button size="sm" variant="primary" aria-keyshortcuts="f" heldReason={fHeld ? t(fHeld) : null} onClick={() => actions?.onDialog?.({ kind: 'peopleNote', then: 'filings' })}>
             <FileSignature size={14} aria-hidden /> {t('record.filing')}
@@ -171,3 +168,7 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
     </RecordFrame>
   )
 }
+
+// owr-b-22b (B2): the incident band's two STATE flags — an injury (first aid │ lost days) and an open report safety has not seen yet.
+const injured = (severity: string | null): boolean => severity === 'FIRST_AID' || severity === 'LOST_DAYS'
+const notSeen = (incident: { readonly seen: unknown; readonly status: string }): boolean => !incident.seen && incident.status === 'OPEN'

@@ -139,16 +139,13 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
     )
   }
 
-  const meta = (
-    <>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>{machine.siteCode}</Tag>
-      {value.card.repeatFailure && (
-        <Tag tone="warning" className={chipClassOf('warning')}>
-          <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
-        </Tag>
-      )}
-    </>
-  )
+  // owr-b-22b (B2/B3): the machine's ONE pill + its one STATE flag, only while true: the repeat failure (a problem). The site left the
+  // band: the Overview's facts show it ("Site", Overview below).
+  const meta = value.card.repeatFailure ? (
+    <Tag tone="warning" className={chipClassOf('warning')}>
+      <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
+    </Tag>
+  ) : undefined
   // owr-b-6a (plan § 3 D12, R6): the band's ONE main is Report a problem; New job for it was a second button beside it — now the TOP line
   // of the ⋯ (a link to the new-job window; held in words without plant.jobs.manage).
   const primary = retired ? undefined : (

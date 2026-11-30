@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { ComponentType } from 'react'
+import { createElement, type ComponentType } from 'react'
+import { BandSlotContext, type BandSlot } from '../../../../shell/office/band-slot'
 import { everyCase, leftKeys, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { BRAND_BETA } from '../../../../lib/testing/two-brands'
 import { scanText } from '../../../../lib/testing/brand-scan'
@@ -249,5 +251,40 @@ describe('SCR-701 design cases', () => {
     expect(text).toContain('Closed on')
     expect(text).toContain('Marco Demo')
     expect(text).toContain('FW27 airbag line approved')
+  })
+})
+
+// owr-s4-18 (A2, A6; Owner 2026-11-30 "remove every Print the design does not draw"; prototype ui.js:164-168 bandHTML, prod.js — no band
+// draws Print, the chat info has no print): the project band drew the shell's Print button (`slot.actions`) and had its own print view
+// (`?print=1`: band, details, the thread for paper); both go, and the page passes no print address to its thread.
+describe('owr-s4-18 — no Print on the project page', () => {
+  // The shell's Print as today's slot carries it (`actions`, `print`); cast, so the pin still holds once BASE takes the two out (owr-b A1).
+  const PRINTING = {
+    element: null,
+    actions: createElement('button', { type: 'button', className: 'stand-in-print' }, 'Print'),
+    print: { href: '/w/DEMO/products/projects/p1?print=1', label: 'Print', hint: 'Print view of the record (new tab)' },
+    claim: () => () => undefined,
+  } as unknown as BandSlot
+  const InPrintingShell = ({ model }: { model: unknown }) => createElement(BandSlotContext.Provider, { value: PRINTING }, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model }))
+
+  it('the band draws no Print even where the shell offers one — in it and en, open and closed', () => {
+    for (const id of ['customer', 'office-only', 'closed']) {
+      for (const locale of ['it', 'en'] as const) {
+        const html = renderView(InPrintingShell, designScreen.cases.find((item) => item.id === id)!.model, locale)
+        expect(html, `${id} ${locale}`).not.toContain('stand-in-print')
+        expect(html, `${id} ${locale}`).not.toContain('fw-prjr-print')
+        expect(html, `${id} ${locale}`).not.toContain('?print=1')
+      }
+    }
+  })
+
+  it('the frame has no print mode, the page no print address and no thread for paper', () => {
+    const frame = readFileSync(new URL('./ProjectFrame.tsx', import.meta.url), 'utf8')
+    for (const gone of ['usePrintMode', 'shell/print', 'slot.actions', '{printThread}', 'printThread,', 'fw-prjr-print']) expect(frame, gone).not.toContain(gone)
+    const page = readFileSync(new URL('./ProjectRecord.tsx', import.meta.url), 'utf8')
+    for (const gone of ['printHref', 'shell/print', 'ThreadPrint', 'printThread']) expect(page, gone).not.toContain(gone)
+    const view = readFileSync(new URL('./view/ProjectRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('printThread')
+    expect(readFileSync(new URL('./record.css', import.meta.url), 'utf8')).not.toContain('.fw-prjr-print')
   })
 })

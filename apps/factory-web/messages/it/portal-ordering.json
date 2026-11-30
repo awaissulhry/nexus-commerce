@@ -15,7 +15,6 @@
     "restore": "Rimetti la quantità della cella",
     "send": "Invia la richiesta (dal riepilogo)",
     "openStyle": "Apri il prodotto",
-    "nextStyle": "Prodotto successivo o precedente nel dettaglio",
     "close": "Chiudi"
   },
   "start": {
@@ -245,8 +244,7 @@
     "clear": "Togli tutti",
     "category": "Categoria",
     "season": "Stagione",
-    "ppe": "Classe di certificazione",
-    "range": "Gamma"
+    "ppe": "Classe di certificazione"
   },
   "card": {
     "noPhoto": "Ancora nessuna foto",
@@ -257,8 +255,7 @@
     "colours_other": "{count} colori",
     "sizes": "Taglie",
     "from": "da {price}",
-    "add": "Aggiungi all'ordine",
-    "sheet": "Scheda prodotto"
+    "add": "Aggiungi all'ordine"
   },
   "col": {
     "style": "Prodotto",
@@ -286,37 +283,7 @@
     "class": "classe {class}"
   },
   "detail": {
-    "reading": "Lettura del prodotto…",
-    "noun": "prodotto",
-    "failed": "Non è stato possibile leggere questo prodotto.",
-    "missing": "Questo prodotto non è nel vostro catalogo.",
-    "facts": "Il prodotto",
-    "baseSize": "Taglia base {size}",
-    "revision": "Prodotto alla",
-    "revisionValue": "revisione {revision}",
-    "price": "Il vostro prezzo",
-    "certificate": "Certificazione",
-    "category": "Categoria",
-    "standard": "Norma",
-    "class": "Classe",
-    "sizeChart": "Tabella taglie (PDF)",
-    "sizeChartHeld": "La tabella taglie non è ancora nel portale: chiedetecela e ve la mandiamo.",
-    "publicDoc": "Dichiarazione di conformità",
-    "docHeld": "La pagina pubblica della dichiarazione non è ancora pubblicata: chiedetecela e ve la mandiamo.",
-    "colours_one": "{count} colore e le sue taglie",
-    "colours_other": "{count} colori e le loro taglie",
-    "colour": "Colore",
-    "offered": "offerta",
-    "notOffered": "non offerta",
-    "later": "Foto, istruzioni di cura e d'uso, ordine minimo e tempi di consegna non sono ancora nel portale: chiedeteci.",
-    "ask": "Chiedete di questo prodotto"
-  },
-  "sheet": {
-    "title": "Scheda prodotto {code}",
-    "titleNone": "Scheda prodotto",
-    "for": "Per {party} · {at}",
-    "print": "Stampa o salva come PDF",
-    "sizesOffered": "Taglie offerte"
+    "reading": "Lettura del prodotto…"
   },
   "prices": {
     "none": "I prezzi non fanno parte del vostro accesso."
@@ -347,8 +314,7 @@
     "title": "Nessuna connessione — vedete quanto caricato alle {time}"
   },
   "dialog": {
-    "cancel": "Annulla",
-    "close": "Chiudi"
+    "cancel": "Annulla"
   },
   "state": {
     "loading": "Caricamento",

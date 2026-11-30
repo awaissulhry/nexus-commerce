@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -127,7 +127,7 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
       band={{
         back: <Link href={`${model.prefix}/finance/payments`}>{t('payment.back')}</Link>,
         // owr-b-6c (plan § 3 D12, pattern M): ‹ Payments · the bank reference · its customer in plain words (was "· customer" in the title)
-        // · ONE pill (placed state │ payment status) · the chip (received date · method), the design's flag in its own tone · Place the
+        // · ONE pill (placed state │ payment status) (owr-b-22b: no other chip) · Place the
         // rest · ⋯ today's lines (Refund, Void, Copy reference, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
         title: payment.externalRef,
         ref: payment.party.legalName,
@@ -140,11 +140,8 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
             {t(`paymentStatus.${payment.status}`)}
           </Pill>
         ),
-        meta: (
-          <Tag tone="neutral" className={chipClassOf('neutral')}>
-            {t('payment.meta', { date: formatDate(dayInstant(payment.receivedOn), { locale }), method: t(`payments.method.${payment.method}`) })}
-          </Tag>
-        ),
+        // owr-b-22b (B2/B3; brief owr-b-22): ONE status and no other chip — "Received <day> · <method>" is no state flag; the day and the
+        // method are already the Allocation tab's facts (What arrived: Received on · Method), so it left the band.
         primary: (
           <Button size="sm" variant="primary" heldReason={placeHeld} onClick={() => actions?.onDialog?.({ kind: 'place' })}>
             {t('payment.placeRest')}

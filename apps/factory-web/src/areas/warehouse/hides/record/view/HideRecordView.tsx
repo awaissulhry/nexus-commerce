@@ -52,8 +52,6 @@ export function HideRecordView({ model, actions }: { model: HideRecordModel; act
 
 function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: HideRecordActions }) {
   const t = useWords()
-  const locale = useLocale()
-  const place = { locale, timeZone: model.timeZone }
   const listHref = `${model.prefix}/warehouse/hides`
   const value = model.record.status === 'ready' ? model.record.value : null
   const hide = value?.hide ?? null
@@ -130,17 +128,14 @@ function HideRecordBody({ model, actions }: { model: HideRecordModel; actions?: 
       threadLabel={t('hd.record.name')}
       band={{
         back: <Link href={listHref}>{t('hd.back')}</Link>,
-        // ‹ Hides · "Hide <tag>" · "article · colour" in plain words · ONE pill (its state) · the chips (its lot's quality as a chip, R3;
-        // when it came), outlined in their own tone · Reserve · ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        // ‹ Hides · "Hide <tag>" · "article · colour" in plain words · ONE pill (its state) · Reserve · ⋯ (the shell's Print INSIDE it, the
+        // Keyboard line). No Live word (W12).
+        // owr-b-22b (B2/B3): ONE status + its state flag — its lot's quality only while the lot is held (quarantine, blocked, rejected);
+        // a released lot's quality (Overview › Quality, already there) and when it came (Facts "Received", already there) left the band.
         title: <span className="fw-wl-title">{t('hd.record.title', { code: hide.code })}</span>,
         ref: [`${hide.item.code} ${hide.item.name}`, hide.colour?.name].filter(Boolean).join(' · '),
         status: <HideStatePill state={hide.state} flag />,
-        meta: (
-          <>
-            <QualityPill status={hide.lot.qualityStatus} chip />
-            {hide.receivedAt && <span className="fw-wl-hint">{t('hd.record.received', { date: formatDate(hide.receivedAt, place) })}</span>}
-          </>
-        ),
+        meta: hide.lot.qualityStatus === 'RELEASED' ? undefined : <QualityPill status={hide.lot.qualityStatus} chip />,
         primary: (
           <Button size="sm" heldReason={reserveHeld ? t(reserveHeld) : null} onClick={() => actions?.onReserve?.()}>
             <Bookmark size={14} aria-hidden /> {t('hd.daily.reserveOne')}

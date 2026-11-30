@@ -13,7 +13,7 @@ import { portalReader } from './access'
 type Words = { readonly en: string; readonly it: string }
 
 /** The role words of the office roles a customer may meet (template keys); any other role: its own name in both. */
-const ROLE_WORDS: Readonly<Record<string, Words>> = Object.freeze({
+export const ROLE_WORDS: Readonly<Record<string, Words>> = Object.freeze({
   owner: { en: 'Owner', it: 'Titolare' },
   admin: { en: 'Administrator', it: 'Amministratore' },
   sales: { en: 'Sales', it: 'Vendite' },

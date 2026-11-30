@@ -11,10 +11,11 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { ProductSheetPage } from '../../../../../lib/product-sheet/ProductSheetPage'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { Loading, ReadFailed } from '../../../neworder/view/parts'
 import { useOrderingWords } from '../../../neworder/words'
 import { NS, typeKey } from '../../model'
-import { bandPictureOf, CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
+import { CHANGE_MAX, changeHrefOf, materialOf, PRODUCT_TABS, sizesAnswerOf, type PortalMeasures, type PortalProductPage, type ProductTab, type TechPackCard as TechPackCardModel } from '../product-model'
 // owr-s4-7 (round 38 techPortalCard): the card "Tech pack" of the customer's OWN design.
 import { TechPackCard } from './TechPackCard'
 import '../../catalogue.css'
@@ -33,14 +34,16 @@ export interface ProductPageModel {
   tabHrefs: Record<ProductTab, string>
   /** owr-s4-14b (item 10; design prod.js:82): the portal's Agreed prices page for a person who may open it; null: no button. */
   agreedHref: string | null
-  /** The product's sheet (today's tab:style-sheet), a new tab. */
-  sheetHref: string
   /** owr-s4-7: the card "Tech pack" — only on the customer's OWN design; null (or absent): no card (the range, a 404). */
   techPacks?: TechPackCardModel | null
 }
 
-/** owr-s4-7: what the card "Tech pack" asks of its container. owr-s4-14b: "Ask for the change" goes to its address (New order's request). */
+/**
+ * owr-s4-7: what the card "Tech pack" asks of its container. owr-s4-14b: "Ask for the change" goes to its address (New order's request).
+ * owr-s4-18 (A12): "Download the sheet" asks its container to download the sheet PDF at once (no printable page, no new tab).
+ */
 export interface TechPackHandlers {
+  onSheet?: () => void
   onTechPackRetry?: () => void
   onTechPackDownload?: (id: string) => void
   onAskChange?: (href: string) => void
@@ -77,16 +80,15 @@ function Body({ model, onRetry, ...handlers }: { model: ProductPageModel; onRetr
   )
 }
 
-function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
+function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload, onAskChange }: { model: ProductPageModel; page: PortalProductPage } & TechPackHandlers) {
   const t = useT(PRODUCT_NS)
   const words = useOrderingWords()
   // owb-pd-lm18 (look match A9, prototype prodBody portal "Design" + prodSheetSvg door portal): the same A4 page the office draws
-  // (lib/product-sheet), with the customer's words — no code, no revision, no price; "Download the sheet" opens the printable sheet.
+  // (lib/product-sheet), with the customer's words — no code, no revision, no price. owr-s4-18 (A12; prototype prod.js:86 sbtn('prodSheet'),
+  // :180): "Download the sheet" downloads the PDF at once, as the office's — no printable page, no new tab.
   const download = (
-    <Button key="sheet" size="sm" asChild>
-      <a href={model.sheetHref} target="_blank" rel="noopener">
-        <Download size={14} aria-hidden /> {t('design.download')}
-      </a>
+    <Button key="sheet" size="sm" onClick={() => onSheet?.()}>
+      <Download size={14} aria-hidden /> {t('design.download')}
     </Button>
   )
   // owr-s4-14b (item 10; design prod.js:142 the sheet's rows, door portal: Type · Family · Sizes · Material · Protection, no Revision): the
@@ -101,7 +103,6 @@ function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload, onAskCh
     ...(page.protective ? [{ label: t('sheet.protection'), value: page.ppe.class ? (standard ? t('sheet.ceClassStandard', { class: page.ppe.class, standard }) : t('sheet.ceClass', { class: page.ppe.class })) : t('sheet.notChosen') }] : []),
   ]
   const sizes = sizesAnswerOf(page)
-  const rowPicture = bandPictureOf(page)
   return (
     <>
       {/* owb-pd-lm8 (look match A9, prototype prodBody portal): the tinted answer card with its icon tile; Facts │ Sizes, Your price │ Your
@@ -205,15 +206,25 @@ function OverviewTab({ model, page, onTechPackRetry, onTechPackDownload, onAskCh
         </Section>
         {page.orders !== null ? (
           // owr-s4-14b (item 10; design prod.js:80 `linkrow`: `${orderPic(o, 28)}<b>${portalNo(o)}</b> · ${o.subject}<small>${lifeWords(o)}</small>` +
-          // chevron; answer only when there is none): the picture is this product's own (it is in each of these orders; the orders read
-          // sends no picture), "Your order 11 · Spring kit 2026", the life words.
+          // chevron; answer only when there is none): "Your order 11 · Spring kit 2026", the life words. owr-s4-19 (SP-5 / W67; S2's
+          // owr-s2-23): the picture is the ORDER's own (the ONE picture part with the address the read holds, "+N" for more styles), and
+          // an order's subject is there too; no subject → no " · " part.
           <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orderCount || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : undefined} info={<p>{t('overview.orders.info')}</p>}>
             {page.orders.length > 0 ? (
               <ul className="fw-pprod-rows">
                 {page.orders.map((row) => (
                   <li key={row.id}>
                     <Link className="fw-pprod-row" href={row.href}>
-                      {rowPicture ? <img className="fw-pprod-rowpic" src={rowPicture} alt="" loading="lazy" decoding="async" /> : <span className="fw-pprod-rowpic" aria-hidden />}
+                      <RecordPicture
+                        source={row.kind === 'ORDER' ? 'customerOrder' : 'customerRequest'}
+                        recordId={row.id}
+                        number={row.number}
+                        picture={row.picture ? { styleId: '', styleCode: '', styleName: row.number, fileId: null, small: true } : null}
+                        styleCount={row.picture?.styleCount}
+                        held={row.picture?.small ?? null}
+                        read={null}
+                        size="log"
+                      />
                       <span className="fw-pprod-rowtext">
                         <span>
                           <b>{row.number}</b>

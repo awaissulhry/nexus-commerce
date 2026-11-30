@@ -77,7 +77,11 @@
 .fw-cps-chip[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); color: var(--nds-text); }
 .fw-cps-chip:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
 .fw-cps-from { flex: none; max-inline-size: 150px; }
-.fw-cps-from select { block-size: 28px; min-block-size: 28px; border-radius: 14px; font-size: 12px; padding-block: 0; padding-inline: 10px 24px; }
+/* owr-s1-14 (look r3 r4 r14 r24 r25 cv-C5; prototype v2.css:693 `.sel.fkfrom`, a native select): a SELECT, not a chip — the select's own
+   room (≈136 px for "From anybody": the native 5 px inset at the start, the arrow's room at the end), regular words, and its solid arrow
+   in the text colour (the DS chevron drawn bold) instead of the thin grey one. Above the DS `xs` rules (`.nds-select.xs select`). */
+.fw-cps .fw-cps-from .nds-select select { block-size: 28px; min-block-size: 28px; border-radius: 14px; font-size: 12px; font-weight: var(--nds-font-weight-normal); color: var(--nds-text); padding-block: 0; padding-inline: 15px 40px; }
+.fw-cps .fw-cps-from .nds-select .chev { right: 6px; inline-size: 18px; block-size: 18px; stroke-width: 3; color: var(--nds-text); }
 .fw-cps.is-floor .fw-cps-q { block-size: 46px; border-radius: 23px; font-size: 17px; }
 .fw-cps.is-floor .fw-cps-chip { block-size: 48px; border-radius: 24px; font-size: 15px; padding-inline: 14px; }
 .fw-cps.is-floor .fw-cps-from select { block-size: 48px; min-block-size: 48px; border-radius: 24px; font-size: 15px; }

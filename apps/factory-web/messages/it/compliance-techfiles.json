@@ -434,7 +434,6 @@
     "back": "Fascicoli tecnici",
     "certificate": "Certificato {number} ({standard})",
     "noCertificate": "Nessun certificato indicato",
-    "keeper": "Tenuto da {name}",
     "noKeeper": "Ancora nessun responsabile",
     "changed": "Cambiato alle {time} da qualcun altro.",
     "reload": "Rileggi",

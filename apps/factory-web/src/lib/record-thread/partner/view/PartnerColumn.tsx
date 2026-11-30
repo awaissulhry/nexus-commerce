@@ -116,7 +116,8 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   // `authorFaceKey`; none: no button); the floor door draws no buttons.
   const panelPlace = usePanelPlace()
   const onPerson = panelPlace && panelPlace.door !== 'floor' ? panelPlace.onPerson : null
-  const names: PartnerNames = useMemo(() => ({ you: words('you'), yourTeam: words('yourTeam'), company: model.companyName }), [words, model.companyName])
+  // owr-s1-14 (look cv-C1): + "The factory" for our writer the reader may not name (the server's hidden author).
+  const names: PartnerNames = useMemo(() => ({ you: words('you'), yourTeam: words('yourTeam'), company: model.companyName, factory: words('factory') }), [words, model.companyName])
   const quotes = model.kind !== 'link'
   const canReply = quotes && model.composer !== null && model.composer.held === null
   const feed = useMemo(() => partnerFeedOf(model.messages, names, { quotes }), [model.messages, names, quotes])

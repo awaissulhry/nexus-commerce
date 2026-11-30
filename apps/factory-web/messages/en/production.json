@@ -1062,7 +1062,6 @@
     "column": "Customer",
     "several_one": "{count} customer",
     "several_other": "{count} customers",
-    "facts": "Customers: {names}",
     "narrowedTables": "Style and size tables: {name} only. The line figures are for every customer."
   },
   "orderFiles": {

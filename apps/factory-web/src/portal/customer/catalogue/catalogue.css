@@ -1,21 +1,15 @@
 /*
  * SCR-226 — the customer's Catalogue, and the style cards New order's picker shares (B-W2b-194): layout only, semantic
  * tokens only. The page fills the portal's main area (no page max-width: Owner rule 2026-10-29); the cards use the width
- * (more columns on a wider screen) and stack to one column on a phone.
+ * (more columns on a wider screen) and stack to one column on a phone. owr-s4-19 (A13): the style window and the printable
+ * sheet page went, and their rules with them.
  */
 
-.fw-pcat,
-.fw-pcat-section,
-.fw-pcat-detail,
-.fw-pcat-sheet {
+.fw-pcat {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
-}
-
-.fw-pcat-section {
-  gap: var(--nds-space-8);
 }
 
 /* owr-s4-6b (P6): the page has no search, no filter chips and no Cards | List any more (prototype prod.js:146-152): their rules went. */
@@ -91,8 +85,16 @@ button.fw-pcat-name {
   cursor: pointer;
 }
 
+/* owr-s4-19: the picker card's name is a link to the product page (design base.css:143 `.linkbtn`: the link colour). */
+a.fw-pcat-name {
+  color: var(--nds-text-link);
+  text-decoration: none;
+}
+
 button.fw-pcat-name:hover,
-button.fw-pcat-name:focus-visible {
+button.fw-pcat-name:focus-visible,
+a.fw-pcat-name:hover,
+a.fw-pcat-name:focus-visible {
   text-decoration: underline;
 }
 
@@ -148,38 +150,6 @@ button.fw-pcat-name:focus-visible {
   margin-top: auto;
 }
 
-/* The style detail. */
-.fw-pcat-detail-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--nds-space-16);
-}
-
-@media (max-width: 719px) {
-  .fw-pcat-detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.fw-pcat-h3 {
-  margin: 0;
-  font-size: var(--nds-font-size-md);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-strong);
-}
-
-.fw-pcat-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-8);
-}
-
-.fw-pcat-quiet {
-  margin: 0;
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-
 /* owr-s4-6b (P8, prototype prod.js:153-158 productModal 'pnew'): the "A new design" window's body — the name, the type chips, one note. */
 .fw-pcat-new {
   display: flex;
@@ -225,32 +195,6 @@ button.fw-pcat-name:focus-visible {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
-}
-
-/* The style sheet (a new tab to print or save as PDF). */
-.fw-pcat-sheet {
-  padding: var(--nds-space-16) 0;
-}
-
-.fw-pcat-sheet-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
-  border-bottom: 1px solid var(--nds-border);
-  padding-bottom: var(--nds-space-8);
-}
-
-.fw-pcat-sheet-title {
-  margin: 0;
-  font-size: var(--nds-font-size-xl);
-  color: var(--nds-text-strong);
-}
-
-@media print {
-  .fw-pcat-noprint {
-    display: none !important;
-  }
 }
 
 /* ---- owb-pd4 step 4.5 (gap G9): the customer's product page — the section kit's column (lib/record-sections), its answer line and
@@ -368,8 +312,9 @@ button.fw-pcat-name:focus-visible {
 .fw-pprod-sizes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 .fw-pprod-size { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 var(--nds-space-6); border-radius: 5px; background: var(--nds-chrome-bg); color: var(--nds-text-inverse); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
 
-/* Your orders with it: the row's picture (prod.js:80 `orderPic(o, 28)`) */
-.fw-pprod-rowpic { flex: none; width: 28px; height: 28px; border-radius: var(--nds-radius-sm); object-fit: contain; background: var(--nds-surface); border: 1px solid var(--nds-border-subtle); }
+/* Your orders with it: the ORDER's picture (prod.js:80 `orderPic(o, 28)`; owr-s4-19: the ONE picture part, its small "log" size at the
+   design's 28 px through the part's own size variable) */
+.fw-pprod-row .fw-rpic-log { --fw-rpic-size: 28px; }
 
 /* Ask the factory for a change (prod.js:137 `.holdrow` v2.css:934: the field takes the room, the button beside it at its foot, under it on a
    phone; `.mfield .inp` v2.css:854 40 px; the button the portal's 44 px) */

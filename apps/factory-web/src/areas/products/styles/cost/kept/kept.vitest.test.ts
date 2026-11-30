@@ -19,6 +19,9 @@ import { KeptCard, type KeptCardModel } from './view/KeptCard'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const words = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['products-cost'] ?? {}
 const money = (amount: string | null | undefined) => (amount == null ? '—' : `€${amount}`)
+/** owr-s4-20 (main b52628356f red): the answer's sentence as read — `textOf` turns each tag into a space, so `<b>version 3</b>:` read
+ * "version 3 :" since owr-s4-14c made its words bold (`**…**`, design cost.js:86-87). The bold itself is pinned in "owr-s4-14c". */
+const sentenceOf = (html: string) => textOf(html.replace(/<\/?b>/g, ''))
 
 describe('the kept versions', () => {
   const rows = demoRows({ v3: 'approved' })
@@ -87,7 +90,7 @@ describe('the card draws the prototype\'s table', () => {
     day: () => '20 Nov 2026',
   }
   it('Version · Kept · By · Materials · Work + overhead · Other · Total · Why; "in use"; the answer; the waiting line', () => {
-    const text = textOf(render(createElement(KeptCard, { model })))
+    const text = sentenceOf(render(createElement(KeptCard, { model })))
     for (const part of ['Standard cost, kept', `The orders count with version ${newest.sheetVersion}: €190.00, kept 20 Nov 2026.`, 'Version', 'Kept', 'By', 'Materials', 'Work + overhead', 'Other', 'Total', 'Why', 'in use', 'Version 4 waits for approval (Finance).']) expect(text, part).toContain(part)
   })
   // owr-s4-6 (C11): moved — none kept and no rough standard says so honestly (no table); with a rough standard its row is "in use".
@@ -98,7 +101,7 @@ describe('the card draws the prototype\'s table', () => {
   })
   it('none kept with a rough standard: "…the rough standard of a race suit: €160.00." and the row "Rough standard · in use"', () => {
     const html = render(createElement(KeptCard, { model: { ...model, rows: [], waiting: [], answer: { key: 'kept.noneRough', params: { kind: 'race suit', amount: '€160.00' } }, rough: { amount: '160', kind: 'race suit', inUse: true } } }))
-    const text = textOf(html)
+    const text = sentenceOf(html)
     expect(text).toContain('No version is kept yet. The orders count with the rough standard of a race suit: €160.00.')
     for (const part of ['Rough standard', 'in use', 'the rough standard of a race suit']) expect(text, part).toContain(part)
     expect(html).toContain('<table')

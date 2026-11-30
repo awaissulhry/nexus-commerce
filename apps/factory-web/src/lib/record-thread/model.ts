@@ -33,6 +33,8 @@ export interface ThreadApiMessage {
   // ---- end B-TH-236
   /** F-SA-265 (B-SA-061): office only — the part of its order the message is about ("Show on the page"). */
   about?: { kind: string; id: string } | null | undefined
+  /** owr-s1-14 (look r10): a quiet line's event — here only who caused it, by id (office feed only; the card takes the rest, cardDepth). */
+  event?: { readonly whoId?: string | null | undefined } | null | undefined
   at: string
 }
 
@@ -186,7 +188,8 @@ function mailExtras(message: ThreadApiMessage, email: ThreadApiEmail, sources: C
 /** The amount, the links to other messages, and whether the reader wrote it (a card offers Correct on one's own message only). */
 function linksOf(message: ThreadApiMessage, sources: CardSources): Pick<CardMessage, 'amount' | 'replyTo' | 'corrects' | 'correctedBy' | 'mine'> {
   const link = (linked: LinkedApiMessage | null | undefined) => (linked ? cardLinkOf(linked, sources.me) : null) // tw- W1.1: the quote's details
-  const mine = sources.me !== undefined && message.author.kind === 'USER' && message.author.id === sources.me
+  // owr-s1-14 (look r10; prototype chat.js:49 `sysLine`: "You added a line"): a quiet line the reader caused is theirs too (its `whoId`).
+  const mine = sources.me !== undefined && ((message.author.kind === 'USER' && message.author.id === sources.me) || (typeof message.event?.whoId === 'string' && message.event.whoId === sources.me))
   return {
     ...(message.amount ? { amount: { value: message.amount.value, currency: message.amount.currency } } : {}),
     ...(message.replyTo ? { replyTo: link(message.replyTo) } : {}),

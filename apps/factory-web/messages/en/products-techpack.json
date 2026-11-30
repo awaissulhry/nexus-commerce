@@ -118,8 +118,6 @@
       "revisionOption": "Revision {revision} · {status}",
       "version": "Version",
       "make": "Make new version",
-      "print": "Print",
-      "printHeld": "The PDF is not open yet.",
       "made": "{audience} · {code} · made {at} by {by}",
       "failed": "Couldn't open the product",
       "versionsFailed": "Couldn't read the versions",

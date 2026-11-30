@@ -44,8 +44,9 @@ import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS
 /**
  * SCR-052-record — a declaration or a leaflet (design compliance.declarations › rec:Declaration; PRD-292, PRD-293, PRD-295,
  * PRD-300, PRD-350–354): the DESIGN band of the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML: ‹ Declarations &
- * instructions · the number · "<kind> · <language> · rev N" in plain words · ONE status pill · the chips: draft until checked, the
- * translation, the style, its origin · ONE main — Check (a generated original not checked yet), else Issue review — · ⋯ the other of
+ * instructions · the number · "<kind> · <language> · rev N" in plain words · ONE status pill · the flags while true: draft until
+ * checked, the translation while it waits (owr-b-22b; the style and its origin are Content's facts) · ONE main — Check (a generated
+ * original not checked yet), else Issue review — · ⋯ the other of
  * the two, the PDF in a new tab, the public page, the style, Translate, Refresh, Withdraw, the shell's Print, the Keyboard line; no
  * Live word), then Content (every Annex IX point or Annex II 1.4 section with the
  * law it answers and where each value came from, typed in edit mode while a draft; the PDF beside the fields, one language at a
@@ -111,7 +112,6 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
   ]
 
   const code = row.number ?? row.style.code
-  const translationTone = row.translationStatus === 'CHECKED' ? 'success' : 'info'
   return (
     <RecordFrame
       recordType="ComplianceDocument"
@@ -123,8 +123,9 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
         title: <span className="fw-q-code">{code}</span>,
         // owr-b-6b (R2): the title's sub-part in plain words.
         ref: `${t(`kindShort.${row.kind}`)} · ${language(row.language)} · ${t('common.rev', { revision: row.revision })}`,
-        // owr-b-6b (R3, R4): ONE pill — the status —; "draft until checked" and the translation (pills today) and today's details are the
-        // design's chips, each outlined in its own tone (band-chip.ts); the freshness left the band (W12).
+        // owr-b-6b (R3, R4): ONE pill — the status —, the chips outlined in their own tone (band-chip.ts). owr-b-22b (B2/B3; brief
+        // owr-b-22): at most two state flags, each while true — "draft until checked" and the translation while it waits (ready to
+        // check, in translation; "Checked" is no flag: Languages says it). The style and the origin left the band: Content's facts.
         status: <StatusPill status={row.status} flag />,
         meta: (
           <>
@@ -133,17 +134,11 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
                 {t('record.draftUntilChecked')}
               </Tag>
             )}
-            {row.translationStatus && (
-              <Tag tone={translationTone} className={chipClassOf(translationTone)}>
+            {row.translationStatus && row.translationStatus !== 'CHECKED' && (
+              <Tag tone="info" className={chipClassOf('info')}>
                 {t(`translation.${row.translationStatus}`)}
               </Tag>
             )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {`${row.style.code} · ${row.style.name}`}
-            </Tag>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t(`origin.${row.origin}`)}
-            </Tag>
           </>
         ),
         primary: main,
@@ -209,6 +204,20 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
   return (
     <div className="fw-dc-content">
       <div className="fw-dc-stack">
+        {/* owr-b-22b (B3; brief owr-b-22): the document's facts that left the band — its style, its origin and its translation in every
+            state (the band flags it only while it waits) — head Content. */}
+        <Card padded>
+          <KeyValue
+            dense
+            columns={3}
+            labelCase="sentence"
+            items={[
+              { label: t('grid.col.style'), value: `${row.style.code} · ${row.style.name}` },
+              { label: t('grid.col.origin'), value: t(`origin.${row.origin}`) },
+              ...(row.translationStatus ? [{ label: t('grid.col.translation'), value: t(`translation.${row.translationStatus}`) }] : []),
+            ]}
+          />
+        </Card>
         {record.stale && (
           <Banner
             tone="warning"

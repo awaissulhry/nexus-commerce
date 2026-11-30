@@ -1,14 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import {
   approverOptions,
@@ -55,7 +54,6 @@ import type { ChangeRecordModel, Loaded, RecordDialog } from './view-model'
 import { ChangeRecordView } from './view/ChangeRecordView'
 // ---- B-TH-262: the docked thread on the change (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 const LIVE_TYPES = ['change_request.', 'change_order.'] as const
 
@@ -72,7 +70,6 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
-  const pathname = usePathname()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
   const me = session.user.id
@@ -319,7 +316,7 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
   )
   const offline = live === 'offline'
 
-  // B-TH-262: the docked thread beside every tab (its Head holds Activity's doors, R-ACT); the print view prints the thread with ThreadPrint (B-TH-280).
+  // B-TH-262: the docked thread beside every tab (its Head holds Activity's doors, R-ACT). owr-s4-18: no print view (the Owner: no Print the design does not draw).
   // Brand wall (W08, W12, W20, W25, W34): a request's own customer or supplier only (the one who asked); a change order has none (notes only).
   const current = order ?? request
   const record = current ? { type: kind === 'order' ? 'ChangeOrder' : 'ChangeRequest', id, companyId: current.companyId, siteId: request?.siteId ?? null } : null
@@ -328,9 +325,8 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
   const party = request?.party ? { id: request.party.id, name: request.party.name } : null
   const thread =
     record && loaded.status === 'ready' ? (
-      <OfficeRecordThread docked record={record} title={title} recordLabel={recordLabel || title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} printHref={printHref(pathname, params?.toString() ?? '')} />
+      <OfficeRecordThread docked record={record} title={title} recordLabel={recordLabel || title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} />
     ) : null
-  const printThread = record && loaded.status === 'ready' ? <ThreadPrint record={record} title={title} party={party} partyRole={request?.source === 'SUPPLIER' ? 'supplier' : 'customer'} /> : null
 
   return (
     <ChangeRecordView
@@ -356,7 +352,6 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
         decide: decide ? { ...decide, offline, holds: offline ? { APPROVED: { key: 'held.offline' }, REJECTED: { key: 'held.offline' }, IN_REVIEW: { key: 'held.offline' } } : decide.holds } : null,
       }}
       thread={thread}
-      printThread={printThread}
       actions={{
         onRetry: () => void load(),
         onReload: () => {

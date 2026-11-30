@@ -3,15 +3,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Lock, Printer as PrinterIcon } from 'lucide-react'
-import { Banner, Card, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Kbd, Spinner, Tag } from '@nexus/ui/primitives'
+import { Banner, Card, KeyValue, type MenuItemDef } from '@nexus/ui/components'
+import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
 import { NoAccess, NoticeBanner, QUALITY_WAITING, RecordProblem } from '../../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
-import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 import { FrameDoors, RecordTabs, RecordWaiting } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { LabelDetail } from '../../api'
 import { activateHeld, classWords, isDirty, localActivation, localRender, newestRevision, patchOf, qrOfLabel, retireHeld, reviseHeld, saveHeld, testPrintHeld } from '../../model'
@@ -33,7 +32,8 @@ export type { LabelRecordActions, LabelRecordModel } from '../../view-model'
 /**
  * SCR-053 the label record (design compliance.labels "Record: Label", 00 §2.2; Owner L1: the tabs in the band), on the DESIGN band of
  * the shared record frame (owr-b-6b, D12; prototype ui.js:164-168 bandHTML): ‹ Labels & marking · "<code> r<n>" · "PPE garment label"
- * in plain words · ONE status pill · the chips: the style it marks (a link) or shared, its classes, its name · the save words · ONE
+ * in plain words · ONE status pill and no chip (owr-b-22b: the style it marks or shared, its classes and its name are Content's) ·
+ * the save words · ONE
  * main — Activate revision N (the approval: held with the count of what still fails) on a draft, New revision on an active label —
  * · ⋯ Print test label first, Retire…, the print sheet as a PDF, the proof, Copy code, the shell's Print, the Keyboard line with the
  * page's keys first (⌘S, t, Alt ↑ / ↓; `?` opens it). Tabs: Content (the
@@ -213,34 +213,10 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
           back: <Link href={`${model.prefix}/compliance/labels`}>{t('record.back')}</Link>,
           title: t('record.title', { code: detail.code, revision: detail.revision }),
           ref: t('record.kind'), // owr-b-6b (R2): the title's sub-part in plain words
-          // owr-b-6b (R3, R4, R5): ONE pill; the style (a link with the right) or "shared", its classes and its name as the design's chips,
-          // each outlined in its own tone (band-chip.ts); the save words are the band's `save`; the Live word left (W12).
+          // owr-b-6b (R3, R5): ONE pill; the save words are the band's `save`; the Live word left (W12). owr-b-22b (B2/B3; brief
+          // owr-b-22): no chip — the style it marks (a link with the right) or "shared", its classes and its name are no state flags: they
+          // left the band for Content (the style and its classes head it; the name is its first fact / field).
           status: <StatusPill status={detail.status} flag />,
-          meta: (
-            <>
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {detail.style ? (
-                  can.styles ? (
-                    <Link className="fw-q-link fw-q-code" href={`${model.prefix}/products/styles/${encodeURIComponent(detail.style.id)}?tab=compliance`}>
-                      {detail.style.code}
-                    </Link>
-                  ) : (
-                    detail.style.code
-                  )
-                ) : (
-                  t('list.shared')
-                )}
-              </Tag>
-              {classes && (
-                <Tag tone="neutral" className={chipClassOf('neutral')}>
-                  {classes}
-                </Tag>
-              )}
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {detail.name}
-              </Tag>
-            </>
-          ),
           save: saveWords ?? undefined,
           primary: primary ?? testButton,
           more,
@@ -286,6 +262,32 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
         {tab === 'content' && (
           <div className="fw-lb-builder">
             <div className="fw-lb-main">
+              {/* owr-b-22b (B3; brief owr-b-22): the style it marks (a link with the right) or "shared", with its classes — left the band. */}
+              <Card padded>
+                <KeyValue
+                  dense
+                  columns={2}
+                  labelCase="sentence"
+                  items={[
+                    {
+                      label: t('list.col.style'),
+                      value: detail.style ? (
+                        can.styles ? (
+                          <Link className="fw-q-link fw-q-code" href={`${model.prefix}/products/styles/${encodeURIComponent(detail.style.id)}?tab=compliance`}>
+                            {detail.style.code}
+                          </Link>
+                        ) : (
+                          detail.style.code
+                        )
+                      ) : (
+                        t('list.shared')
+                      ),
+                      hint: detail.style ? undefined : t('list.sharedHint'),
+                    },
+                    ...(classes ? [{ label: t('family.class'), value: classes }] : []),
+                  ]}
+                />
+              </Card>
               {draft && (
                 <Card padded className="fw-lb-savebar">
                   <span className="fw-lb-savebar-row" role="region" aria-label={t('save.bar')}>
