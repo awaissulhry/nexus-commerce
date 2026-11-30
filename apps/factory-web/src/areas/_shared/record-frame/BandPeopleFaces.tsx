@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react'
 import { chatKeyOf } from '../../../lib/chat-panel/model'
 import { PeopleFaces } from '../../../lib/chat-panel/slots'
-import { useOfficeChatApi } from '../chat-panel/OfficeChatPanel'
+import { useOfficeChatApi } from '../chat-panel/state'
 import type { FrameRecord } from './model'
 
 /**

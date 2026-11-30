@@ -1,15 +1,14 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
-import type { ChatPanelApi, ChatTarget } from '../../../lib/chat-panel'
+import type { ChatTarget } from '../../../lib/chat-panel'
 import { keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
-import { useChatPanelCore, type ChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
+import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
 import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
 import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
-import type { ReadPictures } from '../../../lib/record-picture/cache'
 import { ChatPanelContext, type ChatPanel as FramePanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { PanelHostContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { useOfficeSession } from '../../../lib/session/context'
@@ -19,6 +18,9 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 import { officeChatApi } from './api'
 import { hostOf, openHrefOf } from './host'
+import { OfficeChatStateContext, type OfficeChatState } from './state'
+
+export { useOfficeChatApi, useOfficeChatCount } from './state'
 
 /**
  * owr-s1-4 step 4.3 (plan § 1 group 2 "ONE chat panel beside every page"; prototype app.js :100 the top bar opens at the page's record,
@@ -31,29 +33,6 @@ import { hostOf, openHrefOf } from './host'
  *     there: every dock door rides along); any other chat is `<OfficeRecordThread docked …hostOf(row)>`.
  * No session (a design case, a unit render of the shell): no context at all — every record frame keeps today's dock.
  */
-
-interface OfficeChatState {
-  readonly core: ChatPanelCore
-  readonly api: ChatPanelApi
-  readonly prefix: string
-  readonly panelId: string
-  readonly offered: ChatPanelRecord | null
-  readonly setHost: (element: HTMLElement | null) => void
-  readonly setPlace: (place: PanelPlace | null) => void
-  readonly pictures: ReadPictures
-}
-
-const OfficeChatStateContext = createContext<OfficeChatState | null>(null)
-
-/** The top bar's Chat count (shell/office/chat/use-chat-count.ts): null = not read, no number. */
-export function useOfficeChatCount(): number | null {
-  return useContext(OfficeChatStateContext)?.core.topCount ?? null
-}
-
-/** The office chat port, for the band's People faces (web B's slot): null outside the office panel. */
-export function useOfficeChatApi(): ChatPanelApi | null {
-  return useContext(OfficeChatStateContext)?.api ?? null
-}
 
 /** The signed-in person, or null outside the office layout (the shell's design cases and unit renders have no session). */
 function useSessionOrNull(): OfficeSession | null {

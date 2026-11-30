@@ -1,6 +1,6 @@
 'use client'
 
-import { useOfficeChatCount } from '../../../areas/_shared/chat-panel/OfficeChatPanel'
+import { useOfficeChatCount } from '../../../areas/_shared/chat-panel/state'
 
 /**
  * owr-b-3 SLOT → owr-s1-4: the number of new messages in every chat the office person is in (`GET /chat/count`, S1-contract § 2; read by
