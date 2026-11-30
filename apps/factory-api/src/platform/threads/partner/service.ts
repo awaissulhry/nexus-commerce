@@ -65,6 +65,7 @@ import { facesOf } from '../chat/faces'
 import { portalQuietArgs, quietWhomOf } from '@nexus/factory-domain/threads/quiet-lines'
 import type { Face } from '@nexus/factory-domain/threads/chat/faces'
 import { PERSON_QUIET_KEYS } from '../threads'
+import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
 
 /**
@@ -275,7 +276,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     const thread = await threadOf(client, ref)
     const rows = thread
       ? await client.message.findMany({
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+          // owr-s1-2 (R18): what the person deleted for themselves is not on their page.
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId)] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: page.limit + 1,
           select: MESSAGE_PARTNER,
@@ -297,6 +299,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
       links: thread ? await messageLinksOf(client, thread.id, shown, { sharedOnly: true, workerShown: false, visibleFiles: (fileIds) => visibleAttachments(client, caller, fileIds) }) : NO_LINKS,
       // B-TH-027: the person's own reading.
       reading: thread ? await readingOf(client, thread.id, { userId: caller.context.actorId, office: false }) : null,
+      // owr-s1-2 (R18, D1 a): the page's messages deleted for everyone (its party's marks): blanked, never their words or files.
+      gone: (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased,
     }
   })
   // ---- tw-s S.1: the messages the page quotes are told with it — one call each over the page and what it quotes.
@@ -317,7 +321,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
-    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms), ...(erased.has(row.id) ? { erased: true } : {}) })),
+    messages: read.shown.map((row) => maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms), ...(erased.has(row.id) ? { erased: true } : {}) }, read.gone.get(row.id), null)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -340,7 +344,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
     // The party's newest shared messages (ids and times only), the newest of each thread, then those messages whole.
     // owb- po2.3: a quiet line is no conversation's last message (it never bumps a thread in the list).
     const newest = await client.message.findMany({
-      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}) },
+      // owr-s1-2 (R18): what the person deleted for themselves is never a conversation's last message.
+      where: { audience: 'PARTNER', eventKey: null, ...(query.from === 'company' ? { direction: 'OUTBOUND' as const } : {}), ...notHiddenFor(caller.context.actorId) },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: PARTNER_THREADS_SCAN,
       select: { id: true, threadId: true },
@@ -358,6 +363,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
         if (can(caller.actor, THREADS_READ, { companyId: record.companyId, partyId: caller.context.partyId })) records.set(`${type}:${record.id}`, record)
       }
     }
+    // owr-s1-2 (R18, D1 a): the last messages deleted for everyone (blanked in the list).
+    const gone = (await deletionsOf(client, { userId: null }, [...lastOf.values()].map((row) => row.id))).erased
     const conversations = threads
       .flatMap((thread) => {
         const record = records.get(`${thread.recordType}:${thread.recordId}`)
@@ -366,8 +373,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
       })
       .sort((a, b) => b.last.at.getTime() - a.last.at.getTime() || b.last.id.localeCompare(a.last.id))
       .slice(0, query.limit)
-    return { conversations, kinds }
-  }).then(async ({ conversations }) => {
+    return { conversations, kinds, gone }
+  }).then(async ({ conversations, gone }) => {
     // ---- B-TH-027: each conversation's messages new to the person (one grouped read).
     const counts = conversations.length === 0 ? new Map<string, number>() : new Map((await unreadCounts(request as CommandCaller, conversations.map(({ thread }) => ({ type: thread.recordType, id: thread.recordId })))).counts.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
     // ---- end B-TH-027
@@ -388,8 +395,10 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
             channel: last.channel,
             authorName: named ? last.authorName : null,
             authorHidden: !named, // owr-s1-1
-            excerpt: excerptOf(last.bodyText),
-            attachmentCount: last.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length, // fix-wall-1
+            // owr-s1-2 (R18): deleted for everyone — no words, no files.
+            ...(gone.has(last.id) ? { deleted: true } : {}),
+            excerpt: gone.has(last.id) ? '' : excerptOf(last.bodyText),
+            attachmentCount: gone.has(last.id) ? 0 : last.attachmentFileIds.filter((fileId) => !walled.has(fileId)).length, // fix-wall-1
             at: toUtcIso(last.at),
           },
           newCount: counts.get(`${thread.recordType}:${thread.recordId}`) ?? 0,

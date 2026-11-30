@@ -114,6 +114,8 @@ export const linkedMessageView = output({
   firstFile: output({ id: id(), kind: z.enum(FILE_KINDS), contentType: z.string() }).nullable().optional(),
   /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — `authorName` null, the web draws "The factory". */
   authorHidden: z.boolean().optional(),
+  /** owr-s1-2 (R18, D1 a): deleted for everyone — `excerpt` '' and no file, for every reader ("This message was deleted"). */
+  deleted: z.boolean().optional(),
 })
 /** B-TH-050: what a new message answers or corrects — one at most, a message of the same conversation. */
 export const messageLinkInput = {
@@ -202,6 +204,12 @@ export const messageView = output({
   // ---- end B-TH-079
   // ---- tw-s S.5: office only — on an inbound mail, its details ("Email details"; null: the mail is not found). Never on a portal or link read.
   mail: inboundMailView.nullable().optional(),
+  // ---- owr-s1-2 (R18, D1 a; S1-contract § 1 "Message reads change"): deleted for everyone — `body` '', `bodyHtml` null, no files, no
+  // mentions, no amount, for every reader; the Owner alone (threads.erased.read, office reads) also reads who (`deleted.byName`) and
+  // the old text (`deletedText`). Absent: not deleted. A message deleted for the reader alone is not in the page at all.
+  deleted: output({ at: instant(), byName: z.string().nullable().optional() }).nullable().optional(),
+  deletedText: z.string().optional(),
+  // ---- end owr-s1-2
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -406,6 +414,9 @@ export const timelineEntry = z.discriminatedUnion('kind', [
     // ---- B-TH-079: erased after a privacy request (never an attachment-only message); an inbound mail's files not kept.
     erased: z.boolean(),
     skippedAttachments: z.array(skippedAttachmentView),
+    // ---- owr-s1-2 (R18, D1 a): deleted for everyone — `excerpt` '' and no files for every reader; the Owner alone reads who and the old text.
+    deleted: output({ at: instant(), byName: z.string().nullable().optional() }).nullable().optional(),
+    deletedText: z.string().optional(),
   }),
   output({
     kind: z.literal('change'),
@@ -625,6 +636,8 @@ const pinView = output({
     authorName: z.string().nullable(),
     /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name ("The factory"). */
     authorHidden: z.boolean().optional(),
+    /** owr-s1-2 (R18): deleted for everyone — `excerpt` '' and no file count, for every reader. */
+    deleted: z.boolean().optional(),
     /** tw-s S.2, office only: who wrote it (a WORKER with no name: "A person on the floor"). */
     authorKind: z.enum(AUTHOR_KINDS).optional(),
     /** One line of its words (empty when it carries files only). */

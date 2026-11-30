@@ -73,6 +73,8 @@ import type { Face } from '@nexus/factory-domain/threads/chat/faces' // owr-s1-2
 import { orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
 import { shownFactoryAuthorsFor } from './chat/faces' // owr-s1-1 step 4: THE face rule on a portal or link read
 import { facesOf } from './chat/faces' // owr-s1-2: a quiet line's person as a face (the office feed)
+import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): deleted for everyone / for me in every read
+import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
 
 /**
@@ -347,6 +349,8 @@ export interface LinkedMessage {
   // ---- end tw-s S.1
   /** owr-s1-1 (THE face rule), portal only: a factory writer not given to the customer — no name, the web draws "The factory". */
   readonly authorHidden?: boolean
+  /** owr-s1-2 (R18): deleted for everyone — no words, no file. */
+  readonly deleted?: boolean
 }
 /** The messages a page's messages point at, and the newest correction of each, as far as its reader may see them. */
 export interface MessageLinks {
@@ -379,6 +383,8 @@ export interface LinkedSource {
   readonly audience?: 'OFFICE' | 'PARTNER'
   /** Its files as the reader's own file walls show them, in order (a locked one included, never counted); null: not read. */
   readonly files: readonly AttachmentView[] | null
+  /** owr-s1-2 (R18, D1 a): deleted for everyone — the quote says "deleted": no words, no file. */
+  readonly deleted?: boolean
 }
 
 /** What every reader reads of a message pointed at (the partner role's grant included). */
@@ -387,8 +393,9 @@ const LINKED_COMMON = { id: true, authorKind: true, authorName: true, bodyText: 
 const LINKED_OFFICE = { ...LINKED_COMMON, authorId: true, audience: true } as const satisfies Prisma.MessageSelect
 type LinkedRow = Prisma.MessageGetPayload<{ select: typeof LINKED_COMMON }> & { authorId?: string | null; audience?: 'OFFICE' | 'PARTNER' }
 
-function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | null, workerShown: boolean): LinkedSource {
+function sourceOf(row: LinkedRow, files: ReadonlyMap<string, AttachmentView> | null, workerShown: boolean, /* owr-s1-2 */ deleted = false): LinkedSource {
   return {
+    ...(deleted ? { deleted: true } : {}), // owr-s1-2
     id: row.id,
     authorKind: row.authorKind,
     authorName: row.authorName,
@@ -411,18 +418,20 @@ function linkedViewOf(source: LinkedSource, told: { readonly erased: boolean; re
   const open = source.files?.filter((file) => file.locked === undefined && file.status === 'AVAILABLE' && !(told.walled?.has(file.id) ?? false)) ?? null
   const first = open?.[0]
   const faceHidden = told.shown !== undefined && source.authorKind !== 'PARTY' && !told.shown.has(source.id) // owr-s1-1
+  const gone = source.deleted === true // owr-s1-2: deleted for everyone — no words, no file, for every reader (the owner too)
   return {
     id: source.id,
     authorName: source.hidden || faceHidden ? null : source.authorName,
     ...(faceHidden ? { authorHidden: true } : {}), // owr-s1-1
-    excerpt: excerptOf(source.bodyText, LINKED_EXCERPT_LENGTH),
+    ...(gone ? { deleted: true } : {}), // owr-s1-2
+    excerpt: gone ? '' : excerptOf(source.bodyText, LINKED_EXCERPT_LENGTH),
     at: toUtcIso(source.at),
     authorKind: source.authorKind,
     ...('authorId' in source ? { authorId: source.hidden ? null : (source.authorId ?? null) } : {}),
     ...(source.audience ? { audience: source.audience } : {}),
     ...(told.erased ? { erased: true } : {}),
     ...(told.mine !== undefined ? { mine: told.mine } : {}),
-    ...(open === null ? {} : { fileCount: open.length, firstFile: first ? { id: first.id, kind: first.kind, contentType: first.contentType } : null }),
+    ...(open === null ? {} : gone ? { fileCount: 0, firstFile: null } : { fileCount: open.length, firstFile: first ? { id: first.id, kind: first.kind, contentType: first.contentType } : null }),
   }
 }
 
@@ -477,7 +486,9 @@ export async function messageLinksOf(
   const fileIds = linkedRows.flatMap((row) => row.attachmentFileIds)
   const files = options.visibleFiles ? (fileIds.length === 0 ? new Map<string, AttachmentView>() : await options.visibleFiles(fileIds)) : null
   const erased = options.sharedOnly ? new Set<string>() : await erasedAmong(client, linkedRows)
-  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(row, files, options.workerShown)] as const))
+  // owr-s1-2 (R18): the messages pointed at that were deleted for everyone (the reader's own scope: a portal reads its party's marks).
+  const chatDeleted = (await deletionsOf(client, { userId: null }, linkedRows.map((row) => row.id))).erased
+  const sources = new Map(linkedRows.map((row) => [row.id, sourceOf(row, files, options.workerShown, chatDeleted.has(row.id))] as const))
   const linked = new Map<string, LinkedMessage>([...sources.values()].map((source) => [source.id, linkedViewOf(source, { erased: erased.has(source.id) })]))
   // ---- end tw-s S.1
   const correctedBy = new Map<string, { id: string; at: string }>()
@@ -631,6 +642,8 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
   const viewWhere: Prisma.MessageWhereInput = office ? feedAudienceWhere(audience) : audience === 'OFFICE' ? { id: { in: [] } } : { audience: 'PARTNER' }
   // ---- end B-TH-079
 
+  // owr-s1-2 (R18): the person whose "deleted for me" marks leave messages out of this page (a link keeps none).
+  const me = context.audience === 'office' || context.audience === 'partner' ? context.actorId : null
   const read = await caller.withClient(async (client): Promise<ThreadPage> => {
     let thread: SeenThread | null
     if (office) {
@@ -650,7 +663,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     }
     if (!thread) return EMPTY
     const rows = (await client.message.findMany({
-      where: { AND: [{ threadId: thread.id }, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput] },
+      where: { AND: [{ threadId: thread.id }, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
       select: office ? MESSAGE_OFFICE : MESSAGE_COMMON,
@@ -693,9 +706,16 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const whomIds = office ? [...new Set(shown.flatMap((row) => quietWhomOf(row) ?? []))] : []
     const whomBook = whomIds.length > 0 && context.audience === 'office' ? await facesOf(client, { door: 'OFFICE', userId: context.actorId, partyId: null, companyName: null }, whomIds, serverClock.now()) : null
     const whoms = office ? new Map(whomIds.flatMap((userId) => { const face = whomBook?.of(userId); return face ? [[userId, face] as const] : [] })) : null
+    // owr-s1-2 (R18, D1 a): a message deleted for everyone is blanked for every reader; the Owner (threads.erased.read) alone reads its
+    // old text and who deleted it.
+    const gone = (await deletionsOf(client, { userId: null }, shown.map((row) => row.id))).erased
+    const readsText = office && gone.size > 0 && readsErasedText(actor, scopeOfThread(thread))
+    const byIds = readsText ? [...new Set([...gone.values()].map((mark) => mark.byId))] : []
+    const goneBy = new Map((byIds.length > 0 ? await client.user.findMany({ where: { id: { in: byIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName] as const))
+    const owner = readsText ? { byName: (byId: string) => goneBy.get(byId) ?? null } : null
     return {
       thread: threadViewOf(thread),
-      messages: shown.map((row) => withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null)),
+      messages: shown.map((row) => maskedMessage(withDepth(messageViewOf(row, attachments, workerShown, links, aboutHeld, grouped.counts, quietWho, lines, whoms), erased, inbound.skipped, office ? inbound.mails : null), gone.get(row.id), owner)),
       nextCursor: rows.length > page.limit && last ? encodeCursor(last) : null,
       reading,
       ...(head ? { head } : {}),

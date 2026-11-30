@@ -66,6 +66,9 @@ export const partnerMessageView = output({
   // ---- end B-TH-050
   // ---- B-TH-079 (thread-G09): its writer was erased after a privacy request ("Message removed after a privacy request").
   erased: z.boolean().optional(),
+  // ---- owr-s1-2 (R18, D1 a): deleted for everyone — `body` '', `bodyHtml` null, no files ("This message was deleted"); absent: not
+  // deleted. A message the person deleted for themselves is not on the page at all.
+  deleted: output({ at: instant() }).nullable().optional(),
   at: instant(),
 })
 export type PartnerMessageView = z.infer<typeof partnerMessageView>
@@ -179,6 +182,8 @@ export const listPartnerThreadsContract = defineContract({
             authorName: z.string().nullable(),
             /** owr-s1-1 (THE face rule): a factory writer the portal does not name — `authorName` null, the web draws "The factory". */
             authorHidden: z.boolean().optional(),
+            /** owr-s1-2 (R18): deleted for everyone — `excerpt` '' and no files. */
+            deleted: z.boolean().optional(),
             /** The start of its text, one line. */
             excerpt: z.string(),
             attachmentCount: z.number().int(),

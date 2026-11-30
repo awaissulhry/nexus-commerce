@@ -4,6 +4,7 @@ import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-l
 import { CHAT_KINDS, CHAT_PAGE_MAX, CHAT_RECORD_TYPES, CHAT_TABS, GROUP_ICONS, GROUP_TONES, LAST_LINE_KINDS } from '@nexus/factory-domain/threads/chat/conversations'
 import { FACE_SIDES, FACE_TONES } from '@nexus/factory-domain/threads/chat/faces'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
+import { DELETE_FOR } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2
 
 /**
  * The chat's routes (owr- S1 THE CHAT, owr-s1-1; LF2 plan/S1-contract.md § 1 shared shapes, § 2 routes — the web builders code
@@ -165,4 +166,21 @@ const peopleAnswer = chatPeopleContract.response[200]
 export const addPersonContract = defineContract({ params: chatParams, body: input({ userId: id() }), response: { 200: peopleAnswer } })
 /** DELETE /chat/threads/:recordType/:recordId/people/:userId · portal twin. */
 export const takeOutPersonContract = defineContract({ params: input({ recordType: z.string().regex(RECORD_TYPE), recordId: id(), userId: id() }), response: { 200: peopleAnswer } })
+// ---- end owr-s1-2
+
+// ---- owr-s1-2 (S1-contract § 3): Delete for everyone / for me (R18, D1 a) -------------------------------------------------------------
+/** POST /chat/messages/:messageId/delete (office: the Owner) · POST /portal/chat/messages/:messageId/delete (portal: the buyer). */
+export const deleteMessageContract = defineContract({
+  params: input({ messageId: id() }),
+  body: input({ for: z.enum(DELETE_FOR) }),
+  response: {
+    200: output({
+      messageId: id(),
+      for: z.enum(DELETE_FOR),
+      /** An OUTBOUND e-mail went out before (words: "The e-mail was sent already."); it is deleted here anyway. */
+      mailed: z.boolean(),
+      words: output({ en: z.string(), it: z.string() }).nullable(),
+    }),
+  },
+})
 // ---- end owr-s1-2

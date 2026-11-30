@@ -38,6 +38,8 @@ import { changeGroupContract, createOfficeGroupContract, createPortalGroupContra
 import { changeOfficeGroup, changePortalGroup, createOfficeGroup, createPortalGroup, deleteOfficeGroup, deletePortalGroup, officePickList, portalPickList } from './chat/groups'
 import { addPersonContract, takeOutPersonContract } from './chat/contract'
 import { officeAddPerson, officeTakeOutPerson, portalAddPerson, portalTakeOutPerson } from './chat/people-write'
+import { deleteMessageContract } from './chat/contract'
+import { deleteOfficeMessage, deletePortalMessage } from './chat/deletions'
 import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
@@ -156,5 +158,7 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.delete('/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => officeTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
   app.post('/portal/chat/threads/:recordType/:recordId/people', { schema: addPersonContract }, async (request) => portalAddPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.body.userId, idempotencyKeyFrom(request)))
   app.delete('/portal/chat/threads/:recordType/:recordId/people/:userId', { schema: takeOutPersonContract }, async (request) => portalTakeOutPerson(request, { type: request.params.recordType, id: request.params.recordId }, request.params.userId, idempotencyKeyFrom(request)))
+  app.post('/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deleteOfficeMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
+  app.post('/portal/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deletePortalMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   // ---- end owr-s1-2
 })

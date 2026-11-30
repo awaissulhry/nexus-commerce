@@ -79,5 +79,9 @@ export const manifest = defineManifest({
   'DELETE /chat/threads/:recordType/:recordId/people/:userId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'POST /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'DELETE /portal/chat/threads/:recordType/:recordId/people/:userId': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  // Delete for everyone / for me (R18, D1 a): the Owner any message (threads.erased.read); the customer's buyer its own for everyone and
+  // any it reads for itself (portal.chatGroups.manage); nobody else gets the bin; never the floor or a link.
+  'POST /chat/messages/:messageId/delete': { audiences: ['office'], permission: 'threads.erased.read', scope: 'record' },
+  'POST /portal/chat/messages/:messageId/delete': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
   // ---- end owr-s1-2
 })
