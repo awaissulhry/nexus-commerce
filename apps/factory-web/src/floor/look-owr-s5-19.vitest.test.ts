@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../lib/api/client'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { LOCALES } from '../lib/i18n/locales'
-import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { readDepartments } from '../lib/department/use-departments'
 import { basketHomeSchema, type BasketTeam, type ForYouItem } from './basket/api'
@@ -18,7 +18,7 @@ import { QUALITY, STITCHING } from './basket/fixtures'
 import { basketNameOf, deptOf, homeOf } from './basket/model'
 import { piecesOfBasket, READY_KEY } from './basket/steps/model'
 import { StepsBody, type StepsWindowModel } from './basket/steps/view/StepsWindowView'
-import { UndoBar } from './basket/undo/view/UndoBar'
+import { firstNameOf, UndoBar, undoFloatWords } from './basket/undo/view/UndoBar'
 import { givePeopleOf } from './leader/give'
 import { leaderForYouOf } from './leader/model'
 import { keptDayOf, wantMyDay } from './me/api'
@@ -431,5 +431,14 @@ describe('step 13 — the design window: "Design page · <what the basket is>", 
     const view = src('./tasks/instructions/view/InstructionsView.tsx')
     expect(view).toContain('  return [close]\n}')
     expect(view).not.toContain("return [{ ...close, variant: 'primary' }]")
+  })
+})
+
+describe('step 14 — the give\'s floating line names who has it by the FIRST name (P/fplus.js:229)', () => {
+  it('"B-0001J2 → Petra" — never the whole name; one word stays as it is', () => {
+    const tb = createTranslator('en', messagesFor('en', ['floor-basket'])['floor-basket']!)
+    expect(undoFloatWords({ kind: 'give', code: CODE, from: 'Omar Operator', to: 'Petra Printer', assignment: { id: 'a-1', version: 1 }, backTo: 'w-1' }, tb)).toBe('B-0001J2 → Petra')
+    expect(firstNameOf('  Petra   Printer ')).toBe('Petra')
+    expect(firstNameOf('Tilde')).toBe('Tilde')
   })
 })

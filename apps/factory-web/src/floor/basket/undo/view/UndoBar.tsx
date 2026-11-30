@@ -42,12 +42,16 @@ export interface UndoBarModel {
 
 /**
  * owr-s5-17 — the floating line's words for a change (P toast): "B-0405 → Quality", "3 baskets → Quality", "B-0405 is ready to ship",
- * "B-0405 → Tilde Lead" (a give), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
+ * "B-0405 → Tilde" (a give: the first name, owr-s5-19), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
  * phone); null when it names no place (a step with no department).
  */
+/** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
+export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
+
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   const name = entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'move' ? entry.count : 1 })
-  if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: entry.to })
+  // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
+  if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
   if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
   if (entry.toReady) return tb('homePage.flash.ready', { code: name })
   if (!entry.to) return null
