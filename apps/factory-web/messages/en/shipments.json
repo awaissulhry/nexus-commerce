@@ -835,7 +835,7 @@
       "internal": "Something went wrong on our side."
     },
     "write": {
-      "ddtNotNeeded": "This shipment travels without a DDT: put the DDT back first (⋯ Put back the DDT).",
+      "ddtNotNeeded": "This shipment travels without a DDT: put the DDT back first (More actions › Put back the DDT…).",
       "moved": "Someone changed this shipment meanwhile: it was read again, check and try again.",
       "state": "The shipment's state does not allow it now.",
       "invalid": "Something in what was sent is not valid.",

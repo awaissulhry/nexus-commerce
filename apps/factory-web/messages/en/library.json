@@ -421,7 +421,7 @@
     "archive": {
       "title": "Archive {code}"
     },
-    "archivedBanner": "Archived: read only, no new BOM line can use it. ⋯ Reactivate brings it back.",
+    "archivedBanner": "Archived: read only, no new BOM line can use it. More actions › Reactivate brings it back.",
     "held": {
       "archived": "Archived: reactivate it first."
     },
@@ -810,7 +810,7 @@
     "archive": {
       "title": "Archive {code}"
     },
-    "archivedBanner": "Archived: read only, no new routing step can use it. ⋯ Reactivate brings it back.",
+    "archivedBanner": "Archived: read only, no new routing step can use it. More actions › Reactivate brings it back.",
     "code": "Code",
     "codeFrozen_one": "{count} routing copied this code: it no longer changes.",
     "codeFrozen_other": "{count} routings copied this code: it no longer changes.",
@@ -961,7 +961,7 @@
     "archive": {
       "title": "Archive {code}"
     },
-    "archivedBanner": "Archived: read only, no new style can choose it. ⋯ Reactivate brings it back.",
+    "archivedBanner": "Archived: read only, no new style can choose it. More actions › Reactivate brings it back.",
     "orderFixedTag": "Order fixed by its styles",
     "held": {
       "archived": "Archived: reactivate it first.",
