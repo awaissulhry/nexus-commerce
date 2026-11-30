@@ -1,0 +1,113 @@
+{
+  "panel": {
+    "label": "Chat"
+  },
+  "office": {
+    "close": "Close the chat",
+    "edge": "Drag to make the chat wider or narrower",
+    "edgeHint": "Drag to change the width · double click: the usual width",
+    "back": "Back to the chats",
+    "info": "Open the chat info",
+    "search": "Search in this chat",
+    "openOrder": "Open the order",
+    "reading": "Reading your chats…",
+    "retry": "Try again",
+    "forMe": "Delete for me",
+    "forAll": "Delete for everyone",
+    "cancel": "Cancel",
+    "deleteGroup": "Delete the group"
+  },
+  "portal": {
+    "close": "Close the chat",
+    "edge": "Drag to make the chat wider or narrower",
+    "edgeHint": "Drag to change the width · double click: the usual width",
+    "back": "Back to the chats",
+    "info": "Open the chat info",
+    "search": "Search in this chat",
+    "openOrder": "Open the order",
+    "reading": "Reading your chats…",
+    "retry": "Try again",
+    "forMe": "Delete for me",
+    "forAll": "Delete for everyone",
+    "cancel": "Cancel",
+    "deleteGroup": "Delete the group"
+  },
+  "list": {
+    "title": "Chats",
+    "show": "Show",
+    "tab": {
+      "all": "All",
+      "unread": "Unread",
+      "orders": "Orders",
+      "groups": "Groups"
+    },
+    "none": "No chat here.",
+    "failed": "The chats could not be read."
+  },
+  "row": {
+    "noMessage": "No message yet",
+    "you": "You",
+    "factory": "The factory",
+    "voice": "Voice message",
+    "photo": "Photo",
+    "deleted": "This message was deleted",
+    "yesterday": "Yesterday",
+    "new_one": "{name}, {count} new message",
+    "new_other": "{name}, {count} new messages",
+    "newCount_one": "{count} new message",
+    "newCount_other": "{count} new messages"
+  },
+  "general": {
+    "office": "{customer} · General",
+    "portal": "{company} · General",
+    "sub": "Anything that is not one order"
+  },
+  "group": {
+    "subOffice": "Group · {people} · {customer}",
+    "subPortal": "Group · {people}",
+    "delTitle": "Delete this group?",
+    "delLine": "The group and its messages go away for everyone. The history keeps who deleted it and when.",
+    "deleted": "The group is deleted.",
+    "count": "{messages} · {people}",
+    "messages_one": "{count} message",
+    "messages_other": "{count} messages",
+    "refusal": {
+      "GROUP_FACTORY_WROTE": "The factory wrote in this group already: it stays.",
+      "NOT_YOUR_GROUP": "You can delete only a group you made.",
+      "other": "The group could not be deleted. Try again."
+    }
+  },
+  "people_one": "{count} person",
+  "people_other": "{count} people",
+  "order": {
+    "untitled": "New order",
+    "portalTitle": "Your order {n}",
+    "portalNew": "Your order"
+  },
+  "head": {
+    "infoTitle": "Chat info",
+    "more": "More for this chat"
+  },
+  "keys": {
+    "edge": "← → on the edge: wider or narrower",
+    "edgeDouble": "Double click on the edge: the usual width",
+    "toggle": "⌘J: show or hide the chat",
+    "close": "Esc: close the chat"
+  },
+  "del": {
+    "title": "Delete this message?",
+    "all": "“For everyone” leaves the line “This message was deleted” in the chat. The history keeps who deleted it and when.",
+    "me": "You can take it out of your own view. The others still see it.",
+    "doneAll": "Deleted for everyone.",
+    "doneMe": "Deleted for you.",
+    "mailed": "Deleted. The e-mail was sent already.",
+    "voice": "Voice message",
+    "photo": "Photo",
+    "file": "File",
+    "refusal": {
+      "DELETE_OWN_ONLY": "You can delete only your own messages for everyone.",
+      "SYSTEM_LINE": "A line the system writes cannot be deleted.",
+      "other": "It could not be deleted. Try again."
+    }
+  }
+}

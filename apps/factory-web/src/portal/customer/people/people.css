@@ -2,22 +2,6 @@
  * owb-po4.3 — Your people's LAYOUT (the cards are the account cards: shared/account/account.css). Semantic design-system tokens
  * only; the DS parts keep their own look. The factory's people as a grid of name cards that takes the page's width.
  */
-.fw-ppeople-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--nds-space-12);
-}
-
-.fw-ppeople-person {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-12);
-  min-width: 0;
-}
-
 .fw-ppeople-text {
   display: flex;
   flex-direction: column;
@@ -25,11 +9,140 @@
   overflow-wrap: anywhere;
 }
 
+/* owr-s1-7 step 7.3 (design `portalTeam`, prototype css: `.card .cardhead`, `table.ogrid`, `.ocards`, `.pfolk`, `.note.info`): the page's
+   cards with a count, the table that becomes cards on a phone, the role chip in its group tone, the factory's person cards, the lock
+   line and the tinted note. DS tokens only, logical properties; 375 px: cards, no sideways scroll. */
+.fw-ppeople {
+  display: grid;
+  gap: var(--nds-space-16);
+}
+.fw-ppeople-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-ppeople-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fw-ppeople-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.fw-ppeople-table th {
+  padding: var(--nds-space-8) var(--nds-space-10);
+  background: var(--nds-surface-sunken);
+  border-block-end: 1px solid var(--nds-border-subtle);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: start;
+}
+.fw-ppeople-table td {
+  padding: var(--nds-space-10);
+  border-block-end: 1px solid var(--nds-border-subtle);
+  vertical-align: middle;
+}
+.fw-ppeople-table tr:last-child td { border-block-end: 0; }
+.fw-ppeople-pc { inline-size: 56px; }
+.fw-ppeople-what { color: var(--nds-text-2); }
+.fw-ppeople-act { text-align: end; white-space: nowrap; }
+.fw-ppeople-who {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-ppeople-name {
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-bold);
+  font-size: var(--nds-font-size-md);
+  overflow-wrap: anywhere;
+}
+.fw-ppeople-name.is-plain { color: var(--nds-text); font-size: inherit; }
+.fw-ppeople-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--nds-space-8);
+  border-radius: 999px;
+  border: 1px solid var(--fw-ppeople-tone-rule);
+  background: var(--nds-surface);
+  color: var(--fw-ppeople-tone-fg);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  white-space: nowrap;
+}
+.fw-ppeople-t-emerald { --fw-ppeople-tone-fg: var(--nds-grid-tone-emerald-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-emerald-rule); }
+.fw-ppeople-t-pink { --fw-ppeople-tone-fg: var(--nds-grid-tone-pink-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-pink-rule); }
+.fw-ppeople-t-blue { --fw-ppeople-tone-fg: var(--nds-grid-tone-blue-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-blue-rule); }
+.fw-ppeople-t-violet { --fw-ppeople-tone-fg: var(--nds-grid-tone-violet-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-violet-rule); }
+.fw-ppeople-t-orange { --fw-ppeople-tone-fg: var(--nds-grid-tone-orange-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-orange-rule); }
+.fw-ppeople-t-slate { --fw-ppeople-tone-fg: var(--nds-grid-tone-slate-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-slate-rule); }
+.fw-ppeople-t-cyan { --fw-ppeople-tone-fg: var(--nds-grid-tone-cyan-fg); --fw-ppeople-tone-rule: var(--nds-grid-tone-cyan-rule); }
+.fw-ppeople-cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--nds-space-8);
+}
+.fw-ppeople-card {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-ppeople-card.is-bordered {
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+}
+.fw-ppeople-card > :last-child:not(.fw-ppeople-text) { margin-inline-start: auto; }
+.fw-ppeople-seats { margin: var(--nds-space-8) 0 0; }
+@media (max-width: 719px) {
+  .fw-ppeople-table { display: none; }
+  .fw-ppeople-cards { display: grid; }
+}
+.fw-ppeople-folk {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-ppeople-none {
+  display: grid;
+  justify-items: center;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-16);
+  color: var(--nds-text-2);
+  text-align: center;
+}
+.fw-ppeople-lock {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin: var(--nds-space-10) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
 .fw-ppeople-wall {
   display: flex;
   align-items: center;
-  gap: var(--nds-space-8);
+  gap: var(--nds-space-10);
   margin: 0;
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-sm);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-primary-soft);
+  color: var(--nds-text);
 }
+.fw-ppeople-change { display: grid; gap: var(--nds-space-12); }
+.fw-ppeople-change-head { display: flex; align-items: center; gap: var(--nds-space-12); }
+.fw-ppeople-acts-h { margin: 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); }
+.fw-ppeople-acts { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }

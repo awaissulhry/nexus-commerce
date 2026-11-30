@@ -37,19 +37,21 @@ export const officeArea: OfficeAreaNav = {
         label: 'shell:nav.people.main',
         hideLabel: true,
         items: [
-          // SCR-084 (B-W2b-55): the HR register, teams with today's loans, leavers in progress (GET /people/employees, people.view).
-          { id: 'people-employees', label: 'shell:nav.people.employees', href: '/people/employees', icon: UserRound, permission: 'people.view' },
-          // SCR-157 (B-W2b-61): days, anomalies, the month close (behind the ATTENDANCE gate).
-          { id: 'people-attendance', label: 'shell:nav.people.attendance', href: '/people/attendance', icon: CalendarCheck, permission: 'people.attendance.view' },
-          // SCR-263 (B-W2b-60): the roster sheet (GET /people/shifts/roster, people.shifts.view).
-          { id: 'people-shifts', label: 'shell:nav.people.shifts', href: '/people/shifts', icon: CalendarClock, permission: 'people.shifts.view' },
-          // owb- (order workflow, base settle 7): DECLARED rows — each shows once its page is built (its address in OFFICE_PAGES).
+          // owr-b-9 (O15; the Owner, 2026-11-30: "follow the design"; prototype ui.js OFFICE_NAV People: Factory structure, People by
+          // customer): the design's two pages first, in its order; then the rest in today's order (Employees, Attendance, Shifts).
+          // owb- (order workflow, base settle 7): declared rows, both built (their addresses in OFFICE_PAGES).
           // Factory structure (S3 ss8): the units and who leads them (read people.view, or people.structure.view: alsoOpens above;
           // keeping it people.structure.manage).
           { id: 'people-structure', label: 'shell:nav.people.structure', href: '/people/structure', icon: Network, permission: 'people.view' },
           // People by customer (S2 of4): the factory people given to each customer and their extra rights — role assignments, so
           // the right Admin › Users assigns roles with (roles.assign: the Owner and the administrator).
           { id: 'people-by-customer', label: 'shell:nav.people.byCustomer', href: '/people/by-customer', icon: UsersRound, permission: 'roles.assign' },
+          // SCR-084 (B-W2b-55): the HR register, teams with today's loans, leavers in progress (GET /people/employees, people.view).
+          { id: 'people-employees', label: 'shell:nav.people.employees', href: '/people/employees', icon: UserRound, permission: 'people.view' },
+          // SCR-157 (B-W2b-61): days, anomalies, the month close (behind the ATTENDANCE gate).
+          { id: 'people-attendance', label: 'shell:nav.people.attendance', href: '/people/attendance', icon: CalendarCheck, permission: 'people.attendance.view' },
+          // SCR-263 (B-W2b-60): the roster sheet (GET /people/shifts/roster, people.shifts.view).
+          { id: 'people-shifts', label: 'shell:nav.people.shifts', href: '/people/shifts', icon: CalendarClock, permission: 'people.shifts.view' },
         ],
       },
       {

@@ -238,7 +238,7 @@ describe('F-OF-201 … F-OF-203 drawn: the band, the windows, the upload for an 
     expect(text).not.toContain('Where it goes')
   })
 
-  it('the code: the tab draws the band beside the files; the container mounts the asks once; an ask\'s upload answers the ask', () => {
+  it('the code: the tab draws the band above the files (owr-s2-11); the container mounts the asks once; an ask\'s upload answers the ask', () => {
     const tab = readFileSync(new URL('../../../../areas/sales/orders/record/view/FilesTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain("<div className={`fw-of-z${asks ? ' has-asks' : ''}`}>")
     expect(tab).toContain("const askParam = useSearchParams()?.get('ask') ?? null")
@@ -247,7 +247,9 @@ describe('F-OF-201 … F-OF-203 drawn: the band, the windows, the upload for an 
     expect(container).toContain('if (result.ask.forAsk && result.fileIds.length > 0) void asks.answer(result.ask.forAsk.id, result.fileIds)')
     expect(container).toContain('ask: read?.asks !== undefined && (read?.may ? read.may.ask : (input.canAsk ?? false)),')
     const css = readFileSync(new URL('./view/asks.css', import.meta.url), 'utf8')
-    expect(css).toContain('@container pt (min-width: 1200px)')
+    // owr-s2-11 (M-59; moved on purpose — was "beside the files from 1200 px"): Waiting for files ABOVE Files, full width, at every size.
+    expect(css).not.toContain('@container pt (min-width: 1200px)')
+    expect(css).toContain('.fw-of-z { display: flex; flex-direction: column;')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 })

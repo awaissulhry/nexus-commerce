@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Check, CheckCheck, CircleAlert, Clock, FileX, Globe, Layers, Lock, Mail, RotateCw, Tablet, Undo2 } from 'lucide-react'
+import { Bell, Check, CheckCheck, CircleAlert, Clock, Factory, FileX, Globe, Layers, Lock, Mail, RotateCw, Tablet, Undo2 } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDate } from '../../../i18n/format'
 import { INTL_LOCALE } from '../../../i18n/locales'
@@ -44,8 +44,14 @@ export interface CardActions {
   onOpenFile?: (fileId: string) => void
   /** "+14": the message's other files (the Files view, TH-1c); without it the card shows them all in place. */
   onMoreFiles?: (messageId: string) => void
+  /** owr-s1-4: in the chat panel, the face and the coloured name open the writer's profile (RowActions.onFace). */
+  onFace?: (messageId: string) => void
   /** B-TH-231: "Use on another record…" with the message's files. */
   onUseOn?: (messageId: string) => void
+  /** owr-s1-5 (5.4): the bin / "Delete…" — the host opens "Delete this message?" (cp/delete). Absent: no bin. */
+  onDelete?: (messageId: string) => void
+  /** owr-s1-5 (5.4; D1 a): the owner's "What it said" on a deleted message — the host opens the small window. */
+  onWhatItSaid?: (messageId: string) => void
   // ---- B-TH-236 (B-TH-048, B-TH-050)
   /** "Correct": the box takes a correction of this message, the way it went. */
   onCorrect?: (messageId: string) => void
@@ -81,7 +87,7 @@ export interface CardActions {
 }
 
 /** tw- W2.2: a row whose door the host does not give is not drawn. */
-const DOOR_OF: Partial<Record<CardAction, keyof CardActions>> = { answer: 'onAnswer', remind: 'onRemind', emailDetails: 'onEmailDetails', copyText: 'onCopyText' }
+const DOOR_OF: Partial<Record<CardAction, keyof CardActions>> = { answer: 'onAnswer', remind: 'onRemind', emailDetails: 'onEmailDetails', copyText: 'onCopyText', delete: 'onDelete', whatItSaid: 'onWhatItSaid' }
 /** tw- W2.5: a read-only card's rows, each by its door. */
 const READ_ONLY_DOOR: Partial<Record<CardAction, keyof CardActions>> = { answerThere: 'onAnswerThere', copyText: 'onCopyText', link: 'onCopyLink' }
 
@@ -135,7 +141,7 @@ export function MessageCard({
   const time = timeOf(message.at, locale)
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
-  const quiet = officeQuietLineOf(message.event, t)
+  const quiet = officeQuietLineOf(message.event, t, message.mine === true) // owr-s1-4: "You added a line: …" (look r10)
   const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
   const body = bodyKind(message)
@@ -282,6 +288,8 @@ export function MessageCard({
     else if (action === 'correct') actions?.onCorrect?.(message.id)
     else if (action === 'emailDetails') actions?.onEmailDetails?.(message.id)
     else if (action === 'useOn') actions?.onUseOn?.(message.id)
+    else if (action === 'delete') actions?.onDelete?.(message.id) // owr-s1-5
+    else if (action === 'whatItSaid') actions?.onWhatItSaid?.(message.id) // owr-s1-5
   }
 
   // pt-w1 W1.1: the row both doors draw — the message's OWN links (R1), its files as this reader sees them, the office's lines in its slots.
@@ -290,7 +298,7 @@ export function MessageCard({
       message={{
         id: message.id,
         at: message.at,
-        kindClass: `is-${message.kind}`,
+        kindClass: `is-${message.kind}${message.floor ? ' is-floor' : ''}`,
         ariaLabel: label,
         who: author,
         face: message.authorHidden ? null : message.author,
@@ -305,6 +313,9 @@ export function MessageCard({
         correctedBy: message.correctedBy,
         files,
         pinned: message.pinned,
+        // owr-s1-5 (5.4, C3): deleted for everyone; no grey ticks on a quiet line or where our mail's own delivery mark speaks.
+        deleted: Boolean(message.deleted),
+        system: system || delivery !== null,
       }}
       context={context}
       actions={actions}
@@ -314,12 +325,23 @@ export function MessageCard({
       readOnly={readOnly}
       menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.
-      top={!readOnly && message.about && actions?.onShowOnPage && (
-        <button type="button" className="fw-rt-about" onClick={() => actions.onShowOnPage?.(message.id)}>
-          <Layers size={12} aria-hidden />
-          {frameWords('discuss.showOnPage')}
-        </button>
-      )}
+      top={
+        <>
+          {/* owr-s1-5 (5.5; prototype chat.js :60-63): a floor note of the order's work order — the orange bubble's tag. */}
+          {message.floor ? (
+            <span className="fw-rt-waud is-orange">
+              <Factory size={11} aria-hidden />
+              {message.floor.basketCode ? t('floor.tagBasket', { code: message.floor.basketCode }) : t('floor.tag')}
+            </span>
+          ) : null}
+          {!readOnly && message.about && actions?.onShowOnPage && (
+            <button type="button" className="fw-rt-about" onClick={() => actions.onShowOnPage?.(message.id)}>
+              <Layers size={12} aria-hidden />
+              {frameWords('discuss.showOnPage')}
+            </button>
+          )}
+        </>
+      }
       lines={{ words: tail, end }}
       foot={{
         /* tw- W2.2 (10-design §2 "Foot"): the reader's own follow-up on their message — a bell, for its sender only. */

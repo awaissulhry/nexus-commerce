@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { basketsByDepartmentOf, lastChangedOf, mergedChangesOf, needsOf, piecesByDepartmentOf, rowHrefOf, rowToneOf, sheetHrefOf, showsTodayList, todayTilesOf } from './model'
+import { LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, piecesByDepartmentOf, problemKindOf, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
+import { fixedDepartments } from '../../../../lib/department/model'
+import { departmentWordsFor } from '../../../../lib/department/words'
+import { latestChangesSchema } from '../../../../lib/change-log/api'
 
 describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each a door to the sheet’s filter', () => {
   it('each tile’s door = the sheet filter id (the same six as the sheet, the same counts)', () => {
@@ -27,9 +30,8 @@ describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each 
     expect(piecesByDepartmentOf([CONFIRMED_ROW])).toBeNull()
   })
 
-  it('"Last changes": the orders changed last, the read’s own order, five at most; each a door to its page', () => {
-    const rows = Array.from({ length: 7 }, (_, index) => readRow({ id: `order-${index}` }))
-    expect(lastChangedOf(rows).map((row) => row.id)).toEqual(['order-0', 'order-1', 'order-2', 'order-3', 'order-4'])
+  // owr-s2-5 (O5 b, pin moved): "Last changes" is no longer the five orders changed last — it is ONE read of the 7 newest log lines.
+  it('a row is a door to its page (a Draft or Sent order the office draft page)', () => {
     expect(rowHrefOf('/w/demo', { kind: 'REQUEST', id: 'r 1' })).toBe('/w/demo/sales/orders/new?draft=r%201')
     expect(rowHrefOf('/w/demo', { kind: 'ORDER', id: 'o1' })).toBe('/w/demo/sales/orders/o1')
   })
@@ -54,15 +56,13 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     const confirmed = readRow({ id: 'c1', life: 'CONFIRMED' })
     const trouble = readRow({ id: 'p1', life: 'IN_PRODUCTION', news: { ...PRODUCTION_ROW.news, problems: 2 } })
     const warehouse = readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } })
-    expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
+    expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
   })
-  it('"The factory now": every basket of the board by department; "Last changes": the merged logs, newest first, seven at most', () => {
+  it('"The factory now": every basket of the board by department', () => {
     const by = basketsByDepartmentOf([{ department: { number: 2 }, baskets: [{ bundleId: 'b1', salesOrderId: 'o1' }] }, { department: { number: 4 }, baskets: [] }])
     expect(by.get(2)).toEqual([{ bundleId: 'b1', salesOrderId: 'o1' }])
     expect(by.get(4)).toEqual([])
-    const at = (minute: number) => ({ at: `2026-11-28T10:${String(minute).padStart(2, '0')}:00Z` })
-    expect(mergedChangesOf([[at(1), at(5)], [at(3)], Array.from({ length: 6 }, (_, index) => at(10 + index))]).map((row) => row.at.slice(14, 16))).toEqual(['15', '14', '13', '12', '11', '10', '05'])
   })
   it('owb-of-lm11: today’s list opens only by ?open= / ?kind= / ?tile=; a row’s tone by its severity; My projects is off Today', () => {
     const at = (query: string) => showsTodayList(new URLSearchParams(query))
@@ -73,5 +73,90 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     expect(view).not.toContain('{top')
     const close = readFileSync(new URL('../../../../../tests/golden-flow/16-close.ts', import.meta.url), 'utf8')
     expect(close).toContain("page.getByRole('region', { name: 'Needs you' })")
+  })
+})
+
+describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a problem is ONE basket’s; Last changes = the 7 newest log lines', () => {
+  const board = [
+    { baskets: [{ bundleId: 'b1', code: 'B-0401', salesOrderId: 'order-1', customer: { name: 'Alpha Racing' }, flags: { problem: null } }] },
+    {
+      baskets: [
+        { bundleId: 'b2', code: 'B-0405', salesOrderId: 'order-1', customer: { name: 'Alpha Racing' }, flags: { problem: { typeCode: 'MATERIAL' } } },
+        { bundleId: 'b3', code: 'B-0406', salesOrderId: 'order-9', customer: { name: 'Beta Moto' }, flags: { problem: { typeCode: 'UNCLEAR' } } },
+      ],
+    },
+    { baskets: [{ bundleId: 'b4', code: 'B-0407', salesOrderId: null, customer: null, flags: { problem: { typeCode: 'SOMETHING_NEW' } } }] },
+  ]
+
+  it('every basket of the board with an open problem, in the board’s order, its code and kind (the board read’s own facts)', () => {
+    expect(basketProblemsOf(board)).toEqual([
+      { bundleId: 'b2', code: 'B-0405', typeCode: 'MATERIAL', salesOrderId: 'order-1', customer: 'Alpha Racing' },
+      { bundleId: 'b3', code: 'B-0406', typeCode: 'UNCLEAR', salesOrderId: 'order-9', customer: 'Beta Moto' },
+      { bundleId: 'b4', code: 'B-0407', typeCode: 'SOMETHING_NEW', salesOrderId: null, customer: null },
+    ])
+    expect(['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER', 'SOMETHING_NEW'].map(problemKindOf)).toEqual(['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER', null])
+  })
+
+  it('with the board: one need per basket, after the prints and before the ships (pin moved: never "n problems on the floor" per order)', () => {
+    const trouble = readRow({ id: 'order-1', number: 'SO-2026-0101', life: 'IN_PRODUCTION', news: { ...PRODUCTION_ROW.news, problems: 2 } })
+    const ready = readRow({ id: 'r1', life: 'READY_TO_SHIP' })
+    const confirmed = readRow({ id: 'c1', life: 'CONFIRMED' })
+    const needs = needsOf([ready, trouble, confirmed], basketProblemsOf(board))
+    expect(needs.map(needKeyOf)).toEqual(['print:ORDER:c1', 'problem:basket:b2', 'problem:basket:b3', 'problem:basket:b4', 'ship:ORDER:r1'])
+    // the basket's order among the sheet's rows: its row (picture, number, customer); not among them: its order's page by id; none: the board
+    expect(needs[1]).toMatchObject({ row: { id: 'order-1' }, basket: { code: 'B-0405' } })
+    expect(needs.every((need) => need.problems === undefined)).toBe(true)
+    expect(needHrefOf('/w/demo', needs[1]!)).toBe('/w/demo/sales/orders/order-1')
+    expect(needHrefOf('/w/demo', needs[2]!)).toBe('/w/demo/sales/orders/order-9')
+    expect(needHrefOf('/w/demo', needs[3]!)).toBe('/w/demo/production/baskets')
+    expect(needSubOf(needs[1]!, 'Draft')).toBe('SO-2026-0101 · Alpha Racing')
+    expect(needSubOf(needs[2]!, 'Draft')).toBe('Beta Moto')
+    expect(needSubOf(needs[3]!, 'Draft')).toBe('')
+    // without the board (a reader who has none): today's count per order stays
+    expect(needsOf([trouble]).map((need) => [need.kind, need.problems])).toEqual([['problem', 2]])
+  })
+
+  it('the words: "Problem on B-0405: Material missing" in en and it; a code Today does not word says "Problem on B-0407"', () => {
+    const en = JSON.parse(readFileSync(new URL('../../../../../messages/en/today.json', import.meta.url), 'utf8')).orders
+    const it_ = JSON.parse(readFileSync(new URL('../../../../../messages/it/today.json', import.meta.url), 'utf8')).orders
+    expect(en.need.problemOn).toBe('Problem on {code}: {kind}')
+    expect(en.problemKind).toEqual({ MATERIAL: 'Material missing', DAMAGED: 'Damaged piece', UNCLEAR: 'Design not clear', MACHINE: 'Machine problem', PAPER: 'Page lost or damaged' })
+    expect(Object.keys(it_.problemKind).sort()).toEqual(Object.keys(en.problemKind).sort())
+    expect([en.need.problemOnOnly, it_.need.problemOn, it_.need.problemOnOnly]).toEqual(['Problem on {code}', 'Problema su {code}: {kind}', 'Problema su {code}'])
+  })
+
+  it('Last changes: ONE read of 7 (GET /sales/orders/latest-changes), never the five order logs; the list is the prototype’s (letters · what · basket · from → to · who · order · time)', () => {
+    expect(LAST_CHANGES).toBe(7)
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toContain('readLatestChanges(api, LAST_CHANGES, control.signal)')
+    expect(part).not.toContain('readOrderLog')
+    expect(part).not.toContain('OrderChangeLog')
+    const list = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
+    expect(list).toContain('<PeoplePicture')
+    expect(list).toContain('<FromTo')
+    expect(list).toContain("{who} · {lastChangeOrderOf(row, noNumber)} · <time")
+  })
+
+  it('a row parses with its order; who is drawn from the face only — a department, never a worker’s name (the wall)', () => {
+    const answer = latestChangesSchema.parse({
+      rows: [
+        { id: 'l1', at: '2026-11-26T06:40:00Z', who: { face: 'PERSON', name: 'Sam Example', departmentNo: null }, action: 'STATUS_CHANGED', icon: 'send', subject: { kind: 'ORDER', label: null }, from: { kind: 'LIFE', life: 'DRAFT' }, to: { kind: 'LIFE', life: 'SENT' }, reason: null, order: { kind: 'REQUEST', id: 'rq1', number: null } },
+        { id: 'l2', at: '2026-11-26T05:25:00Z', who: { face: 'DEPARTMENT', name: 'Omar Example', departmentNo: 4 }, action: 'MOVED', icon: 'factory', subject: { kind: 'BASKET', label: 'B-0402' }, from: { kind: 'DEPT', no: 4 }, to: { kind: 'DEPT', no: 5 }, reason: null, order: { kind: 'ORDER', id: 'o1', number: 'SO-2026-0103' } },
+      ],
+    })
+    const departments = fixedDepartments(departmentWordsFor('en'))
+    const [person, floor] = answer.rows
+    expect(lastChangeFaceOf(person!, departments)).toEqual({ kind: 'name', name: 'Sam Example' })
+    const face = lastChangeFaceOf(floor!, departments)
+    expect(face.kind).toBe('department')
+    expect(JSON.stringify(face)).not.toContain('Omar')
+    expect(lastChangeOrderOf(person!, 'Draft')).toBe('Draft')
+    expect(lastChangeOrderOf(floor!, 'Draft')).toBe('SO-2026-0103')
+    expect(lastChangeFaceOf({ who: { face: 'SYSTEM', name: null, departmentNo: null } }, departments)).toEqual({ kind: 'word', key: 'who.SYSTEM' })
+  })
+
+  it('the time as the prototype writes it: "26/11 07:40" (day/month, 24 hours, the site’s zone)', () => {
+    expect(shortWhenOf('2026-11-26T06:40:00Z', 'en')).toBe('26/11 07:40')
+    expect(shortWhenOf('2026-11-26T06:40:00Z', 'it')).toBe('26/11 07:40')
   })
 })

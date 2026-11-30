@@ -193,34 +193,50 @@ export async function routerActivity(page: Page, ms: number, action: () => Promi
   return seen
 }
 
-// ---- tw- T.3 (W2.3, 10-design §10): the composer's audience chip — ONE menu of radio rows ("Office note · Reply to X by email · In X's
-// portal"); its name says the audience in use ("Who reads what you write: Office note"). Rows are matched with the party left open.
+// ---- tw- T.3 → owr-s1-5 (5.5, moved to the new truth): the composer's three audience chips — "Customer sees it" · "Office note" ·
+// "For the floor" (an order chat) — above the writing row, pressed = in use. "Customer sees it" carries the two ways (Reply to X by email ·
+// In X's portal) as a small menu when both are offered; its name says the way in use ("Who reads what you write: Customer sees it · …").
 const COMPOSER = words('record-thread-composer')
-export const audienceChip = (scope: Page | Locator): Locator => scope.getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('modeLabel'))}: `) })
+/** The Office note chip (a press) — kept under its old name for the stages that call it (th5-projects, th6-records). */
+export const audienceChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
+/** The "Customer sees it" chip: a menu of its two ways when both are offered, else a press. */
+export const customerChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`(^${escapeText(COMPOSER('aud.customer'))}|${escapeText(COMPOSER('modeLabel'))}: ${escapeText(COMPOSER('aud.customer'))})`) })
 /**
- * A row of the chip's menu: `note`, `reply` (by email) or `portal`, whatever the party's name. tw- fx1 (end check 1, th5): the DS
- * draws the row in use with a "✓" before its words (`[aria-checked='true']::before`, part of its accessible name) — the row may
- * start with it.
+ * A row of the Customer chip's menu: `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
+ * a "✓" before its words (part of its accessible name) — the row may start with it.
  */
 const TICK = '(?:✓\\s*)?'
-export const audienceRow = (way: 'note' | 'reply' | 'portal'): RegExp =>
-  way === 'note' ? new RegExp(`^${TICK}${escapeText(COMPOSER('mode.note'))}$`) : new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
+export const audienceRow = (way: 'reply' | 'portal'): RegExp => new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
 export async function chooseAudience(page: Page, scope: Page | Locator, way: 'note' | 'reply' | 'portal'): Promise<void> {
-  await chooseFromMenu(audienceChip(scope).first(), page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
-  await expect(audienceChip(scope).first()).toHaveAttribute('aria-label', way === 'note' ? `${COMPOSER('modeLabel')}: ${COMPOSER('mode.note')}` : new RegExp(`^${escapeText(COMPOSER('modeLabel'))}: `))
+  if (way === 'note') {
+    await audienceChip(scope).first().click()
+    await expect(audienceChip(scope).first()).toHaveAttribute('aria-pressed', 'true')
+    return
+  }
+  const chip = customerChip(scope).first()
+  if ((await chip.getAttribute('aria-haspopup')) === 'menu') await chooseFromMenu(chip, page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
+  else await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
 }
 // ---- end tw- T.3
 
-// ---- owb-of-lm22 (after owb-of-lm16, #2185: every record page's chat is closed on arrival, as the prototype draws it) -------------------
+// ---- owb-of-lm22 (after owb-of-lm16, #2185) → owr-s1-4: every record page's chat is closed on arrival and lives in the ONE chat panel --
+/** The record's conversation in the chat panel: the frame portals the page's thread into the panel's record host (ONE card). */
+export const recordChatCard = (page: Page): Locator => page.locator('aside.fw-cp .fw-cp-record section.fw-rt-column.is-docked')
+
 /**
- * Opens the record page's docked chat when it is closed: the band's Chat ("Chat", "Chat · n new"), as a person opens it. A dock that is
- * open already stays as it is. The office record frame is `.fw-rcf.has-thread`; closed, it carries `is-hidden`.
+ * Opens the record page's chat in the ONE chat panel when it is closed — the band's Chat ("Chat", "Chat · n new") where the band draws it,
+ * else the top bar's Chat (it opens at the page's record) — as a person opens it, and returns the panel's card. An open one stays.
+ * The office record frame with the panel is `.fw-rcf.is-panel` (no dock beside the page).
  */
-export async function openDockedChat(page: Page): Promise<void> {
-  const frame = page.locator('.fw-rcf.has-thread').first()
+export async function openRecordChat(page: Page): Promise<Locator> {
+  const frame = page.locator('.fw-rcf.is-panel').first()
   await expect(frame).toBeVisible({ timeout: 60_000 })
-  if (!(await frame.evaluate((node) => node.classList.contains('is-hidden')))) return
-  const chat = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`^${escapeText(FRAME('thread.button'))}`) }).first()
-  await chat.click()
-  await expect(frame).not.toHaveClass(/(^|\s)is-hidden(\s|$)/)
+  const card = recordChatCard(page)
+  if ((await card.count()) > 0) return card
+  const band = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`^${escapeText(FRAME('thread.button'))}`) }).first()
+  if ((await band.count()) > 0) await band.click()
+  else await page.locator('header[role="banner"] .fw-topbar-chat').click()
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  return card
 }

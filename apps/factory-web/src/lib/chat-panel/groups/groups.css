@@ -1,0 +1,50 @@
+/*
+ * owr-s1-6 step 6.1 — NEW GROUP (prototype css v2.css:503 `.cd-new`, :695-697 `.cd-new.col`, `.pchips`, `.pchip`; :705 `.pf-note`): the
+ * list head's button (pressed = primary-soft + primary border) and the form under the head. Design-system tokens only, logical
+ * properties (RTL-safe); at 375 px the chips wrap and nothing scrolls sideways.
+ */
+
+.nds-btn.fw-cpg-new[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+  color: var(--nds-text);
+}
+
+.fw-cpg-form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface-raised);
+}
+.fw-cpg-form .nds-select,
+.fw-cpg-form select { inline-size: 100%; min-block-size: 34px; }
+.fw-cpg-row { display: flex; gap: 6px; align-items: center; min-inline-size: 0; }
+.fw-cpg-row > :first-child { flex: 1 1 auto; min-inline-size: 0; }
+.fw-cpg-row input { min-block-size: 34px; }
+.fw-cpg-who { margin: 0; font-size: 12px; font-weight: var(--nds-font-weight-bold); }
+.fw-cpg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fw-cpg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 30px;
+  padding-block: 0;
+  padding-inline: 4px 10px;
+  border-radius: 15px;
+  border: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--nds-font-weight-semibold);
+  cursor: pointer;
+}
+.fw-cpg-chip[aria-pressed='true'] { background: var(--nds-primary-soft); border-color: var(--nds-primary); }
+.fw-cpg-chip:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-cpg-chip:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .fw-cpg-chip:active { transform: none; } }
+.fw-cpg-quiet { margin: 0; font-size: 12px; color: var(--nds-text-2); }
+.fw-cpg-quiet.is-bad { color: var(--nds-danger-text); }
+.fw-cpg-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 12px; color: var(--nds-text-2); }
+.fw-cpg-note svg { flex: none; margin-block-start: 2px; }

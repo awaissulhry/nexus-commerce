@@ -8,7 +8,7 @@ import { requestRowSchema, type RequestRow } from '../../requests/api'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { bulkOf, detailsOf, draftsOf, lifeOf, listedRows, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
-import { DraftsBar, PictureButton, WaitsChips, WithdrawnChip } from './view/SheetParts'
+import { DraftsBar, PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
 /**
  * owb-po7 — the customer's orders sheet: the adapter maps every row kind (ORDER / REQUEST / DRAFT) with NO price key and keeps the
@@ -108,6 +108,24 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sentLineOf([sent], [sent.id])?.takeBack).toEqual([sent.id])
     expect(sentLineOf([row('ORDER', { id: sent.id })], [sent.id])?.takeBack).toEqual([])
     expect(sentLineOf([sent], [])).toBeNull()
+  })
+
+  // owr-s2-6 (P16; prototype portal.js `sentBanner`; moved on purpose — was "Take it back + OK"): the green line after Send says "Open the
+  // order · Take it back · OK" for ONE order (its page: the request until the factory confirms); several sent: no "Open the order".
+  it('after Send: "Open the order · Take it back · OK" for one order (its own page), "The factory has it."; several: none of it', () => {
+    const sent = row('REQUEST', { page: { kind: 'request', id: 'r-1' } })
+    expect(sentLineOf([sent], [sent.id])?.page).toEqual({ kind: 'request', id: 'r-1' })
+    expect(sentLineOf([sent, row('REQUEST', { id: 'r-2' })], [sent.id, 'r-2'])?.page).toBeNull()
+    const one = textOf(render(createElement(SentLine, { model: { titles: ['Race suits 2027'], takeBack: true, busy: false, refused: null, open: '/p/X/orders/requests/r-1' } })))
+    expect(one.indexOf('Open the order')).toBeGreaterThanOrEqual(0)
+    expect(one.indexOf('Open the order')).toBeLessThan(one.indexOf('Take it back'))
+    expect(one.indexOf('Take it back')).toBeLessThan(one.indexOf('OK'))
+    expect(one).toContain('The factory has it.')
+    expect(render(createElement(SentLine, { model: { titles: ['Race suits 2027'], takeBack: true, busy: false, refused: null, open: '/p/X/orders/requests/r-1' } }))).toContain('href="/p/X/orders/requests/r-1"')
+    const many = textOf(render(createElement(SentLine, { model: { titles: ['A', 'B'], takeBack: true, busy: false, refused: null, open: null } })))
+    expect(many).not.toContain('Open the order')
+    expect(many).toContain('The factory has them.')
+    expect(textOf(render(createElement(SentLine, { model: { titles: ['Race suits 2027'], takeBack: false, busy: false, refused: null, open: '/p/X/orders/requests/r-1' } }), 'it'))).toContain("Aprite l'ordine")
   })
 
   it('a delete asks first: nothing is asked or deleted on drawing; each draft has its bin; Send and Delete the drafts are the sheet\u2019s bulk bar (prototype draftsBar)', () => {

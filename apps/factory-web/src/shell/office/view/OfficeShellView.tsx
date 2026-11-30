@@ -6,7 +6,7 @@ import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, Use
 import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
-import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
@@ -110,6 +110,18 @@ export interface OfficeShellViewModel {
    * company and site switcher and the search (the phone top bar has neither), then the areas the phone bar does not hold.
    */
   phoneMenu?: boolean
+  /**
+   * owr-b-9 (O13): the person menu's page rows (office-nav `personMenuPages`: Today's Approvals and My tasks for a person whose rail
+   * holds no row for them — the Factory designer, whose rail is Design + Products; the bell opens Notifications). Labels are message
+   * keys. Absent or empty: none (everyone else reaches them under Today).
+   */
+  menuPages?: readonly AreaNavItem[]
+  /**
+   * owr-b-9 (O13): where the person's pages sit (office-nav `officePlacesFor`) when their rail leaves areas out — the Factory designer:
+   * her rail is Design + Products, yet Approvals, My tasks, Notifications and an order keep their head, crumbs and pages button. Labels
+   * are message keys. Absent: `nav` (everyone else).
+   */
+  places?: AreaNav
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** Open the palette at once (design fixtures). */
@@ -174,11 +186,13 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const toHref = (address: string) => `${prefix}${address}`
   const fullPath = toHref(model.path === '/' ? '' : model.path)
   const nav = useMemo(() => translateNav(model.nav, named), [model.nav, named])
-  const place = findAreaNavPlace(nav, model.path)
+  // owr-b-9 (O13): the page's place comes from `places` when the rail leaves areas out (the designer), else from the rail's navigation.
+  const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])
+  const place = findAreaNavPlace(places, model.path)
   const area = place?.area
   // The page's place (the crumbs): its name as the band's title, the area (› group) as its meta. A record under a page
   // keeps the page's name; the record page draws its own header below.
-  const crumbs = officeCrumbs(nav, model.path)
+  const crumbs = officeCrumbs(places, model.path)
   const here = crumbs.length > 1 ? crumbs[crumbs.length - 1].name : (area?.label ?? '')
   const above = crumbs.slice(0, -1).map((crumb) => crumb.name).join(' › ')
   const count = (key: string) => model.counts?.[key]
@@ -322,8 +336,15 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         ...(phone.places.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
       ]
     : []
+  // owr-b-9 (O13): Approvals and My tasks for a person whose rail holds no row for them (the designer), before the profile.
+  const pageRows: MenuItemDef[] = (model.menuPages ?? []).map((page) => {
+    const Icon = page.icon
+    return { id: `page-${page.id}`, label: named(page.label), ...(Icon ? { icon: <Icon size={15} aria-hidden /> } : {}), href: toHref(page.href) }
+  })
   const personItems: MenuItemDef[] = [
     ...phoneRows,
+    ...pageRows,
+    ...(pageRows.length > 0 ? [{ id: 'sep-pages', separator: true }] : []),
     { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
     // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
     ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
@@ -423,7 +444,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
           navItems={areaRailItems(nav, count).map((item, at) => ({ ...item, href: toHref(item.href), ...(nav.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
-          pathname={fullPath}
+          /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
+             longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
+             ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before.
+             A page whose area is not on the person's rail (the designer on Approvals) lights no row. */
+          pathname={place ? toHref(place.area.href) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />

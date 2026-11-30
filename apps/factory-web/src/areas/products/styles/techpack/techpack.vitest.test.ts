@@ -184,14 +184,15 @@ describe('the PDF window and the scan', () => {
   })
 })
 
-describe('a partner copy has no cost, margin, pay, minutes, supplier or person (Owner W2b-4)', () => {
+describe('a partner copy has no cost, margin, pay, minutes, supplier or person (Owner W2b-4); no copy has a cost (owr-s4-7s)', () => {
   it('the made-up copies, made by factory-domain\'s rule, carry no forbidden key', () => {
     for (const audience of TECH_PACK_AUDIENCES.filter((entry) => entry !== 'INTERNAL')) {
       const view = demoTechPack({ audience })
       expect([...keysOf(view)].filter(partnerForbiddenKey), audience).toEqual([])
       expect(view.leftOut.map((entry) => entry.kind).every((kind) => (LEFT_OUT_KINDS as readonly string[]).includes(kind))).toBe(true)
     }
-    expect([...keysOf(demoTechPack({ cost: true }))]).toContain('unitCost')
+    // owr-s4-7s (round 38): no reader gets a cost — the factory's copy neither.
+    expect([...keysOf(demoTechPack())].filter((key) => key === 'unitCost' || key === 'lineCost')).toEqual([])
   })
 })
 

@@ -32,7 +32,8 @@ import { seedSecondBrand, type SecondBrand } from './testing/second-brand'
  *         data, a priced or a design file, nor a deleted one); never another customer's file or record's, never another tenant's;
  *         a portal session names only a file shared with it; on SalesOrder the office sets it, the partner role cannot.
  *   - G3  a department's number given once (never changed, reused or deleted); ready on the floor: its name kept, never closed;
- *         the ten grid tones, an icon id; one default operation per department, which names it; a closed department named by none.
+ *         the thirteen grid tones (owr-b-8 D9, …_owr_wave2_guards: + indigo, brown, lime; was the ten), an icon id; one default
+ *         operation per department, which names it; a closed department named by none.
  *   - G4  one open team in charge per order; a team once per order among the open rows; a share of 1 or more; the baskets of the
  *         order's work orders, each with one open team; ended once with when and who, then frozen; never deleted.
  *   - G5  OrderPrint, BasketMove, BasketRouteEdit append-only; a print again gives its reason, a small change its words; a move
@@ -83,7 +84,8 @@ const DEPT_FROZEN = /the number, company and creation of department .* never cha
 const DEPT_KEPT = /is closed, never deleted \(its number is never given again\)/
 const DEPT_FLOOR = /is ready on the floor: it stays so and keeps its name/
 const DEPT_FLOOR_CLOSE = /is ready on the floor: it never closes/
-const DEPT_LOOK = /has one of the ten grid tones .*, an icon id/
+// owr-b-8 D9: the thirteen tones (was "has one of the ten grid tones").
+const DEPT_LOOK = /has one of the thirteen grid tones .*, an icon id/
 const DEFAULT_NAMES = /is the default operation of a department only when it names that department/
 const CLOSED_DEPT = /which is closed or of another company/
 // G4
@@ -511,14 +513,20 @@ describe('G3 — departments (factory_department_guard, factory_operation_depart
     expect(await update(office(), 'Department', dept.id, `tone = 'violet', icon = 'pen-tool', "shortName" = 'Hall', seq = 3, version = version + 1`)).toBe(1)
   })
 
-  it('one of the ten grid tones; an icon id', async () => {
+  // owr-b-8 D9 (the Owner's yes, with the design system's new department tones of owr-b-7 D8): thirteen tones (was the ten).
+  it('one of the thirteen grid tones; an icon id', async () => {
     const dept = await newDepartment()
-    for (const set of [`tone = 'green'`, `tone = 'Blue'`, `icon = 'Scissors'`, `icon = 'shield check'`, `icon = ''`, `name = ' Hall'`, `"shortName" = ''`]) {
+    for (const set of [`tone = 'green'`, `tone = 'Blue'`, `tone = 'Indigo'`, `tone = 'teal'`, `icon = 'Scissors'`, `icon = 'shield check'`, `icon = ''`, `name = ' Hall'`, `"shortName" = ''`]) {
       expect(await refusalOf(update(office(), 'Department', dept.id, `${set}, version = version + 1`)), set).toMatch(DEPT_LOOK)
     }
     for (const tone of ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan']) {
       expect(await update(office(), 'Department', dept.id, `tone = $2, icon = 'shield-check', version = version + 1`, tone), tone).toBe(1)
     }
+    // NEW (D9): the three new tones, on a change and on a new department.
+    for (const tone of ['indigo', 'brown', 'lime']) {
+      expect(await update(office(), 'Department', dept.id, `tone = $2, icon = 'shield-check', version = version + 1`, tone), tone).toBe(1)
+    }
+    expect((await newDepartment({ tone: 'lime' })).id).toBeTruthy()
   })
 
   it('one default operation per department, which names it; a closed department is named by no new operation or step', async () => {

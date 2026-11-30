@@ -1,0 +1,27 @@
+{
+  "title": "Handover note",
+  "what": "What must the next shift know?",
+  "topic": {
+    "PROBLEMS": "Problems",
+    "HALF_DONE_BUNDLES": "Half done",
+    "MACHINES": "Machines",
+    "MATERIAL": "Material",
+    "QUALITY": "Quality",
+    "OTHER": "Other"
+  },
+  "voice": "Voice",
+  "few": "A few words",
+  "save": "Save the note",
+  "saved": "Saved. The next leader sees it first.",
+  "savedHere": "Saved on this phone: it goes when the network is back.",
+  "held": {
+    "empty": "Pick a topic or write a few words.",
+    "long": "Keep it to {count} letters.",
+    "voiceOffline": "A voice note needs the network.",
+    "busy": "Saving…"
+  },
+  "failed": "The note could not be saved. Try again.",
+  "voiceFailed": "The note is saved. The voice note did not go: try again.",
+  "play": "Play the voice note",
+  "playFailed": "The voice note could not be played."
+}

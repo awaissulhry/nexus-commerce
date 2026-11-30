@@ -76,6 +76,9 @@ export function ShipmentsSection({ order, model, actions, where, legs }: { order
                 sendOn={legActs.includes('SEND_ON')}
                 onLegAct={legs ? (act) => legs.onAct(row.id, act) : undefined}
                 onRowAct={(act) => actions?.shipmentsTab?.onAct?.(row.id, act.id, act.holdId)}
+                // owr-s3-5 step 2: the shipment window (a second door on the Warehouse commands) and the row's Ship it.
+                onOpen={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(row.id, 'delivered') }) : undefined}
+                onShip={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, shipAtOnce: true }) : undefined}
               />
             )
           })}

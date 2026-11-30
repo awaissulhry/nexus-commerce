@@ -118,8 +118,8 @@ describe('Send is never held by a missing cell', () => {
     const missing = PROBLEM_CODES.filter((code) => !holdsSend(code))
     expect(missing).toEqual(expect.arrayContaining(['NO_LINES', 'NO_SIZES', 'NO_TOTAL', 'NO_PEOPLE']))
     const nothing = draftRecord({ lines: [], request: { problems: missing.map((code) => ({ code, lineId: null, size: null })) } })
-    expect(draftSendHeld(nothing.request, facts, [])).toBeNull()
-    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts, [])).toEqual({ key: 'held.problems', count: 1 })
+    expect(draftSendHeld(nothing.request, facts)).toBeNull()
+    expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts)).toEqual({ key: 'held.problems', count: 1 })
   })
 })
 

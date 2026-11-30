@@ -1,9 +1,8 @@
-import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import type { TechPackQuery, TechPackView } from '@nexus/factory-domain/product/techpack/contracts'
-import { orderedSections, SECTION_WORDS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
+import { orderedSections, type TechPackAudience, type TechPackLanguage, type TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
 import { techPackViewOf, type TechPackFacts } from '@nexus/factory-domain/product/techpack/view'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
@@ -19,18 +18,24 @@ import { loadTechPack, readTechPackStyle, type TechPackStyleRow } from './facts'
  *       product.bom.view over the style's company: the view by section for an audience (the screen's preview of a partner
  *       copy is the copy itself: what the audience never gets is left out here, on the server). The construction section
  *       also needs product.routing.view, the protection and compliance sections compliance.certificates.view (each section
- *       says `allowed` and why not). A BOM line's standard cost and its cost at the base size: the INTERNAL audience and the
- *       cost grain only (marked money.cost; the serializer drops them for anyone else).
+ *       says `allowed` and why not). owr-s4-7s: no cost for ANY reader (round 38: the design forbids it on the tab); eleven
+ *       parts in the design's order (ARTWORK = the logo rows), the cuts of the three readers (factory-domain view.ts).
  */
 
-/** The sections the caller may not see over a company, with why (its permissions). */
+/** owr-s4-7s (S4 lead Q9): a part held by the caller's rights says only this; a right is never widened for the tech pack. */
+export const NOT_IN_YOUR_ACCESS = 'Not in your access.'
+
+/**
+ * The parts the caller may not see over a company (its permissions): "How it is made" needs the routing, "Panels and protection"
+ * and "Compliance" the certificates (the designer holds neither: the part is held, "Not in your access.").
+ */
 export function notAllowedFor(actor: Actor, companyId: string | null): Partial<Record<TechPackSection, string>> {
   const scope = companyId === null ? {} : { companyId }
   const out: Partial<Record<TechPackSection, string>> = {}
-  if (!can(actor, 'product.routing.view', scope)) out.CONSTRUCTION = `The ${SECTION_WORDS.CONSTRUCTION.toLowerCase()} section shows the routing: it needs the right to see the routing.`
+  if (!can(actor, 'product.routing.view', scope)) out.CONSTRUCTION = NOT_IN_YOUR_ACCESS
   if (!can(actor, 'compliance.certificates.view', scope)) {
-    out.PROTECTION = `The ${SECTION_WORDS.PROTECTION.toLowerCase()} section shows the certificates: it needs the right to see the certificates.`
-    out.COMPLIANCE = `The ${SECTION_WORDS.COMPLIANCE.toLowerCase()} section shows the certificates: it needs the right to see the certificates.`
+    out.PROTECTION = NOT_IN_YOUR_ACCESS
+    out.COMPLIANCE = NOT_IN_YOUR_ACCESS
   }
   return out
 }
@@ -63,7 +68,7 @@ export interface Composed {
 export async function composeTechPack(
   caller: CommandCaller,
   target: { readonly style: TechPackStyleRow; readonly revision: RevisionRow },
-  ask: { readonly audience: TechPackAudience; readonly language: TechPackLanguage; readonly sections: readonly TechPackSection[]; readonly companyId: string | null; readonly costs: boolean },
+  ask: { readonly audience: TechPackAudience; readonly language: TechPackLanguage; readonly sections: readonly TechPackSection[]; readonly companyId: string | null },
 ): Promise<Composed> {
   const context = contextOf(caller)
   const actor = actorOf(context)
@@ -78,7 +83,6 @@ export async function composeTechPack(
       construction: wanted.has('CONSTRUCTION') && notAllowed.CONSTRUCTION === undefined,
       compliance,
       companyId: ask.companyId,
-      costs: ask.costs,
       seesTestsOf: (companyId) => can(actor, 'compliance.certificates.view', { companyId }),
     }),
   )
@@ -90,7 +94,6 @@ export async function techPackFor(caller: CommandCaller, styleId: string, revisi
   const context = contextOf(caller)
   const target = await readTechPackTarget(caller, styleId, revisionId)
   const companyId = companyOfCopy(context, target.style, query.companyId, 'querystring')
-  const costs = query.audience === 'INTERNAL' && heldGrains(actorOf(context)).has('cost')
-  const { view } = await composeTechPack(caller, target, { audience: query.audience, language: query.language, sections: orderedSections(query.sections), companyId, costs })
+  const { view } = await composeTechPack(caller, target, { audience: query.audience, language: query.language, sections: orderedSections(query.sections), companyId })
   return view
 }

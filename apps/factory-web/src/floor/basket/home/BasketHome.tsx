@@ -10,18 +10,19 @@ import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
 import { useUndoChanges } from '../undo/use-undo'
-import { useBasketScan, useDepartmentPick, useSeen } from './home-kit'
+import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
 import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
 /**
- * owb-fl5 step 1 — the basket home's container: a PHONE's Home (`/floor`, lead settle 9) and a tablet's Baskets tile
- * (`/floor/baskets`). It reads `GET /production/baskets/home` (again when the network comes back, after a department pick, after an
+ * owb-fl5 step 1 — the basket home's container: a PHONE's Home (`/floor`, lead settle 9); owr-s5-4 (R6 D8): a production station's
+ * tablet's Home too (`/floor`; owb-fl5's Baskets tile and `/floor/baskets` are gone). It reads `GET /production/baskets/home` (again when the network comes back, after a department pick, after an
  * Undo), keeps what this person opened of For you on the device only (settle 12), and sends:
- *   a scan       a tablet's scan field: a basket's card opens its page on a phone (tasks/routes.ts basketPageFor); a tablet keeps
- *                today's router; a badge switches the person; anything else opens Scan anything (home-kit.ts)
+ *   a scan       a tablet's scan field: a basket's card opens its page (tasks/routes.ts basketPageFor; owr-s5-4: on a production
+ *                station's tablet too); another tablet keeps today's router; a badge switches the person; anything else opens Scan
+ *                anything (home-kit.ts)
  *   Scan a basket   a phone's big button: the phone's Scan page
  *   a tap        a For you line or a card opens the basket (one tap); the Chains part opens Chains
- *   the pick     a tablet: `POST /floor/session/department` from its top bar; a phone: the head's pill on every page (owb-fl-lm1)
+ *   the pick     the head's pill on every page (owb-fl-lm1; owr-s5-4: a production station's tablet too); any other device: its top bar
  * owb-fl-lm1: its read tells the phone's head the session's department; a pick in the head reads the lists again.
  * owb-fl-lm7 (P/floor.js linesCard): the Chains part names this device's step (the chain's step in the phone's department) and that
  * step's done / all pieces; with no step of its own, how many steps are done of how many. A PHONE has no line of its own: its chain is
@@ -35,7 +36,9 @@ export function BasketHome() {
   const router = useFloorRouter()
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
   const { me, device, api, online, floorLocale: locale, sessionEnded } = store
-  const phone = me?.device.mode === 'PHONE'
+  // owr-s5-4 (R6 D8): a tablet at a production station draws this home as the phone does (the head, the tab row, its chain by
+  // department); the big Scan button stays the PHONE's (`scanField`: a tablet keeps its scan field, which its hand scanner types into).
+  const phone = onBasketDevice(me)
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: !phone })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [flash] = useState<DoneFlash | null>(() => peekFlash())
@@ -126,6 +129,7 @@ export function BasketHome() {
         chain: chain && (lineId || phone) ? homeChainOf(chain, current?.id ?? null) : null,
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans,
+        scanField: me.device.mode !== 'PHONE',
       }}
       onFrame={onFrame}
       onAction={onAction}

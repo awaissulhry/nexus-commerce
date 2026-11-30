@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isLegalKey, isStorageKey, storageKeyFor } from '@nexus/factory-domain/files/keys'
 import type { Prisma } from './generated/prisma/client'
+import { SEED_FONT } from './seed-font'
 import { SEED_PICTURES, type SeedPictureKind } from './seed-pictures'
 
 /**
@@ -16,7 +17,9 @@ import { SEED_PICTURES, type SeedPictureKind } from './seed-pictures'
  *                     image/jpeg         a 160 × 160 garment as the order workflow's prototype draws it (seed-pictures.ts),
  *                                        picked from the name, the name in COM segments; a row too small for it (under
  *                                        about 4 KB) keeps a 32 × 32 grey baseline JPEG
- *                     application/pdf    one A4 page that names the file and says it is made-up seed data
+ *                     application/pdf    one A4 page that names the file and says it is made-up seed data, in Inter, the
+ *                                        design-system font, embedded (owr-s3-7b: seed-font.ts, a fixed printable-ASCII
+ *                                        subset, about 7 KB packed), so a viewer never stands in its own Helvetica or Arial
  *                     video/mp4          one 32 × 32 frame (H.264), a `free` box after it
  *                     audio/webm         0.2 s of silence (Opus), a Void element at the end of its Segment
  *                     application/zip    one stored README.txt; application/xml an XML document; text/csv a header and
@@ -24,7 +27,8 @@ import { SEED_PICTURES, type SeedPictureKind } from './seed-pictures'
  *   seedFile        the row with the SHA-256 of those bytes and the key the files platform's key rule (factory-domain
  *                   files/keys.ts) makes for that row: its company (or the tenant), `legal/` exactly for the fiscal archive, the
  *                   year of its createdAt (taken from the row, so a row in the seeds' moving future keeps a true key). A seed
- *                   whose key breaks the rule otherwise fails at once.
+ *                   whose key breaks the rule otherwise fails at once. A PDF row is at least SEED_PDF_BYTES: a seed's smaller
+ *                   one is raised to it (owr-s3-7b: the embedded Inter does not fit the 1–5 KB the seeds name).
  *   seedFileKey     a key made by that rule, for a seed that builds a new one.
  *
  * Every name and text is made up. Nothing here touches a store or the database.
@@ -174,9 +178,26 @@ function jpeg(file: SeedFileFacts, label: string): Buffer {
   return fit(file, garment(0).length <= file.sizeBytes ? garment : build(GREY_JPEG))
 }
 
-// ---- PDF: one A4 page with two lines of Helvetica, a classic cross-reference table ------------------------------------
+// ---- PDF: one A4 page with two lines of Inter (embedded), a classic cross-reference table -------------------------------
 
 const pdfText = (text: string): string => ascii(text).replace(/[\\()]/g, (c) => `\\${c}`)
+
+/**
+ * The least bytes a seeded PDF row holds (owr-s3-7b): its page embeds Inter (seed-font.ts, about 7 KB packed), so the smallest
+ * seed PDF is about 8 KB; this leaves room for a long name. seedFile raises a seed's smaller PDF row to it.
+ */
+export const SEED_PDF_BYTES = 12_288
+
+/**
+ * The page's font: a simple TrueType font (WinAnsiEncoding; seed-files.ts writes printable ASCII only) whose file is
+ * seed-font.ts's subset, as it is (already deflated). Objects 4, 7 and 8 of every seed PDF.
+ */
+const FONT_FILE = Buffer.from(SEED_FONT.deflated, 'base64').toString('latin1')
+const FONT_OBJECTS = [
+  `<< /Type /Font /Subtype /TrueType /BaseFont /${SEED_FONT.baseFont} /FirstChar ${SEED_FONT.firstChar} /LastChar ${SEED_FONT.lastChar} /Widths [${SEED_FONT.widths.join(' ')}] /FontDescriptor 7 0 R /Encoding /WinAnsiEncoding >>`,
+  `<< /Type /FontDescriptor /FontName /${SEED_FONT.baseFont} /FontFamily (${SEED_FONT.family}) /Flags 32 /FontBBox [${SEED_FONT.bbox.join(' ')}] /ItalicAngle 0 /Ascent ${SEED_FONT.ascent} /Descent ${SEED_FONT.descent} /CapHeight ${SEED_FONT.capHeight} /StemV ${SEED_FONT.stemV} /FontFile2 8 0 R >>`,
+  `<< /Length ${FONT_FILE.length} /Length1 ${SEED_FONT.length1} /Filter /FlateDecode >>\nstream\n${FONT_FILE}\nendstream`,
+] as const
 
 function pdf(file: SeedFileFacts, label: string): Buffer {
   const build = (pad: number): Buffer => {
@@ -185,9 +206,11 @@ function pdf(file: SeedFileFacts, label: string): Buffer {
       '<< /Type /Catalog /Pages 2 0 R >>',
       '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
       '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+      FONT_OBJECTS[0],
       `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
       `<< /Title (${pdfText(file.originalName)}) /Producer (factory seed) >>`,
+      FONT_OBJECTS[1],
+      FONT_OBJECTS[2],
     ]
     // Padding: comment lines of spaces before the first object (a reader skips comments); a last single byte is a newline.
     const padding = Buffer.alloc(pad, 0x20)
@@ -380,7 +403,8 @@ export function seedFileKeyProblem(tenantId: string, row: { readonly id: string;
  * owner, kind and random part; its YEAR is the year of the row's createdAt (B-W2b-F59, round 2: a row dated in the seeds'
  * future through seedAt crosses into the next year as the days pass, so a written year would rot). Any other difference from
  * the files platform's rule throws. A copy of another seeded file (sourceFileId: the database checks the two hashes match)
- * holds that file's bytes: pass its row.
+ * holds that file's bytes: pass its row. A PDF row (and the row a copy names) under SEED_PDF_BYTES is raised to it
+ * (owr-s3-7b), so its bytes can hold the embedded Inter; every other row keeps its size.
  */
 export function seedFile(tenantId: string, row: Omit<Prisma.StoredFileCreateManyInput, 'sha256'>, options: { readonly bytesOf?: SeedFileFacts } = {}): Prisma.StoredFileCreateManyInput {
   const at = row.createdAt === undefined || row.createdAt === null ? null : new Date(row.createdAt)
@@ -390,8 +414,14 @@ export function seedFile(tenantId: string, row: Omit<Prisma.StoredFileCreateMany
     const made = storageKeyFor({ tenantId, companyId: row.companyId ?? null, kind: row.kind, now: at, random: storageKey.slice(storageKey.lastIndexOf('/') + 1) })
     if (yearless(made) === yearless(storageKey)) storageKey = made
   }
-  const keyed = { ...row, storageKey }
+  const keyed = pdfSized({ ...row, storageKey })
   const problem = seedFileKeyProblem(tenantId, keyed)
   if (problem) throw new Error(problem)
-  return { ...keyed, sha256: seedFileSha256(options.bytesOf ?? keyed) }
+  return { ...keyed, sha256: seedFileSha256(options.bytesOf ? pdfSized(options.bytesOf) : keyed) }
+}
+
+/** owr-s3-7b: a PDF row under SEED_PDF_BYTES at SEED_PDF_BYTES; anything else as it is. */
+function pdfSized<Row extends { readonly contentType: string; readonly sizeBytes: number }>(row: Row): Row {
+  const pdfRow = row.contentType.split(';')[0]!.trim().toLowerCase() === 'application/pdf'
+  return pdfRow && row.sizeBytes < SEED_PDF_BYTES ? { ...row, sizeBytes: SEED_PDF_BYTES } : row
 }

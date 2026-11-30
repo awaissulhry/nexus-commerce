@@ -1,17 +1,18 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { mmOf, placementProblems, type PlacementAsk } from '@nexus/factory-domain/production/print-start/placement'
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions' // owr-s3-6: body data
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
 import { isOnOrder } from '../../sales/orders/on-the-order'
 import { officeContextOf } from '../work-orders/access'
-import { designFilesOf, goodsLinesOf } from '../print-start/store'
+import { designFilesOf, goodsLinesOf, measurementFilesOf } from '../print-start/store'
 
 /**
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
@@ -26,6 +27,15 @@ import { designFilesOf, goodsLinesOf } from '../print-start/store'
  * Who: production.print.start over the order's company and customer, or the Factory designer ON the order (orders.view.own and S2's
  * isOnOrder: a follower of the order or its request, or the customer's factory designer) — anyone else gets the not-found of an
  * unknown order. `placedOf()` gives S2's Design desk its "0 of 3 placed" (never a stop).
+ *
+ * owr-s3-6 (COVERAGE O2; prototype ui.js qrModal's Measurement-page switch): a MEASUREMENT page (the line's newest measurement sheet,
+ * page 1, which the print sheet draws after its design page) keeps its code's place in its OWN table (MeasurementPagePlacement: the
+ * design table's guard keeps a scan code off body data, and stays as it is). The same people place it, AND only a reader of
+ * measurements over the order (sales.measurements.view: body data) — the list shows the measurement pages and their places only to them:
+ *
+ *   PUT /production/orders/:orderId/measurement-placements/:salesOrderLineId   one place on the line's measurement page (page 1), the
+ *                                                                              page's sides kept with it; ONE audit row (no body data:
+ *                                                                              ids and millimetres only)
  */
 
 type Reader = FactoryClient | CommandTx
@@ -66,9 +76,16 @@ async function placingOrder(caller: CommandCaller, orderId: string) {
   return { order, context }
 }
 
+/** owr-s3-6: whether the caller reads measurements over the order (a measurement page is body data). */
+const readsMeasurements = (context: ReturnType<typeof officeContextOf>, order: { readonly companyId: string; readonly partyId: string }): boolean =>
+  can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
+
+const MEASUREMENT_COLUMNS = { id: true, salesOrderLineId: true, fileId: true, page: true, xMm: true, yMm: true, sizeMm: true, version: true, placedAt: true, placedById: true } as const
+
 /** GET /production/orders/:orderId/placements. */
 export async function listPlacements(caller: CommandCaller, orderId: string) {
-  const { order } = await placingOrder(caller, orderId)
+  const { order, context } = await placingOrder(caller, orderId)
+  const sheets = readsMeasurements(context, order)
   return caller.withClient(async (client) => {
     const rows = await client.scanCodePlacement.findMany({ where: { salesOrderId: order.id }, select: PLACEMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] })
     const names = await namesOf(client, rows.map((row) => row.placedById))
@@ -79,8 +96,65 @@ export async function listPlacements(caller: CommandCaller, orderId: string) {
       return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
     })
     const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
-    return { placements: rows.map((row) => viewOf(row, names)), pages, printed }
+    // owr-s3-6: the measurement pages and their places — a reader of measurements only.
+    const measures = sheets ? await measurementFilesOf(client, lines) : new Map<string, { fileId: string; contentType: string }>()
+    const measurementPages = lines.flatMap((line) => {
+      const file = measures.get(line.id)
+      return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType }] : []
+    })
+    const measureRows = sheets ? await client.measurementPagePlacement.findMany({ where: { salesOrderId: order.id }, select: MEASUREMENT_COLUMNS, orderBy: [{ salesOrderLineId: 'asc' }, { page: 'asc' }, { id: 'asc' }] }) : []
+    const measureNames = await namesOf(client, measureRows.map((row) => row.placedById))
+    return { placements: rows.map((row) => viewOf(row, names)), pages, printed, measurementPages, measurementPlacements: measureRows.map((row) => viewOf(row, measureNames)) }
   })
+}
+
+/**
+ * PUT /production/orders/:orderId/measurement-placements/:salesOrderLineId (owr-s3-6, see the module's head): the line's measurement
+ * page's place — the newest measurement sheet of the line, its first page, a square of at least 20 mm wholly inside the page (the same
+ * rule as a design page); one row per line, file and page (a second save moves it, at its version).
+ */
+export async function saveMeasurementPlacement(caller: CommandCaller, orderId: string, lineId: string, body: PlacementInput, idempotencyKey?: string) {
+  const { order, context } = await placingOrder(caller, orderId)
+  if (!readsMeasurements(context, order)) throw new ForbiddenError('A measurement page is body data: only a reader of measurements places its code.')
+  const problems = [...placementProblems(body), ...(body.page !== 1 ? [{ path: 'body/page', message: 'A measurement page prints its first page.' }] : [])]
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The place does not hold together.', problems)
+  const { result } = await command(caller, { name: 'production.placeMeasurementScanCode', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
+    const { tx } = tools
+    const line = isUuid(lineId) ? await tx.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true } }) : null
+    if (!line) throw new NotFoundError('Sales order line not found.')
+    const sheet = (await measurementFilesOf(tx, (await goodsLinesOf(tx, order.id)).filter((goods) => goods.id === line.id))).get(line.id)
+    if (!sheet || sheet.fileId !== body.fileId) throw new ValidationError("Not the line's measurement sheet.", [{ path: 'body/fileId', message: "Expected the line's newest AVAILABLE measurement sheet." }])
+    await tx.$queryRaw`SELECT 1 FROM "SalesOrderLine" WHERE "id" = ${line.id}::uuid FOR UPDATE`
+    const existing = await tx.measurementPagePlacement.findFirst({ where: { salesOrderLineId: line.id, fileId: body.fileId, page: body.page }, select: MEASUREMENT_COLUMNS })
+    const place = { xMm: mmOf(body.xMm), yMm: mmOf(body.yMm), sizeMm: mmOf(body.sizeMm), pageWidthMm: mmOf(body.pageWidthMm), pageHeightMm: mmOf(body.pageHeightMm) }
+    let id: string
+    if (existing) {
+      if (body.version !== undefined && body.version !== existing.version) throw new StaleVersionError('MeasurementPagePlacement', existing.id, existing.version, body.version)
+      id = existing.id
+      await tx.measurementPagePlacement.update({ where: { id }, data: { ...place, version: { increment: 1 }, placedAt: tools.now, placedById: context.actorId }, select: { id: true } })
+    } else {
+      id = newId()
+      await tx.measurementPagePlacement.create({ data: { id, companyId: order.companyId, partyId: order.partyId, salesOrderId: order.id, salesOrderLineId: line.id, fileId: body.fileId, page: body.page, ...place, placedAt: tools.now, placedById: context.actorId }, select: { id: true } })
+    }
+    // Ids and millimetres only: never a word of the sheet.
+    tools.audit({
+      action: 'production.placeMeasurementScanCode',
+      recordType: 'MeasurementPagePlacement',
+      recordId: id,
+      companyId: order.companyId,
+      before: existing ? { xMm: String(existing.xMm), yMm: String(existing.yMm), sizeMm: String(existing.sizeMm) } : null,
+      after: { salesOrderId: order.id, salesOrderLineId: line.id, fileId: body.fileId, page: body.page, xMm: place.xMm, yMm: place.yMm, sizeMm: place.sizeMm },
+    })
+    const row = (await tx.measurementPagePlacement.findUniqueOrThrow({ where: { id }, select: MEASUREMENT_COLUMNS }))!
+    return viewOf(row, await namesOf(tx, [row.placedById]))
+  })
+  return result
+}
+
+/** owr-s3-6: the order's measurement-page places by line, file and page (the print sheet reads them, for a reader of measurements). */
+export async function measurementPlacementsOf(db: Reader, orderId: string): Promise<Map<string, { xMm: number; yMm: number; sizeMm: number }>> {
+  const rows = await db.measurementPagePlacement.findMany({ where: { salesOrderId: orderId }, select: { salesOrderLineId: true, fileId: true, page: true, xMm: true, yMm: true, sizeMm: true } })
+  return new Map(rows.map((row) => [placeKey(row.salesOrderLineId, row.fileId, row.page), { xMm: Number(String(row.xMm)), yMm: Number(String(row.yMm)), sizeMm: Number(String(row.sizeMm)) }]))
 }
 
 export interface PlacementInput extends PlacementAsk {

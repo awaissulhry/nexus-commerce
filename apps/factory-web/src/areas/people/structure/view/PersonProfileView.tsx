@@ -23,6 +23,7 @@ import '../structure.css'
  * owb-ss-lm3b (look match; prototype personBand / personBody): the band in the shell's band row (back to the home unit, the letters, the
  * name, the role, the acts); Where this person works and Role side by side, then Picture (letters only: no photo, Owner decision K) and
  * Facts. "Can work in", "Lend…" and "Take the person out…" have no read or command here yet (said in look/S3-teams-org.md).
+ * owr-s3-5 step 4: Facts carries the person's own facts (Admin › Fields, EMPLOYEE); "Take the person out…" starts the leaver steps.
  */
 
 export interface PersonProfileModel {
@@ -51,8 +52,10 @@ export interface PersonProfileModel {
   readonly canWorkIn?: readonly string[] | null
   /** owb-ss-lm3e: the band's "Lend…" (people.loans.manage, a team member who does not lead it). */
   readonly lend?: boolean
-  /** owb-ss-lm3e: the band's "Take the person out…" (today's team moves). */
+  /** owr-s3-5 step 4 (R6 B7): the band's "Take the person out…" — today's leaver steps (people.leavers.manage only). */
   readonly takeOut?: boolean
+  /** owr-s3-5 step 4 (R6 B8; prototype org.js Facts): the person's own facts that are set, after phone, language and "with us since". */
+  readonly ownFacts?: readonly { readonly label: string; readonly value: string }[]
 }
 
 
@@ -80,6 +83,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
         ...(model.phone && facts.phone ? [{ label: t('facts.phone'), value: facts.phone }] : []),
         { label: t('facts.speaks'), value: t(`speaks.${facts.locale}`) === `speaks.${facts.locale}` ? facts.locale.toUpperCase() : t(`speaks.${facts.locale}`) },
         { label: t('facts.since'), value: formatDate(facts.startDate, { locale }) },
+        ...(model.ownFacts ?? []),
       ]
     : []
   return (

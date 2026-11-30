@@ -148,7 +148,31 @@
     "onlyYou": "Only you see this.",
     "settings": "Settings",
     "recordNone": "Nothing yet. Your scans show here.",
-    "recordOpen": "Open my record"
+    "rec": {
+      "what": {
+        "basket": "Basket",
+        "problem": "Problem",
+        "photo": "Photo",
+        "quality": "Quality check",
+        "moved": "Moved",
+        "undone": "Undone",
+        "first": "Do this first",
+        "late": "Will be late",
+        "teamAsk": "Team asks",
+        "teamMissing": "People missing",
+        "tell": "Tell the office",
+        "other": "Action"
+      },
+      "to": {
+        "working": "Working",
+        "paused": "Paused",
+        "done": "Done",
+        "told": "Told",
+        "solved": "Solved"
+      },
+      "onPhone": "On this phone",
+      "atOffice": "At the office"
+    }
   },
   "tell": {
     "title": "Tell the office",

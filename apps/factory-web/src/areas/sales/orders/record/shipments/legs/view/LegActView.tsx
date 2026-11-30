@@ -3,14 +3,14 @@
 import type { ReactElement } from 'react'
 import Link from 'next/link'
 import { Truck, Warehouse } from 'lucide-react'
-import { Banner, Field } from '@nexus/ui/components'
-import { Input, RadioCard } from '@nexus/ui/primitives'
+import { Banner } from '@nexus/ui/components'
+import { RadioCard } from '@nexus/ui/primitives'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { useT } from '../../../../../../../lib/i18n/provider'
 import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { Leg } from '../api'
-import { SEND_ON_MAX, sendOnActKey, sendOnHeld, sendOnLines, type LegAct, type SendOnForm } from '../model'
+import { sendOnActKey, sendOnLines, type LegAct, type OwnRefusal } from '../model'
 import '../legs.css'
 
 /**
@@ -19,6 +19,10 @@ import '../legs.css'
  * both optional; the yellow line "No label from the customer yet" while the customer sent none; after a 409 the yellow line of the
  * payment that is due, in words and with no amount, and the act says "Send it anyway"). With several shipments that fit, the person picks
  * one first. The order's Shipments tab, the Warehouse shipment record and Our warehouses all open it. Draws its model; fetches nothing.
+ *
+ * owr-s3-5 (R6 B2, B3): drawn only when the one press cannot act at once — several shipments fit, none fits, or the act came back refused
+ * or warned. Send on has no carrier and no tracking field (the design asks none); the payment that is due is a yellow line before the
+ * press when the legs read says so; no sale DDT yet → its own words and the link to the shipment's Documents in Warehouse.
  */
 
 export interface LegChoice {
@@ -39,17 +43,19 @@ export interface LegActViewModel {
   readonly leg: Leg | null
   /** The picked shipment's home in Warehouse (DDT, pack, labels stay there). */
   readonly href: string | null
-  readonly form: SendOnForm
+  /** owr-s3-5: the picked shipment's Documents tab in Warehouse (where the sale DDT is issued: one path). */
+  readonly ddtHref: string | null
   readonly warnings: readonly OrderWarningKind[] | null
   readonly busy: boolean
   /** A refused act, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  /** owr-s3-5: a refusal the window has its own words for (no sale DDT yet). */
+  readonly refused: { readonly code: OwnRefusal } | null
 }
 
 export interface LegActViewActions {
   readonly onClose: () => void
   readonly onPick?: (shipmentId: string) => void
-  readonly onForm?: (form: SendOnForm) => void
   readonly onAct?: () => void
   readonly onRetry?: () => void
 }
@@ -63,11 +69,10 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
   const arrived = model.act === 'ARRIVED'
   const choice = model.choices.find((entry) => entry.shipmentId === model.picked) ?? null
   const ready = model.state === 'ready' && model.leg !== null
-  const sendHeld = sendOnHeld(model.form, model.busy)
-  const held = !ready ? t('leg.held.nothing') : arrived ? (model.busy ? t('leg.held.busy') : null) : sendHeld ? t(sendHeld.key, sendHeld.params) : null
+  const held = !ready ? t('leg.held.nothing') : model.busy ? t('leg.held.busy') : null
   const title = arrived ? t('leg.arrived.title') : t('leg.sendOn.title')
   const subtitle = choice ? [choice.number, choice.place].filter(Boolean).join(' · ') : undefined
-  const act = model.state === 'ready' ? { words: arrived ? t('leg.arrived.act') : t(sendOnActKey(model.warnings)), onAct: () => actions.onAct?.(), held, busy: model.busy } : null
+  const act = model.state === 'ready' ? { words: arrived ? t('leg.arrived.act') : t(sendOnActKey(model.leg, model.warnings)), onAct: () => actions.onAct?.(), held, busy: model.busy } : null
   return (
     // owb-ss-lm1e: the head's tinted tile is the window frame's own (WindowShell icon/tone, #2132): warehouse slate · truck blue.
     <WindowShell open={model.open} onClose={actions.onClose} icon={arrived ? Warehouse : Truck} tone={arrived ? 'slate' : 'blue'} title={title} subtitle={subtitle} act={act} size="md">
@@ -101,16 +106,18 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
                 {line.key === 'leg.noLabel' ? t('leg.noLabelWhy') : t('leg.warningWhy')}
               </Banner>
             ))}
-            <div className="fw-leg-fields">
-              <Field label={t('leg.sendOn.carrier')} hint={t('leg.sendOn.optional')}>
-                <Input size="sm" maxLength={SEND_ON_MAX} value={model.form.carrier} onChange={(event) => actions.onForm?.({ ...model.form, carrier: event.target.value })} autoComplete="off" />
-              </Field>
-              <Field label={t('leg.sendOn.tracking')} hint={t('leg.sendOn.optional')}>
-                <Input size="sm" maxLength={SEND_ON_MAX} value={model.form.trackingNumber} onChange={(event) => actions.onForm?.({ ...model.form, trackingNumber: event.target.value })} autoComplete="off" />
-              </Field>
-            </div>
             <p className="fw-leg-hint">{t('leg.sendOn.ddt')}</p>
           </>
+        ) : null}
+        {model.refused ? (
+          <Banner tone="danger" title={t(`leg.refused.${model.refused.code}.title`)}>
+            {t(`leg.refused.${model.refused.code}.body`)}{' '}
+            {model.ddtHref ? (
+              <Link className="fw-leg-link" href={model.ddtHref}>
+                {t(`leg.refused.${model.refused.code}.link`)}
+              </Link>
+            ) : null}
+          </Banner>
         ) : null}
         {model.writeProblem ? (
           <Banner tone="danger" title={s(model.writeProblem.key)}>

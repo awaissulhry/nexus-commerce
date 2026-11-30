@@ -76,6 +76,9 @@ export const THREAD_VIEW_GATES: Readonly<Record<string, Permission>> = Object.fr
   // B-TH-075's technical file (a thread record since #1571) had no gate: its page reads with the certificate register's view
   // (modules/compliance/techfiles manifest), so its conversation is listed with it (closes "every thread type has a view gate").
   TechnicalFile: 'compliance.certificates.view',
+  // owr-s1-1 (S1 THE CHAT, D2 a): a chat group is read as its thread (threads.read over its company and customer, and the group wall
+  // in mayOnThread: its people, the customer's buyer, sales, the owner) — no record view of its own; never on a waiting side.
+  ChatGroup: 'threads.read',
 } satisfies Record<string, Permission>)
 
 /** A record type's own view permission, or null: none known (never listed). */

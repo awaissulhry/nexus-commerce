@@ -6,10 +6,11 @@ import { FloorActionBar, type FloorActions } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
-import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import { floorDate } from '../../format'
+import { useFloorFormatLocale } from '../../use-floor-locale'
 import type { WelcomeCard } from '../arrival'
 
 /**
@@ -32,6 +33,8 @@ const toneOf = (tone: string) => (TONES.has(tone) ? (tone as 'danger' | 'warning
 export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewModel; onAction?: (action: 'seen' | 'continue' | 'later') => void; onFrame?: (action: FrameAction) => void }) {
   const t = useT('floor')
   const locale = useLocale()
+  // owr-s5-4 step 1: the shift's day in the floor's language (Urdu: ur-PK, Latin digits).
+  const formatLocale = useFloorFormatLocale()
   const ds = useDsWords()
   const send = (action: 'seen' | 'continue' | 'later') => onAction?.(action)
   const { card } = model
@@ -48,7 +51,7 @@ export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewMo
             <FloorCard
               icon={<MessageSquareText />}
               kind={t('signIn.welcome.note')}
-              code={`${note.shiftLabel} · ${formatDate(note.shiftDate, { locale })}`}
+              code={`${note.shiftLabel} · ${floorDate(note.shiftDate, { locale: formatLocale })}`}
               flags={note.topics.map((topic) => ({ id: topic.topic, label: locale === 'it' ? topic.labelIt : topic.labelEn, tone: toneOf(topic.tone) }))}
               labels={ds.floorCard}
             >
@@ -60,11 +63,11 @@ export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewMo
       </div>
     )
   } else if (model.refused) {
-    actions = [{ label: t('signIn.welcome.onward'), icon: <ArrowRight />, onPress: () => send('later') }]
+    actions = [{ label: t('signIn.welcome.onward'), icon: <ArrowRight className="fw-mirror" />, onPress: () => send('later') }]
     body = <FloorState tone="warning" icon={<CircleAlert />} title={t('signIn.welcome.refusedTitle')} text={t('signIn.welcome.refused', { bundle: card.item.bundleCode })} alert />
   } else {
     actions = [
-      { label: t('signIn.welcome.later'), icon: <ArrowRight />, onPress: () => send('later'), variant: 'secondary' },
+      { label: t('signIn.welcome.later'), icon: <ArrowRight className="fw-mirror" />, onPress: () => send('later'), variant: 'secondary' },
       { label: t('signIn.welcome.continue'), icon: <Play />, onPress: () => send('continue'), heldReason: model.busy ? t('signIn.welcome.resuming') : null },
     ]
     body = (

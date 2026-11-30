@@ -60,7 +60,8 @@ import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
 const todayNow = (): BusinessDate => businessDate(serverClock.now())
 
 export async function getOrder(caller: CommandCaller, orderId: string): Promise<{ order: OrderView }> {
-  const order = await officeOrder(caller, orderId)
+  // owr-s2-1 O16: the page read — a designer of the order's scope who is not on it reads "This order is with sales." (403, its issue).
+  const order = await officeOrder(caller, orderId, ORDERS_VIEW, { page: true })
   return { order: await recordAfter(caller, order.id) }
 }
 

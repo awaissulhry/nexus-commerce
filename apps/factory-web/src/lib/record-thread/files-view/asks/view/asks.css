@@ -63,12 +63,6 @@
 .fw-ask-lines svg { flex: none; margin-top: var(--nds-space-2); }
 .fw-ask-never { color: var(--nds-text-muted); }
 
-/* ── the tab: the asks beside the files from 1200 px of the tab's room (sticky while the files scroll), above them below ── */
+/* ── the tab: owr-s2-11 (M-59; prototype files.js filesTab — moved on purpose: the asks stood beside the files from 1200 px) — "Waiting
+   for files" ABOVE "Files", both full width, at every size ── */
 .fw-of-z { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
-@container pt (min-width: 1200px) {
-  .fw-of-z.has-asks { display: grid; grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
-  .fw-of-z.has-asks > #asks { position: sticky; top: var(--nds-space-8); }
-}
-@container pt (min-width: 1600px) {
-  .fw-of-z.has-asks { grid-template-columns: 440px minmax(0, 1fr); }
-}

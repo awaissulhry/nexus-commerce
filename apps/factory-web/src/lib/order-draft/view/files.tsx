@@ -1,6 +1,6 @@
 'use client'
 
-import { Mail } from 'lucide-react'
+import { Image as ImageIcon, Mail } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, FileRow } from '../../i18n/ds-parts'
 import { fileHeldKey, fileKindOf } from '../model'
@@ -47,6 +47,8 @@ export interface FilesBoxModel {
   /** The drop area's words (a key of the part). */
   dropKey: string
   accept: string
+  /** owr-s2-11 (walk 108): the order's picture file (null: the design of the first line); absent: not said on the rows. */
+  pictureId?: string | null
 }
 
 export interface FilesBoxActions {
@@ -54,7 +56,12 @@ export interface FilesBoxActions {
   onRemove?: (file: DraftFile) => void
   /** The mail only: mark a file a logo (absent: no Logo toggle). */
   onLogo?: (file: DraftFile, on: boolean) => void
+  /** owr-s2-11 (walk 108; P/portal.js composeWin file card): "Use <name> as the picture of the order" — saved at once (absent: no button). */
+  onUsePicture?: (file: DraftFile) => void
 }
+
+/** owr-s2-11 (walk 108): a file that may be the order's picture — an image or a PDF (its first page), never a size sheet. */
+const picturable = (file: Pick<DraftFile, 'contentType' | 'kind'>): boolean => file.kind !== 'SHEET' && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf')
 
 export function FilesBox({ model, actions, logo = false }: { model: FilesBoxModel; actions?: FilesBoxActions; logo?: boolean }) {
   const { t } = useDraftWords()
@@ -65,22 +72,40 @@ export function FilesBox({ model, actions, logo = false }: { model: FilesBoxMode
           {model.files.map((file) => {
             const held = fileHeldKey(file)
             const isLogo = model.logos?.includes(file.id) ?? false
+            // owr-s2-11 (walk 108; the design's file card): a file attached as "A mockup" says "mockup"; the order's picture says so.
+            const kind = logo && isLogo ? t('draftPage.files.kind.mockup') : t(`draftPage.files.kind.${fileKindOf(file)}`)
+            const isPicture = model.pictureId !== undefined && model.pictureId === file.id
+            const words = [kind, isPicture ? t('mail.isPicture') : null, held ? t(held) : null].filter(Boolean).join(' · ')
+            const usePicture =
+              logo && actions?.onUsePicture && !isPicture && !held && picturable(file) ? (
+                <Button size="sm" variant="quiet" aria-label={t('mail.usePicture', { name: file.originalName ?? '—' })} title={t('mail.usePicture', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onUsePicture?.(file)}>
+                  <ImageIcon size={14} aria-hidden />
+                </Button>
+              ) : null
             return (
               <li key={file.id}>
                 <FileRow
                   name={file.originalName ?? '—'}
                   size={file.sizeBytes}
-                  status={held ? `${t(`draftPage.files.kind.${fileKindOf(file)}`)} · ${t(held)}` : t(`draftPage.files.kind.${fileKindOf(file)}`)}
+                  status={words}
                   disabled={model.removeHeld !== null}
                   actions={
                     // R2: the Logo mark — a pressed toggle where the host can change it, else the mark as a tag on a logo.
                     logo && actions?.onLogo ? (
-                      <Button size="sm" variant={isLogo ? 'secondary' : 'quiet'} aria-pressed={isLogo} aria-label={t('mail.logoAria', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onLogo?.(file, !isLogo)}>
-                        {t('mail.logo')}
-                      </Button>
+                      <>
+                        {usePicture}
+                        <Button size="sm" variant={isLogo ? 'secondary' : 'quiet'} aria-pressed={isLogo} aria-label={t('mail.logoAria', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onLogo?.(file, !isLogo)}>
+                          {t('mail.logo')}
+                        </Button>
+                      </>
                     ) : logo && isLogo ? (
-                      <Tag tone="info">{t('mail.logo')}</Tag>
-                    ) : undefined
+                      <>
+                        {usePicture}
+                        <Tag tone="info">{t('mail.logo')}</Tag>
+                      </>
+                    ) : (
+                      usePicture ?? undefined
+                    )
                   }
                   {...(model.removeHeld === null ? { onRemove: () => actions?.onRemove?.(file) } : {})}
                 />

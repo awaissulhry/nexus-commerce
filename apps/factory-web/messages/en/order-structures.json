@@ -103,7 +103,14 @@
     "sameTitle": "Rule {n} is for exactly these orders.",
     "sameBody": "Change that rule. Two rules for the same orders are never both used.",
     "fitsWhat": "It fits {what}: {orders}.",
-    "placeN": "place {n}"
+    "placeN": "place {n}",
+    "fitsLines": "It fits {what} ({lines}): {orders}.",
+    "lines_one": "{count} line",
+    "lines_other": "{count} lines",
+    "reading": "Reading what it does now…",
+    "moreChanges_one": "and {count} more",
+    "moreChanges_other": "and {count} more",
+    "noChange": "No open order changes its structure."
   },
   "category": {
     "JACKET": "Jacket",
@@ -200,7 +207,12 @@
     "noRule": "No rule uses it yet.",
     "follows_one": "{what} follows it: {orders}.",
     "follows_other": "{what} follow it: {orders}.",
-    "noOrder": "No open order follows it now."
+    "noOrder": "No open order follows it now.",
+    "ownRoute": "Its own route",
+    "openBuilder": "Open the route builder",
+    "build": "Build the route…",
+    "templatesUnread": "The ready-made routes could not be read.",
+    "builderSub": "{name} · every line that follows this structure takes this route"
   },
   "order": {
     "title": "Order structure",
@@ -299,7 +311,11 @@
   },
   "sum": {
     "route": "route as the product says",
-    "teamByHand": "team by hand"
+    "teamByHand": "team by hand",
+    "steps": "{steps}",
+    "template": "{name}",
+    "own_one": "its own route · {count} step",
+    "own_other": "its own route · {count} steps"
   },
   "fromIn": {
     "rule": "by a rule",
@@ -336,5 +352,8 @@
     "structureReopened": "Structure opened again: {name}",
     "orderByHand": "{order}: chosen by hand → {name}",
     "orderBack": "{order}: back to the rules"
+  },
+  "route": {
+    "unknownDept": "Step {n}"
   }
 }

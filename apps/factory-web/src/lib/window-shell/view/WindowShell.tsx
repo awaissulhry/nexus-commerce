@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
-import { Minus, type LucideIcon } from 'lucide-react'
+import { Info, Minus, type LucideIcon } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
 import { actHeldOf, windowFootOf, windowKeyOf, type WindowTone } from '../model'
@@ -52,8 +52,12 @@ export interface WindowShellProps {
    * still scrolling); a phone always gets the bottom sheet (`full`: the whole phone screen).
    */
   readonly size?: 'md' | 'lg' | 'xl' | 'full'
-  /** owb-of-lm6 (prototype ui.js modalShell + M_ICON): the head's icon tile, left of the name, in its tone (one of the DS group tones). */
-  readonly icon?: LucideIcon
+  /**
+   * owb-of-lm6, owr-b-10 (prototype ui.js:285 modalShell + M_ICON): the head's icon tile, left of the name, in its tone (one of the DS
+   * group tones) — drawn by the factory Modal (lib/i18n/ds-parts, view/WindowTitle). Absent: the design's own default, `Info` in
+   * slate (every window of the design has a tile); null: none.
+   */
+  readonly icon?: LucideIcon | null
   readonly tone?: WindowTone
   /** owb-of-lm6: a minimise button in the head (the host keeps what is typed and draws the window small). Absent: none. */
   readonly onMinimise?: () => void
@@ -65,7 +69,7 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, icon: Icon, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, more, size = 'md', closeHeld = null, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null })
@@ -114,24 +118,14 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
     }
   })
 
-  // owb-of-lm6: the head's icon tile beside the name; the minimise button among the head's actions (before the DS X).
-  const named = Icon ? (
-    <span className="fw-wsh-title">
-      <span className={`fw-wsh-tile fw-wsh-tone-${tone}`} aria-hidden="true">
-        <Icon size={16} />
-      </span>
-      <span className="fw-wsh-title-w">{title}</span>
-    </span>
-  ) : (
-    title
-  )
+  // owb-of-lm6: the minimise button among the head's actions (before the DS X). owr-b-10: the head's icon tile is the factory Modal's.
   const headActions = onMinimise ? (
     <Button size="sm" variant="quiet" className="fw-wsh-min" aria-label={t('minimise')} title={t('minimise')} onClick={onMinimise}>
       <Minus size={16} aria-hidden />
     </Button>
   ) : undefined
   return (
-    <Modal open={open} onClose={onClose} title={named} subtitle={subtitle} size={size} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
+    <Modal open={open} onClose={onClose} icon={icon} tone={tone} title={title} subtitle={subtitle} size={size} className={size === 'full' ? 'fw-wsh fw-wsh-full' : 'fw-wsh'} headerActions={headActions} sheet closeHeld={closeHeld} footer={<>{parts}</>}>
       <div ref={body} className="fw-wsh-body">
         {children}
       </div>

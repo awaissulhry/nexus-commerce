@@ -10,7 +10,8 @@
   "send": {
     "note": "Aggiungi la nota",
     "reply": "Invia a {party}",
-    "portal": "Pubblica per {party}"
+    "portal": "Pubblica per {party}",
+    "floor": "Invia al reparto"
   },
   "live": {
     "note": "Nota d'ufficio — la leggono solo i tuoi colleghi",
@@ -50,7 +51,9 @@
     "label": "Per il reparto",
     "on": "I tablet di {record} la mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, nessun file, nessun nome. Nessuno registra chi l'ha letta.",
     "long": "Il tablet mostra i primi {limit} caratteri.",
-    "locked": "La nota che correggi è sui tablet: anche la correzione va lì."
+    "locked": "La nota che correggi è sui tablet: anche la correzione va lì.",
+    "pick": "Quale ordine di lavoro?",
+    "pickCancel": "Non inviare ora al reparto"
   },
   "drop": {
     "note": "Rilascia i file per aggiungerli a questa nota d'ufficio (solo ufficio)",
@@ -84,5 +87,46 @@
   "modeMenu": {
     "reply": "Rispondi a {party} via email",
     "portal": "Nel portale di {party}"
+  },
+  "photo": {
+    "office": "Invia una foto",
+    "portal": "Inviate una foto"
+  },
+  "file": {
+    "office": "Invia un file (PDF, Excel)",
+    "portal": "Inviate un file (PDF, Excel)"
+  },
+  "voice": {
+    "office": {
+      "record": "Registra un messaggio vocale",
+      "cancel": "Ferma ed elimina la registrazione",
+      "send": "Invia il messaggio vocale",
+      "failed": "Non è stato possibile usare il microfono. Consentilo nel browser e riprova."
+    },
+    "portal": {
+      "record": "Registrate un messaggio vocale",
+      "cancel": "Fermate ed eliminate la registrazione",
+      "send": "Inviate il messaggio vocale",
+      "failed": "Non è stato possibile usare il microfono. Consentitelo nel browser e riprovate."
+    },
+    "recording": "Registrazione…"
+  },
+  "aud": {
+    "customer": "Lo vede il cliente",
+    "office": "Nota d'ufficio",
+    "floor": "Per il reparto"
+  },
+  "hint": {
+    "customer": "Il cliente legge questo messaggio.",
+    "office": "Solo l'ufficio legge questa nota.",
+    "floor": "Il reparto legge questo messaggio. Il cliente no."
+  },
+  "refusal": {
+    "NO_WORK_ORDER": "Questo ordine non ha ancora un ordine di lavoro: al reparto non è arrivato nulla.",
+    "FLOOR_PRICE": "Il reparto non legge mai un prezzo. Togli l'importo dal testo.",
+    "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
+    "TOO_MANY_VOICE": "Questa chat contiene già tutti i messaggi vocali possibili.",
+    "GROUP_DELETED": "Questo gruppo è stato eliminato: non si può più scrivere.",
+    "other": "Non è stato possibile inviarlo. Riprova."
   }
 }

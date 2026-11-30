@@ -1,6 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { MONITORING_BASES, REFERENCE_MAX, isMonitoringBasis, type MonitoringBasis, type ScanSubject } from '../../production/settings/monitoring'
-import type { GatePurpose } from './purposes'
+import { takesBodyBasis, type GatePurpose } from './purposes'
 
 /**
  * The legal gate per site and purpose (B-W2b-27; W2b plan §2 GATE-LABOUR and §12 "two purposes in one gate"; features
@@ -14,6 +14,9 @@ import type { GatePurpose } from './purposes'
  *   PERFORMANCE  one person's work figures are monitoring (art. 4 c.1): the site's recorded legal basis (Production ›
  *                Settings, B-W1-37: the RSU/RSA agreement, the Ispettorato's authorisation, or counsel's written
  *                opinion), the worker notice and the impact assessment.
+ *   FLOOR_CHAT   owr-s5-1a (D13): the floor chat (the workers' messages, photos and voice notes on the floor phones and
+ *                tablets) — the worker notice that covers it, the impact assessment, and the basis kept (counsel's opinion,
+ *                or an agreement if the company has one; the adviser decides) with its reference, typed at switch-on.
  *
  * Switching on asks for a fresh code (step-up) and a reason, and records the company's worker notice in force and its
  * stored impact assessment (the DPIA record of that purpose: Admin › Privacy & notices). Switching off ends the row
@@ -25,11 +28,13 @@ import type { GatePurpose } from './purposes'
 export const GATE_LAW: Readonly<Record<GatePurpose, string>> = Object.freeze({
   ATTENDANCE: 'Statuto dei Lavoratori art. 4 c.2 (the notice under c.3); GDPR arts. 13, 35',
   PERFORMANCE: 'Statuto dei Lavoratori art. 4 c.1; GDPR arts. 5, 13, 35',
+  FLOOR_CHAT: 'Statuto dei Lavoratori art. 4 (the notice under c.3); GDPR arts. 5, 13, 35',
 })
 
 export const GATE_PURPOSE_WORDS: Readonly<Record<GatePurpose, string>> = Object.freeze({
   ATTENDANCE: 'attendance data (clock-in, attendance days, the LUL calendar)',
   PERFORMANCE: "one person's work figures (efficiency, labour records, My day)",
+  FLOOR_CHAT: "the floor chat (the workers' messages, photos and voice notes on the floor)",
 })
 
 /** The bases that can cover team leads seeing one person's figures (the database's rule too). */
@@ -54,6 +59,7 @@ export const gateOpen = (row: Pick<GateRow, 'switchedOffAt'> | null | undefined)
 
 /** What a closed gate answers to a read of one person's data, in words (the refusal's message). */
 export function gateClosedWords(purpose: GatePurpose): string {
+  if (purpose === 'FLOOR_CHAT') return 'The floor chat is switched off at this site: it opens when the worker notice and the impact assessment that cover it are on record and the Owner switches it on (Statuto dei Lavoratori art. 4; GDPR art. 35).'
   return purpose === 'ATTENDANCE'
     ? 'Attendance data is switched off at this site: it opens when the worker notice and the impact assessment are on record and the Owner switches it on (Statuto dei Lavoratori art. 4 c.2-3; GDPR art. 35).'
     : "One person's work figures are switched off at this site: they open when the site's legal basis (a union agreement, the Ispettorato's authorisation or counsel's opinion), the worker notice and the impact assessment are on record and the Owner switches them on (Statuto dei Lavoratori art. 4 c.1)."
@@ -157,18 +163,24 @@ export function switchOnProblems(input: SwitchOnInput): Issue[] {
   for (const missing of gateReadiness(facts).missing) {
     problems.push({ path: missing.code === 'SITE_BASIS' ? 'site/legalBasis' : missing.code === 'DPIA' ? 'company/dpia' : 'company/workerNotice', message: missing.words })
   }
-  if (facts.purpose === 'ATTENDANCE') {
+  if (takesBodyBasis(facts.purpose)) {
     const kind = input.basis?.kind
     const reference = input.basis?.reference
     if (!isMonitoringBasis(kind)) {
-      problems.push({ path: 'body/basis/kind', message: `Choose the basis kept for attendance (${MONITORING_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.` })
+      problems.push({
+        path: 'body/basis/kind',
+        message:
+          facts.purpose === 'FLOOR_CHAT'
+            ? `Choose the basis kept for the floor chat (${MONITORING_BASES.join(', ')}): counsel's written opinion, or an agreement with the workers' representatives if the company has one.`
+            : `Choose the basis kept for attendance (${MONITORING_BASES.join(', ')}): usually counsel's written opinion that clock-in is a tool to record work (art. 4 c.2), or an agreement if the company has one.`,
+      })
     }
     if (typeof reference !== 'string' || !filled(reference)) {
       problems.push({ path: 'body/basis/reference', message: "Give the reference: the opinion's author and date, or the agreement's number and date." })
     } else if (reference.trim().length > REFERENCE_MAX) {
       problems.push({ path: 'body/basis/reference', message: `Keep the reference to ${REFERENCE_MAX} characters; the document itself belongs in the files.` })
     }
-    if (input.basisCoversLeads) problems.push({ path: 'body/basisCoversLeads', message: "Leads see one person's figures only under the PERFORMANCE purpose; attendance has no such choice here." })
+    if (input.basisCoversLeads) problems.push({ path: 'body/basisCoversLeads', message: `Leads see one person's figures only under the PERFORMANCE purpose; ${facts.purpose === 'FLOOR_CHAT' ? 'the floor chat' : 'attendance'} has no such choice here.` })
   } else if (input.basis !== undefined && input.basis !== null) {
     problems.push({ path: 'body/basis', message: "One person's work figures take the site's legal basis from Production › Settings; record or replace it there." })
   }

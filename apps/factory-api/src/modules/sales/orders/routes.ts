@@ -77,6 +77,9 @@ import { restrictOrder, restrictOrderContract } from './restrict'
 import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, paymentNoticesContract } from './notices'
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
 import { giveToDesigner, giveToDesignerContract } from './designer'
+// owr-s2-1 O5b: Today's "Last changes" — the newest order-log lines across the orders the reader sees.
+import { latestChangesContract } from './log-contract'
+import { latestChanges } from './latest-log'
 
 /**
  * Sales orders from the accepted quote (B-W1-25; SAL-200, SAL-203, SAL-204, SAL-206, SAL-214; A2 SCR-038, SCR-039): the
@@ -97,6 +100,8 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/requests/:requestId/band', { schema: requestBandContract }, async (request) => requestBand(ordersReader(request), request.params.requestId))
   app.post('/sales/orders/designer', { schema: giveToDesignerContract }, async (request) => giveToDesigner(request, request.body, idempotencyKeyFrom(request)))
   // ---- end owb-of1
+  // owr-s2-1 O5b (registered before /sales/orders/:orderId): the newest order-log lines across the orders the reader sees.
+  app.get('/sales/orders/latest-changes', { schema: latestChangesContract }, async (request) => latestChanges(ordersReader(request), request.query))
 
   app.get('/sales/orders', { schema: listOrdersContract }, async (request) => listOrders(ordersReader(request), request.query))
 

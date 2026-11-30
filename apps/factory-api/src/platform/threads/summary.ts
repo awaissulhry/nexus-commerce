@@ -271,6 +271,12 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     const row = await client.project.findUnique({ where: { id }, select: { status: true } })
     return row ? facts(row.status) : null
   },
+  // ---- owr-s1-1 (S1 THE CHAT): a chat group — DELETED once deleted (its thread stays), else OPEN; its customer as the parent.
+  ChatGroup: async (client, id) => {
+    const row = await client.chatGroup.findUnique({ where: { id }, select: { deletedAt: true, partyId: true } })
+    return row ? facts(row.deletedAt ? 'DELETED' : 'OPEN', ref('Party', row.partyId)) : null
+  },
+  // ---- end owr-s1-1
   // owr-s5-1 (the floor chat): "Floor · everybody" has no state; its site.
   FloorRoom: async (client, id) => {
     const row = await client.floorRoom.findUnique({ where: { id }, select: { siteId: true } })

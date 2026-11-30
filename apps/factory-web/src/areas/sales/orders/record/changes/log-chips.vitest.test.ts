@@ -41,6 +41,16 @@ describe('owb-of6 step 2: What changed = the ONE order log, with its chips', () 
     expect(rowsOfChip(rows, 'dates')).toEqual([{ action: 'PROMISE_MOVED' }])
     expect(rowsOfChip(rows, 'all')).toHaveLength(3)
   })
+  it('owr-s2-4 (M-48): "A change" (OTHER) whose before → after is the order\'s life counts under Status (the prototype\'s count); a day under Dates', () => {
+    const life = (value: string) => ({ kind: 'LIFE', life: value })
+    const moves = [{ action: 'OTHER', from: life('IN_PRODUCTION'), to: life('SHIPPED') }, { action: 'OTHER', from: life('CONFIRMED'), to: life('IN_PRODUCTION') }]
+    expect(logChipCounts(moves)).toMatchObject({ all: 2, status: 2 })
+    expect(rowsOfChip(moves, 'status')).toHaveLength(2)
+    expect(logChipOf('OTHER', { from: { kind: 'DATE' }, to: { kind: 'DATE' } })).toBe('dates')
+    expect(logChipOf('OTHER', { from: { kind: 'TEXT' }, to: null })).toBeNull()
+    // a named action keeps its own chip whatever its values
+    expect(logChipOf('PROMISE_MOVED', { from: life('CONFIRMED'), to: null })).toBe('dates')
+  })
   it('the section IS the log where the page gives its port (Restore as before… its one door); a design case keeps the revision rows', () => {
     const history = read('./view/HistorySection.tsx')
     expect(history).toContain('if (model.flow?.log) {')

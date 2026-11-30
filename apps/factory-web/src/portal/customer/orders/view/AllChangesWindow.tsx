@@ -1,5 +1,6 @@
 'use client'
 
+import { ArrowRightLeft } from 'lucide-react'
 import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -14,7 +15,7 @@ import { usePageWords } from '../page-words'
 export function AllChangesWindow({ open, onClose, name, read }: { open: boolean; onClose: () => void; name: string; read: ReadOrderLog | null }) {
   const t = usePageWords()
   return (
-    <WindowShell open={open} onClose={onClose} title={t('changes.title')} subtitle={name} size="xl">
+    <WindowShell open={open} onClose={onClose} icon={ArrowRightLeft} tone="blue" title={t('changes.title')} subtitle={name} size="xl">
       {open ? <OrderChangeLog read={read} /> : null}
     </WindowShell>
   )

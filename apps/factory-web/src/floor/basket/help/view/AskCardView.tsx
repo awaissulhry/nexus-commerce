@@ -4,8 +4,9 @@ import { Check, CheckCheck, Hourglass, MessageSquareText, Play, UserCheck } from
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useT } from '../../../../lib/i18n/provider'
+import { floorDateTime } from '../../../format'
+import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
 import { askIcon, askToIcon } from '../icons'
@@ -33,7 +34,8 @@ export interface AskCardModel {
 export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer: (step: 'ON_THE_WAY' | 'SOLVED') => void }) {
   const t = useT('floor-help2')
   const ds = useDsWords()
-  const locale = useLocale()
+  // owr-s5-4 step 1: the answer's time in the floor's language (Urdu: ur-PK, Latin digits).
+  const locale = useFloorFormatLocale()
   const { ask, answer } = model
   const stateKey = ask ? askStateKey(ask) : null
   const to = ask && isAskCode(ask.typeCode) ? askTo(ask.typeCode) : null
@@ -88,7 +90,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               </p>
               {/* The answer as the office wrote it: never translated, never changed. */}
               <p className="fw-h2-card-words">{answer.words}</p>
-              <p className="fw-floor-muted">{formatDateTime(answer.at, { locale, timeZone: model.timeZone })}</p>
+              <p className="fw-floor-muted">{floorDateTime(answer.at, { locale, timeZone: model.timeZone })}</p>
             </div>
           </div>
           <ReadAloudButton text={answer.words} lang={model.speech} labels={ds.readAloud} />

@@ -65,6 +65,8 @@ export const RECORD_TYPE_WORDS: Readonly<Record<string, Words>> = Object.freeze(
   PortalOrderRequest: { it: 'Ordine dal portale', en: 'Portal order' },
   TechnicalFile: { it: 'Fascicolo tecnico', en: 'Technical file' },
   Project: { it: 'Progetto', en: 'Project' },
+  // owr-s1-1 (S1 THE CHAT): a chat group of a customer.
+  ChatGroup: { it: 'Gruppo', en: 'Group' },
   // owr-s5-1 (the floor chat): the room of a site.
   FloorRoom: { it: 'Reparto · tutti', en: 'Floor · everybody' },
 })
@@ -110,6 +112,7 @@ export const STATE_WORDS: Readonly<Record<string, Words>> = Object.freeze({
   DEACTIVATED: { it: 'Disattivato', en: 'Deactivated' },
   DECIDED: { it: 'Deciso', en: 'Decided' },
   DECLINED: { it: 'Rifiutato', en: 'Declined' },
+  DELETED: { it: 'Eliminato', en: 'Deleted' }, // owr-s1-1: a chat group deleted (its thread stays)
   DELIVERED: { it: 'Consegnato', en: 'Delivered' },
   DISABLED: { it: 'Disattivato', en: 'Disabled' },
   DISPUTED: { it: 'Contestato', en: 'Disputed' },

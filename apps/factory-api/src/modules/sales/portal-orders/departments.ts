@@ -1,3 +1,4 @@
+import type { FactoryClient } from '@nexus/factory-db'
 import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
 import { lineRouteFacts } from '../../product/line-routes/facts'
 import type { PortalReader } from './access'
@@ -18,6 +19,10 @@ import type { PortalReader } from './access'
  *   (OperationScan names its bundle), so without baskets none is done yet; no work order (not started): every one TO_COME.
  *   null: a cancelled order, one waiting for our yes, or one whose lines have no route (S4's rule: the line's fixed revision, else
  *   the style's RELEASED one — a style with a draft revision only has none).
+ *
+ * owb-of-wf2 (walk fix W5): the ONE rule, `orderDepartmentsIn`, read with a client for orders the caller has already walled; the
+ * portal asks it through `orderDepartmentsOf` (its party's orders, in the tenant's scope as the person), the office's orders sheet
+ * (orders/sheet.ts) for the ORDER rows of its page behind the order's production wall.
  */
 
 export type DepartmentState = 'DONE' | 'NOW' | 'TO_COME'
@@ -51,40 +56,58 @@ function stateOf(departmentId: string, baskets: readonly BasketFact[]): Departme
   return concerned.every(past) ? 'DONE' : 'TO_COME'
 }
 
+/** An order the caller may show (its id, its customer, its status): the input of `orderDepartmentsIn`. */
+export interface DepartmentOrder {
+  readonly id: string
+  readonly partyId: string
+  readonly status: string
+}
+
+/**
+ * owb-of-wf2: the department bar of each of these orders (see the file's head), read with `client` — the orders are the caller's,
+ * already walled (the portal: its party's; the office sheet: the rows of its page). Baskets and work orders of each order's own
+ * customer only.
+ */
+export async function orderDepartmentsIn(client: FactoryClient, orders: readonly DepartmentOrder[], now: Date): Promise<Map<string, OrderDepartment[] | null>> {
+  const out = new Map<string, OrderDepartment[] | null>()
+  if (orders.length === 0) return out
+  const going = orders.filter((order) => !NO_BAR.has(order.status))
+  const parties = [...new Set(going.map((order) => order.partyId))]
+  const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) } } } }, now) : { facts: [], departments: [] }
+  const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))
+  for (const order of orders) {
+    if (NO_BAR.has(order.status)) {
+      out.set(order.id, null)
+      continue
+    }
+    const baskets = facts.filter((basket) => basket.salesOrderId === order.id)
+    if (baskets.length > 0) {
+      for (const basket of baskets) if (basket.department) numberOf.set(basket.department.id, basket.department.number)
+      const route = mergedRoute(baskets.map((basket) => basket.routeDepartmentIds)).filter((id) => numberOf.has(id))
+      out.set(order.id, route.length > 0 ? route.map((id) => ({ no: numberOf.get(id)!, state: stateOf(id, baskets) })) : null)
+      continue
+    }
+    // No basket: the route of its lines by department number (outside work left out), its state from its work orders.
+    const lines = await lineRouteFacts(client, order.id)
+    const route = [...new Set(lines.flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]
+    if (route.length === 0) {
+      out.set(order.id, null)
+      continue
+    }
+    const work = await client.workOrder.findMany({ where: { partyId: order.partyId, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { orderId: order.id } } } }, select: { status: true } })
+    const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
+    const started = work.some((row) => LIVE_WORK.has(row.status))
+    out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))
+  }
+  return out
+}
+
 /** The department bar of each of these orders of the party (absent from the map: not the party's). */
 export async function orderDepartmentsOf(reader: PortalReader, orderIds: readonly string[], now: Date): Promise<Map<string, OrderDepartment[] | null>> {
   if (orderIds.length === 0) return new Map()
   const partyId = reader.session.partyId
   return reader.inTenant(async (client) => {
-    const orders = await client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, partyId }, select: { id: true, status: true } })
-    const going = orders.filter((order) => !NO_BAR.has(order.status)).map((order) => order.id)
-    const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId }, workOrderSize: { salesOrderLine: { orderId: { in: going } } } }, now) : { facts: [], departments: [] }
-    const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))
-    const out = new Map<string, OrderDepartment[] | null>()
-    for (const order of orders) {
-      if (NO_BAR.has(order.status)) {
-        out.set(order.id, null)
-        continue
-      }
-      const baskets = facts.filter((basket) => basket.salesOrderId === order.id)
-      if (baskets.length > 0) {
-        for (const basket of baskets) if (basket.department) numberOf.set(basket.department.id, basket.department.number)
-        const route = mergedRoute(baskets.map((basket) => basket.routeDepartmentIds)).filter((id) => numberOf.has(id))
-        out.set(order.id, route.length > 0 ? route.map((id) => ({ no: numberOf.get(id)!, state: stateOf(id, baskets) })) : null)
-        continue
-      }
-      // No basket: the route of its lines by department number (outside work left out), its state from its work orders.
-      const lines = await lineRouteFacts(client, order.id)
-      const route = [...new Set(lines.flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]
-      if (route.length === 0) {
-        out.set(order.id, null)
-        continue
-      }
-      const work = await client.workOrder.findMany({ where: { partyId, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { orderId: order.id } } } }, select: { status: true } })
-      const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
-      const started = work.some((row) => LIVE_WORK.has(row.status))
-      out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))
-    }
-    return out
+    const orders = await client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, partyId }, select: { id: true, partyId: true, status: true } })
+    return orderDepartmentsIn(client, orders, now)
   })
 }

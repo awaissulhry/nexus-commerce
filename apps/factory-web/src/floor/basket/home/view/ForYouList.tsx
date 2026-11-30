@@ -8,6 +8,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import type { ForYouItem, ForYouKind } from '../../api'
 import { opensBasket } from '../../model'
 import { BASKET_NS } from '../../parts'
+import { floorDayTime } from '../../../format'
 import { HomeSection } from './HomeSection'
 import './home.css'
 
@@ -31,12 +32,11 @@ const ITEM_LOOK: Readonly<Record<ForYouKind, { readonly tone: DepartmentTone; re
   ASK: { tone: 'purple', icon: <UserCheck /> },
 }
 
-/** When a handover note was written, as the prototype says it ("26/11 07:00"), in the page's language; '' when unreadable. */
-export const handoverTimeOf = (at: string, locale: string): string => {
-  const date = new Date(at)
-  if (Number.isNaN(date.getTime())) return ''
-  return `${date.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })} ${date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
-}
+/**
+ * When a handover note was written, as the prototype says it ("26/11 07:00", P/core.js fmtT), in the floor's language; '' when
+ * unreadable. owr-s5-4 step 1: the floor's formats (Urdu: ur-PK with Latin digits, 24 hours; the site's time zone).
+ */
+export const handoverTimeOf = (at: string, locale: string): string => (Number.isNaN(Date.parse(at)) ? '' : floorDayTime(at, { locale }))
 
 export function ForYouList({
   items,
@@ -45,6 +45,7 @@ export function ForYouList({
   rtl,
   onSeen,
   locale,
+  chipsOf,
 }: {
   readonly items: readonly ForYouItem[]
   readonly onOpen: (item: ForYouItem) => void
@@ -55,6 +56,8 @@ export function ForYouList({
   readonly onSeen?: (item: ForYouItem) => void
   /** The page's language (a handover note's time). */
   readonly locale?: string
+  /** owr-s5-6 (F3; P/fplus.js handCard 'new'): what a line shows under its title (the handover note's topic chips and Voice); none: nothing. */
+  readonly chipsOf?: (item: ForYouItem) => ReactNode
 }) {
   const tb = useT(BASKET_NS)
   if (items.length === 0) return null
@@ -85,6 +88,7 @@ export function ForYouList({
                     </>
                   ) : null}
                 </span>
+                {chipsOf?.(item) ?? null}
                 <span className="fw-fy-words">
                   {item.code ? <bdi className="fw-bk-code">{item.code}</bdi> : null}
                   {item.code && item.words ? ' · ' : null}
