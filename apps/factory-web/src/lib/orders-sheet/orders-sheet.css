@@ -342,6 +342,12 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* owr-s2-26 (look round 3, C-O6; prototype v2.css:842 `.bulkbar .btn:disabled{opacity:.45}`): an act that takes none of the selected is
+   greyed as the design greys it — the DS held button (still focusable: a press says why) at the design's .45, so a held Confirm never
+   reads as a filled blue button. */
+.fw-osh-bulk .nds-btn[aria-disabled='true'] {
+  opacity: 0.45;
+}
 .fw-osh-selcount {
   display: inline-flex;
   align-items: center;
