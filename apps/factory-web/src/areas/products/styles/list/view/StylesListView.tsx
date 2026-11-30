@@ -198,10 +198,6 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   ) : items && items.length === 0 ? (
     <EmptyState title={t('list.none')} />
   ) : undefined
-        }
-      />
-    )
-  ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,
   // for who may archive, "Archive" (lock), never red, no count — then today's Set season and Add to project, kept (the S4 lead: nothing
