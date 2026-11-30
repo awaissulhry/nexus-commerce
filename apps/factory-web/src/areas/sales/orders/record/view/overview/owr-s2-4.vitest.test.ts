@@ -306,3 +306,12 @@ describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (protot
     for (const key of ['owr.draftTabs.production', 'owr.draftTabs.changes', 'owr.draftTabs.money', 'owr.draftTabs.shipments', 'owr.draftTabs.files', 'owr.draftTabs.waits_one', 'owr.draftTabs.waits_other', 'owr.draftTabs.filesCount_one', 'owr.draftTabs.filesCount_other']) has(key)
   })
 })
+
+describe('owr-s2-4 (M-48): Changes › Waiting as the design — ONE plain button per row, no row ⋯ on the real page', () => {
+  it('the Answer door is plain in a row, filled nowhere but the page\'s head; the row ⋯ is not drawn with the flow\'s reads', () => {
+    const waiting = read('../../changes/view/WaitingSection.tsx')
+    expect(waiting).toContain('{item.mine && request && <AnswerDoor request={request} model={model} plain={!!model.flow} />}')
+    expect(waiting).toContain('{model.flow ? null : <RowMenu order={order}')
+    expect(read('../RequestsSection.tsx')).toContain("<Button size={size} variant={plain ? 'secondary' : 'primary'} asChild>")
+  })
+})
