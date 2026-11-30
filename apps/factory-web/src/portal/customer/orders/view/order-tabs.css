@@ -54,3 +54,9 @@
 
 /* owr-s2-6 (walk 53; design `mgrid2`): two fields side by side in a window (Date · Your reference); one under the other in a narrow room. */
 .fw-pord-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--nds-space-12); }
+
+/* owr-s2-6 (walk 7; design `canChangeRows()`): "Can it still change?" — each part, now and at the next step, as the design's three chips. */
+.fw-pord-cantable { width: 100%; border-collapse: collapse; font-size: var(--nds-font-size-sm); }
+.fw-pord-cantable th, .fw-pord-cantable td { padding: var(--nds-space-6) var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); text-align: left; vertical-align: middle; }
+.fw-pord-cantable thead th { color: var(--nds-text-3); font-weight: 600; }
+.fw-pord-cantable tbody th { font-weight: 600; }

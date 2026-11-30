@@ -1030,7 +1030,13 @@
       "onFactory": "Waiting on the factory",
       "answered": "Answered",
       "approval": "{what} waits for your answer",
-      "design": "The design waits for your approval"
+      "design": "The design waits for your approval",
+      "waiting": "Waiting",
+      "waitingInfo": "What waits for you, and what waits for the factory.",
+      "waitYou_one": "{count} thing waits for you.",
+      "waitYou_other": "{count} things wait for you.",
+      "waitNoneYou": "Nothing waits for you.",
+      "waitFactory": "The factory works on the rest."
     },
     "dates": {
       "title": "Next dates",

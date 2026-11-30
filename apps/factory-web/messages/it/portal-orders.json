@@ -1030,7 +1030,13 @@
       "onFactory": "In attesa della fabbrica",
       "answered": "Con risposta",
       "approval": "{what} aspetta la vostra risposta",
-      "design": "Il disegno aspetta la vostra approvazione"
+      "design": "Il disegno aspetta la vostra approvazione",
+      "waiting": "In attesa",
+      "waitingInfo": "Cosa aspetta voi, e cosa aspetta la fabbrica.",
+      "waitYou_one": "{count} cosa aspetta voi.",
+      "waitYou_other": "{count} cose aspettano voi.",
+      "waitNoneYou": "Niente aspetta voi.",
+      "waitFactory": "La fabbrica lavora al resto."
     },
     "dates": {
       "title": "Prossime date",

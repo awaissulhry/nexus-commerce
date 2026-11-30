@@ -7,7 +7,7 @@ import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
 import { orderNameOf, recordHref, shownLinesOf } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, type OrderLife } from '../overview/look'
-import { overviewOf } from '../overview/model'
+import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
@@ -46,14 +46,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm') ?? null
-  const approvals = production?.gates?.approvals.filter((answer) => answer.state === 'WAITING_YOU') ?? []
   const designWaits = order.design === 'WAITING_YOU' // owb-po-lm3: the read asked of the S1 lead (absent today: nothing drawn)
-  const you: WaitRow[] = [
-    ...(designWaits ? [{ id: 'design', mark: 'approval' as const, text: t('look.asks.design'), door: model.waitingHref ? { kind: 'waiting' as const, href: model.waitingHref } : null }] : []),
-    ...strips.filter((strip) => strip.id === 'waiting' || strip.id === 'deposit').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'deposit' ? 'deposit' : 'waiting', text: strip.title, lines: strip.lines, door: strip.door })),
-    ...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })),
-  ]
-  const factory: WaitRow[] = strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door }))
+  const { you, factory } = waitRowsOf(model, cards.where.strips, words) // owr-s2-6 (walk 7): the same rows in "Asks & changes"
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
   const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
@@ -211,3 +205,27 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
   return [step('confirmed', 1), step('printed', 2), step('production', 2), step('quality', 3), step('packed', 3), step('shipped', 5)]
 }
 
+/**
+ * owr-s2-6 (walk 7 + 119: the "Asks & changes" window holds the same Waiting as the Overview) — what waits, and on whom: ON YOU the
+ * design approval, our wait for you, a deposit, each approval of the plan; ON THE FACTORY a hold, a problem you reported. ONE rule for
+ * the Overview and the window.
+ */
+export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+  const { t, locale } = words
+  const production = model.production?.state === 'ready' ? model.production.read : null
+  const approvals = production?.gates?.approvals.filter((answer) => answer.state === 'WAITING_YOU') ?? []
+  const designWaits = model.record?.order.design === 'WAITING_YOU'
+  const you: WaitRow[] = [
+    ...(designWaits ? [{ id: 'design', mark: 'approval' as const, text: t('look.asks.design'), door: model.waitingHref ? { kind: 'waiting' as const, href: model.waitingHref } : null }] : []),
+    ...strips.filter((strip) => strip.id === 'waiting' || strip.id === 'deposit').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'deposit' ? 'deposit' : 'waiting', text: strip.title, lines: strip.lines, door: strip.door })),
+    ...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })),
+  ]
+  const factory: WaitRow[] = strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door }))
+  return { you, factory }
+}
+
+/** owr-s2-6 (walk 7): the Overview's reads the "Asks & changes" window draws (its Waiting: the same rows, the change requests). */
+export function asksOf(model: OrderRecordViewModel, record: OrderRecord, words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[]; readonly requests: RequestsModel | null } {
+  const cards = overviewOf({ ...model, record, words })
+  return { ...waitRowsOf(model, cards.where.strips, words), requests: cards.requests }
+}

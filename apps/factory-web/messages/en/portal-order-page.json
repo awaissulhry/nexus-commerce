@@ -40,7 +40,56 @@
     "all": "All changes"
   },
   "changes": {
-    "title": "All changes"
+    "title": "Asks & changes",
+    "ask": "Ask for a change…",
+    "can": {
+      "title": "Can it still change?",
+      "info": "What you can still change, part by part.",
+      "sentence": {
+        "ask": "**Yes, by an ask.** You ask; the factory says yes or no.",
+        "left": "**No.** It left the factory. A change now is a return."
+      },
+      "next": {
+        "printed": "when the design is on the pieces",
+        "shipped": "after shipping"
+      },
+      "part": "Each part",
+      "now": "Now",
+      "nextHead": "Next: {when}",
+      "parts": {
+        "lines": "Lines: pieces, sizes, material",
+        "design": "Design",
+        "promise": "Promised date",
+        "price": "Price",
+        "delivery": "Delivery address and way"
+      },
+      "mark": {
+        "can": "Can change",
+        "yes": "Needs the factory’s yes",
+        "no": "Can’t change any more"
+      }
+    },
+    "agree": {
+      "title": "Your agreement",
+      "info": "Your yes and the factory’s confirmation.",
+      "tag": {
+        "waiting": "Please accept the change",
+        "notConfirmed": "Not confirmed yet",
+        "design": "The design waits for approval",
+        "agreed": "Agreed"
+      },
+      "sentence": {
+        "waiting": "The factory changed your order and asks you to accept it.",
+        "notConfirmed": "The factory did not confirm the order yet.",
+        "design": "You and the factory agree on this order. The design still waits for your approval.",
+        "agreed": "You and the factory agree on this order."
+      },
+      "confirmed": "The factory’s confirmation"
+    },
+    "log": {
+      "title": "What changed",
+      "info": "Every change of your order. The factory is one name here."
+    }
   },
   "facts": {
     "title": "Order facts",

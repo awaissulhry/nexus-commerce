@@ -40,7 +40,56 @@
     "all": "Tutte le modifiche"
   },
   "changes": {
-    "title": "Tutte le modifiche"
+    "title": "Richieste e modifiche",
+    "ask": "Chiedete una modifica…",
+    "can": {
+      "title": "Si può ancora cambiare?",
+      "info": "Cosa potete ancora cambiare, parte per parte.",
+      "sentence": {
+        "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
+        "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso."
+      },
+      "next": {
+        "printed": "quando il disegno è sui capi",
+        "shipped": "dopo la spedizione"
+      },
+      "part": "Ogni parte",
+      "now": "Ora",
+      "nextHead": "Poi: {when}",
+      "parts": {
+        "lines": "Righe: capi, taglie, materiale",
+        "design": "Disegno",
+        "promise": "Data promessa",
+        "price": "Prezzo",
+        "delivery": "Indirizzo e modo di consegna"
+      },
+      "mark": {
+        "can": "Si può cambiare",
+        "yes": "Serve il sì della fabbrica",
+        "no": "Non si può più cambiare"
+      }
+    },
+    "agree": {
+      "title": "Il vostro accordo",
+      "info": "Il vostro sì e la conferma della fabbrica.",
+      "tag": {
+        "waiting": "Accettate la modifica, per favore",
+        "notConfirmed": "Non ancora confermato",
+        "design": "Il disegno aspetta l’approvazione",
+        "agreed": "D’accordo"
+      },
+      "sentence": {
+        "waiting": "La fabbrica ha cambiato il vostro ordine e vi chiede di accettarlo.",
+        "notConfirmed": "La fabbrica non ha ancora confermato l’ordine.",
+        "design": "Voi e la fabbrica siete d’accordo su questo ordine. Il disegno aspetta ancora la vostra approvazione.",
+        "agreed": "Voi e la fabbrica siete d’accordo su questo ordine."
+      },
+      "confirmed": "La conferma della fabbrica"
+    },
+    "log": {
+      "title": "Cosa è cambiato",
+      "info": "Ogni modifica del vostro ordine. Qui la fabbrica è un solo nome."
+    }
   },
   "facts": {
     "title": "Dati dell'ordine",

@@ -12,6 +12,7 @@ import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecor
 import { OverviewTab } from './view/OverviewTab'
 import { WrittenLook } from './view/overview/LookCards'
 import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from './view/ClaimWindow'
+import { agreementOf, AsksChangesBody, canChangeOf, changeStageOf } from './view/AsksChangesWindow'
 import { textCardOf } from '../../../lib/order-draft/written'
 import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
 
@@ -253,5 +254,55 @@ describe('walk 53 — "I paid: tell the factory": three figures, this step or an
     expect(en['money.windowNote']).toBe('This is a notice. The factory checks its bank and records the payment. The amount stays open until then.')
     expect(CATALOGUE.it['portal-order-page']!['money.how.BANK']).toBe('Bonifico')
     expect(en['money.windowLine']).toBeUndefined()
+  })
+})
+
+// ── walks 7 + 119 (S1's re-shoot): "Asks & changes" — the window behind "All changes" (P/rec.js changesWindow) ─────────────────────────
+describe('walks 7 + 119 — "Asks & changes": Waiting · Can it still change? · Your agreement · What changed, and its foot', () => {
+  const drawChanges = (record: OrderRecord, locale: 'en' | 'it' = 'en') =>
+    render(createElement(AsksChangesBody, { model: { open: true, title: 'Your order 4 · Race suits 2027', record, you: [], factory: [], requests: null, items: [], log: null, ask: true } }), locale)
+
+  it('the four sections in the design’s order (moved on purpose: it was "All changes" with the log alone)', () => {
+    const text = textOf(drawChanges(orderRecord({ status: 'CONFIRMED' })))
+    const at = (words: string) => text.indexOf(words)
+    for (const words of ['Waiting', 'Can it still change?', 'Your agreement', 'What changed']) expect(text, words).toContain(words)
+    expect(at('Waiting')).toBeLessThan(at('Can it still change?'))
+    expect(at('Can it still change?')).toBeLessThan(at('Your agreement'))
+    expect(at('Your agreement')).toBeLessThan(at('What changed'))
+    expect(text).toContain('Nothing waits.')
+    expect(CATALOGUE.en['portal-order-page']!['changes.title']).toBe('Asks & changes')
+    expect(textOf(drawChanges(orderRecord({ status: 'CONFIRMED' }), 'it'))).toContain('Si può ancora cambiare?')
+  })
+
+  it('"Can it still change?": by an ask in the factory (the design after the print: fixed); No once it left; the price only with prices', () => {
+    expect(changeStageOf('CONFIRMED')).toBe('mid')
+    expect(changeStageOf('IN_PRODUCTION')).toBe('printed')
+    expect(changeStageOf('DELIVERED')).toBe('left')
+    expect(canChangeOf('mid', true).parts.map((row) => [row.part, row.now, row.next])).toEqual([['lines', 'yes', 'yes'], ['design', 'yes', 'no'], ['promise', 'yes', 'yes'], ['price', 'yes', 'yes'], ['delivery', 'can', 'can']])
+    expect(canChangeOf('printed', false).parts.map((row) => row.part)).toEqual(['lines', 'design', 'promise', 'delivery'])
+    expect(canChangeOf('left', true).parts.every((row) => row.now === 'no' && row.next === 'no')).toBe(true)
+    const text = textOf(drawChanges(orderRecord({ status: 'CONFIRMED' })))
+    for (const words of ['Yes, by an ask.', 'Each part', 'Next: when the design is on the pieces', 'Needs the factory’s yes', 'Can change']) expect(text, words).toContain(words)
+    expect(textOf(drawChanges(orderRecord({ status: 'DELIVERED' })))).toContain('It left the factory. A change now is a return.')
+  })
+
+  it('"Your agreement": the change to accept first, then not confirmed, the design, agreed — with the factory’s confirmation', () => {
+    expect(agreementOf({ reconfirmNeeded: true, status: 'IN_PRODUCTION', design: null })).toBe('waiting')
+    expect(agreementOf({ reconfirmNeeded: false, status: 'REQUESTED', design: null })).toBe('notConfirmed')
+    expect(agreementOf({ reconfirmNeeded: false, status: 'CONFIRMED', design: 'WAITING_YOU' })).toBe('design')
+    expect(agreementOf({ reconfirmNeeded: false, status: 'CONFIRMED', design: null })).toBe('agreed')
+    const text = textOf(drawChanges(orderRecord({ status: 'CONFIRMED' })))
+    expect(text).toContain('Agreed You and the factory agree on this order.')
+    expect(text).toContain('The factory’s confirmation')
+  })
+
+  it('the page draws it from the Overview’s "All changes"; its foot asks; the log stays the portal’s ONE log', () => {
+    const view = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('<AsksChangesWindow')
+    const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("orderLogReader(api, orderLogPath('portal', 'order', id))")
+    expect(page).toContain('changes: changesOpen ? { open: true, log: changeLog, ask:')
+    expect(page).not.toContain('<AllChangesWindow')
+    expect(scanText(drawChanges(orderRecord({ status: 'CONFIRMED' })), BRAND_BETA)).toEqual([])
   })
 })

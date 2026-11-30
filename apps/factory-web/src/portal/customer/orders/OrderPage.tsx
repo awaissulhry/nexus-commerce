@@ -102,7 +102,6 @@ import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOf } from './picture'
-import { AllChangesWindow } from './view/AllChangesWindow'
 // ---- end owb-po5
 // ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
 import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
@@ -1316,6 +1315,8 @@ function OrderContainer({ id }: { id: string }) {
         noticeWindow: noticeWindow ? { ...noticeWindow, fileHeld: noticeFileHeld } : null, // owb-f1d: the proof's held words
         claimDoor, // owb-po6.3 + owr-s2-6 (P7)
         claim: claimModel, // owr-s2-6 (P7)
+        // owr-s2-6 (walks 7 + 119): "Asks & changes" (was "All changes": the log alone) — its foot asks while the order may be asked.
+        changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && record.order.status !== 'CANCELLED' && record.order.status !== 'DELIVERED' && record.order.status !== 'SHIPPED' } : null,
         labelBusy,
         labelHeld,
       }}
@@ -1398,6 +1399,11 @@ function OrderContainer({ id }: { id: string }) {
         // ---- end F-PR-12c
         // ---- owr-s2-6 (P7): Report a complaint or a return — the order's window
         onClaim: openClaim,
+        onChangesClose: () => setChangesOpen(false), // owr-s2-6 (walks 7 + 119)
+        onAskChange: () => {
+          setChangesOpen(false)
+          openAsk()
+        },
         claim: {
           onKind: (kind) => setClaim((now) => (now && !now.busy ? { ...now, kind, pieceKey: '', failed: null } : now)),
           onPiece: (key) => setClaim((now) => (now ? { ...now, pieceKey: key, failed: null } : now)),
@@ -1527,8 +1533,7 @@ function OrderContainer({ id }: { id: string }) {
     >
       {/* owb-po6.4 (lead decision, design § 5d "the chat left the page"): no docked conversation — the band's Chat opens the panel. */}
     </OrderRecordView>
-    {/* owb-po5.3: All changes — the ONE log over the portal's route (its faces: "The factory", "You", "your colleague"). */}
-    <AllChangesWindow open={changesOpen} onClose={() => setChangesOpen(false)} name={record ? orderNameOf(record.order, locale, t) : ''} read={changeLog} />
+    {/* owb-po5.3 + owr-s2-6 (walks 7 + 119): "Asks & changes" is drawn by the order's view (model.changes): the ONE log is its last section. */}
     {/* owb-po-lm3: "Add a column…" — the order's own columns in the ONE window (lib/order-lines). */}
     {ownWin && record ? (
       <OwnColumnsWindow
