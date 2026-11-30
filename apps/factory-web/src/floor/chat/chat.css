@@ -244,6 +244,15 @@
   background: transparent;
 }
 
+/* owr-s5-23 step 2 (look S5-3b (2), S5-2: two × while a word is typed; P chat.js:95 `.cd-q` holds a plain box and ONE × "Clear the
+   search"): the box keeps its search role, but the browser's own clear of a search box (Chromium / WebKit, the bold ×) is hidden — the
+   bar's thin × (`fw-fchat-x`, FindBar) is the one. Its own rule: a browser that does not know the pseudo-element drops only this rule. */
+.fw-fchat .nds-field.fw-fchat-q > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 .fw-fchat-fk {
   display: flex;
   flex-wrap: wrap;
