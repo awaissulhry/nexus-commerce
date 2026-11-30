@@ -2,31 +2,140 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, Upload } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, Shield, Tag as TagIcon, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Pill, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill, RadioCard, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { AnswerLine, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import { TaskNewDialog } from '../../../../../record-panels/tasks/view/TaskNewDialog'
 import type { CoverageCell, LanguageStatus, StyleComplianceView, StyleTypeChanges, StyleView } from '../../api'
-import { CELL_TONE, CHECK_TONE, documentFileProblem, revisionInView } from '../../model'
+import { CELL_TONE, CHECK_TONE, documentFileProblem, mayEditFacts, revisionInView } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
+import { useProductWords } from '../../record/product-words'
+import { boldFirst } from '../../record/view/SizedChips'
+import { LockLine } from '../../record/view/LockLine'
+import { MoreSection } from '../../record/view/MoreSection'
+import { classChipsOf, classFamilyOf, classPatchOf, classWordsOf, complianceAnswerOf } from '../face-model'
 import { MaterialApprovalsCard } from '../materials'
 import { StyleDocStatus } from '../doc-status' // B-W2b-268
 import { StyleCompositionCard } from '../composition'
 
 const DOC_TONE = { CURRENT: 'success', OLDER_REVISION: 'warning', MISSING: 'danger' } as const
 
+/** owr-s4-8: the address of the tab's closed "More" (a link to the documents, certificates or label opens it). */
+export const COMPLIANCE_MORE = 'pd-cp-more'
+
 /**
- * SCR-045 Compliance of the revision in view: the PPE classification in words, every check with what it stops
- * (production, labels, shipping), the certificate coverage per colourway × size with its certificates and their
- * validity, the garment label the revision names (a draft names an active template here), the signed EU declaration
- * of conformity and the user information leaflet per language (upload a signed PDF, download the current one; older
- * versions are kept), and how the garments are traced. The certificates and label templates themselves are kept in
- * Compliance; this tab reads them for the style.
+ * SCR-045 Compliance — owr-s4-8 step 1 (G4, walks 64–65; design prototype prod.js, the compliance branch): the design's face first —
+ * the answer line ("CE class AA. The label goes on each piece." / "No CE class yet. Choose one before release." / "No protection class.
+ * This product is not protective clothing."), the lock line of a released revision, then side by side "Protection class" (the chips
+ * of the product's own standard: EN 17092 Class AAA … C, rider gloves EN 13594 Level 1 · 2; a press saves the class on the draft rule)
+ * and "Label" (Standard, Class, Made by, Product). A product that is not protective clothing has no sections. Today's working parts —
+ * every check with what it stops, the certificate coverage per colourway × size, the material approvals, changes that may need the
+ * notified body, the signed DoC and leaflet per language, the label template, tracking, the composition — stand in ONE closed "More"
+ * at the bottom (lead 68, plan.md § 2: nothing lost). The certificates and label templates themselves are kept in Compliance.
  */
 export function ComplianceTab({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const { t } = useProductWords()
+  const family = classFamilyOf(style)
+  const compliance = model.compliance.status === 'ready' ? model.compliance.value : null
+  const dialog = model.dialog?.kind === 'upload' ? model.dialog : null
+  return (
+    <div className="fw-pt fw-pd-cp">
+      <ComplianceAnswer style={style} />
+      <LockLine style={style} model={model} actions={actions} words="compliance.lock" />
+      {family !== 'NONE' ? (
+        <div className="fw-pt-pairs">
+          <ClassSection style={style} model={model} actions={actions} />
+          <LabelSection style={style} model={model} />
+        </div>
+      ) : null}
+      <MoreSection id={COMPLIANCE_MORE} answer={t('compliance.more.answer')} info={t('compliance.more.info')}>
+        <ComplianceDepth style={style} model={model} actions={actions} />
+      </MoreSection>
+      {/* The tab's dialogs stand outside the closed section (a dialog never opens inside a closed one). */}
+      {compliance && dialog && <UploadDialog compliance={compliance} model={model} actions={actions} kind={dialog.documentKind} language={dialog.language} />}
+      {model.dialog?.kind === 'tellCompliance' && model.typeChanges.status === 'ready' && <TellComplianceDialog style={style} changes={model.typeChanges.value} certificateId={model.dialog.certificateId} model={model} actions={actions} />}
+    </div>
+  )
+}
+
+/** The answer line (prototype answerLine 'shield'): emerald with a class, yellow without one, slate when it is not protective. */
+function ComplianceAnswer({ style }: { style: StyleView }) {
+  const { t } = useProductWords()
+  const answer = complianceAnswerOf(style)
+  return (
+    <AnswerLine icon={<Shield size={16} />} tone={answer.tone}>
+      {boldFirst(t(answer.key, answer.params))}
+    </AnswerLine>
+  )
+}
+
+/**
+ * Protection class (prototype sec 'shield' emerald): the chips of the product's own standard. A press saves the class (and the EN 17092
+ * part that sets it) through the product's own change (product.styles.manage, or the designer while the newest revision is a draft),
+ * only while the revision in view is a draft; a released revision draws them pressed and disabled (the lock line says why).
+ */
+function ClassSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const { t } = useProductWords()
+  const family = classFamilyOf(style)
+  const chips = classChipsOf(style)
+  const revision = revisionInView(style.revisions, model.revisionId)
+  const editable = mayEditFacts(style, model.can) && (revision === null || revision.status === 'DRAFT')
+  const press = (value: string) => {
+    const patch = classPatchOf(style, value)
+    if (!patch || !editable || model.busy) return
+    void actions?.onSaveIdentity?.(patch)
+  }
+  return (
+    <Section id="pd-cp-class" icon={<Shield />} tone="emerald" title={t('compliance.class.title')} info={<p>{t(family === 'EN_13594' ? 'compliance.class.infoGloves' : 'compliance.class.info')}</p>}>
+      {chips.length > 0 ? (
+        <span className="fw-pd-chips" role="group" aria-label={t('compliance.class.group')}>
+          {chips.map((chip) => (
+            <FilterChip key={chip.value} pressed={chip.pressed} disabled={!editable} title={editable ? undefined : t('compliance.class.readOnly')} onClick={() => press(chip.value)}>
+              {t(chip.key, chip.params)}
+            </FilterChip>
+          ))}
+        </span>
+      ) : (
+        <Quiet>{style.ppeStandard ? t('compliance.class.other', { standard: style.ppeStandard }) : t('compliance.class.noStandard')}</Quiet>
+      )}
+    </Section>
+  )
+}
+
+/** Label (prototype sec 'tag' slate): the words on the label of each piece — Standard, Class, Made by (the legal maker), Product. */
+function LabelSection({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
+  const { t, tp } = useProductWords()
+  const words = classWordsOf(style)
+  const read = model.compliance
+  const maker =
+    read.status === 'ready' ? (
+      (read.value.documents.maker?.makerName ?? tp(read.value.classification.legalMaker === 'BRAND' ? 'compliance.class.brand' : 'compliance.class.company'))
+    ) : read.status === 'loading' ? (
+      <Skeleton width={96} height={14} />
+    ) : (
+      '—'
+    )
+  return (
+    <Section id="pd-cp-label" icon={<TagIcon />} tone="slate" title={t('compliance.label.title')} info={<p>{t('compliance.label.info')}</p>}>
+      <KeyValue
+        labelCase="sentence"
+        items={[
+          { label: t('compliance.label.standard'), value: style.ppeStandard ?? '—' },
+          { label: t('compliance.label.class'), value: words === null ? '—' : 'text' in words ? words.text : t(words.key, words.params) },
+          { label: t('compliance.label.madeBy'), value: maker },
+          { label: t('compliance.label.product'), value: style.name },
+        ]}
+      />
+    </Section>
+  )
+}
+
+/** Today's working parts of the tab (SCR-045, W2a, W2b), inside the closed "More": each waits for the tab's read, or says it failed. */
+function ComplianceDepth({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const t = useT('products')
   if (model.compliance.status === 'loading' || model.compliance.status === 'idle')
     return (
@@ -39,7 +148,6 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
   if (model.compliance.status === 'error')
     return <Banner tone="danger" title={t('compliance.failed')} action={<Button size="sm" onClick={() => actions?.onReload?.()}>{t('common.retry')}</Button>}>{t(model.compliance.problem)}</Banner>
   const compliance = model.compliance.value
-  const dialog = model.dialog?.kind === 'upload' ? model.dialog : null
   return (
     <div className="fw-st-stack-lg">
       <div className="fw-st-pair">
@@ -57,8 +165,6 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
       </div>
       {/* B-W2b-270: Garment label › Composition computed from the BOM. */}
       <StyleCompositionCard read={model.composition} prefix={model.prefix} labelId={compliance.revision?.labelTemplate?.id ?? null} onRetry={actions?.onRetryComposition} />
-      {dialog && <UploadDialog compliance={compliance} model={model} actions={actions} kind={dialog.documentKind} language={dialog.language} />}
-      {model.dialog?.kind === 'tellCompliance' && model.typeChanges.status === 'ready' && <TellComplianceDialog style={style} changes={model.typeChanges.value} certificateId={model.dialog.certificateId} model={model} actions={actions} />}
     </div>
   )
 }

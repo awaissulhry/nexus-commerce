@@ -52,6 +52,8 @@
       "incomingWaiting_other": "In arrivo, {count} ferme da noi",
       "quotes": "Preventivi",
       "orders": "Ordini",
+      "ordersCount_one": "Ordini, {count} ordine",
+      "ordersCount_other": "Ordini, {count} ordini",
       "specialOrders": "Ordini speciali",
       "mtm": "Su misura",
       "pricing": "Prezzi",
@@ -161,7 +163,11 @@
       "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",
       "chains": "Catene",
       "teams": "Squadre",
-      "orderStructures": "Strutture d’ordine"
+      "orderStructures": "Strutture d’ordine",
+      "teamsNoTeam_one": "Squadre, {count} ordine ancora senza squadra",
+      "teamsNoTeam_other": "Squadre, {count} ordini ancora senza squadra",
+      "orderStructuresNeverUsed_one": "Strutture d’ordine, {count} regola mai usata",
+      "orderStructuresNeverUsed_other": "Strutture d’ordine, {count} regole mai usate"
     },
     "quality": {
       "area": "Qualità",
@@ -216,6 +222,8 @@
       "reportsGroup": "Report",
       "reports": "Report amministrazione",
       "pricesByCustomer": "Prezzi per cliente",
+      "pricesNotEqual_one": "Prezzi per cliente, {count} riga non uguale",
+      "pricesNotEqual_other": "Prezzi per cliente, {count} righe non uguali",
       "agreedPrices": "Prezzi concordati"
     },
     "planning": {
@@ -264,7 +272,11 @@
       "area": "Spedizioni",
       "main": "Principali",
       "readyToShip": "Pronto da spedire",
-      "ourWarehouses": "I nostri magazzini"
+      "ourWarehouses": "I nostri magazzini",
+      "readyToShipCount_one": "Pronto da spedire, {count} ordine",
+      "readyToShipCount_other": "Pronto da spedire, {count} ordini",
+      "ourWarehousesCount_one": "I nostri magazzini, {count} spedizione nel nostro magazzino",
+      "ourWarehousesCount_other": "I nostri magazzini, {count} spedizioni nel nostro magazzino"
     },
     "frame": {
       "topBar": "Barra superiore"
