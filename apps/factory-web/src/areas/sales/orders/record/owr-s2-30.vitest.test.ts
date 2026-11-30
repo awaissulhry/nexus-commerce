@@ -11,6 +11,7 @@ import { printAgainShownOf, PRINT_AGAIN_STATUSES } from './print/model'
 import { SECTION_MARKS, sectionMarkOf } from './marks'
 import { columnsOf } from './lines-table'
 import { ORDER_FLOW_NS } from './flow-words'
+import { ddmmOf } from '../../../../lib/record-thread/files-view/day'
 
 /**
  * owr-s2-30 — look rounds 4 + 5 on the office ORDER page and the orders SHEET (LF2/look/S2.md "Real-side round 5", its "Next PR — S2's"
@@ -169,5 +170,25 @@ describe('owr-s2-30 step 6: the confirmed Lines — "Line" head, the Material se
   })
   it('every new word in en and it', () => {
     for (const locale of LOCALES) for (const key of ['owr.lines.line', 'owr.lines.notes', 'owr.lines.notesShow', 'owr.lines.notesHide', 'owr.lines.materialOpen']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// ---- step 7: M-59 the Versions and details window (prototype files.js:64-71: `.paymodal` 520, `.mfoot` Preview · Download · Close, "24/11") --
+describe('owr-s2-30 step 7: Versions and details — 520 wide, Preview and Download beside Close at the right, the days as dd/mm', () => {
+  const view = read('../../../../lib/record-thread/files-view/view/FileDetailsWindow.tsx')
+  it('the frame: owr-b-18\'s width 520 (both faces), the two doors on the right before Close (`before`), none at the left', () => {
+    expect(view).toContain('size="md" width={520} before={more}')
+    expect(view).toContain("size=\"md\" width={520 /* owr-s2-30 (M-59) */}")
+    expect(view).not.toContain('more={more}')
+  })
+  it('the days: "24/11" (another year adds it), the head "24/11 10:00", in the company\'s time zone and in every language', () => {
+    const now = new Date('2026-12-01T10:00:00Z')
+    expect(ddmmOf('2026-11-24T09:00:00Z', 'en', now)).toBe('24/11')
+    expect(ddmmOf('2026-11-24T09:00:00Z', 'it', now)).toBe('24/11')
+    expect(ddmmOf('2026-11-24T09:00:00Z', 'en', now, true)).toBe('24/11 10:00') // Europe/Rome: 10:00
+    expect(ddmmOf('2025-12-31T12:00:00Z', 'en', now)).toBe('31/12/2025')
+    expect(ddmmOf('2026-11-30T23:30:00Z', 'en', now)).toBe('01/12') // the company's day, not UTC's
+    expect(view).toContain('ddmmOf(file.at, locale, undefined, true)')
+    expect(view).toContain('day: ddmmOf(version.at, locale)')
   })
 })
