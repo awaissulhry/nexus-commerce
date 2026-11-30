@@ -129,14 +129,12 @@ export const GIVE_ACTION = 'production.assignOperator'
 
 /**
  * owr-s5-15: a give checked and placed before its command — the body with its basket's step (Give to… naming baskets only), the
- * site, and the caller's right there (production.dispatch.manage, every customer: knownSite). `sent` is what the caller asked for (the
- * receipt keeps it).
+ * site, and the caller's right there (production.dispatch.manage, every customer: knownSite).
  */
 export interface PreparedAssign {
   readonly context: DispatchContext
   readonly site: Awaited<ReturnType<typeof knownSite>>
   readonly body: AssignBody
-  readonly sent: AssignBody
 }
 
 /** The checks of a give before its command (POST /production/dispatch/assignments; owr-s5-15: the answer of the locked basket's ask). */
@@ -155,7 +153,7 @@ export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Pr
     return (station?.siteId ?? operation?.siteId)!
   })
   const site = await knownSite(caller, context, siteId, PRODUCTION_DISPATCH_MANAGE)
-  return { context, site, body, sent }
+  return { context, site, body }
 }
 
 /**
