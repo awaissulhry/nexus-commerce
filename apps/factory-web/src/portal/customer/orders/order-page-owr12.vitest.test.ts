@@ -50,8 +50,13 @@ describe('walk 49 — "Review and ask the factory": ONE window', () => {
     const view = read('./view/ReviewAskWindow.tsx')
     expect(view).toContain("act={{ words: page('review.send'), icon: <Send size={14} aria-hidden />, onAct: actions.onSend, held: model.held, busy: model.busy }}")
     expect(view).toContain('icon={List}')
+    // owr-s2-24 (pins moved): the 760 is owr-b-18's `width={760}` and Discard is `beside` the act (the foot's [grow] [Cancel] [Discard]
+    // [Ask the factory]) — the hand-made width rule and the CSS reorder of the foot went.
+    expect(view).toContain('size="lg"\n      width={760}')
+    expect(view).toMatch(/beside=\{\n\s+<Button size="sm" variant="quiet" className="fw-prv-discard"/)
+    expect(view).not.toContain('more={')
     const css = read('./view/review-ask.css')
-    expect(css).toContain('.nds-modal.lg.fw-wsh:has(.fw-prv) { width: min(760px, calc(100vw - 2 * var(--nds-space-24))); }')
+    expect(css).not.toMatch(/width:\s*min\(760px|[\s{;]order:\s*-?\d/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 

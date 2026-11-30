@@ -98,6 +98,8 @@ export const manifest = defineManifest({
   'POST /sales/orders/:orderId/payment-notices/:noticeId/answer': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /sales/orders/:orderId/files/zip': ORDER_READ,
   'POST /sales/orders/designer': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // owr-s2-24 (look W-14c): the people "Give to the designer" lists — the designers' names (orders.manage held in any grant: no record).
+  'GET /sales/orders/designer/people': { audiences: ['office'], permission: 'orders.manage', scope: 'tenant' },
   // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" — orders.manage over the order (the request through approvals-out's own ask).
   'POST /sales/orders/:orderId/ask-acceptance': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owr-s2-9b G3 (walk 42): "Add a charge" — orders.manage over the order; the handler asks the price grain too (who sees no price adds none).

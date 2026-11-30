@@ -17,6 +17,10 @@ import { ACCEPT_WORDS, PAST_DUE_WORDS } from './portal' // owr-s2-9b: + ACCEPT_W
  * owr-s2-2 P10 (R5 P10; prototype files.js "Ask the factory for a file…") — the portal's side, on the local stack through the real app and
  * the real portal sign-in by code (the harness of portal-orders/portal-sheet-one-order.pg: the seeds up to shipping, the brand SEED-C1 =
  * P1 with its orders; P1's portal and another customer's on; P1's buyer and viewer, the other customer's buyer). Every name is made up.
+ * owr-s2-fx9: each person holds the roles an office invitation gives by default (platform/auth/partners/office.ts invitePerson: the
+ * main role's byDefault capabilities, factory-domain auth/roles/partner-templates.ts) — a Buyer also holds partner-comment,
+ * partner-upload (portal.upload) and partner-approve; a Viewer none. So customer B is a real buyer: its route rights pass and the
+ * brand wall alone answers it.
  * Tests WRITTEN, run at the end run (the Owner's rule): `node scripts/factory/run-pg-tests.mjs customer-file-asks/portal`.
  *
  *   ASK       on a confirmed order and on a Draft: 201, OPEN, "YOU"; the list and the order's files read show it (`from: YOU`); a due day
@@ -76,7 +80,7 @@ async function ok(browser: Browser, method: 'GET' | 'POST', url: string, body?: 
 const A = { so: '', draft: '' }
 
 beforeAll(async () => {
-  h = await startHarness('owr_s2_2_portal_file_asks')
+  h = await startHarness('s22_portal_fileasks') // a test database label holds at most 20 characters (factory-db testing/database.ts)
   h.clock.set(new Date())
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
@@ -97,9 +101,11 @@ beforeAll(async () => {
   })
   world = await portalWorld(h, tenant)
   freshGuard(h)
-  await partnerPerson(people.buyer, P1, ['customer-buyer'])
+  // owr-s2-fx9: an invited Buyer's default roles (partners.pg: the invitation's roleKeys); the Viewer's default is its main role alone.
+  const invitedBuyer = ['customer-buyer', 'partner-comment', 'partner-upload', 'partner-approve']
+  await partnerPerson(people.buyer, P1, invitedBuyer)
   await partnerPerson(people.viewer, P1, ['customer-viewer'])
-  await partnerPerson(people.other, world.partyId, ['customer-buyer'])
+  await partnerPerson(people.other, world.partyId, invitedBuyer)
   for (const key of Object.keys(people) as (keyof typeof people)[]) browsers[key] = await signedIn(people[key])
   A.so = (await h.db.admin.query(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [T])).rows[0]!.id
   const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up draft for a file ask' }, 201)
@@ -143,11 +149,19 @@ describe('owr-s2-2 P10 the portal asks the factory for a file', { timeout: SLOW_
   })
 
   it('WALLS: customer B never asks on, lists or cancels A\'s asks (404); no office series anywhere', async () => {
-    expect((await call(browsers.other, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'Made-up B ask' })).status).toBe(404)
-    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).status).toBe(404)
-    expect((await call(browsers.other, 'POST', `/portal/order-requests/${A.draft}/file-asks`, { what: 'Made-up B ask' })).status).toBe(404)
-    const cancel = await call(browsers.other, 'POST', `/portal/file-asks/${asked.id}/withdraw`, { version: 1 })
-    expect(cancel.status).toBe(404)
+    // owr-s2-fx9: B holds portal.upload (a real buyer), so the route's right passes and the brand wall answers: 404 in the words of an
+    // id that does not exist — B learns nothing, not even that A's record is there.
+    const asUnknown = async (method: 'GET' | 'POST', url: string, unknownUrl: string, body?: unknown): Promise<Answer> => {
+      const unknown = await call(browsers.other, method, unknownUrl, body)
+      const answer = await call(browsers.other, method, url, body)
+      expect(answer.status, url).toBe(404)
+      expect((answer.body as Json).error.message, url).toBe((unknown.body as Json).error.message)
+      return answer
+    }
+    await asUnknown('POST', `/portal/sales-orders/${A.so}/file-asks`, `/portal/sales-orders/${newId()}/file-asks`, { what: 'Made-up B ask' })
+    await asUnknown('GET', `/portal/sales-orders/${A.so}/file-asks`, `/portal/sales-orders/${newId()}/file-asks`)
+    await asUnknown('POST', `/portal/order-requests/${A.draft}/file-asks`, `/portal/order-requests/${newId()}/file-asks`, { what: 'Made-up B ask' })
+    const cancel = await asUnknown('POST', `/portal/file-asks/${asked.id}/withdraw`, `/portal/file-asks/${newId()}/withdraw`, { version: 1 })
     expect(JSON.stringify(cancel.body)).not.toContain('Photos of the finished suit')
     const list = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)
     expect(JSON.stringify(list)).not.toMatch(/SEED-SO-\d|SEED-RQ-\d|RQ-\d{4}|SH-\d{4}|answeredById/)
@@ -212,9 +226,14 @@ describe('owr-s2-9b the customer accepts the file that came, or asks again with 
     const viewer = (await ok(browsers.viewer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks.find((ask: Json) => ask.id === first.id)
     expect(viewer.may).toEqual({ withdraw: false, accept: false, askAgain: false })
     expect((await call(browsers.viewer, 'POST', `/portal/file-asks/${first.id}/accept`, { version: 2 })).status).toBe(403)
-    for (const url of [`/portal/file-asks/${first.id}/accept`, `/portal/file-asks/${first.id}/ask-again`]) {
-      const answer = await call(browsers.other, 'POST', url, { version: 2, why: 'Made-up B why' })
+    // owr-s2-fx9: each route with its own body (accept takes { version } alone, a strict body: a `why` there is the body's 400, before
+    // any wall); B, a real buyer, gets the 404 of an ask that does not exist.
+    for (const [verb, body] of [['accept', { version: 2 }], ['ask-again', { version: 2, why: 'Made-up B why' }]] as const) {
+      const url = `/portal/file-asks/${first.id}/${verb}`
+      const unknown = await call(browsers.other, 'POST', `/portal/file-asks/${newId()}/${verb}`, body)
+      const answer = await call(browsers.other, 'POST', url, body)
       expect(answer.status, url).toBe(404)
+      expect((answer.body as Json).error.message, url).toBe((unknown.body as Json).error.message)
       expect(JSON.stringify(answer.body)).not.toContain('The mockup with the logo')
     }
   })

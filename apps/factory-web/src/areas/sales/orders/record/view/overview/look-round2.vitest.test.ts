@@ -128,12 +128,15 @@ describe('Order facts and People as the design', () => {
 describe('step 2 — "Open big" as the design (prototype ui.js mockModal)', () => {
   const view = read('./MockupPages.tsx')
   const big = view.slice(view.indexOf('function BigPage('))
-  it('the file tile, its name, "A4 page · front and back"; the DS window xxl (no hand frame width)', () => {
+  // owr-s2-24 (pin moved): the design's 1180 (ui.js:247 `.modal.wide.mkmodal`) is owr-b-18's `width={1180}` on the DS size xl (the width
+  // rule leaves an xxl window in its own room), no hand frame width.
+  it('the file tile, its name, "A4 page · front and back"; the design’s 1180 through the window width (no hand frame width)', () => {
     expect(big).toContain('icon={FileText}')
     expect(big).toContain('tone="red"')
     expect(big).toContain('title={page.name}')
     expect(big).toContain("subtitle={f('owr.mock.bigSub', { size: pageSizeWordsOf(shown, f) })}")
-    expect(big).toContain('size="xxl"')
+    expect(big).toMatch(/size="xl"\n\s+width=\{1180\}/)
+    expect(big).not.toContain('size="xxl"')
     expect(read('./flow-parts.css')).not.toContain('.nds-modal.lg.fw-mkv-big')
   })
   it('the foot: ‹ i of n › (several lines only), then − zoom + · Whole page · Download', () => {

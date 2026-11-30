@@ -31,7 +31,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customerLetterOf, customersOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -298,30 +298,27 @@ function Page() {
       {asking && value && (
         // owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — `prototype/js/app.js:65` poolout
         // askModal('users', 'red', 'Take out for every customer?') (lucide Users, red).
+        // owr-s2-24 (look W-14g; `prototype/js/ui.js:280` askModal): the design's window — 520 wide (`.modal.paymodal`, owr-b-18's
+        // `width`), "Take out for every customer?" with the names under it, ONE sentence as the body, Cancel · the danger "✕ Take out".
         <Modal
           open
           size="sm"
+          width={520}
           icon={Users}
           tone="red"
           onClose={() => setAsking(null)}
-          title={t('ask.title', { count: asking.length })}
-          subtitle={t('ask.subtitle', { rows: value.given.filter((row) => asking.includes(row.userId)).length })}
+          title={t('ask.title')}
+          subtitle={value.people.filter((person) => asking.includes(person.userId)).map((person) => person.name).join(', ')}
           footer={
             <>
               <Button onClick={() => setAsking(null)}>{t('cancel')}</Button>
               <Button variant="danger" onClick={() => void runEvery(asking, false)}>
-                {t('ask.go', { count: asking.length })}
+                <X size={14} aria-hidden /> {t('ask.go')}
               </Button>
             </>
           }
         >
-          <ul className="fw-pbc-list">
-            {value.people.filter((person) => asking.includes(person.userId)).map((person) => (
-              <li key={person.userId}>
-                <span className="fw-pbc-strong">{person.name}</span> <span className="fw-pbc-muted">· {t('ask.customers', { count: customersOf(value.given, person.userId) })}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="fw-pbc-muted">{t('ask.body')}</p>
         </Modal>
       )}
     </div>

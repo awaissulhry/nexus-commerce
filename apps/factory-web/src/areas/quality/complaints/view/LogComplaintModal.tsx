@@ -206,17 +206,19 @@ export function LogComplaintModal({ model, prefix, actions }: { model: LogModel;
           <Field label={t('log.ref')} error={error('customerRef')} htmlFor={ids.ref}>
             <Input id={ids.ref} value={draft.customerRef} onChange={(event) => set({ customerRef: event.target.value })} />
           </Field>
-          <Field label={t('log.photos')} error={error('photos')} hint={model.canPhotos ? t('log.photosHint', { max: PHOTO_MAX }) : t('log.photosNoRight')} htmlFor={ids.photos}>
-            <Input
-              id={ids.photos}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/heic"
-              multiple
-              disabled={!model.canPhotos}
-              onChange={(event) => set({ photos: Array.from(event.target.files ?? []) })}
-            />
-          </Field>
         </div>
+        {/* owr-b-30 (look B-33): at the design's 520 the three-column row cut the file box's words ("Choose Files N…") — the photos take
+            their own full-width row under it */}
+        <Field label={t('log.photos')} error={error('photos')} hint={model.canPhotos ? t('log.photosHint', { max: PHOTO_MAX }) : t('log.photosNoRight')} htmlFor={ids.photos}>
+          <Input
+            id={ids.photos}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic"
+            multiple
+            disabled={!model.canPhotos}
+            onChange={(event) => set({ photos: Array.from(event.target.files ?? []) })}
+          />
+        </Field>
         {draft.photos.length > 0 && <p className="fw-q-hint">{t('log.photosPicked', { count: draft.photos.length })}</p>}
 
         <Field label={t('log.note')} hint={t('log.noteHint')} error={error('internalNote')} htmlFor={ids.note}>

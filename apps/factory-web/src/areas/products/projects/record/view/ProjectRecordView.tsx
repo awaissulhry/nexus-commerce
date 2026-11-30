@@ -132,7 +132,8 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
   // owr-b-24 (B2, B4): the ref is ONE short line — who · code (the outside company a link as before, or "Office only"); the ONE flag is the
   // list row's target state ("Overdue 7 d", "Due in 4 d", "Due today"), only while it is true. The lead, the target date and the season
   // left the band: the side column's Details card shows them.
-  const who = project.party ? model.can.parties ? <Link href={partyHref(model.prefix, project.party.id)}>{project.party.name}</Link> : project.party.name : shared('common.officeOnly')
+  // owr-b-30 (look B-32): the ref's link in the design's link colour (as the invoice band's, finance.css .fw-fin-link), never the browser's raw blue
+  const who = project.party ? model.can.parties ? <Link className="fw-prjband-link" href={partyHref(model.prefix, project.party.id)}>{project.party.name}</Link> : project.party.name : shared('common.officeOnly')
   const target = targetPhrase(project.target)
 
   const notices = (

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { giveToDesigner } from './api'
+import { giveToDesigner, listDesigners } from './api'
 import { CONFIRMED_ROW, DRAFT_ROW, NO_NEWS, PRODUCTION_ROW, SENT_ROW, readRow } from './fixtures'
 import { designerPlanOf, orderKeyOf } from './map'
 
@@ -35,6 +35,27 @@ describe('owb-of4 extra step — Give to the designer (bulk on the office sheet)
   it('the act stands in the bulk bar only for orders.manage (with Confirm and Restrict; owb-of-wf2 O6: no Delete the drafts)', () => {
     const hook = readFileSync(new URL('./use-office-sheet.ts', import.meta.url), 'utf8')
     expect(hook).toMatch(/\.\.\.\(manage\s*\?\s*\[[\s\S]*id: 'designer'/)
+  })
+})
+
+describe('owr-s2-24 (look W-14c) — "Give to the designer" lists the designers only', () => {
+  it('reads GET /sales/orders/designer/people (the office people with the role "designer") and hands its people on', async () => {
+    const calls: string[] = []
+    const people = [{ id: 'user-2', name: 'Bea Example', me: false }]
+    const api = { get: async (path: string, options: { schema: { parse: (value: unknown) => unknown } }) => (calls.push(path), options.schema.parse({ people })) } as unknown as ApiClient
+    expect(await listDesigners(api)).toEqual(people)
+    expect(calls).toEqual(['/sales/orders/designer/people'])
+  })
+
+  it('the window lists them (not the task assignees: every office person) and says so when nobody has the role', () => {
+    const view = readFileSync(new URL('./windows/GiveDesignerWindow.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('listDesigners(api, control.signal)')
+    expect(view).not.toContain('listAssignees')
+    expect(view).toContain("people.length === 0 ? (\n        <p className=\"fw-osp-muted\">{t('office.designer.noDesigners')}</p>")
+    const en = JSON.parse(readFileSync(new URL('../../../../../../messages/en/orders-sheet.json', import.meta.url), 'utf8')) as { office: { designer: Record<string, string> } }
+    const it_ = JSON.parse(readFileSync(new URL('../../../../../../messages/it/orders-sheet.json', import.meta.url), 'utf8')) as { office: { designer: Record<string, string> } }
+    expect(en.office.designer.noDesigners).toBe('Nobody has the designer role yet.')
+    expect(it_.office.designer.noDesigners).toBeTruthy()
   })
 })
 

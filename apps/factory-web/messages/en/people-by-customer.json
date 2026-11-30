@@ -38,13 +38,9 @@
     "refused_other": "{count} refused"
   },
   "ask": {
-    "title_one": "Take {count} person out for every customer?",
-    "title_other": "Take {count} people out for every customer?",
-    "subtitle": "{rows} customer links end. The people leave those customers’ groups and orders; the history keeps it.",
-    "go_one": "Take the person out",
-    "go_other": "Take {count} people out",
-    "customers_one": "works for {count} customer",
-    "customers_other": "works for {count} customers"
+    "title": "Take out for every customer?",
+    "body": "A person you take out leaves the groups and the orders of every customer. Nothing is deleted: you can give the person back at any time.",
+    "go": "Take out"
   },
   "keys": {
     "arrows": "Move from cell to cell",

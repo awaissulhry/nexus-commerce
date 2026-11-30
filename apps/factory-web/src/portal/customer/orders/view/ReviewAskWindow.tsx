@@ -60,8 +60,10 @@ export function ReviewAskWindow({ model, actions }: { model: ReviewAskModel; act
       icon={List}
       tone="orange"
       size="lg"
+      width={760} // owr-s2-24: P/rec.js:394 leReviewModal `.modal.wide.sendmodal` through owr-b-18's prop (no hand-made width rule)
       act={{ words: page('review.send'), icon: <Send size={14} aria-hidden />, onAct: actions.onSend, held: model.held, busy: model.busy }}
-      more={
+      // owr-s2-24: Cancel · Discard · Ask the factory, all at the right (rec.js:400 `.mfoot`, no `.grow`) — owr-b-18's `beside`, not a CSS reorder
+      beside={
         <Button size="sm" variant="quiet" className="fw-prv-discard" heldReason={model.busy ? page('review.busy') : null} onClick={actions.onDiscard}>
           <X size={14} aria-hidden /> {page('review.discard')}
         </Button>
