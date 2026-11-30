@@ -54,6 +54,13 @@ import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/fi
 // ---- B-CP-079: "Ask the factory designer" rides on the post (checked before it; the note after it).
 import { askDesignerAfterPost, cappedAnswer, planDesignerAsk, type DesignerAskAnswer } from './designer-ask'
 import { feedEventOf, groupQuietLines } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
+// ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
+import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
+import { serverClock } from '../../../core/time'
+import { belledOf, chatMentionIdsOf, chatMentionProblems, portalMentionFacesOf, writeChatMentions } from '../chat/mentions'
+import { chatReaderOf } from '../chat/stand-ins'
+import { voiceLengthFits, voiceTooLong } from '../chat/voice'
+// ---- end owr-s1-3
 
 /**
  * A record's thread in a portal session (B-W2b-168; COL-059, COL-060; design portal.frame › thread "Ask a question /
@@ -133,6 +140,9 @@ async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: Rec
 // ---- B-TH-092: the portal's drafts open a record the same way (../drafts.ts).
 export { openRecord as openPartnerRecord }
 // ---- end B-TH-092
+// ---- owr-s1-3 s3.1 / s3.3 / s3.4: the chat's search, small previews and profiles see a portal reader's files through the same walls.
+export { visibleAttachments as partnerVisibleAttachments }
+// ---- end owr-s1-3
 
 // TH-5 follow-up (B-TH-253): + the record's date as its partner view gives it (a project's target date; the search already sends it).
 const recordViewOf = (type: string, record: PartnerRecord) => ({ type, id: record.id, theirRef: record.theirRef, ourRef: record.ourRef, subtitle: record.subtitle, status: record.status, date: record.date ? toUtcIso(record.date) : null })
@@ -253,6 +263,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
       links: thread ? await messageLinksOf(client, thread.id, shown, { sharedOnly: true, workerShown: false, visibleFiles: (fileIds) => visibleAttachments(client, caller, fileIds) }) : NO_LINKS,
       // B-TH-027: the person's own reading.
       reading: thread ? await readingOf(client, thread.id, { userId: caller.context.actorId, office: false }) : null,
+      // owr-s1-3 s3.2: whom each shared message names (ChatMention rows of its own party's messages).
+      named: await chatMentionIdsOf(client, shown.map((row) => row.id)),
     }
   })
   // ---- tw-s S.1: the messages the page quotes are told with it — one call each over the page and what it quotes.
@@ -265,10 +277,11 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
   const links = finishedLinks(read.links, { erased, mine, walled })
   // ---- end tw-s S.1
+  const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
-    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts), ...(erased.has(row.id) ? { erased: true } : {}) })),
+    messages: read.shown.map((row) => ({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) })),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -412,6 +425,8 @@ export interface PartnerPostInput {
   readonly askFactoryDesigner?: boolean | undefined
   /** pt-s S.1: the shared message of this record's conversation the post answers (never a correction: the portal does not correct). */
   readonly replyToMessageId?: string | undefined
+  /** owr-s1-3 s3.2: the people of the chat the post names (each `mentionable` in the chat's people read, else 400 MENTION_NOT_IN_CHAT). */
+  readonly mentions?: readonly string[] | undefined
 }
 
 /** POST /portal/threads/<type>/<id>/messages: the person's post into the record's thread (COL-060). */
@@ -446,9 +461,14 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   // ---- B-CP-079: the ask is checked BEFORE anything is posted (409 in words: nothing is written, the box keeps the text).
   const askPlan = input.askFactoryDesigner === true ? await planDesignerAsk(request, caller, ref) : null
   // ---- end B-CP-079
+  // ---- owr-s1-3 s3.2: whom it names — checked BEFORE anything is made or posted (400 MENTION_NOT_IN_CHAT: nothing is written).
+  const mentions = await chatMentionProblems(request, ref, input.mentions)
+  // ---- end owr-s1-3
   let thread = opened
   if (!thread) thread = await openThreadFor(request, caller, ref)
   if (thread.status === 'CLOSED') throw closedRefusal(caller)
+  // owr-s1-3 s3.2: the office people named who may read the chat get the bell (read in the tenant's scope: the partner reads no roles).
+  const belled = mentions.length > 0 ? await belledOf(request, ref, mentions, serverClock.now()) : []
 
   const known = thread
   // fix-wall-1: read before the post's own transaction (as the tenant's system).
@@ -456,7 +476,7 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   const { result } = await command(
     request as CommandCaller,
     // pt-s S.2: the message it answers is part of the request (a repeated key with another one is refused); absent, the input is as before.
-    { name: POST_ACTION, idempotencyKey, input: { recordType: ref.type, recordId: ref.id, ...draft, ...(replyToMessageId === null ? {} : { replyToMessageId }) } },
+    { name: POST_ACTION, idempotencyKey, input: { recordType: ref.type, recordId: ref.id, ...draft, ...(replyToMessageId === null ? {} : { replyToMessageId }), /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
     async (tools) => {
       // The thread as it is now, as the partner reads it (closed meanwhile? still the party's?).
       const current = await threadOf(tools.tx, ref)
@@ -511,6 +531,9 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
           payload: { threadId: current.id, messageId: id, recordType: current.recordType, recordId: current.recordId, direction: 'INBOUND', audience: 'PARTNER', partyId: current.partyId },
         }),
       )
+      // ---- owr-s1-3 s3.2: one ChatMention per named person (the guard: only in its own party's posts), the bell for the office people.
+      await writeChatMentions(tools, { id, threadId: current.id, partyId: caller.context.partyId, recordType: current.recordType, recordId: current.recordId, companyId: current.companyId, siteId: current.siteId, authorId: null }, mentions, belled)
+      // ---- end owr-s1-3
       // ---- B-TH-027: the person's own post is read by them (their mark moves to it; a preview writes none). pg-s1 S1.4: through the one
       // helper of every portal write path.
       await readOwnMessage(tools, current, { userId: caller.context.actorId, preview: caller.session.preview }, { id, at: tools.now })
@@ -522,7 +545,9 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   )
   await touchThread(request, caller, result.thread.id, new Date(result.message.at))
   // ---- pt-s S.4: the answer quotes what the post answers, as the read does (a repeated request reads it again: the same quote).
-  const message: PartnerMessageView = replyToMessageId === null ? result.message : { ...result.message, replyTo: await quoteOfPost(request, caller, result.thread.id, { id: result.message.id, replyToMessageId }) }
+  const quoted: PartnerMessageView = replyToMessageId === null ? result.message : { ...result.message, replyTo: await quoteOfPost(request, caller, result.thread.id, { id: result.message.id, replyToMessageId }) }
+  // ---- owr-s1-3 s3.2: the answer names whom it named, as the portal's faces of that chat (a hidden face never carries an id).
+  const message: PartnerMessageView = mentions.length === 0 ? quoted : { ...quoted, mentions: (await portalMentionFacesOf(chatReaderOf(request), new Map([[quoted.id, mentions]]))).get(quoted.id) ?? [] }
   // ---- B-CP-079: the note that asks the factory designer (over the day's cap: posted without it, and the answer says so).
   const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, draft.bodyText, askPlan, idempotencyKey)
   return { ...result, message, designerAsk }
@@ -582,6 +607,8 @@ export interface PartnerFileBody {
   readonly sizeBytes: number
   readonly sha256: string
   readonly measurementSheet?: boolean | undefined
+  /** owr-s1-3 s3.3: a voice message's announced length (required for a sound, at most 120 s); checked, never stored. */
+  readonly durationSeconds?: number | undefined
 }
 
 export interface PartnerFileOptions {
@@ -638,13 +665,22 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   const place = await uploadPlace(request, caller, ref, options)
   const tenantId = caller.context.tenantId
   const uploader = partnerUploader(request, tenantId, place.companyId, place.partyId)
-  // The party's own uploads on the record (made by the system for the portal: no office person made them).
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: { not: 'DELETED' } } }))
-  if (held >= PORTAL_FILES_PER_RECORD) {
+  // ---- owr-s1-3 s3.3: a sound from the composer is a VOICE message (AUDIO): its length announced (≤ 120 s, never stored) and its own
+  // cap (PORTAL_VOICE_PER_RECORD), counted apart from the 50 files — a voice never fills the files' room, nor a file the voices'.
+  const contentType = normaliseContentType(body.contentType)
+  const kind = portalFileKindOf(contentType, { voice: true })
+  if (kind === 'AUDIO' && !voiceLengthFits(body.durationSeconds)) throw voiceTooLong('portal', caller.session.person.locale)
+  // The party's own uploads on the record (made by the system for the portal: no office person made them), voice and the rest apart.
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: { not: 'DELETED' }, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))
+  if (kind === 'AUDIO' && held >= PORTAL_VOICE_PER_RECORD) {
+    const words = portalUploadWords('TOO_MANY_VOICE', caller.session.person.locale)
+    throw new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_VOICE', message: words }])
+  }
+  // ---- end owr-s1-3
+  if (kind !== 'AUDIO' && held >= PORTAL_FILES_PER_RECORD) {
     const words = portalUploadWords('TOO_MANY_FILES', caller.session.person.locale)
     throw new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_FILES', message: words }])
   }
-  const contentType = normaliseContentType(body.contentType)
   const answer = await requestUpload(
     files,
     uploader,
@@ -652,7 +688,7 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
       companyId: place.companyId,
       recordType: ref.type,
       recordId: ref.id,
-      kind: portalFileKindOf(contentType),
+      kind, // owr-s1-3: an AUDIO voice message, or as before
       originalName: body.originalName,
       contentType,
       sizeBytes: body.sizeBytes,
