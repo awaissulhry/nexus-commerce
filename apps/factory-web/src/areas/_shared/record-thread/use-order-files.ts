@@ -148,7 +148,9 @@ export function useOrderFiles(
   // the server to take it, B-OF-014: office only until the read's `may` is there).
   const may: OrderFilesMay = read?.may ?? { upload: input.canUpload ?? false, delete: input.canDelete ?? false, share: canShare, ask: false, askCustomer: false }
   const shareRight = may.share
-  const choices = uploadChoices({ can: { share: shareRight }, party: partyId ? { id: partyId, name: '', emails: [] } : null, record: { type: 'SalesOrder', siteId: null, companyId: input.companyId ?? null } })
+  // owr-s2-16 (owr-s2-9c `floorSiteId`): the site of the order's live work orders (ONE) — the Floor chip of "Who can see it" for who may share.
+  const floorSiteId = read?.floorSiteId ?? null
+  const choices = uploadChoices({ can: { share: shareRight }, party: partyId ? { id: partyId, name: '', emails: [] } : null, record: { type: 'SalesOrder', siteId: floorSiteId, companyId: input.companyId ?? null } })
   const places: UploadPlace[] | undefined = orderId
     ? [
         { key: 'order', record: { type: 'SalesOrder', id: orderId }, kind: 'order', audiences: choices.audiences },
@@ -156,12 +158,16 @@ export function useOrderFiles(
         // owr-s2-13 (M-59; prototype files.js `fadd` "Where it belongs" · Production): the order's work orders — a file there is the office's
         // (the floor sees a work order's files through its own page); the API checks the record and the right again.
         ...(input.workOrders ?? []).map((workOrder): UploadPlace => ({ key: `wo:${workOrder.id}`, record: { type: 'WorkOrder', id: workOrder.id }, kind: 'workOrder', what: workOrder.number, audiences: ['OFFICE'] })),
+        // owr-s2-16 (owr-s2-9c `places`; prototype files.js `fadd` "Where it belongs" · Quality · Shipments): only where the reader may
+        // upload (the server says so), announced in the place's own company; a file there is the office's (the API checks again, B-OF-014).
+        ...(read?.places?.inspections ?? []).map((place): UploadPlace => ({ key: `qi:${place.id}`, record: { type: 'Inspection', id: place.id }, kind: 'quality', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),
+        ...(read?.places?.shipments ?? []).map((place): UploadPlace => ({ key: `sh:${place.id}`, record: { type: 'Shipment', id: place.id }, kind: 'shipment', what: place.label, audiences: ['OFFICE'], companyId: place.companyId })),
       ]
     : undefined
   const upload = useFileUpload(api, {
     companyId: input.companyId ?? null,
     record: orderId ? { type: 'SalesOrder', id: orderId } : null,
-    siteId: null,
+    siteId: floorSiteId, // owr-s2-16: a file shared with the floor goes to that site
     partyId,
     choices,
     ...(places ? { places } : {}),
