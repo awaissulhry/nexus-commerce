@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Ban, CheckCircle2, Circle, ExternalLink, FileX, MapPin, Printer, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, EntityLinks, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
@@ -91,7 +92,6 @@ function Record({ model, actions }: { model: BundleRecordModel; actions?: Bundle
 function Ready({ record, model, actions }: { record: BundleRecord; model: BundleRecordModel; actions?: BundleRecordActions }) {
   const t = useT(BUNDLES_NAMESPACE)
   const scoped = useScopedT(BUNDLES_NAMESPACE)
-  const tp = useT('production')
   const locale = useLocale()
   const href = `${model.prefix}/production/bundles/${record.bundle.id}`
   const place = placeWords(record)
@@ -104,7 +104,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
     { id: 'void', label: t('void.open'), tone: 'danger' as const, disabled: voidWait !== null, ...(voidWait ? { description: t(voidWait.key, voidWait.params) } : {}), onSelect: () => actions?.onVoidDialog?.(true) },
   ]
   const placeTone = PLACE_TONE[record.place]
-  const orderTone = STATUS_TONE[record.workOrder.status]
+  const held = record.place === 'QUALITY' // owr-b-22b (B2): held in quality (on hold │ rework) — a state flag; any other place is a fact
   return (
     <RecordFrame
       recordType="Bundle"
@@ -114,9 +114,12 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
       band={{
         back: <Link href={`${model.prefix}/production/bundles`}>{t('record.back')}</Link>,
         // owr-b-6c (plan § 3 D12, pattern M): ‹ Bundles · the code · "style · colourway size" in plain words (was "· …" in the title) ·
-        // ONE pill (its status) · the chips in today's order (its place and its work order's status, today pills, R3 · stuck · the work
-        // order, a link with the right), each the design's flag in its own tone · no main (none today) · ⋯ today's lines (Open the work
-        // order, the ticket PDF, Void bundle, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        // ONE pill (its status) · its flags, each the design's flag in its own tone · no main (none today) · ⋯ today's lines (Open the
+        // work order, the ticket PDF, Void bundle, the shell's Print INSIDE it, the Keyboard line). No Live word (W12).
+        // owr-b-22b (B2/B3): at most 2 STATE flags, only while true, in the list's order (its place, then the stuck wait under it,
+        // bundles/view/parts.tsx PlaceCell): held in quality (the place, only while QUALITY: on hold │ rework) and stuck past the limit.
+        // Any other place, the work order (a link with the right) and its status left the band for the Progress tab's "Where it is"
+        // facts (the place there already; the work order and its status added).
         title: record.bundle.code,
         ref: `${record.style.code} ${record.style.name} · ${record.bundle.colourwayCode} ${record.bundle.size}`,
         status: (
@@ -124,30 +127,21 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
             {t(`status.${record.bundle.status}`)}
           </Pill>
         ),
-        meta: (
-          <>
-            <Tag tone={placeTone} className={chipClassOf(placeTone)}>
-              {t(place.key, place.params)}
-            </Tag>
-            {stuck && (
-              <Tag tone="danger" className={chipClassOf('danger')}>
-                {t(stuck.key, stuck.params)}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {model.can.workOrders ? (
-                <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${record.workOrder.id}`}>
-                  {record.workOrder.number}
-                </Link>
-              ) : (
-                record.workOrder.number
+        meta:
+          held || stuck ? (
+            <>
+              {held && (
+                <Tag tone={placeTone} className={chipClassOf(placeTone)}>
+                  {t(place.key, place.params)}
+                </Tag>
               )}
-            </Tag>
-            <Tag tone={orderTone} className={chipClassOf(orderTone)}>
-              {tp(`status.${record.workOrder.status}`)}
-            </Tag>
-          </>
-        ),
+              {stuck && (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  {t(stuck.key, stuck.params)}
+                </Tag>
+              )}
+            </>
+          ) : undefined,
         more,
         moreLabel: t('record.more'),
         design: true,
@@ -169,7 +163,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
         />
       )}
       {record.bundle.status === 'VOID' && <Banner tone="info" title={t('record.voided', { when: record.bundle.voidedAt ? formatDateTime(record.bundle.voidedAt, { locale }) : '—', reason: record.bundle.voidReason ?? '—' })} />}
-      {model.tab === 'progress' && <ProgressTab record={record} t={t} locale={locale} />}
+      {model.tab === 'progress' && <ProgressTab record={record} t={t} locale={locale} workOrder={<WorkOrderFact record={record} model={model} />} />}
       {model.tab === 'scans' && <ScansTab model={model} actions={actions} />}
       {model.tab === 'quality' && <QualityTab record={record} model={model} />}
       {model.tab === 'ticket' && <TicketTab record={record} model={model} actions={actions} href={href} />}
@@ -183,7 +177,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
 const STATE_ICON = { DONE: CheckCircle2, HERE: MapPin, NOT_REACHED: Circle } as const
 
 /** Progress (design bd-progress "OperationFlow for one bundle: done · here · not reached"): composed, the DS has no such part. */
-function ProgressTab({ record, t, locale }: { record: BundleRecord; t: Words; locale: 'it' | 'en' }) {
+function ProgressTab({ record, t, locale, workOrder }: { record: BundleRecord; t: Words; locale: 'it' | 'en'; workOrder: ReactNode }) {
   const next = nextWords(record)
   const place = placeWords(record)
   return (
@@ -229,10 +223,29 @@ function ProgressTab({ record, t, locale }: { record: BundleRecord; t: Words; lo
             { label: t('col.lastScan'), value: record.lastScan ? [formatDateTime(record.lastScan.at, { locale }), record.lastScan.station?.code].filter(Boolean).join(' · ') : t('col.noScan') },
             { label: t('col.pieces'), value: String(record.bundle.quantity) },
             { label: t('col.part'), value: record.bundle.part ?? t('col.whole') },
+            // owr-b-22b (B3): the work order (a link with the right) and its status left the band — here, beside where the bundle is.
+            { label: t('col.workOrder'), value: workOrder },
           ]}
         />
       </Card>
     </div>
+  )
+}
+
+/** owr-b-22b (B3): the bundle's work order — its number (a link with workorders.view) and its status in words — once in the band's chips. */
+function WorkOrderFact({ record, model }: { record: BundleRecord; model: BundleRecordModel }) {
+  const tp = useT('production')
+  return (
+    <>
+      {model.can.workOrders ? (
+        <Link className="fw-pr-link" href={`${model.prefix}/production/work-orders/${record.workOrder.id}`}>
+          {record.workOrder.number}
+        </Link>
+      ) : (
+        record.workOrder.number
+      )}{' '}
+      <Tag tone={STATUS_TONE[record.workOrder.status]}>{tp(`status.${record.workOrder.status}`)}</Tag>
+    </>
   )
 }
 

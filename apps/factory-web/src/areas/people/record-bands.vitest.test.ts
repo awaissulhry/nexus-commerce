@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as sheetScreen } from './attendance/timesheet/fixtures'
 import type { TimesheetModel } from './attendance/timesheet/view/TimesheetView'
 import { TimesheetView } from './attendance/timesheet/view/TimesheetView'
@@ -95,7 +95,7 @@ describe('owr-b-6c — the employee on the design band (row 31)', () => {
   const PAOLO = employeeOf('profile')
   const name = PAOLO.loaded.status === 'ready' ? PAOLO.loaded.value.employee.name : ''
 
-  it('‹ Employees · the name · ONE pill (the lifecycle) · type · site · code · Loan to another line · ONE ⋯', () => {
+  it('‹ Employees · the name · ONE pill (the lifecycle) · No code only while it is missing (owr-b-22b) · Loan to another line · ONE ⋯', () => {
     const { html, band, record } = page(createElement(EmployeeRecordView, { model: PAOLO }))
     expectBandRule(html, 'employee')
     expectBandObject(band, 'employee')
@@ -148,7 +148,7 @@ describe('owr-b-6c — the employee on the design band (row 31)', () => {
 })
 
 describe('owr-b-6c — the past payroll export on the design band (row 32)', () => {
-  it('‹ Payroll export · the month · "v<version>" · ONE pill (its state) · the number · Make correction (latest only) · ONE ⋯', () => {
+  it('‹ Payroll export · the month · "v<version>" · ONE pill (its state) · Replaced only while true (owr-b-22b) · Make correction (latest only) · ONE ⋯', () => {
     const model = exportOf('file')
     const { html, band } = page(createElement(PastExportView, { model }))
     expectBandRule(html, 'export')
@@ -247,5 +247,55 @@ describe('owr-b-6c — pattern M: the People pages on the shared frame, the area
       const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/people-payroll.json`, import.meta.url), 'utf8')) as { record: Record<string, unknown> }
       expect(words.record.title, locale).toBeUndefined()
     }
+  })
+})
+
+/** The DS pills and tags among the band's chips: the ONE status + its flags (owr-b-22b B2: at most 3 in all). */
+const flagsOf = (html: string): number => chipClassesOf(chipsOf(bandOf(html))).length
+/** The record's body (from the frame's body on): where the facts that left the band now stand. */
+const bodyOf = (html: string): string => textOf(html.slice(html.indexOf('class="fw-rcf-body"')))
+
+describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at most 2 STATE flags; every other part in the body', () => {
+  it('employee: the lifecycle + No code (only while the code is missing); the type, the site and the code left for the Profile\'s Identity facts', () => {
+    const PAOLO = employeeOf('profile')
+    const value = PAOLO.loaded.status === 'ready' ? PAOLO.loaded.value : null
+    const { html } = page(createElement(EmployeeRecordView, { model: PAOLO }))
+    const chips = textOf(chipsOf(bandOf(html)))
+    expect(flagsOf(html)).toBeLessThanOrEqual(2)
+    expect(chips).not.toMatch(/\bEmployee\b|Agency worker|\bExternal\b/)
+    expect(chips).not.toContain(value!.employee.site.code)
+    if (value!.employee.employeeCode) expect(chips).not.toContain(value!.employee.employeeCode)
+    const body = bodyOf(html)
+    expect(body).toContain('Employee code')
+    expect(body).toContain('Type')
+    expect(body).toContain(value!.employee.site.code)
+    // No code: the one flag beside the lifecycle (a warning), the Profile says the same.
+    const noCode: EmployeeRecordModel = { ...PAOLO, loaded: { status: 'ready', value: { ...value!, employee: { ...value!.employee, employeeCode: null } } } }
+    const missing = page(createElement(EmployeeRecordView, { model: noCode })).html
+    expect(flagsOf(missing)).toBe(2)
+    expect(textOf(chipsOf(bandOf(missing)))).toContain('No employee code')
+    expect(chipsOf(bandOf(missing))).toContain('fw-band-chip is-yellow')
+    expect(source('./_shared/parts.tsx')).toMatch(/export function KindTag\(\{ kind \}: \{ kind: EmployeeKind \}\)/)
+  })
+
+  it('payroll export: the state + Replaced (only while a later version replaces it); the number left for the aside\'s facts, under the version', () => {
+    const model = exportOf('file')
+    const value = model.loaded.status === 'ready' ? model.loaded.value : null
+    const { html } = page(createElement(PastExportView, { model }))
+    expect(flagsOf(html)).toBe(value!.correctedById ? 2 : 1)
+    if (value!.number) {
+      expect(textOf(chipsOf(bandOf(html)))).not.toContain(value!.number)
+      expect(bodyOf(html)).toContain(value!.number)
+    }
+    expect(source('./payroll/record/view/PastExportView.tsx')).toContain("{ label: t('col.version'), value: `v${record.revision}`, hint: record.number ?? t('list.noNumber') },")
+    const replaced = page(createElement(PastExportView, { model: exportOf('replaced') })).html
+    expect(flagsOf(replaced)).toBe(2)
+    expect(textOf(chipsOf(bandOf(replaced)))).toContain('Replaced')
+  })
+
+  it('timesheet: ALREADY the diet — the stage pill alone and the short ref "<month> · code <code>" (6c.8)', () => {
+    const { html, band } = page(createElement(TimesheetView, { model: sheetOf('hr') }))
+    expect(flagsOf(html)).toBe(1)
+    expect(String(band.ref)).toMatch(/^\S.* · code \S+$/)
   })
 })

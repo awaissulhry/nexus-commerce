@@ -6,7 +6,7 @@ import { ChatPanelContext } from '../../lib/record-frame/chat-panel'
 import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { BandSlotContext } from '../../shell/office/band-slot'
 import type { RecordBand, RecordFrameProps } from '../_shared/record-frame/RecordFrame'
-import { bandOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
+import { bandOf, chipClassesOf, chipsOf, inOrder, linesOf, mainOf, PANEL, PRINT, unflaggedOf } from '../_shared/record-frame/band-testing' // owr-b-19 (19.2): the ONE band test kit
 import { designScreen as incidentScreen } from './incidents/record/fixtures'
 import { IncidentRecordView } from './incidents/record/view/IncidentRecordView'
 import type { IncidentRecordModel } from './incidents/view-model'
@@ -82,7 +82,7 @@ const riskOf = (id: string): RiskRecordModel => (riskScreen.cases.find((item) =>
 describe('owr-b-6c — the incident on the design band (row 33)', () => {
   const REPORT = incidentOf('report')
 
-  it('‹ Incidents · the number · its kind in plain words · ONE pill (its status, today a chip) · severity · site · seen · Record INAIL filing', () => {
+  it('‹ Incidents · the number · its kind in plain words · ONE pill (its status, today a chip) · an injury · not seen (owr-b-22b: only while true) · Record INAIL filing', () => {
     const { html, band, record } = page(createElement(IncidentRecordView, { model: REPORT }))
     expectBandRule(html, band, 'incident')
     expect(record).toBeUndefined()
@@ -138,12 +138,14 @@ describe('owr-b-6c — the incident on the design band (row 33)', () => {
 describe('owr-b-6c — the risk assessment on the design band (row 36)', () => {
   const VERSIONS = riskOf('versions')
 
-  it('‹ Risk assessment · the name · ONE pill (the version in force) · site · a version waiting (a chip) · next review · New DVR version', () => {
+  it('‹ Risk assessment · the name · ONE pill (the version in force) · a version waiting (a chip) · New DVR version', () => {
     const { html, band, record } = page(createElement(RiskRecordView, { model: VERSIONS }))
     expectBandRule(html, band, 'risk')
     expect(record).toBeUndefined()
     const text = textOf(bandOf(html))
-    expect(inOrder(text, ['Risk assessment', 'Next review'])).toBe(true)
+    // owr-b-22b (B2/B3, pin moved): the next review (due soon, not late) left the band for the facts under the tabs.
+    expect(inOrder(text, ['Risk assessment', 'waiting for'])).toBe(true)
+    expect(text).not.toContain('Next review')
     expect(text).not.toContain('‹ Risk assessment') // the frame draws the chevron; the band says the list's word once
     expect(mainOf(bandOf(html))).toMatch(/^New DVR version/)
   })
@@ -196,5 +198,52 @@ describe('owr-b-6c — pattern M: the plant pages on the shared frame, the area\
       expect(source(path), path).toContain("_shared/record-frame/band-chip'")
       expect(source(path), path).not.toContain('band-flags')
     }
+  })
+})
+
+/** The DS pills and tags among the band's chips: the ONE status + its flags (owr-b-22b B2: at most 3 in all). */
+const flagsOf = (html: string): number => chipClassesOf(chipsOf(bandOf(html))).length
+/** The record's body (from the frame's body on): where the facts that left the band now stand. */
+const bodyOf = (html: string): string => textOf(html.slice(html.indexOf('class="fw-rcf-body"')))
+
+describe('owr-b-22b — the band diet (brief owr-b-22 B1–B6): ONE pill + at most 2 STATE flags; every other part in the body', () => {
+  it('incident: the pill + an injury\'s severity (first aid │ lost days) + Not seen, only while true; the site and "Seen by safety" left for the Report tab', () => {
+    const report = page(createElement(IncidentRecordView, { model: incidentOf('report') })).html
+    const chips = textOf(chipsOf(bandOf(report)))
+    expect(flagsOf(report)).toBeLessThanOrEqual(3)
+    expect(chips).toContain('Lost days')
+    expect(chips).not.toContain('Stabilimento Demo Nord')
+    expect(chips).not.toContain('Seen by safety')
+    const body = bodyOf(report)
+    expect(body).toContain('Stabilimento Demo Nord') // Where, the site as its hint
+    expect(body).toContain('Seen by safety')
+    expect(body).toContain('Severity')
+    // A hazard sent without a name: no injury to flag, not seen yet → the pill + Not seen; "To assess" stays in the Report's facts.
+    const anonymous = page(createElement(IncidentRecordView, { model: incidentOf('anonymous') })).html
+    expect(flagsOf(anonymous)).toBe(2)
+    expect(textOf(chipsOf(bandOf(anonymous)))).toContain('Not seen by safety yet')
+    expect(textOf(chipsOf(bandOf(anonymous)))).not.toContain('To assess')
+    for (const locale of ['en', 'it']) {
+      const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/plant-incidents.json`, import.meta.url), 'utf8')) as { record: Record<string, unknown> }
+      expect(words.record.seenAt, locale).toBeUndefined() // only the band's "Seen by safety <when>" chip read it
+    }
+  })
+
+  it('risk: the pill + a version waiting + the next review only once overdue; the site and the next review in the facts under the tabs', () => {
+    const html = page(createElement(RiskRecordView, { model: VERSIONS })).html
+    expect(flagsOf(html)).toBe(2) // the version in force + the version waiting
+    const value = (VERSIONS.record as { value: { assessment: { site: { name: string } } } }).value
+    expect(textOf(chipsOf(bandOf(html)))).not.toContain(value.assessment.site.name)
+    const body = bodyOf(html)
+    expect(body).toContain('Next review')
+    expect(body).toContain(value.assessment.site.name)
+    // Overdue: the next review joins the band as the late flag (danger), still at most 2 flags.
+    const record = VERSIONS.record as { value: { assessment: Record<string, unknown> } }
+    const late = { ...VERSIONS, record: { ...record, value: { ...record.value, assessment: { ...record.value.assessment, reviewState: 'OVERDUE' } } } } as unknown as RiskRecordModel
+    const overdue = page(createElement(RiskRecordView, { model: late })).html
+    expect(flagsOf(overdue)).toBe(3)
+    expect(textOf(chipsOf(bandOf(overdue)))).toContain('Next review')
+    expect(chipsOf(bandOf(overdue))).toContain('fw-band-chip is-red')
+    expect(source('./risk/record/view/RecordView.tsx')).toContain("const reviewLate = a.reviewState === 'OVERDUE'")
   })
 })

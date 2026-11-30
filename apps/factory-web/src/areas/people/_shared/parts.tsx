@@ -59,13 +59,10 @@ export function LifecyclePill({ lifecycle, flag = false }: { lifecycle: Lifecycl
   )
 }
 
-export function KindTag({ kind, flag = false }: { kind: EmployeeKind; flag?: boolean }) {
+// owr-b-22b (B3): the type left the employee's band (its Profile facts show it) — the band's `flag` look went with it.
+export function KindTag({ kind }: { kind: EmployeeKind }) {
   const t = useWords()
-  return (
-    <Tag tone={KIND_TONE[kind]} {...(flag ? { className: chipClassOf(KIND_TONE[kind]) } : {})}>
-      {t(`kind.${kind}`)}
-    </Tag>
-  )
+  return <Tag tone={KIND_TONE[kind]}>{t(`kind.${kind}`)}</Tag>
 }
 
 // ---- the privacy note --------------------------------------------------------------------------------------------------------

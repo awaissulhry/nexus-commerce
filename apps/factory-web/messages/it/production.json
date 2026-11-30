@@ -1062,7 +1062,6 @@
     "column": "Cliente",
     "several_one": "{count} cliente",
     "several_other": "{count} clienti",
-    "facts": "Clienti: {names}",
     "narrowedTables": "Tabelle per modello e taglia: solo {name}. I dati delle linee sono di tutti i clienti."
   },
   "orderFiles": {

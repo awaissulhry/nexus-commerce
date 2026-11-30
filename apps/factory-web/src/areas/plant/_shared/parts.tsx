@@ -82,11 +82,11 @@ export function JobPill({ status, flag = false }: { status: JobStatus; flag?: bo
   )
 }
 
-// owr-b-6a: `flag` — the job band's chip in the design's flag look. Off by default.
-export function PriorityTag({ priority, flag = false }: { priority: Priority; flag?: boolean }) {
+// owr-b-22b (B3): the priority left the job's band (its side facts show it) — the band's `flag` look went with it.
+export function PriorityTag({ priority }: { priority: Priority }) {
   const t = useWords()
   return (
-    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)} className={flag ? chipClassOf(PRIORITY_TONE[priority]) : undefined}>
+    <Tag tone={PRIORITY_TONE[priority]} title={t(`priorityHint.${priority}`)}>
       {t(`priority.${priority}`)}
     </Tag>
   )

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { FileX, Plus, ShieldOff, ShieldPlus } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type MenuItemDef } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, KeyValue, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { DueCell } from '@nexus/ui/components/DueCell/index'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -115,6 +115,9 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
   const versionHeld = newVersionHeld(value)
   const inForce = value.versions.find((version) => version.inForce) ?? null
   const waiting = value.versions.find((version) => version.status === 'AWAITING_SIGNATURES') ?? null
+  // owr-b-22b (B2): the next review in its due words (the list's ReviewCell); late while the server says it is overdue.
+  const review = <DueCell value={a.nextReviewOn} today={model.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('due.on', { date: text }), none: t('review.none') }} />
+  const reviewLate = a.reviewState === 'OVERDUE'
   const tabs = RECORD_TABS.map((id) => ({ id, label: t(`tab.${id}`), count: id === 'plan' ? value.plan.open : id === 'versions' ? value.versions.length : id === 'roles' ? a.roles : null }))
   const sheetIds = model.sheets.status === 'ready' ? model.sheets.value.roleSheets.map((row) => row.id) : []
   // ONE main (R6): New DVR version (today's primary). Add measure (`c`, today the button beside it) is the ⋯'s TOP line, held with its
@@ -136,26 +139,28 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
       threadLabel={a.name}
       band={{
         back,
-        // ‹ Risk assessment · its name · ONE pill (the version in force) · the chips (the site · a version waiting (was a second pill, R3) ·
-        // the next review with its due words), each the design's flag in its own tone · New DVR version · ⋯ (Add measure first, the shell's
-        // Print INSIDE it, the Keyboard line). The as-of word left the band (W12).
+        // ‹ Risk assessment · its name · ONE pill (the version in force) · the flags, each the design's flag in its own tone · New DVR
+        // version · ⋯ (Add measure first, the shell's Print INSIDE it, the Keyboard line). The as-of word left the band (W12).
+        // owr-b-22b (B2/B3): at most 2 STATE flags, only while true: a version waiting for signatures (was a second pill, R3) and the next
+        // review once it is overdue (late; its due words in the late tone). The site and a next review not yet due left the band: the
+        // facts under the tabs show both (below).
         title: a.name,
         status: <InForcePill version={inForce} flag />,
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {a.site.name}
-            </Tag>
-            {waiting && (
-              <Tag tone="warning" className={chipClassOf('warning')}>
-                {t('version.waitingPill', { version: versionNo(waiting), count: waiting.missing.length })}
-              </Tag>
-            )}
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {t('review.label')} <DueCell value={a.nextReviewOn} today={model.today} formatDate={(iso) => day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('due.on', { date: text }), none: t('review.none') }} />
-            </Tag>
-          </>
-        ),
+        meta:
+          waiting || reviewLate ? (
+            <>
+              {waiting && (
+                <Tag tone="warning" className={chipClassOf('warning')}>
+                  {t('version.waitingPill', { version: versionNo(waiting), count: waiting.missing.length })}
+                </Tag>
+              )}
+              {reviewLate && (
+                <Tag tone="danger" className={chipClassOf('danger')}>
+                  {t('review.label')} {review}
+                </Tag>
+              )}
+            </>
+          ) : undefined,
         primary: (
           <Button size="sm" variant="primary" heldReason={versionHeld ? t(versionHeld) : null} onClick={() => actions?.onAddress?.({ add: 'version' })}>
             <ShieldPlus size={14} aria-hidden /> {t('band.newVersion')}
@@ -185,6 +190,16 @@ function Record({ model, actions }: { model: RiskRecordModel; actions?: RiskReco
           />
         )}
         {a.note && <p className="fw-rk-muted">{a.note}</p>}
+        {/* owr-b-22b (B3): the site and the next review left the band — the assessment's facts, on every tab as the note above. */}
+        <KeyValue
+          dense
+          columns={2}
+          labelCase="sentence"
+          items={[
+            { label: t('assessments.col.site'), value: a.site.name },
+            { label: t('review.label'), value: review },
+          ]}
+        />
 
         <div role="tabpanel" aria-label={t(`tab.${address.tab}`)}>
           {address.tab === 'versions' && <VersionsTab model={model} record={value} actions={actions} />}
