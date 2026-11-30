@@ -205,13 +205,6 @@
 /* ── the one notice: its rules moved with RecordNotices to lib/record-frame/record-notices.css (pp-k1 k1.2); RecordFrame loads
    them right after this file. ── */
 
-/* The print view (`?print=1`): the band, the body and the thread's print form, one after the other. */
-.fw-rcf-print {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-16);
-}
-
 /* ── owb-of-lm20 (LOOK MATCH; prototype base.css .band .bandrow .band h1 .ref .chips .acts, v2.css :893/:950/:952) — the design band:
    ONE row that wraps (the title is never cut: the acts go to a second line when the room is short); the acts at its end, the main button
    last. Tokens only, light and dark. ── */

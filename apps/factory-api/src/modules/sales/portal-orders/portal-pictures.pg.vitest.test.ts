@@ -24,6 +24,9 @@ import { startHarness, type Browser, type Harness, type TestTenant } from '../..
  *   - a picture whose content was copied from another customer's file is left out (the content wall), in the same shape.
  *   - the body: 1–200 ids, each once; the office picture routes refuse a portal session. owb-b7: the customer's Designer reads the
  *     orders now (portal.salesOrders.view): its own order's picture as its buyer gets it, another customer's absent.
+ *   - owr-s2-23 (S4's ask, design prod.js:80): GET /portal/sales-orders?pictures=true gives each row the picture of this read (the ONE
+ *     rule: `small` + `styleCount`, never a file id), and an ORDER row says the subject of the request it was confirmed from (the
+ *     order record's rule) — each customer its own only; without the flag a row carries no picture.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-orders`.
  */
 
@@ -234,5 +237,53 @@ describe('pg-s2 S2.1 the pictures of Portal › Orders: the customer’s own ord
       expect(answer.status, url).toBeGreaterThanOrEqual(400)
       expect(JSON.stringify(answer.body), url).not.toContain(w.fileA1)
     }
+  })
+
+  it('owr-s2-23 (S4’s ask): the list’s rows with pictures=true carry this read’s picture, an ORDER row its subject — each customer its own only', async () => {
+    const subjects = { a: 'TPG made-up spring kit of A1', b: 'TPG made-up race kit of B1' }
+    // The Draft/Sent order each one was confirmed from (accepted, its order named), with the customer's own subject.
+    const confirmedFrom = (partyId: string, number: string, subject: string, orderId: string) => ({
+      sql: `INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, subject, currency, status, "sentAt", "decidedAt", "salesOrderId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 'EUR', 'ACCEPTED', now(), now(), $7, now(), now())`,
+      values: [newId(), T, companyA, partyId, number, subject, orderId],
+    })
+    await planted([confirmedFrom(P1, 'RQ-TPG-A-0001', subjects.a, w.a1), confirmedFrom(world.partyId, 'RQ-TPG-B-0001', subjects.b, w.b1)])
+    const list = async (who: keyof typeof people, query: string): Promise<Json> => {
+      const answer = await browsers[who].get(`/portal/sales-orders?chip=ALL&limit=200${query}`)
+      expect(answer.status, `${who} ${query}: ${JSON.stringify(answer.body)}`).toBe(200)
+      return answer.body as Json
+    }
+    const rowsOf = (answer: Json) => new Map((answer.items as Json[]).map((row) => [row.id as string, row]))
+
+    // Without the flag: the subject, and no picture on any row (an older web, the Orders page, Home).
+    const plain = rowsOf(await list('a', ''))
+    expect(plain.get(w.a1)).toMatchObject({ kind: 'ORDER', subject: subjects.a })
+    expect(plain.get(w.a2)).toMatchObject({ kind: 'ORDER', subject: null }) // no request it came from: null
+    for (const row of plain.values()) expect(row, row.id).not.toHaveProperty('picture')
+
+    // With it: each row's picture is the POST's answer for the same id (the ONE rule), no file id, no file name.
+    const answer = await list('a', '&pictures=true')
+    const rows = rowsOf(answer)
+    const posted = (await pictures('a', [w.a1, w.a2])).pictures as Json[]
+    expect(posted.map((row) => row.id)).toEqual([w.a1, w.a2])
+    for (const picture of posted) expect(rows.get(picture.id)!.picture, picture.id).toEqual({ small: picture.small, styleCount: picture.styleCount })
+    expect(rows.get(w.a1)).toMatchObject({ subject: subjects.a, picture: { small: null, styleCount: 2 } })
+    expect(rows.get(w.a2)!.picture).toEqual({ small: null, styleCount: 1 }) // its only picture is walled: the placeholder
+    for (const row of rows.values()) expect(row, row.id).toHaveProperty('picture')
+    const text = JSON.stringify(answer)
+    for (const word of [w.fileA1, w.fileA2, w.betaSource, 'TPG front', 'TPG walled', 'TPG beta', 'test/', 'fileId', 'RQ-TPG-']) expect(text, word).not.toContain(word)
+    // The brand wall: never the other customer's subject, row or picture, either way.
+    expect(text).not.toContain(subjects.b)
+    expect(rows.has(w.b1)).toBe(false)
+    const theirs = await list('b', '&pictures=true')
+    expect(rowsOf(theirs).get(w.b1)).toMatchObject({ kind: 'ORDER', subject: subjects.b, picture: { small: null, styleCount: 1 } })
+    const theirText = JSON.stringify(theirs)
+    for (const word of [subjects.a, w.a1, w.a2, w.fileA1, 'SEED-JKT', 'TPG-A-']) expect(theirText, word).not.toContain(word)
+
+    // The order record says the same subject (one rule); the Designer reads the buyer's rows as they are; a wrong flag is refused.
+    const record = await browsers.a.get(`/portal/sales-orders/${w.a1}`)
+    expect(record.status).toBe(200)
+    expect(record.body.order.subject).toBe(subjects.a)
+    expect(rowsOf(await list('designer', '&pictures=true')).get(w.a1)).toMatchObject({ subject: subjects.a, picture: rows.get(w.a1)!.picture })
+    expect((await browsers.a.get('/portal/sales-orders?pictures=yes')).status).toBe(400)
   })
 })

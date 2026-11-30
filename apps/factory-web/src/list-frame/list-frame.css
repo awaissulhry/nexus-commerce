@@ -244,3 +244,20 @@
   text-transform: uppercase;
   box-shadow: inset 0 -2px 0 var(--nds-ag-tone-rule, var(--nds-border));
 }
+
+/* owr-s2-23 (S4's look row SP-2; prototype v2.css:841 `.bulkbar` / `.bulkn`, ui.js:196 `bulkBar` — "one way for every grid"): while rows
+ * are ticked the toolbar IS the selection strip, on every list — the primary's soft ground with a primary line above and below — and its
+ * count "✓✓ n selected" in bold primary beside the double tick. "× Clear" stands at the right end (ListFrame.tsx). Light and dark through
+ * the DS tokens. The phone's card list keeps the DS select mode (Select · Done). */
+.fw-list .nds-toolbar:has(> .cnt > .fw-list-strip) {
+  background: var(--nds-primary-soft);
+  border-block: 1px solid var(--nds-primary);
+}
+.fw-list-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-inline-end: var(--nds-space-4);
+  font-weight: var(--nds-font-weight-extrabold);
+  color: var(--nds-primary);
+}

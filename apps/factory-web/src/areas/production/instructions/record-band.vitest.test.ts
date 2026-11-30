@@ -17,7 +17,7 @@ import { InstructionRecordView, type RecordModel } from './record/view/Instructi
  * M): ‹ Work instructions · the operation's code · its name as the ref · ONE pill (In force vN / None / Archived) · the draft (was a second
  * pill), the instruction's number, for whom and the version shown as flags · the save words in `save` · ONE main (Approve version N, or
  * Start version N+1) · ONE ⋯ after it: Floor preview · Instruction sheet PDF (the two quiet buttons left the band: they ARE these lines) ·
- * Start version N+1 (not while it is the main) · Discard · Archive / Restore · the shell's Print · Keyboard. No thread, no Live.
+ * Start version N+1 (not while it is the main) · Discard · Archive / Restore (owr-b-21: no Print, no Keyboard line). No thread, no Live.
  * owr-b-22a (brief owr-b-22 B2–B4): the chips = the ONE pill + the draft "vN · Draft" only (a version word, only while a draft exists);
  * the instruction's number joins the ref (the list row's "name · number"); for whom moved to the Steps tab's version card, where its
  * "Version N" and pill already say the version shown.
@@ -125,15 +125,15 @@ describe('owr-b-5c — the work instruction on the design band (D12, pattern M)'
     expect(status).not.toContain('role="status"')
   })
 
-  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive, Print, Keyboard last', () => {
+  it('the ⋯: Floor preview · Instruction sheet PDF first (the two quiet buttons left the band), then Start version N+1 · Discard · Archive last (owr-b-21: no Print, no Keyboard line)', () => {
     const { html } = page('steps-draft', { slot: PRINT })
     const band = bandOf(html)
     const lines = linesOf(band)
-    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive', 'print', 'keys']
+    const order = ['preview', 'pdf', 'newVersion', 'discard', 'archive']
     expect(order.map((id) => lines.indexOf(id))).toEqual([...order.map((id) => lines.indexOf(id))].sort((a, b) => a - b))
     expect(order.every((id) => lines.includes(id)), lines.join(',')).toBe(true)
-    expect(lines.at(-1)).toBe('keys')
-    expect(lines.filter((id) => id === 'keys')).toHaveLength(1)
+    expect(lines.at(-1)).toBe('archive') // owr-b-21 (pin moved)
+    expect(lines.filter((id) => id === 'keys' || id === 'print')).toHaveLength(0)
     // No quiet link-buttons in the band any more (they opened a new tab): only the main and the ⋯.
     expect(band).not.toMatch(/<a [^>]*target="_blank"/)
   })

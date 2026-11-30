@@ -12,7 +12,7 @@ import { RecordFrame, type RecordBand } from './RecordFrame'
  * owr-s1-4 step 4.3 — the NEW TRUTH of the record frame's chat (the dock rule, C1–C4): with the office shell's chat panel the frame draws
  * no dock (`fw-rcf-dock`), its band's Chat names the panel (`aria-controls`), its thread is portaled into the panel (`createPortal(thread`)
  * — so every door of the dock rides along: office notes, approvals, Discuss, files, pins, drafts, done (one pin per door below: its
- * handler is still wired through the portaled element). Without a panel (a window page, the print view, a unit render) the dock as today.
+ * handler is still wired through the portaled element). Without a panel (a window page, a unit render) the dock as today.
  */
 const frameSource = readFileSync(new URL('./RecordFrame.tsx', import.meta.url), 'utf8')
 const docked = readFileSync(new URL('../record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')

@@ -548,8 +548,6 @@
   },
   "print": {
     "print": "Print",
-    "record": "Print view of the record (new tab)",
-    "page": "Page",
     "toolbar": "Print view",
     "back": "Back to the view",
     "hint": {

@@ -1,19 +1,10 @@
-'use client'
-
-import { createContext, useContext, type ReactNode } from 'react'
-
 /**
- * B-W2b-05 (PLT-171): the page is drawn for paper — the Office shell's print view (`?print=1`, opened in a new tab from
- * the band's Print). A list frame draws ALL its loaded rows without its controls, the record panels draw every panel
- * at once; anything else prints as it is.
+ * owr-b-21 (the Owner, 2026-11-30; the design has no print view): the office print view (`?print=1`) went, so no page is ever drawn
+ * for paper. `usePrintMode` is kept ONLY because S4's ProjectFrame still asks; it always says no. The owner lane removes the use, then
+ * this file goes.
  */
-const PrintModeContext = createContext(false)
 
-export function PrintModeProvider({ printing, children }: { printing: boolean; children?: ReactNode }) {
-  return <PrintModeContext.Provider value={printing}>{children}</PrintModeContext.Provider>
-}
-
-/** Whether this page is the print view. */
+/** owr-b-21: no print; the owner lane removes the use. Always false: there is no print view any more. */
 export function usePrintMode(): boolean {
-  return useContext(PrintModeContext)
+  return false
 }

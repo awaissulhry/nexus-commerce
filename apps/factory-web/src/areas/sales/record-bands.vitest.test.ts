@@ -17,16 +17,15 @@ import { designScreen as profileScreen } from './mtm/record/fixtures'
  * owr-b-5b (plan § 3 D12 "one band rule for every record"; brief owr-b-5 § 1, § 3 rows 1–6, § 6; prototype ui.js:164-168 bandHTML; the
  * Owner's sample changes owr-b-12 / owr-b-14) — the six Sales record pages draw the design band: ‹ back · the title (no "· sub-part") ·
  * its ref in plain words · ONE pill · the chips, each the design's flag in its tone (chipClassOf) · ONE main · ONE ⋯ after it (the moved
- * buttons first, today's lines, the shell's Print, the Keyboard line last). No Live word, no picture, no People, no `chatInBand`; a page
+ * buttons first, today's lines; owr-b-21: no Print, no Keyboard line). No Live word, no picture, no People, no `chatInBand`; a page
  * with a thread names its record, so with the office chat panel the band has no Chat. Every state before the read draws the design band.
  */
 
-const PRINT = vi.hoisted(() => ({ href: '/w/DEMO/sales/x?print=1', label: 'Print', hint: 'Print view of the record (new tab)' })) // hoisted: the vi.mock factories below read it
 const seen = vi.hoisted(() => ({ bands: [] as unknown[], records: [] as unknown[] }))
-// The frame as it is, with the band the page hands it recorded and the shell's Print slot under it (the design shell has no print kind).
+// The frame as it is, with the band the page hands it recorded and the shell's slot under it (owr-b-21, pin moved: no Print in it).
 vi.mock('../_shared/record-frame/RecordFrame', async (original) => {
   const actual = await original<typeof import('../_shared/record-frame/RecordFrame')>()
-  const slot: BandSlot = { element: null, print: PRINT, claim: () => () => undefined }
+  const slot: BandSlot = { element: null, claim: () => () => undefined }
   return {
     ...actual,
     RecordFrame: (props: RecordFrameProps) => {
@@ -160,12 +159,13 @@ describe.each(PAGES)('owr-b-5b — the $name: the design band (D12)', (entry) =>
     expect(chips).not.toContain('<a ')
   })
 
-  it('the ⋯ lines end with the shell\'s Print (inside the ⋯, never a button) and the ONE Keyboard line', () => {
+  it('owr-b-21 (pin moved; the Owner, 2026-11-30): the ⋯ holds the page\'s own lines only — no shell Print, no Keyboard line', () => {
     const row = bandOf(page(entry.screen, entry.ready).html)
     const lines = linesOf(row)
-    expect(lines.slice(-2), lines.join(',')).toEqual(['print', 'keys'])
-    expect(lines.filter((line) => line === 'keys')).toHaveLength(1)
+    expect(lines.length, lines.join(',')).toBeGreaterThan(0)
+    expect(lines.filter((line) => line === 'keys')).toHaveLength(0)
     expect(row).not.toContain('fw-band-print')
+    expect(row).not.toContain('?print=1')
   })
 
   it.runIf(entry.preRead.length > 0)('every state before the read draws the same design band (no jump once the record is read)', () => {

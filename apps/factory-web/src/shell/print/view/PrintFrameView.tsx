@@ -14,6 +14,10 @@ import '../print.css'
  * (never on paper); on paper the company and site, the page's place, who printed it and when, then the page itself —
  * a list with every row it has loaded and its filters as the page shows them, a record with its band (number, state,
  * version) and every panel — and the page numbers at the foot of each sheet. Always light: paper is white.
+ *
+ * owr-b-21 (the Owner, 2026-11-30: no Print, as the design): the office no longer draws this frame — no page opens the print view and the
+ * shell ignores `?print=1`. Kept ONLY because S1's design screen SCR-006-print (areas/_shared/record-thread/print/fixtures.ts) still draws
+ * it; it goes, with its `print.*` words in shell.json and print.css, when S1 takes that screen out (research owr-b-print § 3 A5).
  */
 
 export interface PrintFrameModel {
