@@ -816,7 +816,10 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     expect(Object.keys(read).sort()).toEqual(DESIGN_FIELDS)
     expect(Object.keys(read.details).sort()).toEqual(['material', 'pieces', 'product', 'size'])
     const basket = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
-    expect(read).toMatchObject({ bundleId: A.bundle1, code: basket.basket.code, label: basket.basket.words.label, details: { size: basket.basket.words.size, material: basket.basket.words.leather, pieces: basket.basket.quantity } })
+    // owr-s5-20 step 16 (P `it.qty`): Pieces is the ORDER LINE's quantity, not the basket's.
+    const [line] = await admin<{ quantity: number }>(`SELECT l.quantity FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1`, [A.bundle1])
+    expect(line, 'WO-0001\'s cell names its order line (seed/production.ts)').toBeDefined()
+    expect(read).toMatchObject({ bundleId: A.bundle1, code: basket.basket.code, label: basket.basket.words.label, details: { size: basket.basket.words.size, material: basket.basket.words.leather, pieces: line!.quantity } })
     expect(read.product).toEqual(expect.any(String))
     expect(read.details.product).toBe(read.product)
     expect((await ok('worker', 'GET', design(await codeOf(A.bundle1)))).bundleId).toBe(A.bundle1)

@@ -351,7 +351,8 @@ export const basketDesignView = output({
   front: pictureView.nullable(),
   back: pictureView.nullable(),
   measurements: z.array(designMeasureView),
-  details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int() }),
+  /** owr-s5-20 step 16: `pieces` the ORDER LINE's quantity (P `it.qty`), a number only; null: the basket has no order line. */
+  details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int().nullable() }),
 })
 export type BasketDesign = z.infer<typeof basketDesignView>
 

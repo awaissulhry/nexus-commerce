@@ -43,7 +43,8 @@ export function designSheetOf(design: BasketDesign, locale: string): DesignSheet
       { key: 'product', value: text(design.details.product) },
       { key: 'material', value: text(design.details.material) },
       { key: 'size', value: text(design.details.size) },
-      { key: 'pieces', value: String(design.details.pieces) },
+      // owr-s5-20 step 16: the order line's pieces (P `it.qty`); none: not decided yet
+      { key: 'pieces', value: design.details.pieces === null ? null : String(design.details.pieces) },
     ],
   }
 }

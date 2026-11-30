@@ -35,7 +35,7 @@ import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
  *              measurements  the APPROVED measurement spec of the work order's style revision for the cell's size, point by point in
  *                            the spec's order, in centimetres (a point in MM ÷ 10); none approved: an empty list (the sheet says so)
  *              details       the product, the cell's material (its colourway's name: basketMaterialOf, as the basket page says it), the
- *                            size, the basket's pieces
+ *                            size, the ORDER LINE's pieces (owr-s5-20 step 16, P `it.qty`: read with the restriction through the system view)
  *   walls    no price, no cost, no customer (the sheet names none — not even the code), no person; nothing is written
  */
 
@@ -63,12 +63,16 @@ async function sizeMeasurements(db: Reader, revisionId: string, size: string): P
   })
 }
 
-/** Whether the basket's order is restricted on the floor (read through the system view: the floor role reads no order). */
-async function floorRestrictedOf(db: Reader, workOrderSizeId: string): Promise<boolean> {
+/**
+ * The basket's order line as the sheet needs it (read through the system view: the floor role reads no order): whether its order is
+ * restricted on the floor, and — owr-s5-20 step 16 (P/ui.js:297 designSheetHTML Details · Pieces `it.qty`) — the line's quantity, a
+ * number only (no price); null with no order line.
+ */
+async function orderLineOf(db: Reader, workOrderSizeId: string): Promise<{ readonly restricted: boolean; readonly pieces: number | null }> {
   const cell = await db.workOrderSize.findUnique({ where: { id: workOrderSizeId }, select: { salesOrderLineId: true } })
-  const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { orderId: true } }) : null
+  const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { orderId: true, quantity: true } }) : null
   const order = line ? await db.salesOrder.findUnique({ where: { id: line.orderId }, select: { floorRestricted: true } }) : null
-  return order?.floorRestricted ?? false
+  return { restricted: order?.floorRestricted ?? false, pieces: line?.quantity ?? null }
 }
 
 /** GET /production/baskets/:bundleId/design (see the file's head). */
@@ -82,8 +86,8 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   const workOrderId = card.workOrder.id
 
   // Need to know, before anything of the design is read: the team leader, or the person given this basket by name.
-  const restricted = await systemView(caller).withClient((db: Reader) => floorRestrictedOf(db, card.bundle.workOrderSizeId))
-  if (restricted && !holds(actor, FLOOR_LEAD)) {
+  const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
+  if (line.restricted && !holds(actor, FLOOR_LEAD)) {
     const given = await caller.withClient(async (db: Reader) => (await db.dispatchAssignment.findFirst({ where: { workerId: floor.actorId, bundleIds: { has: bundleId } }, select: { id: true } })) !== null)
     if (!given) throw new ForbiddenError(DESIGN_NEED_TO_KNOW_WORDS)
   }
@@ -123,6 +127,6 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
     front: pictureOf(frontId),
     back: pictureOf(backId),
     measurements: facts.measurements,
-    details: { product, material: basketMaterialOf(card.bundle.colourwayName), size: card.bundle.size || facts.cell.size || null, pieces: card.bundle.quantity },
+    details: { product, material: basketMaterialOf(card.bundle.colourwayName), size: card.bundle.size || facts.cell.size || null, pieces: line.pieces },
   }
 }

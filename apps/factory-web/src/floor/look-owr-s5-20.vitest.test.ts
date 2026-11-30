@@ -220,6 +220,9 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
       { key: 'pieces', value: '1' },
     ])
     expect(designSheetOf(DESIGN, 'en').measurements[0]!.name).toBe('Chest')
+    // step 16: Pieces is the order line's quantity; a basket with no order line: not decided yet (null)
+    expect(designSheetOf({ ...DESIGN, details: { ...DESIGN.details, pieces: 40 } }, 'en').details.find((row) => row.key === 'pieces')!.value).toBe('40')
+    expect(designSheetOf({ ...DESIGN, details: { ...DESIGN.details, pieces: null } }, 'en').details.find((row) => row.key === 'pieces')!.value).toBeNull()
     expect(pointNameOf({ name: 'Chest', nameI18n: { ur: ' ' } }, 'ur')).toBe('Chest')
     expect(cmWordsOf('52.5', 'en')).toBe('52.5')
     expect(cmWordsOf('52.5', 'it')).toBe('52,5')

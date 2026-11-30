@@ -8,7 +8,7 @@ import { floorRead, seg, type TaskOutcome } from '../../tasks/shared/task-api'
  *   GET /production/baskets/:code/design    the product's name and what the basket is, its Front and Back pictures (a short link of a
  *                                           file shared with the floor of its site; null: none), the measurements of its size (cm, the
  *                                           approved spec's points in order; none: empty), the details (product, material, size,
- *                                           pieces). 404 another site's or customer's basket; 403 a restricted order (need to know)
+ *                                           pieces — owr-s5-20 step 16: the ORDER LINE's quantity, null with none). 404 another site's or customer's basket; 403 a restricted order (need to know)
  * This web's own zod: only what the sheet draws; nothing here carries a price, a customer or a person.
  */
 
@@ -22,7 +22,7 @@ export const basketDesignSchema = z.object({
   front: picture.nullable().catch(null),
   back: picture.nullable().catch(null),
   measurements: z.array(z.object({ code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).catch({}), cm: z.string() })).catch([]),
-  details: z.object({ product: z.string().nullable().catch(null), material: z.string().nullable().catch(null), size: z.string().nullable().catch(null), pieces: z.number().int().catch(0) }),
+  details: z.object({ product: z.string().nullable().catch(null), material: z.string().nullable().catch(null), size: z.string().nullable().catch(null), pieces: z.number().int().nullable().catch(null) }),
 })
 
 export type BasketDesign = z.infer<typeof basketDesignSchema>
