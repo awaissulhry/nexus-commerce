@@ -552,8 +552,11 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
   const DECLARED: Record<string, [string, string]> = {
     'orders.prices': ['/prices', 'owr-s4-4'],
     'orders.agreedPrices': ['/agreed-prices', 'owr-s4-3'],
-    'customers.list': ['/customers', 'owr-s3-2'],
-    'customers.payments': ['/customers/payments', 'owr-s3-2'],
+  }
+  // owr-s3-2 replaced its two stubs with the pages (portal/customer/book): the rows stay `built: false` until lead 68's flip at the land.
+  const BUILT_HIDDEN: Record<string, [string, string]> = {
+    'customers.list': ['/customers', 'BookRoute page="customers"'],
+    'customers.payments': ['/customers/payments', 'BookRoute page="payments"'],
   }
 
   // owr-s4-3: Orders › Agreed prices is BUILT — its route draws the page, never the stub (row id → the page it draws). Its row's
@@ -571,6 +574,17 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
     }
     // The Customers area itself waits too (no door while every row is hidden).
     expect(PORTAL_AREAS.find((area) => area.id === 'customers')?.built).toBe(false)
+  })
+
+  it('owr-s3-2: Your customers and Payments draw the book (no stub any more); their rows wait for the land\'s flip', () => {
+    const pages = PORTAL_AREAS.flatMap((area) => area.pages ?? [])
+    for (const [id, [href, route]] of Object.entries(BUILT_HIDDEN)) {
+      expect(pages.find((entry) => entry.id === id)?.href, id).toBe(href)
+      const file = readFileSync(stubOf(href), 'utf8')
+      expect(file, id).not.toContain('NotBuiltYet')
+      expect(file, id).toContain(route)
+      expect(file, id).toContain('owr-s3-2')
+    }
   })
 
   it('owr-s4-3: the pages built here draw their page and name their builder, never the NotBuiltYet stub (declared or flipped)', () => {
@@ -597,7 +611,7 @@ describe('owr-: the portal\'s new pages have their route stubs and rows, hidden 
 
   it('no partner sees a declared row today — the buyer with every permission and prices', () => {
     const rows = portalNavFor({ can: everything, kinds: ['CUSTOMER'], prices: true }).areas.flatMap((area) => [area.id, ...(area.sections ?? []).flatMap((section) => section.items.map((item) => item.id))])
-    for (const id of [...Object.keys(DECLARED), 'customers']) expect(rows, id).not.toContain(id)
+    for (const id of [...Object.keys(DECLARED), ...Object.keys(BUILT_HIDDEN), 'customers']) expect(rows, id).not.toContain(id)
   })
 })
 // ── end owr- ──
