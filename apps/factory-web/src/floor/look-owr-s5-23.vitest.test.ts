@@ -2,10 +2,17 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { ZodType } from 'zod'
+import type { ApiClient } from '../lib/api/client'
 import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
-import { EVERYBODY } from './chat/api'
-import { BASKET_ID, CASES } from './chat/fixtures'
+import { basketPictureSchema } from './basket/api'
+import { basketDesignSchema } from './basket/design/api'
+import { floorBoardSchema } from './board/api'
+import { floorChainSchema } from './chains/api'
+import { chatRowSchema, EVERYBODY, messageSchema, searchResultSchema } from './chat/api'
+import { BASKET_ID, CASES, chatRow, message, result } from './chat/fixtures'
+import { handoverVoiceUrl } from './leader/handover'
 import { NO_FIND } from './chat/model'
 import { FindBar } from './chat/view/FindBar'
 import { FloorChatView, SHARED_NAMESPACES, type FloorChatViewModel } from './chat/view/FloorChatView'
@@ -152,5 +159,72 @@ describe('step 7 — the room above Will be late\'s note and the handover\'s Sav
   it('the handover: Save 14 px more below the words (P `.bigbtn.t-purple` style="margin-top:14px")', () => {
     expect(src('./leader/handover.css')).toContain('.nds-floor-btn.fw-hand-save {\n  margin-top: var(--nds-space-14);\n}')
     expect(src('./leader/view/HandoverWindowView.tsx')).toContain('className={`fw-bk-big fw-bk-dept-fill fw-hand-save ${departmentToneClass(\'purple\')}`}')
+  })
+})
+
+describe('step 6 — every floor reader of a stored file\'s address opens it as the browser can (look4: a broken photo bubble)', () => {
+  // The local store answers a path ON THE API (`/local-files?token=…`), which this web host answers 404; R2 an absolute https address.
+  const LOCAL = '/local-files?token=made-up-1'
+  const OPENED = '/api/local-files?token=made-up-1'
+  const R2 = 'https://store.example.com/floor/photo-1.jpg?sig=made-up'
+  const file = (src: string | null) => ({ id: 'file-1', kind: 'PHOTO' as const, src, expiresAt: null, seconds: null })
+
+  it('the floor chat: a photo bubble, a voice message and a found photo through this app\'s /api; an absolute address as it is', () => {
+    const photo = messageSchema.parse(message(1, { kind: 'PHOTO', files: [file(LOCAL), file(R2), file(null)] }))
+    expect(photo.files.map((one) => one.src)).toEqual([OPENED, R2, null])
+    const voice = messageSchema.parse(message(2, { kind: 'VOICE', files: [{ ...file(LOCAL), kind: 'AUDIO' as const, seconds: 6 }] }))
+    expect(voice.files[0]!.src).toBe(OPENED)
+    expect(searchResultSchema.parse(result(3, { kind: 'PHOTO', file: file(LOCAL) })).file!.src).toBe(OPENED)
+    expect(searchResultSchema.parse(result(4, { kind: 'PHOTO', file: file(R2) })).file!.src).toBe(R2)
+  })
+
+  it('the floor chat\'s row: the basket\'s picture the same way', () => {
+    expect(chatRowSchema.parse(chatRow('BASKET', { picture: { fileId: 'file-2', src: LOCAL, expiresAt: null } })).picture!.src).toBe(OPENED)
+    expect(chatRowSchema.parse(chatRow('BASKET', { picture: { fileId: 'file-2', src: R2, expiresAt: null } })).picture!.src).toBe(R2)
+  })
+
+  it('a basket\'s picture (its page, its rows, the team, the help windows read this one shape)', () => {
+    expect(basketPictureSchema.parse({ fileId: 'file-3', src: LOCAL }).src).toBe(OPENED)
+    expect(basketPictureSchema.parse({ fileId: 'file-3', src: R2, expiresAt: null }).src).toBe(R2)
+  })
+
+  it('the design window\'s Front and Back', () => {
+    const design = basketDesignSchema.parse({
+      bundleId: 'bundle-1',
+      code: 'BN-NZ-0001J2-2',
+      product: 'Race suit (made up)',
+      label: null,
+      front: { fileId: 'file-4', src: LOCAL, expiresAt: null },
+      back: { fileId: 'file-5', src: R2, expiresAt: null },
+      measurements: [],
+      details: { product: null, material: null, size: null, pieces: null },
+    })
+    expect(design.front!.src).toBe(OPENED)
+    expect(design.back!.src).toBe(R2)
+  })
+
+  it('the Board\'s and the chain\'s order pictures; a picture with no address yet stays no picture', () => {
+    const board = floorBoardSchema.parse({ columns: [], readyToShip: [{ bundleId: 'bundle-1', code: 'BN-NZ-0001J2-2', picture: { fileId: 'file-6', src: LOCAL } }, { bundleId: 'bundle-2', code: 'BN-NZ-0001J2-3', picture: { fileId: 'file-7', src: null } }] })
+    expect(board.readyToShip.map((card) => card.picture?.src ?? null)).toEqual([OPENED, null])
+    const chain = floorChainSchema.parse({
+      line: { id: 'line-1', name: 'Line 1 (made up)' },
+      pictures: [{ fileId: 'file-8', src: LOCAL }, { fileId: 'file-9', src: null }, { fileId: 'file-10', src: R2 }],
+      steps: [],
+      lots: [{ workOrderSizeId: 'size-1', model: 'Hoodie', size: 'M', perStep: [], picture: { fileId: 'file-11', src: LOCAL } }],
+    })
+    expect(chain.pictures!.map((picture) => picture.src)).toEqual([OPENED, R2])
+    expect(chain.lots[0]!.picture!.src).toBe(OPENED)
+  })
+
+  it('the handover note\'s voice: the address `new Audio(…)` plays', async () => {
+    const answering = (url: string) => ({ get: async (_path: string, options: { schema: ZodType<unknown> }) => options.schema.parse({ download: { url, headers: {} } }) }) as unknown as ApiClient
+    expect(await handoverVoiceUrl(answering(LOCAL), 'note-1', 'file-12')).toEqual({ ok: true, value: OPENED })
+    expect(await handoverVoiceUrl(answering(R2), 'note-1', 'file-12')).toEqual({ ok: true, value: R2 })
+  })
+
+  it('once, at the parse: no floor file applies it a second time (the rule is not idempotent: /api/api/…)', () => {
+    for (const path of ['./chat/view/parts.tsx', './chat/model.ts', './basket/model.ts', './basket/parts.tsx', './basket/design/view/DesignWindowView.tsx', './leader/LeaderHome.tsx']) {
+      expect(src(path), path).not.toContain('browserAddress')
+    }
   })
 })
