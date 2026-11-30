@@ -121,7 +121,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
         seq: line.seq,
         code: [style?.code, colourways.get(line.colourwayId)].filter(Boolean).join(' '),
         description: line.description ?? style?.name ?? '',
-        note: line.note,
+        // owr-s2-fx4: never the line's note (the office's floor note, "For the floor — no prices"): the customer reads its description.
         ppe: style ? ppeWords(style, language) : null,
         quantity: line.quantity,
         unitPrice: priceText(line.unitPrice.toString()),

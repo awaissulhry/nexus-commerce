@@ -25,6 +25,8 @@ export interface OrderLegsModel {
 
 export interface ShipmentWindowOpen {
   readonly shipAtOnce?: boolean
+  /** owr-s3-10b: the row's Mark delivered — one press (the window shows only when refused). */
+  readonly deliverAtOnce?: boolean
   readonly onChanged?: () => void
   readonly onMarkDelivered?: () => void
 }
@@ -60,6 +62,7 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
           open
           shipmentId={win.shipmentId}
           shipAtOnce={win.shipAtOnce === true}
+          deliverAtOnce={win.deliverAtOnce === true}
           onClose={() => setWin(null)}
           onChanged={() => {
             read.reload()

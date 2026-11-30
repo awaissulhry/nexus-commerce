@@ -86,6 +86,11 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
     expect(source('./view/PeoplePicture.tsx')).toContain("from 'lucide-react'")
   })
 
+  it('owr-s3-10b (R-78b; prototype tBadge): a team or a unit is SOLID — the tone\'s strong step, white words; a person keeps the soft step', () => {
+    const css = source('./people-picture.css')
+    for (const tone of PICTURE_TONES) expect(css, tone).toContain(`.fw-ppic.is-team.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); color: var(--nds-white); box-shadow: none; }`)
+  })
+
   it('the lab: letters, icons, tones, fallbacks, chips', () => {
     expect(designScreen.screen).toBe('SCR-owb-people-picture')
     expect(designScreen.cases.map((item) => item.id)).toEqual(['letters', 'icons', 'tones', 'fallbacks', 'chips'])

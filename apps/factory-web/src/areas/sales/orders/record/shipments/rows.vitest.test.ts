@@ -392,3 +392,15 @@ describe('owr-s3-10: the shipment row\'s acts and notes as the design', () => {
     expect(line).not.toContain('<Banner')
   })
 })
+
+// ---- owr-s3-10b (the lead's decision: Mark delivered as the design, ONE press; ship.js:139) ----
+describe('owr-s3-10b: the row\'s Mark delivered is one press with the design\'s words', () => {
+  it('the row says "Mark delivered" (no "…") and opens no window; the shipment window marks it at once', () => {
+    const line = readFileSync(new URL('./view/ShipmentLine.tsx', import.meta.url), 'utf8')
+    expect(line).toContain("if (next.act.id === 'delivered' && onDeliver)")
+    expect(line).toContain("<Check size={14} aria-hidden /> {t('line.markDelivered')}")
+    const section = readFileSync(new URL('./view/ShipmentsSection.tsx', import.meta.url), 'utf8')
+    expect(section).toContain("onDeliver={legs ? () => legs.onOpenShipment(row.id, { onChanged: actions?.onReload, deliverAtOnce: true, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(row.id, 'delivered') }) : undefined}")
+    for (const [locale, words] of [['en', 'Mark delivered'], ['it', 'Segna come consegnata']] as const) expect(CATALOGUE[locale]['order-shipments']?.['line.markDelivered'], locale).toBe(words)
+  })
+})

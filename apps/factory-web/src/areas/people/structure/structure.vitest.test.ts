@@ -604,3 +604,37 @@ describe('owr-s3-10 (W2-8, W2-9): Take out, the Facts card and Edit the profile 
     expect(css).toMatch(/\.nds-field\.fw-fs-inp \{\s*height: 40px;/)
   })
 })
+
+// ---- owr-s3-10b (R-78b, the lead 2026-11-30: New unit as the design — prototype org.js oe, v2.css:1102-1103) ----
+describe('owr-s3-10b: New unit — the kind choice, the solid colours, "Group", your own facts', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+
+  it('the kind: two plain buttons, the chosen one in the primary\'s soft ground, line and words (no box, no solid fill)', () => {
+    expect(windows).toContain('<div className="fw-fs-kinds" role="group" aria-label={t(\'unit.whatItIs\')}>')
+    expect(windows).toContain('className="fw-fs-kind" aria-pressed={draft.takesOrders}')
+    expect(windows).not.toContain('<Button active={draft.takesOrders}')
+    expect(css).toMatch(/\.fw-fs-kinds \.fw-fs-kind\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
+  })
+
+  it('"What kind of unit (your own word is fine)" starts as "Group" on a new unit; a team has no kind word (en + it)', () => {
+    expect(CATALOGUE.en['factory-structure']?.['unit.kind']).toBe('What kind of unit (your own word is fine)')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.kindHint'], locale).toBeUndefined()
+    expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: false, count: 0, kindWord: 'Group' }).kindWord).toBe('Group')
+    expect(newUnitDraftOf({ siteId: 's', parentId: null, takesOrders: true, count: 0, kindWord: 'Group' }).kindWord).toBe('')
+    expect(source('./StructurePage.tsx')).toContain("kindWord: team ? '' : draft.kindWord || t('kind.GROUP')")
+  })
+
+  it('a colour is a 24 px round swatch of its solid tone (no letters); the chosen ringed in the primary', () => {
+    expect(source('./view/PicturePicker.tsx')).toContain('className={`fw-fs-swatch t-${tone}`} aria-pressed={picture.colour === tone}')
+    for (const tone of ['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan']) expect(css, tone).toContain(`.fw-fs-swatch.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); }`)
+    expect(css).toMatch(/\.fw-fs-swatch\[aria-pressed='true'\] \{\s*box-shadow: 0 0 0 2px var\(--nds-primary\);/)
+  })
+
+  it('"Your own facts" under How it works on a new unit too: the design\'s line, where a fact is made, Add your own fact → Admin › Fields', () => {
+    expect(windows).toContain("<p className=\"fw-fs-quiet\">{t('unit.ownFactsLine')}</p>")
+    expect(windows).not.toContain('{isNew ? null : (\n            <>\n              <h3 className="fw-fs-h3">{t(\'unit.ownFacts\')}</h3>')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['factory-structure']?.['unit.ownFactsLine'], locale).toBeTruthy()
+    expect(source('./StructurePage.tsx')).toContain("customers, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null, held: unitHeld")
+  })
+})
