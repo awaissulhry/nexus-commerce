@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { COLLECT_STATES, COLLECT_STEP_KINDS } from '@nexus/factory-domain/sales/orders/customer-worth'
 import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './testing/office-world'
 
 /**
@@ -14,6 +15,7 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *   WALL     customer B never reads customer A: P4's answer holds nothing of P1's (a reader of every customer and a reader of P4
  *            only); P4's reader asking for P1 gets 404 "Customer not found." and none of P1's ids or figures; an unknown id 404s
  *   SCOPE    the designer (orders.view.own, parties.view) reaches the customer but counts only the orders it is on (none here)
+ *   COLLECT  (step 5c) only the order in work is listed, each step a kind and a state; its amount for a price holder only
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -75,6 +77,31 @@ describe('C-O10c the groups and the money grain (owr-s2-32)', () => {
   })
 })
 
+describe('C-O10c To collect (owr-s2-32 step 5c): each order in work, its payment steps and their state', () => {
+  it('a price holder: only the order in work (SEED-SO-0001), each step a kind, a state and its amount', async () => {
+    const answer = (await worth('priced', w.ids.p1)).json() as Json
+    const collect = answer.collect as Json[]
+    expect(collect.map((order) => order.orderId)).toEqual([w.ids.so1])
+    expect(collect[0]).toMatchObject({ number: 'SEED-SO-0001', currency: 'EUR' })
+    const steps = collect[0]!.steps as Json[]
+    expect(steps.length).toBeGreaterThan(0)
+    for (const step of steps) {
+      expect(COLLECT_STEP_KINDS).toContain(step.kind)
+      expect(COLLECT_STATES).toContain(step.state)
+      expect(typeof step.amount).toBe('number')
+    }
+  })
+
+  it('MONEY: Sales reads the same steps and states, never an amount', async () => {
+    const priced = ((await worth('priced', w.ids.p1)).json() as Json).collect as Json[]
+    const read = await worth('sales', w.ids.p1)
+    const collect = (read.json() as Json).collect as Json[]
+    expect(collect.map((order) => order.orderId)).toEqual([w.ids.so1])
+    expect((collect[0]!.steps as Json[]).map((step) => `${step.kind}:${step.state}`)).toEqual((priced[0]!.steps as Json[]).map((step) => `${step.kind}:${step.state}`))
+    for (const step of collect[0]!.steps as Json[]) expect(step).not.toHaveProperty('amount')
+  })
+})
+
 describe('C-O10c the brand wall (owr-s2-32): customer B never reads customer A', () => {
   it('P4\'s answer holds nothing of P1\'s — a reader of every customer and a reader of P4 only', async () => {
     for (const who of ['priced', 'sales', 'onlyP4'] as const) {
@@ -84,6 +111,7 @@ describe('C-O10c the brand wall (owr-s2-32): customer B never reads customer A',
       expect(answer.partyId).toBe(w.ids.p4)
       expect(answer.orders, who).toBe(0)
       expect(answer.currencies, who).toEqual([])
+      expect(answer.collect, who).toEqual([])
       for (const id of P1_IDS()) expect(read.body).not.toContain(id)
       expect(read.body).not.toMatch(FIGURES)
     }

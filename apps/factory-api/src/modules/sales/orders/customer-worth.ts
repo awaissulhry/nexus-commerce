@@ -6,7 +6,9 @@ import { anyOf, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
-import { worthByCurrency, worthGroupOf, type WorthOrder } from '@nexus/factory-domain/sales/orders/customer-worth'
+import { collectStateOf, worthByCurrency, worthGroupOf, type CollectState, type CollectStepFacts, type CollectStepKind, type WorthOrder } from '@nexus/factory-domain/sales/orders/customer-worth'
+import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns' // step 5c: the order's ONE money rule
+import { coverageOf, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan' // step 5c: what the goods' invoices cover
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -16,8 +18,9 @@ import { PARTY_SCOPE } from '../../parties/store'
 import { priceChecksOf } from '../brand-prices/columns'
 import { officeContextOf } from './access'
 import { ownOrdersOf } from './on-the-order'
+import { orderMoneyFactsOf } from './later-columns' // step 5c
 import { whereOf } from './orders'
-import { LEFT, type Reader } from './store'
+import { dayOrNull, LEFT, type Reader } from './store'
 
 /**
  * owr-s2-32 (C-O10c, the customer's Money tab: the design's green line "Orders in work: € … Delivered: € …" and Balance's "In work ·
@@ -37,6 +40,9 @@ import { LEFT, type Reader } from './store'
  * THE GROUPS (factory-domain sales/orders/customer-worth.ts, the base's nine words): a SHIPPED order is Delivered once every shipment
  * that left arrived and no leg waits at our warehouse — the facts the orders sheet reads for its life word (./sheet.ts), read here only
  * for the SHIPPED orders. Waiting for a yes and cancelled orders have no worth (left out in SQL).
+ *
+ * TO COLLECT (step 5c; prototype rec.js:225): each order in work with its payment steps and their state (collectOf below); the states
+ * are every reader's (the order's schedule read says them with orders.view), each step's amount only the price grain's.
  */
 
 const NO_WORTH: readonly SalesOrderStatus[] = ['PENDING_APPROVAL', 'CANCELLED']
@@ -62,19 +68,22 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
     const where: Prisma.SalesOrderWhereInput = {
       AND: [whereOf(context, { partyId, ...(query.companyId ? { companyId: query.companyId } : {}) }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...NO_WORTH] } }],
     }
-    const orders = await db.salesOrder.findMany({ where, select: { id: true, status: true, currency: true, netAmount: true }, orderBy: [{ id: 'asc' }] })
+    const orders = await db.salesOrder.findMany({ where, select: { id: true, number: true, status: true, currency: true, netAmount: true, grossAmount: true }, orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }] })
     const facts = await shippedFactsOf(
       db,
       orders.filter((order) => order.status === 'SHIPPED').map((order) => order.id),
     )
     const counted: WorthOrder[] = []
     const countedIds: string[] = []
+    const inWork: typeof orders = []
     for (const order of orders) {
       const group = worthGroupOf({ status: order.status, ...(facts.get(order.id) ?? {}) })
       if (!group) continue
       counted.push({ currency: order.currency, net: order.netAmount, group })
       countedIds.push(order.id)
+      if (group === 'IN_WORK') inWork.push(order)
     }
+    const collect = await collectOf(db, inWork, businessDate(serverClock.now()))
     const currencies = worthByCurrency(counted).map((entry) => ({
       currency: entry.currency,
       inWork: { orders: entry.inWork.orders, ...(withPrice ? { amount: asMoney('price', entry.inWork.net) } : {}) },
@@ -85,8 +94,68 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
       orders: counted.length,
       currencies,
       ...(withPrice ? { linesNotEqual: asMoney('price', await linesNotEqualOf(db, where, new Set(countedIds))) } : {}),
+      // owr-s2-32 step 5c: To collect — each order in work, its payment steps and their state; each amount only with the price grain.
+      collect: collect.map((order) => ({
+        orderId: order.id,
+        number: order.number,
+        currency: order.currency,
+        steps: order.steps.map((step) => ({ kind: step.kind, state: step.state, ...(withPrice ? { amount: asMoney('price', step.amount) } : {}) })),
+      })),
     }
   })
+}
+
+/**
+ * owr-s2-32 step 5c (To collect; prototype rec.js:225 payPlan) — each order IN WORK with its payment steps, in the order Money tab's order:
+ * its schedule's live steps by seq (a cancelled step is an earlier one, not shown), a live request no step names (an EXTRA deposit)
+ * right after the deposit; each step's state by factory-domain collectStateOf — what is placed on its request (allocations less their
+ * reversals), what the goods' invoices cover of an on-invoice step (the order's ONE money rule: later-columns orderMoneyFactsOf →
+ * orderMoneyPartsOf, money-plan coverageOf, as the order's schedule read), whether a goods' invoice is out. An order whose schedule has
+ * no step owes on its invoice (the order Money tab: "paid on invoice terms"): one ON_INVOICE step of its gross.
+ */
+async function collectOf(db: Reader, orders: readonly { readonly id: string; readonly number: string; readonly status: SalesOrderStatus; readonly currency: string; readonly grossAmount: number }[], today: string) {
+  const out: { id: string; number: string; currency: string; steps: { kind: CollectStepKind; state: CollectState; amount: number }[] }[] = []
+  for (let start = 0; start < orders.length; start += CHUNK) {
+    const chunk = orders.slice(start, start + CHUNK)
+    const ids = chunk.map((order) => order.id)
+    const milestones = await db.salesOrderMilestone.findMany({ where: { orderId: { in: ids }, status: { not: 'CANCELLED' } }, select: { id: true, orderId: true, seq: true, kind: true, status: true, amount: true, dueDate: true, depositRequestId: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+    const named = [...new Set(milestones.flatMap((step) => (step.depositRequestId ? [step.depositRequestId] : [])))]
+    const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: { in: ids } }, ...(named.length > 0 ? [{ id: { in: named } }] : [])] }, select: { id: true, orderId: true, status: true, amount: true, dueDate: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const requestOf = new Map(requests.map((request) => [request.id, request]))
+    const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((request) => request.id) } }, _sum: { amount: true } }) : []
+    const paid = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+    const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
+    const money = await orderMoneyFactsOf(db, ids, lines)
+    const namedSet = new Set(named)
+    for (const order of chunk) {
+      const parts = orderMoneyPartsOf(money.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status }))
+      const goodsMoney = parts.paid - money.depositsPaidOf(order.id) + parts.writtenOff
+      const invoiced = money.invoicesOf(order.id).length > 0
+      const own = milestones.filter((step) => step.orderId === order.id)
+      const coverage = coverageOf(
+        own.map((step): PlanStep => ({ id: step.id, seq: step.seq, kind: step.kind, status: step.status, amount: step.amount, dueDate: dayOrNull(step.dueDate), paidSoFar: step.depositRequestId === null ? null : (paid.get(step.depositRequestId) ?? 0) })),
+        goodsMoney,
+      )
+      const facts: CollectStepFacts[] = own.map((step) => ({
+        kind: step.kind,
+        status: step.status,
+        amount: step.amount,
+        dueDate: dayOrNull(step.dueDate),
+        asked: step.depositRequestId !== null && requestOf.get(step.depositRequestId)?.status === 'OPEN',
+        paid: step.depositRequestId === null ? 0 : (paid.get(step.depositRequestId) ?? 0),
+        covered: coverage.get(step.id) ?? 0,
+        invoiced,
+      }))
+      const extras: CollectStepFacts[] = requests
+        .filter((request) => request.orderId === order.id && !namedSet.has(request.id) && request.status !== 'CANCELLED')
+        .map((request) => ({ kind: 'EXTRA', status: request.status, amount: request.amount, dueDate: dayOrNull(request.dueDate), asked: request.status === 'OPEN', paid: paid.get(request.id) ?? 0, covered: 0, invoiced }))
+      const afterDeposit = facts.filter((step) => step.kind === 'DEPOSIT').length
+      const steps: CollectStepFacts[] = [...facts.slice(0, afterDeposit), ...extras, ...facts.slice(afterDeposit)]
+      if (steps.length === 0) steps.push({ kind: 'ON_INVOICE', status: 'OPEN', amount: order.grossAmount, dueDate: null, asked: false, paid: 0, covered: Math.min(order.grossAmount, Math.max(0, goodsMoney)), invoiced })
+      out.push({ id: order.id, number: order.number, currency: order.currency, steps: steps.map((step) => ({ kind: step.kind, state: collectStateOf(step, today), amount: step.amount })) })
+    }
+  }
+  return out
 }
 
 /** A SHIPPED order's shipments that left and arrived, and whether a leg waits at our warehouse (the sheet's facts), by order id. */

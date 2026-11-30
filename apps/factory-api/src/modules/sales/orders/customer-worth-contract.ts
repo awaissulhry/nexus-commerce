@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
+import { COLLECT_STATES, COLLECT_STEP_KINDS } from '@nexus/factory-domain/sales/orders/customer-worth' // owr-s2-32 step 5c
 
 /**
  * owr-s2-32 (C-O10c, the customer's Money tab; prototype rec.js:223 the green line "Orders in work: € 2,720. Delivered: € 1,040. 1 line
@@ -37,6 +38,19 @@ export const customerWorthContract = defineContract({
       currencies: z.array(output({ currency: z.string(), inWork: figure, delivered: figure })),
       /** The counted orders' lines not equal to the customer's own price (price grain). */
       linesNotEqual: money.price(z.number().int()),
+      /**
+       * owr-s2-32 step 5c (To collect; prototype rec.js:225): each order IN WORK with its payment steps in order — the step's kind, its
+       * state (factory-domain customer-worth.ts collectStateOf: the order Money tab's rule + "not due yet") and its amount (price grain,
+       * VAT included). An order with no step of its schedule owes on its invoice: one ON_INVOICE step of its gross. Oldest order first.
+       */
+      collect: z.array(
+        output({
+          orderId: id(),
+          number: z.string(),
+          currency: z.string(),
+          steps: z.array(output({ kind: z.enum(COLLECT_STEP_KINDS), state: z.enum(COLLECT_STATES), amount: money.price(z.number().int()) })),
+        }),
+      ),
     }),
   },
 })

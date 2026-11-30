@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ORDER_LIFE } from '../order-life'
-import { worthByCurrency, worthGroupOf, WORTH_GROUP_OF_LIFE } from './customer-worth'
+import { collectStateOf, COLLECT_STATES, worthByCurrency, worthGroupOf, WORTH_GROUP_OF_LIFE, type CollectStepFacts } from './customer-worth'
 import { SALES_ORDER_STATUSES } from './orders'
 
 /**
@@ -45,5 +45,33 @@ describe('owr-s2-32: the worth per currency', () => {
 
   it('no order: no currency (never a made-up zero line)', () => {
     expect(worthByCurrency([])).toEqual([])
+  })
+})
+
+describe('owr-s2-32 step 5c: a payment step\'s state (the order Money tab\'s rule + the design\'s "not due yet")', () => {
+  const TODAY = '2026-12-01'
+  const step = (over: Partial<CollectStepFacts> = {}): CollectStepFacts => ({ kind: 'DEPOSIT', status: 'OPEN', amount: 16_800, dueDate: '2026-12-10', asked: true, paid: 0, covered: 0, invoiced: false, ...over })
+
+  it('waived, not owed (cancelled), paid', () => {
+    expect(collectStateOf(step({ status: 'WAIVED' }), TODAY)).toBe('WAIVED')
+    expect(collectStateOf(step({ status: 'CANCELLED' }), TODAY)).toBe('NOT_OWED')
+    expect(collectStateOf(step({ status: 'PAID' }), TODAY)).toBe('PAID')
+    // the goods' invoices cover an on-invoice step in full: paid
+    expect(collectStateOf(step({ kind: 'ON_INVOICE', amount: 39_200, covered: 39_200, asked: false }), TODAY)).toBe('PAID')
+  })
+
+  it('an advance step past its day is overdue; money on it: part paid; asked: open', () => {
+    expect(collectStateOf(step({ dueDate: '2026-11-20' }), TODAY)).toBe('OVERDUE')
+    expect(collectStateOf(step({ kind: 'EXTRA', dueDate: '2026-11-20' }), TODAY)).toBe('OVERDUE')
+    expect(collectStateOf(step({ paid: 5_000 }), TODAY)).toBe('PART')
+    expect(collectStateOf(step({ kind: 'ON_INVOICE', amount: 39_200, covered: 10_000, asked: false, dueDate: '2026-11-01' }), TODAY)).toBe('PART')
+    expect(collectStateOf(step(), TODAY)).toBe('OPEN')
+  })
+
+  it('not asked yet: "not due yet" — an on-invoice step before its invoice; with the invoice out it is open', () => {
+    expect(collectStateOf(step({ kind: 'ON_INVOICE', amount: 39_200, asked: false, dueDate: null }), TODAY)).toBe('NOT_DUE')
+    expect(collectStateOf(step({ kind: 'ON_INVOICE', amount: 39_200, asked: false, dueDate: null, invoiced: true }), TODAY)).toBe('OPEN')
+    expect(collectStateOf(step({ kind: 'BEFORE_SHIPPING', asked: false }), TODAY)).toBe('NOT_DUE')
+    expect([...COLLECT_STATES].sort()).toEqual(['NOT_DUE', 'NOT_OWED', 'OPEN', 'OVERDUE', 'PAID', 'PART', 'WAIVED'])
   })
 })

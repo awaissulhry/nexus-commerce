@@ -69,6 +69,51 @@ export interface CurrencyWorth {
   readonly delivered: WorthFigure
 }
 
+// ── owr-s2-32 step 5c (C-O10c To collect; prototype rec.js:225 `payPlan(o).steps` "Deposit € 168: open · Rest on the invoice € 392: not
+// due yet", PAY_STATE rec.js:618) — each payment step of an order in work, and its state, by the order Money tab's own rule (factory-web
+// orders/record/money/plan.ts rowOf: waived · cancelled = not owed · paid (its request paid, or the goods' invoices cover an on-invoice
+// step) · overdue (an advance step past its day) · part paid (money on it) · open (asked: an open request, or the goods' invoice out)),
+// and the design's "not due yet" for a step not asked yet (no open request, no invoice). ──
+
+/** A payment step's kind: the order's schedule steps, and an EXTRA deposit (a live request no step names). */
+export const COLLECT_STEP_KINDS = ['DEPOSIT', 'EXTRA', 'BEFORE_SHIPPING', 'ON_DELIVERY', 'ON_INVOICE'] as const
+export type CollectStepKind = (typeof COLLECT_STEP_KINDS)[number]
+export const COLLECT_STATES = ['PAID', 'PART', 'OPEN', 'OVERDUE', 'NOT_DUE', 'WAIVED', 'NOT_OWED'] as const
+export type CollectState = (typeof COLLECT_STATES)[number]
+
+const ADVANCE_KINDS: readonly CollectStepKind[] = ['DEPOSIT', 'EXTRA', 'BEFORE_SHIPPING']
+const ON_GOODS_KINDS: readonly CollectStepKind[] = ['ON_DELIVERY', 'ON_INVOICE']
+
+/** One payment step's facts, as the server reads them (amounts in minor units, VAT included). */
+export interface CollectStepFacts {
+  readonly kind: CollectStepKind
+  /** The step's status (an EXTRA deposit: its request's). */
+  readonly status: 'OPEN' | 'PAID' | 'WAIVED' | 'CANCELLED'
+  readonly amount: number
+  /** YYYY-MM-DD; null: no day yet. */
+  readonly dueDate: string | null
+  /** An OPEN payment request asks it. */
+  readonly asked: boolean
+  /** Placed on its request so far. */
+  readonly paid: number
+  /** What the goods' invoices cover of an on-delivery / on-invoice step (coverageOf). */
+  readonly covered: number
+  /** A goods' invoice of the order is out (an on-delivery / on-invoice step is then asked). */
+  readonly invoiced: boolean
+}
+
+/** The step's state (pure; `today` YYYY-MM-DD). */
+export function collectStateOf(step: CollectStepFacts, today: string): CollectState {
+  if (step.status === 'WAIVED') return 'WAIVED'
+  if (step.status === 'CANCELLED') return 'NOT_OWED'
+  const onGoods = ON_GOODS_KINDS.includes(step.kind)
+  const coveredFull = onGoods && step.amount > 0 && step.covered >= step.amount
+  if (step.status === 'PAID' || coveredFull) return 'PAID'
+  if (ADVANCE_KINDS.includes(step.kind) && step.dueDate !== null && step.dueDate < today) return 'OVERDUE'
+  if (step.paid > 0 || step.covered > 0) return 'PART'
+  return step.asked || (onGoods && step.invoiced) ? 'OPEN' : 'NOT_DUE'
+}
+
 /** The worth per currency (one entry per currency the orders are in, by code; never added across currencies). */
 export function worthByCurrency(orders: readonly WorthOrder[]): CurrencyWorth[] {
   const out = new Map<string, { inWork: { orders: number; net: number }; delivered: { orders: number; net: number } }>()
