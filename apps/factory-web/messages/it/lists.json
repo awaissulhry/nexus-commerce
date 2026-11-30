@@ -2,6 +2,7 @@
   "selected_one": "{count} selezionata",
   "selected_other": "{count} selezionate",
   "clear": "Annulla selezione",
+  "clearShort": "Annulla",
   "updates_one": "{count} aggiornamento · Mostra",
   "updates_other": "{count} aggiornamenti · Mostra",
   "selectAll": "Seleziona tutte le righe caricate",

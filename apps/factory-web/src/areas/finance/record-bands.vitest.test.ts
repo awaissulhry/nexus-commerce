@@ -16,7 +16,7 @@ import { SupplierInvoiceView } from './payables/record/view/SupplierInvoiceView'
  * band (the design never drew it; it follows the band rule of prototype ui.js:164-168, as the invoice sample owr-b-5a / owr-b-12):
  * ‹ Supplier invoices · the number · its supplier (plain words) · ONE pill · the chips (match · source · credit note · type · dates ·
  * company · credit of) · ONE main (Approve │ Mark paid │ else As received) · ONE ⋯ (As received while a step leads, the moves, the PDF,
- * Copy number, the shell's Print INSIDE it, the Keyboard line). No Chat (the page names its record), no picture, no Live word.
+ * Copy number; owr-b-21: no Print, no Keyboard line). No Chat (the page names its record), no picture, no Live word.
  */
 
 const seen = vi.hoisted(() => ({ frames: [] as RecordFrameProps[] }))
@@ -48,7 +48,7 @@ const invoiceOf = (id: string) => {
   const loaded = recordOf(id).invoice
   return loaded.status === 'ready' ? loaded.value : null
 }
-/** The bare page (as the office draws it: the shell's Print in its band slot), with a stand-in thread where the case has one. */
+/** The bare page (as the office draws it: in the shell's band slot — owr-b-21: no Print in it), with a stand-in thread where the case has one. */
 function page(id: string, options: { print?: boolean; panel?: boolean; thread?: boolean } = {}): { html: string; frame: RecordFrameProps; band: RecordBand } {
   seen.frames.length = 0
   const thread = options.thread === false || !invoiceOf(id) ? undefined : createElement('div', { className: 'stand-in-thread' }, 'messages')
@@ -113,15 +113,15 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
   })
 })
 
-describe('owr-b-6a — the supplier invoice: ONE main, As received moved, Print inside the ⋯', () => {
-  it('RECEIVED: Approve is the main; As received is the TOP line of the ⋯ (R6); Print then Keyboard last', () => {
+describe('owr-b-6a — the supplier invoice: ONE main, As received moved (owr-b-21: no Print, no Keyboard line)', () => {
+  it('RECEIVED: Approve is the main; As received is the TOP line of the ⋯ (R6); no Print, no Keyboard line', () => {
     expect(invoiceOf('approval-ready')!.status).toBe('RECEIVED')
     const band = bandOf(page('approval-ready').html)
     expect(mainOf(band)).toMatch(/^Approve/)
     const lines = linesOf(band)
     expect(lines[0]).toBe('asReceived')
-    expect(lines.slice(-2)).toEqual(['print', 'keys'])
-    expect(inOrder(lines.join(' '), ['asReceived', 'dispute', 'copy', 'print', 'keys'])).toBe(true)
+    expect(lines.filter((line) => line === 'print' || line === 'keys')).toEqual([]) // owr-b-21 (pin moved)
+    expect(inOrder(lines.join(' '), ['asReceived', 'dispute', 'copy'])).toBe(true)
   })
 
   it('APPROVED: Mark paid is the main, As received the top line', () => {
@@ -140,10 +140,10 @@ describe('owr-b-6a — the supplier invoice: ONE main, As received moved, Print 
     expect(band.match(/class="fw-rcf-primary"/g)).toHaveLength(1)
   })
 
-  it('the shell\'s Print is a line INSIDE the ⋯, never a button in the band', () => {
+  it('owr-b-21 (pin moved; the Owner, 2026-11-30): no Print at all — never a button in the band, never a line in the ⋯', () => {
     const band = bandOf(page('approval-ready').html)
     expect(band).not.toContain('fw-band-print')
-    expect(linesOf(band)).toContain('print')
+    expect(linesOf(band)).not.toContain('print')
   })
 })
 
