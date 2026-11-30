@@ -11,12 +11,14 @@ import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderRecordSchema, type PortalFileAsk } from './api'
 import type { OrderBookModel } from './book-doors'
 import { MARCO } from '../book/fixtures'
-import { orderRecord, orderWords, PREFIX, productionReadOf, withoutPrices } from './design-data'
+import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutPrices } from './design-data'
 import { withGroupWords } from './files-tab'
 import { overviewOf } from './overview/model'
 import { linesAnswerOf } from './overview/look'
 import { waitingHrefOf } from '../production/model'
-import { AsksChangesBody } from './view/AsksChangesWindow'
+import { askStoriesOf, AsksChangesBody } from './view/AsksChangesWindow'
+import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
+import { rowKindOf, withStories, type LogRow } from '../../../lib/change-log/model'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab, waitRowsOf } from './view/OverviewTab'
 
@@ -348,5 +350,47 @@ describe('S2-7 — "For your customer": its own row under the facts; linked = th
     const ours = css.slice(css.indexOf('owr-s2-28 step 6'))
     expect(ours).toContain('.fw-plk-fact-k { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }')
     expect(ours).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
+  })
+})
+
+// ── step 7 · M-7 What changed: the customer's asks are stories, so the kind chips count them (P/rec.js changeStories + storiesTable) ─────
+describe('M-7 — What changed: each ask of the customer is ONE story under "Asks"; the chips and "No change of this kind."', () => {
+  const [open, refused] = requestsOf()
+  const accepted = { ...open!, id: 'ask-accepted', status: 'ACCEPTED' as const, words: { en: 'Accepted', it: 'Accettata' }, askedAt: '2026-11-20T09:00:00Z' }
+  const logRow = (id: string, action: string, at: string): LogRow => ({ id, at, who: { face: 'THE_FACTORY', name: null, departmentNo: null }, action, icon: 'git-pull-request', subject: { kind: 'ORDER', label: null }, from: null, to: null, reason: null })
+
+  it('askStoriesOf: one row per ask — "You", its kind in the server’s words, the line and its pieces before → asked, the answer as a chip', () => {
+    const [story] = askStoriesOf([open!], 'en')
+    expect(story).toMatchObject({ id: `ask:${open!.id}`, at: open!.askedAt, who: { face: 'YOU' }, icon: 'arrow-left-right', subject: { kind: 'LINE', label: '2' }, from: { kind: 'COUNT', n: 6 }, to: { kind: 'COUNT', n: 8 }, reason: null })
+    expect(story!.story).toEqual({ what: open!.kindWords.en, answer: { tone: 'warning', words: open!.words.en } })
+    expect(askStoriesOf([refused!], 'it')[0]!.story).toEqual({ what: refused!.kindWords.it, answer: { tone: 'danger', words: refused!.words.it } })
+    expect(askStoriesOf([accepted], 'en')[0]!.story!.answer!.tone).toBe('success')
+    // Never the office's note or answer in a story.
+    expect(JSON.stringify(askStoriesOf(requestsOf(), 'en'))).not.toContain('La pelle è già tagliata')
+  })
+
+  it('withStories: newest first; the audit’s "Change accepted" line goes once the asks are stories; no stories: the rows as read', () => {
+    const rows = [logRow('l1', 'CONFIRMED', '2026-11-18T10:00:00Z'), logRow('l2', 'CHANGE_ACCEPTED', '2026-11-21T10:00:00Z')]
+    expect(withStories(rows, [])).toBe(rows)
+    const merged = withStories(rows, askStoriesOf([accepted], 'en'))
+    expect(merged.map((row) => row.id)).toEqual(['ask:ask-accepted', 'l1'])
+    expect(merged.map(rowKindOf)).toEqual(['asks', 'status'])
+  })
+
+  it('drawn: the chips All · Asks · Lines · Dates · Design · Status with their counts, the story’s words and chip; a kind with none held', () => {
+    const rows = withStories([], askStoriesOf([accepted], 'en'))
+    const html = render(createElement(ChangeLog, { model: { rows, status: 'ready', more: 'none', departments: [], kinds: true } }))
+    const text = textOf(html)
+    for (const words of ['All 1', 'Asks 1', 'Lines 0', 'Dates 0', 'Design 0', 'Status 0', accepted.kindWords.en, 'Accepted', 'You']) expect(text, words).toContain(words)
+    expect(text).not.toContain('No change yet.')
+    expect(CATALOGUE.en['change-log']!['kind.none']).toBe('No change of this kind.')
+    expect(CATALOGUE.it['change-log']!['kind.none']).toBeTruthy()
+  })
+
+  it('the window passes the order’s asks to the ONE log', () => {
+    const view = read('./view/AsksChangesWindow.tsx')
+    expect(view).toContain('const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7')
+    expect(view).toContain('stories={stories} />')
+    expect(read('../../../lib/change-log/OrderChangeLog.tsx')).toContain('const rows = useMemo(() => withStories(state.rows, stories), [state.rows, stories]) // owr-s2-28 step 7')
   })
 })

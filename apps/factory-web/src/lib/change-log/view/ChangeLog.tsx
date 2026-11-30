@@ -11,7 +11,7 @@ import type { ReadPictures } from '../../record-picture/cache'
 import type { PictureSource } from '../../record-picture/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { logIconOf } from '../icons'
-import { actionWordKeyOf, CHANGE_KINDS, changeKindOf, subjectKeyOf, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
+import { actionWordKeyOf, CHANGE_KINDS, rowKindOf, subjectKeyOf, whoViewOf, type ChangeKind, type ChangeLogState, type LogRow, type LogValue } from '../model'
 import { useChangeLogWords, type ChangeLogWords } from '../words'
 import '../change-log.css'
 
@@ -48,8 +48,9 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
   const { t } = words
   // owr-s2-17 (look M-7): the kind chips filter the rows read (each chip its count; a kind with none is held, "All" never).
   const [kind, setKind] = useState<ChangeKind>('all')
-  const counted = (which: ChangeKind) => (which === 'all' ? given.rows.length : given.rows.filter((row) => changeKindOf(row.action) === which).length)
-  const shown = given.kinds && kind !== 'all' ? given.rows.filter((row) => changeKindOf(row.action) === kind) : given.rows
+  // owr-s2-28 step 7: a story (the customer's ask) counts as an ask (rowKindOf).
+  const counted = (which: ChangeKind) => (which === 'all' ? given.rows.length : given.rows.filter((row) => rowKindOf(row) === which).length)
+  const shown = given.kinds && kind !== 'all' ? given.rows.filter((row) => rowKindOf(row) === kind) : given.rows
   const model = { ...given, rows: shown }
   const chips =
     given.kinds && given.rows.length > 0 ? (
@@ -181,7 +182,9 @@ function What({ row, words, mark = false }: { row: LogRow; words: ChangeLogWords
     <span className="fw-clog-what">
       <span className="fw-clog-action">
         {mark ? <ActionMark icon={row.icon} /> : null}
-        <span>{words.t(actionWordKeyOf(row.action))}</span>
+        {/* owr-s2-28 step 7: a story says its own words, its answer as a chip (P/rec.js storiesTable "Why · the answer"). */}
+        <span>{row.story ? row.story.what : words.t(actionWordKeyOf(row.action))}</span>
+        {row.story?.answer ? <Tag tone={row.story.answer.tone}>{row.story.answer.words}</Tag> : null}
       </span>
       {row.subject.label ? (
         <span className="fw-clog-subject">
