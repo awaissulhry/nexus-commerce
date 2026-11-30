@@ -114,6 +114,7 @@ export async function written(h: Harness, world: S3World, record: { readonly typ
       bodyText: input.bodyText,
       ...(input.attachments ? { attachments: input.attachments } : {}),
       ...(input.forFloor ? { forFloor: true } : {}),
+      ...(input.amount ? { amount: input.amount } : {}),
       ...(input.at ? { at: input.at } : {}),
     })
     return { messageId: message.id, threadId: thread.id }
