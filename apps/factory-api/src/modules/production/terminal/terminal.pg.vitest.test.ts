@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { NO_REASON_PAUSE } from '@nexus/factory-domain/production/events'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedLabour } from '../../../../../../packages/factory-db/seed/labour'
@@ -375,5 +376,75 @@ describe('an answer lost on its way back (B-W2b-77): the online try and its retr
       expect((await rowsOf(raced)).map((row) => row.kind)).toEqual(['START'])
       await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('done'), bundleId: raced }, 201)
     }
+  })
+})
+
+describe('owr-s5-10 (lead 14’s decision C): Pause is one tap — no reason, and the server writes NO_REASON_PAUSE', () => {
+  // The basket page's Pause (design core.js:574, fplus.js:134) sends the basket's code and its step, never a reason; the
+  // …_floor_work_w2b_guards timing trigger stays as it is (a PAUSE has a code with no space; the reasons table is not asked).
+  const code = `W2B40-BN-NR-${run.toUpperCase()}`
+  const onePause = (clientScanId: string) => ({ clientScanId, code, workOrderOperationId: ops.sew })
+  const scanRow = async (id: string) => (await admin<{ pauseReasonCode: string | null; reason: string | null }>('SELECT "pauseReasonCode", reason FROM "OperationScan" WHERE id = $1', [id]))[0]
+  let quiet: string
+
+  beforeAll(async () => {
+    quiet = await bundle(code)
+  })
+
+  it('a Pause with no reasonCode → 201: the scan keeps the constant and no note, the event carries it, and a Resume after it works', async () => {
+    expect(NO_REASON_PAUSE).toBe('NO_REASON_GIVEN')
+    await ok('op', 'POST', '/production/terminal/start', { clientScanId: cid('nr-start'), bundleId: quiet }, 201)
+    const paused = await ok('op', 'POST', '/production/terminal/pause', onePause(cid('nr-pause')), 201)
+    expect(paused.scan).toMatchObject({ kind: 'PAUSE', bundleId: quiet, pauseReasonCode: NO_REASON_PAUSE, operation: { id: ops.sew, seq: 20 } })
+    expect(paused.timing).toMatchObject({ state: 'PAUSED', mine: true, pauseReasonCode: NO_REASON_PAUSE, pausedAtClockOut: false, actions: ['RESUME', 'PARTIAL', 'HAND_BACK'] })
+    expect(paused.words).toMatch(/ at Op 20 paused\.$/)
+    expect(await scanRow(paused.scan.id)).toEqual({ pauseReasonCode: NO_REASON_PAUSE, reason: null })
+    const [event] = (await outbox('production.operation_timed', wo1)).filter((row) => row.payload.scanId === paused.scan.id)
+    expect(event!.payload).toMatchObject({ kind: 'PAUSE', bundleId: quiet, pauseReasonCode: NO_REASON_PAUSE, postedBy: 'FLOOR', team: 0 })
+    const resumed = await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('nr-resume'), bundleId: quiet }, 201)
+    expect(resumed.timing).toMatchObject({ state: 'RUNNING', mine: true, pauseReasonCode: null })
+    // A note sent without a code is not kept: a reasonless Pause has no words.
+    const noted = await ok('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-noted')), note: 'Made-up words' }, 201)
+    expect(await scanRow(noted.scan.id)).toEqual({ pauseReasonCode: NO_REASON_PAUSE, reason: null })
+    await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('nr-resume2'), bundleId: quiet }, 201)
+  })
+
+  it('a Pause WITH a code stays exactly as before; a wrong code is still refused, the constant picked by hand too', async () => {
+    expect(refusalOf(await no('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-unknown')), reasonCode: 'NO_SUCH_REASON' }, 409))).toBe('refusal/PAUSE_REASON_UNKNOWN')
+    expect(refusalOf(await no('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-system')), reasonCode: 'CLOCK_OUT' }, 409))).toBe('refusal/PAUSE_REASON_SYSTEM')
+    expect(refusalOf(await no('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-other')), reasonCode: 'OTHER' }, 409))).toBe('refusal/NOTE_NEEDED')
+    // The constant is no row of the reasons table: sent as a pick, it is an unknown code like any other.
+    expect(refusalOf(await no('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-picked')), reasonCode: NO_REASON_PAUSE }, 409))).toBe('refusal/PAUSE_REASON_UNKNOWN')
+    // A code that is no code at all is still the request's own mistake.
+    await no('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-bad')), reasonCode: 'not a code' }, 400)
+    const picked = await ok('op', 'POST', '/production/terminal/pause', { ...onePause(cid('nr-material')), reasonCode: 'MATERIAL_WAIT' }, 201)
+    expect(picked.scan.pauseReasonCode).toBe('MATERIAL_WAIT')
+    expect(picked.timing).toMatchObject({ state: 'PAUSED', pauseReasonCode: 'MATERIAL_WAIT' })
+    await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('nr-resume3'), bundleId: quiet }, 201)
+  })
+
+  it('offline: a queued Pause with no reasonCode (the basket page’s payload) replays and succeeds with the tablet’s time', async () => {
+    const pausedAt = new Date(Date.now() - 20_000).toISOString()
+    const answer = await ok('op', 'POST', '/floor/sync', {
+      events: [{ clientEventId: cid('nr-q-pause'), seq: 1, kind: 'production.scan.pause', occurredAt: pausedAt, workerId: operator, payload: { code, workOrderOperationId: ops.sew } }],
+    })
+    expect(answer.events[0]).toMatchObject({ status: 'accepted', refusal: null, result: { type: 'OperationScan' } })
+    const pause = (await rowsOf(quiet)).at(-1)!
+    expect(pause).toMatchObject({ kind: 'PAUSE', pauseReasonCode: NO_REASON_PAUSE, deviceId: tablets.sew })
+    expect(new Date(pause.deviceTime).toISOString()).toBe(pausedAt)
+    await ok('op', 'POST', '/production/terminal/resume', { clientScanId: cid('nr-resume4'), bundleId: quiet }, 201)
+  })
+
+  it('an answer lost (B-W2b-77): the online try (Idempotency-Key = clientScanId) and its queued retry under the same id are ONE Pause', async () => {
+    const before = (await rowsOf(quiet)).length
+    const id = cid('nr-lost')
+    const online = await app.inject({ method: 'POST', url: '/production/terminal/pause', headers: { 'x-test-session': 'op', 'idempotency-key': id }, payload: onePause(id) })
+    expect(online.statusCode, online.body).toBe(201)
+    const retried = await ok('op', 'POST', '/floor/sync', { events: [{ clientEventId: id, seq: 1, kind: 'production.scan.pause', occurredAt: new Date().toISOString(), workerId: operator, payload: { code, workOrderOperationId: ops.sew } }] })
+    expect(retried.events[0]).toMatchObject({ status: 'duplicate', refusal: null, result: { type: 'OperationScan', id: online.json().scan.id } })
+    const rows = await rowsOf(quiet)
+    expect(rows).toHaveLength(before + 1)
+    expect(rows.at(-1)).toMatchObject({ kind: 'PAUSE', pauseReasonCode: NO_REASON_PAUSE })
+    await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('nr-clean'), bundleId: quiet }, 201)
   })
 })

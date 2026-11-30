@@ -397,7 +397,28 @@ export interface TypeDraft {
   readonly defaultPpeCategory: PpeCategory | null
   readonly defaultPpeStandard: string
   readonly defaultPpeClass: string
+  /**
+   * owr-s4-6 (C11): "Rough standard cost of one piece" as typed, in € ('' = none of its own: the parent's in use). Absent: not read
+   * (no cost grain) or a new type (the server takes it on a change only) — then it is neither shown nor sent.
+   */
+  readonly roughStandard?: string
 }
+
+// ---- owr-s4-6 (C11): the rough standard cost of one piece, in minor units on the wire (owr-s4-5 step 2) ---------------------------
+
+const ROUGH_TEXT = /^\d{1,7}(?:[.,]\d{1,2})?$/
+
+/** "160,5" → 16050 (cents, whole numbers only — never a float); '' → null (none of its own); undefined: not an amount. */
+export function roughMinorOf(text: string): number | null | undefined {
+  const typed = text.trim()
+  if (typed === '') return null
+  if (!ROUGH_TEXT.test(typed)) return undefined
+  const [whole, fraction = ''] = typed.split(/[.,]/)
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+}
+
+/** 16050 → "160.50" (the field's text); null or absent → ''. */
+export const roughTextOf = (minor: number | null | undefined): string => (minor === null || minor === undefined ? '' : `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, '0')}`)
 
 export function typeDraftOf(type: ProductType | null, companyId: string | null): TypeDraft {
   if (!type) {
@@ -418,6 +439,8 @@ export function typeDraftOf(type: ProductType | null, companyId: string | null):
     defaultPpeCategory: type.own.defaultPpeCategory,
     defaultPpeStandard: type.own.defaultPpeStandard ?? '',
     defaultPpeClass: type.own.defaultPpeClass ?? '',
+    // owr-s4-6 (C11): only when the read carries it (the cost grain).
+    ...(type.roughStandardCost !== undefined ? { roughStandard: roughTextOf(type.roughStandardCost) } : {}),
   }
 }
 
@@ -449,6 +472,7 @@ export function typeProblems(draft: TypeDraft, inherited: ProductType['effective
   if (draft.defaultPpeClass.trim().length > TYPE_LIMITS.ppeClass) problems.defaultPpeClass = 'type.problem.ppeClass'
   const category = draft.defaultPpeCategory ?? inherited?.defaults.defaultPpeCategory.value ?? null
   if (category === null && (trimmed(draft.defaultPpeStandard) !== null || trimmed(draft.defaultPpeClass) !== null)) problems.defaultPpeCategory = 'type.problem.ppeCategory'
+  if (draft.roughStandard !== undefined && roughMinorOf(draft.roughStandard) === undefined) problems.roughStandard = 'type.problem.rough' // owr-s4-6 (C11)
   return problems
 }
 
@@ -456,12 +480,15 @@ export function typeProblems(draft: TypeDraft, inherited: ProductType['effective
 export function typeChanged(type: ProductType | null, draft: TypeDraft): string[] {
   const saved = typeDraftOf(type, draft.companyId)
   const fields: (keyof TypeDraft)[] = ['code', 'name', 'productType', 'parentId', 'requiredAttributes', 'defaultSizeScaleId', 'labelTemplateId', 'measurementTemplateId', 'defaultPpeCategory', 'defaultPpeStandard', 'defaultPpeClass']
-  return fields.filter((field) => {
+  const changed = fields.filter((field) => {
     const a = saved[field]
     const b = draft[field]
     if (Array.isArray(a) && Array.isArray(b)) return [...a].sort().join(',') !== [...b].sort().join(',')
     return typeof a === 'string' && typeof b === 'string' ? a.trim() !== b.trim() : a !== b
   })
+  // owr-s4-6 (C11): the rough standard by its amount ("160" = "160.00"), only when both sides have it.
+  if (saved.roughStandard !== undefined && draft.roughStandard !== undefined && roughMinorOf(saved.roughStandard) !== roughMinorOf(draft.roughStandard)) changed.push('roughStandard')
+  return changed
 }
 
 export function createTypeBody(draft: TypeDraft): CreateTypeBody {
@@ -484,6 +511,11 @@ export function createTypeBody(draft: TypeDraft): CreateTypeBody {
 export function updateTypeBody(type: ProductType, draft: TypeDraft): UpdateTypeBody {
   const body: Record<string, unknown> = { version: type.version }
   for (const field of typeChanged(type, draft)) {
+    // owr-s4-6 (C11): the rough standard goes as roughStandardCost, in minor units (null: none of its own).
+    if (field === 'roughStandard') {
+      body.roughStandardCost = roughMinorOf(draft.roughStandard ?? '')
+      continue
+    }
     const value = draft[field as keyof TypeDraft]
     body[field] = field === 'defaultPpeStandard' || field === 'defaultPpeClass' ? trimmed(value as string) : field === 'code' || field === 'name' ? (value as string).trim() : Array.isArray(value) ? [...value] : value
   }

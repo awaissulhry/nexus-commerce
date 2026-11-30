@@ -7,8 +7,9 @@ import type { CostingSettings, CreateRate, RateRow, SaveSettings, SettingsRow } 
  * owb-pd5b step 5.4 (S4; design plan § 5zh; prototype cost.js costRates, crFields, crLim, costModal, costRatesSave) — the factory's rates,
  * ONE window for every product, its pure side: the cost of one minute in each department (the department's own rate wins over its
  * kind's), the planned efficiency (owb-pd-lm6: ONE for the whole factory, as the prototype), the overhead in force, and the company
- * switch "One person may keep a cost" (only for the person who may change the costing settings: costing.rates.manage). What is sent:
- * only what changed. No React, no API.
+ * switch "One person may keep a cost" (only for the person who may change the costing settings: costing.rates.manage; owr-s4-6 C8: its
+ * door is Products › Settings › Costing now, the same write). owr-s4-6 C10: each leather's "% more than <reference>", read only. What
+ * is sent: only what changed. No React, no API.
  */
 
 export const RATES_RIGHT = 'costing.rates.manage'
@@ -98,7 +99,7 @@ export function draftOf(settings: CostingSettings, rows: readonly DeptRate[] = [
 }
 
 /** Every field the window refuses, in words (the field's own; the cursor goes to the first). The prototype's limits (crLim). */
-export function draftProblems(rows: readonly DeptRate[], draft: RatesDraft, settings: CostingSettings): Readonly<Record<string, Words>> {
+export function draftProblems(rows: readonly DeptRate[], draft: RatesDraft): Readonly<Record<string, Words>> {
   const problems: Record<string, Words> = {}
   for (const row of rows) {
     const cpm = norm(draft.cpm[row.departmentId] ?? '')
@@ -110,7 +111,7 @@ export function draftProblems(rows: readonly DeptRate[], draft: RatesDraft, sett
   if (eff === '' ? effToday(rows).same !== null : !DECIMAL.test(eff) || Number(eff) < EFF_MIN || Number(eff) > EFF_MAX) problems.eff = { key: 'rates.bad.eff', params: { min: EFF_MIN, max: EFF_MAX } }
   const overhead = norm(draft.overhead)
   if (overhead !== '' && (!DECIMAL.test(overhead) || Number(overhead) > OVERHEAD_MAX)) problems.overhead = { key: 'rates.bad.overhead', params: { max: OVERHEAD_MAX } }
-  if (draft.oneKeeper !== settingsInForce(settings).oneKeeper && !draft.reason.trim()) problems.reason = { key: 'rates.bad.reason' }
+  // owr-s4-6 (C8): no reason here — the window holds no switch now (Products › Settings › Costing does; keeperHeldOf).
   return problems
 }
 
@@ -170,4 +171,62 @@ export function ratesHeldOf(problems: Readonly<Record<string, Words>>, writes: r
   if (first) return first
   if (writes.length === 0) return { key: 'rates.held.same' }
   return null
+}
+
+// ---- owr-s4-6 (C8): the switch from Products › Settings › Costing — the same settings write as the window's ----------------------
+
+/**
+ * What the settings card's switch sends: the window's own rule (writesOf) with nothing else typed — the company's own row with the
+ * switch and its reason, the overhead as it is (a row that follows the whole factory's overhead keeps following it). Empty: nothing
+ * changed, or no company (the switch is a company's).
+ */
+export function keeperWrites(settings: CostingSettings, companyId: string | null, on: boolean, reason: string): RateWrite[] {
+  return writesOf([], { cpm: {}, eff: '', overhead: '', oneKeeper: on, reason }, settings, companyId, '')
+}
+
+/** Why the switch's Save waits (a key of `products-settings`), or null: it saves. */
+export function keeperHeldOf(settings: CostingSettings, on: boolean, reason: string, busy: boolean): string | null {
+  if (busy) return 'costing.keeper.held.busy'
+  if (on === settingsInForce(settings).oneKeeper) return 'costing.keeper.held.same'
+  if (!reason.trim()) return 'costing.keeper.held.reason'
+  return null
+}
+
+// ---- owr-s4-6 (C10; prototype cost.js:100, 109): "<leather>, % more than <reference>", read only ------------------------------------
+
+const SCALE = 6
+/** A decimal string as a whole number of millionths (exact, never a float); null: not a plain decimal. */
+function millionths(text: string): bigint | null {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text.trim())
+  if (!match) return null
+  return BigInt(match[1]!) * 10n ** BigInt(SCALE) + BigInt((match[2] ?? '').slice(0, SCALE).padEnd(SCALE, '0'))
+}
+
+/** (price ÷ reference − 1) × 100, rounded half away from zero to a whole percent, worked out exactly; null: a price is not known. */
+export function percentMore(price: string | null | undefined, reference: string | null | undefined): number | null {
+  const a = price ? millionths(price) : null
+  const b = reference ? millionths(reference) : null
+  if (a === null || b === null || b === 0n) return null
+  const times = (a - b) * 100n
+  const whole = times / b
+  const rest = times % b
+  const away = (rest < 0n ? -rest : rest) * 2n >= b ? (times < 0n ? -1n : 1n) : 0n
+  return Number(whole + away)
+}
+
+export interface LeatherPercent {
+  readonly id: string
+  readonly name: string
+  /** Whole percent more (negative: less) than the reference; null: a price is not known. */
+  readonly pct: number | null
+}
+
+/**
+ * Every leather against the reference — the product's main leather (S4 lead answer 5: it is 0 %), from the leathers' own prices per
+ * unit (the material's standard cost, the cost grain). Without a reference (Products › Settings: no product) the rows carry no %.
+ */
+export function leatherPercentsOf(leathers: readonly { readonly id: string; readonly name: string; readonly standardCost?: string | null }[], referenceId: string | null): { readonly reference: string | null; readonly rows: readonly LeatherPercent[] } {
+  const reference = referenceId ? (leathers.find((leather) => leather.id === referenceId) ?? null) : null
+  const rows = leathers.filter((leather) => leather.id !== referenceId).map((leather) => ({ id: leather.id, name: leather.name, pct: reference ? percentMore(leather.standardCost, reference.standardCost) : null }))
+  return { reference: reference?.name ?? null, rows }
 }

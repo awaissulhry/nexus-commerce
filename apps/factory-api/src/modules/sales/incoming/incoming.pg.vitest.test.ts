@@ -66,6 +66,9 @@ let h: Harness
 let app: FastifyInstance
 const run = randomBytes(4).toString('hex')
 const call = (session: string, url: string) => app.inject({ method: 'GET', url, headers: { 'x-test-session': session, 'x-run': run } })
+// owr-s2-9b (BASE 04:13: nothing unused may stay): GET /sales/incoming/waiting-count is gone — the shell reads the same count in
+// GET /shell/nav-counts 'incoming' (platform/shell/nav-counts.ts → waitingCount); these pins read the ONE function itself.
+const countFor = async (session: string): Promise<Json> => (await waitingCount(callerFor(h.database, completeContext(SESSIONS[session]!, 'sa010')))) as unknown as Json
 async function get(session: string, url: string): Promise<Json> {
   const response = await call(session, url)
   expect(response.statusCode, response.body).toBe(200)
@@ -264,8 +267,8 @@ describe('Sales › Incoming over every door (B-TH-039)', () => {
 })
 
 // ---- B-SA-010 (sales page plan N1, pick P1; 12-lists-board §1.3): the office shell's "N waiting on us" --------------------------
-describe('GET /sales/incoming/waiting-count: the rows whose next move is ours (B-SA-010)', () => {
-  const count = async (session: string): Promise<Json> => get(session, '/sales/incoming/waiting-count')
+describe('waitingCount (was GET /sales/incoming/waiting-count; the shell\'s nav-counts reads it): the rows whose next move is ours (B-SA-010)', () => {
+  const count = countFor
   /** The rows of the landing view (tile OPEN) that wait on us: the badge counts exactly these. */
   const ours = (rows: readonly Json[]): Json[] => rows.filter((row) => row.waiting.for === 'US')
 
@@ -311,7 +314,8 @@ describe('GET /sales/incoming/waiting-count: the rows whose next move is ours (B
   it('null when the reader lists no kind (the shell shows no badge, never a guessed 0); the route asks sales.inquiries.view', async () => {
     const none = await waitingCount(callerFor(h.database, completeContext(SESSIONS.homeOnly!, 'sa010')))
     expect(none.count).toBeNull()
-    expect((await call('homeOnly', '/sales/incoming/waiting-count')).statusCode).toBe(403)
+    // owr-s2-9b: the route is gone (nothing unused may stay); the shell's nav-counts gives the count.
+    expect((await call('sales', '/sales/incoming/waiting-count')).statusCode).toBe(404)
   })
 })
 // ---- end B-SA-010
@@ -355,8 +359,8 @@ describe('B-SA-046: a design change waiting for our answer is listed and counted
     expect(((await list('onlyP3')).rows as Json[]).some((row) => row.changeRequest?.kind === 'DESIGN')).toBe(false)
   })
 
-  const count = async (): Promise<Json> => get('sales', '/sales/incoming/waiting-count')
-  const countOf = async (session: string): Promise<Json> => get(session, '/sales/incoming/waiting-count')
+  const count = async (): Promise<Json> => countFor('sales') // owr-s2-9b: the ONE function (the route is gone)
+  const countOf = countFor
   const ours = (rows: readonly Json[]): Json[] => rows.filter((row) => row.waiting.for === 'US')
 })
 // ---- end B-SA-046
@@ -376,7 +380,7 @@ describe('B-CQ: the tiles TO_ANSWER and ENDED, the `kinds` term, and the before-
     }
     // The badge counts exactly these rows (and the landing view's rows that wait on us).
     expect(toAnswer.counts.TO_ANSWER).toBe(toAnswer.rows.length)
-    expect((await get('sales', '/sales/incoming/waiting-count')).count).toBe(toAnswer.rows.length)
+    expect((await countFor('sales')).count).toBe(toAnswer.rows.length) // owr-s2-9b: the ONE function (the route is gone)
     expect(numbers(toAnswer.rows).sort()).toEqual(numbers((await list('sales')).rows.filter((row: Json) => row.waiting.for === 'US')).sort())
     const at = toAnswer.rows.map((row: Json) => row.receivedAt)
     expect([...at].sort()).toEqual(at)

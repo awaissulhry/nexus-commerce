@@ -132,6 +132,19 @@ describe('an answer lost: the try and the queued retry are one action (B-W2b-77)
     expect(sent.kept?.state).toBe('waiting')
   })
 
+  // owr-s5-10 (lead 14's decision C): the basket page's Pause is one tap — no reason in the payload, online or queued; the server
+  // writes NO_REASON_PAUSE when it records it (the replay is held by terminal.pg.vitest.test.ts).
+  it('the basket page\'s Pause, offline: it waits on the phone with the basket\'s code and step, and no reason', async () => {
+    const fake = office('answerLost')
+    const queue = await tabletOn(fake.api)
+    queue.setOnline(false)
+    const sent = await timingOrKeep(fake.api, queue, false, 'pause', BODY)
+    expect(fake.posts).toEqual([])
+    expect(sent.kept).toMatchObject({ kind: 'production.scan.pause', state: 'waiting', payload: BODY })
+    expect(sent.kept?.payload).not.toHaveProperty('reasonCode')
+    expect(sent.kept?.payload).not.toHaveProperty('note')
+  })
+
   it('a refusal and a broken answer are shown, never queued; an answer stands', async () => {
     const refusal = new ApiError('conflict', 409, 'conflict', 'Already running.', null, [{ path: 'refusal/ALREADY_RUNNING', message: 'Already running.' }])
     const refused = office({ answers: refusal })

@@ -3,6 +3,7 @@ import { costDiffView, costSheetView, type CostDiffView, type CostSheetView } fr
 import { bomView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { complianceDocumentDetail, styleComplianceView, type ComplianceDocumentDetail, type StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import { materialRow, materialView, type MaterialRow, type MaterialView } from '@nexus/factory-domain/product/materials/contracts'
+import { leathersView, type LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import { operationRow, routingView, type OperationRow, type RoutingView } from '@nexus/factory-domain/product/routing/contracts'
 import { scaleRow, type ScaleRow } from '@nexus/factory-domain/product/sizes/contracts'
 import {
@@ -383,6 +384,28 @@ export type BomExportFormat = 'xlsx' | 'csv' | 'pdf'
 /** The BOM as a file (W2a, PRD-090): the import's columns (xlsx / csv, numbers as `numberFormat` writes them) or the PDF sheet. */
 export function exportBom(api: ApiClient, styleId: string, revisionId: string, format: BomExportFormat, locale: 'it' | 'en'): Promise<Uint8Array> {
   return api.bytes(`${revisionPath(styleId, revisionId)}/bom/export`, { query: { format, numberFormat: locale, language: locale } })
+}
+
+// ---- owr-s4-6 (C9; prototype mat.js:49 "Main material"): the product's leathers (owr-s4-5a) -------------------------------------
+
+export type { LeathersView }
+
+/** `GET /product/styles/:styleId/leathers` — the leathers the customer can pick (the main one first) and the library's choices. */
+export function getLeathers(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<LeathersView> {
+  return api.get(`/product/styles/${enc(styleId)}/leathers`, { schema: leathersView, signal })
+}
+
+/** `PUT /product/styles/:styleId/leathers { version, itemIds }` — the product's leathers, all at once (the draft rule; 409 `refusal/<CODE>`). */
+export function putLeathers(api: ApiClient, styleId: string, version: number, itemIds: readonly string[]): Promise<LeathersView> {
+  return api.request('PUT', `/product/styles/${enc(styleId)}/leathers`, { body: { version, itemIds }, schema: leathersView, ...key() })
+}
+
+/**
+ * owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — the API's ONE A4 landscape page of the design (owr-s4-5 step 3: name,
+ * "CODE · product sheet", front and back, the facts; never a price), of the revision asked, else the newest released, else the newest.
+ */
+export function productSheetPdf(api: ApiClient, styleId: string, revisionId: string | null): Promise<Uint8Array> {
+  return api.bytes(`/product/styles/${enc(styleId)}/sheet.pdf`, { query: revisionId ? { revisionId } : undefined })
 }
 
 // ---- the routing (SCR-043) ------------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { PROTECTOR_POCKETS, type ProtectorPocket } from '@nexus/factory-domain/product/protectors/rules'
+import { KIND_ZONES, PROTECTOR_POCKETS } from '@nexus/factory-domain/product/protectors/rules'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { systemCallerOf } from '../../../platform/files/files'
 import { appClock } from '../../../platform/portal/tasks/clock'
@@ -35,12 +35,7 @@ import type { CatalogueSizesView } from './contract'
  * Never a cost, a price, a revision number, a route, a worker, a material or a tolerance.
  */
 
-/** The usual protector zones of a kind of product (design § 5q PROT_ZONES), shown at NONE when nothing is placed there. */
-const ZONES_OF: Readonly<Partial<Record<string, readonly ProtectorPocket[]>>> = Object.freeze({
-  JACKET: ['SHOULDER', 'ELBOW', 'BACK'],
-  SUIT: ['SHOULDER', 'ELBOW', 'BACK', 'HIP', 'KNEE'],
-  TROUSERS: ['HIP', 'KNEE'],
-})
+// owr-s4-6 (C7): the usual protector zones of a kind live in the domain now (KIND_ZONES), read by this page and the office's Sizes tab.
 
 export interface PortalSizesInput {
   readonly companyId: string
@@ -68,7 +63,7 @@ export function millimetres(nominal: string, uom: string): number | null {
 export function protectorZones(productType: string, placements: readonly { readonly pocket: string; readonly level: string }[]): CatalogueSizesView['protectors'] {
   const highest = new Map<string, string>()
   for (const placement of placements) if ((highest.get(placement.pocket) ?? '') < placement.level) highest.set(placement.pocket, placement.level)
-  const usual = ZONES_OF[productType] ?? []
+  const usual = KIND_ZONES[productType] ?? []
   return PROTECTOR_POCKETS.filter((pocket) => usual.includes(pocket) || highest.has(pocket)).map((zone): CatalogueSizesView['protectors'][number] => {
     const level = highest.get(zone)
     return { zone, level: level === '2' ? 'LEVEL_2' : level === '1' ? 'LEVEL_1' : 'NONE' }
