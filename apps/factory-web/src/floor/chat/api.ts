@@ -11,10 +11,12 @@ import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/ta
  *   state      GET  /floor/chat/state                      { on }: the site's FLOOR_CHAT gate (never refused)
  *   list       GET  /floor/chat                            "Floor · everybody" first, then the baskets; NO unread (the device's own)
  *   messages   GET  /floor/chat/:key/messages?after=       oldest first; no `after`: the newest page (`more`: older ones exist)
+ *   older      GET  /floor/chat/:key/messages?before=      owr-s5-8: the page just before a message of this chat (`more`: older still)
  *   post       POST /floor/chat/:key/messages              { clientEventId, text?, fileIds?, mention?, occurredAt? } — a resend of
  *                                                          the same clientEventId is the same message (the device's waiting texts)
  *   files      POST /floor/chat/:key/files (+ /:fileId/complete): a photo (image/…) or a voice message (audio/…, ≤ 120 s)
- *   search     GET  /floor/chat/search?q=&kind=&key=       owr-s5-7: every floor chat this device may read (or `key`'s), newest first
+ *   search     GET  /floor/chat/search?q=&kind=&key=       owr-s5-7: every floor chat this device may read (or `key`'s), newest first;
+ *                                                          owr-s5-8: a photo hit carries its photo (`file`, the bubble's file shape)
  *   pinned     the chat's newest pin on each messages read  owr-s5-7: `pinned` (the office pins; the floor only shows it)
  * Every route but the state asks the gate first: 409 `gate/FLOOR_CHAT` (a conflict without a rule's code) reads as "off".
  * Nothing here carries a price, a customer's name or a person's id (the server's wall; the page renders only these fields).
@@ -77,8 +79,12 @@ const exactKind = z.enum(MESSAGE_KINDS)
 /** The chat's newest pinned message (prototype chat.js:201-204 `cd-pin`): the office pins it, the floor only shows it. */
 export const pinnedSchema = z.object({ messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind })
 
-/** One message found (prototype chat.js:81 chatHits): `text` cut by the server around the words (≤ 140), newest first, ≤ 50. */
-export const searchResultSchema = z.object({ key: z.string(), messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind, at: z.string() })
+/**
+ * One message found (prototype chat.js:81 chatHits): `text` cut by the server around the words (≤ 140), newest first, ≤ 50. owr-s5-8
+ * `file`: a photo hit's photo (prototype chat.js:89 hitRow draws it), the bubble's file shape (a 60 s short link, or none while it is
+ * checked); null for words and voice — and for a server before owr-s5-8 (the camera mark, as before).
+ */
+export const searchResultSchema = z.object({ key: z.string(), messageId: z.string(), text: z.string(), face: exactFace, name: z.string().nullable(), kind: exactKind, at: z.string(), file: fileSchema.nullable().catch(null) })
 export const searchSchema = z.object({ results: z.array(searchResultSchema) })
 
 /** `pinned` on every read (also with `after`); a server without it yet (before owr-s5-7 lands) reads as no pin. */
@@ -104,6 +110,13 @@ export const readChatList = (api: ApiClient): Promise<TaskOutcome<FloorChatList>
 /** One chat's messages: the newest page, or (`after`) what came since that message. */
 export const readChatMessages = (api: ApiClient, key: string, after?: string | null): Promise<TaskOutcome<FloorMessages>> =>
   floorRead(api, `/floor/chat/${seg(key)}/messages`, { query: after ? { after } : {}, schema: messagesSchema })
+
+/**
+ * owr-s5-8 — the page just before a message of this chat (oldest first; `more`: older ones still exist): the feed's top, and a jump to a
+ * message not read yet (prototype chatFind / chatJump hold the whole chat).
+ */
+export const readOlderMessages = (api: ApiClient, key: string, before: string): Promise<TaskOutcome<FloorMessages>> =>
+  floorRead(api, `/floor/chat/${seg(key)}/messages`, { query: { before }, schema: messagesSchema })
 
 /** The kinds the search takes (prototype KIND_F on the floor: All · Photos · Voice); All sends no `kind`. */
 export type SearchKindParam = 'PHOTO' | 'VOICE'
