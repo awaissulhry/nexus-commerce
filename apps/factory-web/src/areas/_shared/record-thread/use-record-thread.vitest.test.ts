@@ -828,9 +828,11 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     const calls: Array<{ path: string; query: unknown }> = []
     const api = { get: async (path: string, options: { query?: unknown; schema: { parse: (v: unknown) => unknown } }) => (calls.push({ path, query: options.query }), options.schema.parse({ thread: null, messages: [], nextCursor: null })) } as unknown as ApiClient
     await readThreadPage(api, { type: 'SalesOrder', id: 'o1' }, 'c1', undefined, JUMP_PAGE)
-    expect(calls[0]).toEqual({ path: '/threads/SalesOrder/o1', query: { cursor: 'c1', limit: 200 } })
+    // owr-s1-10 (moved pin, a red on main since owr-s1-5): an ORDER's page also asks for its work orders' floor notes (`withFloor=true`,
+    // S1-contract § 4; api.ts threadQueryOf) — the same route, the same pages.
+    expect(calls[0]).toEqual({ path: '/threads/SalesOrder/o1', query: { cursor: 'c1', limit: 200, withFloor: true } })
     await readThreadPage(api, { type: 'SalesOrder', id: 'o1' }, null)
-    expect(calls[1]).toEqual({ path: '/threads/SalesOrder/o1', query: { cursor: undefined, limit: 50 } })
+    expect(calls[1]).toEqual({ path: '/threads/SalesOrder/o1', query: { cursor: undefined, limit: 50, withFloor: true } })
     // pt-w1 W1.4: the loop's bound lives with the loop (jump.ts); the host hands it the office's page and limit.
     const jump = readFileSync(new URL('../../../lib/record-thread/jump.ts', import.meta.url), 'utf8')
     expect(jump).toContain('while (!there() && cursor && pages * page < limit) {')

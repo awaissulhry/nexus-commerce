@@ -39,15 +39,18 @@ describe('item 4 — the top bar\'s Chat is filled while the panel is open (prot
 })
 
 describe('item 10 — on a phone the band\'s ⋯ stays on the band\'s line (S4\'s look K7)', () => {
+  // The S4 pages of the look (A8, A11 Agreed prices; P7, P13 Prices — Bianca, Dario) set a band with a title only: its ⋯ ("Ask a
+  // question") is the right side's only part, as the design case below (Returns & claims, a title only, the area's pages button).
   it('a band whose right side holds only its ⋯ says so; a band with buttons and no ⋯ does not', () => {
     expect(draw('po4-sub-sidebar')).toContain('class="fw-pband-actions is-more-only"')
+    for (const page of ['../customer/prices/sheet/PricesPage.tsx', '../customer/prices/agreed/AgreedPricesPage.tsx']) expect(read(page)).toMatch(/usePortalBand\(\{ title: t\([^)]*\) \}\)/)
     const order = drawRecord('overview')
     expect(order).toContain('class="fw-pband-actions"')
     expect(order).not.toContain('is-more-only')
   })
   it('only the ⋯: the title and the ⋯ share the first line; with buttons: the ⋯ keeps the end of their first line', () => {
     const phone = phoneOf(bare(read('./portal-shell.css')))
-    expect(phone).toContain('.fw-pband .nds-detailhdr-row:has(.fw-pband-actions.is-more-only) > .nds-detailhdr-title {\n    flex: 1 1 0;\n  }')
+    expect(phone).toContain('.fw-pband .nds-detailhdr-row:has(.fw-pband-actions.is-more-only) > .nds-detailhdr-title {\n    flex: 1 1 0;\n    align-self: center;\n  }')
     expect(phone).toContain('.fw-pband .nds-detailhdr-row:has(.fw-pband-actions.is-more-only) > .nds-detailhdr-right {\n    flex: 0 0 auto;\n    width: auto;\n  }')
     expect(phone).toContain('.fw-pband-actions:not(.is-more-only) > .fw-pmore {\n    position: absolute;\n    top: 0;\n    right: 0;')
     expect(phone).toContain('.fw-pband-actions:not(.is-more-only):has(> .fw-pmore) {\n    position: relative;\n    padding-right: calc(44px + var(--nds-space-8));')

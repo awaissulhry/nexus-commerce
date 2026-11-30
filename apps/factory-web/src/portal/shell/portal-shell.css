@@ -952,10 +952,12 @@ span.fw-pband-pic {
 
   /* owr-s1-10 (item 10; S4's look K7 "on a phone the ⋯ drops to a SECOND head line under the title", lead 14): the band's ⋯ stays on
      the band's line. Only the ⋯ on the right side (`is-more-only`, PortalShellView): the title's block and the ⋯ share the first line,
-     the ⋯ at its end (the row is top-aligned); the title wraps in the room left. With buttons beside it: the ⋯ keeps the end of the
-     buttons' FIRST line (its 44 px kept free there), never alone on a line under them. */
+     the ⋯ at its end; the title wraps in the room left, centred beside the ⋯ while it is one line (S4 rows A8, A11, P7, P13: "Agreed
+     prices 2026" / "Prices" + ⋯). With buttons beside it: the ⋯ keeps the end of the buttons' FIRST line (its 44 px kept free there),
+     never alone on a line under them. */
   .fw-pband .nds-detailhdr-row:has(.fw-pband-actions.is-more-only) > .nds-detailhdr-title {
     flex: 1 1 0;
+    align-self: center;
   }
 
   .fw-pband .nds-detailhdr-row:has(.fw-pband-actions.is-more-only) > .nds-detailhdr-right {
