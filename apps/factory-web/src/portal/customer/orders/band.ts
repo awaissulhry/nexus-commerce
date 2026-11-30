@@ -149,7 +149,9 @@ export function orderBandOf(input: {
   return {
     title,
     back: { href: `${input.prefix}/orders`, label: t('band.back') }, // owb-po-lm3: "‹ Orders" (the design's word)
-    refs: order.customerRef ? { theirs: order.customerRef, ours: null } : null,
+    // owr-s2-28 step 8 (lead 04, shared-asks 20:04; P/rec.js orderBand('portal') `ref:` none on the design's band, P/ui.js:167): the band
+    // says "Your order n · <subject> · <state>" and NO "Your ref. X" — their PO stays in Order facts › YOUR REFERENCE.
+    refs: null,
     // owb-po5.1: the shared StateChip with `{ life, note }` (the nine words: the orders sheet's and the office's chip).
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures

@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowLeftRight,
   Ban,
   CalendarClock,
   CheckCheck,
@@ -73,6 +74,8 @@ export const LOG_ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
   'user-plus': UserPlus,
   factory: Factory,
   history: History,
+  // owr-s2-28 step 7 (P/rec.js CHG_ICON `Change asked` → swap): a customer's ask, as its story in the log.
+  'arrow-left-right': ArrowLeftRight,
 })
 
 /** The icon of an id, or null (the part draws a plain dot). */

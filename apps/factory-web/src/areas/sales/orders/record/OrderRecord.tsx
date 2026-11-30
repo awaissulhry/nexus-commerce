@@ -7,7 +7,6 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { getStyle, listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
 import {
@@ -60,7 +59,6 @@ import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
 import { CostChangedMark } from '../../_shared/cost-changed/view/CostChangedMark'
 // ---- B-TH-214: the docked thread on the order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 // B-TH-256: what points at the order (complaints, returns, planning's re-promises, the gates' refusals).
 import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
@@ -847,7 +845,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     >
     <OrderRecordView
       model={model}
-      // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box); the print view prints the thread with ThreadPrint (B-TH-280).
+      // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box). owr-s2-25 (the Owner 2026-11-30; research
+      // owr-b-print-research.md A6): no print address — the design's chat has no "Print or save as PDF" (P/chat.js:150-170), no print view.
       // F-SA-262: the dock's pick — This order · <Customer> (general) · Projects ▾ · Work orders ▾ (office only) · All of <Customer>.
       thread={
         value ? (
@@ -856,7 +855,6 @@ function RecordContainer({ orderId }: { orderId: string }) {
               order={{ id: value.id, number: value.number, companyId: value.companyId, partyId: value.partyId, partyName: value.party.legalName, partyCode: value.party.code }}
               workOrders={dockWorkOrders(readWork, value)}
               prefix={prefix}
-              printHref={printHref(pathname, params?.toString() ?? '')}
               showOnPage={showOnPage /* F-SA-266 */}
               changeSide={changeSide /* F-SA-244 */}
               orderFiles={orderFilesHost /* F-OP-215 */}
@@ -870,14 +868,12 @@ function RecordContainer({ orderId }: { orderId: string }) {
               recordLabel={value.number}
               party={null}
               partyRole="customer"
-              printHref={printHref(pathname, params?.toString() ?? '')}
               orderFiles={orderFilesHost /* F-OP-215 */}
               onOwnerChanged={rereadPeople /* F-OO-133 */}
             />
           )
         ) : null
       }
-      printThread={value ? <ThreadPrint record={{ type: 'SalesOrder', id: value.id, companyId: value.companyId, siteId: null }} title={`${value.number} · ${value.party?.legalName ?? ''}`} party={value.party ? { id: value.partyId, name: value.party.legalName } : null} /> : null}
       // B-TH-280: the order's custom fields; F-SA-233: on Overview; F-OO-211: beside Order facts (Overview's 7 + 8 pair).
       customFields={customFields}
       actions={{

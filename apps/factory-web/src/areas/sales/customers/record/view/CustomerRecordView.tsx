@@ -41,7 +41,6 @@ export function CustomerRecordView({
   model,
   actions,
   thread,
-  printThread,
   overviewTab, // F-CO-103
   portal,
   money: moneyModel,
@@ -71,7 +70,6 @@ export function CustomerRecordView({
   actions?: PartyRecordActions
   /** B-TH-260: the customer's docked thread (a design case's; the page mounts OfficeRecordThread). */
   thread?: ReactNode
-  printThread?: ReactNode
   /**
    * F-CO-103: the Overview tab (the customer's standing, the bigger picture, People, Next dates, Requests & changes, Linked records,
    * Customer facts with the custom fields beside them — drawn by the container or a design case from the shared overview kit).
@@ -129,7 +127,7 @@ export function CustomerRecordView({
   return (
     <WithMessages namespaces={[CUSTOMER_MONEY_NAMESPACE]}>
       <PartiesMessages>
-        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} printThread={printThread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
+        <Customer model={{ ...model, side: 'customers' }} actions={actions} thread={thread} overviewTab={overviewTab /* F-CO-103 */} portal={portal} money={moneyModel ?? null} onAddTask={onAddTask} taskDialog={taskDialog} peopleTab={peopleTab /* F-CA-119 */} peopleBadge={peopleBadge /* F-CA-119 */} peopleNotice={peopleNotice /* F-CA-119 */} work={work} workCount={workCount} quotesIncoming={quotesIncoming} threadButton={threadButton ?? null} onNewOrder={onNewOrder} onImport={onImport} priceDiffer={priceDiffer ?? null /* F-CP-141 */} quotesBadge={quotesBadge /* F-CQ-302 */} quotesTabNote={quotesTabNote /* F-CQ-306 */} moneyTab={moneyTab /* F-CM-104 */} moneyTabNote={moneyTabNote /* F-CM-104 */} termsTab={termsTab /* F-CT-406 */} termsNotice={termsNotice /* F-CT-406 */} onHold={onHold ?? null /* owr-b-5a */} needs={needs ?? null /* owr-b-5a */} onPutOnHold={onPutOnHold /* owr-s2-20 */} />
       </PartiesMessages>
     </WithMessages>
   )
@@ -139,7 +137,6 @@ interface CustomerProps {
   model: PartyRecordModel
   actions?: PartyRecordActions | undefined
   thread?: ReactNode
-  printThread?: ReactNode
   overviewTab?: ReactNode // F-CO-103
   portal?: ReactNode
   money: CustomerMoneyModel | null
@@ -235,7 +232,7 @@ function ScrollOnArrival({ id }: { id: string }) {
   return null
 }
 
-function CustomerBody({ model, party, actions, thread, printThread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
+function CustomerBody({ model, party, actions, thread, overviewTab /* F-CO-103 */, portal, onAddTask, taskDialog, money: moneyModel, peopleTab, peopleBadge, peopleNotice /* F-CA-119 */, work, workCount, quotesIncoming, threadButton /* F-SA-279 */, onNewOrder, onImport /* F-CP-104 */, quotesBadge /* F-CQ-302 */, quotesTabNote /* F-CQ-306 */, moneyTab /* F-CM-104 */, moneyTabNote /* F-CM-104 */, termsTab, termsNotice /* F-CT-406 */, onHold /* owr-b-5a */, needs /* owr-b-5a */, onPutOnHold /* owr-s2-20 */ }: CustomerProps & { party: Party }) {
   const t = useT('parties')
   const locale = useLocale() // owr-b-5a: the band's country in words
   const side = model.side
@@ -333,7 +330,6 @@ function CustomerBody({ model, party, actions, thread, printThread, overviewTab 
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabelOf', { name: partyName(party) })}
         thread={thread ?? null}
-        printThread={printThread}
         band={band}
         // F-SA-279 (11-customer-page §2.5, P11): Work's dock a third at every width, every other tab 40 %; a width the person picks is
         // kept for that tab, "hidden" for every customer (the record type is Party, even while the dock shows an order).

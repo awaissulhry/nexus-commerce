@@ -76,7 +76,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT'; tab?: RequestTab; seesP
     const band: PortalBand = {
       title: frame.title,
       back: { href: `${PREFIX}/orders`, label: t('band.back') },
-      refs: frame.customerRef ? { theirs: frame.customerRef, ours: null } : null,
+      refs: null, // owr-s2-28 step 8: the band has no ref (the page's own band, as RequestOrderPage)
       status: { label: '', tone: 'neutral', life: frame.life, note: frame.note },
       picture: { recordId: ID, number: frame.title, source: 'customerRequest', onOpen: frame.may.picture ? () => undefined : null },
       actions: primary ? [primary] : [],

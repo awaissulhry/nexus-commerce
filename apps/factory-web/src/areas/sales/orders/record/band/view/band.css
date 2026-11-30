@@ -30,6 +30,6 @@
 .fw-flow-faces > * { box-shadow: 0 0 0 2px var(--nds-surface); }
 
 
-/* owb-of-lm20: the band's former doors in their calm places (Order facts' head: Print · More ▾; Where it is now's head: Live). */
+/* owb-of-lm20: the band's former doors in their calm places (Order facts' head: More ▾; Where it is now's head: Live). owr-s2-25: no Print. */
 .fw-flow-banddoors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-flow-bandlive { display: inline-flex; align-items: center; }

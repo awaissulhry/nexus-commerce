@@ -28,6 +28,7 @@ import {
   lendTeamsOf,
   loadOf,
   marksOf,
+  mayTakeAllOut,
   modeNoteOf,
   partModelOf,
   peopleByTeamOf,
@@ -42,8 +43,10 @@ import {
   splitHeldOf,
   startedEmpty,
   sumLineOf,
+  takeAllOutHeldOf,
   teamsAnswerOf,
   teamsRightsOf,
+  withNoTeam,
 } from './model'
 import { OrderTeamPartView } from './view/OrderTeamPartView'
 import { TeamsBoardView } from './view/TeamsBoardView'
@@ -355,13 +358,16 @@ describe('7.2 "Lend a person" — the window model', () => {
     expect(lendMaxDayOf(today)).toBe('2026-12-28')
   })
 
-  it('held with words: no team, a team with no line (L9), a day out of range, no reason, a long reason', () => {
+  it('held with words: no team, a team with no line (L9), a day out of range, a long reason — and NO reason lends (owr-s3-15 D13)', () => {
     const draft = lendDraftOf({ employeeId: 'emp-omar', name: 'Omar Ortis' }, NOOR.id)
     expect(lendHeldOf(draft, null, today)).toEqual({ key: 'lend.held.team' })
     expect(lendHeldOf({ ...draft, toTeamId: LIA.id }, null, today)).toEqual({ key: 'lend.held.noLine' })
     expect(lendHeldOf({ ...draft, toTeamId: KIAN.id, until: 'DAY', picked: '2026-12-29' }, 'line-b', today)).toEqual({ key: 'lend.held.day', params: { count: 31 } })
     expect(lendHeldOf({ ...draft, toTeamId: KIAN.id, until: 'DAY', picked: '2026-11-27' }, 'line-b', today)).toEqual({ key: 'lend.held.day', params: { count: 31 } })
-    expect(lendHeldOf({ ...draft, toTeamId: KIAN.id }, 'line-b', today)).toEqual({ key: 'lend.held.reason' })
+    // owr-s3-15 (D13; teams.js:106 "Why (not needed)"; plan.md "No reason given" on a lend, the server's owr-s3-4): no reason lends
+    expect(lendHeldOf({ ...draft, toTeamId: KIAN.id }, 'line-b', today)).toBeNull()
+    expect(lendHeldOf({ ...draft, toTeamId: KIAN.id, reason: '   ' }, 'line-b', today)).toBeNull()
+    expect(lendBodyOf({ ...draft, toTeamId: KIAN.id, reason: '  ' }, 'line-b', today, '2026-11-28T09:15:00.000Z', (day) => `${day}T22:59:00.000Z`)?.reason).toBe('')
     expect(lendHeldOf({ ...draft, toTeamId: KIAN.id, reason: 'x'.repeat(301) }, 'line-b', today)).toEqual({ key: 'lend.held.reasonLong', params: { count: 300 } })
     expect(lendHeldOf({ ...draft, toTeamId: KIAN.id, until: 'WEEK', reason: 'a big order' }, 'line-b', today)).toBeNull()
   })
@@ -510,5 +516,100 @@ describe('owr-s3-13: The teams of this order is 780 wide, Lend 860, as the desig
       expect(text.match(/<WindowShell\b/g), file).toHaveLength(1)
       expect(text, file).not.toMatch(/<WindowShell[^>]*size="lg"/)
     }
+  })
+})
+
+// ---- owr-s3-15 (look re-shoot 3: D6 + D12 on W2-T, D13 on W2-L; prototype teams.js:84-109, v2.css:1075, :1115, q-office.css:56-61) ----
+describe('owr-s3-15 (D12): The teams of this order as the design — the check, the tint, the flag, the Why field, Take every team out', () => {
+  const give = source('./view/GiveTeamsWindow.tsx')
+  const facts = source('./view/TeamFactsLine.tsx')
+  const hook = source('./use-give.ts')
+  const css = source('./teams.css')
+
+  it('D6 — teams.js:99 `icon:\'check\'`: Save wears the check', () => {
+    expect(give).toContain("{ words: t('give.act'), onAct: actions.onSave, held: held ? t(held.key, held.params) : null, busy: model.busy, icon: <Check size={14} aria-hidden /> }")
+  })
+
+  it('(c) teams.js:88 — the row of the team in charge is tinted with ONE team too, in the primary\'s line and soft ground', () => {
+    expect(give).toContain("className={`fw-tm-row${boss ? ' is-boss' : ''}${row.locked")
+    expect(give).not.toContain("boss && many ? ' is-boss'")
+    expect(css).toMatch(/\.fw-tm-row\.is-boss \{\s*border-color: var\(--nds-primary\);\s*background: var\(--nds-primary-soft\);/)
+    expect(giveDraftOf({ ...TOGETHER, rows: TOGETHER.rows.slice(0, 1) }).inCharge).toBe(NOOR.id)
+  })
+
+  it('(d) teams.js:84 — "worked for this customer" is the emerald flag with its check, in small letters (en + it)', () => {
+    expect(facts).toContain('<span className="fw-tm-flag">\n              <Check size={12} aria-hidden />\n              {t(\'give.worked\')}')
+    expect(facts).not.toContain('<Tag tone="success">')
+    expect(css).toMatch(/\.fw-tm-flag \{[^}]*border: 1px solid var\(--nds-grid-tone-emerald-rule\);\s*border-radius: var\(--nds-radius-pill\);\s*background: var\(--nds-grid-tone-emerald-bg\);\s*color: var\(--nds-grid-tone-emerald-fg\);\s*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(CATALOGUE.en['order-teams']?.['give.worked']).toBe('worked for this customer')
+    expect(CATALOGUE.it['order-teams']?.['give.worked']).toBe('ha lavorato per questo cliente')
+  })
+
+  it('(b) v2.css:1075 + q-office.css:60-61 — the Why field 40 high (44 on a phone), its label 12.5 px semibold in the second text colour', () => {
+    expect(give).toContain('<Input size="sm" fieldClassName="fw-tm-inp" value={draft.why}')
+    expect(css).toMatch(/\.nds-field\.fw-tm-inp \{\s*height: 40px;/)
+    expect(css).toMatch(/\.fw-tm-field > span:first-child \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*font-weight: var\(--nds-font-weight-semibold\);\s*color: var\(--nds-text-2\);/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-field\.fw-tm-inp \{\s*height: 44px;/)
+  })
+
+  it('(a) teams.js:98 / :144 — "Take every team out": the design\'s line and button for an order that has a team (en + it)', () => {
+    expect(give).toContain('{mayTakeAllOut(draft) ? (\n        <div className="fw-tm-off">')
+    expect(give).toContain("<span className=\"fw-tm-quiet\">{t('give.off.line')}</span>")
+    expect(give).toContain('heldReason={offHeld ? t(offHeld.key, offHeld.params) : null} onClick={actions.onTakeAllOut}>')
+    expect(CATALOGUE.en['order-teams']?.['give.off.line']).toBe('This order with no team at all: every worker sees its baskets.')
+    expect(CATALOGUE.en['order-teams']?.['give.off.act']).toBe('Take every team out')
+    for (const key of ['give.off.line', 'give.off.act']) expect(CATALOGUE.it['order-teams']?.[key], key).toBeTruthy()
+    expect(css).toMatch(/\.fw-tm-off \{[^}]*justify-content: space-between;[^}]*padding-top: var\(--nds-space-10\);\s*border-top: 1px solid var\(--nds-border-subtle\);/)
+  })
+
+  it('it is a new face on the SAME command: the PUT with no row at the version read, the why when typed — never a new route', () => {
+    const draft = giveDraftOf(TOGETHER)
+    expect(mayTakeAllOut(draft)).toBe(true)
+    expect(takeAllOutHeldOf(draft)).toBeNull()
+    expect(putBodyOf(withNoTeam(draft))).toEqual({ version: 3, rows: [] })
+    expect(putBodyOf(withNoTeam({ ...draft, why: ' the customer asked ' }))).toEqual({ version: 3, rows: [], why: 'the customer asked' })
+    // an order with no team has nothing to take out: the line is not drawn
+    expect(mayTakeAllOut(giveDraftOf(NO_TEAM))).toBe(false)
+    // a share fixed at the first print stays (the server's SHARES_FIXED): the button waits with words
+    expect(takeAllOutHeldOf(giveDraftOf(SPLIT_PRINTED))).toEqual({ key: 'give.held.sharedAtPrint' })
+    expect(hook).toContain('put(current.orderId, withNoTeam(current.draft))')
+    expect(hook).toContain('putOrderTeams(api, orderId, putBodyOf(draft))')
+    expect(hook.match(/putOrderTeams\(/g)).toHaveLength(1)
+    expect(hook).toContain('onTakeAllOut: clear,')
+  })
+
+  it('teams.js:144 tmClear\'s toast: the Teams page says the order has no team now (en + it)', () => {
+    expect(source('./TeamsPage.tsx')).toContain("setNotice({ key: answer.rows.length === 0 ? 'notice.noTeam' : 'notice.saved' })")
+    expect(CATALOGUE.en['teams-board']?.['notice.noTeam']).toBe('The order has no team now. Every worker sees its baskets.')
+    expect(CATALOGUE.it['teams-board']?.['notice.noTeam']).toBeTruthy()
+  })
+})
+
+describe('owr-s3-15 (D13): Lend as the design — "Why (not needed)", the two fields 40 high, the sentence\'s comma', () => {
+  const lend = source('./view/LendWindow.tsx')
+  const css = source('./teams.css')
+
+  it('(a) teams.js:106 — the label says "Why (not needed)"; the words that asked for a reason are gone (en + it)', () => {
+    expect(CATALOGUE.en['teams-board']?.['lend.reason']).toBe('Why (not needed)')
+    expect(CATALOGUE.it['teams-board']?.['lend.reason']).toBe('Perché (facoltativo)')
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['teams-board']?.['lend.held.reason'], locale).toBeUndefined()
+    expect(source('./model.ts')).not.toContain("words('lend.held.reason')")
+  })
+
+  it('the server takes no reason (owr-s3-4): the contract\'s reason is not needed, none or blank is kept as "No reason given"', () => {
+    expect(source('../../../../../factory-api/src/modules/people/teams/contract.ts')).toContain('reason: z.string().trim().max(LOAN_LIMITS.reason).optional()')
+    expect(source('../../../../../factory-api/src/modules/people/teams/loans.ts')).toContain('const reason = loanReasonOf(body.reason)')
+  })
+
+  it('(b) q-office.css:60-61 — the last day and the Why are 40 high (44 on a phone)', () => {
+    expect(lend).toContain('<DateField className="fw-tm-date" value={draft.picked || model.today}')
+    expect(lend).toContain('<Input size="sm" fieldClassName="fw-tm-inp" value={draft.reason}')
+    expect(css).toMatch(/\.nds-datefield\.fw-tm-date > \.nds-listbox-btn \{\s*min-height: 40px;/)
+    expect(css).toMatch(/\.nds-datefield\.fw-tm-date > \.nds-listbox-btn \{\s*min-height: 44px;/)
+  })
+
+  it('(c) teams.js:105 — "…until when, and why." (en + it)', () => {
+    expect(CATALOGUE.en['teams-board']?.['lend.body']).toBe('The home team stays. After the last day the person is back in it. The history keeps who lent whom, until when, and why.')
+    expect(CATALOGUE.it['teams-board']?.['lend.body']).toMatch(/fino a quando, e perché\.$/)
   })
 })

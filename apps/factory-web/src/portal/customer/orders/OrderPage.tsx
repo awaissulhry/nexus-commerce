@@ -129,6 +129,9 @@ import type { ClaimKind, ClaimWindowModel } from './view/ClaimWindow'
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
 import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
+import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
+import { fetchRequestRecord } from './request-record' // owr-s2-28 step 5 (look C-P3): the order as it was written
+import { textCardOf, type TextCard } from '../../../lib/order-draft/written' // owr-s2-28 step 5: the ONE model of both doors
 // ---- F-PR-24: Report a problem (the dialog My production opens too), the chip of the problems reported, the order's files card
 import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
@@ -147,7 +150,7 @@ import { useProductionPageWords } from '../production/words'
  */
 export function CustomerOrderPage({ id }: { id: string }) {
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
       <Suspense fallback={null}>
         <OrderRoute id={id} />
       </Suspense>
@@ -388,6 +391,22 @@ function OrderContainer({ id }: { id: string }) {
   const priceCheck = usePortalPriceCheck({ api, orderId: id, seesPrices, status: record?.order.status ?? null, mayAsk, preview, offline, refreshKey: loadedAt ?? '', t, locale })
   // owr-s2-7 step 1 (R3 § 1 A): "For your customer" — the brand's own book, read only by its own people, never in the office's preview.
   const book = useOrderBook({ api, order: record ? { recordType: 'SalesOrder', recordId: id } : null, enabled: !preview && can('portal.brandCustomers.view') })
+  // owr-s2-28 step 5 (look C-P3; P/ui.js orderTextCard): "The order as it was written" — the customer's own Draft/Sent order this one was
+  // confirmed from (the read's `requestId`, the party's own), read by the request's own route (its walls: another party's is a 404 → none).
+  const requestId = record?.order.requestId ?? null
+  const [written, setWritten] = useState<TextCard | null>(null)
+  useEffect(() => {
+    if (!requestId) {
+      setWritten(null)
+      return
+    }
+    const controller = new AbortController()
+    fetchRequestRecord(api, requestId, controller.signal)
+      .then((answer) => setWritten(textCardOf(answer?.request)))
+      // No right to read it, offline, gone: no card (never a dead one).
+      .catch(() => setWritten(null))
+    return () => controller.abort()
+  }, [api, requestId])
   // owr-s2-7 step 2 (R3 § 1 C): the money pages (S4's) — only for a price holder who sees the orders (their own doors check again).
   const moneyPages = record?.seesPrices === true && can('portal.salesOrders.view')
   // ---- end F-CP-143
@@ -1356,6 +1375,7 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.model,
         priceCheck: priceCheck.model, // F-CP-143
         book: book.model, // owr-s2-7 step 1
+        written, // owr-s2-28 step 5 (look C-P3)
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
         lineAsks, // owb-po6.1

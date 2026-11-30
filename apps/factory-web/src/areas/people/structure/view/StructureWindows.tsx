@@ -98,6 +98,29 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
   const isNew = draft.id === null
   const members = model.record?.members ?? []
   const standIns = members.filter((row) => row.employeeId !== draft.leaderId)
+  // owr-s3-15 (D7; org.js:209 `factsLeft = !!E.id && E.team`): in a team's Edit the profile the short LEFT column takes "Your own facts"
+  // (no hole under About); a new unit, and a unit that is no team, keep it at the end of the right column.
+  const factsLeft = !isNew && draft.takesOrders
+  // owr-s3-10b (R-78b; prototype org.js oe factsHTML): "Your own facts" on a new unit too — the design's line, the facts the unit has,
+  // where a fact is made (Admin › Fields & lists: nothing keeps a free What + Value row), "Add your own fact" → that page
+  const ownFacts = (
+    <>
+      <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
+      <p className="fw-fs-quiet">{t('unit.ownFactsLine')}</p>
+      {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
+      <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
+      {model.factsHref ? (
+        <span className="fw-fs-acts">
+          <Button size="sm" asChild>
+            <Link href={model.factsHref}>
+              <Plus size={14} aria-hidden />
+              {t('person.addOwnFact')}
+            </Link>
+          </Button>
+        </span>
+      ) : null}
+    </>
+  )
   return (
     <WindowShell
       icon={isNew ? Plus : Pencil}
@@ -107,7 +130,8 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
       title={t(isNew ? 'unit.newTitle' : 'unit.editTitle')}
       subtitle={isNew ? t('unit.underName', { unit: model.parentName ?? t('glance.top') }) : draft.name}
       width={880} // owr-s3-13 (owr-b-18 18.1; prototype org.js:211/248 `.oemodal`, v2.css:1120): the design's 880
-      act={{ words: t(isNew ? 'unit.make' : 'unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy }}
+      // owr-s3-15 (D6; org.js:226 `icon:'check'`): Make it / Save wear the design's check, as the person's window
+      act={{ words: t(isNew ? 'unit.make' : 'unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}
     >
       <Problem problem={model.problem} />
       {isNew ? (
@@ -127,19 +151,20 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
       <div className="fw-fs-cols">
         <section className="fw-fs-col" aria-label={t('unit.whoItIs')}>
           <h3 className="fw-fs-h3">{t('unit.whoItIs')}</h3>
+          {/* owr-s3-15 (D9; org.js:214-215 `.oe-top`): the name AND the kind stand beside the 72 px picture, one under the other */}
           <div className="fw-fs-who">
             <PeoplePicture source={{ name: draft.name.trim() || t('unit.newName'), who: 'team', kind: draft.picture.kind, icon: draft.picture.icon, colour: draft.picture.colour }} size="lg" nameBeside />
-            <span className="fw-fs-grow">
+            <div className="fw-fs-who-f">
               <Field label={t('unit.name')}>
                 <Input size="sm" fieldClassName="fw-fs-inp" value={draft.name} maxLength={NAME_MAX} placeholder={t(draft.takesOrders ? 'unit.nameTeamHint' : 'unit.nameUnitHint')} onChange={(event) => actions.onName(event.target.value)} />
               </Field>
-            </span>
+              {draft.takesOrders ? null : (
+                <Field label={t('unit.kind')}>
+                  <Input size="sm" fieldClassName="fw-fs-inp" list="fw-fs-kinds" value={draft.kindWord} maxLength={KIND_MAX} onChange={(event) => actions.onKind(event.target.value)} />
+                </Field>
+              )}
+            </div>
           </div>
-          {draft.takesOrders ? null : (
-            <Field label={t('unit.kind')}>
-              <Input size="sm" fieldClassName="fw-fs-inp" list="fw-fs-kinds" value={draft.kindWord} maxLength={KIND_MAX} onChange={(event) => actions.onKind(event.target.value)} />
-            </Field>
-          )}
           <datalist id="fw-fs-kinds">
             {KIND_WORDS.map((kind) => (
               <option key={kind} value={t(`kind.${kind}`)} />
@@ -150,6 +175,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
           <Field label={t('unit.about')}>
             <Input size="sm" fieldClassName="fw-fs-inp" value={draft.about} maxLength={ABOUT_MAX} placeholder={t('unit.aboutHint')} onChange={(event) => actions.onAbout(event.target.value)} />
           </Field>
+          {factsLeft ? ownFacts : null}
         </section>
         <section className="fw-fs-col" aria-label={t('unit.howItWorks')}>
           <h3 className="fw-fs-h3">{t('unit.howItWorks')}</h3>
@@ -158,13 +184,16 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
           ) : (
             <>
               <span className="fw-fs-label">{t('unit.leaderLabel')}</span>
+              {/* owr-s3-15 (D8; org.js:221-225 `btn sm` + pFace(p, 20), v2.css:802): a pill is the design's small button with the person's
+                  20 px face; pressed = the primary's soft ground, line and words (structure.css `fw-fs-pill`), never the solid fill */}
               <div className="fw-fs-pills" role="group" aria-label={t('unit.leaderLabel')}>
                 {members.map((row) => (
-                  <Button key={row.employeeId} size="sm" active={draft.leaderId === row.employeeId} aria-pressed={draft.leaderId === row.employeeId} onClick={() => actions.onLeader(row.employeeId)}>
+                  <Button key={row.employeeId} size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === row.employeeId} onClick={() => actions.onLeader(row.employeeId)}>
+                    <PeoplePicture source={{ name: row.name, who: 'person' }} size="sm" nameBeside />
                     {row.name}
                   </Button>
                 ))}
-                <Button size="sm" active={draft.leaderId === null} aria-pressed={draft.leaderId === null} onClick={() => actions.onLeader(null)}>
+                <Button size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === null} onClick={() => actions.onLeader(null)}>
                   {t('unit.nobody')}
                 </Button>
               </div>
@@ -172,12 +201,14 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
               <span className="fw-fs-label">{t('unit.standIn')}</span>
               <div className="fw-fs-pills" role="group" aria-label={t('unit.standIn')}>
                 {standIns.map((row) => (
-                  <Button key={row.employeeId} size="sm" active={draft.standInId === row.employeeId} aria-pressed={draft.standInId === row.employeeId} onClick={() => actions.onStandIn(row.employeeId)}>
+                  <Button key={row.employeeId} size="sm" className="fw-fs-pill" aria-pressed={draft.standInId === row.employeeId} onClick={() => actions.onStandIn(row.employeeId)}>
+                    <PeoplePicture source={{ name: row.name, who: 'person' }} size="sm" nameBeside />
                     {row.name}
                   </Button>
                 ))}
-                <Button size="sm" active={draft.standInId === null} aria-pressed={draft.standInId === null} onClick={() => actions.onStandIn(null)}>
-                  {t('unit.nobody')}
+                {/* org.js:222: the leader's last pill says "Nobody yet", the stand-in's "Nobody" */}
+                <Button size="sm" className="fw-fs-pill" aria-pressed={draft.standInId === null} onClick={() => actions.onStandIn(null)}>
+                  {t('unit.nobodyStandIn')}
                 </Button>
               </div>
               {draft.standInId ? (
@@ -194,11 +225,11 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
             <>
               <span className="fw-fs-label">{t('unit.worksFor')}</span>
               <div className="fw-fs-pills" role="group" aria-label={t('unit.worksFor')}>
-                <Button size="sm" active={draft.worksFor.length === 0} aria-pressed={draft.worksFor.length === 0} onClick={() => actions.onWorksFor(null)}>
+                <Button size="sm" className="fw-fs-pill" aria-pressed={draft.worksFor.length === 0} onClick={() => actions.onWorksFor(null)}>
                   {t('glance.allCustomers')}
                 </Button>
                 {(model.customers ?? []).map((party) => (
-                  <Button key={party.id} size="sm" active={draft.worksFor.includes(party.id)} aria-pressed={draft.worksFor.includes(party.id)} onClick={() => actions.onWorksFor(party.id)}>
+                  <Button key={party.id} size="sm" className="fw-fs-pill" aria-pressed={draft.worksFor.includes(party.id)} onClick={() => actions.onWorksFor(party.id)}>
                     {party.name}
                   </Button>
                 ))}
@@ -208,39 +239,25 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
           ) : null}
           {draft.takesOrders ? (
             <>
+              {/* owr-s3-15 (D8; org.js:224): the limit says "(empty = no limit)" in its label, the red mark in its line; a 40-high field */}
               <Field label={t('unit.max')} hint={t('unit.maxHint')}>
-                <Input size="sm" inputMode="numeric" value={draft.maxBaskets} maxLength={3} placeholder={t('unit.noLimit')} onChange={(event) => actions.onMax(event.target.value)} />
+                <Input size="sm" fieldClassName="fw-fs-inp" inputMode="numeric" value={draft.maxBaskets} maxLength={3} placeholder={t('unit.noLimit')} onChange={(event) => actions.onMax(event.target.value)} />
               </Field>
               {/* owb-ss-lm3h (prototype oeSet paused|0 / paused|1): "New orders" as two buttons, the chosen one pressed */}
               <span className="fw-fs-label">{t('glance.newOrders')}</span>
               <span className="fw-fs-acts" role="group" aria-label={t('glance.newOrders')}>
-                <Button size="sm" active={draft.takesNewOrders} aria-pressed={draft.takesNewOrders} onClick={() => actions.onTakesNew(true)}>
+                <Button size="sm" className="fw-fs-pill" aria-pressed={draft.takesNewOrders} onClick={() => actions.onTakesNew(true)}>
                   <Play size={14} aria-hidden />
                   {t('unit.takesNew')}
                 </Button>
-                <Button size="sm" active={!draft.takesNewOrders} aria-pressed={!draft.takesNewOrders} onClick={() => actions.onTakesNew(false)}>
+                <Button size="sm" className="fw-fs-pill" aria-pressed={!draft.takesNewOrders} onClick={() => actions.onTakesNew(false)}>
                   <Pause size={14} aria-hidden />
                   {t('unit.takesNoNew')}
                 </Button>
               </span>
             </>
           ) : null}
-          {/* owr-s3-10b (R-78b; prototype org.js oe factsHTML): "Your own facts" on a new unit too — the design's line, the facts the unit has,
-              where a fact is made (Admin › Fields & lists: nothing keeps a free What + Value row), "Add your own fact" → that page */}
-          <h3 className="fw-fs-h3">{t('unit.ownFacts')}</h3>
-          <p className="fw-fs-quiet">{t('unit.ownFactsLine')}</p>
-          {model.record && model.record.ownFacts.length > 0 ? <KeyValue dense labelCase="sentence" items={model.record.ownFacts.map((fact) => ({ label: fact.label || '—', value: fact.value || '—' }))} /> : null}
-          <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
-          {model.factsHref ? (
-            <span className="fw-fs-acts">
-              <Button size="sm" asChild>
-                <Link href={model.factsHref}>
-                  <Plus size={14} aria-hidden />
-                  {t('person.addOwnFact')}
-                </Link>
-              </Button>
-            </span>
-          ) : null}
+          {factsLeft ? null : ownFacts}
         </section>
       </div>
     </WindowShell>
@@ -669,46 +686,49 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
         <section className="fw-fs-col" aria-label={t('unit.whoItIs')}>
           <h3 className="fw-fs-h3">{t('unit.whoItIs')}</h3>
           {/* owb-ss-lm3h (prototype pedit): the person's letters beside the name (the name is changed in People › Employees) */}
+          {/* owr-s3-15 (D9; org.js:249-250 `.oe-top`): the name AND the role stand beside the 72 px picture, one under the other */}
           <div className="fw-fs-who">
             <span className="fw-fs-bigface">
               <PeoplePicture source={{ name: model.name, who: 'person' }} size="lg" nameBeside />
             </span>
-            <span className="fw-fs-card-t">
-              <span className="fw-fs-label">{t('person.name')}</span>
-              <b>{model.name}</b>
-            </span>
-          </div>
-          {model.roles && model.roles.length > 0 ? (
-            // owb-ss-lm3h (prototype personBody "Change the role" + "A new role…"): the office's roles to pick from; a role of the
-            // person's own that is not in the list stays chosen; "A new role…" is Admin › Roles (its New role window).
-            <div className="fw-fs-field">
-              <label className="fw-fs-field">
-                <span className="fw-fs-label">{t('person.role')}</span>
-                <Select size="sm" className="fw-fs-sel" value={draft.role} onChange={(event) => actions.onRole(event.target.value)}>
-                  <option value="">{t('person.noRole')}</option>
-                  {[...new Set([...(draft.role && !model.roles.includes(draft.role) ? [draft.role] : []), ...model.roles])].map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              {model.newRoleHref ? (
-                <span className="fw-fs-acts">
-                  <Button size="sm" asChild>
-                    <Link href={model.newRoleHref}>
-                      <Plus size={14} aria-hidden />
-                      {t('person.newRole')}
-                    </Link>
-                  </Button>
-                </span>
-              ) : null}
+            <div className="fw-fs-who-f">
+              <span className="fw-fs-card-t">
+                <span className="fw-fs-label">{t('person.name')}</span>
+                <b>{model.name}</b>
+              </span>
+              {model.roles && model.roles.length > 0 ? (
+                // owb-ss-lm3h (prototype personBody "Change the role" + "A new role…"): the office's roles to pick from; a role of the
+                // person's own that is not in the list stays chosen; "A new role…" is Admin › Roles (its New role window).
+                <div className="fw-fs-field">
+                  <label className="fw-fs-field">
+                    <span className="fw-fs-label">{t('person.role')}</span>
+                    <Select size="sm" className="fw-fs-sel" value={draft.role} onChange={(event) => actions.onRole(event.target.value)}>
+                      <option value="">{t('person.noRole')}</option>
+                      {[...new Set([...(draft.role && !model.roles.includes(draft.role) ? [draft.role] : []), ...model.roles])].map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                  {model.newRoleHref ? (
+                    <span className="fw-fs-acts">
+                      <Button size="sm" asChild>
+                        <Link href={model.newRoleHref}>
+                          <Plus size={14} aria-hidden />
+                          {t('person.newRole')}
+                        </Link>
+                      </Button>
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <Field label={t('person.role')} hint={t('person.roleHint')}>
+                  <Input size="sm" fieldClassName="fw-fs-inp" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
+                </Field>
+              )}
             </div>
-          ) : (
-            <Field label={t('person.role')} hint={t('person.roleHint')}>
-              <Input size="sm" fieldClassName="fw-fs-inp" value={draft.role} maxLength={ROLE_MAX} onChange={(event) => actions.onRole(event.target.value)} />
-            </Field>
-          )}
+          </div>
           {model.phone ? (
             <Field label={t('person.phoneOptional')} hint={t('person.phoneHint')}>
               <Input size="sm" fieldClassName="fw-fs-inp" type="tel" inputMode="tel" value={draft.phone} maxLength={PHONE_MAX} onChange={(event) => actions.onPhone(event.target.value)} />

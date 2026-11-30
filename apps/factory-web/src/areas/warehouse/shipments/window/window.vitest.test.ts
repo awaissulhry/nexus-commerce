@@ -4,7 +4,7 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import type { ReadyOrder, Shipment } from '../api'
 import type { Transport } from '../booking/api'
 import type { Holds } from '../holds/api'
-import { carrierOf, carrierWriteOf, dayOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
+import { carrierOf, carrierWriteOf, chipLifeOf, dayOf, dueSeenOf, etaOf, footOf, headOf, holdOf, mayOf, moreOrdersOf, noCarrierOf, parcelsOf, phaseOf, splitOk } from './model'
 
 /**
  * owr-s3-5 step 2 (prototype ship.js shipModal; plan.md "a second door"; PL-review OVR B4) — the shipment window, pure: the state, the
@@ -65,6 +65,24 @@ describe('the shipment window: state and head', () => {
     expect(headOf('SHIPPED', false)).toEqual({ tone: 'emerald', icon: 'shipped' })
     expect(headOf('SHIPPED', true)).toEqual({ tone: 'slate', icon: 'warehouse' })
     expect(headOf('DELIVERED', false)).toEqual({ tone: 'emerald', icon: 'delivered' })
+  })
+
+  it('owr-s3-15 (D1; ship.js:29 shChip): a shipment that left wears the order\'s life; a state only a shipment has wears none', () => {
+    expect(chipLifeOf('SHIPPED', false)).toBe('SHIPPED')
+    expect(chipLifeOf('SHIPPED', true)).toBe('AT_OUR_WAREHOUSE')
+    expect(chipLifeOf('DELIVERED', false)).toBe('DELIVERED')
+    expect(chipLifeOf('DELIVERED', true)).toBe('AT_OUR_WAREHOUSE')
+    for (const status of ['DRAFT', 'PACKED', 'RETURNED', 'CANCELLED'] as const) expect(chipLifeOf(status, false), status).toBeNull()
+  })
+
+  it('owr-s3-15: the container hands the life, or the Warehouse\'s own word of the state; "At our warehouse" is the life chip\'s word', () => {
+    const container = readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('const life = shipment ? chipLifeOf(shipment.status, atOurWarehouse) : null')
+    expect(container).toContain("chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },")
+    for (const locale of ['en', 'it'] as const) {
+      expect(CATALOGUE[locale]['shipment-window']?.['chip.atWarehouse'], locale).toBeUndefined()
+      expect(CATALOGUE[locale]['order-life']?.['life.AT_OUR_WAREHOUSE'], locale).toBeTruthy()
+    }
   })
 })
 
