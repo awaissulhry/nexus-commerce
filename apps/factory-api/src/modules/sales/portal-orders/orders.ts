@@ -339,8 +339,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // owb- po1.4: its own columns and their values (the partner scope: the party's rows only).
     const ownColumns = (await ownColumnsOf(client, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS
     // owb- po2 (S1 lead add): the subject of the request it was confirmed from (partner-readable; none: null).
-    const fromRequest = await client.portalOrderRequest.findFirst({ where: { salesOrderId: order.id }, select: { subject: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }] })
-    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null }
+    // owr-s2-2 (web C's ask): + its id — the customer's own Draft/Sent order it was confirmed from (the partner read: the party's own).
+    const fromRequest = await client.portalOrderRequest.findFirst({ where: { salesOrderId: order.id }, select: { id: true, subject: true }, orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }] })
+    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.id ?? null }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
@@ -432,6 +433,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       id: order.id,
       customerRef: order.customerRef,
       subject: read.subject, // owb- po2 (S1 lead add)
+      requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
+      designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
       design: more.design,
       remakeOf: more.remakeOf,
@@ -497,7 +500,9 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
   const readsApprovals = can(reader.actor, PORTAL_APPROVALS_VIEW, { companyId: order.companyId, partyId })
   return reader.inTenant(async (client) => {
     const onLines = lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : []
-    const waiting = readsApprovals ? await client.approvalRequest.count({ where: { partyId, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines] } }) : 0
+    // owr-s2-2 (web C's ask, P5): the oldest design approval that waits for this person — its id for the design window (this party's).
+    const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
+    const waiting = waitingApproval ? 1 : 0
     const artwork = lineIds.length > 0 ? await client.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, partyId, category: 'ARTWORK', status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true, originalName: true }, orderBy: [{ availableAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] }) : []
     const walled = artwork.length > 0 ? await contentWalledFor(client, partyId, artwork.map((file) => file.id)) : new Set<string>()
     const mockupOf = new Map<string, { name: string; pages: number }>()
@@ -512,6 +517,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const delivery: ShipWay | null = shipments.length === 0 ? null : legs.size > 0 ? 'WAREHOUSE' : [...carried.values()].some((ids) => ids.some((id) => id !== order.id)) ? 'TOGETHER' : 'ALONE'
     return {
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : null,
+      designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       mockupOf,
       remakeOf: remake,
       delivery,

@@ -2,6 +2,7 @@ import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { actionFaceOf, customerMayRead, PICTURE_SET_ACTION, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
+import { FILE_ASK_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION } from './faces' // owr-s2-2 P10
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -110,6 +111,8 @@ function lifeValue(recordType: string, status: unknown): LogValue | null {
 }
 
 const dateValue = (value: unknown): LogValue | null => (typeof value === 'string' && DAY.test(value) ? { kind: 'DATE', date: value.slice(0, 10) } : null)
+/** owr-s2-2: a named text field of a row (1 to 200 characters shown), else none. */
+const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
 
 /** The from → to of one row, in typed values only (never a raw value of the row). */
 export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'before' | 'after'>): { from: LogValue | null; to: LogValue | null } {
@@ -117,6 +120,10 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   const after = record(row.after)
   if (row.action === 'orders.changePromise') return { from: dateValue(after.previous ?? before.promiseDate), to: dateValue(after.promiseDate) }
   if (row.action === PICTURE_SET_ACTION) return { from: { kind: 'PICTURE', fileId: text(before.pictureFileId) }, to: { kind: 'PICTURE', fileId: text(after.pictureFileId) } }
+  // owr-s2-2 P10: the customer's ask for a file — its own words, then the file's name (typed TEXT of these named fields only).
+  if (row.action === FILE_ASK_ACTION) return { from: null, to: textValue(after.what) }
+  if (row.action === FILE_ASK_ANSWER_ACTION) return { from: textValue(after.what), to: textValue(after.fileName) }
+  if (row.action === FILE_ASK_WITHDRAW_ACTION) return { from: textValue(after.what), to: null }
   if (row.action === 'portalOrdering.addLines' || row.action === 'portalOrdering.reorder') {
     const added = Array.isArray(after.lines) ? after.lines.length : typeof after.added === 'number' ? after.added : Array.isArray(after.added) ? after.added.length : null
     return { from: null, to: added === null ? null : { kind: 'COUNT', n: added } }
@@ -160,6 +167,11 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         context.gate,
       )
       const values = valuesOf(row)
+      // owr-s2-2 P10: the portal reads the answer's file name only when it may open that file (shared with it, the content wall).
+      if (context.door === 'portal' && row.action === FILE_ASK_ANSWER_ACTION) {
+        const fileId = text(record(row.after).fileId)
+        if (!fileId || !(context.visibleFileIds?.has(fileId) ?? false)) values.to = null
+      }
       return {
         id: row.id,
         at: row.at,
