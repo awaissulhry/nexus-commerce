@@ -96,7 +96,7 @@
     "everyCompany": "Every company",
     "placedBy": "{date} by {by}",
     "placedSystem": "{date} by a credit check",
-    "release": "Release…",
+    "release": "Lift the hold",
     "stops": "While a hold is in force, new orders of this customer wait until it is released. Running orders go on and ship.",
     "waiting_one": "{count} accepted quote waits for its order",
     "waiting_other": "{count} accepted quotes wait for their order",
@@ -107,20 +107,11 @@
     "dialog": {
       "title": "Put {name} on hold?",
       "sub": "{code} · for new orders",
-      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on and ship. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
-      "release": "Release the hold ({reason})",
-      "company": "For",
-      "companyHint": "One company, or every company of the group.",
+      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on. The customer reads nothing of it. You lift the hold with one button.",
       "why": "Why (if you want)",
       "whyHint": "For example: an invoice is open",
       "noWhy": "No reason given",
-      "releaseWords": "Why it is lifted",
-      "releaseHint": "Kept with the hold’s history.",
-      "confirmPlace": "Put on hold",
-      "confirmRelease": "Release"
-    },
-    "problem": {
-      "whyRelease": "Say why the hold is lifted."
+      "confirmPlace": "Put on hold"
     },
     "refused": {
       "same": "This customer is on hold there already: release that hold first.",

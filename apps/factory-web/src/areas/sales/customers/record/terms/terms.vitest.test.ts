@@ -304,8 +304,8 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
     expect(said1(one.stops!.desc, 'it')).toBe('I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre.')
     expect(one.inForce[0]!.cause).toBe(true)
     expect(holdSection(holdsInput({ hasIdentity: true })).inForce[0]!.cause).toBe(false)
-    expect(one.placeInHead).toBe(false) // Z22 → owr-s2-20: the ⋯ keeps "Put on hold for another company…" only where the window can (below)
-    expect(one.another).toBe(false) // owr-s2-20: no `manyCompanies` (one company, or a customer of one company): no line
+    expect(one.placeInHead).toBe(false) // Z22; owr-s2-29: no "Put on hold for another company…" (the ONE hold is the customer's)
+    expect(one).not.toHaveProperty('another')
     const two = holdSection(holdsInput({ read: ready({ ...HOLDS, holds: [hold(), hold({ id: '0190f0e2-c700-7000-8000-000000000603', reason: 'LEGAL', companyId: B.id, company: { code: B.code, name: B.name } })] }) }))
     expect(said1(two.answer!, 'en')).toMatch(/^2 holds in force: .+ \(every company\) and legal \(Seed Company B\)\.$/)
     expect(said1(two.stops!.title, 'en')).toBe('New orders of Seed Customer One S.r.l. wait until the hold is released. Running orders go on and ship.') // owr-s2-21
@@ -1279,39 +1279,42 @@ describe('ct-fx3 G-W12: the customer band\'s Check VIES is hidden without the ri
 
 // ---- owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block
 // goes; prototype rec.js:476-479 `ohold`) — the Terms tab's side of the ONE hold window -------------------------------------------------
-describe('owr-s2-20 — one hold: the Terms tab opens the record\'s ONE window, "another company" only where the window can', () => {
+// owr-s2-29 (pins moved: "another company" and the window's company rule went — the design's hold window picks no company; Release… with
+// its why window became the design's ONE press "Lift the hold", prototype rec.js:477 + the Terms tab's `custHold`).
+describe('owr-s2-20 / owr-s2-29 — one hold: the Terms tab opens the record\'s ONE window; no other company; Lift the hold is one press', () => {
   const view = (name: string) => readFileSync(new URL(`../view/terms/${name}`, import.meta.url), 'utf8')
-  it('"Put on hold for another company…" only while one is in force AND the window draws its company line (manyCompanies)', () => {
-    expect(holdSection(holdsInput({ manyCompanies: true })).another).toBe(true)
-    expect(holdSection(holdsInput({ manyCompanies: false })).another).toBe(false)
-    expect(holdSection(holdsInput()).another).toBe(false) // absent: no
-    // nothing in force: Put on hold… is in the head, never the ⋯ line
-    const none = holdSection(holdsInput({ manyCompanies: true, read: ready({ ...HOLDS, onHold: false, holds: [], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) }))
-    expect([none.placeInHead, none.another]).toEqual([true, false])
-    expect(view('HoldSection.tsx')).toContain("[hold.another ? actItem('another', said('ct.hold.another'), hold.place, say, () => actions?.onPlaceHold?.()) : null]")
-    expect(view('HoldSection.tsx')).not.toContain("hold.placeInHead ? null : actItem('another'")
+  it('no "Put on hold for another company…": nothing in force → Put on hold… in the head (pause icon); in force → none', () => {
+    const none = holdSection(holdsInput({ read: ready({ ...HOLDS, onHold: false, holds: [], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) }))
+    expect(none.placeInHead).toBe(true)
+    expect(holdSection(holdsInput()).placeInHead).toBe(false)
+    const section = view('HoldSection.tsx')
+    expect(section).not.toMatch(/actItem\('another'|ct\.hold\.another|hold\.another/)
+    expect(section).toContain("<Pause size={14} aria-hidden /> {say(said('sales-customers-depth:hold.place'))}")
   })
 
-  it('the tab passes the window\'s own company rule (holdCompanyChoice: a customer of every company, more than one company)', () => {
+  it('Lift the hold: ONE press with the reader\'s "No reason given" (no window); the tab passes the words on', () => {
+    const section = view('HoldSection.tsx')
+    expect(section).toContain("const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.dialog.noWhy')))")
+    expect(section).toContain("<Play size={14} aria-hidden /> {say(said('sales-customers-depth:hold.release'))}")
     const tab = readFileSync(new URL('./tab.ts', import.meta.url), 'utf8')
-    expect(tab).toContain("import { holdCompanyChoice, type Read } from '../../depth/model'")
-    expect(tab).toContain('manyCompanies: holdCompanyChoice(party.companyId, Object.keys(reads.companyNames))')
+    expect(tab).not.toMatch(/holdCompanyChoice|manyCompanies/)
+    expect(readFileSync(new URL('./use-terms-tab.ts', import.meta.url), 'utf8')).toContain('if (row) depth?.hold.actions.onRelease?.(row, words)')
   })
 
-  it('the container hands the hold\'s acts only (no window): Put on hold… names the customer\'s own company', () => {
+  it('the container hands the hold\'s acts only (no window): Put on hold… names the customer\'s own company, else every company (owr-s2-29)', () => {
     const hook = readFileSync(new URL('./use-terms-tab.ts', import.meta.url), 'utf8')
     expect(hook).toContain('readonly hold: { readonly actions: HoldCardActions }')
     expect(hook).not.toContain("hold: on ? (depth?.hold ?? null) : null")
     expect(hook).toContain('onPlaceHold: () => depth?.hold.actions.onPlace?.(),')
     const depth = readFileSync(new URL('../../depth/CustomerDepth.tsx', import.meta.url), 'utf8')
-    expect(depth).toContain('hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId ?? undefined) } },')
+    expect(depth).toContain('hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId) } },')
   })
 
-  it('the words in en and it: "another company", and the ⓘ names the ONE hold (no Block on the record any more)', () => {
+  it('the words in en and it: no "another company" (owr-s2-29), and the ⓘ names the ONE hold (no Block on the record any more)', () => {
     const en = CATALOGUE.en[CT]!
     const it_ = CATALOGUE.it[CT]!
-    expect(en['ct.hold.another']).toBe('Put on hold for another company…')
-    expect(it_['ct.hold.another']).toBe('Metti in blocco per un’altra azienda…')
+    expect(en['ct.hold.another']).toBeUndefined()
+    expect(it_['ct.hold.another']).toBeUndefined()
     for (const words of [en['ct.hold.info.block'], it_['ct.hold.info.block']]) {
       expect(words).toBeTruthy()
       expect(words).not.toMatch(/Block…|Blocca…/)

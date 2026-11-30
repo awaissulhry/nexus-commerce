@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Ban, Clock, Info } from 'lucide-react'
+import { Ban, Clock, Info, Pause, Play } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { LineMenuButton } from '../../../../orders/record/view/LineMenu'
@@ -32,12 +32,11 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
     hold.placeInHead && hold.place.shown
       ? [
           <Button key="place" size="sm" heldReason={hold.place.held ? say(hold.place.held) : null} onClick={() => actions?.onPlaceHold?.()}>
-            <Ban size={14} aria-hidden /> {say(said('sales-customers-depth:hold.place'))}
+            <Pause size={14} aria-hidden /> {say(said('sales-customers-depth:hold.place'))}
           </Button>,
         ]
       : []
   const more = menuOf([
-    [hold.another ? actItem('another', said('ct.hold.another'), hold.place, say, () => actions?.onPlaceHold?.()) : null] /* owr-s2-20: another company only */,
     [hold.released.length > 0 ? { id: 'released', label: say(hold.releasedOpen ? said('ct.hold.hideReleased') : said('ct.hold.releasedFold', { params: { count: hold.released.length } })), onSelect: () => actions?.onFold?.('released', !hold.releasedOpen) } : null],
     [hold.waiting.total > 0 ? { id: 'quotes', label: say(said('ct.hold.orderWaitsDoor')), href: hold.waiting.door } : null],
     [{ id: 'link', label: say(said('ct.copyLink', { params: { section: title } })), onSelect: () => actions?.onCopyLink?.('party-hold') }],
@@ -138,8 +137,10 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
 
 function HoldRowView({ row, marked, say, actions }: { row: HoldRow; marked: boolean; say: Say; actions?: TermsTabActions | undefined }) {
   const reason = said(`sales-customers-depth:reason.${row.reason}`)
+  // owr-s2-29 (prototype rec.js:477 "You lift the hold with one button", Terms' `custHold` "Lift the hold" with the play icon): one press.
+  const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.dialog.noWhy')))
   const items = menuOf([
-    [actItem('release', said('sales-customers-depth:hold.release'), row.release, say, () => actions?.onReleaseHold?.(row.hold))],
+    [actItem('release', said('sales-customers-depth:hold.release'), row.release, say, lift)],
     [row.cause ? { id: 'cause', label: say(said('ct.hold.causeMenu')), href: '#party-identity' } : null],
     [{ id: 'link', label: say(said('ct.hold.copyLink')), onSelect: () => actions?.onCopyLink?.(row.anchor) }],
   ])
@@ -167,8 +168,8 @@ function HoldRowView({ row, marked, say, actions }: { row: HoldRow; marked: bool
       </div>
       <div className="fw-ctr-act">
         {row.release.shown ? (
-          <Button size="sm" heldReason={row.release.held ? say(row.release.held) : null} onClick={() => actions?.onReleaseHold?.(row.hold)}>
-            {say(said('sales-customers-depth:hold.release'))}
+          <Button size="sm" heldReason={row.release.held ? say(row.release.held) : null} onClick={lift}>
+            <Play size={14} aria-hidden /> {say(said('sales-customers-depth:hold.release'))}
           </Button>
         ) : null}
       </div>

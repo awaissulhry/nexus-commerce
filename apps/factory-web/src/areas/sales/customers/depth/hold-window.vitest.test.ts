@@ -7,14 +7,15 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { ALL_CAN, COMPANIES, NO_HOLDS } from './_demo/fixtures'
-import { holdCompanyChoice, HOLD_WHY_MAX, NS, PLACED_REASON, type HoldDialog } from './model'
+import { HOLD_WHY_MAX, NS, PLACED_REASON, type HoldDialog } from './model'
 import { HoldDialogView, type HoldCardModel } from './view/HoldCard'
 
 /**
  * owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block goes;
- * prototype rec.js:476-479 `ohold`) — the ONE hold window (HoldDialogView) with the design's face, mounted once per record. Written, not
- * run during the build (Owner rule); its own file because the DS Modal is drawn in place here (a stand-in), which the other depth tests
- * must not get.
+ * prototype rec.js:476-479 `ohold`) — the ONE hold window (HoldDialogView) with the design's face, mounted once per record. Its own file
+ * because the DS Modal is drawn in place here (a stand-in), which the other depth tests must not get.
+ * owr-s2-29 (look round 3, C-O10d hold window; pins moved): the design's paragraph word for word ("Running orders go on. … You lift the
+ * hold with one button." — the lift is one press now), no company to pick (the design has none), the design's width 520.
  */
 
 // The DS Modal opens only in a browser (after hydration, in a portal): here it draws in place — its title, its line under the title, its
@@ -36,14 +37,13 @@ vi.mock('@nexus/ui/components', async (original) => {
 })
 
 describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'s face, mounted once per record', () => {
-  const COMPANY_ONE = [COMPANIES[0]!]
   const dialogOf = (words: string, companyId: string | null = COMPANIES[0]!.id): HoldDialog => ({ kind: 'place', draft: { companyId, words }, busy: false, failed: null, tried: false })
-  const modelOf = (over: Partial<HoldCardModel> = {}): HoldCardModel => ({ read: { status: 'ready', value: NO_HOLDS }, can: ALL_CAN, status: 'ACTIVE', prefix: '/w/DEMO', dialog: dialogOf(''), companies: COMPANIES, party: { name: 'Moda Demo', code: 'MODA-DEMO', companyId: null }, ...over })
+  const modelOf = (over: Partial<HoldCardModel> = {}): HoldCardModel => ({ read: { status: 'ready', value: NO_HOLDS }, can: ALL_CAN, status: 'ACTIVE', prefix: '/w/DEMO', dialog: dialogOf(''), party: { name: 'Moda Demo', code: 'MODA-DEMO' }, ...over })
   const draw = (model: HoldCardModel, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', NS]) }, createElement(HoldDialogView, { model })))
   const source = (path: string) => readFileSync(join(__dirname, path), 'utf8')
 
   it('the design\'s parts in order: "Put <name> on hold?" · "<code> · for new orders" · ONE paragraph · Why (if you want) · Cancel · Put on hold', () => {
-    const html = draw(modelOf({ companies: COMPANY_ONE }))
+    const html = draw(modelOf())
     const at = ['Put Moda Demo on hold?', 'MODA-DEMO · for new orders', 'The office starts no new order for Moda Demo', 'Why (if you want)', 'Cancel', 'Put on hold'].map((part) => html.indexOf(part))
     expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -51,13 +51,14 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     expect(html.toLowerCase()).toContain('maxlength="200"')
     expect(html).not.toContain('<textarea') // ONE line, not a box
     expect(html).not.toMatch(/Pick a reason|Reason<|Credit</) // no reason to pick
-    const it_ = draw(modelOf({ companies: COMPANY_ONE }), 'it')
+    const it_ = draw(modelOf(), 'it')
     for (const part of ['Mettere Moda Demo in blocco?', 'MODA-DEMO · per i nuovi ordini', 'Perché (se vuoi)', 'Metti in blocco']) expect(it_, part).toContain(part)
   })
 
   it('the source: the factory Modal with the red pause tile, a danger button with the pause icon, no key hint', () => {
     const view = source('view/HoldCard.tsx')
-    expect(view).toContain("import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'")
+    expect(view).toContain("import { Modal } from '../../../../../lib/i18n/ds-parts'")
+    expect(view).toContain('width={520}') // owr-s2-29: the design's `.paymodal` width
     expect(view).toContain('icon={Pause}')
     expect(view).toContain('tone="red"')
     expect(view).toContain("title={t('hold.dialog.title', { name })}")
@@ -69,13 +70,18 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     expect(source('depth.css')).toMatch(/\.fw-cdp-hold-p \{\s*margin: 0;\s*color: var\(--nds-text-2\);/)
   })
 
-  it('the company line only for a customer of every company while the group has more than one (holdCompanyChoice)', () => {
-    expect([holdCompanyChoice(null, COMPANIES), holdCompanyChoice(null, COMPANY_ONE), holdCompanyChoice(COMPANIES[0]!.id, COMPANIES)]).toEqual([true, false, false])
-    const many = draw(modelOf())
-    expect(many).toContain('<select')
-    expect(many).toContain('Every company')
-    expect(draw(modelOf({ companies: COMPANY_ONE }))).not.toContain('<select')
-    expect(draw(modelOf({ party: { name: 'Moda Demo', code: 'MODA-DEMO', companyId: COMPANIES[0]!.id } }))).not.toContain('<select')
+  // owr-s2-29 (pin moved: "For · <company> ▾ · One company, or every company of the group." for a customer of every company): the design's
+  // window picks no company — the hold is the customer's: its own company, or every company (null) for a customer of every company.
+  it('no company to pick (the design has none): no select, no "For", no "Every company"; the hold is the customer\'s', () => {
+    for (const companyId of [null, COMPANIES[0]!.id]) {
+      const html = draw(modelOf({ dialog: dialogOf('', companyId) }))
+      expect(html).not.toContain('<select')
+      expect(html).not.toMatch(/>For<|Every company|One company, or every company/)
+    }
+    const provider = source('CustomerDepth.tsx')
+    expect(provider).toContain('const place = () => state.holds.onPlace(party ? party.companyId : undefined)')
+    expect(provider).toContain('hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId) } },')
+    expect(source('use-depth.ts')).toContain("draft: { companyId: company === undefined ? companyId : company, words: '' }")
   })
 
   it('no why typed: the window sends its "No reason given" (en / it); a person\'s hold carries PLACED_REASON (OTHER), no reason picked', () => {
@@ -83,7 +89,7 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     const hook = source('use-depth.ts')
     expect(hook).toContain("reason: PLACED_REASON, words: dialog.draft.words.trim() || (noWhy ?? '').trim() }")
     expect(hook).toContain('onConfirm: (noWhy?: string) => void confirmHold(noWhy)')
-    expect(hook).toContain("const openPlace = (company?: string | null) => setHoldDialog({ kind: 'place', draft: { companyId: company ?? companyId, words: '' }")
+    expect(hook).toContain("const openPlace = (company?: string | null) => setHoldDialog({ kind: 'place', draft: { companyId: company === undefined ? companyId : company, words: '' }")
     expect(PLACED_REASON).toBe('OTHER')
     expect(HOLD_WHY_MAX).toBe(200)
     for (const locale of LOCALES) {
@@ -96,13 +102,16 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
 
   // owr-s2-21 (pin moved: "Running orders go on, but their shipments wait") — the Owner, 2026-11-30 13:02, "Follow the design": a hold stops
   // new orders and the office's Confirm; running orders go on and ship (the server no longer refuses or holds their shipments).
-  it('the paragraph says what a hold truly does: new orders stop, incoming says so, running orders go on and ship, quotes warn, the portal reads nothing', () => {
+  // owr-s2-29 (pin moved: "…go on and ship. Quotes show a warning. … Release… on Terms & requirements lifts it."): the design's paragraph
+  // word for word (prototype rec.js:478) — true now: the lift is ONE press ("Lift the hold", use-depth liftHold).
+  it('the paragraph is the design\'s, word for word, in en; it in the same four sentences', () => {
     const en = createTranslator('en', messagesFor('en', [NS])[NS] ?? {})
     const body = en('hold.dialog.body', { name: 'X' })
-    for (const part of ['no new order for X', '“Customer on hold”', 'Running orders go on and ship.', 'Quotes show a warning', 'The customer reads nothing of it']) expect(body, part).toContain(part)
-    expect(body).not.toMatch(/shipments wait/)
-    expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.dialog.body', { name: 'X' })).toContain('Gli ordini in corso proseguono e si spediscono.')
-    expect(body).not.toMatch(/one button|with one press/) // a release asks why (the Terms tab's Release…)
+    expect(body).toBe('The office starts no new order for X, and an incoming order says “Customer on hold” before you confirm it. Running orders go on. The customer reads nothing of it. You lift the hold with one button.')
+    expect(body).not.toMatch(/shipments wait|Quotes show a warning|Release…/)
+    expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.dialog.body', { name: 'X' })).toBe('L’ufficio non avvia nuovi ordini per X e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono. Il cliente non ne vede nulla. Togli il blocco con un solo pulsante.')
+    expect(en('hold.release')).toBe('Lift the hold')
+    expect(source('use-depth.ts')).toContain('onRelease: (hold: Hold, words: string) => void liftHold(hold, words), // owr-s2-29: one press, no window')
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, [NS])[NS] ?? {})
       for (const key of ['title', 'sub', 'body', 'why', 'whyHint', 'noWhy', 'confirmPlace']) expect(t(`hold.dialog.${key}`, { name: 'X', code: 'Y' }), `${locale} ${key}`).not.toBe(`hold.dialog.${key}`)
