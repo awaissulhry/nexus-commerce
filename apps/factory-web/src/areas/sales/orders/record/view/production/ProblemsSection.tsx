@@ -24,7 +24,7 @@ import { gatesOf } from '../../links/model' // F-SC-W4
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { isFinal } from '../../../model' // owb-of6
 import { RestrictDoor } from '../overview/FlowParts' // owr-s2-16: Restrict in the head (design rec.js:461)
-import { holdOrderMoveOf } from '../../overview/where' // owr-s2-16 (M-46): Put on hold… — the ONE Hold dialog on the domain's plan
+import { holdHeadOf, holdOrderMoveOf } from '../../overview/where' // owr-s2-16 (M-46): Put on hold… — the ONE Hold dialog on the domain's plan
 import { FloorAnswerWindow, FloorAskRows } from './FloorAsks' // owr-s2-9w G1: the floor's asks, Ask the customer, the answer window
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G1
 
@@ -108,7 +108,8 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
       {verdict ? ` ${f(`owr.holds.final.${verdict}`)}` : ''}
     </>
   )
-  const holdMove = flow ? holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null) : null
+  // owr-s2-27 (look round 3 M-46): only for who holds work, and only while it can hold something (holdHeadOf) — never a pale door.
+  const holdMove = flow ? holdHeadOf(holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null), model.can.holdWork) : null
   const holdHeld = holdMove?.held ? ('key' in holdMove.held ? t(holdMove.held.key, holdMove.held.params) : say(holdMove.held, locale)) : model.busy ? t('held.busy') : null
   const holdDoor = holdMove && !readOnly ? (
     <Button key="hold" size="sm" variant="secondary" heldReason={holdHeld} onClick={() => (holdMove.hold ? actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units }) : undefined)}>

@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ANSWER_TONE, sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks · owb-of-lm8: the answer line's tone
+import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks (owr-s2-27: the answer line's tone is the design's own, files-answer.ts)
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
-import { FileArchive, FileText, Image as ImageIcon, Plus, ShieldAlert } from 'lucide-react'
+import { Download, FileArchive, FileText, Image as ImageIcon, Plus, ShieldAlert } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -28,6 +28,7 @@ import type { AsksState } from '../../../../../lib/record-thread/files-view/asks
 import type { OrderFlowActions, OrderFlowModel } from '../band/model' // owb-of6 step 4: Download all (of1's zip)
 import { useFlowWords } from '../flow-words'
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
+import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
 
 /**
  * F-SA-237 (sales page plan N9, picks P14, R7; 10-order-page §2.7) — Files: every file of the order by where it comes from, the SAME
@@ -70,7 +71,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
-          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined}>
+          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>
             {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
             <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
           </FilesSection>
@@ -108,7 +109,7 @@ function AsksSection({ read, state, actions, customer, marked }: { read: OrderFi
     </>
   )
   return (
-    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={<LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
+    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={marked ? undefined /* owr-s2-27 (M-59): the design's head is the button and the ⓘ */ : <LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
       <AsksBody read={read} state={state} actions={actions} customer={customer} />
     </Section>
   )
@@ -124,15 +125,19 @@ const filesKitId = (id: 'files'): SectionId => id as string as SectionId
  */
 function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the real page (the flow's reads) draws the design's answer line. */ marked?: unknown }) {
   const t = useT(FILES_VIEW_NS)
+  const f = useFlowWords() // owr-s2-27: the design's answer words
   const locale = useLocale()
   const answer = tabAnswerOf(read, orderCountedOf(read, orderSectionsOf(read)))
   const icon = answer.tone === 'warning' ? <ShieldAlert size={18} aria-hidden /> : <FileText size={18} aria-hidden />
   const words = answer.parts.map((part) => t(part.key, part.params?.date ? { ...part.params, date: dayWords(String(part.params.date), locale) } : part.params)).join(' · ')
   // owb-of-lm8 (LOOK MATCH; prototype files.js answerLine): on the real page ONE tinted answer line in the case's tone.
+  // owr-s2-27 (look round 3 M-59): in the design's words and tone — "<b>1 file.</b> No file is missing." (filesAnswerOfDesign).
   if (marked) {
+    const design = filesAnswerOfDesign(read)
     return (
-      <AnswerLine icon={answer.tone === 'warning' ? <ShieldAlert aria-hidden /> : <FileText aria-hidden />} tone={ANSWER_TONE[answer.tone] ?? 'yellow'}>
-        <b>{`${words}.`}</b>
+      <AnswerLine icon={design.tone === 'red' ? <ShieldAlert aria-hidden /> : <FileText aria-hidden />} tone={design.tone}>
+        <b>{`${design.bold.map((part) => f(part.key, part.params)).join(' · ')}.`}</b>
+        {design.tail ? <> {f(design.tail.key, design.tail.params)}</> : null}
       </AnswerLine>
     )
   }
@@ -143,7 +148,7 @@ function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the
  * F-OF-101 (10-design §5): the Files section (#files) — its answer in the reader's own numbers, its ⋯ and its ⓘ; the body below. The
  * menu's acts are the body's own (choose, download): one path per job.
  */
-function FilesSection({ files, party, actions, zip = null, onZip, onPicture, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; /* owr-s2-13 (M-59) */ onPicture?: (() => void) | undefined; children: ReactNode }) {
+function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flow = false, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; /* owr-s2-13 (M-59) */ onPicture?: (() => void) | undefined; /** owr-s2-27: the real page (the flow's reads) draws the design's head */ flow?: boolean; children: ReactNode }) {
   const t = useT(FILES_VIEW_NS)
   const f = useFlowWords() // owb-of6
   const o = useT('orders')
@@ -168,18 +173,21 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, chi
   items.push({ id: 'copy-link', label: t('menu.copyLink'), onSelect: () => copyLinkTo('files') })
   // owr-s2-13 (M-59; prototype files.js `filesTab` head: "The picture of the order…" · "Download all" · "+ Add a file…"): the design's order —
   // the ONE zip, then "+ Add a file…" (hidden without the right: the read's `may`, else the session's; allowed on a closed order, L2).
+  // owr-s2-27 (look round 3 M-59; prototype files.js:37 `sbtn`): on the real page the head's three are the design's plain buttons (the picture,
+  // Download with its download icon, + Add a file…), no ⋯ and no answer line while the section has files (the tab's answer line says it).
+  const plain = flow ? 'secondary' : 'quiet'
   const buttons = [
     ...(onPicture
       ? [
-          <Button key="picture" size="sm" variant="quiet" onClick={() => onPicture()}>
+          <Button key="picture" size="sm" variant={plain} onClick={() => onPicture()}>
             <ImageIcon size={14} aria-hidden /> {t('files.picture')}
           </Button>,
         ]
       : []),
     ...(zipping
       ? [
-          <Button key="zip" size="sm" variant="quiet" heldReason={zip?.busy ? f('zip.busy') : null} onClick={() => onZip?.()}>
-            <FileArchive size={14} aria-hidden /> {f('zip.all')}
+          <Button key="zip" size="sm" variant={plain} heldReason={zip?.busy ? f('zip.busy') : null} onClick={() => onZip?.()}>
+            {flow ? <Download size={14} aria-hidden /> : <FileArchive size={14} aria-hidden />} {f('zip.all')}
           </Button>,
         ]
       : []),
@@ -199,7 +207,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, chi
     </>
   )
   return (
-    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 ? words.join(' · ') : null} buttons={buttons} more={<LineMenuButton label={t('menu.label')} items={items} />} info={info}>
+    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
       {zip?.problem ? <Banner tone="danger" title={zip.problem === 'zip.failed' ? f('zip.failed') : zip.problem} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}

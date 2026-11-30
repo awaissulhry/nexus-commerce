@@ -605,7 +605,11 @@ describe('F-OO-107: the moves row — Mark ready…, More ▾ (made elsewhere, C
           continue
         }
         expect(readOnly, `${status} ${role}`).toBe(false)
-        expect(ids(moves), `${status} ${role}`).toEqual(BY_STATUS[status])
+        // owr-s2-27 (look round 3 M-46): Hold the whole order… only for who holds work (workorders.hold: Owner, Planner) — Sales and
+        // Warehouse get no hold door at all (the design draws none for them), never a pale one.
+        const want = BY_STATUS[status]
+        const holds = abilitiesOf(rolePermissions(ROLES[role])).holdWork
+        expect(ids(moves), `${status} ${role}`).toEqual(want && !holds ? [want[0].filter((id) => id !== 'hold'), want[1]] : want)
         if (moves) expect(moves.shown.length + (moves.more.length > 0 ? 1 : 0), `${status} ${role}`).toBeLessThanOrEqual(3)
       }
     }
