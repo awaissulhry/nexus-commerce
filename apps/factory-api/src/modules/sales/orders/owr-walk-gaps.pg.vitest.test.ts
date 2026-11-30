@@ -173,21 +173,29 @@ describe('G1 a worker\'s question passed to the customer', () => {
 
 describe('owr-s5-15 (W-19, S2\'s yes): an ask names who answers it', () => {
   it('a need the code sends to the designer, asked of the TEAM LEADER (HelpCall.askTo), is listed for the team leader', async () => {
-    const call = newId()
     const base = await one<{ siteId: string; stationId: string; workOrderId: string; bundleId: string }>(
       `SELECT "siteId", "stationId", "workOrderId", "bundleId" FROM "HelpCall" WHERE id = $1`, [S.call])
-    const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_PATCH'`, [tenant, base.siteId])
-    await admin(
-      `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", "bundleId", status, "sentAt", "askTo", version, "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now() - interval '30 minutes', 'TEAM_LEADER', 1, now() - interval '30 minutes', now() - interval '30 minutes')`,
-      [call, tenant, base.siteId, type.id, base.stationId, base.workOrderId, base.bundleId])
+    // Two OPEN asks of this test's own (the G1 call above is answered by now): ASK_PATCH asked of the team leader, and ASK_LOGO that names nobody.
+    const open = async (code: string, to: string | null): Promise<string> => {
+      const id = newId()
+      const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = $3`, [tenant, base.siteId, code])
+      await admin(
+        // The andon guard: a call carries the line of its station.
+        `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "workOrderId", "bundleId", status, "sentAt", "askTo", version, "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, (SELECT "lineId" FROM "Station" WHERE id = $5), $6, $7, 'SENT', now() - interval '30 minutes', $8::"HelpCallAskTo", 1, now() - interval '30 minutes', now() - interval '30 minutes')`,
+        [id, tenant, base.siteId, type.id, base.stationId, base.workOrderId, base.bundleId, to])
+      return id
+    }
+    const call = await open('ASK_PATCH', 'TEAM_LEADER')
+    const byCode = await open('ASK_LOGO', null)
     try {
       const asks = (await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]
       expect(asks.find((row) => row.callId === call)).toMatchObject({ typeCode: 'ASK_PATCH', to: 'TEAM_LEADER' })
-      // An ask that names nobody still goes by its code (the G1 ask above: ASK_LOGO → the designer).
-      expect(asks.find((row) => row.callId === S.call)).toMatchObject({ to: 'DESIGNER' })
+      // An ask that names nobody still goes by its code (ASK_LOGO → the designer).
+      expect(asks.find((row) => row.callId === byCode)).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER' })
     } finally {
-      await admin(`DELETE FROM "HelpCall" WHERE id = $1`, [call])
+      // The andon guard keeps every call ("solved or cancelled, never deleted"): the test's own rows go as the setup's rows came.
+      await planted([{ sql: `DELETE FROM "HelpCall" WHERE id = ANY($1::uuid[])`, values: [[call, byCode]] }])
     }
   })
 })
