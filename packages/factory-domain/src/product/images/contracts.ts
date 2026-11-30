@@ -24,6 +24,9 @@ export const callout = input({
   /** Down the picture, from "0" (top) to "1" (bottom). */
   y: share(),
   text: z.string().min(1).max(CALLOUT_TEXT_MAX),
+  /** owr-s4-7s (round 38, R72 a): a pin taken out and kept says `out: true` with `outAt` (ISO time); left out: a pin in place. */
+  out: z.literal(true).optional(),
+  outAt: z.string().max(40).optional(),
 })
 const callouts = () => z.array(callout).max(CALLOUTS_MAX)
 const caption = () => z.string().trim().min(1).max(CAPTION_MAX).nullable()
@@ -40,7 +43,10 @@ export const pictureView = output({
   seq: z.number().int(),
   isMain: z.boolean(),
   caption: z.string().nullable(),
-  callouts: z.array(output({ n: z.number().int(), x: z.string(), y: z.string(), text: z.string() })),
+  /** Every pin, those taken out too (`out: true`, `outAt`: the window's "Taken out, and kept"). */
+  callouts: z.array(output({ n: z.number().int(), x: z.string(), y: z.string(), text: z.string(), out: z.literal(true).optional(), outAt: z.string().optional() })),
+  /** owr-s4-7s (BASE StyleImage.view): FRONT and BACK carry the tech pack's pins; DETAIL, null: other pictures. */
+  view: z.enum(['FRONT', 'BACK', 'DETAIL']).nullable().optional(),
   /** The revision it shows; null: the style's, whatever the revision. */
   revision: revisionRef.nullable(),
   /** The colourway it shows; null: none in particular. */

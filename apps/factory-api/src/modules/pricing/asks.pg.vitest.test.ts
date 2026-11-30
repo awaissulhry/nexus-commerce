@@ -101,11 +101,12 @@ describe('a customer\'s price asks (owr-s4-1 step 1.4)', () => {
     const { asks } = await ok('owner', `/pricing/agreed/asks?partyId=${P1}`)
     expect(asks).toHaveLength(1)
     const [ask] = asks as Json[]
-    expect(ask).toMatchObject({ id: seeded.askId, ref: { styleId: seeded.styles.jkt02, materialValueId: seeded.leather.cow }, material: 'Cowhide', step: '101+', wish: '330' })
+    // owr-s4-2: the step also as numbers beside its figures (the web words "101 and more"): from 101, the open last step (upTo null).
+    expect(ask).toMatchObject({ id: seeded.askId, ref: { styleId: seeded.styles.jkt02, materialValueId: seeded.leather.cow }, material: 'Cowhide', step: '101+', from: 101, upTo: null, wish: '330' })
     expect(typeof ask!.product).toBe('string')
     expect(ask!.product.length).toBeGreaterThan(0)
     expect(Date.parse(ask!.at)).not.toBeNaN()
-    expect(Object.keys(ask!).sort()).toEqual(['at', 'id', 'material', 'product', 'ref', 'step', 'wish'])
+    expect(Object.keys(ask!).sort()).toEqual(['at', 'from', 'id', 'material', 'product', 'ref', 'step', 'upTo', 'wish'])
     // Customer B's ask is never in customer A's list (and the other way round).
     expect(JSON.stringify(asks)).not.toContain(p3Ask)
     const forB = await ok('owner', `/pricing/agreed/asks?partyId=${P3}`)

@@ -562,7 +562,7 @@
       "empty": "Ancora nessun lotto",
       "emptyBody": "I lotti nascono al ricevimento della merce (o con la giacenza iniziale).",
       "receive": "Ricevi merce",
-      "decideWhere": "Più lotti che superano i controlli si rilasciano qui (selezionali: Rilascia N lotti); blocco, rifiuto, il rilascio singolo e il risultato Cr VI si fanno in Conformità › Test e sostanze (riga ⋯)."
+      "decideWhere": "Più lotti che superano i controlli si rilasciano qui (selezionali: Rilascia N lotti); blocco, rifiuto, il rilascio singolo e il risultato Cr VI si fanno in Conformità › Test e sostanze (menu Azioni sulla riga del lotto)."
     },
     "view": {
       "waiting": "In attesa di rilascio (bloccati)",
