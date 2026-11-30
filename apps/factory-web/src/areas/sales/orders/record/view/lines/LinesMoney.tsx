@@ -146,7 +146,8 @@ export function DesignTotals({ order, rows, pieces }: { order: Order; rows: read
   const sums = designTotalsOf(order, rows)
   const cell = (amount: number | null) => (amount === null ? '—' : money(amount, order.currency, locale))
   return (
-    <dl className="fw-flow-kv">
+    // owr-s2-27 (look round 3 S2-13; prototype rec.js linesTab Totals `kv`, a half-width card): two by two — PIECES | LINES / CHARGES | TOTAL.
+    <dl className="fw-flow-kv fw-lt-tot2">
       <div>
         <dt>{t('lines.design.pieces')}</dt>
         <dd>{formatNumber(pieces, locale)}</dd>

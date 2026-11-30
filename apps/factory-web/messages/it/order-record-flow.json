@@ -517,6 +517,7 @@
     },
     "dates": {
       "promised": "Promesso per il",
+      "since": "dal {date}",
       "moved_one": "Spostato {count} volta.",
       "moved_other": "Spostato {count} volte.",
       "never": "Mai spostato.",

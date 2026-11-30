@@ -192,3 +192,19 @@ describe('owr-s2-27 step 5: the Confirm window as the design — the promise not
     expect(view).toContain("<strong>\n                    {entry.label}\n                    {entry.what ? `: ${entry.what}` : ''}\n                  </strong>")
   })
 })
+
+// ---- step 6: Production › Dates & plan and Lines › Totals (S2-14, S2-13; prototype rec.js:453, linesTab Totals) ---------------------------
+describe('owr-s2-27 step 6: "Promised d since dd/mm. Never moved." and the Totals two by two', () => {
+  it('Dates & plan says since when the promise stands while it never moved (the order\'s own promise history)', () => {
+    const section = read('./view/production/DatesSection.tsx')
+    expect(section).toContain("const setAt = keys.promised && keys.promised.moves === 0 ? (promiseHistoryOf(order.promiseHistory).set?.at ?? null) : null")
+    expect(section).toContain("{setAt ? ` ${f('owr.dates.since', { date: formatDayTime(setAt, { locale }).slice(0, 5) })}` : ''}.")
+    const f = flowWordsFor('en', 'office')
+    expect(`${f('owr.dates.promised')} 22/12/2026 ${f('owr.dates.since', { date: '26/11' })}. ${f('owr.dates.never')}`).toBe('Promised 22/12/2026 since 26/11. Never moved.')
+    for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['owr.dates.since'], locale).toBeTruthy()
+  })
+  it('the Lines tab\'s Totals: PIECES | LINES / CHARGES | TOTAL at every width', () => {
+    expect(read('./view/lines/LinesMoney.tsx')).toContain('<dl className="fw-flow-kv fw-lt-tot2">')
+    expect(read('./view/lines/lines.css')).toContain('.fw-flow-kv.fw-lt-tot2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
+  })
+})
