@@ -294,7 +294,6 @@
     "price": "Serve un numero, o una somma come =480+20.",
     "negative": "Un prezzo non può essere sotto 0.",
     "big": "Un prezzo ha al massimo 6 cifre: fino a € 999.999.",
-    "confirmFirst": "Prima la conferma dell'ordine; poi il nostro prezzo.",
     "forbidden": {
       "office": "Visibile solo a chi vede i prezzi.",
       "portal": "I prezzi non fanno parte del vostro accesso."

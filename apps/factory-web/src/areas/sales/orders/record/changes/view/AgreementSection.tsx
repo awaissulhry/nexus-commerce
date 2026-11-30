@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
-import { FileCheck2 } from 'lucide-react'
+import { FileCheck2, Send } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -15,6 +15,8 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { AGREEMENT_TONE, agreementOf, SIGNED_TONE, signedCheckOf, type AgreementState } from '../agreement'
 import './changes.css'
 import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2: Send the design for approval (Customer's agreement)
+import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
+import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
 
 /**
  * F-OC-203 (order CHANGES tab, 10-design §6; 18-lead-settles L5, L9, L10) — section 4, Customer's agreement (#confirmation: the band's,
@@ -28,14 +30,27 @@ import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2
  *                      the order's language (L9)
  *
  * Money only with the price grain (the reads drop it); the customer's yes rows name no amount. Fetches nothing.
+ * owr-s2-9w G2 (walks 44, 50; prototype rec.js:592): the head's button "Ask <customer> to accept" after a change saved WITHOUT the tick
+ * (../ask-acceptance.ts: the server's `askAcceptance`; held with its words when the customer has no buyer to e-mail). A press asks at once.
  */
 export function AgreementSection({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-9w G2
   const locale = useLocale()
   const title = t('changesTab.agreement.title')
   const customer = order.party?.legalName ?? ''
   const changes = model.depth?.changes?.value ?? null
   const state = agreementOf({ status: order.status, changes, confirmation: model.depth?.confirmation?.value ?? null })
+  // owr-s2-9w G2: "Ask <customer> to accept" — only when it applies (the server's `may`), held with its words when held.
+  const door = askAcceptanceDoorOf({ state: model.askAcceptance, agreement: state.kind, manage: model.can.manage })
+  const held = door?.kind === 'held' ? (typeof door.words === 'string' ? door.words : f(door.words.key, door.words.params)) : model.busy ? t('held.busy') : null
+  const buttons = door
+    ? [
+        <Button key="ask-accept" size="sm" variant="secondary" heldReason={held} onClick={() => actions?.onAskAcceptance?.()}>
+          <Send size={14} aria-hidden /> {f('owr.accept.ask', { customer })}
+        </Button>,
+      ]
+    : undefined
   const sentence = (s: AgreementState): string | null => {
     switch (s.kind) {
       case 'unknown':
@@ -78,7 +93,7 @@ export function AgreementSection({ order, model, actions }: { order: Order; mode
     </>
   )
   return (
-    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={answer} info={info}>
+    <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={answer} info={info} buttons={buttons}>
       <div className="fw-oc-ag">
         {/* owb-of7 step 2 (design § 5l: "Customer's agreement … Send the design for a yes"): the same door as Overview's. */}
         {model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} /> : null}

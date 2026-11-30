@@ -4,7 +4,7 @@ import { manifest } from './manifest'
 import { priceAgainstCost } from './read'
 
 /**
- * owb-pd3 (S4; design plan § 5zh): every agreed (CUSTOMER) price of a product against its cost — the kept standard cost, else the
+ * owb-pd3 (S4; design plan § 5zh): every agreed (or offered) price of a product against its cost — the kept standard cost, else the
  * cost now — with what it earns, the margin (a share of the price), the flag against the target and the lowest price that keeps
  * it. EUR only. Read with costing.view and the price, cost and margin grains.
  */
