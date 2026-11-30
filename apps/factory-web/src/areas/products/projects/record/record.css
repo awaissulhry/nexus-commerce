@@ -195,3 +195,8 @@
   gap: var(--nds-space-8);
   justify-content: flex-end;
 }
+
+/* owr-b-30 (BASE; look B-32): the band ref's company link — the DS link colour, no underline until hover / focus (as the invoice band's
+   .fw-fin-link, finance.css:121); it was the browser's raw link blue in light and dark. Tokens only. */
+.fw-prjband-link { color: var(--nds-text-link); font-weight: var(--nds-font-weight-medium); text-decoration: none; }
+.fw-prjband-link:hover, .fw-prjband-link:focus-visible { text-decoration: underline; }
