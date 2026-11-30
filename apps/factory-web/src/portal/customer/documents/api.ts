@@ -145,6 +145,7 @@ export type OpenInvoice = z.infer<typeof openInvoiceSchema>
 
 export const openDepositSchema = z.object({
   depositRequestId: z.string(),
+  /** The customer's own reference of the order ("#12"; its PO when it has none) — owr-s3-11: never the office series. */
   orderNumber: z.string().nullable(),
   quoteDocument: z.string().nullable(),
   dueDate: z.string(),

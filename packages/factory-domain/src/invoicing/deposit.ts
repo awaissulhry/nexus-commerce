@@ -4,6 +4,7 @@ import { depositDocumentFor, type DepositDocumentDecision } from '../tax/deposit
 import { TaxRuleError } from '../tax/rules'
 import { STANDARD_VAT_RATE } from '../tax/vat-rates'
 import { decideVatTreatment, type CustomerTaxProfile, type VatTreatment } from '../tax/vat-treatment'
+import { customerNumberOf } from '../sales/customer-numbers' // owr-s3-11
 import { formatDateIt } from './fatturapa/format'
 import type { CoreLine } from './invoices'
 
@@ -82,13 +83,34 @@ export interface DepositDraftInput {
   readonly paidOn: BusinessDate
   /** The percent of the order's total it came from, as the request says ("30.0000"). */
   readonly depositPct: string | null
-  readonly order: { readonly number: string; readonly date: BusinessDate } | null
+  /** owr-s3-11: the order as the customer knows it (its PO, its own number) and its date; never the office's number. */
+  readonly order: ({ readonly date: BusinessDate } & CustomerOrderRef) | null
+}
+
+/** The customer's own ways to name an order: its purchase order reference (SalesOrder.customerRef) and its own running number. */
+export interface CustomerOrderRef {
+  readonly customerRef: string | null
+  readonly customerSeq: number | null
+}
+
+/**
+ * owr-s3-11 (lead decision, 2026-11-30): how a new invoice's words cite the customer's order — the CUSTOMER's reference ("vostro
+ * ordine PO-123") when the order has one, else the customer's own number ("vostro ordine n. 12", sales/customer-numbers
+ * customerNumberOf); never the office's series (SO-…), which a customer never reads (the portal's wall). An Italian invoice may
+ * cite the buyer's order reference. Null: the order has neither (the words then name no number). Issued documents never change.
+ */
+export function customerOrderCitation(order: CustomerOrderRef): string | null {
+  const ref = order.customerRef?.trim() ?? ''
+  if (ref !== '') return `vostro ordine ${ref}`
+  const own = customerNumberOf('ORDER', order.customerSeq)
+  return own ? `vostro ordine n. ${own.seq}` : null
 }
 
 /** The TD02 draft's line and causale (GROSS basis). */
 export function depositInvoiceDraft(input: DepositDraftInput): { readonly priceBasis: 'GROSS'; readonly lines: readonly CoreLine[]; readonly causale: string } {
   const pct = input.depositPct === null ? '' : ` ${trimPercent(input.depositPct)}%`
-  const description = input.order ? `Acconto${pct} su ordine n. ${input.order.number} del ${formatDateIt(input.order.date)}` : `Acconto${pct} su offerta accettata`
+  // owr-s3-11: "Acconto 30% sul vostro ordine PO-123 del 01/10/2026" (the customer's reference), never the office's number.
+  const description = input.order ? `Acconto${pct} sul ${customerOrderCitation(input.order) ?? 'vostro ordine'} del ${formatDateIt(input.order.date)}` : `Acconto${pct} su offerta accettata`
   return {
     priceBasis: 'GROSS',
     lines: [{ kind: 'GOODS', description, quantity: '1', unitPrice: fromMinorUnits(input.amount, input.currency).toFixed(6), vat: input.treatment }],

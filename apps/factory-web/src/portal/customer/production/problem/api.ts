@@ -24,8 +24,8 @@ const words = z.object({ it: z.string(), en: z.string() })
 
 export const problemResultSchema = z.object({
   orderId: z.string(),
-  /** The office's own number: read, never drawn (B-TH-303). */
-  number: z.string(),
+  /** The office's own number: never drawn (B-TH-303); null from the API (owr-s3-11, plan § 5 walls). */
+  number: z.string().nullable(),
   customerRef: z.string().nullable(),
   done: z.boolean(),
   /** Why it was not sent, in the API's words (null: sent). */

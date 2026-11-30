@@ -106,12 +106,6 @@
   gap: var(--nds-space-6);
 }
 
-/* The record's title in RecordFrame's band (B-TH-262): the style after the number, quieter. */
-.fw-chg-title-name {
-  color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-normal);
-}
-
 .fw-chg-stack,
 .fw-chg-form,
 .fw-chg-section {
