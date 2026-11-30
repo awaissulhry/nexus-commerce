@@ -105,15 +105,21 @@ export function revisionLinesOf(rows: readonly VersionRow[]): RevisionLine[] {
   })
 }
 
+/**
+ * owr-s4-14b (SP-23; prod.js:109 `personOf(r.by).name`): the person's NAME where the office reads names — the product history's
+ * `people` (the office people of the style's revisions, read with product.styles.view) — else "You" / "A colleague" as before.
+ */
 export function revisionLinesOfStyle(
   rows: readonly { id: string; revision: number; status: VersionRow['status']; changeNote: string | null; releasedAt: string | null; releasedById: string | null; createdAt: string; createdById: string | null }[],
   me: string,
+  names: ReadonlyMap<string, string> = new Map(),
 ): RevisionLine[] {
   return [...rows]
     .sort((a, b) => b.revision - a.revision)
     .map((row) => {
       const personId = row.status !== 'DRAFT' && row.releasedById ? row.releasedById : row.createdById
-      return { id: row.id, revision: row.revision, status: row.status, who: personId ? personPhrase(personId, me) : null, at: row.releasedAt ?? row.createdAt, note: row.changeNote }
+      const name = personId ? names.get(personId) : undefined
+      return { id: row.id, revision: row.revision, status: row.status, who: name ? { name } : personId ? personPhrase(personId, me) : null, at: row.releasedAt ?? row.createdAt, note: row.changeNote }
     })
 }
 

@@ -51,6 +51,19 @@
 .fw-ppic.t-red { background: var(--nds-grid-tone-red-bg); color: var(--nds-grid-tone-red-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-red-rule); }
 .fw-ppic.t-violet { background: var(--nds-grid-tone-violet-bg); color: var(--nds-grid-tone-violet-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-violet-rule); }
 .fw-ppic.t-cyan { background: var(--nds-grid-tone-cyan-bg); color: var(--nds-grid-tone-cyan-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-cyan-rule); }
+/* owr-s3-10b (R-78b; prototype tBadge, org.js oe picture + oe-bg colours): a team's or a unit's picture is SOLID — the tone's strong step
+   (the DS `--nds-grid-tone-<tone>-solid`, owr-b-7 D8: the same value in light and dark), its letters or icon white; a person stays on the
+   soft step with its line. */
+.fw-ppic.is-team.t-slate { background: var(--nds-grid-tone-slate-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-purple { background: var(--nds-grid-tone-purple-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-emerald { background: var(--nds-grid-tone-emerald-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-pink { background: var(--nds-grid-tone-pink-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-orange { background: var(--nds-grid-tone-orange-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-blue { background: var(--nds-grid-tone-blue-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-yellow { background: var(--nds-grid-tone-yellow-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-red { background: var(--nds-grid-tone-red-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-violet { background: var(--nds-grid-tone-violet-solid); color: var(--nds-white); box-shadow: none; }
+.fw-ppic.is-team.t-cyan { background: var(--nds-grid-tone-cyan-solid); color: var(--nds-white); box-shadow: none; }
 
 /* The team chip: the picture and the name on one line; a long name ends in "…" with the whole name on hover. */
 .fw-ppic-chip {

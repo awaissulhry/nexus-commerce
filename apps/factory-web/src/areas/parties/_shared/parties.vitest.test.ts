@@ -396,7 +396,8 @@ const built = [
       'step.none',
     ].map((key) => `${side.side}.${key}`),
     ...['action', 'title', 'subtitle', 'go', 'after'].map((key) => `${side.side}.new.${key}`),
-    ...['title', 'titleMany', 'go', 'stops1', 'stops2'].map((key) => `${side.side}.block.${key}`),
+    // owr-s2-20 (pin moved: both sides had a Block window): the Owner's "One hold" — only a supplier is blocked; a customer goes on hold.
+    ...(side.side === 'suppliers' ? ['title', 'titleMany', 'go', 'stops1', 'stops2'] : []).map((key) => `${side.side}.block.${key}`),
     ...['titleOne', 'titleMany', 'reach1'].map((key) => `${side.side}.archive.${key}`),
     ...['empty', 'emptyBody', 'addFirst'].map((key) => `${side.side}.contacts.${key}`),
   ]),
@@ -656,12 +657,15 @@ describe('F-CL-101: one Views ▾, an empty view says its own words, an act with
     }
   })
 
+  // owr-s2-20 (pin moved: an active customer's row offered Block): the Owner's "One hold" — a customer's row never offers Block; one already
+  // blocked keeps Unblock (a way out). A supplier's row keeps Block (the same rows read as a supplier's).
   it('each role sees only the row acts its own rights allow; Archive of a blocked one stays, held by state', () => {
     const active = byCode('DE-BEISPIEL')
     const blocked = byCode('BLOCCATO-DEMO')
     const archived = rowOf(ARCHIVED_CUSTOMER)
-    const acts = (role: string) => [active, blocked, archived].map((row) => rowActsOf(row, listCanOf(ROLES[role]!)))
-    expect(acts('owner')).toEqual([['vies', 'block', 'archive'], ['unblock', 'archive-held'], ['reactivate']])
+    const acts = (role: string, side: 'customers' | 'suppliers' = 'customers') => [active, blocked, archived].map((row) => rowActsOf(row, listCanOf(ROLES[role]!), side))
+    expect(acts('owner')).toEqual([['vies', 'archive'], ['unblock', 'archive-held'], ['reactivate']])
+    expect(acts('owner', 'suppliers')).toEqual([['vies', 'block', 'archive'], ['unblock', 'archive-held'], ['reactivate']])
     expect(acts('finance')).toEqual(acts('owner'))
     expect(acts('sales')).toEqual([['vies', 'archive'], ['archive-held'], ['reactivate']])
     for (const role of ['productionManager', 'warehouse', 'readOnly']) expect(acts(role), role).toEqual([[], [], []])
@@ -699,66 +703,46 @@ describe('F-CL-101: one Views ▾, an empty view says its own words, an act with
 })
 // ---- end F-CL-101
 
-// ---- owr-s2-18 (BASE look B-11 O2; prototype rec.js:476-479 `ohold`): ONE customer's block wears the design's hold window ------------
-describe('owr-s2-18 — "Put <name> on hold?": the customer\'s face of the shared Block window (suppliers and many rows keep theirs)', () => {
+// ---- owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block
+// goes). Pins moved from owr-s2-18's block ("ONE customer's block wears the design's hold window"): that face went with the customer's
+// Block — the design's hold window is now the Terms tab's ONE window (areas/sales/customers/depth/hold-window.vitest.test.ts).
+describe('owr-s2-20 — no Block for a customer: the Block window is the supplier\'s only, as it was before owr-s2-18', () => {
+  const byCode = (code: string) => rowOf(CUSTOMERS.find((item) => item.code === code)!)
   const source = readFileSync(new URL('./view/dialogs.tsx', import.meta.url), 'utf8')
   const block = source.slice(source.indexOf('export function BlockModal('), source.indexOf('/** Archive one or several'))
-  const hold = block.slice(block.indexOf('if (hold) {'), block.indexOf('\n  return (', block.indexOf('if (hold) {')))
 
-  it('only ONE customer: a supplier, or several customers at once (no design window), keep the Block window', async () => {
-    const { holdFaceOf, HOLD_WHY_MAX } = await import('./view/dialogs')
-    expect([holdFaceOf('customers', 1), holdFaceOf('customers', 3), holdFaceOf('suppliers', 1), holdFaceOf('customers', 0)]).toEqual([true, false, false, false])
-    expect(HOLD_WHY_MAX).toBe(200)
+  it('the Block window has no customer face any more (no holdFaceOf, no "Put <name> on hold?", no code line); its reason is required', async () => {
+    const dialogs = await import('./view/dialogs')
+    expect('holdFaceOf' in dialogs).toBe(false)
+    expect('HOLD_WHY_MAX' in dialogs).toBe(false)
+    expect(block).not.toMatch(/customers\.hold\.|icon=\{Pause\}|code\?: string/)
+    expect(block).toContain('const issue = reasonProblem(reason, true)')
+    expect(block).toContain('if (!issue && !busy) onBlock?.(reason.trim())')
+    expect(block).toContain('<SubmitHint />')
+    expect(block).toContain("<Field label={t('block.reason')} required")
+    expect(source).not.toContain("from 'lucide-react'")
   })
 
-  it('the design\'s window: the red pause tile, "Put <name> on hold?", "<code> · for new orders", ONE paragraph, Cancel · Put on hold', () => {
-    expect(hold).toContain('icon={Pause}')
-    expect(hold).toContain('tone="red"')
-    expect(hold).toContain("title={t('customers.hold.title', { name })}")
-    expect(hold).toContain("subtitle={code ? t('customers.hold.sub', { code }) : undefined}")
-    expect(hold).toContain("<p className=\"fw-pty-hold-p\">{t('customers.hold.body', { name })}</p>")
-    expect(hold).toContain("<Pause size={14} aria-hidden /> {t('customers.hold.go')}")
-    expect(hold).toContain("t('common.cancel')")
-    // the window is the factory's Modal (lib/i18n/ds-parts) with the design's icon + tone, never the DS Modal straight
-    expect(source).toContain("import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'")
-    // the record passes the customer's code
-    expect(readFileSync(new URL('./view/cards.tsx', import.meta.url), 'utf8')).toContain('code={party.code')
+  it('mounted for suppliers only: the record\'s dialogs and the list\'s windows; a customer\'s row and bar have no Block', () => {
+    const cards = readFileSync(new URL('./view/cards.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain("{side === 'suppliers' && (")
+    expect(cards).not.toContain('code={party.code')
+    const list = readFileSync(new URL('./view/PartiesListView.tsx', import.meta.url), 'utf8')
+    expect(list.slice(list.indexOf("{side === 'suppliers' && (\n        <BlockModal"))).toContain('<BlockModal')
+    expect(list).toContain('const acts = rowActsOf(row, can, side).map((act) => item[act])')
+    const can = listCanOf(['parties.view', 'parties.manage', 'parties.block', 'parties.vies'])
+    expect(rowActsOf(byCode('DE-BEISPIEL'), can, 'customers')).not.toContain('block')
+    expect(rowActsOf(byCode('BLOCCATO-DEMO'), can, 'customers')).toContain('unblock')
   })
 
-  it('"Why (if you want)" is ONE optional line (200 characters, the design\'s example); no key hint; none typed sends "No reason given"', () => {
-    expect(hold).toContain("<Field label={t('customers.hold.why')} error={tried && issue ? t(issue) : undefined}>")
-    expect(hold).toContain("<Input autoFocus value={reason} maxLength={HOLD_WHY_MAX} placeholder={t('customers.hold.whyHint')}")
-    expect(hold).not.toContain('<Textarea')
-    expect(hold).not.toContain('required')
-    expect(hold).not.toContain('<SubmitHint')
-    expect(hold).not.toContain("t('block.stops')")
-    expect(block).toContain('const issue = reasonProblem(reason, !hold)')
-    expect(block).toContain("if (!issue && !busy) onBlock?.(reason.trim() || (hold ? t('customers.hold.noWhy') : ''))")
-    // the reason rule: optional for the hold (empty is no problem), the Block window's still required; at most 500 for both
-    expect(reasonProblem('', false)).toBeNull()
-    expect(reasonProblem('', true)).toBe('form.reasonNeeded')
-    expect(reasonProblem('x'.repeat(501), false)).toBe('form.reasonLong')
-    // the Block window (suppliers, many rows) is as before: its reason required, its stops, its key hint
-    const rest = block.slice(block.indexOf('\n  return (', block.indexOf('if (hold) {')))
-    expect(rest).toContain('<SubmitHint />')
-    expect(rest).toContain("<Field label={t('block.reason')} required")
-  })
-
-  it('the words in en and it, the same placeholders; the paragraph says what a block truly stops', () => {
-    const en = CATALOGUE.en.parties!
-    const it_ = CATALOGUE.it.parties!
-    expect(en['customers.hold.title']).toBe('Put {name} on hold?')
-    expect(en['customers.hold.sub']).toBe('{code} · for new orders')
-    expect(en['customers.hold.why']).toBe('Why (if you want)')
-    expect(en['customers.hold.whyHint']).toBe('For example: an invoice is open')
-    expect(en['customers.hold.go']).toBe('Put on hold')
-    expect(en['customers.hold.body']).toContain('no new quote, order or shipment for {name}')
-    for (const key of ['title', 'sub', 'body', 'why', 'whyHint', 'noWhy', 'go']) {
-      const placeholders = (text: string | undefined) => (text?.match(/\{[a-z]+\}/gi) ?? []).sort()
-      expect(it_[`customers.hold.${key}`], key).toBeTruthy()
-      expect(placeholders(it_[`customers.hold.${key}`]), key).toEqual(placeholders(en[`customers.hold.${key}`]))
+  it('the customers\' words of the Block window and of owr-s2-18\'s hold face went (en and it); the suppliers\' stay; the banner of one already blocked stays', () => {
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale].parties!
+      for (const key of Object.keys(words)) expect(key, `${locale} ${key}`).not.toMatch(/^customers\.(block|hold)\./)
+      for (const key of ['title', 'titleMany_one', 'titleMany_other', 'go', 'stops1', 'stops2']) expect(words[`suppliers.block.${key}`], `${locale} ${key}`).toBeTruthy()
+      expect(words['customers.blockedBanner'], locale).toBeTruthy()
     }
     const css = readFileSync(new URL('./parties.css', import.meta.url), 'utf8')
-    expect(css.slice(css.indexOf('.fw-pty-hold-p {'))).toMatch(/^\.fw-pty-hold-p \{\s*margin: 0;\s*color: var\(--nds-text-2\);/)
+    expect(css).not.toContain('.fw-pty-hold-p')
   })
 })

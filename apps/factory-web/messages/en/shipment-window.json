@@ -119,6 +119,7 @@
     "cancelled": "{number} is cancelled. The pieces are free again.",
     "packed": "Packed.",
     "unpacked": "Unpacked.",
-    "arrived": "It is at the warehouse."
+    "arrived": "It is at the warehouse.",
+    "delivered": "Saved."
   }
 }

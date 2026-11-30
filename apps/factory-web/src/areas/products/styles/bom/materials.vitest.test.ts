@@ -5,9 +5,10 @@ import { renderView } from '../../../../lib/record-thread/parts/testing'
 import type { BomLine } from '../api'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { CATALOGUE } from '../../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsOf, leatherPick, leatherPress, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
+import { abilitiesOf } from '../model'
+import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -159,8 +160,10 @@ describe('the Materials tab as the prototype draws it', () => {
     }
   })
   it('a released revision says it in one quiet line (no banner), with the way to the draft or the next revision', () => {
+    // owr-s4-14b (look SP-8; prototype prod.js:73 matLock): moved — who types a cost reads "… A cost can change at any time." without the
+    // start sentence; everyone else the plain material line with it.
     const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain('<LockLine style={style} model={model} actions={actions} words="mat.lock" />')
+    expect(tab).toContain("<LockLine style={style} model={model} actions={actions} words={costOpen ? 'mat.lockCost' : 'mat.lock'} start={!costOpen} />")
     const record = readFileSync(new URL('../record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(record).not.toMatch(/frozenTab = \(tab === 'bom'/)
   })
@@ -317,5 +320,81 @@ describe('C6 — Wait and Cost typed in the Materials row', () => {
     expect(en['mat.list.problem.wait']).toBe('{name}: type a number from 0 to 365. The old value stays.')
     expect(en['mat.list.problem.cost']).toBe('{name}: type an amount from 0 to 99999, for example 12.50. The old amount stays.')
     for (const key of ['mat.list.input.wait', 'mat.list.input.cost', 'mat.list.tip.wait', 'mat.list.tip.cost', 'mat.list.perUnit', 'mat.list.onePiece', 'mat.list.problem.wait', 'mat.list.problem.cost']) for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// owr-s4-14b (look round 2, rows SP-7, SP-8, W80; prototype mat.js:37-59, prod.js:73): the owner's leather chips solid on a draft, ONE truth
+// between the head and Main material, no "cannot be released" on a released revision, Each size up on a draft too, the owner's lock line,
+// each number of "Open orders need" its own plural, and a role that reads only its own orders never told there is none.
+describe('owr-s4-14b — Materials as the design', () => {
+  const item = (id: string, kind: string, name = id) => ({ id, code: id, name, kind, status: 'ACTIVE', baseUom: 'M2' }) as unknown as BomLine['item']
+  const choices = [
+    { itemId: 'cow', code: 'cow', name: 'Seed cowhide 1.2 mm', nameI18n: null },
+    { itemId: 'goat', code: 'goat', name: 'Seed goatskin offcuts', nameI18n: null },
+  ]
+  // The seed's case: a shared library group (its values name no material), a leather line that is NOT the main line.
+  const shared = { leathers: [{ valueId: 'v1', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], choices }
+  const noMain = [{ id: 'l1', isMain: false, item: item('cow', 'LEATHER', 'Seed cowhide 1.2 mm') }]
+
+  it('SP-7: the chips are held only by the draft and the right while a press is the BOM pick — never by the read\'s "why not"', () => {
+    expect(leatherChipsHeld({ editable: true, busy: false, mainIsLeather: false, readHeld: 'A shared group: read only here.' })).toBeNull()
+    expect(leatherChipsHeld({ editable: true, busy: false, mainIsLeather: true, readHeld: 'A shared group: read only here.' })).toBe('read')
+    expect(leatherChipsHeld({ editable: false, busy: false, mainIsLeather: false, readHeld: null })).toBe('frozen')
+    expect(leatherChipsHeld({ editable: true, busy: true, mainIsLeather: false, readHeld: null })).toBe('busy')
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain("leatherChipsHeld({ editable, busy: model.busy, mainIsLeather, readHeld: view?.held ? view.held[locale] : null })")
+    expect(tab).not.toContain("view?.held ? view.held[locale] : model.busy")
+  })
+  it('SP-7: ONE truth — the head names the leathers the card presses; none pressed is none in the head, never the first leather line', () => {
+    expect(chosenLeatherNamesOf(shared, noMain)).toEqual([])
+    const facts = lineFactsOf({ lines: noMain.map((line) => ({ ...bom.lines[0]!, id: line.id, isMain: false, item: { ...bom.lines[0]!.item, id: 'cow', kind: 'LEATHER', name: 'Seed cowhide 1.2 mm' } })) as BomLine[] }, null, null)
+    expect(topLineOf(facts, null, chosenLeatherNamesOf(shared, noMain)).leathers).toEqual([])
+    const withMain = [{ id: 'l1', isMain: true, item: item('cow', 'LEATHER', 'Seed cowhide 1.2 mm') }]
+    expect(chosenLeatherNamesOf({ leathers: [], choices }, withMain)).toEqual(['Seed cowhide 1.2 mm'])
+    expect(chosenLeatherNamesOf(null, withMain)).toBeNull()
+    expect(leathersWord(['Kangaroo', 'Cowhide'], 'en')).toBe('Kangaroo or Cowhide')
+    expect(leathersWord(['Kangaroo', 'Cowhide'], 'it')).toBe('Kangaroo o Cowhide')
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('chosenLeatherNamesOf(model.leathers?.status === \'ready\' ? model.leathers.value : null, bom.lines)')
+    expect(CATALOGUE.en['products-bom-depth']!['mat.top.noLeather']).toBe('the leather is not chosen yet')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']!['mat.top.noLeather'], locale).toBeTruthy()
+  })
+  it('SP-7: "No leather is chosen yet: the product cannot be released." only on a draft — a released revision draws its leathers pressed, no line', () => {
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain("draft && pressed.length === 0 && read?.status === 'ready' ? td('mat.main.noLeather')")
+    expect(tab).toContain("<MainSection bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />")
+  })
+  it('SP-8: Each size up for every product made in sizes — a draft that may also be made to measure keeps the column', () => {
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('const sized = bom.sizes.length > 1')
+    expect(tab).not.toContain('const sized = !style.mtmAllowed && bom.sizes.length > 1')
+  })
+  it('SP-8: the owner\'s lock line "… A cost can change at any time." (en + it); the designer reads the Wait (no material right)', () => {
+    expect(CATALOGUE.en['products-overview']!['mat.lockCost']).toBe('Revision {revision} is released: its material list is frozen. A cost can change at any time.')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-overview']!['mat.lockCost'], locale).toBeTruthy()
+    const lock = readFileSync(new URL('../record/view/LockLine.tsx', import.meta.url), 'utf8')
+    expect(lock).toContain(') : start && !startHeld ? (')
+    // Kept, why: the Wait writes the MATERIAL's lead time under product.materials.manage (lead 68 § 7.2); the designer's template holds none.
+    const designer = renderView(StyleDesign, recordModel('designer', { tab: 'bom' }), 'en')
+    expect(designer).not.toContain(': the days it takes to come"')
+  })
+  it('W80: "12 pieces in 1 open order." — each number its own plural, en + it; the old two-number key is gone', () => {
+    const en = createTranslator('en', CATALOGUE.en['products-bom-depth']!)
+    const ti = createTranslator('it', CATALOGUE.it['products-bom-depth']!)
+    expect(`${en('mat.open.pieces', { count: 12 })} ${en('mat.open.inOrders', { count: 1 })}`).toBe('12 pieces in 1 open order.')
+    expect(`${en('mat.open.pieces', { count: 1 })} ${en('mat.open.inOrders', { count: 3 })}`).toBe('1 piece in 3 open orders.')
+    expect(`${ti('mat.open.pieces', { count: 12 })} ${ti('mat.open.inOrders', { count: 1 })}`).toBe('12 pezzi in 1 ordine aperto.')
+    expect(`${ti('mat.open.pieces', { count: 1 })} ${ti('mat.open.inOrders', { count: 2 })}`).toBe('1 pezzo in 2 ordini aperti.')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']!['mat.open.answer'], locale).toBeUndefined()
+  })
+  it('W80: a role that reads only its own orders (orders.view.own) is never told "No open order has this product."', () => {
+    expect(abilitiesOf(['product.styles.view', 'orders.view.own']).ordersAll).toBe(false)
+    expect(abilitiesOf(['product.styles.view', 'orders.view']).ordersAll).toBe(true)
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain("td(own ? 'mat.open.noneOwn' : 'mat.open.none')")
+    expect(tab).toContain("td(own ? 'mat.open.inOrdersOwn' : 'mat.open.inOrders', { count: orders })")
+    expect(CATALOGUE.en['products-bom-depth']!['mat.open.noneOwn']).toBe('No open order of yours has this product.')
+    for (const key of ['mat.open.noneOwn', 'mat.open.inOrdersOwn_one', 'mat.open.inOrdersOwn_other', 'mat.open.pieces_one', 'mat.open.pieces_other', 'mat.open.inOrders_one', 'mat.open.inOrders_other'])
+      for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']![key], `${locale} ${key}`).toBeTruthy()
   })
 })

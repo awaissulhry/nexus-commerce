@@ -30,7 +30,9 @@
     "revisionLabel": "Revisione",
     "ceClass": "Classe CE {class}",
     "ceClassStandard": "Classe CE {class} · {standard}",
-    "noClass": "Ancora nessuna classe"
+    "noClass": "Ancora nessuna classe",
+    "fabric": "Tessuto",
+    "noMaterial": "Non ancora scelto"
   },
   "overview": {
     "answer": {
@@ -47,11 +49,9 @@
     "facts": {
       "title": "Dati del prodotto",
       "change": "Modifica",
-      "readOnly": "Sola lettura: il tuo ruolo legge questo prodotto.",
       "info": "I dati fissi di questo prodotto. Cambiano con il permesso di gestire i prodotti; il designer li cambia mentre la revisione più recente è una bozza.",
       "materials": "Materiali",
       "notChosen": "Non ancora scelto",
-      "none": "Nessun materiale principale",
       "ceClass": "Classe CE {class}",
       "noClass": "Ancora nessuna classe"
     },
@@ -60,7 +60,11 @@
       "archived": "Questo prodotto è archiviato: non si può ordinare.",
       "things_one": "{count} cosa prima del rilascio.",
       "things_other": "{count} cose prima del rilascio.",
-      "info": "Quello che manca a una bozza prima di poterla ordinare. Premi r per aprire il controllo."
+      "info": "Quello che manca a una bozza prima di poterla ordinare. Premi r per aprire il controllo.",
+      "ready": "Pronto. Il titolare può rilasciarlo.",
+      "released": "La revisione {revision} è rilasciata. Gli ordini la usano.",
+      "more_one": "E ancora {count} cosa.",
+      "more_other": "E ancora {count} cose."
     },
     "prices": {
       "title": "Prezzi concordati",
@@ -80,15 +84,14 @@
     },
     "used": {
       "title": "Dove si usa",
-      "answer_one": "{count} ordine aperto, {pieces} pezzi.",
-      "answer_other": "{count} ordini aperti, {pieces} pezzi.",
       "none": "Ancora nessun ordine aperto lo usa.",
       "info": "Gli ordini aperti con questo prodotto: quelli consegnati, chiusi e annullati restano fuori.",
       "noCustomer": "Nessun cliente",
       "more_one": "E ancora {count} ordine.",
       "more_other": "E ancora {count} ordini.",
       "pieces_one": "{count} pezzo",
-      "pieces_other": "{count} pezzi"
+      "pieces_other": "{count} pezzi",
+      "noneOwn": "Nessun tuo ordine aperto lo usa ancora."
     },
     "variants": {
       "title": "Varianti e mercati",
@@ -154,10 +157,12 @@
     },
     "lock": "La revisione {revision} è rilasciata: è bloccata.",
     "answerShort": "Da {from} a {to}. La taglia base è {base}.",
-    "sizesLabel": "Taglie"
+    "sizesLabel": "Taglie",
+    "marked": "Taglie (la taglia base è segnata)"
   },
   "mat": {
-    "lock": "La revisione {revision} è rilasciata: la sua distinta è bloccata."
+    "lock": "La revisione {revision} è rilasciata: la sua distinta è bloccata.",
+    "lockCost": "La revisione {revision} è rilasciata: la sua distinta è bloccata. Un costo può cambiare in ogni momento."
   },
   "more": {
     "title": "Altro",
@@ -254,6 +259,78 @@
       "marked": "Fatto.",
       "newest": "Qui si vedono solo le {count} più recenti.",
       "tabHint": "È chiesta una modifica"
+    },
+    "history": {
+      "title": "Che cosa è cambiato",
+      "info": "Ogni modifica scritta da una scheda di questo prodotto: il prodotto e le sue revisioni, i materiali, il percorso, le taglie. Quando, chi, che cosa. L’importo di un costo non è mai qui per le vendite o per il designer: è nella lista del titolare.",
+      "none": "Ancora nessuna modifica. Qui compare una modifica su Materiali, Percorso, Taglie o Costo.",
+      "failed": "Non è stato possibile leggere che cosa è cambiato.",
+      "onlyYou": "lo vedi solo tu",
+      "older_one": "{count} riga più vecchia è conservata.",
+      "older_other": "{count} righe più vecchie sono conservate.",
+      "done": "Fatta",
+      "rejected": "Rifiutata",
+      "who": {
+        "colleague": "Un collega",
+        "FLOOR": "Reparto",
+        "CUSTOMER": "Cliente",
+        "SYSTEM": "Sistema"
+      },
+      "sized": {
+        "MADE_TO_MEASURE": "Su misura",
+        "IN_SIZES": "In taglie"
+      },
+      "code": {
+        "PRODUCT_MADE": "Prodotto",
+        "PRODUCT_CHANGED": "Prodotto cambiato",
+        "NAME": "Nome",
+        "CE_CLASS": "Classe CE",
+        "SIZED": "Come si taglia",
+        "SIZES": "Taglie",
+        "SIZES_CHANGED": "Taglie cambiate",
+        "STATUS": "Stato",
+        "REVISION_STARTED": "Revisione",
+        "REVISION_RELEASED": "Revisione",
+        "DRAFT_DROPPED": "Revisione",
+        "MATERIALS": "Distinta materiali cambiata",
+        "LEATHERS": "Materiali tra cui scegliere",
+        "ROUTE": "Percorso cambiato",
+        "PROTECTORS": "Protezione cambiata",
+        "COLOURWAYS": "Varianti colore cambiate",
+        "PICTURE_ADDED": "Immagine aggiunta",
+        "PICTURE_TAKEN_OUT": "Immagine tolta",
+        "PICTURE_CHANGED": "Immagine cambiata",
+        "PINS": "Punti cambiati",
+        "LOGO_ADDED": "Logo aggiunto",
+        "LOGO_CHANGED": "Logo cambiato",
+        "LOGO_TAKEN_OUT": "Logo tolto",
+        "LOGO_PUT_BACK": "Logo rimesso",
+        "TECH_PACK_PDF": "PDF della scheda tecnica",
+        "COMPLIANCE": "Conformità cambiata",
+        "CHANGE_ASKED": "Modifica chiesta",
+        "CHANGE_DONE": "Modifica chiesta",
+        "CHANGE_REJECTED": "Modifica chiesta",
+        "OTHER": "Cambiato",
+        "STANDARD_COST_KEPT": "Costo standard tenuto",
+        "STANDARD_COST_ASKED": "Costo standard mandato per un sì",
+        "COST_SHEET_MADE": "Scheda costi fatta",
+        "COST_SHEET_APPROVED": "Scheda costi approvata",
+        "COST_SHEET_CHANGED": "Scheda costi cambiata",
+        "OTHER_COST": "Un altro costo",
+        "COST_CHANGED": "Costo cambiato"
+      },
+      "detail": {
+        "REVISION_STARTED": "Rev {subject} bozza",
+        "REVISION_RELEASED": "Rev {subject} rilasciata",
+        "DRAFT_DROPPED": "Rev {subject} bozza abbandonata",
+        "TECH_PACK_PDF": "Rev {subject}",
+        "PINS": "punti {subject}",
+        "STANDARD_COST_KEPT": "versione {subject}",
+        "STANDARD_COST_ASKED": "versione {subject}",
+        "COST_SHEET_MADE": "versione {subject}",
+        "COST_SHEET_APPROVED": "versione {subject}",
+        "COST_SHEET_CHANGED": "versione {subject}"
+      }
     },
     "more": {
       "answer": "Il confronto delle revisioni, ogni revisione per intero, le richieste e gli ordini di modifica, e gli ordini su revisioni più vecchie.",

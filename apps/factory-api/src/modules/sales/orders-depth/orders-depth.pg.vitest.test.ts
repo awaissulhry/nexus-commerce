@@ -322,6 +322,33 @@ describe('the order confirmation (SAL-208)', () => {
   })
   // ── end oc-fx5 ──
   // ── end B-OC-014 ──
+
+  // owr-s2-fx4 (the owr-s2-fx3 leak, the document side): SalesOrderLine.note is the office's floor note ("For the floor — no
+  // prices"). The confirmation is the customer's document: the note is not in what it prints, so a floor note written on a line
+  // changes nothing — the same contents give the same version and file back (the fingerprint holds everything printed).
+  it('owr-s2-fx4: a floor note on a line is never printed — the confirmation gives the same version and file back', async () => {
+    const before = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 201)
+    const line = await one<{ id: string; note: string | null }>(`SELECT id, note FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [orderA.id])
+    // Written around the guards (the office writes a line's note through its amendment): what is printed is tested.
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "SalesOrderLine" SET note = $2 WHERE id = $1`, [line.id, 'FX4 floor note: stitch the cuffs twice, for the floor only'])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    try {
+      expect(await one(`SELECT note FROM "SalesOrderLine" WHERE id = $1`, [line.id])).toEqual({ note: 'FX4 floor note: stitch the cuffs twice, for the floor only' })
+      const after = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 201)
+      expect(after).toMatchObject({ made: false, version: before.version, fileId: before.fileId })
+    } finally {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "SalesOrderLine" SET note = $2 WHERE id = $1`, [line.id, line.note])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+  })
 })
 
 // ---- an order waiting for a yes (SAL-205) -----------------------------------------------------------------------------------
