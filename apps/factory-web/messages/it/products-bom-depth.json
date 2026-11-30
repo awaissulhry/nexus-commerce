@@ -377,7 +377,6 @@
       },
       "open": "Apri {name}: sezione, gruppo, alternative e altro",
       "groupedUnder": "Raggruppata sotto la riga sopra",
-      "mainWord": "materiale principale",
       "ce": "Parte CE",
       "takeOut": "Togli {name} dalla lista",
       "input": {
@@ -407,6 +406,7 @@
         "unit": "Scegli prima un materiale: le sue unità seguono."
       },
       "picks": "il cliente sceglie: {names}",
+      "picksNone": "il cliente sceglie: non ancora scelto",
       "tip": {
         "wait": "{name}: i giorni che servono per arrivare. Cambia per ogni prodotto che lo usa.",
         "cost": "{name}: il prezzo per ogni prodotto"

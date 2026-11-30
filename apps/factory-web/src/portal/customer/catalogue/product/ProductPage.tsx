@@ -102,7 +102,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
   const { toast } = useToast()
   const downloadSheet = () => {
     if (!detail) return
-    const name = sheetFileName(detail.style.name)
+    // owr-s4-20c (SP-5 / W67 d; design prod.js:180): saved under the name the PDF's paper carries (the sheet's own name, as the API names it)
+    const name = sheetFileName(page?.sheet.name ?? detail.style.name)
     portalSheetPdf(api, styleId)
       .then((bytes) => {
         saveBytes(name, bytes, 'application/pdf')
