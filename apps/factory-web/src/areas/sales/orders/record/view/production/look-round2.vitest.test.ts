@@ -54,7 +54,8 @@ describe('Problems & holds (prototype rec.js:459-462)', () => {
     expect(section).toContain('answer={flow ? flowAnswer : answer}')
   })
   it('the head: Put on hold… (the ONE Hold dialog on the domain\'s plan; hidden for who may not hold) then Restrict', () => {
-    expect(section).toContain('const holdMove = flow ? holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null) : null')
+    // owr-s2-27 (look round 3 M-46): the pin moved — the head door goes through holdHeadOf (who holds work; never a pale door).
+    expect(section).toContain('const holdMove = flow ? holdHeadOf(holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null), model.can.holdWork) : null')
     expect(section).toContain('actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units })')
     expect(section).toContain("<Pause size={14} aria-hidden /> {f('owr.holds.put')}")
     expect(section).not.toContain('<FloorFact ')

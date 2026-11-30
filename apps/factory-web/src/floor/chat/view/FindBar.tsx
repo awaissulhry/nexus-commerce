@@ -13,6 +13,8 @@ const KIND_ICON: Readonly<Record<FindKind, typeof Search>> = { ALL: Search, PHOT
  * the floor chat, in the list (over every chat, `chatSearchBar('floor', keys, false)`) and in one chat (`chatSearchBar('floor', [key],
  * true)`): the box with × "Clear the search" while searching · "Find in" All · Photos · Voice · "From anybody" and who wrote what is
  * there (in the floor's words). Draws its query; every change goes to `onFind`.
+ * owr-s5-20 step 3 (look S5-2 (3); P v2.css `.cd-q` + `.fl .cd-q`): the box is a FILLED grey pill — the search mark inside it (the DS
+ * field's leading glyph, not a shaded adornment), no line until it is typed in (chat.css `.fw-fchat-q` on the DS field itself).
  */
 export function FindBar({ query, writers, t, onFind }: { query: FindQuery; writers: readonly string[]; t: Translate; onFind: (query: FindQuery) => void }) {
   const set = (next: Partial<FindQuery>) => onFind({ ...query, ...next })
@@ -20,11 +22,11 @@ export function FindBar({ query, writers, t, onFind }: { query: FindQuery; write
     <div className="fw-fchat-find">
       <Input
         type="search"
-        className="fw-fchat-q"
+        fieldClassName="fw-fchat-q"
         value={query.q}
         placeholder={t('find.box')}
         aria-label={t('find.box')}
-        prefix={<Search size={20} aria-hidden />}
+        leadingIcon={<Search size={20} aria-hidden />}
         suffix={
           finding(query) ? (
             <Button size="sm" variant="quiet" className="icon fw-fchat-x" aria-label={t('find.clear')} title={t('find.clear')} onClick={() => onFind(NO_FIND)}>

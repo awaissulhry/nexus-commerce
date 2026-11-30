@@ -16,7 +16,7 @@ import { fetchInstruction, fetchNewerSpec, fetchSpec, sendSeen, sendSpecProblem,
 import { forPerson, keepInstruction, keepMediaOf, keepNewer, keepSpec, keptInstruction, keptMedium, keptNewer, keptSpec, loadMedium, markSeen, mediumFailed, seenHere, takeInstructionsOffer, type InstructionsOffer } from './memory'
 import { useMine } from './mine'
 import { bundleForDue, clampStep, dueOf, dueRows, EMPTY_PROBLEM, inHand, openByItself, photoName, problemBody, seenBody, seenHeld, sendHeld, withShown, type ProblemDraft } from './model'
-import { InstructionsView, type InstructionsAction, type InstructionsStep, type InstructionsWindow, type OpenWork } from './view/InstructionsView'
+import { InstructionsView, type InstructionsAction, type InstructionsStep, type OpenWork } from './view/InstructionsView'
 
 /**
  * The live SCR-174 (`/floor/instructions`; B-W2b-232 on the merged APIs of B-W2b-214, -220 and -226).
@@ -32,21 +32,13 @@ import { InstructionsView, type InstructionsAction, type InstructionsStep, type 
  *   spec problem online first, else the queue (`product.change.report`); the photo goes up once the request has its id (the
  *                answer, or the queue's receipt), online only
  *
- * owr-s5-17 (look row W-82 (3); P/fplus.js:117 + P/floor.js:62 → `modal sheet|…`): `window` — the basket page's "See the design" and
- * "Design page" open THIS screen as the floor's window over the basket page, for the basket's own code at the step it is at: no
- * hand-over is taken (another page's offer or scan stays theirs), no open work is read, and Close (Back, Home, Another bundle on the
- * page) closes the window. Everything else — the reads, Seen, the spec problem — is the page's own, unchanged.
+ * owr-s5-20 step 15: the window mode owr-s5-17 added (the basket page's design window) is gone: the basket page draws the design
+ * sheet in its own window (basket/design); this is the page alone again.
  */
-
-/** owr-s5-17: the screen opened as a window for one basket (its code, the step it is at), and how the window says and closes itself. */
-export interface InstructionsWindowOf extends InstructionsWindow {
-  readonly code: string
-  readonly operationId: string | null
-}
 
 const BLANK: Pick<OpenWork, 'tab' | 'index' | 'shown' | 'media' | 'zoom' | 'seen' | 'busy'> = { tab: 'steps', index: 0, shown: [0], media: {}, zoom: null, seen: null, busy: false }
 
-export function FloorInstructions({ window: shell }: { readonly window?: InstructionsWindowOf } = {}) {
+export function FloorInstructions() {
   const store = useFloor()
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
@@ -56,11 +48,10 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
   forPerson(person)
   const allowed = Boolean(me?.permissions.includes('production.scan'))
   const held = Boolean(me?.notice.blocksScans)
-  // owr-s5-17: a window takes no hand-over (the Operation screen's offer, a scan from another page): it opens its basket's code.
   const offer = useRef<InstructionsOffer | null | undefined>(undefined)
-  if (offer.current === undefined) offer.current = shell ? { code: shell.code, operationId: shell.operationId, from: null } : takeInstructionsOffer()
+  if (offer.current === undefined) offer.current = takeInstructionsOffer()
   const handed = useRef<string | null | undefined>(undefined)
-  if (handed.current === undefined) handed.current = shell ? null : store.takeScan()
+  if (handed.current === undefined) handed.current = store.takeScan()
   const from = offer.current?.from ?? null
   const [step, setStep] = useState<InstructionsStep>(() => (allowed ? (offer.current?.code || handed.current ? { kind: 'loading', code: offer.current?.code ?? handed.current ?? '' } : { kind: 'scan' }) : { kind: 'noPermission' }))
   const latest = useRef(step)
@@ -135,10 +126,9 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
     if (code) void openBundle(code, offer.current?.operationId ?? null)
   }, [me, allowed, openBundle])
 
-  // The person's open bundles here (For this work): one running opens by itself when nothing was handed over. owr-s5-17: a window
-  // has its basket already (no list, no read).
+  // The person's open bundles here (For this work): one running opens by itself when nothing was handed over.
   useEffect(() => {
-    if (!me || !allowed || !person || shell) return
+    if (!me || !allowed || !person) return
     if (!online) return setItems(withLeft(person, []))
     let gone = false
     void fetchOpenWork(api).then((answer) => {
@@ -155,7 +145,7 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
     return () => {
       gone = true
     }
-  }, [allowed, api, from, me, online, openBundle, person, sessionEnded, shell])
+  }, [allowed, api, from, me, online, openBundle, person, sessionEnded])
 
   // Back online with the spec or the banner not read (opened offline): read them now, once per bundle.
   const reread = useRef<string | null>(null)
@@ -255,8 +245,6 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
     const now = latest.current
     const work = now.kind === 'open' || now.kind === 'problem' || now.kind === 'sent' ? now.work : null
     if (now.kind === 'problem') return setStep({ kind: 'open', work: now.work })
-    // owr-s5-17: in the window, Back is Close (the basket page stays under it).
-    if (shell) return shell.onClose()
     if (work && (work.from === 'operation' || work.from === 'start')) return store.openWith(TASK_ROUTES.operation, work.answer.bundle.code)
     if (now.kind === 'scan' || now.kind === 'noPermission') return router.push('/floor')
     run.current += 1
@@ -368,11 +356,9 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
       case 'back':
         return back()
       case 'home':
-        return shell ? shell.onClose() : router.push('/floor')
+        return router.push('/floor')
       case 'retry':
       case 'scanAnother':
-        // owr-s5-17: a window reads its own basket again; it has no scan.
-        if (shell) return void openBundle(shell.code, shell.operationId)
         run.current += 1
         return setStep({ kind: 'scan' })
     }
@@ -415,7 +401,6 @@ export function FloorInstructions({ window: shell }: { readonly window?: Instruc
       onFrame={onFrame}
       onAction={onAction}
       camera={zxingCamera}
-      {...(shell ? { window: { title: shell.title, closeLabel: shell.closeLabel, onClose: shell.onClose } } : {})}
     />
   )
 }

@@ -83,12 +83,22 @@ export interface QuoteView {
   readonly erased: boolean
 }
 
+/** owr-s5-20 step 9: a worker's department as the chips draw it (its number, names). */
+export interface AuthorDepartmentView {
+  readonly number: number
+  readonly name: string
+  readonly shortName: string
+  readonly nameI18n: Record<string, string>
+}
+
 export interface FloorMessageView {
   readonly id: string
   readonly at: string
   readonly face: FloorFace
   /** A worker's name only where the site names workers; else null. */
   readonly name: string | null
+  /** owr-s5-20 step 9: a named worker's department (their open session's pick); null otherwise. */
+  readonly department: AuthorDepartmentView | null
   readonly kind: FloorMessageKind
   readonly text: string
   /** The words were cut at the floor's length (the rest stays in the office). */
@@ -175,6 +185,34 @@ interface Seen {
   readonly files: ReadonlyMap<string, FileView>
   readonly erased: ReadonlySet<string>
   readonly namesWorkers: boolean
+  /** owr-s5-20 step 9: each named worker author's department (their open session's pick), by worker id. */
+  readonly departments?: ReadonlyMap<string, AuthorDepartmentView>
+}
+
+const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).flatMap(([key, word]) => (typeof word === 'string' ? [[key, word]] : []))) : {}
+
+/**
+ * owr-s5-20 step 9 (look S5-4 (1)): the department of each worker who wrote one of these messages — the department their phone picked in
+ * its OPEN session at this site (FloorSession.departmentId, the newest), read as the floor (its own site's sessions); only where the
+ * site names workers (the face says the name there too). No other fact of the person goes back.
+ */
+async function authorDepartmentsOf(caller: CommandCaller, context: FloorContext, rows: readonly MessageRow[], namesWorkers: boolean): Promise<Map<string, AuthorDepartmentView>> {
+  const workers = namesWorkers ? [...new Set(rows.flatMap((row) => (row.authorKind === 'WORKER' && row.authorId ? [row.authorId] : [])))] : []
+  if (workers.length === 0) return new Map()
+  return caller.withClient(async (db: Reader) => {
+    const sessions = await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers }, endedAt: null, departmentId: { not: null } }, orderBy: [{ startedAt: 'desc' }, { id: 'asc' }], select: { workerId: true, departmentId: true } })
+    const pick = new Map<string, string>()
+    for (const session of sessions) if (session.workerId && session.departmentId && !pick.has(session.workerId)) pick.set(session.workerId, session.departmentId)
+    const ids = [...new Set(pick.values())]
+    const departments = new Map((ids.length === 0 ? [] : await db.department.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, name: true, shortName: true, nameI18n: true } })).map((row) => [row.id, row]))
+    const out = new Map<string, AuthorDepartmentView>()
+    for (const [workerId, departmentId] of pick) {
+      const department = departments.get(departmentId)
+      if (department) out.set(workerId, { number: department.number, name: department.name, shortName: department.shortName, nameI18n: asWords(department.nameI18n) })
+    }
+    return out
+  })
 }
 
 /** Presigns at once (each writes its own gateway ledger row; the list's pictures go 8 at a time too). */
@@ -248,6 +286,7 @@ async function seenOf(caller: CommandCaller, context: FloorContext, rows: readon
     ),
     erased: new Set(erased.map((row) => row.messageId)),
     namesWorkers: files.namesWorkers,
+    departments: await authorDepartmentsOf(caller, context, rows, files.namesWorkers),
   }
 }
 
@@ -281,6 +320,8 @@ function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: R
     id: row.id,
     at: toUtcIso(row.at),
     ...face,
+    // owr-s5-20 step 9: a named worker's department after the name (P/chat.js chatBubble); none for any other face.
+    department: face.face === 'WORKER' && row.authorId ? (seen.departments?.get(row.authorId) ?? null) : null,
     kind: erased ? 'TEXT' : messageKindOf(files.map((file) => file.kind)),
     text: erased ? '' : row.bodyText.slice(0, FLOOR_CHAT_LIMITS.text),
     cut: !erased && row.bodyText.length > FLOOR_CHAT_LIMITS.text,

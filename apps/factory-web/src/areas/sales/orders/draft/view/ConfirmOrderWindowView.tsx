@@ -110,8 +110,12 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             <ul className="fw-od-notes">
               {open.map((entry) => (
                 <li key={entry.id}>
-                  <Hourglass size={14} aria-hidden /> <strong>{entry.label}</strong>
-                  {entry.what ? `: ${entry.what}` : ''}
+                  {/* owr-s2-27 (look round 3 S2-16; prototype v2.css .openlist li: the whole line semibold). */}
+                  <Hourglass size={14} aria-hidden />{' '}
+                  <strong>
+                    {entry.label}
+                    {entry.what ? `: ${entry.what}` : ''}
+                  </strong>
                 </li>
               ))}
             </ul>
@@ -130,7 +134,11 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         </div>
         {/* owb-of-lm10 (prototype): the promise said once, in a blue note under the two days. */}
         {/* owr-s2-4 step 5 (M-2): the blue note says its sentence ONCE (the design's words), no bold title repeating it. */}
-        <Banner tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNote')} />
+        {/* owr-s2-27 (look round 3 S2-16; prototype office.js:152 `.note.info`): its first sentence bold, the rest plain ("Production ›"), a
+            plain box (no accent rule: fw-od-promise). */}
+        <Banner className="fw-od-promise" tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNoteHead')}>
+          {f('owr.confirm.promiseNote')}
+        </Banner>
         {rows.map((row) => {
           const entry = confirm.entries[row.id]
           if (!entry) return null

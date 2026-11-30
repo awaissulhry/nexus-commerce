@@ -220,3 +220,34 @@ export const takeBackBody = (lineId: string, offer: CountOffer, clientEventId: s
 
 /** A take-back that went, in words: the pieces taken back. */
 export const takenBackPhrase = (offer: Pick<CountOffer, 'pieces'>): { readonly said: Phrase; readonly why: Phrase | null } => ({ said: { key: 'count.takenBack', values: { count: offer.pieces } }, why: null })
+
+/**
+ * owr-s5-20 step 10 (look S5-14 (1), (2); P/lines.js:15–17 chainSelBar: "↺ −b · −1 · +1 · +b (a bundle) · All done", always offered) — the
+ * office's count bar on the EXISTING commands only, each button drawn always and HELD with its reason where it cannot act:
+ *   ↺ −b   takes back the office person's OWN last count on this cell inside its Undo time (the page's offer, chains/take-back); with none:
+ *          held ("nothing of your own to take back") — never a worker's count (that is the floor's own Undo)
+ *   −1     the same take-back, only when that own last count was ONE piece; else held (it says the −n that does it)
+ *   +1     the same count command, only when the cell's bundle is ONE piece (a count is one report per bundle and step: piece pay comes
+ *          from it, so a part of a bundle is never counted); else held (it says the +n (a bundle) that does it)
+ * `pieces`: the minus label's number (the own count's pieces, else the bundle's).
+ */
+export interface CountBar {
+  readonly pieces: number
+  readonly minusBundle: Phrase | null
+  readonly minusOne: Phrase | null
+  readonly plusOne: Phrase | null
+}
+
+export function countBarOf(bundle: number | null, takeBack: { readonly pieces: number } | null): CountBar {
+  const pieces = takeBack?.pieces ?? bundle ?? 1
+  const none: Phrase = { key: 'sel.takeBackNone' }
+  return {
+    pieces,
+    minusBundle: takeBack ? null : none,
+    minusOne: !takeBack ? none : takeBack.pieces === 1 ? null : { key: 'sel.minusOneHeld', values: { count: takeBack.pieces } },
+    plusOne: bundle === 1 ? null : bundle === null ? { key: 'sel.plusOneNoBundle' } : { key: 'sel.plusOneHeld', values: { count: bundle } },
+  }
+}
+
+/** owr-s5-20 step 11b (look W-8 (2b); P/lines.js chainMatrix: a lot is its MODEL, "Hoodie"): the model's name; a server before it: the item label. */
+export const lotNameOf = (lot: { readonly model: string; readonly modelName?: string | null }): string => lot.modelName?.trim() || lot.model

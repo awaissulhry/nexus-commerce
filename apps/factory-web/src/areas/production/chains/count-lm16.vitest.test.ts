@@ -8,7 +8,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { behalfSchema, chainSchema, countSchema, type ChainBehalf } from './api'
-import { countBody, countedPhrase, countHeld, countProblem, KNOWN_REFUSALS, mayCount, offerOf, offerShown, selectionOf, TAKE_BACK_MS, takeBackBody, takenBackPhrase, whoOf } from './model'
+import { countBarOf, countBody, countedPhrase, countHeld, countProblem, KNOWN_REFUSALS, mayCount, offerOf, offerShown, selectionOf, TAKE_BACK_MS, takeBackBody, takenBackPhrase, whoOf } from './model'
 import { UNDO_WINDOW_MS } from '@nexus/factory-domain/production/scans/rules'
 import { ChainsView, type ChainsModel } from './view/ChainsView'
 
@@ -135,7 +135,10 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(html).not.toContain('fw-ch-sel ')
   })
 
-  it('a tapped cell: pressed, and the bar in the step\'s colour — picture, words, For whom, "+12 (a bundle)" and "All done"; no −12 without a count of its own; never −1, +1', () => {
+  // Pin moved (owr-s5-20 step 10, S5-14 (1), (2), to the new truth): the bar always offers the prototype's five — ↺ −12 · −1 · +1 ·
+  // +12 (a bundle) · All done — −12 / −1 / +1 HELD with their reasons where the existing commands cannot act (no own count; a bundle
+  // of 12, never a part of it). For whom stays.
+  it('a tapped cell: pressed, and the bar in the step\'s colour — picture, words, For whom, ↺ −12 · −1 · +1 (held) · "+12 (a bundle)" · "All done"', () => {
     const html = view({ behalf: people, sel: { workOrderSizeId: 'cell-m', operationId: 'op-print' }, who: 'worker-omar' })
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
     const sel = html.slice(html.indexOf('<div class="fw-ch-sel '))
@@ -147,12 +150,18 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(sel).toContain('Sara Example')
     expect(sel).toContain('+12 (a bundle)')
     expect(sel).toContain('All done')
-    for (const word of ['−12', '−1', '+1<', 'Take back']) expect(sel).not.toContain(word)
-    expect(sel).not.toContain('aria-disabled="true"')
+    // The buttons' own words (each ends at its button's close): a held +1's reason also says "+12 (a bundle)." in its description.
+    const order = ['−12<', '−1<', '+1<', '+12 (a bundle)<', 'All done<'].map((word) => sel.indexOf(word))
+    expect(order.every((at) => at >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(sel.match(/aria-disabled="true"/g)).toHaveLength(3)
+    expect(sel).toContain(`aria-description="${en.sel.takeBackNone}"`)
+    expect(sel).toContain('aria-description="A count is a whole bundle of 12 pieces: use +12 (a bundle)."')
     expect(html).not.toContain('Tap a cell to count pieces at a step.')
   })
 
-  it('owr-s5-2: "−12" (↻) stands FIRST, before "+12 (a bundle)", only with the page\'s offer; a tap sends the take-back', () => {
+  // Pin moved (owr-s5-20 step 10, to the new truth): ↺ −12 always stands first; it acts only with the page's offer (else held).
+  it('owr-s5-2: "−12" (↻) stands FIRST, before "+12 (a bundle)", acting only with the page\'s offer; a tap sends the take-back', () => {
     let taken = 0
     const withTakeBack = { ...actions, onTakeBack: () => void taken++ }
     const sel = { workOrderSizeId: 'cell-m', operationId: 'op-print' }
@@ -162,10 +171,14 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(bar).toContain('aria-label="Take 12 back: your last count"')
     expect(bar.indexOf('−12')).toBeLessThan(bar.indexOf('+12 (a bundle)'))
     expect(bar.slice(0, bar.indexOf('+12 (a bundle)'))).toContain('lucide-rotate-ccw')
-    for (const word of ['−1<', '+1<']) expect(bar).not.toContain(word)
-    // No offer (another cell, its time over): no −12. No action wired: no −12 either.
-    expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: null }, withTakeBack)).not.toContain('−12')
-    expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } })).not.toContain('−12')
+    // −1 says the −12 that takes this count back; +1 a whole bundle.
+    expect(bar).toContain('aria-description="Your last count here was 12 pieces: take it back with −12."')
+    // No offer (another cell, its time over), or no action wired: −12 drawn, held with its reason.
+    for (const held of [view({ behalf: people, sel, who: 'worker-omar', takeBack: null }, withTakeBack), view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } })]) {
+      const heldBar = held.slice(held.indexOf('<div class="fw-ch-sel '))
+      expect(heldBar).toContain('−12')
+      expect(heldBar).toContain(`aria-description="${en.sel.takeBackNone}"`)
+    }
     // Italian: the same sign, the words of the label.
     expect(view({ behalf: people, sel, who: 'worker-omar', takeBack: { pieces: 12 } }, withTakeBack, 'it')).toContain('aria-label="Riprendi 12: il tuo ultimo conteggio"')
     expect(taken).toBe(0)
@@ -177,8 +190,11 @@ describe('owb-fl-lm16 — the office page', () => {
     expect(sel).toContain('12 of 12 done')
     expect(sel).not.toContain('wait from the step before')
     expect(sel).toContain('src="https://files.example.com/hoodie.jpg"')
-    expect(sel.match(/aria-disabled="true"/g)).toHaveLength(2)
-    expect(sel).toContain(en.sel.full)
+    // Pin moved (owr-s5-20 step 10, to the new truth): the full cell holds its counts (+1, +12, All done: the full reason) and the bar's
+    // ↺ −12 and −1 stand held too (no count of the office's own here) — five held buttons, each with its reason.
+    expect(sel.match(/aria-disabled="true"/g)).toHaveLength(5)
+    expect(sel.split(`aria-description="${en.sel.full}"`).length - 1).toBe(3)
+    expect(sel.split(`aria-description="${en.sel.takeBackNone}"`).length - 1).toBe(2)
   })
 
   it('nobody picked yet holds the counts ("Pick for whom first."); a STATION site picks the chain\'s station (the only one: picked)', () => {
@@ -188,7 +204,13 @@ describe('owb-fl-lm16 — the office page', () => {
     const station = view({ behalf: stations, sel: { workOrderSizeId: 'cell-m', operationId: 'op-print' } })
     expect(station).toContain('Pick the station')
     expect(station).toContain('<option value="station-p1" selected="">Print 1</option>')
-    expect(station.slice(station.indexOf('<div class="fw-ch-sel ')).match(/aria-disabled="true"/g)).toBeNull()
+    // Pin moved (owr-s5-20 step 10, to the new truth): the station picked, the counts (+12 (a bundle), All done) are not held; only the
+    // bar's ↺ −12 and −1 (nothing of the office's own to take back) and +1 (a bundle of 12) stand held, with their reasons.
+    const stationBar = station.slice(station.indexOf('<div class="fw-ch-sel '))
+    expect(stationBar.match(/aria-disabled="true"/g)).toHaveLength(3)
+    expect(stationBar).not.toContain(en.sel.whoFirst)
+    expect(stationBar.split(`aria-description="${en.sel.takeBackNone}"`).length - 1).toBe(2)
+    expect(stationBar).toContain('aria-description="A count is a whole bundle of 12 pieces: use +12 (a bundle)."')
   })
 
   it('what the last count said stays under the bar, in words (Italian too)', () => {
@@ -236,5 +258,19 @@ describe('owr-s5-2 — "−12": the office\'s own last count, pure', () => {
     const said = view({ behalf: people, note: { tone: 'success', ...takenBackPhrase(offer) } })
     expect(said).toContain('12 pieces taken back.')
     expect(view({ behalf: people, note: { tone: 'success', ...takenBackPhrase(offer) } }, actions, 'it')).toContain('12 pezzi ripresi.')
+  })
+})
+
+// ---- owr-s5-20 step 10 (look S5-14 (1), (2); P/lines.js:15–17 chainSelBar) ------------------------------------------------------------
+describe('owr-s5-20 — the count bar\'s five on the existing commands, pure', () => {
+  it('↺ −b and −1 take back only the office\'s own last count (−1 only when it was one piece); +1 only when a bundle is one piece', () => {
+    expect(countBarOf(12, null)).toEqual({ pieces: 12, minusBundle: { key: 'sel.takeBackNone' }, minusOne: { key: 'sel.takeBackNone' }, plusOne: { key: 'sel.plusOneHeld', values: { count: 12 } } })
+    expect(countBarOf(12, { pieces: 12 })).toEqual({ pieces: 12, minusBundle: null, minusOne: { key: 'sel.minusOneHeld', values: { count: 12 } }, plusOne: { key: 'sel.plusOneHeld', values: { count: 12 } } })
+    expect(countBarOf(1, { pieces: 1 })).toEqual({ pieces: 1, minusBundle: null, minusOne: null, plusOne: null })
+    expect(countBarOf(null, null)).toMatchObject({ pieces: 1, plusOne: { key: 'sel.plusOneNoBundle' } })
+    for (const key of ['plus', 'takeBackNone', 'minusOneHeld', 'plusOneHeld', 'plusOneNoBundle']) {
+      expect((en.sel as Record<string, string>)[key], key).toEqual(expect.any(String))
+      expect((it_.sel as Record<string, string>)[key], key).toEqual(expect.any(String))
+    }
   })
 })

@@ -22,7 +22,9 @@ describe('owb-of6 step 4: Download all calls the zip once', () => {
     const flow = read('../band/use-order-flow.ts')
     expect(flow).toContain('if (!orderId || zip.busy) return') // one zip at a time
     const tab = read('./FilesTab.tsx')
-    expect(tab).toContain('<Button key="zip" size="sm" variant="quiet"')
+    // owr-s2-27 (look round 3 M-59, the pin moved): the design's plain button on the real page, quiet on the older face; still ONE.
+    expect(tab).toContain('<Button key="zip" size="sm" variant={plain}')
+    expect(tab).toContain("const plain = flow ? 'secondary' : 'quiet'")
     expect(tab).toContain("if (choosable.length > 1 && !zipping) items.push({ id: 'download-all'")
     expect(tab).toContain("f('zip.leftOut', { count: zip.leftOut })")
   })

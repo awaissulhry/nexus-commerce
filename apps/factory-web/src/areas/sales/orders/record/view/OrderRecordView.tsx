@@ -87,7 +87,10 @@ import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
-import { bandTagsOf, lifeOfOrder, openProblemsOf } from '../band/model'
+import type { RecordTab } from '../../model' // owr-s2-27: the toned tab counts
+import { bandTagsOf, lifeOfOrder, openNoticesOf, openProblemsOf } from '../band/model'
+import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts' // owr-s2-27: the customer tabs' toned count, one way
+import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files tab's tone
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
 import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
@@ -286,6 +289,25 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const changesCount = waitingCard ? changesBadgeOf(waitingCard) : null
   const changesDot = waitingCard ? changesDotOf(waitingCard) : false
   // ---- end F-OP-117
+  // ---- owr-s2-27 (look round 3 r3b; prototype rec.js:54 orderTabsOf + :22 recTabs): on the real page a count that NEEDS you is a chip
+  // of the design's tone after the words — the customer tabs' own part (NeedTabLabel, owr-s2-29), one way for both pages: Changes yellow
+  // while a waiting row is yours, Files red with a late ask / yellow while a file is asked or still to check, Production red while the
+  // floor asks, Money yellow with the customer's open "I paid" notices (else the deposit's yellow dot), Overview a red dot while late or
+  // at risk. A count that needs nothing stays the DS grey pill; the older face (a design case) keeps its dots.
+  const fileTone = model.files?.read && !model.files.problem ? filesAnswerOfDesign(model.files.read).tone : null
+  const paidNotices = openNoticesOf(model.flow?.notices.rows)
+  const floorAsks = model.floorAsks?.asks.value?.length ?? 0
+  const needOf = (tab: RecordTab, count: number | null): { readonly tone: TabNeedTone; readonly tip: string; readonly count: number | null } | null => {
+    if (!model.flow) return null
+    if (tab === 'overview' && attention) return { tone: 'red', tip: t('tab.attention'), count: null }
+    if (tab === 'changes' && changesDot) return { tone: 'yellow', tip: t('badge.yourTurn'), count }
+    if (tab === 'files' && (fileTone === 'red' || fileTone === 'yellow' || fileTone === 'blue')) return { tone: fileTone === 'red' ? 'red' : 'yellow', tip: f('owr.tabNeed.files'), count }
+    if (tab === 'production' && floorAsks > 0) return { tone: 'red', tip: f('owr.tabNeed.floor'), count }
+    if (tab === 'money' && paidNotices > 0) return { tone: 'yellow', tip: f('owr.tabNeed.paid'), count: paidNotices }
+    if (tab === 'money' && depositWaits) return { tone: 'yellow', tip: t('tab.depositOpen'), count: null }
+    return null
+  }
+  // ---- end owr-s2-27
   const tabs: TabItem[] = recordTabs(model.can).map((tab) => ({
     id: tab,
     href: tabHref(recordHref, tab, search), // F-OP-210
@@ -310,7 +332,13 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         t(`tab.${tab}`)
       ),
     count: tab === 'files' ? (model.files?.read?.total ?? null) : tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ }), // F-SA-237: the files the reader may open
-  })).map((item) => ({ ...item, count: zeroHidden(model.flow ? 'flow' : null, item.count ?? null) })) // owb-of-lm2: no zero on a tab
+  }))
+    .map((item) => ({ ...item, count: zeroHidden(model.flow ? 'flow' : null, item.count ?? null) })) // owb-of-lm2: no zero on a tab
+    .map((item) => {
+      // owr-s2-27: a count that needs you takes the design's tone (NeedTabLabel); its words stay the tab's own.
+      const need = needOf(item.id as RecordTab, item.count ?? null)
+      return need ? { ...item, label: <NeedTabLabel label={t(`tab.${item.id}`)} count={need.count} tone={need.tone} tip={need.tip} />, count: null } : item
+    })
   // F-SA-230: a section an old address named (`?tab=margin` → Money #margin) comes into view once its tab is drawn.
   // F-OM-fx5w (N8): on Money the sections above it draw after their reads (the plan, the settlement, the margin, the price check), so a
   // cold `#deposit` / `#schedule` landed short — it comes into view again once each of those reads is in (a key of their states).
@@ -598,8 +626,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               same doors (one place per fact); on every other tab they stay. Every band tag stays. */}
           {depositOverdue && depositRequest && notOverview && notMoney && <Banner tone="danger" title={t('record.depositOpen', { date: formatDate(dayInstant(depositRequest.dueDate), { locale }) })} action={toMoney} />}
           {gate.state === 'MISSING' && !isFinal(order) && notOverview && notMoney && <Banner tone="danger" title={t('record.depositMissing')} action={toMoney} />}
-          {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words). */}
-          <GateNotices model={model.links} prefix={model.prefix} />
+          {/* B-TH-256: a compliance gate still blocks a work order or a shipment of this order (the gate's own words).
+              owr-s2-27 (look round 3 M-48; the design draws no notice above a tab's sections): on the real page (the flow's face) the notice
+              stands on Overview only — Production › Problems & holds lists the same gates as rows (GateRows), one place per tab. */}
+          {!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}
           {/* B-W2b-323: the yes the order waits for. */}
           {/* F-OP-101: the approver decides it here (the order read's open yes). */}
           {model.depth && notOverview /* F-OO-111 */ && <WaitingBanner model={model.depth} actions={actions?.depth} prefix={model.prefix} yes={{ approvals: order.openApprovals, busy: model.busy }} onYes={actions?.yes} />}

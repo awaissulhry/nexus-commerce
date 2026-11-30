@@ -301,6 +301,15 @@
 .fw-prs-cardline > b {
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s4-20d (look S4 K17, P1 / P8): the ORDER's department bar after its name, as the design's identity cell (prototype css/v2.css:1353
+   `.idc .deptbar{flex:0 1 54px;min-width:0;overflow:hidden}`: the name is never cut, the small dots give way first — 24 x 6 px a dot at
+   the portal, 12 x 6 in the office at 1440). The dots' own look is the ONE part's (lib/orders-sheet `.fw-osh-dots`: 6 px high, 3 px
+   apart, the department's tone; v2.css:134-136). */
+.fw-prs-id > .fw-osh-dots {
+  flex: 0 1 54px;
+  min-width: 0;
+  overflow: hidden;
+}
 .fw-prs-id-line {
   padding-left: var(--nds-space-22, 22px);
 }

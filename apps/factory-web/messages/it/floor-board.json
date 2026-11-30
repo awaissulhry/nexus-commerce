@@ -31,8 +31,6 @@
     "noLine": "Questo dispositivo non appartiene a nessuna catena. Chiedi al tuo caposquadra.",
     "noSteps": "Questa catena non ha ancora passi.",
     "steps": "Passi della catena",
-    "slowest_one": "Passo più lento · {count} pezzo aspetta",
-    "slowest_other": "Passo più lento · {count} pezzi aspettano",
     "mine": "Il mio",
     "offline": "Serve la rete",
     "sending": "Invio…",

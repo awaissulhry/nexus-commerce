@@ -139,7 +139,8 @@ export const profileContract = defineContract({
     200: output({
       subject: z.enum(['WORKER', 'STATION']),
       team: output({ id: id(), name: z.string() }).nullable(),
-      leader: output({ name: z.string().nullable() }).nullable(),
+      /** owr-s5-20 step 8: `self` — the team's leader is the reader herself (her Me shows no "Team leader: <herself>"). */
+      leader: output({ name: z.string().nullable(), self: z.boolean() }).nullable(),
       departments: z.array(departmentView.pick({ id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true })),
       /** SKILLS: from my skills' operations; ALL: no skill says, every active department. */
       departmentsFrom: z.enum(['SKILLS', 'ALL']),

@@ -180,9 +180,15 @@ export async function teamHome(caller: CommandCaller) {
       const note = notes.get(fact.workOrderId)
       return note ? [{ kind: 'CHANGED_DESIGN' as const, bundleId: fact.bundleId, code: fact.code, words: designWordsOf(note.text), at: toUtcIso(note.at), picture: pictureOfBasket(fact.bundleId), call: null, noteId: note.id }] : []
     })
+    // owr-s5-20 step 12 (look W-118 (2); P/fplus.js fCallCards: one problem per basket, as the basket page shows only its newest): ONE red
+    // card per basket — its newest open problem (the calls come oldest first); the asks stay one card each.
+    const isAsk = (code: string): boolean => (FLOOR_ALL_ASK_CODES as readonly string[]).includes(code)
+    const newestProblem = new Map<string, string>()
+    for (const call of calls) if (call.bundleId && !isAsk(call.type.code)) newestProblem.set(call.bundleId, call.id)
+    const shownCalls = calls.filter((call) => isAsk(call.type.code) || !call.bundleId || newestProblem.get(call.bundleId) === call.id)
     const forYou = [
       ...changed,
-      ...calls.map((call) => ({
+      ...shownCalls.map((call) => ({
         kind: ((FLOOR_ALL_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
         bundleId: call.bundleId,
         code: call.bundleId ? (codeOf.get(call.bundleId) ?? null) : null,

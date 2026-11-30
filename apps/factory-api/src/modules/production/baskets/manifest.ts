@@ -51,4 +51,8 @@ export const manifest = defineManifest({
   'POST /production/baskets/team/handover/:noteId/voice/:fileId/complete': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'GET /production/baskets/team/handover/:noteId/voice/:fileId/download': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   // ---- end owr-s5-6 ----
+  // ---- owr-s5-20 step 7 (look W-82 (3) c): the design sheet of one basket — the basket read's floor right (production.scan) at the
+  // device's site; the handler calls the card (the brand wall) and asks need to know for a restricted order (./design.ts) ----
+  'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
+  // ---- end owr-s5-20 ----
 })

@@ -107,9 +107,10 @@ describe('F-PT-301: one strip rule on both tabs', () => {
     // F-CO-K2: the row is the kit's Strip — its anchor is the row's id (the kit's part draws `id={anchor}`).
     expect(links).toContain('anchor={anchors[index]}')
     expect(readFileSync(new URL('../../../../../lib/record-overview/Overview.tsx', import.meta.url), 'utf8')).toContain('id={anchor} tabIndex={anchor === undefined ? undefined : -1}')
-    // The page notice: drawn for every tab (no tab condition in front of it), inside the page's notices.
+    // The page notice, inside the page's notices: every tab on the older face; owr-s2-27 (look round 3 M-48, the pin moved): on the real
+    // page (the flow's face) on Overview only — Production's rows above list the same gates, the design draws no notice on a tab.
     const page = readFileSync(new URL('../view/OrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/\n\s*<GateNotices model=\{model\.links\} prefix=\{model\.prefix\} \/>/)
+    expect(page).toContain("{!model.flow || model.tab === 'overview' ? <GateNotices model={model.links} prefix={model.prefix} /> : null}")
     expect(page.match(/<GateNotices /g)?.length).toBe(1)
   })
 

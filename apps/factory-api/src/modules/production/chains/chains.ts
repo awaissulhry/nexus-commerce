@@ -130,9 +130,12 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const line = await knownLine(db, context, right, actor, lineId)
     const workOrders = await db.workOrder.findMany({ where: { AND: [workWhere(context, right, actor), { lineId: line.id }] }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true, companyId: true, styleId: true } })
     const departments = await departmentsOf(db, [line.companyId])
-    const styles = new Map((workOrders.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.styleId))] } }, select: { id: true, code: true } })).map((style) => [style.id, style.code]))
+    // owr-s5-20 step 11 (look W-8 (2b); P/lines.js chainSteps: a lot is named by its MODEL, "Hoodie"): the style's name too (`modelName`).
+    const styleRows = workOrders.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(workOrders.map((workOrder) => workOrder.styleId))] } }, select: { id: true, code: true, name: true } })
+    const styles = new Map(styleRows.map((style) => [style.id, style.code]))
+    const styleNames = new Map(styleRows.map((style) => [style.id, style.name]))
     const steps: { operationId: string; workOrderId: string; name: string; department: (typeof departments)[number] | null; waiting: number; done: number }[] = []
-    const lots: { workOrderSizeId: string; workOrderId: string; model: string; size: string; quantity: number; bundleSize: number | null; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
+    const lots: { workOrderSizeId: string; workOrderId: string; model: string; modelName: string | null; size: string; quantity: number; bundleSize: number | null; perStep: { operationId: string; done: number; waiting: number }[]; salesOrderId: string | null }[] = []
     // owb-fl-lm8: each cell's order (its line's), for the lot's picture.
     const orderOfCell = new Map(
       workOrders.length === 0
@@ -158,6 +161,7 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
           workOrderSizeId: cell.id,
           workOrderId: workOrder.id,
           model: [styles.get(workOrder.styleId), cell.colourwayCode].filter((part) => part).join(' '),
+          modelName: styleNames.get(workOrder.styleId)?.trim() || null,
           size: cell.size,
           quantity: cell.quantity,
           bundleSize: bundleSizeOf(bundles.filter((bundle) => bundle.workOrderSizeId === cell.id)),
