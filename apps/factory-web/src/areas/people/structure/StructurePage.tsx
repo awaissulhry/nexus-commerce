@@ -9,7 +9,9 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { getProductionCustomers } from '../../production/_shared/customer/use-customers'
 import { listRoles } from '../../admin/shared/api'
-import { applyMoves, createEmployee, listLoans, setTeamLead } from '../_shared/api'
+import { applyMoves, createEmployee, listLoans, setTeamLead, startLeaving } from '../_shared/api'
+// owr-s3-5 step 4 (R6 B8): a person's own facts through the generic fields read and write (record type EMPLOYEE).
+import { readValues, writeValues, type RecordValues } from '../../../record-panels/custom-fields/api'
 import { todayIn, TIME_ZONE } from '../_shared/model'
 import { problemKeyOf } from '../../production/teams/model'
 import {
@@ -62,7 +64,13 @@ import {
   pickIcon,
   pickLetters,
   HISTORY_RIGHT,
+  LEAVERS_RIGHT,
   LOANS_RIGHT,
+  ownFactChangesOf,
+  ownFactRowsOf,
+  ownFactsHeldOf,
+  ownFactsOf,
+  takeOutHeldOf,
   MEMBERS_READ_MAX,
   SKILLS_RIGHT,
   personTabsOf,
@@ -128,6 +136,8 @@ function StructureContainer() {
   const [structure, setStructure] = useState<Read<Structure>>(EMPTY)
   const [unit, setUnit] = useState<Read<UnitRecord>>(EMPTY)
   const [facts, setFacts] = useState<Read<EmployeeFacts>>(EMPTY)
+  // owr-s3-5 step 4 (R6 B8): the person's own facts (GET /fields/values/EMPLOYEE/:id; people.view); null: not read, or none to read.
+  const [own, setOwn] = useState<RecordValues | null>(null)
   // owb-ss-lm3e: "Can work in" — the skill names of the open person (today's skills read, people.skills.view); null: not read / no right.
   const [skills, setSkills] = useState<readonly string[] | null>(null)
   const skillsRight = session.permissions.includes(SKILLS_RIGHT)
@@ -166,6 +176,9 @@ function StructureContainer() {
       getEmployeeFacts(api, terms.person)
         .then((value) => setFacts({ value, problem: null }))
         .catch((error: unknown) => setFacts({ value: null, problem: problemKeyOf(error, false) }))
+      readValues(api, 'EMPLOYEE', terms.person)
+        .then(setOwn)
+        .catch(() => setOwn(null)) // no own facts to show (no field, no right): Facts keeps its three rows
       if (skillsRight)
         getEmployeeSkillNames(api, terms.person)
           .then(setSkills)
@@ -199,6 +212,7 @@ function StructureContainer() {
   useEffect(() => {
     setHistory({ rows: null, problem: null })
     setFacts(EMPTY)
+    setOwn(null)
     setSkills(null)
     loadProfile()
   }, [loadProfile])
@@ -389,13 +403,14 @@ function StructureContainer() {
       reload()
     },
   })
-  const [takeOut, setTakeOut] = useState<{ open: boolean; reason: string; busy: boolean; problem: string | null }>({ open: false, reason: '', busy: false, problem: null })
+  // owr-s3-5 step 4 (R6 B7; prototype org.js premove): Take out starts TODAY's leaver steps (the last working day: today by default).
+  const [takeOut, setTakeOut] = useState<{ open: boolean; lastDay: string; busy: boolean; problem: string | null }>({ open: false, lastDay: today, busy: false, problem: null })
   const doTakeOut = async (employeeId: string, name: string) => {
-    if (takeOut.busy) return
+    if (takeOut.busy || takeOutHeldOf(takeOut.lastDay)) return
     setTakeOut((current) => ({ ...current, busy: true, problem: null }))
     try {
-      await applyMoves(api, [{ employeeId, teamId: null }], newIdempotencyKey(), takeOut.reason.trim() || undefined)
-      setTakeOut({ open: false, reason: '', busy: false, problem: null })
+      await startLeaving(api, employeeId, { lastWorkingDay: takeOut.lastDay })
+      setTakeOut({ open: false, lastDay: today, busy: false, problem: null })
       setNotice({ key: 'notice.takenOut', params: { name } })
       reload()
     } catch (error) {
@@ -404,13 +419,20 @@ function StructureContainer() {
   }
 
   const [personWin, setPersonWin] = useState<{ draft: PersonDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
+  // owr-s3-5 step 4: the own facts typed in Edit the profile (by field code); written through the generic fields after the person.
+  const [ownTyped, setOwnTyped] = useState<Readonly<Record<string, string>>>({})
+  const ownFacts = useMemo(() => ownFactsOf(own, locale), [own, locale])
+  const ownEdit = rights.editPerson && own?.canEdit === true
   const setPerson = (patch: Partial<PersonDraft>) => setPersonWin((current) => (current.draft && !current.busy ? { ...current, draft: { ...current.draft, ...patch }, problem: null } : current))
   const savePerson = async () => {
     const draft = personWin.draft
-    if (!draft || personWin.busy || personHeldOf(draft)) return
+    if (!draft || personWin.busy || personHeldOf(draft) || ownFactsHeldOf(ownTyped)) return
     setPersonWin((current) => ({ ...current, busy: true, problem: null }))
     try {
       await patchEmployee(api, draft.employeeId, personBodyOf(draft, rights.phone))
+      const changes = ownEdit ? ownFactChangesOf(ownFacts, ownTyped) : []
+      if (changes.length > 0) setOwn(await writeValues(api, 'EMPLOYEE', draft.employeeId, changes, newIdempotencyKey()))
+      setOwnTyped({})
       setPersonWin({ draft: null, busy: false, problem: null })
       setNotice({ key: 'notice.saved' })
       reload()
@@ -515,13 +537,14 @@ function StructureContainer() {
       />
       <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
       <PersonWindow
-        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? personHeldOf(personWin.draft) : null, busy: personWin.busy, problem: personWin.problem }}
+        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit }}
         actions={{
           onClose: () => setPersonWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onRole: (role) => setPerson({ role }),
           onPhone: (phone) => setPerson({ phone }),
           onSpeaks: (locale) => setPerson({ locale }),
           onSince: (since) => setPerson({ since }),
+          onOwnFact: (code, text) => setOwnTyped((current) => ({ ...current, [code]: text })),
           onSave: () => void savePerson(),
         }}
       />
@@ -608,13 +631,18 @@ function StructureContainer() {
             notice,
             canWorkIn: skillsRight ? skills : undefined,
             lend: Boolean(row && home?.takesOrders && !row.isLeader && session.permissions.includes(LOANS_RIGHT)),
-            takeOut: Boolean(home) && peopleRight,
+            takeOut: Boolean(row) && session.permissions.includes(LEAVERS_RIGHT),
+            ownFacts: ownFactRowsOf(ownFacts),
           }}
           actions={{
             onRetry: reload,
             onLend: () => row && lend.open({ employeeId: row.employeeId, name: row.name }, row.unitId),
-            onTakeOut: () => setTakeOut({ open: true, reason: '', busy: false, problem: null }),
-            onEdit: () => facts.value && setPersonWin({ draft: personDraftOf(facts.value), busy: false, problem: null }),
+            onTakeOut: () => setTakeOut({ open: true, lastDay: today, busy: false, problem: null }),
+            onEdit: () => {
+              if (!facts.value) return
+              setOwnTyped({})
+              setPersonWin({ draft: personDraftOf(facts.value), busy: false, problem: null })
+            },
             onMove: () => setMoveWin({ drag: { kind: 'person', id: terms.person! }, ask: null, refusal: null, query: '', busy: false, problem: null }),
             onMakeLeader: row?.unitId ? () => void makeLeader(row.employeeId, row.unitId) : undefined,
             onDismissNotice: dismiss,
@@ -622,12 +650,12 @@ function StructureContainer() {
         />
         {windows}
         <LendWindow model={lend.model} actions={lend.actions} />
-        {row && home ? (
+        {row ? (
           <TakeOutWindow
-            model={{ open: takeOut.open, name: row.name, unitName: home.name, reason: takeOut.reason, busy: takeOut.busy, problem: takeOut.problem }}
+            model={{ open: takeOut.open, name: row.name, lastDay: takeOut.lastDay, held: takeOutHeldOf(takeOut.lastDay), busy: takeOut.busy, problem: takeOut.problem }}
             actions={{
-              onClose: () => setTakeOut((current) => (current.busy ? current : { open: false, reason: '', busy: false, problem: null })),
-              onReason: (reason) => setTakeOut((current) => ({ ...current, reason, problem: null })),
+              onClose: () => setTakeOut((current) => (current.busy ? current : { open: false, lastDay: today, busy: false, problem: null })),
+              onLastDay: (lastDay) => setTakeOut((current) => ({ ...current, lastDay, problem: null })),
               onTakeOut: () => void doTakeOut(row.employeeId, row.name),
             }}
           />

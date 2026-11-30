@@ -56,6 +56,11 @@ import {
   viewOf,
   withLeader,
   zoomBy,
+  ownFactChangesOf,
+  ownFactRowsOf,
+  ownFactsHeldOf,
+  ownFactsOf,
+  takeOutHeldOf,
 } from './model'
 import { PersonProfileView } from './view/PersonProfileView'
 import { StructureView } from './view/StructureView'
@@ -419,7 +424,43 @@ describe('owb-ss-lm3e look match: section marks, window tiles, the person band, 
     const api = source('./api.ts')
     expect(api).toContain("level.skill.name")
     expect(api).not.toMatch(/level\.level|assessed/)
-    expect(source('./StructurePage.tsx')).toContain('applyMoves(api, [{ employeeId, teamId: null }]')
+    // owr-s3-5 step 4 (R6 B7): Take out starts today's leaver steps (people.leavers.manage only), never a bare team move.
+    const page = source('./StructurePage.tsx')
+    expect(page).toContain('startLeaving(api, employeeId, { lastWorkingDay: takeOut.lastDay })')
+    expect(page).toContain('session.permissions.includes(LEAVERS_RIGHT)')
+    expect(page).not.toContain('applyMoves(api, [{ employeeId, teamId: null }]')
+  })
+
+  it('owr-s3-5: the Take out window says the design\'s words; the day is asked (the leaver steps need it)', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['factory-structure'] ?? {}
+      expect(words['takeOut.body'], locale).toBeTruthy()
+      expect(words['takeOut.lastDay'], locale).toBeTruthy()
+      expect(words['takeOut.why'], locale).toBeUndefined()
+    }
+    expect(CATALOGUE.en['factory-structure']?.['takeOut.body']).toBe('The person leaves the factory. The history stays: who did what is never erased. A unit that this person leads has no leader then.')
+    expect(takeOutHeldOf('2026-11-30')).toBeNull()
+    expect(takeOutHeldOf('')).toEqual({ key: 'takeOut.held.day' })
+  })
+
+  it('owr-s3-5 (R6 B8): a person\'s own facts — the set ones as Facts rows; a text one typed in Edit the profile, written at its version', () => {
+    const field = (code: string, type: string, sortOrder: number, status = 'ACTIVE') => ({ id: `f-${code}`, companyId: null, code, columnId: `c-${code}`, type, labelIt: `IT ${code}`, labelEn: `EN ${code}`, section: 'main', sortOrder, required: false, unit: null, audience: 'OFFICE', grain: null, shownInPortal: false, status, version: 1, picklist: null, linkTo: null, linkRecordType: null, partyId: null })
+    const value = (code: string, stored: unknown, version: number) => ({ code, value: stored, wordsIt: null, wordsEn: null, version, changedAt: '2026-11-01T09:00:00.000Z', changedById: 'u-1' })
+    const read = { fields: [field('locker', 'TEXT', 2), field('shoe', 'TEXT', 1), field('old', 'TEXT', 3, 'ARCHIVED')], values: [value('shoe', '43', 4)] } as unknown as Parameters<typeof ownFactsOf>[0]
+    const facts = ownFactsOf(read, 'en')
+    expect(facts.map((fact) => [fact.code, fact.label, fact.words, fact.text, fact.version])).toEqual([
+      ['shoe', 'EN shoe', '43', true, 4],
+      ['locker', 'EN locker', null, true, null],
+    ])
+    expect(ownFactRowsOf(facts)).toEqual([{ label: 'EN shoe', value: '43' }])
+    expect(ownFactChangesOf(facts, { shoe: ' 44 ', locker: 'B-12' })).toEqual([
+      { code: 'shoe', value: '44', version: 4 },
+      { code: 'locker', value: 'B-12', version: null },
+    ])
+    expect(ownFactChangesOf(facts, { shoe: '43' })).toEqual([])
+    expect(ownFactChangesOf(facts, { shoe: '' })).toEqual([{ code: 'shoe', value: null, version: 4 }])
+    expect(ownFactsHeldOf({ shoe: 'x'.repeat(201) })).toEqual({ key: 'held.long', params: { count: 200 } })
+    expect(ownFactsOf(null, 'en')).toEqual([])
   })
 
   it('the structure windows are design cases (W1–W8 and Take out), each a window', () => {
