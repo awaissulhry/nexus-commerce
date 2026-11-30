@@ -69,6 +69,8 @@ export const LINE_COLUMNS = {
   // od-s s.4 (addendum R3, the products table): the row's sizing (null: not decided yet) and its open choices (names only).
   sizing: true,
   choices: true,
+  // owr-s4-1 (S4's price swap, S2's yes): the leather picked — the agreed price's key (A/modules/pricing requestLinePricesOf).
+  materialValueId: true,
 } as const satisfies Prisma.PortalOrderRequestLineSelect
 
 export type RequestRow = Prisma.PortalOrderRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>

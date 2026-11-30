@@ -136,8 +136,12 @@ export async function render(paper: DispatchPaper): Promise<Buffer> {
   y = text(paper.heading, left, y + 1, { font: FONT.bold, size: 16, width })
   y = text(paper.facts.map((fact) => `${fact.label}: ${fact.value}`).join('   ·   '), left, y + 3, { size: 8.5, color: MUTED, width }) + 8
   if (paper.empty) text(paper.empty, left, y + 12, { size: 12, width })
+  const tall = (value: string, font: string, size: number): number => pdf.font(font).fontSize(size).heightOfString(printableText(value), { width, lineGap: 1 })
   for (const section of paper.sections) {
-    if (y + 60 > bottom) {
+    // The station's title, operators and table head start a page with the first row, measured: never alone at a page's foot.
+    const first = section.rows[0]
+    const start = 4 + tall(section.title, FONT.bold, 10.5) + (section.operators ? 1 + tall(section.operators, FONT.regular, 8.5) : 0) + 4 + 15 + (first ? heightOf(first.cells) : 0)
+    if (y + start > bottom) {
       pdf.addPage()
       y = MARGIN.top
     }

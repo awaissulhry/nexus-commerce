@@ -1,4 +1,5 @@
-import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
+import type { Locale } from '../../../../lib/i18n/locales'
+import { formatMoney } from '../../../../lib/i18n/format'
 
 /**
  * The lab's price of a lab result on Compliance › Tests & substances (B-W2b-288, FU2:03; LabResult.costAmount + costCurrency of
@@ -64,11 +65,7 @@ export function labCostBody(draft: LabCostDraft | undefined): LabCost | null {
 
 /** A price in the page's language ("85,00 €", "€85.00"). */
 export function costWords(cost: LabCost, locale: Locale): string {
-  try {
-    return new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency: cost.currency }).format(cost.cents / 100)
-  } catch {
-    return `${(cost.cents / 100).toFixed(2)} ${cost.currency}`
-  }
+  return formatMoney(cost.cents / 100, cost.currency, locale)
 }
 
 /** A lot's lab prices, one per currency ("85,00 € · 120,00 CHF"); none: null. */

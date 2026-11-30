@@ -5,6 +5,8 @@ import { COMPOSER_REASONS, PARTNER_SIDES, PARTNER_THREADS_MAX, PARTNER_THREADS_P
 import { attachmentView } from '../contract'
 import { linkedMessageView } from '../contract' // B-TH-050
 import { quietEventView } from '../contract' // owb- po2.3
+import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
+import { faceView } from '../chat/contract' // owr-s1-3 s3.2
 
 /**
  * A record's thread as the partner sees it (B-W2b-168; COL-059, COL-060; design portal.frame › thread, portal.customer.home
@@ -41,10 +43,15 @@ export const partnerMessageView = output({
   /** EMAIL: by mail (our mail, or their reply to it); PORTAL: written in the portal; APP: by us in the app. */
   channel: z.enum(MESSAGE_CHANNELS),
   author: output({
-    /** The person's name; our company's name for a message the system wrote. */
+    /**
+     * The person's name. owr-s1-1 (THE face rule): null for a message of ours whose writer is not given to this customer, a system
+     * message or a nameless one — then `hidden` (the web draws "The factory"), old messages too.
+     */
     name: z.string().nullable(),
     /** The reader wrote it in the portal. */
     mine: z.boolean(),
+    /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
+    hidden: z.boolean().optional(),
   }),
   body: z.string(),
   /** The sanitised HTML of a reply by mail; null otherwise. */
@@ -61,6 +68,9 @@ export const partnerMessageView = output({
   // ---- end B-TH-050
   // ---- B-TH-079 (thread-G09): its writer was erased after a privacy request ("Message removed after a privacy request").
   erased: z.boolean().optional(),
+  // ---- owr-s1-3 s3.2 (S1-contract § 4 "Mentions"): the people of this chat the message names, through the face rule (a factory person
+  // not given to the brand is "The factory": no id). Absent: it names nobody.
+  mentions: z.array(faceView).optional(),
   at: instant(),
 })
 export type PartnerMessageView = z.infer<typeof partnerMessageView>
@@ -119,6 +129,11 @@ export const partnerFileBody = {
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** T6-F08: "This is a measurement sheet" — body data, opened in the office only by who holds the measurements right. */
   measurementSheet: z.boolean().optional(),
+  /**
+   * owr-s1-3 s3.3: a voice message's length in seconds, required for a sound (audio/webm, ogg, mp4, mpeg, aac, wav: filed as AUDIO, its own
+   * cap of 200 apart from the 50 files) — at most 120 (400 refusal/VOICE_TOO_LONG otherwise). Checked, never stored, never answered.
+   */
+  durationSeconds: z.number().positive().optional(),
 }
 /** The file as the portal follows it (PENDING_UPLOAD → after the virus scan AVAILABLE; QUARANTINED: held). */
 export const partnerFileView = output({ id: id(), originalName: z.string(), kind: z.string(), sizeBytes: z.number().int(), status: z.string(), measurementSheet: z.boolean() })
@@ -141,6 +156,9 @@ export const postPartnerMessageContract = defineContract({
     // refuses an unknown key).
     replyToMessageId: id().optional(),
     // ---- end pt-s S.1
+    // ---- owr-s1-3 s3.2: the people of this chat the post names (each one offered by the chat's people read; anyone else → 400
+    // refusal/MENTION_NOT_IN_CHAT "Not in the list? Add the person first.", and nothing is posted).
+    mentions: z.array(id()).max(MAX_MENTIONS).optional(),
   }),
   response: {
     201: output({
@@ -172,6 +190,8 @@ export const listPartnerThreadsContract = defineContract({
             side: z.enum(PARTNER_SIDES),
             channel: z.enum(MESSAGE_CHANNELS),
             authorName: z.string().nullable(),
+            /** owr-s1-1 (THE face rule): a factory writer the portal does not name — `authorName` null, the web draws "The factory". */
+            authorHidden: z.boolean().optional(),
             /** The start of its text, one line. */
             excerpt: z.string(),
             attachmentCount: z.number().int(),

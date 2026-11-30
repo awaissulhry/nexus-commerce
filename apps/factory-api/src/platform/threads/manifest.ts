@@ -51,4 +51,31 @@ export const manifest = defineManifest({
   // ---- B-TH-093: Done — whoever may write on the conversation marks it done or opens it again (office only).
   'PUT /threads/:recordType/:recordId/done': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   // ---- end B-TH-093
+  // ---- owr-s1-1 (S1 THE CHAT, server A; LF2 plan/S1-contract.md § 2): every chat the reader may read and the top-bar count; each row
+  // and count behind the order wall (#2209), the group wall (D2 a, inside mayOnThread) and the brand wall.
+  'GET /chat/conversations': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /chat/count': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/conversations': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /portal/chat/count': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  // The ONE people read of a chat (the office band's faces, the portal order band's People button).
+  'GET /chat/threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/people': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  // ---- end owr-s1-1
+  // ---- owr-s1-3 (owr- S1 the chat, server B; S1-contract § 4): search across the reader's own chats, the office's voice messages (the
+  // handler also asks threads.post over the chat), small previews, the chat's and a person's profile, and "For the floor" from the office
+  // order chat. Office routes check each chat with can() (record: the order wall, the group wall), portal routes through the record's
+  // partner view (party). Out of reach = 404 "Chat not found.".
+  'GET /chat/search': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/search': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'POST /chat/threads/:recordType/:recordId/voice': { audiences: ['office'], permission: 'files.upload', scope: 'record' },
+  'POST /chat/thumbnails': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'POST /portal/chat/thumbnails': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/threads/:recordType/:recordId/info': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/info': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/threads/:recordType/:recordId/media': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/threads/:recordType/:recordId/media': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'GET /chat/people/:personKey': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'GET /portal/chat/people/:personKey': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'POST /chat/threads/SalesOrder/:recordId/floor-notes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  // ---- end owr-s1-3
 })

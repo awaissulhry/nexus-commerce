@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Calendar, Check, Hash, Info, List, Pencil, Plus, ToggleLeft, Trash2 } from 'lucide-react'
+import { Calendar, Check, Hash, Info, Kanban, List, Pencil, Plus, ToggleLeft, Trash2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
@@ -50,7 +50,7 @@ export function OwnColumnsWindow({ model, actions }: { model: OwnColumnsWindowMo
   const { t } = useLinesWords()
   const portal = model.door === 'portal'
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t(portal ? 'own.title' : 'own.titleOffice')} subtitle={t(portal ? 'own.sub' : 'own.subOffice')} size="lg">
+    <WindowShell open={model.open} onClose={actions.onClose} icon={Kanban} tone="violet" title={t(portal ? 'own.title' : 'own.titleOffice')} subtitle={t(portal ? 'own.sub' : 'own.subOffice')} size="lg">
       <OwnColumnsBody model={model} actions={actions} />
     </WindowShell>
   )

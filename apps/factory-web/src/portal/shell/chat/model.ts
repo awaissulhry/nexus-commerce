@@ -1,6 +1,10 @@
 import type { ChatRead } from './api'
 
 /**
+ * owr-s1-4 step 4.4: the panel's rows now come from the contract's `ConversationRow` (lib/chat-panel/model.ts listRowsOf: General first,
+ * pictures, previews, times); `ChatRecord`, `ChatPanelState`, `chatOpensAt` stay the shell's words for "open at this record / the list",
+ * and `chatRowsOf` / `chatCountOf` keep serving the design wrapper (view/ChatPanelView.tsx) and its pins.
+ *
  * owb-po5.4 (plan § 5d: "a Chat button in the top bar, with the number of new messages; a panel beside the page: a list of chats →
  * one chat → the back arrow → the list; with the panel open, each order page shows that order's chat") — the panel without a screen.
  */
@@ -54,4 +58,10 @@ export function chatRowsOf(list: readonly ChatRead[], kind: (type: string) => st
  */
 export function chatOpensAt(pageRecord: ChatRecord | null | undefined): ChatPanelState {
   return { open: true, record: pageRecord && pageRecord.type !== 'Party' ? pageRecord : null }
+}
+
+/** owr-s1-4 (C2): the band's record when the open panel must follow it — a new order on screen (its key), else null. */
+export function followOf(open: boolean, band: ChatRecord | null | undefined, last: string | null): ChatRecord | null {
+  if (!open || !band || band.type === 'Party') return null
+  return `${band.type}:${band.id}` === last ? null : band
 }
