@@ -51,7 +51,7 @@ describe('withColumnGroups (pure)', () => {
   })
 
   it('a column no group names stays a plain column (AG pads its group cell); the field names a column without colId', () => {
-    const defs = withColumnGroups([{ field: 'customer', headerName: 'Customer' } as ColDef<Row>, col('picture'), col('needs')], GROUPS)
+    const defs = withColumnGroups([{ field: 'customer', headerName: 'Customer' } as unknown as ColDef<Row>, col('picture'), col('needs')], GROUPS)
     expect(defs).toHaveLength(3)
     expect(isGroup(defs[0]!)).toBe(true)
     expect(isGroup(defs[1]!)).toBe(false)
