@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { ApiClient } from '../../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { readFromStore } from '../../../../record-panels/store'
 
 /**
  * owb-pd4 step 4.5 — the portal product page's own read beside the catalogue's style read (`fetchStyle`, GET /portal/catalogue/:styleId):
@@ -40,3 +41,28 @@ export type PortalProductSizes = z.infer<typeof sizesAnswer>
 
 export const fetchProductSizes = (api: ApiClient, styleId: string, signal?: AbortSignal): Promise<PortalProductSizes> =>
   api.get(`/portal/catalogue/${encodeURIComponent(styleId)}/sizes`, { schema: sizesAnswer, signal })
+
+// ---- owr-s4-7 (round 38 techPortalCard, row TP-15): the tech packs of the customer's OWN design ------------------------------------
+// GET /portal/catalogue/:styleId/tech-packs (portal.catalogue.view): only a style whose brand is the session's party (any other: the same
+// 404), the PDFs made for the reader Customer, newest first. No person, no factory code, never a price (a tech pack has none).
+const techPackRow = z.object({ id: z.string(), label: z.string(), language: z.string(), parts: z.number().int().nullable(), createdAt: z.string(), superseded: z.boolean() })
+export type PortalTechPackRow = z.infer<typeof techPackRow>
+const techPacksAnswer = z.object({ packs: z.array(techPackRow) })
+
+export const fetchTechPacks = (api: ApiClient, styleId: string, signal?: AbortSignal): Promise<PortalTechPackRow[]> =>
+  api.get(`/portal/catalogue/${encodeURIComponent(styleId)}/tech-packs`, { schema: techPacksAnswer, signal }).then((answer) => answer.packs)
+
+const techPackOpen = z.object({
+  techPack: z.object({ id: z.string(), revision: z.number().int(), version: z.number().int(), language: z.string(), printed: z.string() }),
+  download: z.object({ mode: z.enum(['inline', 'download']), method: z.literal('GET'), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() }),
+})
+
+/** One of them as a file (portal.samples.view): ONE logged open (the API writes the audit row), then its 60-second address is read at once. */
+export async function techPackPdf(api: ApiClient, styleId: string, documentId: string): Promise<Uint8Array> {
+  const answer = await api.post(`/portal/catalogue/${encodeURIComponent(styleId)}/tech-packs/${encodeURIComponent(documentId)}/download`, {
+    body: { mode: 'download' },
+    schema: techPackOpen,
+    idempotencyKey: newIdempotencyKey(),
+  })
+  return readFromStore({ method: 'GET', url: answer.download.url, headers: answer.download.headers, expiresAt: answer.download.expiresAt })
+}
