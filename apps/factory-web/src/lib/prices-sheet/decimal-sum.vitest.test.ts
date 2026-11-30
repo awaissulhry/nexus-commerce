@@ -1,0 +1,65 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { decimalOf, decimalSumOf, euroWords, plainAmount, sameAmount } from './decimal-sum'
+
+/**
+ * owr-s4-3 — the ONE grammar of a typed money cell (S4's agreed grid now, the Prices sheet in owr-s4-4): a number or a sum, worked out in
+ * Decimal (never a JavaScript number on money), only the result kept.
+ */
+describe('owr-s4-3 — decimalSumOf', () => {
+  it('a number or a sum is its value with two decimals, exactly', () => {
+    expect(decimalSumOf('=480+20')).toEqual({ kind: 'value', value: '500.00' })
+    expect(decimalSumOf('480+20')).toEqual({ kind: 'value', value: '500.00' })
+    expect(decimalSumOf('0.1+0.2')).toEqual({ kind: 'value', value: '0.30' })
+    expect(decimalSumOf('3*150')).toEqual({ kind: 'value', value: '450.00' })
+    expect(decimalSumOf('3×150')).toEqual({ kind: 'value', value: '450.00' })
+    expect(decimalSumOf('(500+20)/2')).toEqual({ kind: 'value', value: '260.00' })
+    expect(decimalSumOf('2/3')).toEqual({ kind: 'value', value: '0.67' })
+    expect(decimalSumOf('10,5')).toEqual({ kind: 'value', value: '10.50' })
+    expect(decimalSumOf(' 38 ')).toEqual({ kind: 'value', value: '38.00' })
+    expect(decimalSumOf('.5')).toEqual({ kind: 'value', value: '0.50' })
+  })
+
+  it('a minus stays (the caller refuses it with its own words)', () => {
+    expect(decimalSumOf('-5')).toEqual({ kind: 'value', value: '-5.00' })
+    expect(decimalSumOf('=480-500')).toEqual({ kind: 'value', value: '-20.00' })
+  })
+
+  it('nothing typed is empty; anything else that is not a number or a sum is bad', () => {
+    expect(decimalSumOf('')).toEqual({ kind: 'empty' })
+    expect(decimalSumOf('   ')).toEqual({ kind: 'empty' })
+    expect(decimalSumOf('=')).toEqual({ kind: 'empty' })
+    for (const text of ['abc', '5/0', '5+', '(5+2', '1e3', '€ 5', '5..2', '2 2']) expect(decimalSumOf(text), text).toEqual({ kind: 'bad' })
+  })
+})
+
+describe('owr-s4-3 — money in words and in a field', () => {
+  it('a price in words as the design writes it: cents only when there are some, per language', () => {
+    expect(euroWords('38.00', 'en')).toBe('€ 38')
+    expect(euroWords('38.5', 'en')).toBe('€ 38.50')
+    expect(euroWords('1250.000000', 'en')).toBe('€ 1,250')
+    expect(euroWords('1250.5', 'it')).toBe('€ 1.250,50')
+    expect(euroWords('999999', 'en')).toBe('€ 999,999')
+    expect(euroWords(null, 'en')).toBe('—')
+    expect(euroWords('not money', 'en')).toBe('—')
+  })
+
+  it('two decimal strings of one amount are the same; a field shows the amount without trailing zeros', () => {
+    expect(sameAmount('38', '38.000000')).toBe(true)
+    expect(sameAmount(null, null)).toBe(true)
+    expect(sameAmount('38', null)).toBe(false)
+    expect(sameAmount('0.30', '0.3')).toBe(true)
+    expect(plainAmount('520.000000')).toBe('520')
+    expect(plainAmount('38.50')).toBe('38.5')
+    expect(plainAmount(null)).toBe('')
+    expect(decimalOf('12.5')?.toFixed(2)).toBe('12.50')
+    expect(decimalOf('12,5')).toBeNull()
+  })
+
+  it('money wall: no JavaScript number on money in this file (no Number(), no parseFloat)', () => {
+    const source = readFileSync(new URL('./decimal-sum.ts', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/\bNumber\(/)
+    expect(source).not.toMatch(/parseFloat/)
+    expect(source).not.toMatch(/\bnew Function\b|\beval\(/)
+  })
+})

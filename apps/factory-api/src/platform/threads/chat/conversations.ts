@@ -1,0 +1,833 @@
+import type { FastifyRequest } from 'fastify'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { anyOf, can, scopeWhere, type Actor, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { orderLifeOf, type LifeNoteKind, type OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import {
+  CHAT_PAGE_MAX,
+  CHAT_RECORD_TYPES,
+  CHAT_SCAN_MAX,
+  COUNT_DAYS,
+  COUNT_THREAD_MAX,
+  isChatRecordType,
+  kindOfChat,
+  lastLineKindOf,
+  partyNameOf,
+  tabShows,
+  type ChatKind,
+  type ChatRecordType,
+  type ChatTab,
+  type GroupIcon,
+  type GroupTone,
+  type LastLineKind,
+} from '@nexus/factory-domain/threads/chat/conversations'
+import { lettersOf } from '@nexus/factory-domain/threads/chat/faces'
+import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
+import { excerptOf } from '@nexus/factory-domain/threads/rules'
+import type { CommandCaller, CommandTx } from '../../../core/command'
+import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
+import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
+import { orderWallFilter } from '../order-wall'
+import { groupFactsOf, mayOnThread, wallScopesOf } from '../records'
+import { contextOf } from '../threads'
+// ---- owr-s1-1 step 3: the portal's list — each record through its partner view, the person's tenant reads after the partner read.
+import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
+import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
+import { PORTAL_CHAT_GROUPS_MANAGE } from '@nexus/factory-domain/threads/chat/permissions'
+import { walledForOutside } from '../../files/content-wall'
+import { kindsOfSession, partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
+import type { PartnerReader } from '../../search/partner/view'
+import { partnerViewOf, viewFits } from '../../search/partner/views'
+import { minePosts } from '../partner/service'
+import { shownFactoryAuthors } from './faces'
+// ---- end owr-s1-1 step 3
+
+/**
+ * The chat list (owr- S1 THE CHAT, owr-s1-1 steps 2–3; LF2 plan/S1-contract.md § 2; design chat.js:27-34 — "an exact replica"):
+ * EVERY chat its reader may read, in one list, with the top-bar count.
+ *
+ *   GET /chat/conversations         office: every SalesOrder and every PortalOrderRequest that is SENT with no order yet, behind the
+ *                                   order wall (#2209); the General (the customer's own Party thread) of every CUSTOMER/BRAND party
+ *                                   it reaches (parties.view); every group of the group wall (D2 a), never a deleted one; never a
+ *                                   draft (a draft has no office chat)
+ *   GET /chat/count                 office: unread messages and unread mentions over the reader's chats with a message in the last
+ *                                   COUNT_DAYS days, at most COUNT_THREAD_MAX threads (`capped`)
+ *
+ * The order (one opaque cursor carries the part it is in): (1) chats WITH a message, newest last message first — ONE statement with
+ * a lateral top-1 message per thread (never a quiet line, never a message hidden for the reader), the walls IN MEMORY before the
+ * page is cut (mayOnThread with the group wall, the record type's gate, the order wall), at most CHAT_SCAN_MAX threads; (2) chats
+ * with NO message — orders, sent requests and groups by their own creation, newest first, each source filtered IN SQL by its wall;
+ * (3) General rows with no message, by the customer's name. The tabs: ALL · UNREAD (unread > 0: part one only) · ORDERS · GROUPS
+ * (General + groups). A list read writes nothing (no read mark).
+ *
+ * Each row: the chat's key and thread, its kind, title FACTS (the web draws the words), picture, an order's life word, a group's
+ * member count, its last line (who — the face rule —, what kind, the first words; a file by name only where the reader may open
+ * it), the reader's unread count (never quiet lines, own messages, messages hidden for the reader) and whether an unread message
+ * names the reader (the @ badge). An office row also names its company and customer; a portal row never does. No amount anywhere.
+ * Server B's search, profiles and "chats with this person" import `readableChatThreads` and `conversationRowsOf`.
+ */
+
+type Reader = FactoryClient | CommandTx
+
+/** One chat thread the reader may read, with its newest message the reader sees. */
+export interface ChatThread {
+  readonly threadId: string
+  readonly recordType: ChatRecordType
+  readonly recordId: string
+  readonly companyId: string | null
+  readonly siteId: string | null
+  readonly partyId: string | null
+  readonly lastMessageId: string
+  readonly lastAt: Date
+}
+
+/** A chat a row is made for: its record, and its thread and last message when it has them. */
+export interface ChatRef {
+  readonly recordType: ChatRecordType
+  readonly recordId: string
+  readonly threadId: string | null
+  readonly lastMessageId: string | null
+}
+
+export interface ChatCounts {
+  readonly newCount: number
+  readonly mentions: number
+}
+
+/** Who reads the rows (the office person, or the portal person and their customer) and how the portal's tenant facts are read. */
+export interface ChatRowReader {
+  readonly door: 'OFFICE' | 'PORTAL'
+  readonly userId: string
+  /** The portal reader's own customer; null for the office. */
+  readonly partyId: string | null
+  readonly actor: Actor
+  /** The portal: the factory's company name (General's title, its picture's letters). */
+  readonly companyName: string | null
+  /** The portal: which of these factory messages' writers it may read by name (the face rule); the office: unused. */
+  shownFactory(messageIds: readonly string[]): Promise<ReadonlySet<string>>
+  /** The portal: which of these messages the reader posted (their posts' audit rows); the office reads the author id. */
+  mine(rows: readonly { readonly id: string; readonly authorKind: string; readonly channel: string }[]): Promise<ReadonlySet<string>>
+  /** The portal: the files of these ids whose content is another customer's (fix-wall-1): never named, never counted. */
+  walled(fileIds: readonly string[]): Promise<ReadonlySet<string>>
+}
+
+export type ChatTitle = { ref: string | null; customerSeq: number | null; subject: string | null; groupName: string | null; customerName: string | null; companyName: string | null }
+export type ChatPicture =
+  | { kind: 'ORDER'; recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; fileId: string | null }
+  | { kind: 'GROUP'; tone: GroupTone; icon: GroupIcon; photoFileId: string | null }
+  | { kind: 'GENERAL'; letters: string }
+export type LastLine = { messageId: string; at: string; author: { name: string | null; you: boolean; hidden: boolean }; kind: LastLineKind; excerpt: string | null; fileName: string | null }
+export type ConversationRow = {
+  key: { recordType: ChatRecordType; recordId: string }
+  threadId: string | null
+  companyId?: string | null
+  party?: { id: string; name: string } | null
+  kind: ChatKind
+  title: ChatTitle
+  picture: ChatPicture
+  life: { life: OrderLife; note: LifeNoteKind | null } | null
+  memberCount: number | null
+  last: LastLine | null
+  unread: number
+  mentioned: boolean
+}
+
+export interface ConversationQuery {
+  readonly tab?: ChatTab | undefined
+  readonly cursor?: string | undefined
+  readonly limit?: number | undefined
+}
+
+export interface ConversationsAnswer {
+  readonly rows: ConversationRow[]
+  readonly nextCursor: string | null
+  readonly unreadChats: number
+}
+
+export interface ChatCountAnswer {
+  readonly unread: number
+  readonly mentions: number
+  readonly capped: boolean
+}
+
+const CHAT_TYPES: readonly string[] = CHAT_RECORD_TYPES
+const NO_COUNTS: ChatCounts = Object.freeze({ newCount: 0, mentions: 0 })
+const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && isUuid(value)))]
+const ORDER_COLUMNS: ScopeColumns = { company: 'companyId', party: 'partyId' }
+const GROUP_COLUMNS: ScopeColumns = { company: { field: 'companyId', nullable: true }, party: 'partyId' }
+const PARTY_COLUMNS: ScopeColumns = { company: { field: 'companyId', nullable: true }, party: 'id' }
+
+// ---- the cursor: the part it is in and the last row's place there --------------------------------------------------------------
+
+/** Part 1: (last message at, thread id) newest first · part 2: (created at, record id) newest first · part 3: (name, party id). */
+export type ChatCursor = { readonly part: 1 | 2; readonly at: Date; readonly id: string } | { readonly part: 3; readonly name: string; readonly id: string }
+
+export const encodeChatCursor = (cursor: ChatCursor): string =>
+  Buffer.from(JSON.stringify(cursor.part === 3 ? [3, cursor.name, cursor.id] : [cursor.part, cursor.at.toISOString(), cursor.id]), 'utf8').toString('base64url')
+
+/** A cursor the screen sent back, or a 400 (null: the first page). */
+export function decodeChatCursor(value: string | undefined): ChatCursor | null {
+  if (value === undefined || value === '') return null
+  try {
+    const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as unknown
+    if (Array.isArray(parsed) && parsed.length === 3 && typeof parsed[1] === 'string' && typeof parsed[2] === 'string' && isUuid(parsed[2])) {
+      if ((parsed[0] === 1 || parsed[0] === 2) && !Number.isNaN(Date.parse(parsed[1]))) return { part: parsed[0], at: new Date(parsed[1]), id: parsed[2] }
+      if (parsed[0] === 3) return { part: 3, name: parsed[1], id: parsed[2] }
+    }
+  } catch {
+    // falls through to the refusal
+  }
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+}
+
+const afterByTime = (row: { readonly at: Date; readonly id: string }, cursor: { readonly at: Date; readonly id: string }): boolean => row.at < cursor.at || (row.at.getTime() === cursor.at.getTime() && row.id < cursor.id)
+const byName = (a: { readonly name: string; readonly id: string }, b: { readonly name: string; readonly id: string }): number => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const createdAfter = (cursor: { readonly at: Date; readonly id: string } | null) => (cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {})
+
+// ---- part 1: the chats with a message ------------------------------------------------------------------------------------------
+
+type CandidateRow = { threadId: string; recordType: string; recordId: string; companyId: string | null; siteId: string | null; partyId: string | null; messageId: string; at: Date }
+
+/** The office's chat threads with a message, newest first (ONE statement; at most `max` + 1 read, so the caller knows "more"). */
+async function officeCandidates(client: Reader, userId: string, max: number, since: Date | null): Promise<CandidateRow[]> {
+  return (client as Prisma.TransactionClient).$queryRaw<CandidateRow[]>`
+    SELECT t."id"::text AS "threadId", t."recordType", t."recordId"::text AS "recordId", t."companyId"::text AS "companyId",
+           t."siteId"::text AS "siteId", t."partyId"::text AS "partyId", last."id"::text AS "messageId", last."at"
+      FROM "Thread" t
+      CROSS JOIN LATERAL (
+        SELECT m."id", m."at"
+          FROM "Message" m
+         WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id"
+           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never a chat's last line
+           AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."tenantId" = m."tenantId" AND h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
+         ORDER BY m."at" DESC, m."id" DESC
+         LIMIT 1
+      ) last
+     WHERE t."recordType" = ANY(${[...CHAT_TYPES]}::text[])
+       AND t."lastMessageAt" IS NOT NULL
+       AND (${since}::timestamptz IS NULL OR last."at" >= ${since}::timestamptz)
+     ORDER BY last."at" DESC, t."id" DESC
+     LIMIT ${max + 1}`
+}
+
+const toThread = (row: CandidateRow): ChatThread | null =>
+  isChatRecordType(row.recordType) ? { threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, lastMessageId: row.messageId, lastAt: row.at } : null
+
+/**
+ * The office's walls over chat threads, IN MEMORY before any page is cut: threads.read and the record type's gate (mayOnThread, with
+ * the group wall for a group), the order wall for an order and a request (orders.view, or orders.view.own on an order the reader is
+ * on), a request only while it is SENT with no order yet (a draft has no office chat), a General only of a CUSTOMER or BRAND party
+ * the reader may view (parties.view), a group never once deleted.
+ */
+async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[]): Promise<ChatThread[]> {
+  if (threads.length === 0) return []
+  const actor = actorOf(context)
+  const scopeOf = await wallScopesOf(client, threads)
+  const wall = await orderWallFilter(client, context)
+  const partyIds = unique(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))
+  const customers = new Set(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds }, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })).map((party) => party.id))
+  const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
+  const sent = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, status: 'SENT', salesOrderId: null }, select: { id: true } })).map((request) => request.id))
+  return threads.filter((thread) => {
+    const scope = scopeOf(thread)
+    if (!mayOnThread(actor, THREADS_READ, thread.recordType, scope)) return false
+    const record = { type: thread.recordType, id: thread.recordId }
+    switch (thread.recordType) {
+      case 'SalesOrder':
+        return wall(record, scope)
+      case 'PortalOrderRequest':
+        return sent.has(thread.recordId) && wall(record, scope)
+      case 'Party':
+        return customers.has(thread.recordId) && can(actor, PARTIES_VIEW, scope)
+      case 'ChatGroup':
+        return scope.group !== null && scope.group !== undefined && !scope.group.deleted
+    }
+  })
+}
+
+/**
+ * The chat threads with a message the reader may read, newest first — the ONE scope of the chat list, the top-bar count and server
+ * B's search, profiles and "chats with this person". `since`: only threads whose last message is that recent. `capped`: more threads
+ * than `max` had a message (the oldest are left out, never a wrong "all"). The office here; the portal's: portalChatThreads.
+ */
+export async function readableChatThreads(client: Reader, context: RequestContext, options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
+  if (context.audience !== 'office') return { threads: [], capped: false }
+  const found = await officeCandidates(client, context.actorId, options.max, options.since ?? null)
+  const capped = found.length > options.max
+  const threads = found.slice(0, options.max).flatMap((row) => toThread(row) ?? [])
+  return { threads: await officeWalled(client, context, threads), capped }
+}
+
+// ---- unread: the reader's own marks ---------------------------------------------------------------------------------------------
+
+/**
+ * Each thread's messages new to the reader and how many of them name the reader, in ONE grouped read (as reads.ts unreadCounts; plus
+ * the messages the reader hid). New = after the reader's own mark, never a quiet line; the office leaves out its own (author id); a
+ * portal person counts only messages shared with its party (row-level security and `audience`), its own posts moved its mark. Names
+ * the reader: an office note's mention (MessageMention, the office only) or a chat mention (ChatMention). Two statements, never one
+ * with both: the partner role holds no grant on a message's author or on MessageMention.
+ */
+export async function unreadOf(client: Reader, who: { readonly userId: string; readonly office: boolean }, threadIds: readonly string[]): Promise<Map<string, ChatCounts>> {
+  const ids = unique(threadIds)
+  if (ids.length === 0) return new Map()
+  const me = who.userId
+  const rows = who.office
+    ? await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
+        SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
+               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageMention" mm WHERE mm."messageId" = m."id" AND mm."userId" = ${me}::uuid)
+                                    OR EXISTS (SELECT 1 FROM "ChatMention" cm WHERE cm."messageId" = m."id" AND cm."userId" = ${me}::uuid)))::int AS "mentions"
+          FROM "Message" m
+          LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${me}::uuid
+          LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
+         WHERE m."threadId" = ANY(${ids}::uuid[])
+           AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
+           AND m."authorId" IS DISTINCT FROM ${me}::uuid
+           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+           AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+         GROUP BY m."threadId"`
+    : await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
+        SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
+               (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "ChatMention" cm WHERE cm."messageId" = m."id" AND cm."userId" = ${me}::uuid)))::int AS "mentions"
+          FROM "Message" m
+          LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${me}::uuid
+          LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
+         WHERE m."threadId" = ANY(${ids}::uuid[])
+           AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
+           AND m."audience" = 'PARTNER'
+           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
+           AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+         GROUP BY m."threadId"`
+  return new Map(rows.map((row) => [row.threadId, { newCount: row.newCount, mentions: row.mentions }] as const))
+}
+
+// ---- parts 2 and 3 (office): the chats with no message ------------------------------------------------------------------------
+
+type QuietChat = { readonly recordType: ChatRecordType; readonly id: string; readonly at: Date }
+
+/** The office's chat records whose thread has a message (they belong to part one, or to nobody: the walls). */
+async function officeRecordsWithMessage(client: Reader): Promise<Map<string, Set<string>>> {
+  const rows = await client.thread.findMany({ where: { recordType: { in: [...CHAT_TYPES] }, lastMessageAt: { not: null } }, select: { recordType: true, recordId: true } })
+  const out = new Map<string, Set<string>>(CHAT_TYPES.map((type) => [type, new Set<string>()] as const))
+  for (const row of rows) out.get(row.recordType)?.add(row.recordId)
+  return out
+}
+
+/**
+ * Part 2 for the office: orders (orders.view, or the orders.view.own reader's own), sent requests with no order yet and the groups of
+ * the group wall, none with a message, by creation newest first — each filtered IN SQL by its wall, then merged; a group's wall is
+ * asked once more in memory (mayOnThread over its facts).
+ */
+async function officeQuietChats(client: Reader, context: OfficeContext, tab: ChatTab, after: { at: Date; id: string } | null, take: number, withMessage: Map<string, Set<string>>): Promise<QuietChat[]> {
+  if (tab === 'UNREAD' || take <= 0) return []
+  const actor = actorOf(context)
+  const threadsRead = scopeWhere(actor, THREADS_READ, ORDER_COLUMNS)
+  const out: QuietChat[] = []
+  if (tab === 'ALL' || tab === 'ORDERS') {
+    const own = await ownOrdersOf(client, context)
+    const orders = await client.salesOrder.findMany({
+      where: { AND: [seenOrdersWhere(context, own), threadsRead as Prisma.SalesOrderWhereInput, { id: { notIn: [...(withMessage.get('SalesOrder') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
+    const requests = await client.portalOrderRequest.findMany({
+      where: { AND: [seenRequestsWhere(context, own), threadsRead as Prisma.PortalOrderRequestWhereInput, { status: 'SENT', salesOrderId: null }, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    for (const request of requests) out.push({ recordType: 'PortalOrderRequest', id: request.id, at: request.createdAt })
+  }
+  if (tab === 'ALL' || tab === 'GROUPS') {
+    // D2 (a) IN SQL: a member, or sales / the owner over the group's customer; threads.read over it; never a deleted group.
+    const groupWall: WhereClause = anyOf([{ members: { some: { userId: context.actorId, endedAt: null } } }, scopeWhere(actor, THREADS_GROUPS_MANAGE_OWN, GROUP_COLUMNS), scopeWhere(actor, THREADS_GROUPS_MANAGE, GROUP_COLUMNS)])
+    const groups = await client.chatGroup.findMany({
+      where: { AND: [{ deletedAt: null }, scopeWhere(actor, THREADS_READ, GROUP_COLUMNS) as Prisma.ChatGroupWhereInput, groupWall as Prisma.ChatGroupWhereInput, { id: { notIn: [...(withMessage.get('ChatGroup') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    const facts = await groupFactsOf(client, groups.map((group) => group.id))
+    for (const group of groups) {
+      const scope = facts.get(group.id)
+      if (scope && mayOnThread(actor, THREADS_READ, 'ChatGroup', scope)) out.push({ recordType: 'ChatGroup', id: group.id, at: group.createdAt })
+    }
+  }
+  return out.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, take)
+}
+
+/** The most General rows with no message one read sorts by name (a tenant's customers). */
+const GENERAL_MAX = 2000
+
+/** Part 3 for the office: the General of every ACTIVE customer or brand it may view with no message yet, by the customer's name. */
+async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Map<string, Set<string>>): Promise<{ id: string; name: string }[]> {
+  const parties = await client.party.findMany({
+    where: {
+      AND: [
+        scopeWhere(actor, PARTIES_VIEW, PARTY_COLUMNS) as Prisma.PartyWhereInput,
+        scopeWhere(actor, THREADS_READ, PARTY_COLUMNS) as Prisma.PartyWhereInput,
+        { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE' },
+        { id: { notIn: [...(withMessage.get('Party') ?? [])] } },
+      ],
+    },
+    take: GENERAL_MAX,
+    select: { id: true, legalName: true, tradeName: true },
+  })
+  return parties.map((party) => ({ id: party.id, name: partyNameOf(party) })).sort(byName)
+}
+
+// ---- the rows ------------------------------------------------------------------------------------------------------------------
+
+const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true } as const satisfies Prisma.MessageSelect
+/** THE TRAP: the office's read alone names the author id (the partner role has no grant on it: a portal read would fail). */
+const LAST_OFFICE = { ...LAST_COMMON, authorId: true } as const satisfies Prisma.MessageSelect
+type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { authorId?: string | null }
+
+const lifeOf = (answer: ReturnType<typeof orderLifeOf>): ConversationRow['life'] => ({ life: answer.life, note: answer.note?.kind ?? null })
+
+/**
+ * The rows of these chats for this reader, in the order given (a chat whose record is gone for the reader is left out). Each row's
+ * facts in a few reads per record type; `counts` the reader's unread and mentions by thread id (a chat with no thread: 0).
+ */
+export async function conversationRowsOf(client: Reader, reader: ChatRowReader, refs: readonly ChatRef[], counts: ReadonlyMap<string, ChatCounts> = new Map()): Promise<ConversationRow[]> {
+  if (refs.length === 0) return []
+  const office = reader.door === 'OFFICE'
+  const idsOf = (type: ChatRecordType) => unique(refs.filter((ref) => ref.recordType === type).map((ref) => ref.recordId))
+  const orderIds = idsOf('SalesOrder')
+  const requestIds = idsOf('PortalOrderRequest')
+  const generalIds = idsOf('Party')
+  const groupIds = idsOf('ChatGroup')
+  // One after another: a scoped client is one transaction (no Promise.all on it).
+  const orders = orderIds.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, status: true, pictureFileId: true } })
+  const madeFrom = orderIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds } }, select: { salesOrderId: true, subject: true } })
+  const requests = requestIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, companyId: true, partyId: true, number: true, status: true, subject: true, pictureFileId: true } })
+  const groups = groupIds.length === 0 ? [] : await client.chatGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, companyId: true, partyId: true, name: true, tone: true, icon: true, photoFileId: true } })
+  const members = groupIds.length === 0 ? [] : await client.chatGroupMember.findMany({ where: { groupId: { in: groupIds }, endedAt: null }, select: { groupId: true } })
+  const partyIds = unique([...generalIds, ...orders.map((row) => row.partyId), ...requests.map((row) => row.partyId), ...groups.map((row) => row.partyId)])
+  const parties = new Map((partyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, companyId: true, legalName: true, tradeName: true } })).map((party) => [party.id, party] as const))
+  // The last lines: the messages, which were deleted for everyone, their first files.
+  const lastIds = unique(refs.map((ref) => ref.lastMessageId))
+  const lastRows = (lastIds.length === 0 ? [] : await client.message.findMany({ where: { id: { in: lastIds } }, select: office ? LAST_OFFICE : LAST_COMMON })) as LastRow[]
+  const lastOf = new Map(lastRows.map((row) => [row.id, row] as const))
+  const erased = new Set(lastIds.length === 0 ? [] : (await client.messageErasure.findMany({ where: { messageId: { in: lastIds } }, select: { messageId: true } })).map((row) => row.messageId))
+  const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
+  const fileRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, kind: true, originalName: true, priced: true, status: true, visibility: true } })
+  const walled = office ? new Set<string>() : await reader.walled(firstFileIds)
+  const sees = seesPrices(reader.actor)
+  const files = new Map(
+    fileRows
+      .filter((file) => (office ? can(reader.actor, FILES_READ, { companyId: file.companyId }) : file.status === 'AVAILABLE' && (file.visibility as string[]).includes('PARTNER') && !walled.has(file.id)))
+      .map((file) => [file.id, { kind: file.kind as string, name: mayOpenPriced(file, sees) ? file.originalName : null }] as const),
+  )
+  // The face rule of the last line's writer: the office reads every name; the portal its own people's and the pool's only.
+  const factoryRows = lastRows.filter((row) => row.direction !== 'INBOUND')
+  const shown = office ? new Set<string>() : await reader.shownFactory(factoryRows.map((row) => row.id))
+  const mine = office ? new Set<string>() : await reader.mine(lastRows)
+
+  const lastLineOf = (ref: ChatRef): LastLine | null => {
+    const row = ref.lastMessageId ? lastOf.get(ref.lastMessageId) : undefined
+    if (!row) return null
+    const deleted = erased.has(row.id)
+    const file = deleted ? undefined : row.attachmentFileIds.map((fileId) => files.get(fileId)).find((seen) => seen !== undefined)
+    const factory = row.direction !== 'INBOUND'
+    const author = office
+      ? { name: row.authorName, you: row.authorId === reader.userId, hidden: false }
+      : factory
+        ? shown.has(row.id) ? { name: row.authorName, you: false, hidden: false } : { name: null, you: false, hidden: true }
+        : { name: row.authorName, you: mine.has(row.id), hidden: false }
+    const excerpt = deleted ? null : excerptOf(row.bodyText) || null
+    return { messageId: row.id, at: toUtcIso(row.at), author, kind: lastLineKindOf({ deleted, fileKind: file?.kind ?? null, authorKind: row.authorKind }), excerpt, fileName: file?.name ?? null }
+  }
+  const officeKeys = (companyId: string | null, partyId: string | null) => {
+    if (!office) return {}
+    const party = partyId ? parties.get(partyId) : undefined
+    return { companyId, party: party ? { id: party.id, name: partyNameOf(party) } : null }
+  }
+  const counted = (ref: ChatRef) => (ref.threadId ? (counts.get(ref.threadId) ?? NO_COUNTS) : NO_COUNTS)
+  const common = (ref: ChatRef) => {
+    const count = counted(ref)
+    return { key: { recordType: ref.recordType, recordId: ref.recordId }, threadId: ref.threadId, kind: kindOfChat(ref.recordType), last: lastLineOf(ref), unread: count.newCount, mentioned: count.mentions > 0 }
+  }
+  const nameOf = (partyId: string | null): string | null => {
+    const party = partyId ? parties.get(partyId) : undefined
+    return party ? partyNameOf(party) : null
+  }
+
+  const rows: ConversationRow[] = []
+  for (const ref of refs) {
+    switch (ref.recordType) {
+      case 'SalesOrder': {
+        const order = orders.find((row) => row.id === ref.recordId)
+        if (!order) continue
+        rows.push({
+          ...common(ref),
+          ...officeKeys(order.companyId, order.partyId),
+          title: { ref: office ? order.number : null, customerSeq: order.customerSeq, subject: madeFrom.find((row) => row.salesOrderId === order.id)?.subject ?? null, groupName: null, customerName: office ? nameOf(order.partyId) : null, companyName: null },
+          picture: { kind: 'ORDER', recordType: 'SalesOrder', recordId: order.id, fileId: order.pictureFileId },
+          life: lifeOf(orderLifeOf({ order: { status: order.status as SalesOrderStatus } })),
+          memberCount: null,
+        })
+        break
+      }
+      case 'PortalOrderRequest': {
+        const request = requests.find((row) => row.id === ref.recordId)
+        if (!request) continue
+        rows.push({
+          ...common(ref),
+          ...officeKeys(request.companyId, request.partyId),
+          // D7: a draft or a sent order has no number for the customer; the office names its request number.
+          title: { ref: office ? request.number : null, customerSeq: null, subject: request.subject, groupName: null, customerName: office ? nameOf(request.partyId) : null, companyName: null },
+          picture: { kind: 'ORDER', recordType: 'PortalOrderRequest', recordId: request.id, fileId: request.pictureFileId },
+          life: lifeOf(orderLifeOf({ request: { status: request.status as RequestStatus } })),
+          memberCount: null,
+        })
+        break
+      }
+      case 'Party': {
+        const party = parties.get(ref.recordId)
+        if (!party) continue
+        const name = partyNameOf(party)
+        rows.push({
+          ...common(ref),
+          ...officeKeys(party.companyId, party.id),
+          title: { ref: null, customerSeq: null, subject: null, groupName: null, customerName: office ? name : null, companyName: office ? null : reader.companyName },
+          picture: { kind: 'GENERAL', letters: lettersOf(office ? name : reader.companyName) },
+          life: null,
+          memberCount: null,
+        })
+        break
+      }
+      case 'ChatGroup': {
+        const group = groups.find((row) => row.id === ref.recordId)
+        if (!group) continue
+        rows.push({
+          ...common(ref),
+          ...officeKeys(group.companyId, group.partyId),
+          title: { ref: null, customerSeq: null, subject: null, groupName: group.name, customerName: office ? nameOf(group.partyId) : null, companyName: null },
+          picture: { kind: 'GROUP', tone: group.tone as GroupTone, icon: group.icon as GroupIcon, photoFileId: group.photoFileId },
+          life: null,
+          memberCount: members.filter((member) => member.groupId === group.id).length,
+        })
+        break
+      }
+    }
+  }
+  return rows
+}
+
+/** One chat's row for this reader (null: its record is gone for the reader). */
+export async function conversationRowOf(client: Reader, reader: ChatRowReader, ref: ChatRef, counts?: ReadonlyMap<string, ChatCounts>): Promise<ConversationRow | null> {
+  return (await conversationRowsOf(client, reader, [ref], counts))[0] ?? null
+}
+
+/** The office person's row reader (the office reads every name and its own files' rules). */
+export function officeRowReader(context: OfficeContext): ChatRowReader {
+  return {
+    door: 'OFFICE',
+    userId: context.actorId,
+    partyId: null,
+    actor: actorOf(context),
+    companyName: null,
+    shownFactory: async () => new Set<string>(),
+    mine: async () => new Set<string>(),
+    walled: async () => new Set<string>(),
+  }
+}
+
+// ---- the office's routes -------------------------------------------------------------------------------------------------------
+
+type Picked = { readonly ref: ChatRef; readonly cursor: ChatCursor }
+
+function officeOf(caller: CommandCaller): OfficeContext {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  return context
+}
+
+/** GET /chat/conversations (office): one page of every chat the reader may read (see the module's head). */
+export async function officeConversations(caller: CommandCaller, query: ConversationQuery): Promise<ConversationsAnswer> {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const tab: ChatTab = query.tab ?? 'ALL'
+  const limit = Math.min(Math.max(query.limit ?? CHAT_PAGE_MAX, 1), CHAT_PAGE_MAX)
+  const cursor = decodeChatCursor(query.cursor)
+  return caller.withClient(async (client) => {
+    const { threads } = await readableChatThreads(client, context, { max: CHAT_SCAN_MAX })
+    const counts = await unreadOf(client, { userId: context.actorId, office: true }, threads.map((thread) => thread.threadId))
+    const unreadChats = threads.filter((thread) => (counts.get(thread.threadId)?.newCount ?? 0) > 0).length
+    const picked: Picked[] = []
+    // (1) the chats with a message, newest first.
+    if (!cursor || cursor.part === 1) {
+      for (const thread of threads) {
+        if (picked.length > limit) break
+        if (!tabShows(tab, thread.recordType)) continue
+        if (tab === 'UNREAD' && (counts.get(thread.threadId)?.newCount ?? 0) === 0) continue
+        if (cursor && !afterByTime({ at: thread.lastAt, id: thread.threadId }, cursor as { at: Date; id: string })) continue
+        picked.push({ ref: { recordType: thread.recordType, recordId: thread.recordId, threadId: thread.threadId, lastMessageId: thread.lastMessageId }, cursor: { part: 1, at: thread.lastAt, id: thread.threadId } })
+      }
+    }
+    // (2) the chats with no message, newest creation first; (3) the General rows with no message, by name.
+    if (picked.length <= limit && tab !== 'UNREAD' && (!cursor || cursor.part !== 3)) {
+      const withMessage = await officeRecordsWithMessage(client)
+      const after = cursor?.part === 2 ? { at: cursor.at, id: cursor.id } : null
+      for (const chat of await officeQuietChats(client, context, tab, after, limit + 1 - picked.length, withMessage)) {
+        picked.push({ ref: { recordType: chat.recordType, recordId: chat.id, threadId: null, lastMessageId: null }, cursor: { part: 2, at: chat.at, id: chat.id } })
+      }
+      if (picked.length <= limit && (tab === 'ALL' || tab === 'GROUPS')) picked.push(...(await generalsAfter(client, actor, withMessage, null, limit + 1 - picked.length)))
+    } else if (picked.length <= limit && cursor?.part === 3 && (tab === 'ALL' || tab === 'GROUPS')) {
+      picked.push(...(await generalsAfter(client, actor, await officeRecordsWithMessage(client), cursor, limit + 1 - picked.length)))
+    }
+    const page = picked.slice(0, limit)
+    const rows = await conversationRowsOf(client, officeRowReader(context), page.map((pick) => pick.ref), counts)
+    return { rows, nextCursor: picked.length > limit && page.length > 0 ? encodeChatCursor(page[page.length - 1]!.cursor) : null, unreadChats }
+  })
+}
+
+/** Part 3's General rows after the cursor (by name), as picks. */
+async function generalsAfter(client: Reader, actor: Actor, withMessage: Map<string, Set<string>>, cursor: { readonly name: string; readonly id: string } | null, take: number): Promise<Picked[]> {
+  if (take <= 0) return []
+  const generals = (await officeQuietGenerals(client, actor, withMessage)).filter((general) => !cursor || byName(general, cursor) > 0).slice(0, take)
+  return generals.map((general) => ({ ref: { recordType: 'Party', recordId: general.id, threadId: null, lastMessageId: null }, cursor: { part: 3, name: general.name, id: general.id } }))
+}
+
+/** GET /chat/count (office): unread messages and mentions over the reader's recent chats (see the module's head). */
+export async function officeChatCount(caller: CommandCaller): Promise<ChatCountAnswer> {
+  const context = officeOf(caller)
+  const since = new Date(serverClock.now().getTime() - COUNT_DAYS * 24 * 60 * 60_000)
+  return caller.withClient(async (client) => {
+    const { threads, capped } = await readableChatThreads(client, context, { max: COUNT_THREAD_MAX, since })
+    const counts = await unreadOf(client, { userId: context.actorId, office: true }, threads.map((thread) => thread.threadId))
+    let unread = 0
+    let mentions = 0
+    for (const count of counts.values()) {
+      unread += count.newCount
+      mentions += count.mentions
+    }
+    return { unread, mentions, capped }
+  })
+}
+
+// ---- owr-s1-1 step 3: the portal's chat list and count ----------------------------------------------------------------------------
+/**
+ * The portal's chat list (LF2 plan/S1-contract.md § 2 GET /portal/chat/conversations):
+ *
+ *   General first, always (the customer's own Party thread; `threadId` null and `last` null while it has no message) · then its chats
+ *   WITH a message shared with the party, newest first · then the chats with NO such message, newest creation first: every group of
+ *   its party it may see (one of its people, or portal.chatGroups.manage) and every order and request of its party it may open —
+ *   drafts too for whoever keeps the party's drafts (the request's partner view's rule, mirrored in SQL; the view stays the last
+ *   check). Only PARTNER messages count: an office note is never `last`, never unread.
+ *
+ * Every row is read in the PARTNER scope (the party's row-level security first) and each record passes its partner view for the person
+ * (search/partner/views: the group's view keeps the group wall) and threads.read over its company and the party. The faces and "you"
+ * are read in the person's tenant scope only after (the face rule: an office writer not given to the customer, a system or nameless
+ * writer is "The factory").
+ */
+
+type PortalCandidateRow = { threadId: string; recordType: string; recordId: string; companyId: string | null; partyId: string | null; messageId: string; at: Date }
+
+/** The party's chat threads with a PARTNER message, newest first, in the partner scope (never the thread's last activity: no grant). */
+async function portalCandidates(client: FactoryClient, userId: string, partyId: string, max: number, since: Date | null): Promise<PortalCandidateRow[]> {
+  return client.$queryRaw<PortalCandidateRow[]>`
+    SELECT t."id"::text AS "threadId", t."recordType", t."recordId"::text AS "recordId", t."companyId"::text AS "companyId",
+           t."partyId"::text AS "partyId", last."id"::text AS "messageId", last."at"
+      FROM "Thread" t
+      CROSS JOIN LATERAL (
+        SELECT m."id", m."at"
+          FROM "Message" m
+         WHERE m."threadId" = t."id" AND m."audience" = 'PARTNER'
+           AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never a chat's last line
+           AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${userId}::uuid)
+         ORDER BY m."at" DESC, m."id" DESC
+         LIMIT 1
+      ) last
+     WHERE t."recordType" = ANY(${[...CHAT_TYPES]}::text[])
+       AND t."partyId" = ${partyId}::uuid
+       AND (${since}::timestamptz IS NULL OR last."at" >= ${since}::timestamptz)
+     ORDER BY last."at" DESC, t."id" DESC
+     LIMIT ${max + 1}`
+}
+
+/** What the portal person opens of these records (each type's partner view, the person's kinds, threads.read): `type:id` → its status. */
+async function portalOpened(client: FactoryClient, caller: PartnerCaller, reader: PartnerReader, kinds: readonly PartnerKind[], refs: readonly { readonly recordType: string; readonly recordId: string }[]): Promise<Map<string, string | null>> {
+  const opened = new Map<string, string | null>()
+  for (const type of new Set(refs.map((ref) => ref.recordType))) {
+    const view = partnerViewOf(type)
+    if (!view || !viewFits(view, kinds)) continue
+    for (const record of await view.read(client, unique(refs.filter((ref) => ref.recordType === type).map((ref) => ref.recordId)), reader)) {
+      if (can(caller.actor, THREADS_READ, { companyId: record.companyId, partyId: caller.context.partyId })) opened.set(`${type}:${record.id}`, record.status)
+    }
+  }
+  return opened
+}
+
+/**
+ * The portal person's chat threads with a PARTNER message, newest first (the walls before any cut): its partner view opens the record,
+ * a request only while it has no order yet (its order is the chat), never a deleted group. `capped`: more than `max` had one.
+ */
+export async function portalChatThreads(client: FactoryClient, caller: PartnerCaller, reader: PartnerReader, kinds: readonly PartnerKind[], options: { readonly max: number; readonly since?: Date | null }): Promise<{ threads: ChatThread[]; capped: boolean }> {
+  const found = await portalCandidates(client, caller.context.actorId, caller.context.partyId, options.max, options.since ?? null)
+  const capped = found.length > options.max
+  const threads = found.slice(0, options.max).flatMap((row) => toThread({ ...row, siteId: null }) ?? [])
+  if (threads.length === 0) return { threads, capped }
+  const opened = await portalOpened(client, caller, reader, kinds, threads)
+  const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
+  const withoutOrder = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, salesOrderId: null }, select: { id: true } })).map((request) => request.id))
+  return {
+    threads: threads.filter((thread) => {
+      const key = `${thread.recordType}:${thread.recordId}`
+      if (!opened.has(key)) return false
+      if (thread.recordType === 'PortalOrderRequest') return withoutOrder.has(thread.recordId)
+      if (thread.recordType === 'ChatGroup') return opened.get(key) !== 'DELETED'
+      return true
+    }),
+    capped,
+  }
+}
+
+/** The portal's chat records whose thread has a message shared with the party (row-level security: its own threads only). */
+async function portalRecordsWithMessage(client: FactoryClient): Promise<Map<string, Set<string>>> {
+  const rows = await client.$queryRaw<{ recordType: string; recordId: string }[]>`
+    SELECT DISTINCT t."recordType", t."recordId"::text AS "recordId"
+      FROM "Thread" t
+     WHERE t."recordType" = ANY(${[...CHAT_TYPES]}::text[])
+       AND EXISTS (SELECT 1 FROM "Message" m WHERE m."threadId" = t."id" AND m."audience" = 'PARTNER' AND m."eventKey" IS NULL)`
+  const out = new Map<string, Set<string>>(CHAT_TYPES.map((type) => [type, new Set<string>()] as const))
+  for (const row of rows) out.get(row.recordType)?.add(row.recordId)
+  return out
+}
+
+/**
+ * Part 2 for the portal: its groups (one of the people, or the buyer's right; never deleted), orders and requests with no order yet
+ * (drafts only for a draft keeper, as the request's view says), none with a shared message, newest creation first — filtered IN SQL,
+ * then each record through its partner view (the last check).
+ */
+async function portalQuietChats(client: FactoryClient, caller: PartnerCaller, reader: PartnerReader, kinds: readonly PartnerKind[], tab: ChatTab, after: { at: Date; id: string } | null, take: number, withMessage: Map<string, Set<string>>): Promise<QuietChat[]> {
+  if (tab === 'UNREAD' || take <= 0) return []
+  const actor = caller.actor
+  const out: QuietChat[] = []
+  if (tab === 'ALL' || tab === 'ORDERS') {
+    const threadsRead = scopeWhere(actor, THREADS_READ, ORDER_COLUMNS)
+    const orders = await client.salesOrder.findMany({
+      where: { AND: [threadsRead as Prisma.SalesOrderWhereInput, { id: { notIn: [...(withMessage.get('SalesOrder') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    for (const order of orders) out.push({ recordType: 'SalesOrder', id: order.id, at: order.createdAt })
+    // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL).
+    const draftRule = anyOf([{ status: { not: 'DRAFT' } }, { AND: [{ status: 'DRAFT' }, scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS)] }])
+    const requests = await client.portalOrderRequest.findMany({
+      where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, draftRule as Prisma.PortalOrderRequestWhereInput, { salesOrderId: null }, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    for (const request of requests) out.push({ recordType: 'PortalOrderRequest', id: request.id, at: request.createdAt })
+  }
+  if (tab === 'ALL' || tab === 'GROUPS') {
+    const groupWall: WhereClause = anyOf([{ members: { some: { userId: caller.context.actorId, endedAt: null } } }, scopeWhere(actor, PORTAL_CHAT_GROUPS_MANAGE, GROUP_COLUMNS)])
+    const groups = await client.chatGroup.findMany({
+      where: { AND: [{ deletedAt: null }, scopeWhere(actor, THREADS_READ, GROUP_COLUMNS) as Prisma.ChatGroupWhereInput, groupWall as Prisma.ChatGroupWhereInput, { id: { notIn: [...(withMessage.get('ChatGroup') ?? [])] } }, createdAfter(after)] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: { id: true, createdAt: true },
+    })
+    for (const group of groups) out.push({ recordType: 'ChatGroup', id: group.id, at: group.createdAt })
+  }
+  const opened = await portalOpened(client, caller, reader, kinds, out.map((chat) => ({ recordType: chat.recordType, recordId: chat.id })))
+  return out
+    .filter((chat) => opened.has(`${chat.recordType}:${chat.id}`))
+    .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .slice(0, take)
+}
+
+/** The portal person's row reader: the face rule and "you" read in the person's tenant scope after the partner read. */
+export function portalRowReader(request: FastifyRequest, caller: PartnerCaller, reader: PartnerReader): ChatRowReader {
+  return {
+    door: 'PORTAL',
+    userId: caller.context.actorId,
+    partyId: caller.context.partyId,
+    actor: caller.actor,
+    companyName: caller.session.company.name,
+    shownFactory: (messageIds) => (messageIds.length === 0 ? Promise.resolve(new Set<string>()) : reader.inTenant((db) => shownFactoryAuthors(db, caller.context.partyId, messageIds))),
+    mine: (rows) => minePosts(request, caller, rows),
+    walled: (fileIds) => (fileIds.length === 0 ? Promise.resolve(new Set<string>()) : walledForOutside(request as unknown as CommandCaller, fileIds)),
+  }
+}
+
+/** GET /portal/chat/conversations: one page of the portal person's chats (see above). */
+export async function portalConversations(request: FastifyRequest, query: ConversationQuery): Promise<ConversationsAnswer> {
+  const caller = partnerCallerOf(request)
+  const reader = partnerReaderOf(request, caller)
+  const tab: ChatTab = query.tab ?? 'ALL'
+  const limit = Math.min(Math.max(query.limit ?? CHAT_PAGE_MAX, 1), CHAT_PAGE_MAX)
+  const cursor = decodeChatCursor(query.cursor)
+  if (cursor?.part === 3) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  const partyId = caller.context.partyId
+  return request.withClient(async (client) => {
+    const kinds = await kindsOfSession(client, caller)
+    const { threads } = await portalChatThreads(client, caller, reader, kinds, { max: CHAT_SCAN_MAX })
+    // General: the party's own thread (its row-level security: the party's own), shown first on the first page.
+    const generalThread = await client.thread.findFirst({ where: { recordType: 'Party', recordId: partyId }, select: { id: true } })
+    const generalOpens = (await portalOpened(client, caller, reader, kinds, [{ recordType: 'Party', recordId: partyId }])).has(`Party:${partyId}`)
+    const counts = await unreadOf(client, { userId: caller.context.actorId, office: false }, unique([...threads.map((thread) => thread.threadId), generalThread?.id]))
+    const others = threads.filter((thread) => thread.recordType !== 'Party')
+    const generalLast = threads.find((thread) => thread.recordType === 'Party' && thread.recordId === partyId) ?? null
+    const unreadChats = threads.filter((thread) => (counts.get(thread.threadId)?.newCount ?? 0) > 0).length
+    const picked: Picked[] = []
+    const generalUnread = generalThread ? (counts.get(generalThread.id)?.newCount ?? 0) : 0
+    if (!cursor && generalOpens && (tab === 'ALL' || tab === 'GROUPS' || (tab === 'UNREAD' && generalUnread > 0))) {
+      picked.push({ ref: { recordType: 'Party', recordId: partyId, threadId: generalThread?.id ?? null, lastMessageId: generalLast?.lastMessageId ?? null }, cursor: { part: 1, at: new Date(8.64e15), id: 'ffffffff-ffff-7fff-bfff-ffffffffffff' } })
+    }
+    if (!cursor || cursor.part === 1) {
+      for (const thread of others) {
+        if (picked.length > limit) break
+        if (!tabShows(tab, thread.recordType)) continue
+        if (tab === 'UNREAD' && (counts.get(thread.threadId)?.newCount ?? 0) === 0) continue
+        if (cursor && !afterByTime({ at: thread.lastAt, id: thread.threadId }, cursor as { at: Date; id: string })) continue
+        picked.push({ ref: { recordType: thread.recordType, recordId: thread.recordId, threadId: thread.threadId, lastMessageId: thread.lastMessageId }, cursor: { part: 1, at: thread.lastAt, id: thread.threadId } })
+      }
+    }
+    if (picked.length <= limit && tab !== 'UNREAD') {
+      const withMessage = await portalRecordsWithMessage(client)
+      const after = cursor?.part === 2 ? { at: cursor.at, id: cursor.id } : null
+      for (const chat of await portalQuietChats(client, caller, reader, kinds, tab, after, limit + 1 - picked.length, withMessage)) {
+        // A thread with only office notes or quiet lines is still a chat with no message for the portal (nothing in it is theirs).
+        picked.push({ ref: { recordType: chat.recordType, recordId: chat.id, threadId: null, lastMessageId: null }, cursor: { part: 2, at: chat.at, id: chat.id } })
+      }
+    }
+    const page = picked.slice(0, limit)
+    const rows = await conversationRowsOf(client, portalRowReader(request, caller, reader), page.map((pick) => pick.ref), counts)
+    return { rows, nextCursor: picked.length > limit && page.length > 0 ? encodeChatCursor(page[page.length - 1]!.cursor) : null, unreadChats }
+  })
+}
+
+/** GET /portal/chat/count: unread messages and mentions over the portal person's recent chats (the same 500-thread cap). */
+export async function portalChatCount(request: FastifyRequest): Promise<ChatCountAnswer> {
+  const caller = partnerCallerOf(request)
+  const reader = partnerReaderOf(request, caller)
+  const since = new Date(serverClock.now().getTime() - COUNT_DAYS * 24 * 60 * 60_000)
+  return request.withClient(async (client) => {
+    const kinds = await kindsOfSession(client, caller)
+    const { threads, capped } = await portalChatThreads(client, caller, reader, kinds, { max: COUNT_THREAD_MAX, since })
+    const counts = await unreadOf(client, { userId: caller.context.actorId, office: false }, threads.map((thread) => thread.threadId))
+    let unread = 0
+    let mentions = 0
+    for (const count of counts.values()) {
+      unread += count.newCount
+      mentions += count.mentions
+    }
+    return { unread, mentions, capped }
+  })
+}
+// ---- end owr-s1-1 step 3

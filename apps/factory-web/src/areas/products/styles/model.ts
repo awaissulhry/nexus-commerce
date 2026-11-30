@@ -2,6 +2,7 @@ import type { Tone } from '@nexus/ui/primitives'
 import { nextGroup } from '@nexus/factory-domain/product/routing/parallel'
 import { ROUTING_BLOCKERS, ROUTING_ISSUE_CODES } from '@nexus/factory-domain/product/routing/rules'
 import type { BomView, CostCell, CostSheetView, MissingInput, RoutingStep, RoutingView, StyleComplianceView, StyleRow, StyleView } from './api'
+import { formatMoney } from '../../../lib/i18n/format'
 
 /**
  * The Styles list and the Style studio's rules, pure (SCR-040 … SCR-045): who may do what (permissions and money
@@ -407,7 +408,7 @@ export function moneyText(value: string | null | undefined, currency: string, lo
   if (!Number.isFinite(number)) return '—'
   // A price below one unit keeps its own precision (thread at €0.012 a metre, never "€0.01").
   const max = Math.abs(number) < 1 && number !== 0 ? Math.max(decimals, 4) : decimals
-  return new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: max }).format(number)
+  return formatMoney(number, currency, locale, { maximumFractionDigits: max }) // owr-b-10: the design's eur() — cents only when there are some
 }
 
 /** Minutes: "96,5 min". */

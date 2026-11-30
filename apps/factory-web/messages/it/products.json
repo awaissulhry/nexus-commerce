@@ -114,8 +114,6 @@
     "changed": "Qualcun altro ha modificato questo prodotto alle {time}.",
     "reload": "Ricarica",
     "archivedBanner": "Archiviato: sola lettura. Riattivalo (⋯) per modificarlo.",
-    "frozenReleased": "La revisione {revision} è rilasciata e bloccata: gli ordini di lavoro la usano così com’è.",
-    "frozenObsolete": "La revisione {revision} è obsoleta: conservata per lo storico, non più usata.",
     "goToDraft": "Vai alla revisione {revision} (bozza)",
     "madeFrom": "Creato da {number} — Apri",
     "variantsLabel": "Varianti e taglie"

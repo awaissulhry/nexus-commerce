@@ -1,0 +1,52 @@
+// "Ask the factory for a file…" (lane owr- "the order workflow, the rest", BASE schema wave 1, owr-b-1 DB-A; LF2 plan.md § 1
+// group 3 "Portal + office orders"; research R5 row P10; prototype files.js "Waiting for files"): the customer asks the factory
+// for a file on one of its orders (which file, by when); the office answers with a file of that order shared with the customer.
+// FileAsk (file-asks.prisma) is the office's own ask and stays as it is (office only); this is the customer's, the other way.
+//
+//   CustomerFileAsk  one ask of a customer's portal person on one order of the customer (a SalesOrder or a PortalOrderRequest):
+//                    open → answered (the file, when, by whom: once), or withdrawn by the customer (once). Never deleted.
+//
+// Who writes what (ownership/customer-file-asks.json): a portal session (factory_partner_runtime, its own party) reads its
+// party's asks, makes them and withdraws its own (withdrawnAt only); the office (factory_runtime) reads every ask and answers
+// it. The floor reads none. …_owr_chat_rest_guards holds the rules for every login.
+
+/// One ask of a customer for a file on one of its orders (owr-b-1 a.3; S2): what (1 to 200 characters), by when (a day, or none),
+/// who asked (a portal person of the order's party); the answer — a file of that order shared with its party, when and by whom
+/// (an office person) — all three or none, once; withdrawn by the customer once, never after the answer. Never deleted.
+model CustomerFileAsk {
+  id             String    @id @db.Uuid
+  tenantId       String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order's company (copied: CustomerFileAsk_guard); null only where the order names none. Never changes.
+  companyId      String?   @db.Uuid
+  /// The order's party: the partner role's policy key. Never changes.
+  partyId        String    @db.Uuid
+  /// The order: 'SalesOrder' or 'PortalOrderRequest', and its id (an order of this party). Never change.
+  recordType     String
+  recordId       String    @db.Uuid
+  /// Which file, in the customer's words: 1 to 200 characters, no space at either end.
+  what           String
+  /// The day it is wanted by; null: no day.
+  dueOn          DateTime? @db.Date
+  /// Who asked: an active portal person of the order's party. Never changes.
+  askedById      String    @db.Uuid
+  /// The answer: a file of the order (recordType, recordId) shared with its party, available; when; and the office person who
+  /// answered — all three or none, set once. Hidden from the partner role: who answered (the portal says "the factory").
+  answeredFileId String?   @db.Uuid
+  answeredAt     DateTime? @db.Timestamptz(3)
+  answeredById   String?   @db.Uuid
+  /// Withdrawn by the customer: when; set once, never on an answered ask.
+  withdrawnAt    DateTime? @db.Timestamptz(3)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  party        Party       @relation("CustomerFileAskParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  askedBy      User        @relation("CustomerFileAskAskedBy", fields: [tenantId, askedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  answeredFile StoredFile? @relation("CustomerFileAskAnsweredFile", fields: [tenantId, answeredFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // An order's asks ("Waiting for files"); a customer's.
+  @@index([tenantId, recordType, recordId])
+  @@index([tenantId, partyId])
+  @@index([tenantId, answeredFileId])
+}

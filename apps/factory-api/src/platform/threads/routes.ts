@@ -30,6 +30,10 @@ import { discardOfficeDraft, getOfficeDraft, listOfficeDrafts, saveOfficeDraft }
 // B-TH-093: Done as a work state.
 import { setDoneContract } from './contract'
 import { setThreadDone } from './work-state'
+// owr-s1-1 (S1 THE CHAT): every chat the reader may read, the top-bar count.
+import { chatCountContract, chatPeopleContract, conversationsContract } from './chat/contract'
+import { officeChatPeople, portalChatPeople } from './chat/people'
+import { officeChatCount, officeConversations, portalChatCount, portalConversations } from './chat/conversations'
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -118,4 +122,13 @@ export default defineRoutes('threads', manifest, async (app) => {
     const { recordType, recordId } = request.params
     return addFollower(request, { type: recordType, id: recordId }, request.body, idempotencyKeyFrom(request))
   })
+
+  // ---- owr-s1-1 (S1 THE CHAT, server A)
+  app.get('/chat/conversations', { schema: conversationsContract }, async (request) => officeConversations(request, request.query))
+  app.get('/chat/count', { schema: chatCountContract }, async (request) => officeChatCount(request))
+  app.get('/portal/chat/conversations', { schema: conversationsContract }, async (request) => portalConversations(request, request.query))
+  app.get('/portal/chat/count', { schema: chatCountContract }, async (request) => portalChatCount(request))
+  app.get('/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => officeChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
+  app.get('/portal/chat/threads/:recordType/:recordId/people', { schema: chatPeopleContract }, async (request) => portalChatPeople(request, { type: request.params.recordType, id: request.params.recordId }))
+  // ---- end owr-s1-1
 })

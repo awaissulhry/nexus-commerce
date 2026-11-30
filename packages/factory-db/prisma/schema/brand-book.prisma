@@ -1,0 +1,314 @@
+// The brand's OWN customer book (lane owr- "the order workflow, the rest", BASE PR owr-b-1; the Owner's yes on D10 of
+// 2026-11-29; design order-workflow-2026-11-25 § 5h, R27-R31, R33; prototype crm.js): portal Customers › Your customers ·
+// Payments. A brand (a customer of the factory, a portal party) keeps ITS customers here: riders, teams, shops and companies it
+// sells to, their contacts, addresses and links, which of its factory orders is for whom, what it sells each order for and
+// what they paid it. The brand is the controller of this personal data (GDPR art. 28), the factory only the processor that
+// runs the software: the factory reads NOTHING of it.
+//
+//   BrandCustomer         one customer of the brand: name, kind, note; archived when it has orders or payments (else deleted);
+//                         erased once (its personal columns blanked, `erasedAt`), then frozen.
+//   BrandCustomerContact  a contact person of it: name, role, phone (also WhatsApp), e-mail (the grid shows the first one).
+//   BrandCustomerAddress  an address of it; ONE is the delivery address (the partial unique "BrandCustomerAddress_one_delivery").
+//   BrandCustomerLink     another link of it (Instagram, its site): a label and the address.
+//   BrandCustomerOrder    one of the brand's orders at the factory (a SalesOrder or a PortalOrderRequest of the SAME party: the
+//                         guard), linked to ONE customer ("Its orders"), with what the brand sells it for ("You sell it for").
+//   BrandCustomerPayment  money the customer paid the brand: amount, day (not in the future), how, a note; maybe for one of
+//                         its linked orders; "taken out" once (never deleted: the money book stays right).
+//   BrandCustomerChange   the brand's OWN history of its book ("What changed"): never the shared AuditLog, which the office
+//                         reads. Append-only but for the erase, which blanks its before and after.
+//
+// These seven are the models of PARTY_CONTROLLED_MODELS (src/ownership.ts): ownership/brand-book.json marks them
+// "controller": "party" and grants them to the partner role ONLY, scoped by party (no office, floor or platform grant).
+// No AuditLog row, no outbox event, no search entry, no notification and no export the office reads come from them
+// (owr- base settle 5). Each child carries the brand's partyId, pinned to its customer's by a composite foreign key.
+//
+// Two models here are NOT the book (no controller mark), because the factory needs them:
+//   BrandBookAgreement    the brand's logged acceptance of the processing agreement (art. 28) text: the book's routes open only
+//                         after it (S3). The office reads it: it is the processor's contract record. Append-only.
+//   OrderDeliverTo        "Deliver directly": ONE order's delivery name and address, copied from the book when the brand presses
+//                         it; the office reads it to ship. The only thing of the book the factory ever sees (§ 5h).
+//
+// Money (A1 §2.1, §2.6): amounts are Int minor units with the price grain, in a 3-letter ISO 4217 currency; 0 to 999 999 900
+// (€ 9 999 999, the prototype's CC_AMT_MAX). Who writes what: ownership/brand-book.json; the rules: the …_owr_book_prices_guards
+// triggers, for every login.
+
+/// One customer of the brand (a rider, a team, a shop, a company the brand sells to). Name 1 to 120 trimmed characters; a
+/// note up to 2000. Archived (archivedAt) when it has orders or payments, deleted only without them (the guard). Erased once
+/// (erasedAt): its name becomes "—", its note, contacts, addresses, links, payment notes and the before/after of its history
+/// are blanked first (the guard checks), then the row is frozen. Written only by a portal session of its brand.
+model BrandCustomer {
+  id          String            @id @db.Uuid
+  tenantId    String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The brand (the partner role's policy key). Never changes.
+  partyId     String            @db.Uuid
+  name        String
+  kind        BrandCustomerKind @default(RIDER)
+  note        String?
+  /// In the archive (the grids' "Archive" chip); null: in use. Brought back by clearing it.
+  archivedAt  DateTime?         @db.Timestamptz(3)
+  /// Erased once (GDPR art. 17, asked by the brand): never cleared, and the row never changes again.
+  erasedAt    DateTime?         @db.Timestamptz(3)
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The portal person of the brand who added it (a PARTNER user of the party: the guard). Never changes.
+  createdById String            @db.Uuid
+
+  party     Party                  @relation("BrandCustomerParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  contacts  BrandCustomerContact[]
+  addresses BrandCustomerAddress[]
+  links     BrandCustomerLink[]
+  orders    BrandCustomerOrder[]
+  payments  BrandCustomerPayment[]
+
+  // The target of the children's references: a customer of the same brand.
+  @@unique([tenantId, partyId, id])
+}
+
+/// What kind of customer it is (the design's kinds and chips: Rider · Team · Shop · Company).
+enum BrandCustomerKind {
+  RIDER
+  TEAM
+  SHOP
+  COMPANY
+}
+
+/// A contact person of a brand customer (crm.js contacts: name, role, phone, e-mail). The first by seq is the main one the
+/// grid shows ("Contact person · Phone (WhatsApp) · E-mail"). Every cell may be empty (a typed cell saves itself): name and
+/// role up to 120 and 60, phone up to 40, e-mail up to 254 characters. Removed with its customer.
+model BrandCustomerContact {
+  id         String   @id @db.Uuid
+  tenantId   String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer's brand (the partner role's policy key): its customer's (the foreign key).
+  partyId    String   @db.Uuid
+  customerId String   @db.Uuid
+  name       String?
+  role       String?
+  phone      String?
+  email      String?
+  /// Its place among the customer's contacts, 0 or more; the first is the main contact.
+  seq        Int      @default(0)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  customer BrandCustomer @relation(fields: [tenantId, partyId, customerId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([tenantId, customerId])
+}
+
+/// An address of a brand customer (crm.js addresses: label, line, zip, city, country, delivery). ONE per customer is the
+/// delivery address (isDelivery; the partial unique "BrandCustomerAddress_one_delivery"), the one "Deliver directly" copies.
+/// Every cell may be empty: label up to 60, the street lines up to 300, postcode up to 20, city up to 100, country up to 60
+/// characters. Removed with its customer.
+model BrandCustomerAddress {
+  id         String   @id @db.Uuid
+  tenantId   String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer's brand (the partner role's policy key): its customer's (the foreign key).
+  partyId    String   @db.Uuid
+  customerId String   @db.Uuid
+  /// "Main", "Delivery", "Workshop" (the brand's word).
+  label      String?
+  /// The street and number, maybe on two lines.
+  lines      String?
+  postcode   String?
+  city       String?
+  country    String?
+  /// The customer's delivery address (at most one: the partial unique).
+  isDelivery Boolean  @default(false)
+  seq        Int      @default(0)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  customer BrandCustomer @relation(fields: [tenantId, partyId, customerId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([tenantId, customerId])
+}
+
+/// Another link of a brand customer (crm.js links: label, url): Instagram, its site. A label up to 60 and an address up to 500
+/// characters, either may be empty while typed. Opened in the brand's own browser; nothing is sent. Removed with its customer.
+model BrandCustomerLink {
+  id         String   @id @db.Uuid
+  tenantId   String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer's brand (the partner role's policy key): its customer's (the foreign key).
+  partyId    String   @db.Uuid
+  customerId String   @db.Uuid
+  label      String?
+  url        String?
+  seq        Int      @default(0)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  customer BrandCustomer @relation(fields: [tenantId, partyId, customerId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([tenantId, customerId])
+}
+
+/// One of the brand's own orders at the factory, linked to ONE of its customers ("Its orders"; "For your customer"): a
+/// SalesOrder or a PortalOrderRequest (recordType + recordId) of the SAME party (the guard; another party's order is never
+/// named). Linking it again to another customer moves it (customerId changes; refused while a payment names it). With what
+/// the brand sells it for ("You sell it for", minor units 0 to 999 999 900; null: not typed yet) in its currency.
+model BrandCustomerOrder {
+  id          String   @id @db.Uuid
+  tenantId    String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer's brand (the partner role's policy key): its customer's (the foreign key) and the order's (the guard).
+  partyId     String   @db.Uuid
+  customerId  String   @db.Uuid
+  /// 'SalesOrder' or 'PortalOrderRequest' (a CHECK of the guards). Never changes, nor recordId.
+  recordType  String
+  recordId    String   @db.Uuid
+  /// What the brand sells the order for to its customer, minor units; null: not typed yet. Not the factory price.
+  /// @grain price
+  saleAmount  Int?
+  /// ISO 4217, three capitals.
+  currency    String
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The portal person who linked it (a PARTNER user of the party: the guard). Never changes.
+  createdById String   @db.Uuid
+
+  customer BrandCustomer          @relation(fields: [tenantId, partyId, customerId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payments BrandCustomerPayment[]
+
+  // An order belongs to ONE customer of its brand.
+  @@unique([tenantId, recordType, recordId])
+  // The target of a payment's reference: an order link of the same brand.
+  @@unique([tenantId, partyId, id])
+  @@index([tenantId, customerId])
+}
+
+/// Money a brand customer paid the brand (the Payment window: full or part payment, how, the day, a note): above 0 and up
+/// to 999 999 900 minor units in its currency, paid on a day not in the future (Europe/Rome) and not before 2000. Maybe for
+/// one of the customer's linked orders (of the same customer: the guard). Changed with the pencil; taken out once with the
+/// cross (takenOutAt: it counts no more and is frozen; never deleted). Who did what is in the brand's history.
+model BrandCustomerPayment {
+  id              String             @id @db.Uuid
+  tenantId        String             @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer's brand (the partner role's policy key): its customer's (the foreign key).
+  partyId         String             @db.Uuid
+  customerId      String             @db.Uuid
+  /// The customer's order link it pays, of the same customer (the guard); null: the customer's account as a whole.
+  customerOrderId String?            @db.Uuid
+  /// @grain price
+  amount          Int
+  /// ISO 4217, three capitals.
+  currency        String
+  paidOn          DateTime           @db.Date
+  method          BrandPaymentMethod
+  /// Up to 200 characters (it may name a price).
+  /// @grain price
+  note            String?
+  /// The portal person who recorded it (a PARTNER user of the party: the guard). Never changes.
+  byId            String             @db.Uuid
+  /// Taken out ("Take this payment out"): set once, then the payment is frozen and no longer counts.
+  takenOutAt      DateTime?          @db.Timestamptz(3)
+  version         Int                @default(1)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @default(now()) @updatedAt @db.Timestamptz(3)
+
+  customer      BrandCustomer       @relation(fields: [tenantId, partyId, customerId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  customerOrder BrandCustomerOrder? @relation(fields: [tenantId, partyId, customerOrderId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, customerId])
+  @@index([tenantId, customerOrderId])
+}
+
+/// How a brand customer paid (the Payment window's "how": Bank transfer · Cash · Card · PayPal · Other).
+enum BrandPaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CARD
+  PAYPAL
+  OTHER
+}
+
+/// One line of the brand's OWN history of its book ("What changed": what, from, to, who, when; crm.js ccLog). Never the shared
+/// AuditLog. customerId names the customer it is about (a customer of the brand when written; no foreign key, so the line
+/// stays when the customer is deleted); null: the book as a whole. isMoney marks a line about money (shown only to the brand's
+/// people who may see prices). Never deleted; the only change is the erase, which blanks before and after once the customer is
+/// erased or deleted (the guard).
+model BrandCustomerChange {
+  id         String   @id @db.Uuid
+  tenantId   String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The brand (the partner role's policy key).
+  partyId    String   @db.Uuid
+  customerId String?  @db.Uuid
+  /// What changed, 1 to 200 trimmed characters ("Name", "Payment received", "Order linked").
+  what       String
+  /// The value before and after, as the brand's screen showed it (a string, a number or null).
+  before     Json?    @db.JsonB
+  after      Json?    @db.JsonB
+  isMoney    Boolean  @default(false)
+  /// The portal person who did it (a PARTNER user of the party: the guard).
+  byId       String   @db.Uuid
+  at         DateTime @default(now()) @db.Timestamptz(3)
+
+  party Party @relation("BrandCustomerChangeParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, partyId, at])
+  @@index([tenantId, customerId])
+}
+
+/// The brand's logged acceptance of the processing agreement (GDPR art. 28) for its customer book: which text version, who
+/// (a PARTNER user of the party: the guard) and when. The book's portal routes open only once the brand accepted the text in
+/// force (S3). Not the book: the office reads it (the processor's contract record). One row per party and text version.
+/// @append-only
+model BrandBookAgreement {
+  id           String   @id @db.Uuid
+  tenantId     String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The brand (the partner role's policy key).
+  partyId      String   @db.Uuid
+  /// The version of the agreement text accepted, 1 to 40 characters without spaces ("2026-11-29").
+  textVersion  String
+  acceptedById String   @db.Uuid
+  acceptedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  party Party @relation("BrandBookAgreementParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, partyId, textVersion])
+}
+
+/// "Deliver directly" (design § 5h, walk 32): ONE order of the brand is shipped to the brand's own customer. The delivery name,
+/// address and phone are COPIED here from the book (the customer's delivery address) when the brand presses it, so the office
+/// reads them to ship without reading the book. On a SalesOrder (recordType 'SalesOrder', while it is not yet shipping:
+/// PENDING_APPROVAL, CONFIRMED, IN_PRODUCTION or READY) or a PortalOrderRequest (while DRAFT or SENT; the office reads the
+/// request's row for the order made from it until the order has its own), of the SAME party (the guard). Switched off once
+/// (endedAt); a new press is a new row; at most one open row per order (the partial unique "OrderDeliverTo_one_open"). The copy
+/// never changes. brandCustomerId names the book's customer it was copied from: a plain id, no foreign key, so an office read
+/// can never join into the book (the office has no grant on it either) and deleting the customer keeps the shipping copy.
+model OrderDeliverTo {
+  id              String    @id @db.Uuid
+  tenantId        String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The brand (the partner role's policy key): the order's party (the guard).
+  partyId         String    @db.Uuid
+  /// 'SalesOrder' or 'PortalOrderRequest' (a CHECK of the guards). Never changes, nor recordId.
+  recordType      String
+  recordId        String    @db.Uuid
+  /// The book's customer it was copied from (a customer of the brand when written: the guard); null: typed by hand.
+  brandCustomerId String?   @db.Uuid
+  /// The delivery name (1 to 120), street lines (1 to 300), postcode (up to 20), city (1 to 100), country (up to 60), phone
+  /// (up to 40), trimmed.
+  name            String
+  lines           String
+  postcode        String?
+  city            String
+  country         String?
+  phone           String?
+  /// Switched off ("Deliver directly" pressed again): set once, then the row is frozen.
+  endedAt         DateTime? @db.Timestamptz(3)
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The portal person who pressed it (a PARTNER user of the party: the guard). Never changes.
+  createdById     String    @db.Uuid
+
+  party Party @relation("OrderDeliverToParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // An order's rows (the office's shipping read, the brand's "For your customer").
+  @@index([tenantId, recordType, recordId])
+  @@index([tenantId, partyId])
+}

@@ -3,10 +3,10 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Printer, Search, Sun, UserRound, X } from 'lucide-react'
-import { Banner, Menu, SearchTrigger } from '@nexus/ui/components'
+import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
-import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
@@ -20,9 +20,9 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { printAddressOf, viewHref, type PrintKind } from '../../print/print-model'
 import { PrintFrameView } from '../../print/view/PrintFrameView'
 import { scopeChip, scopeOf } from '../../scope/scope-model'
-import { CompanySwitcherView, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
+import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import { MFA_HINT_ID } from '../mfa-hint'
-import { areaTabHref, phoneNav, type LastPages } from '../phone-bar'
+import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import '../office-shell.css'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
 import { BandSlotContext, useBandSlotHost } from '../band-slot'
@@ -30,12 +30,23 @@ import { BandSlotContext, useBandSlotHost } from '../band-slot'
 import { dsLabels } from '../../../lib/i18n/ds-labels'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
+// ---- owr-b-3 (plan § 1 group 2 "Office top bar"; R2 A1–A6): Chat + its count (S1's slots), the letters avatar, the phone's person menu
+import { initialsOf } from '../../../lib/initials/initials'
+import { needsCompanySearch } from '../../scope/switcher-search'
+import { CompanyFinder } from '../../scope/view/CompanyFinder'
+import { companySwitchHref } from '../../switcher/switcher-model'
+import { OfficeChatButton } from '../chat/OfficeChatButton'
+import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
+// ---- end owr-b-3
 
 /**
  * SCR-003 — the Office shell (PLT-160, PLT-173; A2 §1, §2.1). Composed from design-system parts only:
  *  - top bar: the brand, the company and site switcher (SCR-002), the search field that opens the palette (SCR-004,
- *    also ⌘K / Ctrl K), the bell (B-W2a-40: unread notifications in words, opens Home › Notifications), the theme button
- *    and the person's menu (profile, sign out);
+ *    also ⌘K / Ctrl K), then — owr-b-3 (plan § 1 group 2, R2 A1–A6; prototype ui.js `officeShell`) — Chat with its word and a red
+ *    count (S1's panel and count: shell/office/chat/), a PLAIN bell (no number; its name keeps the unread count in words; opens
+ *    Today › Notifications), and the person = the letters avatar + the name, whose menu holds profile, the local mailbox, Theme
+ *    (the theme left the top bar) and sign out. On a phone: F · Chat · bell · letters; the switcher and the search are the person
+ *    menu's first rows;
  *  - system banners under it: TEST MODE while a fake or sandbox connection is active;
  *  - the main sidebar: the DS `AppRail`, one row per area the person may open (areas/<area>/nav.ts);
  *  - the area's sub-sidebar, as Commerce's Settings and product studio have it: the DS `WorkspaceSubheader` (NOT
@@ -46,8 +57,9 @@ import { useLocale } from '../../../lib/i18n/provider'
  *    owb-of-lm23 — the Owner, 2026-11-28 22:14 (as on 2026-10-28): "it isn't supposed to be a vertical bar along the left side of
  *    the page. It's supposed to be a button just next to the heading, like it's on nexus-commerce": never docked, at any size
  *    (owb-of-lm18's PC column is undone; heading-button.vitest holds it);
- *  - on a phone (under 720 px) no rail: the DS `BottomBar` — B-W2b-05 (PLT-162): the person's own 4 tabs
- *    (phone-bar.ts), each opening the area's page used last, and More (the DS sheet) with every other area.
+ *  - on a phone (under 720 px) no rail: the DS `BottomBar` — owr-b-3 (plan § 1 group 2, R2 B; was B-W2b-05's area tabs + More):
+ *    four fixed PAGE tabs, Today · Orders · Baskets · Shipping, the ones the person may open (phone-bar.ts), and NO More; every other
+ *    area is a row of the person menu on a phone, opening the area's page used last.
  * B-W2b-05 also: the band says the tab's live state and holds Print (the page's print view in a new tab, PLT-171); a
  * WINDOW page (office-nav WINDOW_PAGES) is drawn in window mode — no rail, no Pages, no bottom bar: a slim bar with
  * Back to Office, the page's name, the company and site, the live state and Close — and its navigation row opens it
@@ -84,7 +96,7 @@ export interface OfficeShellViewModel {
   printedAt?: string
   /** B-W2b-05 (COL-077): the tab's live connection, said in the band (absent: not said, as in most design cases). */
   live?: LiveState
-  /** B-W2b-05 (PLT-162): the page of each area the person used last (the phone's tabs open there). */
+  /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
   lastPages?: LastPages
   switcher: CompanySwitcherViewModel
   user: { displayName: string; email: string }
@@ -93,6 +105,23 @@ export interface OfficeShellViewModel {
   banners: readonly SystemBanner[]
   /** B-W2b-F58: the API keeps a local mailbox (the Owner's local test server only): the person menu opens its page. */
   localMailbox?: boolean
+  /**
+   * owr-b-3 (R2 A6, B): the screen is a phone's (under 720 px; the container measures it): the person menu's first rows are the
+   * company and site switcher and the search (the phone top bar has neither), then the areas the phone bar does not hold.
+   */
+  phoneMenu?: boolean
+  /**
+   * owr-b-9 (O13): the person menu's page rows (office-nav `personMenuPages`: Today's Approvals and My tasks for a person whose rail
+   * holds no row for them — the Factory designer, whose rail is Design + Products; the bell opens Notifications). Labels are message
+   * keys. Absent or empty: none (everyone else reaches them under Today).
+   */
+  menuPages?: readonly AreaNavItem[]
+  /**
+   * owr-b-9 (O13): where the person's pages sit (office-nav `officePlacesFor`) when their rail leaves areas out — the Factory designer:
+   * her rail is Design + Products, yet Approvals, My tasks, Notifications and an order keep their head, crumbs and pages button. Labels
+   * are message keys. Absent: `nav` (everyone else).
+   */
+  places?: AreaNav
   /** Badge counts by key (`approvals.waiting`); W0 has none. */
   counts?: Readonly<Record<string, number>>
   /** Open the palette at once (design fixtures). */
@@ -146,6 +175,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const { mode, cycleTheme } = useTheme()
   const [paletteOpen, setPaletteOpen] = useState(model.paletteOpen ?? false)
   const [areaNavOpen, setAreaNavOpen] = useState(false)
+  const [phoneFinder, setPhoneFinder] = useState(false) // owr-b-3: the company finder opened from the phone's person menu
   const [isMac, setIsMac] = useState(true)
   // The overlay sits under the top bar and beside the rail: the subheader measures them (as Commerce's Settings).
   const topBar = useRef<HTMLElement>(null)
@@ -156,19 +186,20 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const toHref = (address: string) => `${prefix}${address}`
   const fullPath = toHref(model.path === '/' ? '' : model.path)
   const nav = useMemo(() => translateNav(model.nav, named), [model.nav, named])
-  const place = findAreaNavPlace(nav, model.path)
+  // owr-b-9 (O13): the page's place comes from `places` when the rail leaves areas out (the designer), else from the rail's navigation.
+  const places = useMemo(() => (model.places ? translateNav(model.places, named) : nav), [model.places, nav, named])
+  const place = findAreaNavPlace(places, model.path)
   const area = place?.area
   // The page's place (the crumbs): its name as the band's title, the area (› group) as its meta. A record under a page
   // keeps the page's name; the record page draws its own header below.
-  const crumbs = officeCrumbs(nav, model.path)
+  const crumbs = officeCrumbs(places, model.path)
   const here = crumbs.length > 1 ? crumbs[crumbs.length - 1].name : (area?.label ?? '')
   const above = crumbs.slice(0, -1).map((crumb) => crumb.name).join(' › ')
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const frame = model.frame ?? 'office'
-  // B-W2b-05 (PLT-162): the person's own phone tabs; a tab opens the area's page used last.
-  const phone = useMemo(() => phoneNav(nav), [nav])
-  const tabHref = (address: string) => toHref(areaTabHref(nav, model.lastPages ?? {}, address))
+  // owr-b-3 (R2 B): the phone's four fixed page tabs (the ones the person may open) and the areas they leave to the person menu.
+  const phone = useMemo(() => phoneBarOf(nav, named), [nav, named])
   const companyFree = (href: string) => (href.startsWith(`${prefix}/`) ? href.slice(prefix.length) : href === prefix ? '/' : href)
   // A window may close itself only when it is the tab's first page (opened from a row, or by ⌘-click).
   const [closable, setClosable] = useState(false)
@@ -211,24 +242,34 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const bell = model.bell ? bellWords(model.bell) : null
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
-  // B-W2b-05 (COL-077): the tab's live connection in words (design shell.frame h.status).
-  const liveStatus = model.live ? (
-    <span className={`fw-live fw-live-${model.live}`} role="status" aria-label={t(`live.${model.live}`)} title={t(`live.${model.live}`)}>
-      <span className="fw-live-dot" aria-hidden="true" />
-      <span className="fw-live-word">{t(`live.${model.live}`)}</span>
-    </span>
-  ) : undefined
-  // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too).
+  // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
+  // work (or connect); only when they are lost, ONE short honest notice — "Updates paused — reconnecting…" (its tip: the 30 s fallback
+  // read). The same element in a list head, a record band (the slot's `status`) and a window's bar.
+  const liveStatus =
+    model.live === 'offline' ? (
+      <span className="fw-live fw-live-offline" role="status" title={t('live.offline')}>
+        <span className="fw-live-dot" aria-hidden="true" />
+        <span className="fw-live-word">{t('live.paused')}</span>
+      </span>
+    ) : undefined
+  // B-W2b-05 (PLT-171): the page's print view in a new tab (a real link: ⌘-click and middle-click work too). owr-b-3 W12: a RECORD's
+  // only — a list head has no Print (the design draws none; Export / Download stay in the sheet's toolbar).
   const query = model.query ?? ''
-  const printAction = model.printKind ? (
+  const printHref = model.printKind === 'record' ? toHref(printAddressOf(model.path, query, OFFICE_PAGES)) : null
+  const printAction = model.printKind && printHref ? (
     <Button asChild size="sm" variant="quiet">
-      <a className="fw-band-print" href={toHref(printAddressOf(model.path, query, OFFICE_PAGES))} target="_blank" rel="noopener" aria-label={t(model.printKind === 'record' ? 'print.record' : 'print.view')}>
+      <a className="fw-band-print" href={printHref} target="_blank" rel="noopener" aria-label={t('print.record')}>
         <Printer size={14} aria-hidden /> {t('print.print')}
       </a>
     </Button>
   ) : undefined
+  // owr-b-3 (F1, D12): the same Print as a line, for the design band's ⋯ (Print INSIDE it; band-slot.tsx BandPrint).
+  const printLine = useMemo(
+    () => (printHref ? { href: printHref, label: t('print.print'), hint: t('print.record') } : undefined),
+    [printHref, t],
+  )
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; live and Print stay beside it) ----
-  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction })
+  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus, actions: printAction, print: printLine })
 
   if (frame === 'print') {
     const company = model.switcher.companies.find((entry) => entry.code === model.switcher.company) ?? null
@@ -278,7 +319,43 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     )
   }
 
+  // ---- owr-b-3 (A4, A6): the person menu. On a phone its first rows are the switcher's lines and the search (the phone top bar has
+  // neither); then the profile, the local mailbox, Theme (the light / dark switch left the top bar: one row, as the portal's "Language
+  // and theme"), sign out.
+  const phoneRows: MenuItemDef[] = model.phoneMenu
+    ? [
+        ...switcherMenuItems(model.switcher, t, { onSiteChange, onFind: () => setPhoneFinder(true) }),
+        { id: 'sep-switcher', separator: true },
+        { id: 'search', label: t('topbar.searchPlaceholder'), icon: <Search size={15} aria-hidden />, onSelect: () => setPaletteOpen(true) },
+        { id: 'sep-search', separator: true },
+        // owr-b-3 (R2 B): the areas the phone bar does not hold (no More), each opening its page used last.
+        ...phone.places.map((place) => {
+          const Icon = place.icon
+          return { id: `place-${place.id}`, label: place.label, icon: <Icon size={15} aria-hidden />, href: toHref(areaTabHref(nav, model.lastPages ?? {}, place.href)) }
+        }),
+        ...(phone.places.length > 0 ? [{ id: 'sep-places', separator: true }] : []),
+      ]
+    : []
+  // owr-b-9 (O13): Approvals and My tasks for a person whose rail holds no row for them (the designer), before the profile.
+  const pageRows: MenuItemDef[] = (model.menuPages ?? []).map((page) => {
+    const Icon = page.icon
+    return { id: `page-${page.id}`, label: named(page.label), ...(Icon ? { icon: <Icon size={15} aria-hidden /> } : {}), href: toHref(page.href) }
+  })
+  const personItems: MenuItemDef[] = [
+    ...phoneRows,
+    ...pageRows,
+    ...(pageRows.length > 0 ? [{ id: 'sep-pages', separator: true }] : []),
+    { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
+    // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
+    ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
+    { id: 'theme', label: t('topbar.themeRow'), description: t(`topbar.theme.${mode}`), icon: <ThemeIcon size={15} aria-hidden />, onSelect: cycleTheme },
+    { id: 'sep', separator: true },
+    { id: 'sign-out', label: t('topbar.signOut'), icon: <LogOut size={15} aria-hidden />, onSelect: onSignOut },
+  ]
+  // ---- end owr-b-3
+
   return (
+    <OfficeChatPanelHost prefix={prefix}>
     <div className="fw-office">
       <header ref={topBar} className="fw-topbar" role="banner">
         <Link href={toHref('/home')} className="fw-topbar-brand" aria-label={t('topbar.home')}>
@@ -290,9 +367,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
         </div>
         <div className="fw-topbar-search">
-          <span className="fw-topbar-search-compact">
-            <ToolbarButton icon={<Search size={16} />} label={searchLabel} onClick={() => setPaletteOpen(true)} />
-          </span>
           <SearchTrigger
             className="fw-topbar-field"
             placeholder={t('topbar.searchPlaceholder')}
@@ -308,34 +382,32 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           />
         </div>
         <div className="fw-topbar-utility">
+          {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
+          <OfficeChatButton />
           {bell && (
+            // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
             <ToolbarButton
               icon={<Bell size={16} />}
               label={t(bell.key, { count: bell.count })}
               description={t('topbar.bell.open')}
-              badge={bell.badge ?? undefined}
               onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
             />
           )}
-          <ToolbarButton icon={<ThemeIcon size={16} />} label={t(`topbar.theme.${mode}`)} onClick={cycleTheme} />
           <Menu
             className="fw-usermenu"
             align="right"
             label={
+              // owr-b-3 (A3): the person = the letters avatar + the name (on a phone the letters only); person photos are OUT (D13).
               <>
-                <UserRound size={15} aria-hidden />
+                <span className="fw-avatar" aria-hidden="true">
+                  {initialsOf(model.user.displayName)}
+                </span>
                 <span className="fw-usermenu-name">{model.user.displayName}</span>
               </>
             }
             triggerProps={{ 'aria-label': t('topbar.userMenu', { name: model.user.displayName }) }}
             onNavigate={(event, item) => item.href && follow(event, item.href)}
-            items={[
-              { id: 'profile', label: t('topbar.profile'), description: model.user.email, icon: <UserRound size={15} aria-hidden />, href: toHref('/me') },
-              // B-W2b-F58: the local test server's mailbox (its FAKE mail, readable), only where the API keeps one.
-              ...(model.localMailbox ? [{ id: 'local-mailbox', label: t('topbar.localMailbox'), description: t('topbar.localMailboxHint'), icon: <Mail size={15} aria-hidden />, href: toHref('/me/mailbox') }] : []),
-              { id: 'sep', separator: true },
-              { id: 'sign-out', label: t('topbar.signOut'), icon: <LogOut size={15} aria-hidden />, onSelect: onSignOut },
-            ]}
+            items={personItems}
           />
         </div>
       </header>
@@ -372,7 +444,11 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         <AppRail
           /* B-W2b-F58: the two-factor row (mfa-hint.ts) carries the rail's "needs you" dot. */
           navItems={areaRailItems(nav, count).map((item, at) => ({ ...item, href: toHref(item.href), ...(nav.areas[at]?.id === MFA_HINT_ID ? { indicator: 'action' as const } : {}) }))}
-          pathname={fullPath}
+          /* owr-b-9 (O13, O14): the rail lights the area the page sits in (`place`, the navigation's longest address), not the
+             longest area address: Our warehouses (/warehouse/our-warehouses) is the Shipping area's, whose own address is Ready to
+             ship, and Warehouse's /warehouse would win the prefix test. Outside the navigation: the page's own address, as before.
+             A page whose area is not on the person's rail (the designer on Approvals) lights no row. */
+          pathname={place ? toHref(place.area.href) : fullPath}
           LinkComponent={ShellLink}
           labels={ds.appRail} /* B-W2b-F41 */
         />
@@ -390,7 +466,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 labels={ds.workspaceSubheader} /* B-W2b-F41 */
                 header={
                   // B-TH-213: a record band claims the row (its DetailHeader is drawn into the slot); else the page's place.
-                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} actions={printAction} />
+                  band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} meta={above || undefined} status={liveStatus} /* owr-b-3 W12: a list head = its title; no Live, no Print */ />
                 }
               />
             </div>
@@ -400,13 +476,16 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
           </main>
         </div>
+        {/* owr-b-3: S1's ONE chat panel, after the page (the slot's stub draws nothing). */}
+        <OfficeChatPanel />
       </div>
 
       <BottomBar
-        nav={phone}
+        /* owr-b-3 (prototype ui.js:177): Today · Orders · Baskets · Shipping — each tab its own page, no More. */
+        nav={phone.bar}
         pathname={model.path}
         LinkComponent={ShellLink}
-        href={tabHref}
+        href={toHref}
         count={count}
         labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), count: (n) => t('bottomBar.count', { count: n }), currentInside: t('bottomBar.currentInside') }}
       />
@@ -417,6 +496,18 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         onOpenHref={(href, options) => (options?.newTab || isWindowPage(companyFree(href)) ? window.open(href, '_blank', 'noopener') : onNavigate?.(href))}
         onQuery={onPaletteQuery}
       />
+      {/* owr-b-3 (A6): past 7 companies the phone's person menu offers "Find a company", as the switcher does. */}
+      {model.phoneMenu && needsCompanySearch(model.switcher.companies) && (
+        <CompanyFinder
+          open={phoneFinder}
+          companies={model.switcher.companies}
+          current={model.switcher.company}
+          hrefOf={(code) => companySwitchHref(code, model.switcher.path)}
+          onClose={() => setPhoneFinder(false)}
+          onNavigate={follow}
+        />
+      )}
     </div>
+    </OfficeChatPanelHost>
   )
 }

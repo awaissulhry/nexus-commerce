@@ -22,7 +22,8 @@ import type { Reader } from '../store'
  *                active and of the line's company, and of the kind its group takes (B-W2b-363's OptionGroup.takes)
  *   priced       each value's surcharge frozen at today's prices (an amount of the order's currency, a percent of the line's
  *                price as typed or listed, net), and ADDED to the line's unit price and to each size's own price, as a quote's
- *                waterfall adds its OPTION steps after the start (a VAT-included order adds them with the line's VAT)
+ *                waterfall adds its OPTION steps after the start (a VAT-included order adds them with the line's VAT); owr-s4-1:
+ *                a line priced at the customer's agreed price adds nothing for its leather (the agreed price is per leather)
  *   written      SalesOrderLineOption rows of the new line, in the same command (the database takes them while the order is
  *                CONFIRMED, IN_PRODUCTION or READY: a typed order that would wait for a yes is refused in words while it has
  *                options — `assertMayTakeOptions`; it is made without them and they are chosen on its lines after the yes)
@@ -62,7 +63,11 @@ export async function planEntryOptions(
   const base = netOfBasis(draft.unitPrice, ctx.basis, ctx.vatRatePct)
   const frozen = frozenSurcharges(check.check.chosen.map((entry) => entry.valueId), await valuePrices(db, check.check.chosen.map((entry) => entry.valueId)), base, ctx.currency)
   if (!frozen.ok) return [{ path: at, message: frozen.message.en }]
-  const rows = rowsToWrite(check.check.chosen, picks, frozen.rows)
+  // owr-s4-1 (step 1.3; lead 68 answer 7): an agreed price is for the product IN its leather — it holds the leather option's own
+  // price effect, so that option adds nothing on top (its row keeps no surcharge); every other option adds as before.
+  const surcharges = new Map(frozen.rows)
+  if (draft.priceSource === 'AGREED' && draft.materialValueId && surcharges.has(draft.materialValueId)) surcharges.set(draft.materialValueId, { amount: null, pct: null })
+  const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const addsNet = surchargeTotal(rows.map((row) => ({ amount: row.surchargeAmount })))
   // On the order's basis: a VAT-included order adds the options with the line's VAT.
   const adds = ctx.basis === 'GROSS' && ctx.vatRatePct !== null ? new Dec(addsNet).times(HUNDRED.plus(ctx.vatRatePct)).dividedBy(HUNDRED) : new Dec(addsNet)

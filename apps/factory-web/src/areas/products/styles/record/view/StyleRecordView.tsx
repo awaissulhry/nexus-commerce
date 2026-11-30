@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StyleView } from '../../api'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
-import { bandPrimaryOf, draftOf, editableRevision, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
+import { bandPrimaryOf, draftOf, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
 // owb-pd-lm2 (A3): the status chip and the revision words of the list (one look for a product's state).
 import { revisionWords } from '../../list/list-model'
 import { StatusPill } from '../../list/view/StatusPill'
@@ -24,8 +24,6 @@ import { HeldCompliance, RevisionsOnly } from './HeldTabs'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { StyleDialogs } from './Dialogs'
 import { OverviewTab } from './OverviewTab'
-// B-W2b-236: Patterns › Pattern files (owb-pd4: Sketches and pictures moved into the Overview's "Variants and markets").
-import { PatternFilesSection } from '../files-w2b/view/PatternFilesSection'
 // owb-pd4 (step 4.4): Sizes & measurements in the section kit (the spec, protectors and prepacks inside).
 import { SizesTab } from './SizesTab'
 import { TabBody } from './TabBody'
@@ -304,7 +302,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
 
   // owb-pd-lm4: the Route tab says a released revision in its own ONE lock line (prototype prodOpsTab), not this banner.
   // owb-pd-lm7: Materials says a released revision in its own ONE lock line (prototype prodMaterialsTab), not this banner.
-  const frozenTab = ((tab === 'compliance' && model.can.complianceTab) || tab === 'patterns') && revision && !editableRevision(style, revision)
+  // owr-s4-8 (G4): Compliance says it in its own lock line (prototype lockLine), Patterns inside its closed "More" (the design draws
+  // none) — no tab uses the frozen banner any more.
   const madeFrom = model.madeFrom ?? null
 
   return (
@@ -389,39 +388,12 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
                 }
               />
             )}
-            {frozenTab && revision && (
-              <Banner
-                tone="info"
-                title={
-                  <span className="fw-st-inline">
-                    <Lock size={14} aria-hidden /> {t(revision.status === 'RELEASED' ? 'record.frozenReleased' : 'record.frozenObsolete', { revision: revision.revision })}
-                  </span>
-                }
-                action={
-                  draft && draft.id !== revision.id ? (
-                    <Button size="sm" onClick={() => actions?.onRevision?.(draft.id)}>
-                      {t('record.goToDraft', { revision: draft.revision })}
-                    </Button>
-                  ) : !startHeld ? (
-                    <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
-                      {t('action.startRevision', { revision: next })}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )}
           </RecordNotices>
 
           {tab === 'overview' ? (
             // owb-pd4 (step 4.3): the Overview in the section kit — its last, closed section "Variants and markets" holds Sketches and
             // pictures, the colourways and the SKU matrix (B-W2b-236 + B-TH-261: every action kept).
             <OverviewTab style={style} model={model} actions={actions} depth={depth /* B-W2b-237 */} />
-          ) : tab === 'patterns' ? (
-            // B-W2b-236: Patterns' sections — Pattern files per revision and size range, then the pattern pieces.
-            <div className="fw-st-stack-lg">
-              <PatternFilesSection model={model.patternFiles} actions={actions?.patternFiles} />
-              <TabBody tab={tab} style={style} model={model} actions={actions} />
-            </div>
           ) : tab === 'sizes' ? (
             // owb-pd4 (step 4.4; design § 5r): Sizes & measurements in the section kit — sizes, size table (B-W2b-240's spec), riders'
             // sheets, how to measure, protectors (B-W2b-233), prepacks.
@@ -430,8 +402,9 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
             // B-W2b-245: Versions & changes (revisions, Compare revisions, change requests and orders, orders on older revisions).
             <VersionsTab style={style} model={model.versions} record={model} actions={actions?.versions} recordActions={actions} />
           ) : tab === 'versions' ? (
-            // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read.
-            <RevisionsOnly style={style} />
+            // owb-pd4 (step 4.2): a reader without the BOM's right (sales) reads the revisions from the product's own read; owr-s4-8: and asks
+            // for a change there (walk 66).
+            <RevisionsOnly style={style} model={model} actions={actions} />
           ) : tab === 'compliance' && !model.can.complianceTab ? (
             // owb-pd4 (step 4.2): a reader without the tab's right (the designer; owb-b-f1d: Sales reads it with product.compliance.view) — the tab says why.
             <HeldCompliance />

@@ -61,3 +61,13 @@
 .fw-rtp-quiet-time {
   flex: 0 0 auto;
 }
+
+/* owr-s1-4 (4.2): the partner box keeps the same measured writing bar as the office's (composer.css, the end block): 10 px sides,
+   round 40 × 40 buttons, the box radius 20, one middle line. */
+.fw-rtp .fw-rt-composer {
+  padding: 8px 10px 10px;
+}
+
+.fw-rtp .fw-rt-composer .fw-rt-cx-row {
+  align-items: center;
+}

@@ -26,8 +26,8 @@
 // request is THE one draft order of the portal. A draft grows step by step: lines of three kinds (catalogue, described,
 // made to measure), the people of a by-person line (PortalOrderRequestPerson: a size, a measurement sheet or "sending
 // later"), the parts marked "sending later", who saved it last, and the customer's own price per line (brandUnitPrice,
-// the price grain), all frozen at Send. A draft with no line yet (only logos, only a sheet) may be kept and shared (OD s.1:
-// and sent).
+// the price grain), all frozen at Send (owr-b-8 D6: but the customer's own price, which still changes while the request is
+// SENT). A draft with no line yet (only logos, only a sheet) may be kept and shared (OD s.1: and sent).
 //
 // OD s.1 (order start plan, schema wave "order start 1/1"; design order-start-2026-11-25 13-backend §1; Owner's yes 1a + 2a;
 // Owner's change of 2026-11-25 10:12, addendum R1-R3: "we should not keep any requirements at all"): the draft is ONE draft
@@ -176,7 +176,8 @@ enum PortalOrderRequestStatus {
 }
 
 /// One line of an order request: one style in one colourway, the size run in its size rows, the price the customer was
-/// shown. Written by the customer or the office (OD s.1) while the request is a DRAFT; frozen when it is sent. OD s.1
+/// shown. Written by the customer or the office (OD s.1) while the request is a DRAFT; frozen when it is sent (owr-b-8 D6: all
+/// but the customer's own price, brandUnitPrice, which still changes while the request is SENT). OD s.1
 /// (addendum R3): a row of the draft's products table, every cell optional — a CATALOGUE line names its style (its colourway
 /// may wait), a DESCRIBED line may have no words yet, a MADE_TO_MEASURE line no garment type yet (still by person).
 /// B-CP-005 (customer page plan, schema wave "customer page 1/1"; S1, M6): a line of one of three kinds — CATALOGUE (a
@@ -223,8 +224,11 @@ model PortalOrderRequestLine {
   quantity          Int?
   /// Its pieces are its people (PortalOrderRequestPerson): always on a MADE_TO_MEASURE line.
   byPerson          Boolean  @default(false)
-  /// The customer's own net unit price for the line, typed in the draft by a portal role that sees prices; at least 0;
-  /// frozen at Send with the rest of the line. Null: not typed. Carried into the order's OrderBrandPrice on accept.
+  /// The customer's own net unit price for the line, typed in the draft by a portal role that sees prices; at least 0. Null:
+  /// not typed. Carried into the order's OrderBrandPrice on accept. owr-b-8 (D6, the Owner's yes; the line guard redefined by
+  /// …_owr_wave2_guards): the one column of the line that still changes while the request is SENT, by the customer's portal
+  /// only (the partner role; the office stays refused after Send) — her own layer: what is owed never moves; frozen once the
+  /// request is accepted, refused or withdrawn.
   /// @grain price
   brandUnitPrice    Decimal? @db.Decimal(18, 6)
   // ── end B-CP-005
@@ -246,6 +250,13 @@ model PortalOrderRequestLine {
   removedAt         DateTime? @db.Timestamptz(3)
   removedById       String?   @db.Uuid
   // ── end owb-b1
+  // ── owr-b-1 (lane owr- "the order workflow, the rest", BASE wave 1; R3 decision 2 a, agreed-prices.prisma)
+  /// The leather picked for the line: a value of a MATERIAL option group its style offers (the trigger
+  /// "PortalOrderRequestLine_material" of …_owr_book_prices_guards); the agreed price's key (S4's agreedOrListPrice). Null: not
+  /// picked yet, or no style. Written while the request is a DRAFT (the line guard, unchanged), frozen at Send. An order line's
+  /// leather is its chosen option of that group (sales-pricing.prisma SalesOrderLineOption), so SalesOrderLine has no column.
+  materialValueId   String?   @db.Uuid
+  // ── end owr-b-1
 
   request         PortalOrderRequest       @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-CP-005: optional (a DESCRIBED or MADE_TO_MEASURE line may name none); Restrict, not Prisma's SetNull default for an
@@ -260,6 +271,8 @@ model PortalOrderRequestLine {
   // owb-b1 (order workflow build, schema wave "order workflow 1/1"): order-columns.prisma, the customer's own column values
   // on it, removed with it.
   ownValues       OrderLineOwnValue[]      @relation("OrderLineOwnValueRequestLine")
+  // owr-b-1: the leather picked (Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId).
+  materialValue   OptionValue?             @relation("PortalOrderRequestLineMaterial", fields: [tenantId, materialValueId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, requestId, seq])
   // The target of its size rows' reference: a size of the same party.

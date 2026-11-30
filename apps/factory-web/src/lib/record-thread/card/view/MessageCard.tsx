@@ -44,6 +44,8 @@ export interface CardActions {
   onOpenFile?: (fileId: string) => void
   /** "+14": the message's other files (the Files view, TH-1c); without it the card shows them all in place. */
   onMoreFiles?: (messageId: string) => void
+  /** owr-s1-4: in the chat panel, the face and the coloured name open the writer's profile (RowActions.onFace). */
+  onFace?: (messageId: string) => void
   /** B-TH-231: "Use on another record…" with the message's files. */
   onUseOn?: (messageId: string) => void
   // ---- B-TH-236 (B-TH-048, B-TH-050)
@@ -135,7 +137,7 @@ export function MessageCard({
   const time = timeOf(message.at, locale)
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
-  const quiet = officeQuietLineOf(message.event, t)
+  const quiet = officeQuietLineOf(message.event, t, message.mine === true) // owr-s1-4: "You added a line: …" (look r10)
   const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null
   // B-TH-255 (T3-F14): an erased message says why its words are gone; a message that only carries files draws no empty body.
   const body = bodyKind(message)

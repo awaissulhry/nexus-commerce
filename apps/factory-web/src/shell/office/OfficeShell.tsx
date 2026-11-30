@@ -15,6 +15,8 @@ import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvi
 import { liveBus } from '../live/bus'
 import { useLiveState } from '../live/use-live'
 import { isWindowPage, officeNavFor, OFFICE_PAGES } from '../nav/office-nav'
+// owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
+import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { isPrintView, printKindOf } from '../print/print-model'
 import { PrintModeProvider } from '../print/print-mode'
@@ -37,7 +39,7 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
  * does not: the address (company and page), client-side navigation, the remembered site and company (per person,
  * scope-memory.ts), signing out, and the page language on `<html>` (the person's own, PLT-127).
  * B-W2b-05: the scope every page reads (company and site, `useOfficeScope`), the tab's one live connection, the frame
- * (the Office, a window page, the print view of any page) and the last page per area for the phone's tabs.
+ * (the Office, a window page, the print view of any page) and the last page per area for the phone person menu's area rows.
  */
 export function OfficeShell({ session, company, site: initialSite = null, children }: { session: OfficeSession; company: string; site?: string | null; children?: ReactNode }) {
   const router = useRouter()
@@ -74,6 +76,13 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       ),
     [session.permissions, session.mfa, counts, t],
   )
+  // owr-b-9 (O13): Today's Approvals and My tasks as person-menu rows for whoever's rail holds no row for them (the designer), and where
+  // her pages sit (their head, crumbs and pages button) although her rail is Design + Products. Null for everyone else (= `nav`).
+  const menuPages = useMemo(() => personMenuPages(permissionCheck(session.permissions), nav), [session.permissions, nav])
+  const places = useMemo(() => {
+    const own = officePlacesFor(permissionCheck(session.permissions))
+    return own ? navWithMfaHint(own, session.mfa) : undefined
+  }, [session.permissions, session.mfa])
   // B-W2a-32: the palette's Records and Exact number groups (GET /search as this company).
   const recordSearch = useRecordSearch({ company, companies: session.companies })
   // B-W2a-40: the bell — unread notifications, one light read, then live (only for a person who reaches Home).
@@ -95,7 +104,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
     [session.company, session.sites, session.allSites, site],
   )
 
-  // B-W2b-05 (PLT-162): the page of each area this person used last (the phone's tabs open there).
+  // B-W2b-05 (PLT-162): the page of each area this person used last (owr-b-3: the phone person menu's area rows open there).
   const personKey = `${person.tenantId}:${person.userId}`
   const [lastPages, setLastPages] = useState<LastPages>({})
   useEffect(() => setLastPages(readLastPages(personKey)), [personKey])
@@ -115,6 +124,8 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   const frame: OfficeFrame = printing ? 'print' : isWindowPage(path) ? 'window' : 'office'
   const query = search?.toString() ?? ''
   const [printedAt] = useState(() => new Date().toISOString())
+  // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
+  const phoneMenu = usePhoneWidth()
 
   return (
     <OfficeShellView
@@ -132,6 +143,9 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         tenantTag: tenantTag(session.tenant.id),
         banners,
         localMailbox,
+        phoneMenu, // owr-b-3
+        menuPages, // owr-b-9
+        places, // owr-b-9
         paletteRecords: recordSearch.records,
         bell,
         counts, // F-SA-210
@@ -157,4 +171,17 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
       </OfficeSessionProvider>
     </OfficeShellView>
   )
+}
+
+/** owr-b-3: the screen is a phone's (under 720 px, the shell's phone rule): false on the server and until the first effect. */
+function usePhoneWidth(): boolean {
+  const [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const list = window.matchMedia('(max-width: 719px)')
+    const onChange = () => setPhone(list.matches)
+    onChange()
+    list.addEventListener('change', onChange)
+    return () => list.removeEventListener('change', onChange)
+  }, [])
+  return phone
 }

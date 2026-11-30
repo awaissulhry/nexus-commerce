@@ -113,7 +113,8 @@ export async function followersOf(client: FactoryClient | CommandTx, record: Rec
 
 /** Whether a person (by their live office roles, two-factor taken as proved) may read the thread of a record in this scope. */
 export async function personReads(client: FactoryClient | CommandTx, tenantId: string, userId: string, scope: ScopedRecord, now: Date, /* B-W2b-371 */ recordType?: string): Promise<boolean> {
-  const reader: Actor = { audience: 'office', tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, userId, now), true) }
+  // owr-s1-1 (lead 68's yes): + the person, for the group wall's membership (a chat group's people); never a grant.
+  const reader: Actor = { audience: 'office', tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, userId, now), true) }
   return mayOnThread(reader, THREADS_READ, recordType, scope)
 }
 

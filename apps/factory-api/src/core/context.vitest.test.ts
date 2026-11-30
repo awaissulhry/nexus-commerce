@@ -75,10 +75,25 @@ describe('actorOf()', () => {
     expect(floor).toEqual({ audience: 'floor', tenantId: TENANT, siteId: SITE, grants })
     expect(can(floor, 'lots.view', { siteId: OTHER_SITE })).toBe(false)
     const office = actorOf(completeContext({ ...contexts.office, grants }, 'r'))
-    expect(office).toEqual({ audience: 'office', tenantId: TENANT, grants })
+    // owr-s1-1 (lead 68's yes): the office person rides on the actor (membership walls only).
+    expect(office).toEqual({ audience: 'office', tenantId: TENANT, userId: USER, grants })
     expect(can(office, 'lots.view', { siteId: OTHER_SITE })).toBe(true)
     expect(actorOf(completeContext(contexts.link, 'r')).partyId).toBe(PARTY)
     expect(actorOf(completeContext(contexts.platform, 'r'))).not.toHaveProperty('tenantId')
+  })
+
+  it('owr-s1-1: carries the person only where the session has one (office, portal), never for a floor device, link, platform or the system', () => {
+    expect(actorOf(completeContext(contexts.office, 'r')).userId).toBe(USER)
+    expect(actorOf(completeContext(contexts.partner, 'r'))).toEqual({ audience: 'partner', tenantId: TENANT, partyId: PARTY, userId: USER, grants: [] })
+    for (const audience of ['floor', 'link', 'platform', 'system'] as const) expect(actorOf(completeContext(contexts[audience], 'r')), audience).not.toHaveProperty('userId')
+  })
+
+  it('owr-s1-1: the person never changes a grant decision (can() reads no userId)', () => {
+    const grants = [{ permissions: ['lots.view' as const], ...all }]
+    const office = actorOf(completeContext({ ...contexts.office, grants }, 'r'))
+    const without = { audience: office.audience, tenantId: office.tenantId, grants: office.grants }
+    expect(can(office, 'lots.view', { siteId: SITE })).toBe(can(without, 'lots.view', { siteId: SITE }))
+    expect(can(office, 'lots.manage', { siteId: SITE })).toBe(false)
   })
 })
 

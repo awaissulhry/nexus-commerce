@@ -99,6 +99,12 @@ model Thread {
   sharedReads    ThreadRead[] @relation("ThreadSharedReads")
   // TH-9 (B-TH-090): the messages pinned on it.
   pins           ThreadPin[]
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): the @ mentions, the erasures ("Delete for everyone") and the hides
+  // ("Delete for me") of its messages, and the portal people's hides (they name its party).
+  chatMentions       ChatMention[]    @relation("ChatMentionThread")
+  messageErasures    MessageErasure[] @relation("MessageErasureThread")
+  messageHides       MessageHide[]    @relation("MessageHideThread")
+  sharedMessageHides MessageHide[]    @relation("MessageHideSharedThread")
 
   @@unique([tenantId, recordType, recordId])
   @@unique([replyToken])
@@ -222,6 +228,13 @@ model Message {
   // B-SA-005 (portal-sales.prisma): the customer's change request it asked (OrderChangeRequest.askMessageId, the ask's own
   // message in the order's conversation, P21).
   askedChangeRequests OrderChangeRequest[] @relation("OrderChangeRequestAskMessage")
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): the people named in it, its erasure and its hides; a shared message's
+  // mentions and erasure name its party (the second references).
+  chatMentions        ChatMention[]        @relation("ChatMentionMessage")
+  sharedChatMentions  ChatMention[]        @relation("ChatMentionSharedMessage")
+  erasures            MessageErasure[]     @relation("MessageErasureMessage")
+  sharedErasures      MessageErasure[]     @relation("MessageErasureSharedMessage")
+  hides               MessageHide[]        @relation("MessageHideMessage")
 
   @@unique([tenantId, emailMessageId])
   // The target of the mentions' tenant-safe reference.

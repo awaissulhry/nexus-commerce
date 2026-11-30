@@ -112,6 +112,9 @@ import { MarketsCard } from './overview/markets/view/MarketsCard'
 // B-W2b-245: Versions & changes (the tab, Compare revisions) and the Release modal on B-W2b-231's gate.
 import { useVersions } from '../versions/use-versions'
 import { versionsCan } from '../versions/model'
+// owr-s4-8 (G4): Versions & changes › Changes asked — read on every tab (the tab's count), ask for a change, mark as done.
+import { useAsks } from '../versions/use-asks'
+import { asksCan } from '../versions/asks-model'
 import { useReleaseGate } from '../release/use-release'
 
 /**
@@ -327,6 +330,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const specReload = useRef<() => void>(() => undefined)
   // B-W2b-245: the Versions & changes tab.
   const versionsReload = useRef<() => void>(() => undefined)
+  // owr-s4-8: Changes asked.
+  const asksReload = useRef<() => void>(() => undefined)
   const reloadAll = useCallback(() => {
     void loadStyle()
     loadParts(revisionId)
@@ -338,6 +343,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     specReload.current()
     // B-W2b-245
     versionsReload.current()
+    // owr-s4-8
+    asksReload.current()
   }, [loadStyle, loadParts, revisionId])
 
   // W2a: Duplicate style (the band's ⋯) and Import BOM (importer product.bom; the rows name their styles).
@@ -508,6 +515,19 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     onWiden: () => setWidenOpen(true),
   })
   versionsReload.current = versions.reload
+  // owr-s4-8 (G4, walks 64 and 66): the style's asks — sales asks on the revisions-only view too; "Mark as done" is today's change right.
+  const asksRights = useMemo(() => asksCan(session.permissions), [session.permissions])
+  const asks = useAsks({
+    api,
+    style: value ? { id: value.id, companyId: value.companyId } : null,
+    companyId,
+    me: session.user.id,
+    can: asksRights,
+    enabled: !sheet,
+    loadKey: versionKey,
+    onChanged: () => versions.reload(),
+  })
+  asksReload.current = asks.reload
   const releasedNow = value ? releasedOf(value.revisions) : null
   const releaseOpen =
     dialog?.kind === 'release' && revision?.status === 'DRAFT' && can.bomView
@@ -726,6 +746,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     // B-W2b-245
     versions: versions.model,
     release: releaseGate.model,
+    // owr-s4-8
+    asks: asks.model,
     // owb-pd4
     routeSummary,
     ...(readsOrders ? { orders } : {}),
@@ -790,6 +812,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         // B-W2b-245
         versions: versions.actions,
         release: releaseGate.actions,
+        // owr-s4-8
+        asks: asks.actions,
         pieces: pieces.actions,
         onRetryMaterialApprovals: approvals.reload,
         onRetryComposition: composition.reload,

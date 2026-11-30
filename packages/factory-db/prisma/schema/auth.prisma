@@ -178,6 +178,18 @@ model User {
   // owb-b1 parties.prisma (order workflow build, schema wave "order workflow 1/1"): the customers they are given to (an
   // office person).
   partyOfficePeople        PartyOfficePerson[]  @relation("PartyOfficePersonUser")
+  // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): the chat groups they made, the groups they are in, the messages that
+  // name them, the messages they erased for everyone or hid for themselves, the orders they are a portal person of.
+  chatGroupsCreated        ChatGroup[]          @relation("ChatGroupCreatedBy")
+  chatGroupMemberships     ChatGroupMember[]    @relation("ChatGroupMemberUser")
+  chatMentions             ChatMention[]        @relation("ChatMentionUser")
+  messageErasures          MessageErasure[]     @relation("MessageErasureBy")
+  messageHides             MessageHide[]        @relation("MessageHideUser")
+  orderPortalPeople        OrderPortalPerson[]  @relation("OrderPortalPersonUser")
+  // owr-b-1 customer-file-asks.prisma, andon.prisma (lane owr-, BASE schema wave 1): the files they asked the factory for (a
+  // portal person) and the help calls they passed to the customer (an office person).
+  customerFileAsks         CustomerFileAsk[]    @relation("CustomerFileAskAskedBy")
+  helpCallsCustomerAsked   HelpCall[]           @relation("HelpCallCustomerAskedBy")
 
   @@unique([tenantId, email])
   // The target of the tenant-safe references from the auth rows.

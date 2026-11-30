@@ -621,6 +621,12 @@ model Style {
   // pricing.prisma, returns.prisma, complaints.prisma: its prices in price lists, its repairs and complaints.
   /// @not-money the relation to its price list entries
   priceListEntries    PriceListEntry[]
+  // owr-b-1 (lane owr-, BASE wave 1) agreed-prices.prisma: its agreed prices per customer, year, leather and step, and the
+  // customers' price asks about it.
+  /// @not-money the relation to its agreed prices (the rows carry the grain)
+  agreedPrices        AgreedPrice[]        @relation("AgreedPriceStyle")
+  /// @not-money the relation to the price asks about it (the rows carry the grain)
+  agreedPriceAsks     AgreedPriceAsk[]     @relation("AgreedPriceAskStyle")
   repairOrders        RepairOrder[]
   complaints          Complaint[]
   // W2b-5 service.prisma (wave 43/44): the service cases, product-safety reports and accident log entries about it.
@@ -656,6 +662,8 @@ model Style {
   clickingDies        ClickingDie[]
   // W2b-6 packing.prisma (wave 46/57): the packaging it takes by default.
   packagingDefaults   PackagingDefault[]
+  // owr-b-1 techpack.prisma (lane owr-, BASE schema wave 1): its logos and artwork.
+  artworks            StyleArtwork[]      @relation("StyleArtworkStyle")
 
   @@unique([tenantId, code])
   // The target of the tenant-safe references from the style's rows.
@@ -875,6 +883,8 @@ model StyleRevision {
   sampleRounds              SampleRound[]
   // owb-pd2w (S4 schema wave "routes"): its model and customer routes (parts of the revision, frozen with it).
   styleRoutes               StyleRoute[]
+  // owr-b-1 techpack.prisma (lane owr-, BASE schema wave 1): the logo rows that belong to it.
+  artworks                  StyleArtwork[]     @relation("StyleArtworkRevision")
 
   @@unique([tenantId, styleId, revision])
   // The target of the references from the revision's parts: a revision of the same style.
@@ -1071,7 +1081,8 @@ model Department {
   shortName      String
   /// The names per locale, the floor languages included ({ "en": …, "it": …, "ur": … }); null: the name only.
   nameI18n       Json?
-  /// Its tone: one of the 10 grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan; G3).
+  /// Its tone: one of the 13 grid tones (slate, purple, emerald, pink, orange, blue, yellow, red, violet, cyan; G3 — and
+  /// indigo, brown, lime since owr-b-8 D9, the design system's department tones of owr-b-7 D8; …_owr_wave2_guards).
   tone           String
   /// Its icon: a lucide icon id in kebab case ("scissors"), which the web chip maps (G3: a non-blank id).
   icon           String
@@ -1098,6 +1109,8 @@ model Department {
   styleRouteSteps    StyleRouteStep[]
   routeTemplateSteps RouteTemplateStep[]
   labourRates        LabourRate[]
+  // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the steps of order structures' own routes in it.
+  orderStructureSteps OrderStructureStep[] @relation("OrderStructureStepDepartment")
 
   @@unique([tenantId, number])
   // The target of the operations' and route steps' tenant-safe references.
@@ -1387,6 +1400,8 @@ model RouteTemplate {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   company Company?            @relation("RouteTemplateCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   steps   RouteTemplateStep[]
+  // owr-b-1 structures.prisma (lane owr-, BASE schema wave 1): the order structures whose route it is.
+  orderStructures OrderStructure[] @relation("OrderStructureRouteTemplate")
 
   // The target of its steps' reference.
   @@unique([tenantId, id])
