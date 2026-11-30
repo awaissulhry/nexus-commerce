@@ -102,28 +102,39 @@
   cursor: pointer;
 }
 .fw-osh-id-line {
-  padding-left: var(--nds-space-22);
+  /* owr-s2-15 (prototype v2.css:458 `.idc.child{padding-left:30px}`) */
+  padding-left: var(--nds-space-30);
 }
 .fw-osh-id-total {
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-2);
 }
+/* owr-s2-15 (look round 2; prototype v2.css:460-461 `.rb`, `.rb.c`, `.rb.n`): the P / C mark — a 20 px box with its edge, the letter in
+   the mono font, bold; the piece's C on no fill; the New order row's + filled in the primary. */
 .fw-osh-badge {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-sm);
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-micro);
-  font-weight: var(--nds-font-weight-semibold);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1;
+}
+.fw-osh-badge.is-line {
+  background: transparent;
 }
 .fw-osh-badge.is-new {
-  background: var(--nds-primary-soft);
-  color: var(--nds-primary);
+  border-color: var(--nds-primary);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
 }
 .fw-osh-chev {
   display: inline-flex;
@@ -212,8 +223,13 @@
 }
 .fw-osh-number {
   color: var(--nds-text-link);
-  font-weight: var(--nds-font-weight-semibold);
+  /* owr-s2-15 (prototype v2.css:459 `.idc .idt{font-weight:700}`) */
+  font-weight: var(--nds-font-weight-bold);
   white-space: nowrap;
+}
+/* owr-s2-15 (prototype v2.css:458 `.idc .pic{--s:30px}`): the order's picture in its P row is 30 px (a 40 px row). */
+.fw-osh-id .fw-rpic-cell {
+  --fw-rpic-size: 30px;
 }
 .fw-osh-door:hover .fw-osh-strong,
 .fw-osh-number:hover {
@@ -268,18 +284,24 @@
 }
 
 /* ---- rows ---- */
+/* owr-s2-15 (look round 2; prototype v2.css:445): a piece row on the raised surface (barely off the order's), the New order row tinted
+   with the primary. */
 .ag-row.fw-osh-row.is-c {
-  background: var(--nds-surface-sunken);
+  background: var(--nds-surface-raised);
+}
+.ag-row.fw-osh-row.is-n {
+  background: color-mix(in srgb, var(--nds-primary) 5%, var(--nds-surface));
 }
 .ag-row.fw-osh-row.is-n .fw-osh-cell-id {
   color: var(--nds-text-2);
 }
+/* owr-s2-15 (prototype v2.css:481 `.sheet tr.gone td{color:text-2}` + line-through on the number and the subject only) */
 .ag-row.fw-osh-row.is-gone .ag-cell {
-  color: var(--nds-text-3);
-  text-decoration: line-through;
+  color: var(--nds-text-2);
 }
-.ag-row.fw-osh-row.is-gone .ag-cell button {
-  text-decoration: none;
+.ag-row.fw-osh-row.is-gone .fw-osh-number,
+.ag-row.fw-osh-row.is-gone .ag-cell[col-id='what'] .fw-osh-strong {
+  text-decoration: line-through;
 }
 .ag-cell.fw-osh-cell-ed {
   cursor: text;
@@ -415,6 +437,18 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+/* owr-s2-15 (look round 2, S2-4 phone; prototype v2.css:130 `.ocard .o1{font-weight:700;font-size:15px}`, `.o2{font-size:13px}`): the
+   card's title wraps, never cut. */
+.fw-osh-card-title {
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-osh-card-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+  overflow-wrap: anywhere;
+}
 
 
 /* ---- owb-of-lm24 (S1's asks; prototype v2.css `.deptbar`, `.idc .deptbar`, `.idc .pic`, `.covbtn.big .covcam`) ---- */
@@ -460,6 +494,13 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+/* owr-s2-15: no picture of the piece yet — the calm mark in the same place */
+.fw-osh-linepic.is-none {
+  align-items: center;
+  justify-content: center;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-3);
 }
 /* The phone card: the picture 64 px; its camera a round primary mark in the top corner, always shown. */
 .fw-osh-card .fw-rpic-phone {

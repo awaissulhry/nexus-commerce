@@ -27,7 +27,8 @@ import {
 } from '@nexus/ui/grid'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
-import { formatNumber, formatTime } from '../../i18n/format'
+import { formatNumber } from '../../i18n/format'
+import { shortWhenOf } from '../../change-log/model' // owr-s2-15: "last change 26/11 07:40" (the day and the time)
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
 import { useRoomWidth } from '../../order-cells/use-room-width'
@@ -193,7 +194,9 @@ function Sheet(props: OrdersSheetProps) {
     }
     const identity: ColDef<SheetRow> = {
       colId: 'identity',
-      headerName: t(kind === 'portal' ? 'part.head.yours' : 'part.head.order'),
+      // owr-s2-15 (look round 2, S2-2; prototype sheet.js:169 `<th class="ci">Order</th>`): "Order" under the strip in both doors (the strip
+      // says "Your orders" / "Orders").
+      headerName: t('part.head.order'),
       pinned: 'left',
       lockPinned: true,
       width: IDENTITY_WIDTH[kind],
@@ -366,7 +369,9 @@ function Sheet(props: OrdersSheetProps) {
 
       {phone ? (
         <div className="fw-osh-phonecard">
-          {tabRow}
+          {/* owr-s2-15 (look round 2, S2-4; prototype v2.css:1355 `.sheetpage .tabrow .viewsw{display:none}` under 720 px): the Sheet's
+              phone form has the tabs only — no Sheet · List switch */}
+          <SheetFilterTabs filters={props.filters} />
           <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} department={department} />
         </div>
       ) : (
@@ -397,7 +402,7 @@ function Sheet(props: OrdersSheetProps) {
               {props.live && (
                 <span className="fw-osh-live">
                   <i aria-hidden />
-                  {lastChange ? t('part.foot.liveAt', { time: formatTime(lastChange, { locale }) }) : t('part.foot.live')}
+                  {lastChange ? t('part.foot.liveAt', { time: shortWhenOf(lastChange, locale) }) : t('part.foot.live')}
                 </span>
               )}
               <GridFooterSpacer />
@@ -411,7 +416,9 @@ function Sheet(props: OrdersSheetProps) {
         >
           <NexusGrid<SheetRow>
             fill
-            rows="media"
+            // owr-s2-15 (look round 2, S2-4 / S2-2; prototype v2.css:436 `.sheet th,.sheet td{height:40px}`): 40 px rows (the DS's
+            // two-line row at compact), not the 52 px media row
+            rows="two-line"
             {...SHEET_GRID_OPTIONS}
             cellSelection={false}
             undoRedoCellEditing={false}
