@@ -356,6 +356,8 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
 
   it('Send on: the payment due is a warning (409 with the list), passed on it goes; once; billed then, the transfer never; delivered after', async () => {
     const version = await versionOf(ids.leg)
+    // owr-s3-4 (R6 B3): the legs read says the payment is due BEFORE the press (the row's yellow line).
+    expect((await legsOf())[0]!.paymentDue).toBe(true)
     const warned = await refused('warehouse', 'POST', `/shipping/shipments/${ids.leg}/forward`, { version, carrier: 'Seed Van', trackingNumber: 'SEED-TRK-1' }, 409)
     expect(warned.issues.map((issue: Json) => issue.path)).toEqual(['warning/PAYMENT_DUE_AT_SHIP'])
     expect((await legRow(ids.leg))!.forwardedAt).toBeNull()
@@ -364,6 +366,8 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     const [audit] = await auditOf(ids.leg, 'shipping.warehouseLeg.forwarded')
     expect(audit!.after).toMatchObject({ forwardedWithoutLabel: false, customerLabelFileId: ids.label, carrier: 'Seed Van', trackingNumber: 'SEED-TRK-1', passedWarnings: ['PAYMENT_DUE_AT_SHIP'] })
     expect(audit!.after.warning).toBeUndefined()
+    // owr-s3-4 (B9): a carrier was given — no "left with no carrier" warning.
+    expect(audit!.after.leftWarnings).toBeUndefined()
     expect((await eventsOf(ids.leg, 'shipment.forwarded')).map((event) => event.payload)).toEqual([expect.objectContaining({ warehouseSiteId: WAREHOUSE, withoutLabel: false, partyId: A.customer })])
     await refusedFor('warehouse', 'POST', `/shipping/shipments/${ids.leg}/forward`, { version: sentOn.version, carrier: null, trackingNumber: null, overrides: ['PAYMENT_DUE_AT_SHIP'] }, 'SENT_ON_ALREADY')
     // The label no longer changes once sent on.
@@ -396,7 +400,8 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     const after = await ok('finance', 'GET', `/invoicing/shipped-not-invoiced?companyId=${A.companyA}`)
     expect(JSON.stringify((after.customers as Json[]).flatMap((customer) => customer.shipments ?? []))).toContain(id)
     expect(await legRow(id)).toMatchObject({ forwardedWithoutLabel: true, customerLabelFileId: null, forwardedById: WAREHOUSE_PERSON })
-    expect((await auditOf(id, 'shipping.warehouseLeg.forwarded'))[0]!.after).toMatchObject({ forwardedWithoutLabel: true, warning: 'No label from the customer yet' })
+    // owr-s3-4 (R6 B9): no carrier given either — sent on all the same, the warning kept in the same audit row (never a 409).
+    expect((await auditOf(id, 'shipping.warehouseLeg.forwarded'))[0]!.after).toMatchObject({ forwardedWithoutLabel: true, warning: 'No label from the customer yet', leftWarnings: ['NO_CARRIER'] })
   })
 })
 
