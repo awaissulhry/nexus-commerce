@@ -103,6 +103,21 @@ export interface PartnerNames {
   readonly you: string
   readonly yourTeam: string
   readonly company: string
+  /**
+   * owr-s1-14 (look cv-C1; prototype core.js:445 `whoFace` on the portal: `{ name:'The factory', init:'F', tone:'slate' }`): the name of
+   * our side's writer the reader may not name — the server answers `name: null, hidden: true` for every factory person not given to the
+   * brand (platform/threads/partner/service.ts `messageViewOf`): "The factory", the letter F on slate, no company line. Absent: our
+   * company's name, as before (a host that has no such word).
+   */
+  readonly factory?: string
+}
+
+/** The design's letter of "The factory" (core.js:445 `init:'F'`; cp/profile's `faceLetters` draws the same). */
+export const FACTORY_LETTER = 'F'
+
+/** owr-s1-14 (cv-C1): our side's writer with no name for this reader — "The factory" (only where the host gives the word). */
+export function partnerHidden(message: { readonly side: PartnerSide; readonly author: { readonly name: string | null; readonly mine: boolean } }, names: PartnerNames): boolean {
+  return names.factory !== undefined && !message.author.mine && message.side === 'company' && !message.author.name?.trim()
 }
 
 /** The face's kinds: a record's messages (orders, requests, projects, …), the account's, a link's guest (no Reply, no quote: A10). */
@@ -114,7 +129,7 @@ export function partnerWho(message: { readonly side: PartnerSide; readonly autho
   if (message.author.mine) return names.you
   const name = message.author.name?.trim()
   if (name) return name
-  return message.side === 'company' ? names.company : names.yourTeam
+  return message.side === 'company' ? (names.factory ?? names.company) : names.yourTeam
 }
 
 /** Sides by the reader: theirs on the right, everyone else — us and their own colleagues — on the left (the WhatsApp rule). */
@@ -128,6 +143,8 @@ export function partnerQuoteOf(quote: PortalQuote, names: PartnerNames): CardLin
   const side: PartnerSide = quote.authorKind === 'PARTY' ? 'partner' : 'company'
   const mine = quote.mine === true
   const who = partnerWho({ side, author: { name: quote.authorName, mine } }, names)
+  // owr-s1-14 (cv-C1; chat.js:51 the quote bar in `msgFace(q).tone`): "The factory" has no person colour — no sender key, so slate.
+  const hidden = partnerHidden({ side, author: { name: quote.authorName, mine } }, names)
   return {
     id: quote.id,
     author: quote.erased ? null : who,
@@ -135,7 +152,7 @@ export function partnerQuoteOf(quote: PortalQuote, names: PartnerNames): CardLin
     at: quote.at,
     // The kind only says the side; a quote always carries a name, so the shared quote never falls back to an office word.
     authorKind: side === 'partner' ? 'PARTY' : 'USER',
-    ...(quote.erased ? {} : { senderKey: partnerSenderKey(mine ? 'mine' : side, who) }),
+    ...(quote.erased || hidden ? {} : { senderKey: partnerSenderKey(mine ? 'mine' : side, who) }),
     ...(quote.erased ? { erased: true } : {}),
     ...(quote.deleted ? { deleted: true } : {}), // owr-s1-5
     ...(mine ? { mine: true } : {}),
@@ -150,7 +167,7 @@ export function partnerPinsOf(pins: readonly PortalPin[], names: PartnerNames, m
     .map((pin) => ({
       messageId: pin.messageId,
       pinnedAt: pin.pinnedAt,
-      author: pin.removed ? null : mine.has(pin.messageId) ? names.you : pin.authorName?.trim() || names.company,
+      author: pin.removed ? null : mine.has(pin.messageId) ? names.you : pin.authorName?.trim() || (names.factory ?? names.company),
       hidden: false,
       excerpt: pin.removed ? '' : pin.excerpt,
       office: false,
@@ -232,15 +249,17 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
   const source = message.source
   const who = partnerWho(source, input.names)
   const counted = partnerFilesOf(source.attachments)
+  // owr-s1-14 (look cv-C1; core.js:445): "The factory" — its tile the letter F on slate, no company line under the name.
+  const hidden = partnerHidden(source, input.names)
   return {
     id: message.id,
     at: message.at,
     kindClass: `is-${message.kind}`,
     ariaLabel: input.label,
     who,
-    face: who,
-    org: source.side === 'company' && !source.author.mine && who !== input.names.company ? input.names.company : null,
-    tone: input.tones?.get(message.senderKey) ?? senderTone(message.senderKey),
+    face: hidden ? FACTORY_LETTER : who,
+    org: !hidden && source.side === 'company' && !source.author.mine && who !== input.names.company ? input.names.company : null,
+    tone: hidden ? 'slate' : (input.tones?.get(message.senderKey) ?? senderTone(message.senderKey)),
     words: source.erased ? 'erased' : source.body.trim() === '' ? null : { text: source.body, quoted: null },
     replyTo: message.replyTo,
     correctedBy: source.correctedBy ?? null,

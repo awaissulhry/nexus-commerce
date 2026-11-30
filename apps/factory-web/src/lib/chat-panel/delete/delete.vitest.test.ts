@@ -148,3 +148,16 @@ describe('owr-s1-10 — the windows as the design (look r28, r32; prototype chat
     expect(css).toContain('.fw-cp-delcard + .fw-cp-delline {\n  margin-block-start: 14px;')
   })
 })
+
+// ---- owr-s1-14 (look r29; prototype ui.js:304 `toast`: `setTimeout(… remove('show'), 2600)`) -------------------------------------------------
+describe('owr-s1-14 — the done words leave by themselves after the design\'s toast time', () => {
+  it('2600 ms, on the portal bar and the office notice — never a newer one', async () => {
+    const { DONE_WORDS_MS } = await import('./model')
+    expect(DONE_WORDS_MS).toBe(2600)
+    const { readFileSync } = await import('node:fs')
+    const portal = readFileSync(new URL('../../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
+    expect(portal).toContain('doneTimer.current = setTimeout(() => setSaid((now) => (now === done ? null : now)), DONE_WORDS_MS)')
+    const office = readFileSync(new URL('../../../areas/_shared/record-thread/use-message-delete.tsx', import.meta.url), 'utf8')
+    expect(office).toContain('setTimeout(() => base.notify((now) => (now === done ? null : now)), DONE_WORDS_MS)')
+  })
+})

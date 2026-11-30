@@ -212,11 +212,12 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bandChatWords = !band.thread && band.chat && model.chat ? messagesButtonWords(model.chat.here ?? 0) : null
   // owb-po-lm6b + lm6d (look S1 rows 1, 2, 4: the design's Home, Orders and order bands have no ⋯): its "Ask a question" is left out where
   // another door opens the same conversation — the band's own Chat at the same record (the order page), or the top bar's Chat for the
-  // account's (the Home and Orders, which ask about no record). The ⋯ is drawn only when it holds a row.
+  // account's (the Home and Orders, which ask about no record). The ⋯ is drawn only when it holds a row. owr-s1-14 (look r34; prototype
+  // portal.js Your people: "Invite a person" alone): Your people as the Home and Orders — no ⋯.
   const asked = band.ask ?? null
   const askElsewhere = asked
     ? Boolean(bandChatWords && band.chat && band.chat.type === asked.type && band.chat.id === asked.id)
-    : (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list'
+    : (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list' || (place?.area.id === 'people' && !place.card)
   const moreRows: readonly MenuItemDef[] = band.more ?? []
   const moreItems: MenuItemDef[] = [
     ...moreRows,
@@ -290,14 +291,15 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(bandChatWords.key, bandChatWords.count === undefined ? undefined : { count: bandChatWords.count })}</span>
             </Button>
           ) : null}
+          {/* owr-s1-14 (look r11 r23; prototype base.css:131 `.btn`): the record frame's Messages and the band's People are plain buttons too. */}
           {band.thread && threadWords ? (
-            <Button size="sm" variant="tonal" className="fw-pband-thread" aria-controls="messages" aria-keyshortcuts="Meta+J Control+J" aria-label={threadWords.label ? t(threadWords.label.key, { count: threadWords.label.count }) : t(threadWords.key)} onClick={band.thread.onClick}>
+            <Button size="sm" variant="secondary" className="fw-pband-thread" aria-controls="messages" aria-keyshortcuts="Meta+J Control+J" aria-label={threadWords.label ? t(threadWords.label.key, { count: threadWords.label.count }) : t(threadWords.key)} onClick={band.thread.onClick}>
               <MessageSquare size={14} aria-hidden /> <span className="fw-pband-thread-words">{t(threadWords.key, threadWords.count === undefined ? undefined : { count: threadWords.count })}</span>
             </Button>
           ) : null}
           {!band.people && band.chat && chatPeople ? chatPeople /* owr-s1-4: web B's faces at the band's order chat */ : null}
           {band.people ? (
-            <Button size="sm" variant="tonal" className="fw-pband-people" aria-label={`${t('band.peopleLabel')}: ${t('band.people', { count: band.people.count })}`} onClick={band.people.onOpen}>
+            <Button size="sm" variant="secondary" className="fw-pband-people" aria-label={`${t('band.peopleLabel')}: ${t('band.people', { count: band.people.count })}`} onClick={band.people.onOpen}>
               <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
             </Button>
           ) : null}

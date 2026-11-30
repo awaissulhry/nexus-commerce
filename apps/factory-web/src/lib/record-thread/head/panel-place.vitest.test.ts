@@ -172,3 +172,31 @@ describe('the message tools beside the bubble in the panel (card.css)', () => {
     expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-cp \.fw-rt-bub:has\(> \.fw-rt-tools\) \.fw-rt-meta \{\s*margin-inline-end: 0;\s*\}\s*\}/)
   })
 })
+
+// ---- owr-s1-14 (look r26; prototype chat.js:121 the head's Search `aria-pressed="${!!c.find}"`, app.js:113 `chatFindOpen` toggles) ----
+describe('owr-s1-14 — the office chat searches with the SAME chat search as the portal', () => {
+  const SEARCH = { open: false, query: '', state: 'idle' as const, hits: [], total: 0, words: [] }
+  it('with the panel’s search: ONE Search button (the panel head’s), not the old inline bar’s; pressed while the search shows', () => {
+    const html = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, search: SEARCH }) }), place({ onFind: () => undefined }))
+    expect(html.match(/aria-label="Search in this chat"/g)).toHaveLength(1)
+    expect(html).not.toContain('aria-label="Search in the thread"')
+    const searchTag = (markup: string) => markup.match(/<button[^>]*aria-label="Search in this chat"[^>]*>/)?.[0] ?? ''
+    expect(searchTag(html)).toContain('aria-pressed="false"')
+    expect(searchTag(html)).toContain('aria-keyshortcuts="/"')
+    const finding = inPanel(createElement(RecordThreadHead, { model: demoHead({ width: null, search: SEARCH }) }), place({ onFind: () => undefined, finding: true }))
+    expect(searchTag(finding)).toContain('aria-pressed="true"')
+    // The order stays: back · title · Search · ⋮ · Open the order · close.
+    const order = ['Back to the chats', 'fw-cp-htitle', 'Search in this chat', 'fw-rth-menu', 'Open the order', 'Close the chat'].map((bit) => html.indexOf(bit))
+    expect(order.every((value) => value > -1), JSON.stringify(order)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+  it('the wiring: the office panel gives its find view; "/" in the thread opens it; a second press goes back to the chat', () => {
+    const panel = readFileSync(new URL('../../chat-panel/view/ChatPanel.tsx', import.meta.url), 'utf8')
+    expect(panel).toContain('onFind: SEARCH_BUILT ? nav.openFind : null,')
+    expect(panel).toContain("finding: view.kind === 'find',")
+    expect(panel).not.toContain("door !== 'office' ? nav.openFind")
+    expect(readFileSync(new URL('../RecordThread.tsx', import.meta.url), 'utf8')).toContain('const slash = place?.onFind ?? actions.onSlash')
+    expect(readFileSync(new URL('./view/PanelHead.tsx', import.meta.url), 'utf8')).toContain('onClick={place.finding ? place.onBack : place.onFind}')
+    expect(readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')).toContain('{model.search && !panelPlace.onFind && (')
+  })
+})

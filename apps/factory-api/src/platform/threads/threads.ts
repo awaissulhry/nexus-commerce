@@ -288,7 +288,7 @@ function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, Attachm
   return {
     id: row.id,
     // owb- po2.3: a quiet line's event (its key, arguments and how many lines it stands for); null: an ordinary message.
-    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}), ...(whoms && PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms.get(whomId) ?? null) : null } : {}) } : event ? { ...event, args: portalQuietArgs(event.args) } : event, // owb-po-f1b: who, for the office only
+    event: event && quietWho ? { ...event, who: actor ? (quietWho.get(actor) ?? null) : null, whoId: actor /* owr-s1-14: "You …" for the reader's own */, ...(lines && LINE_QUIET_KEYS.has(event.key) ? { line: lineId ? (lines.get(lineId) ?? null) : null } : {}), ...(whoms && PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms.get(whomId) ?? null) : null } : {}) } : event ? { ...event, args: portalQuietArgs(event.args) } : event, // owb-po-f1b: who, for the office only
     threadId: row.threadId,
     direction: row.direction,
     audience: row.audience,

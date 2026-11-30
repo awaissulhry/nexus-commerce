@@ -156,9 +156,9 @@ function AskForAFile({ window, state, actions, customer, orderLabel }: { window:
       open
       onClose={() => actions?.onAskClose?.()}
       size="md"
+      width={520} /* owr-s1-14 (owr-b-18; prototype files.js:45 `.modal.paymodal`, v2.css:852): the design's 520 px; a sheet at 375 */
       title={t('ask.title')}
       subtitle={[orderLabel, customer].filter(Boolean).join(' · ')}
-      className="fw-ask-modal" /* fx5w (W-07): 760 px, the "who" cards in 3 columns; a sheet at 375 */
       footer={<Foot held={held ? t(held) : null} busy={state.busy} label={t('ask.send')} icon={<Send size={14} aria-hidden />} cancel={v('upload.cancel')} onCancel={() => actions?.onAskClose?.()} onGo={() => actions?.onAskSubmit?.()} />}
     >
       <div className="fw-ask-form">
@@ -424,7 +424,7 @@ function AskActWindow({ window, ask, read, state, actions, customer }: { window:
       break
   }
   return (
-    <Modal open onClose={close} size="md" title={title} footer={foot}>
+    <Modal open onClose={close} size="md" width={520 /* owr-s1-14 (owr-b-18; prototype files.js:48 Ask again, `.paymodal`) */} title={title} footer={foot}>
       <div className="fw-ask-form">
         <Problem problem={state.problem} />
         {body}
