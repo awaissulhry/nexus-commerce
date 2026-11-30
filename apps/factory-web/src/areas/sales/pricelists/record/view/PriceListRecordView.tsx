@@ -8,7 +8,8 @@ import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { archiveHeld, isWideTab, nextVersionHeld, RECORD_TABS } from '../../model'
-import { Freshness, KindTag, PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useValidity, useWords } from '../../parts'
+import { KindTag, PriceListsMessages, RecordState, say, StatePill, useDepthWords, useSayAny, useValidity, useWords } from '../../parts'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-258: the price list on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -82,7 +83,8 @@ function PriceListRecord({ model, actions, thread, printThread }: PriceListRecor
       <RecordFrame
         recordType="PriceList"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more') }}
+        // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the list is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.name'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -129,25 +131,33 @@ function PriceListRecord({ model, actions, thread, printThread }: PriceListRecor
       ? [{ id: 'reactivate', label: t('record.reactivate'), disabled: !model.can.manage, description: model.can.manage ? undefined : t('held.noManage'), onSelect: () => actions?.onReactivate?.() }]
       : [{ id: 'archive', label: t('record.archive'), tone: 'danger' as const, disabled: archive !== null, description: say(t, archive) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'archive' }) }]),
   ]
-  const title = (
-    <span className="fw-pl-title">
-      {list.name} <span className="fw-pl-title-sub">· {list.code}</span>
-    </span>
-  )
+  // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 2; prototype ui.js bandHTML): the design band — ‹ Price lists · the list's name ·
+  // its code in plain words · ONE pill (its state) · the chips (kind, currency, every / own company, the version shown, the list it falls
+  // back to — each the design's flag in its tone) · ONE main (Activate version N / Make next version) · ⋯ (today's lines, the shell's
+  // Print inside, the Keyboard line). The freshness word left the band (W12: only the shell's "updates paused" notice).
+  const title = <span className="fw-pl-title">{list.name}</span>
   const meta = (
     <>
-      <KindTag kind={list.kind} />
-      <Tag tone="neutral">{list.currency}</Tag>
-      <span className="fw-pl-hint">{list.companyId === null ? t('record.everyCompany') : t('record.ownCompany')}</span>
-      {list.shownVersion && <span className="fw-pl-hint">{t('record.shown', { revision: list.shownVersion.revision, days: validity(list.shownVersion.validFrom, list.shownVersion.validTo) })}</span>}
-      {list.baseList && (
-        <span className="fw-pl-hint">
-          {t('record.fallsBack')} <Link href={`${listHref}/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link>
-        </span>
+      <KindTag kind={list.kind} flag />
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {list.currency}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {list.companyId === null ? t('record.everyCompany') : t('record.ownCompany')}
+      </Tag>
+      {list.shownVersion && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t('record.shown', { revision: list.shownVersion.revision, days: validity(list.shownVersion.validFrom, list.shownVersion.validTo) })}
+        </Tag>
       )}
-      <Freshness asOf={model.asOf} live={model.live} time={(iso) => formatTime(iso, { locale })} />
+      {list.baseList && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          {t('record.fallsBack')} <Link href={`${listHref}/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link>
+        </Tag>
+      )}
     </>
   )
+  // ---- end owr-b-5b
 
   return (
     <RecordFrame
@@ -157,7 +167,8 @@ function PriceListRecord({ model, actions, thread, printThread }: PriceListRecor
       thread={thread ?? null}
       printThread={printThread}
       defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
-      band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, status: <StatePill state={list.state} />, meta, primary, more, moreLabel: t('record.more') }}
+      record={thread ? { type: 'PriceList', id: list.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
+      band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, ref: list.code, status: <StatePill state={list.state} flag />, meta, primary, more, moreLabel: t('record.more'), design: true /* owr-b-5b */ }}
     >
       <div className="fw-pl">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

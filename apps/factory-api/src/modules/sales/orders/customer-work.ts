@@ -194,6 +194,8 @@ export interface CustomerWorkRow {
   readonly newestOrder: { readonly id: string; readonly number: string } | null
   /** B-CL-009: cq's "to answer" and "open quotes"; a part without its right is absent (never 0). */
   readonly beforeOrder: BeforeOrderPart
+  /** owr-s2-21 (design P/rec.js:263, the list's "On hold" chip): a hold in force the reader may read (R9). A yes/no only. */
+  readonly onHold: boolean
 }
 
 /** B-CL-009: the two before-order parts the list draws (each absent without its right). */
@@ -220,7 +222,8 @@ export interface CustomersWorkAnswer {
 /**
  * Where each asked customer's work stands (13-backend §4): R0 the customers the reader reaches by parties.view AND orders.view (an id
  * outside either is ABSENT — no zeros, no name); R1 the shared facts (partyWorkKeys); R2–R7 the page's own counts. A reached customer
- * with no order is present with zeros and no newest order. About 14 statements for up to 50 customers, never one per customer.
+ * with no order is present with zeros and no newest order. R9 (owr-s2-21): whether a hold the reader may read is in force. About 15
+ * statements for up to 50 customers, never one per customer.
  */
 export async function customersWork(caller: CommandCaller, query: { readonly partyIds: string }): Promise<CustomersWorkAnswer> {
   const context = officeContextOf(caller)
@@ -260,6 +263,11 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     )
     // R8 (B-CL-009): cq's before-order counts — the reached ids only (an unreached id would come back with 0s).
     const before = await beforeOrderCountsByParty(client, actor, reached)
+    // R9 (owr-s2-21; design P/rec.js:263, the list's "On hold" chip): the reached customers with a hold in force the reader may read —
+    // of every company, or of a company where it reads the customer (parties.view: the holds read's rule, parties/holds holdsOf). The
+    // reached ids only (the brand wall); a yes/no, never the reason or the words.
+    const holds = await client.partyHold.findMany({ where: { partyId: { in: reached }, releasedAt: null }, select: { partyId: true, companyId: true } })
+    const held = new Set(holds.filter((hold) => hold.companyId === null || can(actor, PARTIES_VIEW, { companyId: hold.companyId, partyId: hold.partyId })).map((hold) => hold.partyId))
     const reachedSet = new Set(reached)
     const customers = ids
       .filter((partyId) => reachedSet.has(partyId))
@@ -284,6 +292,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
           lastOrderDate: counted?._max.orderDate ? dayOf(counted._max.orderDate) : null,
           newestOrder: newest.get(partyId) ?? null,
           beforeOrder: beforeOrderPartOf(before.get(partyId)), // B-CL-009
+          onHold: held.has(partyId), // owr-s2-21
         }
       })
     return { customers, repliesComplete: facts.repliesComplete, withheld, limited, asOf: toUtcIso(serverClock.now()) }

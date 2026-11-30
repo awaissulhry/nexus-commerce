@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { QualityMessages } from '../../../quality/_shared/parts'
+import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { RepairStage, ReturnStatus, SafetyState, StepState } from '../api'
 import { fromMinor, type AfterSalesRow, type RowKind, type Words } from '../model'
 import '../returns.css'
@@ -73,14 +74,23 @@ const STAGE_TONE: Readonly<Record<RepairStage, Tone>> = {
   CANCELLED: 'neutral',
 }
 
-export function ReturnStatusPill({ status }: { status: ReturnStatus }) {
+// owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
+export function ReturnStatusPill({ status, flag = false }: { status: ReturnStatus; flag?: boolean }) {
   const t = useWords()
-  return <Pill tone={RETURN_TONE[status]}>{t(`status.${status}`)}</Pill>
+  return (
+    <Pill tone={RETURN_TONE[status]} className={flag ? chipClassOf(RETURN_TONE[status]) : undefined}>
+      {t(`status.${status}`)}
+    </Pill>
+  )
 }
 
-export function RepairStagePill({ stage }: { stage: RepairStage }) {
+export function RepairStagePill({ stage, flag = false }: { stage: RepairStage; flag?: boolean }) {
   const t = useWords()
-  return <Pill tone={STAGE_TONE[stage]}>{t(`stagePill.${stage}`)}</Pill>
+  return (
+    <Pill tone={STAGE_TONE[stage]} className={flag ? chipClassOf(STAGE_TONE[stage]) : undefined}>
+      {t(`stagePill.${stage}`)}
+    </Pill>
+  )
 }
 
 export function RowStatusPill({ row }: { row: AfterSalesRow }) {
@@ -89,9 +99,13 @@ export function RowStatusPill({ row }: { row: AfterSalesRow }) {
 
 const SAFETY_TONE: Readonly<Record<SafetyState, Tone>> = { NOT_REQUIRED: 'neutral', NOT_CHECKED: 'warning', OUTDATED: 'warning', PASSED: 'success', FAILED: 'danger' }
 
-export function SafetyTag({ state }: { state: SafetyState }) {
+export function SafetyTag({ state, flag = false }: { state: SafetyState; flag?: boolean }) {
   const t = useWords()
-  return <Tag tone={SAFETY_TONE[state]}>{t(`safety.state.${state}`)}</Tag>
+  return (
+    <Tag tone={SAFETY_TONE[state]} className={flag ? chipClassOf(SAFETY_TONE[state]) : undefined}>
+      {t(`safety.state.${state}`)}
+    </Tag>
+  )
 }
 
 export function KindTag({ kind }: { kind: RowKind }) {

@@ -12,8 +12,7 @@
   min-width: 0;
 }
 
-.fw-pl-head,
-.fw-pl-meta {
+.fw-pl-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -22,14 +21,6 @@
   min-width: 0;
 }
 
-.fw-pl-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.fw-pl-chips,
 .fw-pl-actions,
 .fw-pl-row {
   display: inline-flex;

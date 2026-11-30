@@ -87,7 +87,8 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
   }, [load])
 
   const reread = useCoalesced(() => void load(), 800)
-  const live = useLive(
+  // owr-b-6c (W12): the band says no Live any more; the stream still reads the cut order again on its changes and on a reconnect.
+  useLive(
     (change) => {
       if (LIVE_TYPES.test(change.type) && change.fields.cutOrderId === cutOrderId) reread()
     },
@@ -156,7 +157,7 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
   )
 
   const value: Record_ | null = record.value
-  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: TIME_ZONE, record, recon, live, dialog, candidates, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
+  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: TIME_ZONE, record, recon, dialog, candidates, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
 
   return (
     <CutOrderRecordView

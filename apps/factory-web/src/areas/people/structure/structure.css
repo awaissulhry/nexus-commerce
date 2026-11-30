@@ -802,10 +802,11 @@
 .fw-fs-underrow-t small {
   color: var(--nds-text-2);
 }
-.fw-fs-bigface .fw-ppic.is-lg {
-  width: 64px;
-  height: 64px;
-  font-size: var(--nds-font-size-lg);
+.fw-fs-bigface .fw-ppic.is-lg,
+.fw-fs-who > .fw-ppic.is-lg {
+  width: 72px; /* owr-s3-10c (W2-9b, R-78b; prototype oe-top / pedit: the picture beside the name is 72) */
+  height: 72px;
+  font-size: var(--nds-font-size-xl);
 }
 /* owb-ss-lm3e: a skill the person can work in (a name only, never a level) */
 .fw-fs-skill {
@@ -828,6 +829,7 @@
 /* owb-ss-lm3h (prototype .choice with .ch-i): a ready-made choice — its icon tile, its words, "in use"; the chosen one in the primary's tint */
 .fw-fs-choice {
   display: flex;
+  flex-wrap: nowrap; /* owr-s3-10c (R-78a; prototype `.choice`): the tile stays left of both lines, a long line wraps in the words */
   align-items: center;
   gap: var(--nds-space-12);
   width: 100%;
@@ -997,4 +999,16 @@
   background: var(--nds-primary-soft);
   border-color: var(--nds-primary);
   color: var(--nds-primary);
+}
+
+/* owr-s3-10c (R-77): the page head's line with its link stays one line while it fits — the DS dense head caps its meta at half the row
+   (`.nds-detailhdr.dense .nds-detailhdr-meta{max-width:50%}`), which broke "Which orders are handled how: Order structures ›" onto a 2nd
+   line at 1440 */
+.nds-detailhdr.fw-fs-pband .nds-detailhdr-meta:has(> .fw-fs-pband-meta > .fw-fs-pband-link) {
+  max-width: none;
+  flex-shrink: 1;
+}
+/* owr-s3-10c (W2-8, W2-9b, R-78c; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' day fields 40 high, as their other fields */
+.nds-datefield.fw-fs-date > .nds-listbox-btn {
+  min-height: 40px;
 }

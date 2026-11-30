@@ -28,6 +28,8 @@ import { VersionsTab } from './VersionsTab'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import '../../quotes.css'
+// owr-b-5b (plan § 3 D12; owr-b-12's rule): every band chip is the design's flag in its tone — the ONE flag part (prototype v2.css:78 `.flag`).
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { QuoteRecordViewModel, QuoteRecordActions } from '../record-model'
 
@@ -66,7 +68,8 @@ function QuoteRecord({ model, actions, ...slots }: { model: QuoteRecordViewModel
       <RecordFrame
         recordType="Quote"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={220} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the quote is read).
+        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={220} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -156,58 +159,68 @@ function ReadyRecord({ quote, model, actions, thread, printThread, fields, sendA
 
   const validity = status === 'SENT' && quote.current.validUntil ? daysUntil(quote.current.validUntil, model.today) : null
 
-  const primary = (() => {
+  // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 R6): ONE main by the next step; the button that stood beside it today is the TOP line of
+  // the ⋯ with the same act, words, held reason and tone — askApproval: the held "Send" (its reasons as the line's description) beside
+  // Ask for approval; decide: "Reject" (danger) beside Approve.
+  const { primary, stepLines } = ((): { primary: ReactNode; stepLines: MenuItemDef[] } => {
     const held = step.held ? t(step.held.key, step.held.params) : model.busy ? t('held.busy') : null
     // B-CP-012: the broken rules this person reads (a money flag of a grain they lack is left out by the API).
     const reasons = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')
     switch (step.step) {
       case 'send':
-        return (
-          <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onOpenSend?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {t('action.send')}
-          </Button>
-        )
-      case 'askApproval':
-        return (
-          <>
-            <Button size="sm" heldReason={t(needsApprovalKey(reasons, 'held') /* B-CP-012 */, { reasons })} onClick={() => undefined}>
+        return {
+          primary: (
+            <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onOpenSend?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
               {t('action.send')}
             </Button>
+          ),
+          stepLines: [],
+        }
+      case 'askApproval':
+        return {
+          primary: (
             <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onDialog?.('ask')} aria-keyshortcuts="a">
               {t('action.ask')}
             </Button>
-          </>
-        )
+          ),
+          stepLines: [{ id: 'send', label: t('action.send'), disabled: true, description: t(needsApprovalKey(reasons, 'held') /* B-CP-012 */, { reasons }) }],
+        }
       case 'decide':
-        return (
-          <>
-            <Button size="sm" variant="danger-outline" heldReason={held} onClick={() => actions?.onDialog?.('reject')}>
-              {t('action.reject')}
-            </Button>
+        return {
+          primary: (
             <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onDialog?.('approve')}>
               {t('action.approve')}
             </Button>
-          </>
-        )
+          ),
+          stepLines: [{ id: 'reject', label: t('action.reject'), tone: 'danger', disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.('reject') }],
+        }
       case 'withdraw':
-        return (
-          <Button size="sm" heldReason={held} onClick={() => actions?.onDialog?.('withdraw')}>
-            {t('action.withdraw')}
-          </Button>
-        )
+        return {
+          primary: (
+            <Button size="sm" heldReason={held} onClick={() => actions?.onDialog?.('withdraw')}>
+              {t('action.withdraw')}
+            </Button>
+          ),
+          stepLines: [],
+        }
       case 'revise':
-        return (
-          <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onDialog?.('revise')}>
-            {t('action.revise', { next: quote.currentRevision + 1 })}
-          </Button>
-        )
+        return {
+          primary: (
+            <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onDialog?.('revise')}>
+              {t('action.revise', { next: quote.currentRevision + 1 })}
+            </Button>
+          ),
+          stepLines: [],
+        }
       default:
-        return null
+        return { primary: null, stepLines: [] }
     }
   })()
+  // ---- end owr-b-5b
 
   const canCancel = model.can.manage && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'].includes(status)
   const more: MenuItemDef[] = [
+    ...stepLines, // owr-b-5b (R6): the step's second button, first in the ⋯
     { id: 'preview', label: t('action.previewPdf'), icon: <ExternalLink size={14} aria-hidden />, href: previewHref(quote.id, quote.current.language === 'en' ? 'en' : 'it'), target: '_blank' as const },
     ...(status === 'APPROVED' && model.can.manage ? [{ id: 'reopen', label: t('action.reopen'), onSelect: () => actions?.onDialog?.('reopen') }] : []),
     // F-CQ-204 (Q1-B2): a new link mails the priced PDF — only for a reader who may send quotes AND sees prices (the API refuses the others).
@@ -264,52 +277,84 @@ function ReadyRecord({ quote, model, actions, thread, printThread, fields, sendA
         printThread={printThread}
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(model.tab) ? 'grid' : undefined /* F-SA-263 */}
+        record={thread ? { type: 'Quote', id: quote.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={quotesHref(model.prefix)}>{t('record.back')}</Link>,
-          title: (
-            <span className="fw-q-title">
-              {quote.number} <span className="fw-q-title-party">· {quote.party.legalName}</span>
-            </span>
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 1; prototype ui.js bandHTML): the design band — ‹ Quotes · the number · its customer
+          // in plain words · ONE pill · the chips (today's details in today's order, each the design's flag in its tone) · the save words ·
+          // ONE main by the next step · ⋯ (the step's second button first, then today's lines, the shell's Print inside, the Keyboard line).
+          title: <span className="fw-q-title">{quote.number}</span>,
+          ref: quote.party.legalName,
+          status: (
+            <Pill tone={STATUS_TONE[status]} className={chipClassOf(STATUS_TONE[status])}>
+              {t(`status.${status}`)}
+            </Pill>
           ),
-          status: <Pill tone={STATUS_TONE[status]}>{t(`status.${status}`)}</Pill>,
           meta: (
             <>
-              <Tag tone="neutral">{t('record.versionChip', { revision: quote.currentRevision })}</Tag>
-              {validity !== null && <Tag tone={validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info'}>{validity < 0 ? t('record.validEnded') : t('record.validLeft', { count: validity })}</Tag>}
-              {quote.contact && <span className="fw-q-hint">{quote.contact.name}</span>}
+              <Tag tone="neutral" className={chipClassOf('neutral')}>
+                {t('record.versionChip', { revision: quote.currentRevision })}
+              </Tag>
+              {validity !== null && (
+                <Tag tone={validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info'} className={chipClassOf(validity < 0 ? 'danger' : validity <= 7 ? 'warning' : 'info')}>
+                  {validity < 0 ? t('record.validEnded') : t('record.validLeft', { count: validity })}
+                </Tag>
+              )}
+              {quote.contact && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {quote.contact.name}
+                </Tag>
+              )}
               {/* B-W2a-49 (design page.conn "Price list"): the list version this quote is priced from, a link to it. */}
               {quote.current.priceList && (
-                <Link className="fw-q-hint" href={`${model.prefix}/sales/price-lists/${encodeURIComponent(quote.current.priceList.listId)}?tab=prices&version=${encodeURIComponent(quote.current.priceList.versionId)}`}>
-                  <Tags size={12} aria-hidden /> {t('record.priceList', { code: quote.current.priceList.code, revision: quote.current.priceList.revision })}
-                </Link>
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  <Link href={`${model.prefix}/sales/price-lists/${encodeURIComponent(quote.current.priceList.listId)}?tab=prices&version=${encodeURIComponent(quote.current.priceList.versionId)}`}>
+                    <Tags size={12} aria-hidden /> {t('record.priceList', { code: quote.current.priceList.code, revision: quote.current.priceList.revision })}
+                  </Link>
+                </Tag>
               )}
               {/* B-TH-257: "Made from INQ-… — Open" (office only: the portal never reads the request number), and what the customer reads of it. */}
-              {madeFrom &&
-                (model.readsRequests ? (
-                  <Link className="fw-q-hint" href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
-                    <Inbox size={12} aria-hidden /> {t('record.madeFrom', { number: madeFrom.number })}
-                  </Link>
-                ) : (
-                  <span className="fw-q-hint">{t('record.madeFromPlain', { number: madeFrom.number })}</span>
-                ))}
-              {sees && <span className="fw-q-hint">{t('record.customerSees', { state: customerSeesWords(sees, locale) })}</span>}
+              {madeFrom && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {model.readsRequests ? (
+                    <Link href={`${model.prefix}/sales/incoming/${encodeURIComponent(madeFrom.inquiryId)}`}>
+                      <Inbox size={12} aria-hidden /> {t('record.madeFrom', { number: madeFrom.number })}
+                    </Link>
+                  ) : (
+                    t('record.madeFromPlain', { number: madeFrom.number })
+                  )}
+                </Tag>
+              )}
+              {sees && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t('record.customerSees', { state: customerSeesWords(sees, locale) })}
+                </Tag>
+              )}
               {/* TH-6 part B: for the office — when the customer withdrew the request. */}
-              {withdrawn && <Tag tone="warning">{withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}</Tag>}
+              {withdrawn && (
+                <Tag tone="warning" className={chipClassOf('warning')}>
+                  {withdrawn.at ? t('record.requestWithdrawnOn', { date: formatDate(withdrawn.at, { locale }) }) : t('record.requestWithdrawn')}
+                </Tag>
+              )}
               {/* B-TH-257: the accepted quote's order (a cancelled one says so). */}
-              {madeOrder &&
-                (model.orders?.view ? (
-                  <Link className="fw-q-hint" href={`${model.prefix}/sales/orders/${encodeURIComponent(madeOrder.id)}`}>
-                    {t(madeOrder.cancelled ? 'record.orderCancelled' : 'record.order', { number: madeOrder.number })}
-                  </Link>
-                ) : (
-                  <span className="fw-q-hint">{t(madeOrder.cancelled ? 'record.orderCancelledPlain' : 'record.orderPlain', { number: madeOrder.number })}</span>
-                ))}
+              {madeOrder && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {model.orders?.view ? (
+                    <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(madeOrder.id)}`}>
+                      {t(madeOrder.cancelled ? 'record.orderCancelled' : 'record.order', { number: madeOrder.number })}
+                    </Link>
+                  ) : (
+                    t(madeOrder.cancelled ? 'record.orderCancelledPlain' : 'record.orderPlain', { number: madeOrder.number })
+                  )}
+                </Tag>
+              )}
             </>
           ),
           save: saveWords /* F-OP-302 follow-up (cp-fx9): the save state never folds behind "+N" */,
           primary,
           more,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5b
         }}
       >
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />

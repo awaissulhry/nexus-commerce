@@ -7,6 +7,7 @@ import type { PictureSource } from '../../record-picture/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import type { ChatDoor } from '../door'
 import type { ChatPicture as ChatPictureModel } from '../model'
+import { generalLetter } from '../profile/model'
 
 /**
  * owr-s1-4 step 4.1 (prototype chat.js `threadInfo` pictures, css v2.css `.cav`, `.cav.tn`, `.cav.gen`, `.cd-row .pic`) — a chat's picture,
@@ -52,9 +53,10 @@ export function ChatPicture({ picture, door, title, read, floor = false }: { pic
       </span>
     )
   }
+  // owr-s1-11 (look r3 r4 r5 cv-C5; prototype chat.js:26 `c.name.slice(0, 1)`, the portal's "S"): General's picture is ONE letter.
   return (
     <span className="fw-cp-pic is-general" aria-hidden="true">
-      {picture.letters}
+      {generalLetter(picture.letters)}
     </span>
   )
 }

@@ -125,8 +125,6 @@ export interface IncidentRecordModel {
   readonly can: IncidentsCan
   readonly tab: RecordTab
   readonly loaded: { status: 'loading' } | { status: 'ready'; value: { now: string; incident: IncidentRecord } } | { status: 'notFound' } | { status: 'forbidden' } | { status: 'error'; problem: string }
-  readonly live: 'connecting' | 'live' | 'offline'
-  readonly asOf: string | null
   readonly people: Protected<readonly IncidentPerson[]>
   readonly filings: Protected<FilingsOpen>
   readonly edit: { readonly draft: EditDraft; readonly busy: boolean; readonly problem: Problem | null } | null
@@ -136,7 +134,6 @@ export interface IncidentRecordModel {
   readonly photoUrls: Readonly<Record<string, string>>
   readonly selected?: readonly string[]
   readonly bulkBusy: boolean
-  readonly keysOpen?: boolean
   readonly locale?: 'it' | 'en'
   /** The person's own id (an action's owner "me"). */
   readonly userId: string

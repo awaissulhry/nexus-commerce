@@ -9,11 +9,6 @@
     "title": "Non puoi aprire questa pagina",
     "body": "Serve il permesso «{right}». Chiedi a un amministratore di darlo al tuo ruolo."
   },
-  "live": {
-    "connecting": "Connessione agli aggiornamenti in corso",
-    "live": "In diretta",
-    "offline": "Non in linea: dati dell’ultima lettura"
-  },
   "kind": {
     "LEATHER": "Pelle",
     "FABRIC": "Tessuto"

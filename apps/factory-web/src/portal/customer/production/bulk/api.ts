@@ -26,7 +26,8 @@ export const withdrawAnswerSchema = z.object({
     z.object({
       requestId: z.string(),
       orderId: z.string(),
-      number: z.string(),
+      /** The office's own number: never drawn; null from the API (owr-s3-11, plan § 5 walls). */
+      number: z.string().nullable(),
       customerRef: z.string().nullable(),
       kind: z.string(),
       /** Withdrawn now. */
@@ -62,7 +63,9 @@ export { BULK_ASK_KINDS, BULK_REASON_MAX, type BulkAskKind } from '@nexus/factor
 export const APPROVE_ROW_CODES = ['OWN_ANSWER', 'NOT_YOURS', 'HELD', 'CHANGED', 'NOT_DONE'] as const
 export type ApproveRowCode = (typeof APPROVE_ROW_CODES)[number]
 
-const orderNamed = z.object({ orderId: z.string(), number: z.string(), customerRef: z.string().nullable() })
+// owr-s3-11 (plan § 5 walls): `number` (the office's) is null from the API and never drawn; the API names the order by its own number
+// too (`yourNumber`), the web by its My production row.
+const orderNamed = z.object({ orderId: z.string(), number: z.string().nullable(), customerRef: z.string().nullable() })
 
 export const approvalsToReviewSchema = z.object({
   /** The picked own orders, each with how many of the listed approvals wait on it. */
@@ -121,7 +124,8 @@ export const askManyAnswerSchema = z.object({
   results: z.array(
     z.object({
       orderId: z.string(),
-      number: z.string(),
+      /** The office's own number: never drawn; null from the API (owr-s3-11). */
+      number: z.string().nullable(),
       customerRef: z.string().nullable(),
       done: z.boolean(),
       requestId: z.string().nullable(),

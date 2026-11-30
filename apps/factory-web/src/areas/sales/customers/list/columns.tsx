@@ -120,7 +120,8 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
     if (!data) return null
     const facts = factsOf(data.id)
     // owr-s2-10c step 2 (O8): the design's chips, all of them, the count first; none: "—" (prototype `<span class="muted">—</span>`).
-    if (lean) return <>{stateOf(data.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} prefix={prefix} partyId={data.id} c={c} p={words.p} empty={<span className="fw-cl-quiet">—</span>} /> : null)}</>
+    // owr-s2-21 (prototype rec.js:263): the red "On hold" flag first when a hold the reader may read is in force.
+    if (lean) return <>{stateOf(data.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} held={facts.onHold === true} prefix={prefix} partyId={data.id} c={c} p={words.p} empty={<span className="fw-cl-quiet">—</span>} /> : null)}</>
     return <>{stateOf(data.id) ?? (facts ? <ChipsCell chips={needsChipsOf(facts)} prefix={prefix} partyId={data.id} customer={partyName(data)} words={words} /> : null)}</>
   }
   const WorkCell = ({ data }: ICellRendererParams<PartyRow>) => {
@@ -174,7 +175,7 @@ export function customerColumnsOf(input: CustomerColumnsInput, c: Translate, l: 
   // name line says them; the customer's page has Chat).
   if (work && lean) {
     card.name = { role: 'title', draw: (row) => <LeanCardHead row={row} work={factsOf(row.id)} today={today} locale={locale} c={c} /> }
-    card.needs = { role: 'subtitle', draw: (row) => { const facts = factsOf(row.id); return stateOf(row.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} prefix={prefix} partyId={row.id} c={c} p={words.p} empty={null} /> : null) } }
+    card.needs = { role: 'subtitle', draw: (row) => { const facts = factsOf(row.id); return stateOf(row.id) ?? (facts ? <LeanChips chips={leanNeedsChipsOf(facts)} held={facts.onHold === true} prefix={prefix} partyId={row.id} c={c} p={words.p} empty={null} /> : null) } } // owr-s2-21: + the "On hold" flag (qcard-c)
     card.work = { role: 'hidden' }
     card.nextPromise = { role: 'hidden' }
     card.messages = { role: 'hidden' }

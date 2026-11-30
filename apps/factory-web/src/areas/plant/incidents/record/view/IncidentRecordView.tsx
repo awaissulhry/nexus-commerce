@@ -1,19 +1,23 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Ban, CheckCheck, FileSignature, MoreHorizontal, RotateCcw } from 'lucide-react'
-import { Banner, Menu, type TabItem } from '@nexus/ui/components'
+import { useEffect, useRef } from 'react'
+import Link from 'next/link'
+import { Ban, CheckCheck, FileSignature, RotateCcw } from 'lucide-react'
+import { Banner, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { LiveLine, RecordFrame } from '../../../_shared/parts'
+import { FrameDoors, PlantWaiting, useWords as usePlantWords } from '../../../_shared/parts'
 import { actionsOpen, cancelHeld, closeHeld, filingHeld, filingsWaiting, INCIDENTS_PATH, reopenHeld } from '../../model'
 import { RECORD_TABS, type IncidentRecordActions, type IncidentRecordModel } from '../../view-model'
 import '../../incidents.css'
-import { INCIDENT_NAMESPACES, KeysModal, KindTag, RECORD_KEYS, SeverityTag, StatusTag, useWhen, useWords } from '../../view/parts'
+import { INCIDENT_NAMESPACES, RECORD_KEYS, SeverityTag, StatusTag, useWhen, useWords } from '../../view/parts'
 import { ActionsTab } from './ActionsTab'
 import { AuthorityTab } from './AuthorityTab'
 import { RecordDialogs } from './RecordDialogs'
 import { ReportTab } from './ReportTab'
+// ---- owr-b-6c (plan § 3 D12, pattern M): the incident on the shared record frame (the design band in the shell's band row) ----
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
 
 export type { IncidentRecordActions, IncidentRecordModel } from '../../view-model'
 
@@ -37,8 +41,10 @@ export function IncidentRecordView({ model, actions }: { model: IncidentRecordMo
 
 function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: IncidentRecordActions | undefined }) {
   const t = useWords()
+  const plant = usePlantWords()
   const when = useWhen()
-  const [keysOpen, setKeysOpen] = useState(model.keysOpen ?? false)
+  // owr-b-6c (pattern M): the shared frame's doors — `?` and the Actions tab's help open the frame's ONE Keyboard window.
+  const frameDoors = useRef<RecordFrameState | null>(null)
   const listHref = `${model.prefix}${INCIDENTS_PATH}`
   const value = model.loaded.status === 'ready' ? model.loaded.value : null
   const incident = value?.incident ?? null
@@ -51,10 +57,10 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
   }))
   const fHeld = incident ? filingHeld(incident) : 'held.reading'
 
-  // f: Record INAIL filing; 1 2 3: the tabs; ?: the keys — never while typing, in a menu or a dialog.
+  // f: Record INAIL filing; ?: the keys (the frame's Keyboard window) — never while typing, in a menu or a dialog.
   const latest = useRef({ actions, fHeld, base })
   latest.current = { actions, fHeld, base }
-  const quiet = model.dialog !== null || keysOpen || model.edit !== null
+  const quiet = model.dialog !== null || model.edit !== null
   useEffect(() => {
     if (quiet || !incident) return
     const onKey = (event: KeyboardEvent) => {
@@ -67,92 +73,99 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
         now.actions?.onDialog?.({ kind: 'peopleNote', then: 'filings' })
       } else if (event.key === '?') {
         event.preventDefault()
-        setKeysOpen(true)
+        frameDoors.current?.openKeys?.()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [quiet, incident])
 
-  let title: ReactNode = null
-  let meta: ReactNode = null
-  let bandActions: ReactNode = null
-  if (incident) {
-    const close = closeHeld(incident)
-    const reopen = reopenHeld(incident)
-    const cancel = cancelHeld(incident)
-    title = `${incident.number} · ${t(`kind.${incident.kind}`)}`
-    meta = (
-      <>
-        <StatusTag status={incident.status} />
-        <KindTag kind={incident.kind} />
-        <SeverityTag severity={incident.severity} />
-        <Tag tone="neutral">{incident.site.name}</Tag>
-        {incident.seen ? <Tag tone="success">{t('record.seenAt', { at: when.at(incident.seen.at) })}</Tag> : incident.status === 'OPEN' ? <Tag tone="warning">{t('record.notSeen')}</Tag> : null}
-      </>
-    )
-    bandActions = (
-      <span className="fw-inc-actions">
-        {incident.status === 'CLOSED' ? (
-          <Button size="sm" heldReason={reopen ? t(reopen) : null} onClick={() => actions?.onDialog?.({ kind: 'reopen', busy: false, problem: null })}>
-            <RotateCcw size={14} aria-hidden /> {t('record.reopen')}
-          </Button>
-        ) : (
-          <Button size="sm" heldReason={close ? t(close) : null} onClick={() => actions?.onDialog?.({ kind: 'close', busy: false, problem: null })}>
-            <CheckCheck size={14} aria-hidden /> {t('record.close')}
-          </Button>
-        )}
-        <Button size="sm" variant="primary" aria-keyshortcuts="f" heldReason={fHeld ? t(fHeld) : null} onClick={() => actions?.onDialog?.({ kind: 'peopleNote', then: 'filings' })}>
-          <FileSignature size={14} aria-hidden /> {t('record.filing')}
-        </Button>
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('record.more') }}
-          items={[
-            { id: 'cancel', label: t('record.cancel'), icon: <Ban size={14} aria-hidden />, disabled: cancel !== null, description: cancel ? t(cancel) : t('record.cancelHint'), onSelect: () => actions?.onDialog?.({ kind: 'cancel', reason: '', busy: false, problem: null }) },
-            ...(incident.machine ? [{ id: 'machine', label: t('record.machine', { asset: incident.machine.assetNumber }), href: `${model.prefix}/plant/machines/${encodeURIComponent(incident.machine.id)}`, target: '_blank' as const }] : []),
-            ...(incident.maintenanceRequest ? [{ id: 'request', label: t('record.request'), href: `${model.prefix}/plant/requests?open=${encodeURIComponent(incident.maintenanceRequest.id)}` }] : []),
-            { id: 'print', label: t('band.print'), description: t('band.printHint'), href: `${listHref}/print`, target: '_blank' as const },
-            { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
-          ]}
-        />
-      </span>
-    )
+  // owr-b-6c (plan § 3 D12, pattern M; brief owr-b-6 § 5 row 33): the incident moves onto the shared record frame — its band in the
+  // shell's band row (the design band, prototype ui.js:164-168 bandHTML), its tabs and body below. The states before the read draw the
+  // same design band with today's state card (no jump once it is read).
+  if (!incident || !value) {
+    return <PlantWaiting backHref={listHref} backLabel={t('record.back')} loaded={model.loaded} noun={t('record.noun')} recordType="Incident" permission="safety.incidents.view" onRetry={actions?.onRetry} />
   }
+
+  const close = closeHeld(incident)
+  const reopen = reopenHeld(incident)
+  const cancel = cancelHeld(incident)
+  // ONE main: Record INAIL filing (the primary, `f`, held with its reason in its own tooltip). Close incident │ Reopen — the other button
+  // of today's band — is the ⋯'s TOP line (held with its reason as its description), then today's lines: Cancel the report, the
+  // machine, the machine request, the anonymised list's print (another paper than the shell's Print of the record: it stays). The page's
+  // own keys line left: its keys are `band.keys` (the frame's ONE Keyboard line lists them first).
+  const more: MenuItemDef[] = [
+    incident.status === 'CLOSED'
+      ? { id: 'reopen', label: t('record.reopen'), icon: <RotateCcw size={14} aria-hidden />, disabled: reopen !== null, ...(reopen ? { description: t(reopen) } : {}), onSelect: () => actions?.onDialog?.({ kind: 'reopen', busy: false, problem: null }) }
+      : { id: 'close', label: t('record.close'), icon: <CheckCheck size={14} aria-hidden />, disabled: close !== null, ...(close ? { description: t(close) } : {}), onSelect: () => actions?.onDialog?.({ kind: 'close', busy: false, problem: null }) },
+    { id: 'cancel', label: t('record.cancel'), icon: <Ban size={14} aria-hidden />, disabled: cancel !== null, description: cancel ? t(cancel) : t('record.cancelHint'), onSelect: () => actions?.onDialog?.({ kind: 'cancel', reason: '', busy: false, problem: null }) },
+    ...(incident.machine ? [{ id: 'machine', label: t('record.machine', { asset: incident.machine.assetNumber }), href: `${model.prefix}/plant/machines/${encodeURIComponent(incident.machine.id)}`, target: '_blank' as const }] : []),
+    ...(incident.maintenanceRequest ? [{ id: 'request', label: t('record.request'), href: `${model.prefix}/plant/requests?open=${encodeURIComponent(incident.maintenanceRequest.id)}` }] : []),
+    { id: 'print', label: t('band.print'), description: t('band.printHint'), href: `${listHref}/print`, target: '_blank' as const },
+  ]
 
   return (
     <RecordFrame
-      backHref={listHref}
-      backLabel={t('record.back')}
-      loaded={model.loaded}
-      noun={t('record.noun')}
-      title={title}
-      meta={meta}
-      actions={bandActions}
-      status={<LiveLine asOf={model.asOf} live={model.live} />}
-      tabs={tabs}
-      tab={model.tab}
-      permission="safety.incidents.view"
-      onRetry={actions?.onRetry}
+      recordType="Incident"
+      personId={null}
+      thread={null /* an incident has no conversation of its own */}
+      threadLabel={t('record.noun')}
+      band={{
+        back: <Link href={listHref}>{t('record.back')}</Link>,
+        // ‹ Incidents · the number · its kind in plain words (was "· kind" in the title and a kind chip) · ONE pill (its status, today a
+        // chip, R3) · the chips (severity · site · seen by safety │ not seen), each the design's flag in its own tone · Record INAIL filing ·
+        // ⋯ (the shell's Print INSIDE it, the Keyboard line). No Live line (W12).
+        title: incident.number,
+        ref: t(`kind.${incident.kind}`),
+        status: <StatusTag status={incident.status} flag />,
+        meta: (
+          <>
+            <SeverityTag severity={incident.severity} flag />
+            <Tag tone="neutral" className={chipClassOf('neutral')}>
+              {incident.site.name}
+            </Tag>
+            {incident.seen ? (
+              <Tag tone="success" className={chipClassOf('success')}>
+                {t('record.seenAt', { at: when.at(incident.seen.at) })}
+              </Tag>
+            ) : incident.status === 'OPEN' ? (
+              <Tag tone="warning" className={chipClassOf('warning')}>
+                {t('record.notSeen')}
+              </Tag>
+            ) : null}
+          </>
+        ),
+        primary: (
+          <Button size="sm" variant="primary" aria-keyshortcuts="f" heldReason={fHeld ? t(fHeld) : null} onClick={() => actions?.onDialog?.({ kind: 'peopleNote', then: 'filings' })}>
+            <FileSignature size={14} aria-hidden /> {t('record.filing')}
+          </Button>
+        ),
+        more,
+        moreLabel: t('record.more'),
+        keys: RECORD_KEYS(t),
+        design: true,
+      }}
     >
-      {model.notice && (
-        <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onDismissNotice?.()}>
-          {model.notice.refused && model.notice.refused.length > 0 ? (
-            <ul className="fw-inc-list">
-              {model.notice.refused.map((entry, index) => (
-                <li key={`${index}-${entry.label}`}>{t('notice.refusedRow', { label: entry.label, why: t(entry.key) })}</li>
-              ))}
-            </ul>
-          ) : null}
-        </Banner>
-      )}
-      {incident && incident.status === 'CANCELLED' && incident.cancelled && <Banner tone="info" title={t('record.cancelledAt', { at: when.at(incident.cancelled.at), by: incident.cancelled.by ?? t('record.someone') })}>{incident.cancelled.reason}</Banner>}
-      {value && model.tab === 'report' && <ReportTab model={model} incident={value.incident} actions={actions} />}
-      {value && model.tab === 'actions' && <ActionsTab model={model} incident={value.incident} actions={actions} onHelp={() => setKeysOpen(true)} />}
-      {value && model.tab === 'authority' && <AuthorityTab model={model} incident={value.incident} actions={actions} />}
-      {value && model.dialog && <RecordDialogs model={model} incident={value.incident} actions={actions} />}
-      {keysOpen && <KeysModal keys={RECORD_KEYS(t)} withList={false} onClose={() => setKeysOpen(false)} />}
+      <FrameDoors into={frameDoors} />
+      <div className="fw-pl">
+        <Tabs ariaLabel={plant('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+        {model.notice && (
+          <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onDismissNotice?.()}>
+            {model.notice.refused && model.notice.refused.length > 0 ? (
+              <ul className="fw-inc-list">
+                {model.notice.refused.map((entry, index) => (
+                  <li key={`${index}-${entry.label}`}>{t('notice.refusedRow', { label: entry.label, why: t(entry.key) })}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Banner>
+        )}
+        {incident.status === 'CANCELLED' && incident.cancelled && <Banner tone="info" title={t('record.cancelledAt', { at: when.at(incident.cancelled.at), by: incident.cancelled.by ?? t('record.someone') })}>{incident.cancelled.reason}</Banner>}
+        {model.tab === 'report' && <ReportTab model={model} incident={value.incident} actions={actions} />}
+        {model.tab === 'actions' && <ActionsTab model={model} incident={value.incident} actions={actions} onHelp={() => frameDoors.current?.openKeys?.()} />}
+        {model.tab === 'authority' && <AuthorityTab model={model} incident={value.incident} actions={actions} />}
+        {model.dialog && <RecordDialogs model={model} incident={value.incident} actions={actions} />}
+      </div>
     </RecordFrame>
   )
 }

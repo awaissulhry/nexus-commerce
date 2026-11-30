@@ -120,7 +120,6 @@ function Container({ repairId }: { repairId: string }) {
 
   const [repair, setRepair] = useState<Repair | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [asOf, setAsOf] = useState<string | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<RepairModel['receipt']>(null)
   const [edit, setEdit] = useState<RepairModel['edit']>(null)
@@ -147,7 +146,6 @@ function Container({ repairId }: { repairId: string }) {
       const next = await getRepair(api, repairId)
       setRepair(next)
       setProblem(null)
-      setAsOf(new Date().toISOString())
       setChangedAt(null)
       return next
     } catch (error) {
@@ -177,7 +175,8 @@ function Container({ repairId }: { repairId: string }) {
     if (repair) setChecklist(checklistOf(repair))
   }, [repair?.id, checkedAt, repair?.repairedAt])
 
-  const live = useLive(
+  // owr-b-5b (D12, W12): the band shows no Live word; the live changes still reload the record.
+  useLive(
     (change) => {
       if (!liveMatches(change, ['repair.', 'repair_estimate.', 'workorder.']) ) return
       if ((change.type.startsWith('repair.') || change.type.startsWith('repair_estimate.')) && change.fields.repairId !== repairId) return
@@ -352,7 +351,8 @@ function Container({ repairId }: { repairId: string }) {
   // B-TH-259: a failed read and the first read sit in the frame with the way back and no thread.
   if (!repair)
     return (
-      <RecordFrame recordType="RepairOrder" personId={session.user.id} band={{ back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>, title: t('record.repairTitle'), moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+      // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the repair is read).
+      <RecordFrame recordType="RepairOrder" personId={session.user.id} band={{ back: <Link href={`${prefix}/sales/returns`}>{t('record.back')}</Link>, title: t('record.repairTitle'), moreLabel: t('record.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
         {problem ? <RecordProblem problem={problem} back={<Link className="fw-q-link" href={`${prefix}/sales/returns`}>{t('record.back')}</Link>} onRetry={() => void load()} /> : <RecordSkeleton />}
       </RecordFrame>
     )
@@ -372,8 +372,6 @@ function Container({ repairId }: { repairId: string }) {
     me: session.user.id,
     tab,
     repair,
-    asOf,
-    live,
     offline,
     today,
     receipt,

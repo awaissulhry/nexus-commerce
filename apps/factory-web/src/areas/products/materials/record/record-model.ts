@@ -17,7 +17,6 @@ export type MaterialLoad =
 export type MaterialDialog =
   | { kind: 'colour'; colourId: string | null }
   | { kind: 'archive' }
-  | { kind: 'help' }
 
 export interface MaterialRecordViewModel {
   prefix: string

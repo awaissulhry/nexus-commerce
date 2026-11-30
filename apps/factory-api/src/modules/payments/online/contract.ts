@@ -130,7 +130,9 @@ const openInvoiceOut = output({
 
 const openDepositOut = output({
   depositRequestId: id(),
+  /** owr-s3-11 (plan § 5 walls): "Acconto per il vostro ordine 12" — the customer's own number of the order, never the office series. */
   label: words,
+  /** owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has no number of its own); null: a quote's deposit. */
   orderNumber: z.string().nullable(),
   quoteDocument: z.string().nullable(),
   dueDate: businessDate(),

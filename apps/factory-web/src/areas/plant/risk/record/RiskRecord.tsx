@@ -44,7 +44,6 @@ export function RiskRecord() {
   const [record, setRecord] = useState<Read<AssessmentRecord>>({ status: 'loading' })
   const [measures, setMeasures] = useState<Read<MeasuresAnswer>>({ status: 'loading' })
   const [sheets, setSheets] = useState<Read<SheetsAnswer>>({ status: 'loading' })
-  const [readAt, setReadAt] = useState<string | null>(null)
   const [notice, setNotice] = useState<PageNotice | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [sign, setSign] = useState<SignState | null>(null)
@@ -62,7 +61,6 @@ export function RiskRecord() {
     try {
       const value = await readAssessment(api, id)
       setRecord({ status: 'ready', value })
-      setReadAt(new Date().toISOString())
       return value
     } catch (error) {
       setRecord({ status: 'error', problem: readProblemOf(error) })
@@ -314,7 +312,6 @@ export function RiskRecord() {
         record: can.view ? record : { status: 'error', problem: 'problem.forbidden' },
         measures,
         sheets,
-        readAt,
         notice,
         selected,
         cells: desk.cells,

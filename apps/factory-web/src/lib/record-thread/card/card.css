@@ -70,6 +70,14 @@
   --fw-rt-bub-bg: var(--nds-pill-success-bg);
 }
 
+/* owr-s1-11 (look rows r6 r7 r29 cv-C3; prototype v2.css:522-523 `.wb.me .wbx{background:var(--nds-primary-soft)}`): in the chat panel
+   the reader's own bubble is the door's primary-soft — the portal's teal-soft (light green; dark: dark green), the office's DS blue-100 —
+   the deleted one too. An office note and a floor note keep their own colour. Outside the panel (a window, Incoming's pane) the bubble
+   stays as it was. */
+.fw-cp .fw-rt-msg.is-mine:not(.is-note):not(.is-floor) .fw-rt-bub {
+  --fw-rt-bub-bg: var(--nds-primary-soft);
+}
+
 /* One yellow means one thing everywhere: not sent to the customer (an office note, the floor's) — on either side. */
 .fw-rt-msg.is-note .fw-rt-bub,
 .fw-rt-msg.is-floor .fw-rt-bub {
@@ -338,6 +346,46 @@ button.fw-rt-corrected:hover {
   }
 }
 
+/*
+ * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392 `.wb{max-width:calc(100% - 64px)}`, `.wb .wacts{top:50%;margin-top:-12px;left:100%;
+ * padding-left:6px}`, mine `right:100%; padding-right:6px`, :675 60 % on touch) — in the chat panel a message's tools (Reply · the bin ·
+ * the arrow menu) sit BESIDE the bubble, centred on its height: after someone else's bubble, before mine — never over its words, on a
+ * touch screen too. The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the gaps), so nothing is cut at the edge.
+ */
+.fw-cp .fw-rt-msg.is-others .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-cp .fw-rt-tools {
+  top: 50%;
+  bottom: auto;
+  inset-inline-start: 100%;
+  inset-inline-end: auto;
+  align-items: center;
+  gap: 3px;
+  margin-block-start: -12px;
+  padding: 0;
+  padding-inline-start: 6px;
+  background: none;
+}
+
+.fw-cp .fw-rt-bub.is-mine .fw-rt-tools {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+  padding-inline-start: 0;
+  padding-inline-end: 6px;
+}
+
+@media (hover: none) {
+  .fw-cp .fw-rt-bub:has(> .fw-rt-tools) .fw-rt-meta {
+    margin-inline-end: 0;
+  }
+}
+
 .fw-rt-msg-more {
   display: inline-flex;
   align-items: flex-start;
@@ -448,6 +496,14 @@ button.fw-rt-quote:hover .fw-rt-quote-text {
 
 .fw-rt-quote-text.is-one {
   -webkit-line-clamp: 1;
+}
+
+/* owr-s1-11 (look r7; prototype v2.css:36 `.ell`): in the chat panel ONE line, cut with "…" where the room ends. */
+.fw-rt-quote-text.is-ell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fw-rt-quote-text.is-gone {
@@ -863,4 +919,75 @@ button.fw-rt-corr {
 
 .fw-rt-tk {
   color: var(--nds-text-2);
+}
+
+/*
+ * owr-s1-11 (look r6 r7; prototype chat.js:58 `.wfile`, css v2.css:688-689 `.wfile`, `.fic`) — a file in a bubble of the chat panel: a
+ * tinted card (radius 9; 8 × 10; at least 200 wide) with the SOLID tag of its kind (38 × 44, radius 6, white 10 px heavy letters: PDF
+ * red, Excel / CSV green, a picture blue), the name semibold in the panel's size, its kind and size grey 12 under it. The tint is the
+ * bubble's own colour seen through the text colour at 5 % (7 % in dark: the design's dark ink at .05 and white at .07) — a layer under
+ * the card's words, so the file stays tokens only (no rgba, no color-mix). Outside the panel the file row stays as it was.
+ */
+.fw-cp .fw-rt-file {
+  position: relative;
+  isolation: isolate;
+  gap: 10px;
+  inline-size: auto;
+  min-inline-size: 200px;
+  margin: 2px 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: transparent;
+}
+
+.fw-cp .fw-rt-file::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--nds-text);
+  opacity: 0.05;
+  pointer-events: none;
+}
+
+.dark .fw-cp .fw-rt-file::before {
+  opacity: 0.07;
+}
+
+.fw-cp .fw-rt-file-name {
+  font-size: inherit;
+}
+
+.fw-cp .fw-rt-file-name b {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-cp .fw-rt-file-name small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-cp .fw-rt-ftag {
+  inline-size: 38px;
+  min-inline-size: 38px;
+  block-size: 44px;
+  padding: 0;
+  border-radius: 6px;
+  font-size: var(--nds-font-size-micro);
+}
+
+.fw-cp .fw-rt-ftag.is-danger {
+  background: var(--nds-signal-red);
+  color: var(--nds-white);
+}
+
+.fw-cp .fw-rt-ftag.is-success {
+  background: var(--nds-green-700);
+  color: var(--nds-white);
+}
+
+.fw-cp .fw-rt-ftag.is-info {
+  background: var(--nds-blue-600);
+  color: var(--nds-white);
 }

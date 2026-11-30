@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, Gavel, Rocket, Send, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { Button, Kbd, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Button, Kbd, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { OrderView, RequestView } from '../../api'
 import { actionHeld, isLiveOrderStatus, KIND_TABS, listHref, moveHeld, recordHref, styleHref, type RecordTab } from '../../model'
@@ -16,6 +16,7 @@ import { RequestAffectedTab, RequestApprovalsTab, RequestChangeTab, RequestImpac
 // ---- B-TH-262: the change on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 
 export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
 
@@ -28,6 +29,8 @@ export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
  * thread is docked beside every tab (40 %); Activity's tools are in the thread's "⋯" (R-ACT). Tabs: a request 5 → 3 (Change, Impact &
  * affected, Approvals); a change order 5 → 4 (Change, Impact, Approvals, Affected records). ONE notice in the body column. A real
  * address: ⌘-click on a row opens it in a new tab (design tab:changes.record, beside the style's draft revision).
+ * owr-b-5c (plan § 3 D12): the band is the design band — ‹ back · number · its style as the ref · ONE pill · the chips as flags · ONE
+ * main · ⋯ (Print inside, the Keyboard line last); the page names its record, so its conversation opens in the office chat panel.
  */
 // B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
 // shows of it (ThreadPrint: the thread for paper, B-TH-280).
@@ -46,7 +49,8 @@ export const tabWords = (kind: ChangeRecordModel['kind'], tab: RecordTab): strin
 function Waiting({ model, title, children }: { model: ChangeRecordModel; title: ReactNode; children: ReactNode }) {
   const { t } = useWords()
   return (
-    <RecordFrame recordType={model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest'} personId={model.me} band={{ back: <Link href={listHref(model.prefix)}>{t('record.back')}</Link>, title, moreLabel: t('record.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    // owr-b-5c (D12): the states before the read draw the same design band (no jump to another band once the change is read).
+    <RecordFrame recordType={model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest'} personId={model.me} band={{ back: <Link href={listHref(model.prefix)}>{t('record.back')}</Link>, title, moreLabel: t('record.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
       <div className="fw-chg">{children}</div>
     </RecordFrame>
   )
@@ -154,25 +158,33 @@ function Body({ model, actions, thread, printThread }: { model: ChangeRecordMode
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
         printThread={printThread}
+        record={{ type: model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest', id } /* owr-b-5c (D12, R8): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={list}>{t('record.back')}</Link>,
-          title: (
-            <span>
-              {number} <span className="fw-chg-title-name">· {style.code}</span>
-            </span>
-          ),
-          status: order ? <OrderPill status={order.status} /> : <RequestPill status={request!.status} />,
+          // owr-b-5c (plan § 3 D12; prototype ui.js:164-168 bandHTML): the design band — ‹ Changes & versions · the number (the floor's "no
+          // number") · its style in plain words · ONE pill · kind, priority, title and a change order's approvals as flags · ONE main (the
+          // step its state allows) · ⋯ (today's lines, the shell's Print INSIDE it, the Keyboard line). No Chat, no picture.
+          title: number,
+          ref: style.code,
+          status: order ? <OrderPill status={order.status} flag /> : <RequestPill status={request!.status} flag />,
           meta: (
-            <span className="fw-chg-row">
-              <KindTag kind={model.kind} />
-              <PriorityTag priority={(order ?? request)!.priority} />
-              <span>{(order ?? request)!.title}</span>
-              {order && order.approvals.required > 0 && <span>{t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}</span>}
-            </span>
+            <>
+              <KindTag kind={model.kind} flag />
+              <PriorityTag priority={(order ?? request)!.priority} flag />
+              <Tag tone="neutral" className={chipClassOf('neutral')} truncate title={(order ?? request)!.title}>
+                {(order ?? request)!.title}
+              </Tag>
+              {order && order.approvals.required > 0 && (
+                <Tag tone="neutral" className={chipClassOf('neutral')}>
+                  {t('approvals.count', { approved: order.approvals.approved, required: order.approvals.required })}
+                </Tag>
+              )}
+            </>
           ),
           primary,
           more: menu,
           moreLabel: t('record.more'),
+          design: true, // owr-b-5c
         }}
       >
         <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
