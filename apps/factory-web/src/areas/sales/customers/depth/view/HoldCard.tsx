@@ -50,7 +50,7 @@ export function HoldDialogView({ model, actions }: { model: HoldCardModel; actio
   const problem = holdDraftProblem(dialog.draft)
   const shown = dialog.tried ? problem : null
   const { name, code } = model.party
-  const confirm = () => actions?.onConfirm?.(t('hold.dialog.noWhy'))
+  const confirm = () => actions?.onConfirm?.(t('hold.noWhy'))
   // owr-s2-20 (prototype rec.js:477-479): the factory Modal with the design's icon + tone; no key hint (key hints live in ONE ⓘ).
   // owr-s2-29: the design's width 520 (`.paymodal`).
   return (

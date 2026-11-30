@@ -138,7 +138,7 @@ export function HoldSection({ model, actions }: { model: TermsTabModel; actions?
 function HoldRowView({ row, marked, say, actions }: { row: HoldRow; marked: boolean; say: Say; actions?: TermsTabActions | undefined }) {
   const reason = said(`sales-customers-depth:reason.${row.reason}`)
   // owr-s2-29 (prototype rec.js:477 "You lift the hold with one button", Terms' `custHold` "Lift the hold" with the play icon): one press.
-  const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.dialog.noWhy')))
+  const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.noWhy')))
   const items = menuOf([
     [actItem('release', said('sales-customers-depth:hold.release'), row.release, say, lift)],
     [row.cause ? { id: 'cause', label: say(said('ct.hold.causeMenu')), href: '#party-identity' } : null],

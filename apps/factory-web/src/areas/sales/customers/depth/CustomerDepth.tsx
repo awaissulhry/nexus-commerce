@@ -73,7 +73,7 @@ export function useCustomerHold(party: Party | null | undefined): { readonly pla
   const place = () => state.holds.onPlace(party ? party.companyId : undefined)
   return {
     place,
-    release: single ? () => state.holds.onRelease(single, t('hold.dialog.noWhy')) : null,
+    release: single ? () => state.holds.onRelease(single, t('hold.noWhy')) : null,
     window: party ? <HoldDialogView model={holdModelOf(state, party, prefix)} actions={{ ...state.holds, onPlace: place }} /> : null,
     mayPlace: state.can.hold && (state.holds.read.status === 'ready' ? state.holds.read.value.mayPlace : true),
   }

@@ -738,10 +738,10 @@ describe('the page mounts the tab (W1.4)', () => {
     const useDepth = source('../../depth/use-depth.ts')
     expect(useDepth).toContain('const [termsNotice, setTermsNotice] = useState<Notice>(null)')
     expect(useDepth).toContain("if (tab === 'terms') setTermsNotice(next)")
-    expect(useDepth.match(/actNotice\(\{/g)?.length).toBe(2) // the hold window's, the requirement windows'
+    expect(useDepth.match(/actNotice\(\{/g)?.length).toBe(4) // the hold window's, the lift's (done, refused: owr-s2-29), the requirement windows'
     expect(useDepth.match(/\bsetNotice\(\{/g)?.length).toBe(2) // the lawful basis, the objection (People's)
     // the glance after an act is read only off Terms (Money and the Overview draw it; Terms draws the holds read itself)
-    expect(useDepth.match(/if \(tab !== 'terms'\) void loadGlance\(\)/g)?.length).toBe(2)
+    expect(useDepth.match(/if \(tab !== 'terms'\) void loadGlance\(\)/g)?.length).toBe(3) // + the lift's (owr-s2-29)
   })
 
   it('the hold switch and the PO loop went: ONE PUT per act and company (T1-B16), its answer kept in the provider\'s ONE read', () => {
@@ -1295,7 +1295,7 @@ describe('owr-s2-20 / owr-s2-29 — one hold: the Terms tab opens the record\'s 
 
   it('Lift the hold: ONE press with the reader\'s "No reason given" (no window); the tab passes the words on', () => {
     const section = view('HoldSection.tsx')
-    expect(section).toContain("const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.dialog.noWhy')))")
+    expect(section).toContain("const lift = () => actions?.onReleaseHold?.(row.hold, say(said('sales-customers-depth:hold.noWhy')))")
     expect(section).toContain("<Play size={14} aria-hidden /> {say(said('sales-customers-depth:hold.release'))}")
     const tab = readFileSync(new URL('./tab.ts', import.meta.url), 'utf8')
     expect(tab).not.toMatch(/holdCompanyChoice|manyCompanies/)

@@ -198,7 +198,7 @@ describe('owr-s2-21: the customers list’s "On hold" chip (the server’s onHol
     const columns = read('./columns.tsx')
     expect(columns.match(/held=\{facts\.onHold === true\}/g)).toHaveLength(2)
     expect(read('./api.ts')).toContain('onHold: z.boolean().optional(),')
-    expect(read('./view/LeanCells.tsx')).toContain("import { AlertTriangle, ChevronRight, Pause } from 'lucide-react'")
+    expect(read('./view/LeanCells.tsx')).toContain("import { AlertTriangle, ChevronRight, MessageSquare, Pause } from 'lucide-react'") // owr-s2-29: + the New messages chip's mark
     const list = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['customers-list'] as Record<string, string>
     for (const locale of LOCALES) {
       expect(list(locale)['lean.onHold'], locale).toBeTruthy()

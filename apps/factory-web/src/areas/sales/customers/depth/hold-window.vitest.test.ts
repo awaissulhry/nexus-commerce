@@ -85,7 +85,8 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
   })
 
   it('no why typed: the window sends its "No reason given" (en / it); a person\'s hold carries PLACED_REASON (OTHER), no reason picked', () => {
-    expect(source('view/HoldCard.tsx')).toContain("const confirm = () => actions?.onConfirm?.(t('hold.dialog.noWhy'))")
+    // owr-s2-29: ONE "No reason given" (hold.noWhy) for the window and the one-press lift; HoldSection names no `hold.dialog.` key.
+    expect(source('view/HoldCard.tsx')).toContain("const confirm = () => actions?.onConfirm?.(t('hold.noWhy'))")
     const hook = source('use-depth.ts')
     expect(hook).toContain("reason: PLACED_REASON, words: dialog.draft.words.trim() || (noWhy ?? '').trim() }")
     expect(hook).toContain('onConfirm: (noWhy?: string) => void confirmHold(noWhy)')
@@ -94,10 +95,10 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     expect(HOLD_WHY_MAX).toBe(200)
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, [NS])[NS] ?? {})
-      expect(t('hold.dialog.noWhy'), locale).not.toBe('hold.dialog.noWhy')
+      expect(t('hold.noWhy'), locale).not.toBe('hold.noWhy')
     }
-    expect(createTranslator('en', messagesFor('en', [NS])[NS] ?? {})('hold.dialog.noWhy')).toBe('No reason given')
-    expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.dialog.noWhy')).toBe('Nessun motivo indicato')
+    expect(createTranslator('en', messagesFor('en', [NS])[NS] ?? {})('hold.noWhy')).toBe('No reason given')
+    expect(createTranslator('it', messagesFor('it', [NS])[NS] ?? {})('hold.noWhy')).toBe('Nessun motivo indicato')
   })
 
   // owr-s2-21 (pin moved: "Running orders go on, but their shipments wait") — the Owner, 2026-11-30 13:02, "Follow the design": a hold stops
@@ -114,7 +115,7 @@ describe('owr-s2-20 — the ONE hold window: "Put <name> on hold?", the design\'
     expect(source('use-depth.ts')).toContain('onRelease: (hold: Hold, words: string) => void liftHold(hold, words), // owr-s2-29: one press, no window')
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, [NS])[NS] ?? {})
-      for (const key of ['title', 'sub', 'body', 'why', 'whyHint', 'noWhy', 'confirmPlace']) expect(t(`hold.dialog.${key}`, { name: 'X', code: 'Y' }), `${locale} ${key}`).not.toBe(`hold.dialog.${key}`)
+      for (const key of ['title', 'sub', 'body', 'why', 'whyHint', 'confirmPlace']) expect(t(`hold.dialog.${key}`, { name: 'X', code: 'Y' }), `${locale} ${key}`).not.toBe(`hold.dialog.${key}`)
     }
   })
 

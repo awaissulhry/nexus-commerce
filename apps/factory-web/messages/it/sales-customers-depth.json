@@ -97,6 +97,7 @@
     "placedBy": "{date} da {by}",
     "placedSystem": "{date} da un controllo del fido",
     "release": "Togli il blocco",
+    "noWhy": "Nessun motivo indicato",
     "stops": "Finché un blocco è in vigore, i nuovi ordini di questo cliente attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
     "waiting_one": "{count} preventivo accettato attende il suo ordine",
     "waiting_other": "{count} preventivi accettati attendono il loro ordine",
@@ -110,7 +111,6 @@
       "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono. Il cliente non ne vede nulla. Togli il blocco con un solo pulsante.",
       "why": "Perché (se vuoi)",
       "whyHint": "Per esempio: una fattura è aperta",
-      "noWhy": "Nessun motivo indicato",
       "confirmPlace": "Metti in blocco"
     },
     "refused": {
