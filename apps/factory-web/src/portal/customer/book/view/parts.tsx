@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, Check, Hourglass, Lock, Mail, Minus, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { useT } from '../../../../lib/i18n/provider'
+import type { Translate } from '../../../../lib/i18n/messages'
 import type { BookCustomer, Contact, Money } from '../api'
 import { BOOK_NS, KIND_TONE, customerLetters, hasText, mailLink, paidPercent, payStateOf, PAY_TONE, telLink, waLink, type PayState } from '../model'
 import type { SaveState } from '../use-book'
@@ -20,7 +21,8 @@ import { WhatsAppMark } from './WhatsAppMark'
 export function CustomerPicture({ customer, px }: { customer: Pick<BookCustomer, 'name' | 'kind'>; px: 28 | 30 | 34 | 40 }) {
   return (
     <span className={`fw-bk-pic is-${px}`}>
-      <PeoplePicture source={{ name: customer.name, letters: customerLetters(customer.name), colour: KIND_TONE[customer.kind] }} size={px >= 34 ? 'lg' : 'md'} nameBeside />
+      {/* owr-s3-8c (look C-11): the band's 34 keeps the small letters (design avatar 34); only the window's 40 draws them large */}
+      <PeoplePicture source={{ name: customer.name, letters: customerLetters(customer.name), colour: KIND_TONE[customer.kind] }} size={px >= 40 ? 'lg' : 'md'} nameBeside />
     </span>
   )
 }
@@ -42,25 +44,49 @@ function Talk({ href, kind, label, offLabel, on }: { href: string; kind: 'wa' | 
   )
 }
 
+type TalkPerson = Pick<Contact, 'name' | 'phone' | 'email'> | null
+
+/** The talk links' words, worded by the caller's translator (the band is drawn by the shell, outside the book's words). */
+export interface TalkLabels {
+  readonly wa: string
+  readonly mail: string
+  readonly tel: string
+  readonly waOff: string
+  readonly mailOff: string
+  readonly telOff: string
+}
+
+export function talkLabelsOf(t: Translate, customer: Pick<BookCustomer, 'name'>, person: TalkPerson, remind?: boolean): TalkLabels {
+  const who = (person?.name ?? '').trim() || customer.name
+  const wa = remind ? t('talk.remindWa', { name: customer.name }) : t('talk.wa', { name: who })
+  const mail = remind ? t('talk.remindMail', { name: customer.name }) : t('talk.mail', { name: who })
+  const tel = t('talk.tel', { name: who })
+  return { wa, mail, tel, waOff: t('talk.off', { what: wa }), mailOff: t('talk.off', { what: mail }), telOff: t('talk.off', { what: tel }) }
+}
+
+/**
+ * The three talk links, their words given (owr-s3-8c, look C-11: in the band, which the shell draws, a book word read there showed its
+ * key). `only` draws WhatsApp and e-mail alone (the Payments reminder).
+ */
+export function TalkLinks({ person, text, subject, only, labels }: { person: TalkPerson; text: string; subject: string; only?: 'remind'; labels: TalkLabels }) {
+  const phone = person?.phone ?? null
+  const email = person?.email ?? null
+  return (
+    <span className="fw-bk-tks">
+      <Talk kind="wa" href={waLink(phone, text)} on={hasText(phone)} label={labels.wa} offLabel={labels.waOff} />
+      <Talk kind="mail" href={mailLink(email, subject, text)} on={hasText(email)} label={labels.mail} offLabel={labels.mailOff} />
+      {only === 'remind' ? null : <Talk kind="tel" href={telLink(phone)} on={hasText(phone)} label={labels.tel} offLabel={labels.telOff} />}
+    </span>
+  )
+}
+
 /**
  * The three talk buttons for a person of a customer (design talkBtns): `text` is the message, ready in WhatsApp and e-mail; `subject`
  * the e-mail's subject. `only` draws WhatsApp and e-mail alone (the Payments reminder).
  */
-export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: Pick<BookCustomer, 'name'>; person: Pick<Contact, 'name' | 'phone' | 'email'> | null; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
+export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: Pick<BookCustomer, 'name'>; person: TalkPerson; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
   const t = useT(BOOK_NS)
-  const who = (person?.name ?? '').trim() || customer.name
-  const phone = person?.phone ?? null
-  const email = person?.email ?? null
-  const wa = remind ? t('talk.remindWa', { name: customer.name }) : t('talk.wa', { name: who })
-  const mail = remind ? t('talk.remindMail', { name: customer.name }) : t('talk.mail', { name: who })
-  const tel = t('talk.tel', { name: who })
-  return (
-    <span className="fw-bk-tks">
-      <Talk kind="wa" href={waLink(phone, text)} on={hasText(phone)} label={wa} offLabel={t('talk.off', { what: wa })} />
-      <Talk kind="mail" href={mailLink(email, subject, text)} on={hasText(email)} label={mail} offLabel={t('talk.off', { what: mail })} />
-      {only === 'remind' ? null : <Talk kind="tel" href={telLink(phone)} on={hasText(phone)} label={tel} offLabel={t('talk.off', { what: tel })} />}
-    </span>
-  )
+  return <TalkLinks person={person} text={text} subject={subject} only={only} labels={talkLabelsOf(t, customer, person, remind)} />
 }
 
 const STATE_ICON: Readonly<Record<PayState, LucideIcon>> = Object.freeze({ NONE: Minus, NOT_PAID: AlertTriangle, PART: Hourglass, FULL: Check })
@@ -72,11 +98,16 @@ const STATE_ICON: Readonly<Record<PayState, LucideIcon>> = Object.freeze({ NONE:
 export function PayFlag({ money, tail, plain }: { money: Money | undefined; tail?: string | null; plain?: boolean }) {
   const t = useT(BOOK_NS)
   const state = payStateOf(money)
+  return <PayFlagView state={state} words={t(`state.${state}`)} tail={tail} plain={plain} />
+}
+
+/** The paid flag with its words given (owr-s3-8c, look C-11: the band, drawn by the shell, cannot read the book's words itself). */
+export function PayFlagView({ state, words, tail, plain }: { state: PayState; words: string; tail?: string | null; plain?: boolean }) {
   const Icon = STATE_ICON[state]
   return (
     <span className={`fw-bk-flag fw-bk-tone-${PAY_TONE[state]}`}>
       {plain ? null : <Icon size={12} aria-hidden />}
-      {t(`state.${state}`)}
+      {words}
       {tail ? ` · ${tail}` : ''}
     </span>
   )
