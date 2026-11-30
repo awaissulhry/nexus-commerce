@@ -933,6 +933,50 @@ model ScanCodePlacement {
   @@index([tenantId, fileId])
 }
 
+/// owr-s3-6 (lane owr-, S3; COVERAGE O2; design order-workflow-2026-11-25 "Place the scan code", the Measurement-page switch): where the
+/// scan code sits on an order line's MEASUREMENT page — its newest measurement sheet (StoredFile category MEASUREMENTS of that line),
+/// page 1, which the print sheet draws after the line's design page. Its own table because ScanCodePlacement keeps a code off body data
+/// (its guard, unchanged). In millimetres from the page's top left corner, with the page's sides as measured when it was placed; a
+/// square of at least 20 mm wholly inside the page (MeasurementPagePlacement_guard). Moved by the office (an update of the same line,
+/// file and page), never deleted by a person (the line or the file going takes it with it: Cascade). Office only
+/// (production.print.start AND sales.measurements.view: body data); the floor reads the printed page, never this row; the customer none.
+model MeasurementPagePlacement {
+  id               String         @id @db.Uuid
+  tenantId         String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order's company and customer (the order's and the line's foreign keys).
+  companyId        String         @db.Uuid
+  partyId          String         @db.Uuid
+  salesOrderId     String         @db.Uuid
+  /// A line of that order (MeasurementPagePlacement_guard).
+  salesOrderLineId String         @db.Uuid
+  /// The line's measurement sheet: a PDF or a picture of the tenant, category MEASUREMENTS, on that line (the guard).
+  fileId           String         @db.Uuid
+  /// The page of the sheet, 1 first (the print draws page 1).
+  page             Int
+  /// The page's sides when the code was placed, in millimetres: above 0, at most 2000.
+  pageWidthMm      Decimal        @db.Decimal(8, 2)
+  pageHeightMm     Decimal        @db.Decimal(8, 2)
+  /// The code's top left corner from the page's top left corner, in millimetres, 0 or more.
+  xMm              Decimal        @db.Decimal(8, 2)
+  yMm              Decimal        @db.Decimal(8, 2)
+  /// The code's side, in millimetres: 20 or more, so the floor's cameras read it.
+  sizeMm           Decimal        @db.Decimal(8, 2)
+  version          Int            @default(1)
+  /// When and by whom it was placed (or last moved).
+  placedAt         DateTime       @default(now()) @db.Timestamptz(3)
+  placedById       String?        @db.Uuid
+
+  salesOrder SalesOrder     @relation("MeasurementPagePlacementOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  line       SalesOrderLine @relation("MeasurementPagePlacementLine", fields: [tenantId, partyId, salesOrderLineId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+  file       StoredFile     @relation("MeasurementPagePlacementFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  // One place per line, file and page.
+  @@unique([tenantId, salesOrderLineId, fileId, page])
+  // An order's measurement places (the print, Place the scan code).
+  @@index([tenantId, salesOrderId])
+  @@index([tenantId, fileId])
+}
+
 /// One operation scan (MES-069, MES-090, MES-095, MES-096; A1 §2.5 "Operation scan", §3.8): a bundle reported done at an
 /// operation with its good, scrap and rework counts (REPORT), the undo of a report (UNDO), or a lead-approved correction
 /// of an older one (CORRECTION, its right counts); an undo or a correction voids the scan it names, which stays. A
