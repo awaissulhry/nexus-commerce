@@ -142,6 +142,18 @@
   object-fit: cover;
 }
 
+/* owr-s5-20 step 2 (look S5-2 (2), S5-3 (2); P/chat.js:186 `basketPic(b, 48)`, v2.css:642 `.fl .cd-row .pic`, `.fl .cd-head .pic`
+   round): a basket's chat wears the floor's picture part, 48 px (`fw-rpic-phone`), round — its shirt mark when there is no picture */
+.fw-fchat-bpic {
+  flex: none;
+  display: inline-flex;
+}
+
+.fw-fchat-bpic > .fw-rpic {
+  border-radius: 50%;
+  overflow: hidden;
+}
+
 /* owr-s5-8: a found voice message's mark (prototype hitRow `.cav.vo`: the mic on the ok pill's colours, v2.css :684) */
 .fw-fchat-pic.is-voice {
   background: var(--nds-success-soft);

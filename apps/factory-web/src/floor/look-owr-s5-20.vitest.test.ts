@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
+import { createElement, type ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../lib/i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../lib/i18n/messages'
+import { I18nProvider } from '../lib/i18n/provider'
 import { dayOf } from '../lib/record-thread/parts/time'
 import { BASKET_ID, chatRow, NOW } from './chat/fixtures'
 import { chatTitleOf, listRowsOf, type ChatWords } from './chat/model'
 import { chatsNamed, listHitsOf } from './chat/search'
+import { ChatFace } from './chat/view/parts'
 
 /**
  * owr-s5-20 — the floor chat, the tablet, the design sheet (look/S5.md rows named per block). Written, run at the end (Owner rule
@@ -13,6 +17,7 @@ import { chatsNamed, listHitsOf } from './chat/search'
 
 const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const CODE = 'BN-NZ-0001J2-2'
+const draw = (element: ReactElement, namespaces: readonly string[] = ['floor', 'floor-basket', 'floor-chat']) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...namespaces]) }, element))
 const chatWords = (locale: 'en' | 'it' = 'en'): ChatWords => ({ t: createTranslator(locale, catalogueFor(locale, 'floor-chat', 'office')), locale, today: dayOf(NOW) })
 
 describe('step 1 — a basket\'s chat is named by the basket\'s NAME, never its card code (S5-2 (1), S5-3 (1), S5-3b (1))', () => {
@@ -39,5 +44,30 @@ describe('step 1 — a basket\'s chat is named by the basket\'s NAME, never its 
     expect(src('./chat/view/Conversation.tsx')).toContain("const title = row?.title ?? (model.key === EVERYBODY ? t('everybody.title') : t('head.chat'))")
     expect(src('./chat/view/FloorChatView.tsx')).toContain("<b className=\"fw-cp-ell\">{hit.row?.title ?? t('head.chat')}</b>")
     expect(src('./chat/model.ts')).toContain('title: chatTitleOf(row, words.t),')
+  })
+})
+
+describe('step 2 — a basket\'s chat wears the basket\'s picture, 48 px, round; the shirt mark when none (S5-2 (2), S5-3 (2))', () => {
+  const basketRow = (picture: { fileId: string; src: string; expiresAt: string | null } | null) => listRowsOf([chatRow('BASKET', { title: CODE, picture })], {}, {}, chatWords())[0]!
+
+  it('no picture: the picture part\'s shirt mark at 48 px (never a package mark), hidden from a screen reader (the row says its name)', () => {
+    const html = draw(createElement(ChatFace, { row: basketRow(null) }))
+    expect(html).toContain('class="fw-fchat-bpic" aria-hidden="true"')
+    expect(html).toContain('fw-rpic fw-rpic-phone fw-rpic-none')
+    expect(html).toContain('lucide-shirt')
+    expect(html).not.toContain('lucide-package')
+  })
+
+  it('a picture: the basket\'s own picture from its short link, in the same part', () => {
+    const src = 'https://example.com/floor-chat/b-0001j2.png'
+    const html = draw(createElement(ChatFace, { row: basketRow({ fileId: '00000000-0000-4000-8000-0000000000f1', src, expiresAt: null }) }))
+    expect(html).toContain('fw-rpic fw-rpic-phone')
+    expect(html).toContain(`src="${src}"`)
+  })
+
+  it('Floor · everybody keeps S1\'s factory tile; the round 48 px rule is the floor chat\'s own (DS tokens only)', () => {
+    expect(draw(createElement(ChatFace, { row: { title: 'Floor · everybody', basket: null } }))).not.toContain('fw-fchat-bpic')
+    expect(src('./chat/chat.css')).toMatch(/\.fw-fchat-bpic > \.fw-rpic \{\n {2}border-radius: 50%;/)
+    expect(src('./chat/view/parts.tsx')).toContain('<BasketPic id={row.basket.id} code={row.basket.code} picture={row.basket.picture} size="phone" now={Date.now()} />')
   })
 })

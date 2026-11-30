@@ -100,8 +100,11 @@ export interface FloorListRow {
   readonly unread: number
   /** S1's ChatRow's own picture: none; the floor passes its picture (the basket's, or the factory tile). */
   readonly picture: null
-  /** The basket (its code for "Open the basket", its picture's short link); null for "Floor · everybody". */
-  readonly basket: { readonly id: string; readonly code: string; readonly src: string | null } | null
+  /**
+   * The basket (its code for "Open the basket", its picture's short link); null for "Floor · everybody". owr-s5-20 step 2: the picture
+   * whole (its file, link and end), as the floor's picture part draws it.
+   */
+  readonly basket: { readonly id: string; readonly code: string; readonly src: string | null; readonly picture: FloorChatRow['picture'] } | null
 }
 
 /**
@@ -124,7 +127,7 @@ export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): 
     preview: row.last ? previewOf(row.last, words.t) : null,
     unread: count,
     picture: null,
-    basket: everybody || !row.basketId ? null : { id: row.basketId, code: row.title ?? '', src: row.picture?.src ?? null },
+    basket: everybody || !row.basketId ? null : { id: row.basketId, code: row.title ?? '', src: row.picture?.src ?? null, picture: row.picture },
   }
 }
 
