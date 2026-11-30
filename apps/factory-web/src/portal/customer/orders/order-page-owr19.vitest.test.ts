@@ -220,18 +220,17 @@ describe('owr-s2-19 step 2 — the words in en and it, no "⋯"', () => {
 })
 
 // ── owr-s2-19 step 3 (look M-49; P/rec.js:375-376 `leNote`): the line's notes on the portal order page's Lines ────────────────────────
+// The design's per-line note `it.note` ("On the order — the factory sees it") is the customer's own line text: on an order line that is
+// `description` (the office writes it as "On the order — the customer sees it"). `note` on an order line is the FLOOR's ("For the floor —
+// no prices"): the portal's schema never names it (record-read PW-O02), even now that owr-s2-9c's answer carries it.
 describe('owr-s2-19 step 3 — line notes on Lines: the notes icon per line, "On the order — the factory sees it"', () => {
-  it('reads the line’s `note` (owr-s2-9c); an older answer without it parses (no icon)', () => {
-    expect(orderLineSchema.parse({ ...orderRecord().lines[0]!, note: 'Logo on the left sleeve.' }).note).toBe('Logo on the left sleeve.')
-    expect(orderLineSchema.parse({ ...orderRecord().lines[0]!, note: null }).note).toBeNull()
-    expect(orderLineSchema.parse({ ...orderRecord().lines[0]!, note: undefined }).note).toBeUndefined()
-    const rows = orderLineRowsOf(recordWith([lineOf({ id: 'l-1', note: 'Two more in 50.' }), lineOf({ id: 'l-2', seq: 2, note: null }), lineOf({ id: 'l-3', seq: 3 })]))
-    expect(rows.map((row) => row.note)).toEqual(['Two more in 50.', null, undefined])
-    expect('note' in rows[2]!).toBe(false)
+  it('a product line’s note is its own line text (`description`); a line with no product has none (its words are its name)', () => {
+    const rows = orderLineRowsOf(recordWith([lineOf({ id: 'l-1', description: ' Logo on the left sleeve. ' }), lineOf({ id: 'l-2', seq: 2, description: null }), lineOf({ id: 'l-3', seq: 3, style: null, description: 'Two race suits as the photo' })]))
+    expect(rows.map((row) => row.note)).toEqual(['Logo on the left sleeve.', null, null])
   })
 
   it('every line carries the icon; a line with a note shows its row open under it; Italian in the portal’s register', () => {
-    const record = recordWith([lineOf({ id: 'l-1', note: 'Logo on the left sleeve, as the sample.' }), lineOf({ id: 'l-2', seq: 2, note: null })])
+    const record = recordWith([lineOf({ id: 'l-1', description: 'Logo on the left sleeve, as the sample.' }), lineOf({ id: 'l-2', seq: 2, description: null })])
     const html = drawLines(record)
     expect(html.match(/aria-label="(?:Hide the notes|Notes) of this line"/g)?.length).toBe(2)
     expect(textOf(html)).toContain('On the order — the factory sees it Logo on the left sleeve, as the sample.')
@@ -241,13 +240,20 @@ describe('owr-s2-19 step 3 — line notes on Lines: the notes icon per line, "On
     expect(italian).toContain('aria-label="Nascondete le note di questa riga"')
   })
 
-  it('WALL: the line’s own note only — never the order’s office note; Brand Beta’s Lines hold nothing of Brand Alpha', () => {
-    const beta = recordWith([lineOf({ id: 'l-1', style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, note: BRAND_BETA.message })])
+  it('THE WALL: the floor’s line note (`note`) never reaches the page — the schema drops it, the notes row never draws it', () => {
+    expect(Object.keys(orderLineSchema.shape)).not.toContain('note')
+    const FLOOR = 'For the floor: stitch the cuffs twice'
+    const parsed = orderLineSchema.parse({ ...orderRecord().lines[0]!, description: null, note: FLOOR })
+    expect('note' in parsed).toBe(false)
+    const html = drawLines(recordWith([parsed]))
+    expect(html).not.toContain(FLOOR)
+    expect(read('./order-lines.ts')).toContain('note: line.style ? line.description?.trim() || null : null,')
+  })
+
+  it('BRAND WALL: Brand Beta’s Lines hold nothing of Brand Alpha (its own line text only)', () => {
+    const beta = recordWith([lineOf({ id: 'l-1', style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, description: BRAND_BETA.message })])
     const html = drawLines(beta)
     expect(textOf(html)).toContain(BRAND_BETA.message)
     expect(scanText(textOf(html), BRAND_ALPHA)).toEqual([])
-    // the adapter reads `line.note` and nothing of the order (no internal or office note key anywhere in the portal line read)
-    expect(read('./order-lines.ts')).toContain('...(line.note !== undefined ? { note: line.note } : {}),')
-    expect(read('./api.ts')).not.toMatch(/internalNote|officeNote/)
   })
 })
