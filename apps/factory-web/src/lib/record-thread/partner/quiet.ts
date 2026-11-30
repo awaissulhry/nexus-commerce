@@ -47,6 +47,8 @@ export function quietLineOf(event: QuietEvent | null | undefined, t: Words): str
 /** owb-f1d: the office's event carries `who` (server f1b, office feed only): the person who made the change, or null (the side then). */
 export interface OfficeQuietEvent extends QuietEvent {
   readonly who?: string | null | undefined
+  /** owr-s1-14 (look r10): that person's id (office feed only) — the reader's own change reads "You …" (model.ts linksOf). */
+  readonly whoId?: string | null | undefined
   /** owr-s1-4 (S1-contract § 1, office feed only): a line's quiet line names the line — its words and pieces (no price); null: not this order's. */
   readonly line?: { readonly words: string; readonly pieces: number } | null | undefined
 }

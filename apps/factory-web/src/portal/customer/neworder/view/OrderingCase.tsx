@@ -5,7 +5,6 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/PortalShellView'
 import { CatalogueView, type CatalogueViewModel } from '../../catalogue/view/CatalogueView'
-import { StyleSheetView, type StyleSheetModel } from '../../catalogue/view/StyleSheetView'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { NS } from '../model'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
@@ -22,7 +21,6 @@ export type OrderingCaseBody =
   // B-TH-220: New order as an e-mail.
   | { kind: 'request'; model: RequestPageModel }
   | { kind: 'catalogue'; model: CatalogueViewModel }
-  | { kind: 'sheet'; model: StyleSheetModel }
   | { kind: 'noAccess'; admins: readonly string[] }
 
 export interface OrderingCaseModel {
@@ -44,8 +42,6 @@ export function OrderingCase({ model: build }: { model: OrderingCaseBuilder }) {
           <RequestCaseBody model={body.model} />
         ) : body.kind === 'catalogue' ? (
           <CatalogueView model={body.model} />
-        ) : body.kind === 'sheet' ? (
-          <StyleSheetView model={body.model} />
         ) : (
           <NotInAccess admins={body.admins} homeHref={model.shell.prefix} />
         )}

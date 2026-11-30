@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { businessDayStart } from '@nexus/factory-domain/core/time'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -69,11 +69,9 @@ import type { Read } from '../view-model'
 import type { Loaded, ProfileRecordModel, RangeModel, RecordDialog } from './view-model'
 import { ProfileRecordView } from './view/ProfileRecordView'
 // B-W2b-371: the office's and the fittings' photos (XF2:01), the rider's thread (XF2:02).
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import { useOfficePhotos } from '../photos/use-photos'
 // ---- B-TH-258: the rider's thread docked on RecordFrame (Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { printHref } from '../../../../shell/print/print-model'
 
 /**
  * `/w/<company>/sales/made-to-measure/<profileId>` (SCR-036-record; `?tab=`, `&do=revision|review|fitting|link|quote|repeat|compare`
@@ -95,7 +93,6 @@ function Container({ profileId }: { profileId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
-  const pathname = usePathname()
   const params = useSearchParams()
   const locale = useLocale()
   const words = useT('sales-mtm') // B-TH-258: the thread's record label
@@ -256,7 +253,7 @@ function Container({ profileId }: { profileId: string }) {
   // B-TH-258: the rider's thread docked beside every tab — ONE per rider and garment type, on the chain's first revision; only for a
   // reader of measurements who reads threads (body data). Its record label — what a task or a reminder made from it carries — names
   // no rider, as the API's label ("Measurements <garment type>"); the party is the rider's customer only (the brand wall: no other
-  // customer's thread or files).
+  // customer's thread or files). owr-s2-25 (the Owner 2026-11-30; research A6): no print address, no print form of it.
   const firstId = record ? threadRecordOf(record, session.permissions) : null
   const thread =
     record && firstId ? (
@@ -267,10 +264,8 @@ function Container({ profileId }: { profileId: string }) {
         recordLabel={words('record.threadLabel', { garment: record.garmentType })}
         party={{ id: record.partyId, name: record.customer.name }}
         partyRole="customer"
-        printHref={printHref(pathname, params?.toString() ?? '')}
       />
     ) : null
-  const printThread = record && firstId ? <ThreadPrint record={{ type: 'MeasurementProfile', id: firstId, companyId: null, siteId: null }} title={`${record.riderName} · ${record.garmentType}`} party={{ id: record.partyId, name: record.customer.name }} /> : null
 
   // ---- the shared dialogs (New revision, Send a measurement link, Use in a new quote) -----------------------------------------
   const measurements = useMeasurementsDialog({
@@ -560,7 +555,6 @@ function Container({ profileId }: { profileId: string }) {
     photos: photos.model,
     thread,
     threadRecordId: firstId, // owr-b-5b (R8): the frame names the thread's record
-    printThread, // B-TH-258
   }
 
   return (

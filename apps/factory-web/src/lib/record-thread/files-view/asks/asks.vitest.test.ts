@@ -308,7 +308,7 @@ describe('fx5w — the walk\'s gaps in "Waiting for files" and "Ask for a file�
     }
   })
 
-  it('W-09: "This file shows prices" is not offered to a reader without the price grain; W-16: a held choice looks held; W-07: the window\'s class', () => {
+  it('W-09: "This file shows prices" is not offered to a reader without the price grain; W-16: a held choice looks held; W-07 → owr-s1-14: the window\'s width', () => {
     const p = createTranslator('en', messagesFor('en', ['record-files'])['record-files']!)
     const ask = (prices: boolean | undefined) => render(createElement(AskWindows, { read: READ, state: { ...ASK_WINDOW_STATE, can: { ...ASK_WINDOW_STATE.can, ...(prices === undefined ? {} : { prices }) } }, customer: null, orderLabel: 'SEED-SO-0002' }))
     expect(textOf(ask(false))).not.toContain(p('priced.tick'))
@@ -317,10 +317,25 @@ describe('fx5w — the walk\'s gaps in "Waiting for files" and "Ask for a file�
     const floor = render(createElement(AskWindows, { read: READ, state: asksState({ window: { kind: 'ask', draft: { ...newAskDraft('2026-11-25'), who: 'FLOOR_TEAM', where: 'WORK_ORDER', workOrderId: 'wo-41' } } }), customer: null, orderLabel: 'SEED-SO-0002' }))
     expect(floor).toMatch(/class="nds-radiocard row is-held"/)
     const view = readFileSync(new URL('./view/AskWindows.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('className="fw-ask-modal"')
+    // owr-s1-14 (owr-b-18; prototype files.js:45 `.paymodal`): the design's 520 px through the frame's `width` — never hand-sized.
+    expect(view).toContain('width={520} /* owr-s1-14')
+    expect(view).toContain('width={520 /* owr-s1-14 (owr-b-18; prototype files.js:48 Ask again')
+    expect(view).not.toContain('fw-ask-modal')
     expect(view).toContain('rows={2} honourRows')
     const css = readFileSync(new URL('./view/asks.css', import.meta.url), 'utf8')
-    expect(css).toContain('.nds-modal.md.fw-ask-modal { width: min(760px')
+    expect(css).not.toContain('fw-ask-modal')
     expect(css).toContain('.fw-ask-cards.is-who { grid-template-columns: repeat(3, minmax(0, 1fr)); }')
+  })
+})
+
+// ---- owr-s1-14 (BASE owr-b-18 § "S1 — 4 windows"; prototype files.js:45 `.paymodal` 520, dl.js:78 `.sendmodal` 760) -----------------------
+describe('owr-s1-14 — the thread\'s file windows at the design\'s widths (the frame\'s opt-in `width`, never hand-sized)', () => {
+  it('Ask for a file and Ask again 520 · Add a file / Upload for this ask 520 · the file viewer 760', () => {
+    const asks = readFileSync(new URL('./view/AskWindows.tsx', import.meta.url), 'utf8')
+    expect(asks.match(/width=\{520/g)).toHaveLength(2)
+    expect(readFileSync(new URL('../view/AddFileWindow.tsx', import.meta.url), 'utf8')).toContain('width={520} /* owr-s1-14')
+    expect(readFileSync(new URL('../../popups/view/FileViewer.tsx', import.meta.url), 'utf8')).toContain('width={760} /* owr-s1-14')
+    // The window's own CSS sizes nothing any more.
+    expect(readFileSync(new URL('./view/asks.css', import.meta.url), 'utf8')).not.toMatch(/\.nds-modal[^{]*\{[^}]*width:/)
   })
 })

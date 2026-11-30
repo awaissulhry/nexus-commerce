@@ -94,3 +94,17 @@ describe('the floor door', () => {
     expect(html).not.toContain('role="separator"')
   })
 })
+
+// ---- owr-s1-14 (look r5; prototype app.js:76: a chat on screen, the focus nowhere → the field `.cd-in` takes it; never on the floor) -------
+describe('owr-s1-14 — a chat that comes on screen puts the writing field in focus', () => {
+  it('each chat shown (not only the panel\'s open); never on the floor or a phone; never while the focus is elsewhere', async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('./ChatPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("const chatOnScreen = view.kind === 'chat' ? `${view.chat.type}:${view.chat.id}` : null")
+    expect(source).toContain("if (!chatOnScreen || floor || layout === 'phone') return")
+    expect(source).toContain("}, [chatOnScreen, floor, layout])")
+    expect(source).toContain(".closest('input, textarea, select, [contenteditable=\"true\"], [role=\"dialog\"], [role=\"menu\"], [role=\"listbox\"]')")
+    // The open's own focus: the box on a PC, never on a phone.
+    expect(source).toContain("if (box && layout !== 'phone') return box.focus()")
+  })
+})

@@ -92,6 +92,22 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     const named = await buyer.get(`/portal/chat/people/u:${world.office.owner}`)
     expect(named.status, JSON.stringify(named.body)).toBe(200)
     expect(named.body.face).toMatchObject({ userId: world.office.owner, name: 'Olga Owner', hidden: false, side: 'FACTORY' })
+    // owr-s1-14 (look r18; prototype chat.js:44 `listFace`): a factory face's role is the person's office role in words, never "The factory".
+    expect(named.body.face.role).toEqual({ en: 'Owner', it: 'Titolare' })
+    expect((await personProfile(owner(), `u:${world.office.sales}`)).face.role).toEqual({ en: 'Sales', it: 'Vendite' })
+  })
+
+  it('owr-s1-14 (look r19 r21): the General of the person’s customer is one of the chats with this person, a message in it or not', async () => {
+    // The office: the buyer's own customer's General (every person of the customer is in it).
+    const ownerKeys = (await personProfile(owner(), `u:${world.people.buyer.id}`)).chats.map((chat) => `${chat.key.recordType}:${chat.key.recordId}`)
+    expect(ownerKeys).toContain(`Party:${world.p1}`)
+    expect(ownerKeys).not.toContain(`Party:${world.p3}`)
+    // The portal: a factory person given to the brand — the reader's own General first; never another customer's.
+    await pooled(h, world, world.p1, world.office.designer)
+    const card = await buyer.get(`/portal/chat/people/u:${world.office.designer}`)
+    expect(card.status, JSON.stringify(card.body)).toBe(200)
+    expect(card.body.chats[0].key).toMatchObject({ recordType: 'Party', recordId: world.p1 })
+    expect(JSON.stringify(card.body)).not.toContain(world.p3)
   })
 
   it('chats with this person lists only chats the READER may read (ORDER WALL + GROUP WALL)', async () => {

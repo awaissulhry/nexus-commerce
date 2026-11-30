@@ -11,6 +11,7 @@ import type { ElsewherePreview } from './api'
 import { designScreen } from './fixtures'
 // F-OP-123: the Warehouse record of a shipment made elsewhere.
 import { designScreen as warehouseScreen } from '../../../../../warehouse/shipments/record/fixtures'
+import { bandOf, chipsOf } from '../../../../../_shared/record-frame/band-testing' // owr-b-22b: the ONE band test kit
 import { changed, defaultLeaving, elsewhereBody, elsewhereDoor, emptyForm, liveProblems, madeElsewhereChip, problemPlaces, recordHeld, refusalOf, serialsOf, waitingForQuality } from './model'
 
 /**
@@ -188,19 +189,23 @@ describe('the "Made elsewhere" chip and the doors on the order page', () => {
 })
 
 describe('Warehouse shows a shipment made elsewhere as it is (no "issue the replacement DDT")', () => {
-  it('the band’s tag and the notice name its paper DDT; Documents never offers a Nexus DDT of it', () => {
+  it('the notice names its paper DDT on every tab, the Documents tab its tag; Documents never offers a Nexus DDT of it', () => {
     const item = warehouseScreen.cases.find((entry) => entry.id === 'shipped')!.model
     const shipment = item.record.shipment.status === 'ready' ? item.record.shipment.value : null
     expect(shipment).not.toBeNull()
     const elsewhere = { ...shipment!, origin: 'ELSEWHERE' as const, externalDdt: { number: '123/2026', date: '2026-11-18' } }
     for (const tab of ['lines', 'documents'] as const) {
       const model = { ...item, record: { ...item.record, tab, shipment: { status: 'ready' as const, value: elsewhere }, ddts: { value: [], problem: null }, ddt: null } }
-      const text = textOf(renderView(warehouseScreen.view as ComponentType<{ model: unknown }>, model, 'en'))
-      expect(text).toContain('Made elsewhere · DDT 123/2026')
+      const html = renderView(warehouseScreen.view as ComponentType<{ model: unknown }>, model, 'en')
+      const text = textOf(html)
+      // owr-b-22b (B2/B3; brief owr-b-22, the band diet): "Made elsewhere" is no state flag — it left the band's chips; the body's
+      // notice names the paper DDT on every tab (and the Documents tab keeps its tag).
+      expect(textOf(chipsOf(bandOf(html)))).not.toContain('Made elsewhere')
+      expect(text).toContain('Recorded as made elsewhere: it left with paper DDT n. 123/2026')
       expect(text).not.toContain('issue the replacement DDT')
-      // Documents: the DDT card says the paper DDT is the document (no draft, no Issue DDT).
+      // Documents: the tag, and the DDT card says the paper DDT is the document (no draft, no Issue DDT).
       if (tab === 'documents') {
-        expect(text).toContain('Recorded as made elsewhere: it left with paper DDT n. 123/2026')
+        expect(text).toContain('Made elsewhere · DDT 123/2026')
       }
     }
   })

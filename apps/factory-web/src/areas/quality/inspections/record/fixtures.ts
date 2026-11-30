@@ -250,9 +250,9 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'defects-empty', label: 'No defect recorded yet', model: record({ tab: 'defects', defects: defectsOf([], { photos: ready([]) }) }) },
     { id: 'defects-library-failed', label: 'The library could not be read (the list still shows)', model: defectsCase({ library: failedRead('problem.unavailable') }, { dialog: { kind: 'pick' } }) },
     { id: 'defects-signed', label: 'A signed inspection: its defects read only', model: record({ read: readOf(FAILED, { yours: false }), checklist: checklistRows(FAILED), tab: 'defects', defects: defectsOf(changedLine(WITH_DEFECTS, 0, { quantity: 2 })) }) },
-    // ---- B-W2b-17: due in the band; "Create NCR from N defects" (design ins-defects) ----
-    { id: 'w2b-due', label: 'W2b Due in the band: by when the open inspection is due', model: record() },
-    { id: 'w2b-due-overdue', label: 'W2b Overdue in the band: said in words and in the danger tone', model: record({ read: readOf({ ...INSPECTION, dueAt: at(28, 16, 0), overdue: true }) }) },
+    // ---- B-W2b-17: due under Result now, Overdue a band flag (owr-b-22b); "Create NCR from N defects" (design ins-defects) ----
+    { id: 'w2b-due', label: 'W2b Due under Result now: by when the open inspection is due', model: record() },
+    { id: 'w2b-due-overdue', label: 'W2b Overdue: the band\'s Overdue flag in the danger tone; the time in words under Result now', model: record({ read: readOf({ ...INSPECTION, dueAt: at(28, 16, 0), overdue: true }) }) },
     { id: 'w2b-defects-picked', label: 'W2b Defects: 2 lines picked — "Create NCR from 2 defects" (New NCR takes only them)', model: picksCase(WITH_DEFECTS.slice(1, 3).map((line) => defectKey(line))), note: 'The NCR prefill reads only the picked lines: their worst class, the lead defect, their zone and garments.' },
     { id: 'w2b-defects-none', label: 'W2b Defects: nothing picked — the head "Create NCR…" takes every line', model: picksCase([]) },
     { id: 'w2b-defects-unsaved', label: 'W2b Defects: a line not saved yet cannot be picked (its box says why)', model: record({ tab: 'defects', defects: defectsOf(WITH_DEFECTS, { selected: [defectKey(WITH_DEFECTS[0]!)] }) }) },

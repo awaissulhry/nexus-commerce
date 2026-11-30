@@ -35,6 +35,19 @@ export function headOf(status: ShipmentStatus, atOurWarehouse: boolean): { reado
   return { tone: 'slate', icon: 'cancelled' }
 }
 
+/** The lives a shipment that left shares with its orders (the order's life chip says them: ONE chip for one status in every door). */
+export type ShipmentLife = 'SHIPPED' | 'AT_OUR_WAREHOUSE' | 'DELIVERED'
+
+/**
+ * owr-s3-15 (look re-shoot 3, D1; prototype ship.js:29 shChip) — which chip the head wears. A shipment that left wears the ORDER's life
+ * chip: At our warehouse (the warehouse leg holds it), Shipped, Delivered (ui.js:29 lifeChip). null: a state only a shipment has —
+ * Draft, Packed, Returned, Cancelled — the design's line chip in the head tile's tone (rec.js:30 qline).
+ */
+export function chipLifeOf(status: ShipmentStatus, atOurWarehouse: boolean): ShipmentLife | null {
+  if (atOurWarehouse) return 'AT_OUR_WAREHOUSE'
+  return status === 'SHIPPED' ? 'SHIPPED' : status === 'DELIVERED' ? 'DELIVERED' : null
+}
+
 /**
  * The carrier chip the shipment has now: the customer collects · our own van · a carrier by name (a carrier booked through the label
  * service keeps its own name: `other`). None chosen: null (ship.js "Carrier not chosen" / "No carrier yet").

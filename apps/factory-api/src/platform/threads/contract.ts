@@ -152,6 +152,9 @@ export const quietEventView = output({
  * portal's feed answers `quietEventView` (partner/contract.ts): never `who`. */
 export const officeQuietEventView = quietEventView.extend({
   who: z.string().nullable().optional(),
+  /** owr-s1-14 (look r10; prototype chat.js:49 `sysLine`: "You added a line"): the person who caused it, by id — the office reader's own
+   * change reads "You …". The office only (the office reads its people's ids); never on the portal's feed. */
+  whoId: id().nullable().optional(),
   /**
    * owr-s1-1 (S1-contract § 1; look row r10, walk 110), the office only: the line a Lines save's quiet line names (quiet.lineAdded /
    * lineChanged / lineTakenOut) — its words and pieces ("You added a line: <words>, <n> piece(s)"); null when the line is not this

@@ -4,13 +4,14 @@ import { useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { Note } from '../../../../../lib/note/Note'
+import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
-import { CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox } from '../model'
+import { CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
 import '../window.css'
 
 /**
@@ -21,6 +22,8 @@ import '../window.css'
  * piece, × to take it off; Add a parcel; Move to a new shipment; "Put more on this shipment"), the hold row and Cancel the shipment, and
  * the foot's ONE next step. Draws its model; fetches nothing. Every act is a Warehouse command (the container).
  * owr-s3-13: on the window frame's design options (owr-b-18) — 760 wide, the state chip in the head, a foot of acts only.
+ * owr-s3-15 (D1; ship.js:29 shChip): the head chip is the design's chip — a shipment that left wears the order's life chip (S2's
+ * StateChip, used as it is), any other state a line chip in the head tile's tone (window.css).
  */
 
 export interface ShipmentWindowModel {
@@ -31,8 +34,11 @@ export interface ShipmentWindowModel {
   /** "Seed Racing · 6 pieces · 2 orders · 1 parcel · Left 25/11". */
   readonly subtitle: string
   readonly head: { readonly tone: 'slate' | 'violet' | 'emerald'; readonly icon: 'draft' | 'packed' | 'shipped' | 'delivered' | 'warehouse' | 'cancelled' | 'returned' }
-  /** The state chip's words and tone. */
-  readonly chip: { readonly words: string; readonly tone: 'neutral' | 'info' | 'success' }
+  /**
+   * The head's state chip: a shipment that left wears the order's life (Shipped · At our warehouse · Delivered); any other state says
+   * its own words (Draft · Packed · Returned · Cancelled) on a line chip in the head tile's tone.
+   */
+  readonly chip: { readonly life: ShipmentLife } | { readonly words: string }
   readonly hold: { readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null
   /** The orders with a payment that is due (after a 409 of warnings): "for SO-…". */
   readonly owing: readonly string[] | null
@@ -122,12 +128,18 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
       // owr-s3-13 (owr-b-18 18.1; prototype ship.js:181 `.modal.wide.sendmodal`, v2.css:869 after :408): the design's 760.
       width={760}
       // owr-s3-13 (owr-b-18 18.2; ship.js:181 `</div>${shChip(sh, false)}${ibtn('closeModal' …)}`): the state chip in the head, with its icon.
+      // owr-s3-15 (D1; ship.js:29 shChip → ui.js:29 lifeChip / rec.js:30 qline): the order's life chip once it left, else the line chip.
       headChip={
-        ready ? (
-          <Tag tone={model.chip.tone}>
-            <ChipIcon size={12} aria-hidden /> {model.chip.words}
-          </Tag>
-        ) : null
+        !ready ? null : 'life' in model.chip ? (
+          <span className="fw-sw-hchip">
+            <StateChip life={model.chip.life} />
+          </span>
+        ) : (
+          <span className="fw-sw-hchip fw-sw-lchip" data-tone={model.head.tone}>
+            <ChipIcon size={13} aria-hidden />
+            {model.chip.words}
+          </span>
+        )
       }
       act={act ?? { words: t('foot.close'), onAct: actions.onClose, held: model.busy ? t('busy') : null }}
       beside={beside}

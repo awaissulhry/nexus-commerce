@@ -85,6 +85,7 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 // base's StateChip on the order's life, L9) · tags · People · ONE main act (S3's windows by the base's stubs) ----
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
+import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
 import { bandTagsOf, lifeOfOrder, openProblemsOf } from '../band/model'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
@@ -116,19 +117,19 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
  * At risk (the Late banner went), the priority in words, Made to measure; ⋯ grouped (Next steps · Edit · People · Go to · Copy;
  * Cancel last) with Assign supervisor… and Ask the supervisor… (the production lane's dialogs); notices most serious first.
  */
-// B-TH-214: `thread` the docked thread (the office's OfficeRecordThread, or a design case's), `printThread` what the print view shows
-// of it. F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
+// B-TH-214: `thread` the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (no print
+// view, research A6). F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
-export function OrderRecordView({ model, actions, thread, printThread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
   return (
     <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-      <OrderRecord model={model} actions={actions} thread={thread} printThread={printThread} customFields={customFields} />
+      <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
     </WithMessages>
   )
 }
 
-function OrderRecord({ model, actions, thread, printThread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; customFields?: ReactNode }) {
+function OrderRecord({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
   const t = useT('orders')
   const withSalesWords = useFlowWords() // owr-s2-4 step 5 (O16)
   const listHref = `${model.prefix}/sales/orders`
@@ -195,15 +196,19 @@ function OrderRecord({ model, actions, thread, printThread, customFields }: { mo
       </RecordFrame>
     )
   }
-  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} customFields={customFields} />
+  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} />
 }
 
-function ReadyRecord({ order, model, actions, thread, printThread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; printThread?: ReactNode; customFields?: ReactNode }) {
+function ReadyRecord({ order, model, actions, thread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
   const t = useT('orders')
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
-  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
+  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
+  // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
+  // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
+  // a window; the People card stays on Overview. Without the panel (a window page, a design case) the band keeps its People window.
+  const chatPanel = useChatPanel()
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   // F-OP-210 (11-dock §4; RC4): every tab link keeps the dock's scope (`thread=`): a pick in the dock survives a change of tab.
   const search = useSearchParams()?.toString() ?? ''
@@ -443,7 +448,6 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         // F-OO-211: no `fields` here — the order's custom fields are Overview's card beside Order facts (the frame slot is the other pages').
         // F-SA-263: "hidden" kept for every order. F-OP-301 (walk #5): one dock width per viewport on every tab (DOCK_DEFAULTS), and a
         // width the person picks holds on every tab.
@@ -492,11 +496,15 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
                 ),
               }
             : {}),
-          people: (
-            <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
-              <PeopleCard order={order} model={model} actions={actions} />
-            </BandPeople>
-          ),
+          ...(chatPanel
+            ? {}
+            : {
+                people: (
+                  <BandPeople count={order.people.length} number={order.number} faces={model.flow ? order.people.map((person) => person.name) : undefined /* owb-of-lm2: the faces, "4 people" */}>
+                    <PeopleCard order={order} model={model} actions={actions} />
+                  </BandPeople>
+                ),
+              }),
           meta: model.flow ? (
             // owb-of-lm2 (LOOK MATCH; prototype rec.js orderBand chips): the customer's name, then the design's tags only — Customer on hold ·
             // Design · Restricted · n problems · Remake — and Late (the health chip). The PO, the quote, the priority, the season and
@@ -541,14 +549,14 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
-          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items, the
-          // shell's Live and Print move to the Overview (BandDoors: Order facts' Print + More ▾, Where it is now's Live).
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items and the
+          // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
           // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
           // `chatInBand` — the design draws Chat in the order's band.
           ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party?.legalName } : {}),
         }}
       >
-        <BandDoorsContext.Provider value={model.flow ? { print: shellSlot.actions, live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
+        <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
         {/* F-OP-210: the factory's TabLink (no prefetch: a pick re-writes every tab's href). */}

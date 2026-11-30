@@ -138,7 +138,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const backWords = useBackWords()
   const f = useFlowWords()
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
-  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live and Print, placed on the Overview by the design band's page
+  const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   if (model.load === 'loading') return <Skeleton height={96} />
   // owr-s2-4 step 5 (O16): a designer not on this order reads "This order is with sales." — existence only, no content.
   if (model.load === 'withSales') {
@@ -285,7 +285,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   const body = model.picture ? (
-    <BandDoorsContext.Provider value={{ print: shellSlot.actions, live: shellSlot.status }}>
+    <BandDoorsContext.Provider value={{ live: shellSlot.status }}>
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
@@ -334,7 +334,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: "number · subject" once the order has its number (Sent); a draft keeps its title.
         title: number ? `${number} · ${title ?? ''}` : t('head.title', { title: title ?? '' }),
         // owb-of-lm20 (LOOK MATCH; prototype bandHTML): on the real page the design band — the customer in plain words after the title.
-        // owr-b-3 (F1, D12, W12): `doorsOnPage` — Print and the Keyboard window sit in Order facts, Live in Where it is now (BandDoors);
+        // owr-b-3 (F1, D12, W12): `doorsOnPage` — Live sits in Where it is now (BandDoors; owr-s2-25: no Print, no Keyboard line);
         // `chatInBand` — the design draws Chat in the Draft/Sent band.
         ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.

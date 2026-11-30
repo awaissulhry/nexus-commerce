@@ -33,7 +33,8 @@ import { viewOpenOf } from '../../../../_shared/record-frame/model' // F-OP-212
  * colourway; "For the floor" reaches the tablets) · All of <Customer> (read only; "Write in: This order · General"), each with its
  * "N new" (POST /threads/unread: the reader's own; a conversation the reader may not read gives no count). Under the pick ONE line
  * says who reads what is written there. The scope lives in the address (`?thread=…`, a replace: Back keeps it); each conversation
- * keeps its own draft (each is its own thread: its server draft and this device's); the box starts on Office note (rule 34).
+ * keeps its own draft (each is its own thread: its server draft and this device's); the box starts on Office note (rule 34) — in the chat
+ * panel on "Customer sees it" (owr-s1-13, look r8) — and after a send keeps the chip as chosen (owr-s1-14: "For the floor" stays).
  * A party-limited person sees only this order's customer (the page's own wall: they reach the order, so its customer).
  * F-OP-203 (order page plan N4; 11-dock §0.1): every scope sits in the dock's ONE card — the pick band first inside it (ThreadPick
  * hands it down), the Head, the body that scrolls, the foot; All of <customer> is that card too (PickedDockColumn).
@@ -43,8 +44,6 @@ export interface OrderDockProps {
   /** The work orders the production read gives this reader (its wall), with their sites from the order's chain; null: not read. */
   readonly workOrders: readonly (DockWorkOrder & { readonly siteId: string | null })[] | null
   readonly prefix: string
-  /** The order's print view (the Head's Print line, this order's own conversation only). */
-  readonly printHref?: string
   /** F-SA-265: a message about a part of the order jumps back to its row ("Show on the page"). */
   readonly showOnPage?: (about: { kind: string; id: string }) => void
   /** F-SA-244: the conversation side of a change on THIS order's conversation (the asks' chips, the change lines, their doors). */
@@ -63,7 +62,7 @@ export function OrderDock(props: OrderDockProps) {
   )
 }
 
-function Dock({ order, workOrders, prefix, printHref, showOnPage, changeSide /* F-SA-244 */, orderFiles /* F-OP-215 */, onOwnerChanged /* F-OO-133 */ }: OrderDockProps) {
+function Dock({ order, workOrders, prefix, showOnPage, changeSide /* F-SA-244 */, orderFiles /* F-OP-215 */, onOwnerChanged /* F-OO-133 */ }: OrderDockProps) {
   const t = useT('orders')
   const rt = useT('record-thread') // F-OP-203: the short "All"
   const api = useOfficeApi()
@@ -224,7 +223,7 @@ function Dock({ order, workOrders, prefix, printHref, showOnPage, changeSide /* 
       />
     )
   } else {
-    shown = <OfficeRecordThread key="order" docked record={{ type: 'SalesOrder', id: order.id, companyId: order.companyId, siteId: null }} title={`${order.number} · ${customer}`} recordLabel={order.number} party={{ id: order.partyId, name: customer }} partyRole="customer" {...(printHref ? { printHref } : {})} {...(showOnPage ? { showOnPage } : {}) /* F-SA-265 */} {...(changeSide ? { changeSide } : {}) /* F-SA-244 */} {...(orderFiles ? { orderFiles } : {}) /* F-OP-215 */} {...(onOwnerChanged ? { onOwnerChanged } : {}) /* F-OO-133: This order's own conversation only */} />
+    shown = <OfficeRecordThread key="order" docked record={{ type: 'SalesOrder', id: order.id, companyId: order.companyId, siteId: null }} title={`${order.number} · ${customer}`} recordLabel={order.number} party={{ id: order.partyId, name: customer }} partyRole="customer" {...(showOnPage ? { showOnPage } : {}) /* F-SA-265 */} {...(changeSide ? { changeSide } : {}) /* F-SA-244 */} {...(orderFiles ? { orderFiles } : {}) /* F-OP-215 */} {...(onOwnerChanged ? { onOwnerChanged } : {}) /* F-OO-133: This order's own conversation only */} />
   }
 
   return (

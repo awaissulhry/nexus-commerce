@@ -36,6 +36,7 @@ import {
   moveChoicesOf,
   moveTargetsOf,
   newUnitDraftOf,
+  newUnitParentOf,
   openOrdersOf,
   personBodyOf,
   personDraftOf,
@@ -809,5 +810,108 @@ describe('owr-s3-14: the unit and person bands are the design band (BASE look B-
     }
     expect(CATALOGUE.en['factory-structure']?.['person.onLoanTag']).toBe('on loan')
     expect(CATALOGUE.en['factory-structure']?.['person.leftTag']).toBe('left')
+  })
+})
+
+// ---- owr-s3-15 (look re-shoot 3: D6–D9, D11 on R-78b, R-78u, W2-9b; the raw key; "A new unit"; prototype org.js:205-250, v2.css:1102-1122) ----
+describe('owr-s3-15: Edit the profile / A new unit as the design', () => {
+  const windows = source('./view/StructureWindows.tsx')
+  const css = source('./structure.css')
+  const said = (locale: (typeof LOCALES)[number], key: string) => CATALOGUE[locale]['factory-structure']?.[key]
+
+  it('D6 — org.js:226 `icon:\'check\'`: Make it / Save wear the check, as the person\'s window', () => {
+    expect(windows).toContain("act={{ words: t(isNew ? 'unit.make' : 'unit.save'), onAct: actions.onSave, held: said(t, model.held), busy: model.busy, icon: <Check size={14} aria-hidden /> }}")
+  })
+
+  it('D7 — org.js:209 factsLeft: a team\'s Edit the profile puts "Your own facts" in the LEFT column; a new unit and a unit that is no team keep it right', () => {
+    expect(windows).toContain('const factsLeft = !isNew && draft.takesOrders')
+    expect(windows).toContain('{factsLeft ? ownFacts : null}\n        </section>\n        <section className="fw-fs-col" aria-label={t(\'unit.howItWorks\')}>')
+    expect(windows).toContain('{factsLeft ? null : ownFacts}\n        </section>\n      </div>')
+    // ONE "Your own facts" part, drawn once
+    expect(windows.match(/<h3 className="fw-fs-h3">\{t\('unit\.ownFacts'\)\}<\/h3>/g)).toHaveLength(1)
+  })
+
+  it('D8 — v2.css:802: the pills are pressed in the primary\'s soft ground, line and words (never the solid fill), ONE rule with the kind choice', () => {
+    expect(windows.match(/className="fw-fs-pill" aria-pressed=/g)).toHaveLength(8)
+    // the unit window draws no solid pressed button any more (the merge window's leader pick is another window)
+    const unit = windows.slice(windows.indexOf('export function UnitWindow('), windows.indexOf('// ── Move ──'))
+    expect(unit).not.toContain(' active={')
+    expect(css).toMatch(/\.fw-fs-pill\.nds-btn\[aria-pressed='true'\],\s*\.fw-fs-kinds \.fw-fs-kind\.nds-btn\[aria-pressed='true'\] \{\s*background: var\(--nds-primary-soft\);\s*border-color: var\(--nds-primary\);\s*color: var\(--nds-primary\);/)
+    // the office's pressed FILTER chip (shell/base.css, owr-b-17) is another part: this sheet never re-points its three variables
+    expect(css).not.toContain('--nds-fchip-on-')
+  })
+
+  it('D8 — base.css:136, q-office.css:61, org.js:221: a pill is 30 high (40 on a phone), a person\'s face in it 20 px', () => {
+    expect(css).toMatch(/\.fw-fs-pill\.nds-btn \{\s*height: 30px;/)
+    expect(css).toMatch(/\.fw-fs-pill\.nds-btn > \.fw-ppic\.is-sm \{\s*width: 20px;\s*height: 20px;\s*font-size: calc\(20px \* 0\.38\);/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-fs-pill\.nds-btn \{\s*height: 40px;/)
+    expect(windows.match(/<PeoplePicture source=\{\{ name: row\.name, who: 'person' \}\} size="sm" nameBeside \/>/g)).toHaveLength(2)
+  })
+
+  it('D8 — org.js:221-222: the leader\'s last pill says "Nobody yet", the stand-in\'s "Nobody" (en + it)', () => {
+    expect(windows).toContain("onClick={() => actions.onStandIn(null)}>\n                  {t('unit.nobodyStandIn')}")
+    expect(windows).toContain("onClick={() => actions.onLeader(null)}>\n                  {t('unit.nobody')}")
+    expect(said('en', 'unit.nobody')).toBe('Nobody yet')
+    expect(said('en', 'unit.nobodyStandIn')).toBe('Nobody')
+    expect(said('it', 'unit.nobodyStandIn')).toBe('Nessuno')
+  })
+
+  it('D8 — org.js:224: the limit\'s label and line in the design\'s words, its field 40 high (44 on a phone, with every field of these windows)', () => {
+    expect(said('en', 'unit.max')).toBe('Baskets at one time, at most (empty = no limit)')
+    expect(said('en', 'unit.maxHint')).toBe('Over the limit is a red mark, never a stop.')
+    for (const key of ['unit.max', 'unit.maxHint']) expect(said('it', key), key).toBeTruthy()
+    expect(windows).toContain('<Input size="sm" fieldClassName="fw-fs-inp" inputMode="numeric" value={draft.maxBaskets}')
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-field\.fw-fs-inp \{\s*height: 44px;\s*\}\s*\.nds-select\.sm > select\.fw-fs-sel \{\s*height: 44px;\s*\}\s*\.nds-datefield\.fw-fs-date > \.nds-listbox-btn \{\s*min-height: 44px;/)
+  })
+
+  it('D9 — org.js:214-215 / :249-250 `.oe-top`: BOTH fields stand beside the 72 px picture (the unit\'s kind, the person\'s role)', () => {
+    expect(windows.match(/<div className="fw-fs-who-f">/g)).toHaveLength(2)
+    const unit = windows.slice(windows.indexOf('export function UnitWindow('), windows.indexOf('// ── Move ──'))
+    const who = unit.slice(unit.indexOf('<div className="fw-fs-who">'), unit.indexOf('<datalist id="fw-fs-kinds">'))
+    expect(who).toContain("<Field label={t('unit.name')}>")
+    expect(who).toContain("<Field label={t('unit.kind')}>")
+    const person = windows.slice(windows.indexOf('export function PersonWindow('), windows.indexOf('export interface AddPersonWindowModel'))
+    const face = person.slice(person.indexOf('<div className="fw-fs-who">'), person.indexOf("{model.phone ? ("))
+    expect(face).toContain("<span className=\"fw-fs-label\">{t('person.role')}</span>")
+    expect(face).toContain("<Field label={t('person.role')} hint={t('person.roleHint')}>")
+    expect(css).toMatch(/\.fw-fs-who \{\s*display: flex;\s*align-items: flex-start;\s*gap: var\(--nds-space-14\);/)
+    expect(css).toMatch(/\.fw-fs-who-f \{\s*display: grid;\s*flex: 1 1 auto;\s*gap: var\(--nds-space-8\);/)
+  })
+
+  it('D11 — v2.css:1122 `.oeh`: the column headings are 11.5 px / 800, .05em, capitals, the second text colour', () => {
+    expect(css).toMatch(/\.fw-fs-h3 \{\s*margin: 0;\s*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-extrabold\);\s*text-transform: uppercase;\s*letter-spacing: 0\.05em;\s*color: var\(--nds-text-2\);/)
+  })
+})
+
+describe('owr-s3-15: "A new unit" never opens under a team (org.js:184 oeInit, :54 unitsEvery — the units stand before the teams)', () => {
+  it('under the unit asked for; a team asked for, or none: the first unit at the top that is no team', () => {
+    expect(newUnitParentOf(tree, 'u-floor')).toBe('u-floor')
+    expect(newUnitParentOf(tree, 't-noor')).toBe('u-top')
+    expect(newUnitParentOf(tree, null)).toBe('u-top')
+    expect(newUnitParentOf(tree, 'u-gone')).toBe('u-top')
+  })
+
+  it('a factory with no unit above its teams: the top ("Under the top"), never "Under <team>"', () => {
+    const teams = UNITS.filter((unit) => unit.takesOrders).map((unit) => ({ ...unit, parentId: null }))
+    const flat = treeOf(teams, PEOPLE)
+    expect(flat.roots.length).toBeGreaterThan(1)
+    expect(newUnitParentOf(flat, flat.roots[0]!.unit.id)).toBeNull()
+    expect(newUnitParentOf(flat, null)).toBeNull()
+    expect(newUnitParentOf(null, null)).toBeNull()
+    expect(CATALOGUE.en['factory-structure']?.['glance.top']).toBe('the top')
+  })
+
+  it('the page asks the rule for both doors (New unit…, the Teams page\'s New team…)', () => {
+    const page = source('./StructurePage.tsx')
+    expect(page).toContain('newUnitDraftOf({ siteId, parentId: newUnitParentOf(tree, parentId), takesOrders,')
+    expect(page).not.toContain("parent && !parent.takesOrders ? parent.id : (tree?.roots[0]?.unit.id ?? null)")
+  })
+})
+
+describe('owr-s3-15: the section ⓘ is named in words ("About …"), never the raw key', () => {
+  it('lib/record-sections InfoTip speaks the `orders` words: the page loads them (en + it)', () => {
+    expect(source('../../../lib/record-sections/Kit.tsx')).toContain("triggerLabel={t('productionTab.info', { section })}")
+    expect(source('./StructurePage.tsx')).toMatch(/<WithMessages namespaces=\{\[STRUCTURE_NS, BOARD_NS, [^\]]*'orders'\]\}>/)
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['orders']?.['productionTab.info'], locale).toContain('{section}')
   })
 })

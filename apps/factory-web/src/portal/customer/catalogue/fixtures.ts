@@ -1,19 +1,16 @@
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { Locale } from '../../../lib/i18n/locales'
-import { at, catalogueRead, orderingWords, PREFIX, shellOf, STYLES, styleDetail } from '../neworder/design-data'
+import { at, catalogueRead, orderingWords, PREFIX, shellOf } from '../neworder/design-data'
 import { catalogueStartHref } from '../neworder/request-model'
 import { OrderingCase, type OrderingCaseBuilder } from '../neworder/view/OrderingCase'
 import { catalogueBandOf } from './band'
-// B-TH-276: "Ask about this style" as a real link.
-import { askStyleHref } from './model'
 import type { CatalogueViewModel } from './view/CatalogueView'
 
 /**
- * SCR-226 › the customer's Products (design portal.customer.catalogue: sec:styles, pop:style-detail, tab:size-chart and
- * tab:public-doc held with the reason; B-W2b-194), MADE-UP data only: the two cards (owr-s4-6b P6: no search, no filter chips, no
- * Cards | List), nothing open yet, loading, a failed read, a role without prices, a colleague who may not order, no connection,
- * "Catalogue updated · Show", the style detail (J / K) and its states, the "A new design" window (P8), and the page for a person
- * without it.
+ * SCR-226 › the customer's Products (design portal.customer.catalogue: sec:styles; B-W2b-194), MADE-UP data only: the two cards
+ * (owr-s4-6b P6: no search, no filter chips, no Cards | List), nothing open yet, loading, a failed read, a role without prices, a
+ * colleague who may not order, no connection, "Catalogue updated · Show", the "A new design" window (P8), and the page for a person
+ * without it. owr-s4-19 (A13; prototype prod.js:146-150: no window, no sheet door): no style detail and its states any more.
  */
 
 type Over = Partial<CatalogueViewModel>
@@ -30,26 +27,12 @@ function page(build: (locale: Locale) => Over = () => ({}), startHeld: string | 
       addHeld: startHeld,
       offlineSince: null,
       updated: false,
-      detail: null,
       ...over,
     }
     const band = catalogueBandOf({ words, start: catalogueStartHref(PREFIX) /* B-TH-304 */, startHeld: view.addHeld ? words.t(view.addHeld) : null })
     return { shell: shellOf(locale, band, '/catalogue'), body: { kind: 'catalogue', model: view } }
   }
 }
-
-const IDS = STYLES.map((style) => style.id)
-const detail = (over: Partial<NonNullable<CatalogueViewModel['detail']>> = {}): NonNullable<CatalogueViewModel['detail']> => ({
-  state: 'ready',
-  id: IDS[0]!,
-  detail: styleDetail(),
-  ids: IDS,
-  addHeld: null,
-  sheetHref: `${PREFIX}/catalogue/${IDS[0]}/sheet`,
-  askHref: askStyleHref(PREFIX, IDS[0]!), // B-TH-276
-  askHeld: null,
-  ...over,
-})
 
 export const designScreen = defineDesignScreen<OrderingCaseBuilder>({
   screen: 'SCR-226',
@@ -67,18 +50,6 @@ export const designScreen = defineDesignScreen<OrderingCaseBuilder>({
     { id: 'may-not-order', label: 'A colleague who may not order (designer)', model: page(() => ({ read: catalogueRead({}, false) }), 'held.mayNotOrder'), note: '“Order it…” and the band’s primary held with the reason.' },
     { id: 'offline', label: 'No connection', model: page(() => ({ offlineSince: at(-1) }), 'held.offline') },
     { id: 'updated', label: 'Catalogue updated · Show', model: page(() => ({ updated: true })), note: 'Prices or styles changed since the page was read: nothing moves until Show.' },
-    { id: 'detail', label: 'pop:style-detail', model: page(() => ({ detail: detail() })), note: 'Colours with the sizes each offers and its price; the certificate; size chart and public declaration held with the reason; the style sheet in a new tab; J / K; Enter adds. B-TH-276: “Ask about this style” opens New order (`/orders/new?styles=<id>`) with the subject “<code> <name>” and the style named in the message.' },
-    // ---- B-TH-276
-    {
-      id: 'detail-ask-held',
-      label: 'The detail for a colleague who may not send requests',
-      model: page(() => ({ read: catalogueRead({}, false), detail: detail({ detail: styleDetail(false), addHeld: 'held.mayNotOrder', askHeld: 'held.mayNotAsk' }) }), 'held.mayNotOrder'),
-      note: '“Ask about this style” and “Add to order” held with the reason; “Ask a question” in the band’s ⋯ still opens the account conversation.',
-    },
-    // ---- end B-TH-276
-    { id: 'detail-no-prices', label: 'The detail without prices', model: page(() => ({ read: catalogueRead({}, false), detail: detail({ detail: styleDetail(false) }) })) },
-    { id: 'detail-loading', label: 'The detail loading', model: page(() => ({ detail: detail({ state: 'loading', detail: null }) })) },
-    { id: 'detail-error', label: 'The detail could not be read', model: page(() => ({ detail: detail({ state: 'error', detail: null }) })) },
     {
       id: 'no-access',
       label: 'Not part of the person’s access',

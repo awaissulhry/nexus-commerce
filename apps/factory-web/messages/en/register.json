@@ -273,7 +273,6 @@
   },
   "record": {
     "back": "PPE register",
-    "reportedBy": "reported by {name}",
     "more": "More actions on the entry",
     "evidence": "Evidence trail",
     "evidenceBatch": "Evidence trail of batch {code}",

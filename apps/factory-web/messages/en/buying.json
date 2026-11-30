@@ -1368,7 +1368,6 @@
       "tabsLabel": "Parts of the receipt",
       "copyNumber": "Copy the number",
       "at": "at {location}",
-      "receivedAt": "received {time}",
       "posted": "Posted {time}: the lines are read-only; a wrong receipt is reversed, never edited.",
       "reversed": "Reversed {time}",
       "linesLabel": "Lines of the receipt",

@@ -116,7 +116,8 @@ describe('item 6 (+ owb-po-lm6d) — no ⋯ on the Home, Orders or the order pag
   it('"Ask a question" is left out beside the band’s own Chat at the same record, and on the Home and Orders (the top bar’s Chat)', () => {
     const shell = read('./view/PortalShellView.tsx')
     expect(shell).toContain('? Boolean(bandChatWords && band.chat && band.chat.type === asked.type && band.chat.id === asked.id)')
-    expect(shell).toContain(": (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list'")
+    // owr-s1-14 (look r34; prototype portal.js Your people: "Invite a person" alone): Your people as the Home and Orders — no ⋯.
+    expect(shell).toContain(": (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list' || (place?.area.id === 'people' && !place.card)")
     expect(shell).toContain('const showMore = moreItems.length > 0')
     // The order page: its Chat opens the order's chat, nothing else is in the ⋯ (no problem to report here) — so no ⋯.
     const order = drawRecord('overview')

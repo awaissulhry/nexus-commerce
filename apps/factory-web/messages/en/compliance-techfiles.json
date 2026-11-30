@@ -434,7 +434,6 @@
     "back": "Technical files",
     "certificate": "Certificate {number} ({standard})",
     "noCertificate": "No certificate named",
-    "keeper": "Kept by {name}",
     "noKeeper": "Nobody keeps it yet",
     "changed": "Changed at {time} by someone else.",
     "reload": "Read it again",

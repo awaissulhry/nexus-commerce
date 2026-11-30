@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { sheetFileName } from '@nexus/factory-domain/product/sheet/paper'
 import type { ApiClient } from '../../../../lib/api/client'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
@@ -45,7 +46,8 @@ describe('the wall: customer B\'s page never holds customer A\'s product', () =>
     const text = JSON.stringify(page)
     for (const alpha of [BRAND_ALPHA.tradeName, BRAND_ALPHA.legalName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, BRAND_ALPHA.ids.order, BRAND_ALPHA.numbers.order]) expect(text, alpha).not.toContain(alpha)
     // owr-s4-14b (item 10; design prod.js:80): the row's number, its subject (none on an order row here), its life words — no day, no pieces.
-    expect(page.orders?.[0]).toEqual({ id: BRAND_BETA.ids.order, href: `${PREFIX}/orders/${BRAND_BETA.ids.order}`, number: 'Your order 12', subject: null, state: 'In production' })
+    // owr-s4-19 (moved): + its kind and the order's own picture (none in this read: null, never the product's).
+    expect(page.orders?.[0]).toEqual({ id: BRAND_BETA.ids.order, kind: 'ORDER', href: `${PREFIX}/orders/${BRAND_BETA.ids.order}`, number: 'Your order 12', subject: null, state: 'In production', picture: null })
   })
   it('A\'s product read by B answers 404 (or 403): the page says "not in your catalogue" and holds no data of it', () => {
     expect(readStateOf({ kind: 'not_found' })).toBe('missing')
@@ -174,7 +176,6 @@ describe('owr-s4-7 — the card "Tech pack" of the customer\'s own design', () =
     askHeld: null,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
-    sheetHref: `${PREFIX}/catalogue/s1/sheet`,
     techPacks: card,
   })
 
@@ -261,7 +262,6 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     askHeld: null,
     tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
     agreedHref: `${PREFIX}/agreed-prices`,
-    sheetHref: `${PREFIX}/catalogue/s1/sheet`,
     techPacks: null,
     ...over,
   })
@@ -325,7 +325,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(text).toContain('Your order 14 · Spring kit 2026 Requested')
     expect(text).toContain('Your order 12 In production')
     expect(text).not.toContain('Your order 12 ·')
-    expect(page.match(/class="fw-pprod-rowpic"/g)?.length).toBe(2)
+    // owr-s4-19 (moved): each row draws the ONE picture part (no picture in this read: its calm placeholder), no `.fw-pprod-rowpic` stand-in.
+    expect(page.match(/class="fw-rpic fw-rpic-log/g)?.length).toBe(2)
+    expect(page).not.toContain('fw-pprod-rowpic')
     expect(text).not.toMatch(/orders and requests name it|\d+ pieces/)
   })
 
@@ -382,6 +384,155 @@ describe('owr-s4-14b item 10 — the list card as the design (prod.js:148-149)',
     expect(card).toContain('<Button className="fw-pcat-order"')
     expect(css).toContain('.fw-pcat-pcard-text .fw-pcat-name { color: var(--nds-text-link); }')
     expect(css).toMatch(/\.fw-pcat-pcard-foot \.nds-btn\.fw-pcat-order \{ height: auto; min-height: 44px;/)
+  })
+})
+
+// ---- owr-s4-18 (A12; Owner 2026-11-30 "remove every Print the design does not draw"; prototype prod.js:86 sbtn('prodSheet', …, 'Download the
+// sheet'), :180 prodSheet → saveBlob(…, '<Name>-product-sheet.pdf') + toast "Downloaded: <name>"). Moved from "opens the printable sheet
+// in a new tab" (`sheetHref` → /catalogue/<id>/sheet, Print or save as PDF): the button downloads the customer's sheet PDF at once, as the
+// office's does. Written, not run (Owner rule: checks at the end).
+describe('owr-s4-18 — "Download the sheet" downloads the PDF at once', () => {
+  const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+  const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+  const draw = (onSheet?: () => void) =>
+    render(
+      createElement(ProductPageView, {
+        model: {
+          state: 'ready',
+          tab: 'overview',
+          page: portalProductOf(styleDetail(), [betaOrder], PREFIX, 'en'),
+          askHref: `${PREFIX}/orders/new?styles=s1`,
+          askHeld: null,
+          tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` },
+          agreedHref: null,
+          techPacks: null,
+        },
+        ...(onSheet ? { onSheet } : {}),
+      }),
+      'en',
+    )
+
+  it('a button, never a link to a printable page or a new tab; the model carries no sheet address', () => {
+    const html = draw(() => undefined)
+    expect(textOf(html)).toContain('Download the sheet')
+    expect(html).not.toContain('/sheet"')
+    expect(html).not.toContain('target="_blank"')
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Download the sheet/s)
+    expect(view).not.toContain('sheetHref')
+    expect(view).toContain('onClick={() => onSheet?.()}')
+    expect(container).not.toContain('sheetHref')
+    expect(container).not.toContain('/sheet`')
+  })
+
+  it('fetch + blob: GET /portal/catalogue/:styleId/sheet.pdf, saved under the API\'s file name, "Downloaded: <name>"; a failure says so', () => {
+    expect(api).toContain('api.bytes(`/portal/catalogue/${encodeURIComponent(styleId)}/sheet.pdf`)')
+    expect(container).toContain('portalSheetPdf(api, styleId)')
+    expect(container).toContain('const name = sheetFileName(detail.style.name)')
+    expect(container).toContain("saveBytes(name, bytes, 'application/pdf')")
+    expect(container).toContain("toast(tp('design.downloaded', { name }), 'success')")
+    expect(container).toContain("toast(tp('design.downloadFailed'), 'danger')")
+    expect(container).toContain('onSheet={downloadSheet}')
+  })
+
+  it('the file name is the office\'s and the API\'s ONE rule (factory-domain sheetFileName): letters and digits, the rest one "-"', () => {
+    expect(sheetFileName('Race suit No. 8')).toBe('Race-suit-No-8-product-sheet.pdf')
+    expect(sheetFileName('   ')).toBe('product-sheet.pdf')
+  })
+
+  it('the toast words in en and it, the same as the office\'s', () => {
+    const flat = (value: unknown, at = ''): Record<string, unknown> =>
+      value && typeof value === 'object' ? Object.assign({}, ...Object.entries(value).map(([key, inner]) => flat(inner, at ? `${at}.${key}` : key))) : { [at]: value }
+    for (const locale of LOCALES) {
+      const words = { ...flat(CATALOGUE[locale]['portal-product'] ?? {}), ...(CATALOGUE[locale]['portal-product'] ?? {}) }
+      const office = { ...flat(CATALOGUE[locale]['products'] ?? {}), ...(CATALOGUE[locale]['products'] ?? {}) }
+      expect(words['design.downloaded'], locale).toBe(office['notice.sheetDownloaded'])
+      expect(words['design.downloadFailed'], locale).toBe(office['notice.sheetFailed'])
+    }
+  })
+})
+
+// ---- owr-s4-19 (look SP-5 / W67 round 2 + 3: "Your orders with it" rows without picture and subject; prototype prod.js:80 `linkrow`:
+// `${orderPic(o, 28)}<b>${portalNo(o)}</b> · ${o.subject}<small>${lifeWords(o)}</small>`). S2's owr-s2-23 sends an ORDER row's subject and,
+// with `pictures=true`, each row's own picture. Written, not run (Owner rule: checks at the end).
+describe('owr-s4-19 — "Your orders with it": the order\'s own picture and "Your order n · <subject>"', () => {
+  const ORDER_PIC = 'data:image/png;base64,T1JERVI='
+  const PRODUCT_PIC = 'data:image/png;base64,UFJPRFVDVA=='
+  /** Brand Beta's order 11, typed by the customer (its subject), with a picture of two styles. */
+  const order11: PortalOrderRow = { ...betaOrder, id: 'beta-order-11', yourNumber: { seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } }, subject: 'Race suits 2027', picture: { small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z' }, styleCount: 2 } }
+  /** Brand Beta's order 12, made in the office: no subject, a picture whose preview is not made yet. */
+  const order12: PortalOrderRow = { ...betaOrder, picture: { small: null, styleCount: 1 } }
+  const sizesWithPicture: PortalProductSizes = { picture: { fileId: 'beta-main', url: PRODUCT_PIC }, mode: 'SIZES', sizes: ['46', '48'], baseSize: '46', points: [], protectors: [], materials: [] }
+  const draw = (rows: PortalOrderRow[], locale: 'it' | 'en' = 'en') =>
+    render(
+      createElement(ProductPageView, {
+        model: { state: 'ready', tab: 'overview', page: portalProductOf(styleDetail(), rows, PREFIX, locale, sizesWithPicture), askHref: `${PREFIX}/orders/new?styles=s1`, askHeld: null, tabHrefs: { overview: `${PREFIX}/catalogue/s1`, sizes: `${PREFIX}/catalogue/s1?tab=sizes` }, agreedHref: null, techPacks: null },
+      }),
+      locale,
+    )
+  const rowsOf = (html: string) => {
+    const from = html.indexOf('class="fw-pprod-rows"')
+    return html.slice(from, html.indexOf('</ul>', from))
+  }
+
+  it('the read asks each row\'s picture (pictures=true) and keeps only its small address and count — never a file id', async () => {
+    const calls: Array<{ path: string; query: unknown }> = []
+    const raw = { items: [{ ...betaOrder, picture: { small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z', fileId: 'file-beta-9' }, styleCount: 2, fileId: 'file-beta-9', styleId: 'style-beta-9' } }], count: 1 }
+    const api = {
+      get: (path: string, options: { query: unknown; schema: { parse: (value: unknown) => unknown } }) => {
+        calls.push({ path, query: options.query })
+        return Promise.resolve(options.schema.parse(raw))
+      },
+    } as unknown as ApiClient
+    const answer = await fetchOrdersWith(api, 'DEMO-JKT-01')
+    expect(calls).toEqual([{ path: '/portal/sales-orders', query: { chip: 'ALL', q: 'DEMO-JKT-01', limit: 6, pictures: 'true' } }])
+    expect(answer.items[0]!.picture).toEqual({ small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z' }, styleCount: 2 })
+    expect(JSON.stringify(answer)).not.toMatch(/file-beta-9|style-beta-9/)
+  })
+
+  it('the model: each row its kind and the ORDER\'s own picture as read (none → null; an older answer without it → null)', () => {
+    const page = portalProductOf(styleDetail(), [order11, order12, betaOrder], PREFIX, 'en', sizesWithPicture)
+    expect(page.orders?.map((row) => [row.kind, row.number, row.subject, row.picture])).toEqual([
+      ['ORDER', 'Your order 11', 'Race suits 2027', { small: { url: ORDER_PIC, expiresAt: '2026-11-30T18:00:00.000Z' }, styleCount: 2 }],
+      ['ORDER', 'Your order 12', null, { small: null, styleCount: 1 }],
+      ['ORDER', 'Your order 12', null, null],
+    ])
+    // the product's picture is the band's and the sheet's, never a row's
+    expect(JSON.stringify(page.orders)).not.toContain(PRODUCT_PIC)
+  })
+
+  it('drawn: "Your order 11 · Race suits 2027" with its own picture and "+1"; an office order without subject has no " · " and its calm mark; it + en', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const html = draw([order11, order12], locale)
+      const rows = rowsOf(html)
+      const text = textOf(rows)
+      const number = (seq: number) => (locale === 'it' ? `Il vostro ordine ${seq}` : `Your order ${seq}`)
+      expect(text, locale).toContain(`${number(11)} · Race suits 2027`)
+      expect(text, locale).toContain(number(12))
+      expect(text, locale).not.toContain(`${number(12)} ·`)
+      expect(rows.match(/class="fw-rpic fw-rpic-log/g)?.length, locale).toBe(2)
+      expect(rows.split(ORDER_PIC).length - 1, locale).toBe(1)
+      expect(rows, locale).toContain('class="fw-rpic-more">+1<')
+      // never the product's own picture as a stand-in (it stays on the band and the sheet)
+      expect(rows, locale).not.toContain(PRODUCT_PIC)
+      expect(rows, locale).not.toContain('fw-pprod-rowpic')
+      // the part is not a button inside the row's link (no nested control): a picture with words
+      expect(rows, locale).not.toContain('<button')
+    }
+    const view = readFileSync(new URL('./view/ProductPageView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("source={row.kind === 'ORDER' ? 'customerOrder' : 'customerRequest'}")
+    expect(view).toContain('held={row.picture?.small ?? null}')
+    expect(view).not.toContain('bandPictureOf')
+    const css = readFileSync(new URL('../catalogue.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-pprod-row .fw-rpic-log { --fw-rpic-size: 28px; }')
+    expect(css).not.toContain('.fw-pprod-rowpic')
+  })
+
+  it(`wall: ${BRAND_BETA.tradeName}'s rows hold only the pictures of its own read — nothing of ${BRAND_ALPHA.tradeName}`, () => {
+    const page = portalProductOf(styleDetail(), [order11], `/p/${BRAND_BETA.code}`, 'en', null)
+    const text = JSON.stringify(page)
+    for (const alpha of [BRAND_ALPHA.tradeName, BRAND_ALPHA.code, BRAND_ALPHA.customerRef, BRAND_ALPHA.ids.order, BRAND_ALPHA.numbers.order]) expect(text, alpha).not.toContain(alpha)
+    expect(page.orders?.[0]?.href).toBe(`/p/${BRAND_BETA.code}/orders/beta-order-11`)
   })
 })
 

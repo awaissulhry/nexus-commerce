@@ -144,9 +144,13 @@ describe('the container (ThreadPrint.tsx) and the pages', () => {
     expect(quality).not.toMatch(/has-dock|fw-q-record-dock|fw-q-keys/)
   })
 
-  it('every record page prints its thread with ThreadPrint under its body', () => {
+  it('every record page outside sales prints its thread with ThreadPrint under its body; the sales pages no longer do', () => {
     const pages = sources(join(SRC, 'areas')).filter((file) => readFileSync(file, 'utf8').includes('printThread'))
     const mounting = pages.filter((file) => readFileSync(file, 'utf8').includes('<ThreadPrint '))
-    expect(mounting.length).toBeGreaterThanOrEqual(40)
+    // owr-s2-25 (pin moved; the Owner 2026-11-30, research owr-b-print-research.md A6): the sales pages — order, quote, made to measure,
+    // price list, return, repair, service case, customer — pass no print address and no print form of their thread any more: gone.
+    expect(sources(join(SRC, 'areas/sales')).filter((file) => /printThread|printHref|<ThreadPrint /.test(readFileSync(file, 'utf8')))).toEqual([])
+    expect(mounting.filter((file) => file.includes('/areas/sales/'))).toEqual([])
+    expect(mounting.length).toBeGreaterThanOrEqual(33)
   })
 })

@@ -6,14 +6,13 @@ import { Lock, Megaphone, Siren, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, ProgressBar, SummaryTable } from '@nexus/ui/components'
 import { Builder } from '@nexus/ui/patterns'
 import { TraceTree, type TraceNode } from '@nexus/ui/patterns/trace-tree/index'
-import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
 import { NoticeBanner, QUALITY_WAITING } from '../../../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
-import { chipClassOf } from '../../../../../_shared/record-frame/band-chip'
 import { RecordWaiting } from '../../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import type { Notice, Read } from '../../../../../quality/_shared/model'
 import type { PickerReason } from '../../../../../_shared/reasons/api'
@@ -53,7 +52,8 @@ import type { DepthActions, DepthModel } from '../../view/types'
  * safety notice (words per language, published with a fresh code: first on the public DoC page), and Review → "Start
  * recall of 126 garments". A started recall only widens; it closes with how it ended. Fetches nothing: RecallPage.tsx. owr-b-6b (D12):
  * under the DESIGN band of the shared record frame (prototype ui.js:164-168 bandHTML): ‹ the entry's Actions · the number · "<kind> ·
- * <style code>" in plain words · ONE status pill · the chips: the style's name, the day it started · ONE main — Start recall of N, or
+ * <style code>" in plain words · ONE status pill and no chip (owr-b-22b: the style's name and the day it started are Review's facts) ·
+ * ONE main — Start recall of N, or
  * Close… (the Review step keeps its own copy) — · ⋯ the shell's Print and the Keyboard line. The Builder stays the body.
  */
 
@@ -151,20 +151,9 @@ function RecallBuilder({ model, actions }: { model: RecallPageModel; actions?: R
         back: <Link href={back}>{d('builder.back', { reference: recall.entry.reference })}</Link>,
         title: <span className="fw-q-code">{recall.number}</span>,
         ref: `${d(`recallKind.${recall.kind}`)} · ${recall.style.code}`, // owr-b-6b (R2): the title's sub-part in plain words
-        // owr-b-6b (R4): ONE pill; the style's name and the day it started as the design's chips, outlined in their tone (band-chip.ts).
+        // owr-b-6b: ONE pill, outlined in its tone (band-chip.ts). owr-b-22b (B2/B3; brief owr-b-22): no chip — the style's name and the
+        // day it started are no state flags: they left the band for the recall's facts (Review: Style, Started).
         status: <RecallStatus recall={recall} flag />,
-        meta: (
-          <>
-            <Tag tone="neutral" className={chipClassOf('neutral')}>
-              {recall.style.name}
-            </Tag>
-            {recall.startedAt && (
-              <Tag tone="neutral" className={chipClassOf('neutral')}>
-                {d('recalls.startedOn', { date: formatDate(recall.startedAt, { locale }) })}
-              </Tag>
-            )}
-          </>
-        ),
         primary: primaryButton ?? undefined,
         moreLabel: q('record.more'), // owr-b-6b (R10): the area's "More actions" (the ⋯ holds the shell's Print and the Keyboard line)
         design: true, // owr-b-6b (D12)
@@ -509,6 +498,7 @@ function PublicStep({ model, recall, actions, held }: { model: RecallPageModel; 
 
 function ReviewStep({ model, recall, actions, held, primary }: { model: RecallPageModel; recall: RecallDetail; actions?: RecallPageActions; held: Held; primary: ReactNode }) {
   const d = useT(NS)
+  const locale = useLocale()
   const c = recall.trace.counts
   const cancelHeld = held('cancel')
   return (
@@ -516,6 +506,9 @@ function ReviewStep({ model, recall, actions, held, primary }: { model: RecallPa
       <KeyValue
         items={[
           { label: d('review.kind'), value: d(`recallKind.${recall.kind}`) },
+          // owr-b-22b (B3; brief owr-b-22): the style's name and the day it started left the band — the recall's facts say them.
+          { label: d('tree.style'), value: `${recall.style.code} · ${recall.style.name}` },
+          { label: d('review.started'), value: recall.startedAt ? formatDate(recall.startedAt, { locale }) : d('recalls.notStarted') },
           { label: d('review.scope'), value: recall.scope.wholeStyle ? d('recalls.scopeStyle', { style: recall.style.code }) : d('recalls.scopeParts', { batches: recall.scope.batchNumbers.length, serials: recall.scope.serialCount, workOrders: recall.scope.workOrderCount, shipments: recall.scope.shipmentCount }) },
           { label: d('review.garments'), value: d('tree.garments', { count: c.concerned }) },
           { label: d('review.shipped'), value: d('review.shippedValue', { count: c.shipped, customers: c.customers }) },

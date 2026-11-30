@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Pencil, Plus, Search, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { ChevronRight, Pencil, Plus, Search, SlidersVertical, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -114,7 +114,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
     ...(part?.button === 'CHANGE'
       ? [
           <Button key="change" size="sm" onClick={() => actions?.onChange()}>
-            <SlidersHorizontal size={14} aria-hidden />
+            <SlidersVertical size={14} aria-hidden />
             {t('order.another')}
           </Button>,
         ]
@@ -137,7 +137,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
     <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structure" title={t('order.title')} icon={<SlidersHorizontal size={16} />} tone={first?.from === 'ORDER' ? 'orange' : first?.from === 'RULE' ? 'violet' : 'slate'} answer={answer} buttons={buttons} info={t('order.info')}>
+    <Section id="order-structure" title={t('order.title')} icon={<SlidersVertical size={16} />} tone={first?.from === 'ORDER' ? 'orange' : first?.from === 'RULE' ? 'violet' : 'slate'} answer={answer} buttons={buttons} info={t('order.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' || !part ? (
@@ -216,7 +216,7 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
     <PageLink key="page" href={model.pageHref} words={t('order.page')} />,
   ]
   return (
-    <Section id="order-structures" title={t('customer.title')} icon={<SlidersHorizontal size={16} />} tone="violet" count={model.state === 'ready' ? rows.length : null} answer={answer} buttons={buttons} info={t('customer.info')}>
+    <Section id="order-structures" title={t('customer.title')} icon={<SlidersVertical size={16} />} tone="violet" count={model.state === 'ready' ? rows.length : null} answer={answer} buttons={buttons} info={t('customer.info')}>
       {model.state === 'reading' ? (
         <PartReading rows={1} />
       ) : model.state === 'failed' ? (

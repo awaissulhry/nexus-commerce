@@ -1,5 +1,4 @@
 {
-  "open": "Aprite la pagina del prodotto",
   "tab": {
     "overview": "Panoramica",
     "sizes": "Taglie e misure",
@@ -183,7 +182,9 @@
   "design": {
     "title": "Disegno",
     "info": "La pagina A4 del disegno: davanti e dietro. Scarica la scheda per stamparla o tenerla come PDF.",
-    "download": "Scarica la scheda"
+    "download": "Scarica la scheda",
+    "downloaded": "Scaricato: {name}",
+    "downloadFailed": "Non è stato possibile creare la scheda."
   },
   "sheet": {
     "label": "Scheda prodotto di {name}",

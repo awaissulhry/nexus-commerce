@@ -9,8 +9,8 @@ import { isPageKey } from '../../../_shared/hooks'
 import { RecordProblem, RecordSkeleton } from '../../../_shared/parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { addActionHeld, editHeld, emptyActionDraft, keepReportHeld, primaryOf, recordHref, reportHref, RECORD_TABS } from '../../model'
-import { CapaMessages, NoticeLine, personWords, PriorityTag, StagePill, TypeTag, useCapaWords } from '../../parts'
+import { addActionHeld, dueSay, editHeld, emptyActionDraft, keepReportHeld, primaryOf, recordHref, reportHref, RECORD_TABS } from '../../model'
+import { CapaMessages, NoticeLine, personWords, PriorityTag, StagePill, useCapaWords } from '../../parts'
 import { CloseCapaDialog } from '../../view/CloseCapaDialog'
 import type { CapaRecordActions, CapaRecordModel } from '../view-model'
 import { ActionsTab } from './ActionsTab'
@@ -27,8 +27,8 @@ export type { CapaRecordActions, CapaRecordModel } from '../view-model'
 /**
  * SCR-146-record — a CAPA or an 8D (design quality.capa "Record: CAPA", a record page; `?tab=problem|actions|report`), on RecordFrame
  * (B-TH-266; threads plan O-QA-CAPA, the rule of picture 38, the tabs of picture 39): the DESIGN band in the shell's band row (owr-b-6b,
- * D12; prototype ui.js:164-168 bandHTML: ‹ Corrective actions · the number · its title in plain words · ONE pill — its stage — · the
- * chips: type, priority, customer, owner, due day · ONE main — the next stage, or Close… at the last one, held with what is missing —
+ * D12; prototype ui.js:164-168 bandHTML: ‹ Corrective actions · the number · its title in plain words · ONE pill — its stage — · at
+ * most 2 flags (owr-b-22b: late, High priority) · ONE main — the next stage, or Close… at the last one, held with what is missing —
  * · ⋯ Move to a stage…, 8D report (a new tab), Keep a version of the report, Copy number, Cancel…, the shell's Print, the Keyboard
  * line; no Live word), and the CAPA's ONE thread — the customer an 8D is written for is its only party, an internal CAPA notes only —
  * in the office's chat panel (the page names its record: no Chat in this band), docked where there is no panel.
@@ -122,21 +122,20 @@ function Body({ model, actions, thread, printThread }: { model: CapaRecordModel;
     ...(capa.status !== 'CLOSED' && capa.status !== 'CANCELLED' ? [{ id: 'cancel', label: t('band.cancel'), tone: 'danger' as const, disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelCapa', reason: '', busy: false, notice: null }) }] : []),
   ]
 
-  // owr-b-6b (D12, R4): today's band parts as the design's chips, in today's order, each outlined in its own tone (band-chip.ts); the
-  // freshness left the band (W12: only the frame's "Updates paused" notice).
+  // owr-b-6b (D12, R4) → owr-b-22b (B2/B3; brief owr-b-22, the work order model): ONE pill + at most 2 STATE flags, each only while it is
+  // true and outlined in its own tone (band-chip.ts) — the due day once it is late (the list's danger "N days late", CapaListView.tsx
+  // NextDueCell) and a High priority (the urgency, as the work order's rush). The type, the customer │ internal, the owner and the due day
+  // left the band: the Problem tab's head facts say them (ProblemTab.tsx KeyValue: type added there; owner, due, priority, customer).
+  // the list's own read (NextDueCell: the next due day — an action's or the CAPA's), so the band and the row say the same "N days late"
+  const late = dueSay(capa.nextDue, model.today, capa.status !== 'CLOSED' && capa.status !== 'CANCELLED')
   const meta = (
     <>
-      <TypeTag type={capa.type} flag />
-      <PriorityTag priority={capa.priority} flag />
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {capa.customer ? t('band.for', { customer: capa.customer.name }) : t('band.internal')}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('band.owner', { name: personWords([...record!.people, ...(model.people ?? [])], capa.ownerId, model.me, t) })}
-      </Tag>
-      <Tag tone="neutral" className={chipClassOf('neutral')}>
-        {t('band.due', { date: formatDate(capa.dueOn, { locale }) })}
-      </Tag>
+      {late?.key === 'due.late' && (
+        <Tag tone="danger" className={chipClassOf('danger')}>
+          {say(late)}
+        </Tag>
+      )}
+      {capa.priority === 'HIGH' && <PriorityTag priority={capa.priority} flag />}
     </>
   )
   // B-TH-266: ONE pill in the band — the stage.
