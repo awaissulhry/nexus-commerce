@@ -56,6 +56,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         door: 'portal',
         // owb-po-lm2b: the order page's column order — Line · Sizes · Pieces · Material · Factory price · Line total · Your price.
         layout: 'record',
+        stack: 'least', // owr-s2-17 (S1's look round, 974 px): one card a line below the columns' least widths — never cut at the right
         asked: asks.pieces, // owr-s2-12 step 6 (walk 49): the asked pieces stay in their cell, marked orange
       }}
       actions={{

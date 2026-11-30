@@ -121,6 +121,7 @@ export function useRequestLines(input: RequestLinesInput): { readonly model: Ord
     refusals,
     door: 'portal',
     layout: 'record', // owb-po-lm2b: the order page's column order on the request page too
+    stack: 'least', // owr-s2-17: one card a line below the columns' least widths (never cut at the right)
   }
   if (!draft || !enabled) return { model, actions: undefined }
   const choicesOf = (rowId: string) => [...request.lines, ...(request.customLines ?? [])].find((line) => line.id === rowId)?.choices ?? []
