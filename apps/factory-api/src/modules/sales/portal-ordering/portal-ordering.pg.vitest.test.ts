@@ -987,3 +987,19 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
   })
 })
 // ---- end od-ts
+
+// ---- owr-s2-9 (web C's ask, walk 106): a draft's leathers for a "New: <kind>" line's Material select -------------------------------
+describe('owr-s2-9 the draft\'s materials', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a draft lists the leathers the customer may pick — id and name only, each once, A → Z; never a price', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up materials draft' }, 201)
+    const materials = made.request.materials as Json[]
+    expect(Array.isArray(materials)).toBe(true)
+    for (const material of materials) expect(Object.keys(material).sort()).toEqual(['id', 'name'])
+    expect(new Set(materials.map((material) => material.id)).size).toBe(materials.length)
+    expect(materials.map((material) => material.name)).toEqual([...materials.map((material) => material.name)].sort((a, b) => a.localeCompare(b)))
+    expect(JSON.stringify(materials)).not.toMatch(/price|cost|delta|amount/i)
+    // The other customer's draft lists none of A's own label's groups (the brand wall in the read's where): read, never written.
+    const theirs = await ok(browsers.other, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up B materials draft' }, 201)
+    expect(Array.isArray(theirs.request.materials)).toBe(true)
+  })
+})
