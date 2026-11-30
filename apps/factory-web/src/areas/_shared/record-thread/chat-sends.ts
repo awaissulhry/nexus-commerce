@@ -29,3 +29,11 @@ export function sendRefusalKey(error: unknown): string {
   const code = refusalCode(error)
   return code && (SEND_REFUSALS as readonly string[]).includes(code) ? `refusal.${code}` : 'refusal.other'
 }
+
+/**
+ * owr-s1-5 (5.4): owr-s1-2's live `thread.message_deleted` (fields `threadId`, `messageId`, `recordType`, `recordId`) for the thread on
+ * screen — the office container reads it again (the record panels' `liveParts` routes no delete).
+ */
+export function deletedHere(change: { readonly type: string; readonly fields: Readonly<Record<string, unknown>> }, record: { readonly type: string; readonly id: string }): boolean {
+  return change.type === 'thread.message_deleted' && change.fields.recordType === record.type && change.fields.recordId === record.id
+}

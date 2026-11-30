@@ -33,7 +33,7 @@ import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage
 import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, postFloorNote } from './api'
-import { floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
+import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
 import { officeDeleteRight } from '../../../lib/record-thread/card/model'
@@ -305,6 +305,12 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   useLiveChanges({
     onChange: (change) => {
+      // owr-s1-5 (5.4; owr-s1-2's live event, ids only): a message deleted for everyone in THIS thread — the open thread reads again (the
+      // record panels' `liveParts` knows no such event: it routes posts, files and mails only).
+      if (deletedHere(change, key)) {
+        void loadThread()
+        void loadPins()
+      }
       for (const part of liveParts(change, key)) {
         if (part === 'thread') {
           void loadThread()

@@ -951,3 +951,16 @@ describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in w
     expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }')
   })
 })
+
+// ---- owr-s1-5 (5.4): owr-s1-2's live delete reaches the open thread (liveParts routes no delete) -----------------------------------------
+describe('owr-s1-5: thread.message_deleted re-reads the thread on screen', () => {
+  it('only this record’s delete; any other event or record: no', async () => {
+    const { deletedHere } = await import('./chat-sends')
+    const key = { type: 'SalesOrder', id: 'o1' }
+    expect(deletedHere({ type: 'thread.message_deleted', fields: { threadId: 't', messageId: 'm', recordType: 'SalesOrder', recordId: 'o1' } }, key)).toBe(true)
+    expect(deletedHere({ type: 'thread.message_deleted', fields: { recordType: 'SalesOrder', recordId: 'o2' } }, key)).toBe(false)
+    expect(deletedHere({ type: 'thread.message_posted', fields: { recordType: 'SalesOrder', recordId: 'o1' } }, key)).toBe(false)
+    const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toMatch(/if \(deletedHere\(change, key\)\) \{\s*void loadThread\(\)\s*void loadPins\(\)/)
+  })
+})

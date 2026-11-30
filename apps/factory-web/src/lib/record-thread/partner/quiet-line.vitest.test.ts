@@ -42,3 +42,24 @@ describe('a person line names {whom}: the face’s name; "you" when it is the re
     expect(source).not.toContain('args.whom')
   })
 })
+
+// ---- owr-s1-5 (owr-s1-2 #2285's quiet.personAdded / quiet.personTakenOut; prototype chat.js sysLine) ------------------------------------
+describe('the person lines, whole: name · "you" · "a factory person"', () => {
+  const partner = createTranslator('en', CATALOGUE.en['record-thread-partner'] ?? {})
+  const partnerIt = createTranslator('it', CATALOGUE.it['record-thread-partner'] ?? {})
+  const added = (whom: { name: string | null; you?: boolean; hidden?: boolean }, by: 'FACTORY' | 'CUSTOMER' = 'FACTORY') => ({ key: 'quiet.personAdded', args: { by }, count: 1, whom })
+  it('office: "{who} added {whom}" / "{who} removed {whom}" with the face’s name, "you", "a factory person"', () => {
+    expect(officeQuietLineOf({ ...added({ name: 'Bianca Brand' }), who: 'Sam Sales' }, en)).toBe('Sam Sales added Bianca Brand')
+    expect(officeQuietLineOf({ ...added({ name: 'Otto Owner', you: true }), who: 'Sam Sales' }, en)).toBe('Sam Sales added you')
+    expect(officeQuietLineOf({ key: 'quiet.personTakenOut', args: { by: 'FACTORY' }, count: 1, who: 'Otto Owner', whom: { name: 'Dina Designer' } }, en)).toBe('Otto Owner removed Dina Designer')
+    expect(officeQuietLineOf({ ...added({ name: 'Bianca Brand' }), who: 'Sam Sales' }, it_)).toBe('Sam Sales ha aggiunto Bianca Brand')
+  })
+  it('portal: the side, never a person who did it; a factory person not given to the brand is never named', async () => {
+    const { quietLineOf } = await import('./quiet')
+    expect(quietLineOf(added({ name: 'Bianca Brand', you: true }), partner)).toBe('The factory added you')
+    expect(quietLineOf(added({ name: null, hidden: true }), partner)).toBe('The factory added a factory person')
+    expect(quietLineOf(added({ name: 'Otto Owner', hidden: true }), partner)).toBe('The factory added a factory person')
+    expect(quietLineOf({ key: 'quiet.personTakenOut', args: { by: 'CUSTOMER' }, count: 1, whom: { name: 'Rico Rider' } }, partner)).toBe('Your team removed Rico Rider')
+    expect(quietLineOf(added({ name: null, hidden: true }), partnerIt)).toContain('una persona della fabbrica')
+  })
+})
