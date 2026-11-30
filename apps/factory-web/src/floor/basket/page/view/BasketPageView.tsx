@@ -16,6 +16,7 @@ import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskTile, AskWindow, NotesTile, PhotoTile, ProblemCard, ProblemTile } from '../../help'
+import { AskedLine } from '../../help/view/AskedLine'
 import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
@@ -95,6 +96,8 @@ export interface BasketPageViewModel {
   readonly timeZone?: string
   /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
   readonly accessAsked?: boolean
+  /** owr-s5-19 step 11 (look row W-21 (2)): when that ask went (ms) — the short floating line "Asked. …"; null or absent: none. */
+  readonly accessAskedAt?: number | null
 }
 
 export type BasketPageAction =
@@ -324,6 +327,8 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
         </p>
       ) : null}
       {foot === 'window' && model.helpReady && help ? <AskWindow to="TEAM_LEADER" open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={help} onChanged={() => onAction({ type: 'changed' })} /> : null}
+      {/* owr-s5-19 step 11 (W-21 (2); P/app.js:220 fask): after the one-tap ask, the short floating line "Asked. You see here when it is done." */}
+      <AskedLine at={model.accessAskedAt ?? null} />
     </section>
   )
 }

@@ -47,7 +47,8 @@
     "voiceLost": "The voice note needs the network: it did not go. Tell your team leader what you need.",
     "voiceFailed": "The ask went, but the voice note did not. Tell your team leader what you need.",
     "takeIt": "I take it",
-    "answerGroup": "Answer the ask"
+    "answerGroup": "Answer the ask",
+    "asked": "Asked. You see here when it is done."
   },
   "answer": {
     "title": "An answer for you",

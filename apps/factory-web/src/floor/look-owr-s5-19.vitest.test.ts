@@ -11,6 +11,7 @@ import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { readDepartments } from '../lib/department/use-departments'
 import type { BasketTeam } from './basket/api'
+import { AskedLine } from './basket/help/view/AskedLine'
 import { QUALITY, STITCHING } from './basket/fixtures'
 import { basketNameOf, deptOf } from './basket/model'
 import { piecesOfBasket, READY_KEY } from './basket/steps/model'
@@ -338,5 +339,33 @@ describe('step 9 — the department window follows the departments\' own order (
     const hook = src('./frame/phone-head.ts')
     expect(hook).toContain('departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed)')
     expect(hook).toContain('if (!station && names.length > 1) return setPick({ open: true, stations: names, problem: null, busy: false, departmentId })')
+  })
+})
+
+describe('step 11 — after an ask, the short floating line "Asked. You see here when it is done." (W-19 (2), W-21 (2))', () => {
+  const drawLine = (at: number | null) => draw(createElement(AskedLine, { at }), ['floor', 'floor-help2'])
+
+  it('the floor\'s one floating line says it while it stands (P/app.js:220 fask); nothing before an ask', () => {
+    const html = drawLine(Date.now())
+    expect(html).toContain('class="fw-float" role="status"')
+    expect(html).toContain('Asked. You see here when it is done.')
+    expect(drawLine(null)).toBe('')
+    expect(drawLine(Date.now() - 10_000)).toBe('')
+  })
+
+  it('the words in en, it and Urdu (P W.asked)', () => {
+    expect(CATALOGUE.en['floor-help2']!['ask.asked']).toBe('Asked. You see here when it is done.')
+    expect(CATALOGUE.it['floor-help2']!['ask.asked']).toBe('Chiesto. Qui vedi quando è fatto.')
+    expect(URDU['floor-help2']!['ask.asked']).toBe('پوچھا گیا')
+  })
+
+  it('the Ask window says it when its ask went (and closes, as before); the locked basket\'s one-tap ask says it too', () => {
+    const window = src('./basket/help/HelpWindow.tsx')
+    expect(window).toContain("if (group === 'ASK') setAskedAt(Date.now())")
+    expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")
+    const page = src('./basket/page/BasketPage.tsx')
+    expect(page).toContain('setAccessAskedAt(Date.now())')
+    expect(page).toContain('accessAskedAt,')
+    expect(src('./basket/page/view/BasketPageView.tsx')).toContain('<AskedLine at={model.accessAskedAt ?? null} />')
   })
 })
