@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { CircleX, ExternalLink, MessageSquarePlus, MoreHorizontal, Radio } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
+import { Banner, Card, Disclosure, EmptyState, Field, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, CheckboxCard, Input, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
@@ -17,6 +17,8 @@ import { MtmDraftsSwitch } from './MtmDraftsSwitch' // F-CP-155
 import { heldWords, NoticeLine, PortalAccessMessages, PortalStepUp, usePortalT } from './parts'
 import { PeopleCard } from './PeopleCard'
 import { PortalDialogs } from './PortalDialogs'
+import { PortalDesignCards } from './PortalDesignCards' // owr-s2-10b step 2 (O9)
+import type { PortalFace } from '../design' // owr-s2-10b step 2 (O9)
 
 export type { PortalAccessActions, PortalAccessModel } from '../model'
 
@@ -39,15 +41,18 @@ export type { PortalAccessActions, PortalAccessModel } from '../model'
 export const PORTAL_PARTS = ['settings', 'preview', 'limits', 'people', 'requests'] as const
 export type PortalPart = (typeof PORTAL_PARTS)[number]
 
-export function PortalAccessView({ model, actions, parts = PORTAL_PARTS }: { model: PortalAccessModel; actions?: PortalAccessActions; parts?: readonly PortalPart[] }) {
+// owr-s2-10b step 2 (O9; prototype rec.js:246-252): `face="design"` — the customer's Portal settings as the design: its four cards first
+// (view/PortalDesignCards), today's cards (Live, the switch with Made-to-measure drafts, People at most and Roles offered, Preview, Limits,
+// Requests) in ONE closed "More". Absent ("classic"): every part as before (a supplier's Portal access).
+export function PortalAccessView({ model, actions, parts = PORTAL_PARTS, face = 'classic' }: { model: PortalAccessModel; actions?: PortalAccessActions; parts?: readonly PortalPart[]; face?: PortalFace }) {
   return (
     <PortalAccessMessages>
-      <PortalAccessTab model={model} actions={actions} parts={parts} />
+      <PortalAccessTab model={model} actions={actions} parts={parts} face={face} />
     </PortalAccessMessages>
   )
 }
 
-function PortalAccessTab({ model, actions, parts }: { model: PortalAccessModel; actions?: PortalAccessActions | undefined; parts: readonly PortalPart[] }) {
+function PortalAccessTab({ model, actions, parts, face }: { model: PortalAccessModel; actions?: PortalAccessActions | undefined; parts: readonly PortalPart[]; face: PortalFace }) {
   const has = (part: PortalPart) => parts.includes(part) // F-SA-274
   const t = usePortalT()
   if (!model.can.view) return <EmptyState title={t('noAccess.title')} description={heldWords(t, 'right.view') ?? undefined} />
@@ -75,6 +80,31 @@ function PortalAccessTab({ model, actions, parts }: { model: PortalAccessModel; 
         </div>
         <Skeleton height={260} />
       </div>
+    )
+  if (face === 'design')
+    return (
+      <PortalDialogs model={model} actions={actions}>
+        <div className="fw-pa fw-pt">
+          <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+          {model.access.termsInForce === false && <Banner tone="warning" title={t('terms.missing')} />}
+          <PortalDesignCards model={model} actions={actions} />
+          <Disclosure summary={t('design.more')} className="fw-pa-more">
+            <div className="fw-pa">
+              <LiveLine model={model} />
+              <div className="fw-pa-grid">
+                {has('settings') && <SettingsCard model={model} actions={actions} />}
+                {has('preview') && <PreviewCard model={model} actions={actions} />}
+              </div>
+              {has('limits') && model.limits && (
+                <LimitsCard model={model.limits} partyName={model.access.party.name} portalOn={model.access.settings.portalOn} people={model.access.people} can={{ preview: model.can.preview }} previewing={model.previewing} actions={actions?.limits} />
+              )}
+              {has('people') && <PeopleCard model={model} actions={actions} />}
+              {has('requests') && <RequestsCard model={model} actions={actions} />}
+            </div>
+          </Disclosure>
+        </div>
+        <PortalStepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />
+      </PortalDialogs>
     )
   return (
     <PortalDialogs model={model} actions={actions}>

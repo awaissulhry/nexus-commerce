@@ -638,5 +638,52 @@
   "moneyWall": {
     "ownerGives": "Solo il titolare dà un ruolo che vede i prezzi.",
     "ownerLater": "Solo il titolare sposta più avanti la fine dell'accesso: tu puoi anticiparla o terminarlo ora."
+  },
+  "design": {
+    "portal": {
+      "title": "Portale",
+      "info": "Le persone del cliente che possono aprire il portale.",
+      "none": "Nessuno di questo cliente ha ancora un accesso.",
+      "off": "Il portale è spento per {name}: nessuno può accedere. L’interruttore è sotto Altro.",
+      "invite": "Invita una persona",
+      "sub": "{role} · {customer}",
+      "noRole": "Ancora nessun ruolo",
+      "hasLogin": "Ha un accesso"
+    },
+    "see": {
+      "title": "Cosa vedono",
+      "info": "Quanto il cliente vede della produzione. Mai il nome di un operaio, mai un prezzo che non può vedere. Una pressione lo salva subito.",
+      "lead": "Questo cliente vede:",
+      "chip": {
+        "STATUS": "Stato",
+        "PROGRESS": "Avanzamento",
+        "GATES": "Controlli",
+        "QUALITY": "Qualità"
+      },
+      "line": {
+        "STATUS": "Solo lo stato dell’ordine.",
+        "PROGRESS": "I reparti, pezzo per pezzo.",
+        "GATES": "Anche i controlli qualità.",
+        "QUALITY": "Anche foto e note di qualità."
+      },
+      "chips": "Cosa vede questo cliente",
+      "reading": "Lettura…",
+      "saving": "Salvataggio…"
+    },
+    "production": {
+      "title": "Produzione",
+      "info": "Cosa mostra la parte produzione del portale per questo cliente.",
+      "status": "Il cliente legge solo lo stato.",
+      "more": "Il cliente vede i reparti di ogni pezzo. Non vede mai un operaio, un numero di cesto o una nota dell’ufficio."
+    },
+    "asks": {
+      "title": "Richieste che aspettano il cliente",
+      "info": "Ciò che il cliente deve rispondere o inviare: ciò che abbiamo chiesto e aspetta ancora. Una riga apre il suo record.",
+      "none": "Niente di ciò che abbiamo chiesto aspetta il cliente.",
+      "things_one": "{count} cosa",
+      "things_other": "{count} cose",
+      "open": "Apri {record}"
+    },
+    "more": "Altro"
   }
 }
