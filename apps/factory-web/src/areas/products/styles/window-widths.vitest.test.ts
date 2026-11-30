@@ -8,6 +8,8 @@ import { WINDOW_WIDTHS } from '../../../lib/window-shell/model'
  * 520 `.paymodal` (v2.css:852) · 860 `.wide` (v2.css:408) · 980 `.rbmodal` (v2.css:993) · the default 560 = the DS md. Pins and Logos: the
  * design's foot is Close (primary) alone (techpack.js:189 / :206) → no way-out button (`leave={false}`), Close as the act.
  * The DS dialog draws only in a browser: the windows are read from their source, between the frame's tag and its first child.
+ * owr-s4-20 (main b52628356f red): "no DS size" = no `size=` PROP line of the frame (one prop a line); the act's own icon
+ * `<Check size={14} />` inside `act={…}` is not the frame's size.
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -27,32 +29,32 @@ describe('owr-s4-17 — S4 windows at the design\'s widths', () => {
     const view = read('./list/view/StylesListView.tsx')
     const frame = frameOf(view.slice(view.indexOf('function NewStyleDialog(')), 'Modal')
     expect(frame).toContain('width={520}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
   })
 
   it('A new design (the portal): 520 (prototype prod.js:156 `modal paymodal`), no DS size', () => {
     const frame = frameOf(read('../../../portal/customer/catalogue/view/NewDesignWindow.tsx'), 'WindowShell')
     expect(frame).toContain('width={520}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
   })
 
   it('The factory\'s rates: 860 (prototype cost.js:104 `modal wide`), not the DS xl 920', () => {
     const frame = frameOf(read('./cost/rates/view/RatesWindow.tsx'), 'WindowShell')
     expect(frame).toContain('width={860}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
   })
 
   it('Route builder: 980 (prototype prod.js:324 `rbmodal`), not the DS xl 920', () => {
     const frame = frameOf(read('./routing/builder/view/RouteBuilder.tsx'), 'WindowShell')
     expect(frame).toContain('width={980}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
   })
 
   it('Pins on the picture: 860 (techpack.js:181 `modal wide`), the pink pin tile, Close (primary) alone (techpack.js:189)', () => {
     const source = read('./record/gallery/view/PinsWindow.tsx')
     const frame = frameOf(source, 'WindowShell')
     expect(frame).toContain('width={860}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
     expect(frame).toContain('icon={MapPin}')
     expect(frame).toContain('tone="pink"')
     expect(frame).toContain('leave={false}')
@@ -66,7 +68,7 @@ describe('owr-s4-17 — S4 windows at the design\'s widths', () => {
     const source = read('./techpack/view/LogosWindow.tsx')
     const frame = frameOf(source, 'WindowShell')
     expect(frame).toContain('width={860}')
-    expect(frame).not.toMatch(/\bsize=/)
+    expect(frame).not.toMatch(/^\s+size=/m)
     expect(frame).toContain('icon={TagIcon}')
     expect(frame).toContain('tone="violet"')
     expect(frame).toContain('leave={false}')

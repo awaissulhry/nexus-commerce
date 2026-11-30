@@ -5,7 +5,7 @@ import { formatMoney } from '../i18n/format'
 /**
  * owr-s4-3 (S4 lead answer 2026-11-29: "The Decimal sum lives in S4's W/lib/prices-sheet/") — the ONE grammar of a typed money cell for
  * S4's two price parts (the agreed grid, owr-s4-3; the Prices sheet, owr-s4-4): a number, or a sum like `=480+20`, `3*150`, `(500+20)/2`.
- * Worked out in Decimal from the typed text, never a JavaScript number (no `Number()` on money): `0.1+0.2` is exactly `0.30`. Only the
+ * Worked out in Decimal from the typed text, never a JavaScript number (no Number cast or float parse on money): `0.1+0.2` is exactly `0.30`. Only the
  * result is kept (lead answer 5: the sum text is not stored). Pure: no React, no fetch.
  */
 

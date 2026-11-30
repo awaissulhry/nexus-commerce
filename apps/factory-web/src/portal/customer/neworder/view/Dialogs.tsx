@@ -11,6 +11,7 @@ import type { AddressDraft } from '../../account/model'
 import type { CatalogueRead, StyleCard, StyleDetail } from '../../catalogue/api'
 import { ppeKey, styleName, typeKey } from '../../catalogue/model'
 import { StyleCardView } from '../../catalogue/view/StyleCards'
+import { productHref } from '../../catalogue/product/product-model' // owr-s4-19 (S2's yes): the card opens the product page
 import { piecesOfCells } from '../model'
 import { useOrderingWords } from '../words'
 import { useSizeCopy } from '../../../../lib/order-draft/view/RowWindows' // od-w1.1: the size grid's words are the draft part's
@@ -156,7 +157,7 @@ export function StylePickerDialog({ model, actions }: { model: PickerModel; acti
                       currency={read.currency}
                       seesPrices={read.seesPrices}
                       select={{ selected: model.selected.includes(style.id), onToggle: () => actions?.onToggle?.(style.id) }}
-                      sheetHref={`${model.prefix}/catalogue/${encodeURIComponent(style.id)}/sheet`}
+                      productHref={productHref(model.prefix, style.id)}
                     />
                   </li>
                 ))}

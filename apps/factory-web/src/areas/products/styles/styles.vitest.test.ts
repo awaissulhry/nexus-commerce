@@ -278,7 +278,9 @@ function literalKeys(): string[] {
 // owb-pd-f1d (S4 settle 10: the product page's new words live in their own catalogues — `products-overview` (band, Overview, Sizes,
 // held tabs: owb-pd4) and `products-route` (the Route tab and builder: owb-pd6)): a key the styles screens name exists, in it and
 // en, in `products` or in one of those two (the same catalogue in both languages).
-const STYLE_CATALOGUES = ['products', 'products-overview', 'products-route'] as const
+// owr-s4-20 (main b52628356f red): the Cost tab's words live in its own catalogue — `cost/now/view/CostNowCard.tsx` reads `useT('products-cost')`;
+// `problem.noColourway` (owr-s4-15c, SP-16) exists only there. The other cost `problem.*` keys passed only because `products-route` has the same names.
+const STYLE_CATALOGUES = ['products', 'products-overview', 'products-route', 'products-cost'] as const
 const has = (key: string) =>
   STYLE_CATALOGUES.some((catalogue) =>
     LOCALES.every((locale) => {
