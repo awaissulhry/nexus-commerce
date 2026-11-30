@@ -11,8 +11,11 @@ import {
   NS,
   NUMBER_COLUMNS,
   PRICE_ROW_PX,
+  SHEET_HEAD_PX,
   SHEET_SCROLLER,
+  SHEET_STRIP_PX,
   TOAST_KEYS,
+  afterFailedRead,
   cardSubOf,
   changedKeysOf,
   columnsOf,
@@ -36,8 +39,10 @@ import {
   orderPictureOf,
   pieceNoOf,
   priceTyped,
+  readTermsKey,
   refusalToastOf,
   refusalWhyOf,
+  sheetFaceOf,
   sheetRowsOf,
   sideActOf,
   takeableOf,
@@ -51,7 +56,7 @@ import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
 import { PriceKpis } from './view/PriceKpis'
 import { PricesNote } from './view/PricesNote'
-import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
+import { IdentityCell, OrderPicture, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (one part, two doors): a typed price in Decimal and its three refusals, the factory price's tag per
@@ -503,7 +508,8 @@ describe('owr-s4-13 — the Prices page on the shared kit (look S4 K1 note, K3 t
     expect(italian).not.toContain('aria-pressed="true"')
     expect(kpiTilesOf(EMPTY_PRICES.kpis, 'office').map((tile) => tile.tone)).toEqual(['red', 'yellow', 'emerald', 'emerald', 'violet'])
     // the sheet draws the tiles through PriceKpis; the DS MetricStrip is gone
-    expect(source).toContain('<PriceKpis kpis={kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />')
+    // owr-s4-15a (moved pin, honest error): the tiles are drawn only from a read — never from zeros
+    expect(source).toContain('{read && <PriceKpis kpis={read.kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />}')
     expect(source).not.toContain('MetricStrip')
     expect(source).not.toContain('fw-prs-kpil')
   })
@@ -614,5 +620,113 @@ describe('owr-s4-14a — look round 2 (K10 heads, K11 order picture, P5-a Clear,
   it('P6: the price typed in the open editor sits on the right, like the numbers (js/sheet.js:121 `cin num`, v2.css:456)', () => {
     expect(css).toMatch(/\.fw-prs \.ag-cell\.fw-prs-cell-num\.ag-cell-inline-editing \.ag-input-field-input \{\n\s+text-align: right;/)
     expect(source).toContain("if (NUMBER_COLUMNS.has(id)) classes.push('fw-prs-cell-num')")
+  })
+})
+
+describe('owr-s4-15a — look round 3 (K13 lines and heads, K15 card money line, K16 count, the ≠ window, the honest error)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const win = readFileSync(new URL('./view/EqualWindow.tsx', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+  const hook = readFileSync(new URL('./use-prices-read.ts', import.meta.url), 'utf8')
+
+  it('K13: the heads row 40 px and the strip 30 px, as the design’s table (v2.css:436 `.sheet th{height:40px}`, :438 `tr.strip th{height:30px}`)', () => {
+    expect(SHEET_HEAD_PX).toBe(40)
+    expect(SHEET_STRIP_PX).toBe(30)
+    expect(source).toContain('headerHeight={SHEET_HEAD_PX}')
+    expect(source).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
+  })
+
+  it('K13: a 1 px line after every cell, body and heads (v2.css:436), the pinned edge ONE 1 px --nds-border line (:441), group edges 1 px — never the DS 2 px mark', () => {
+    expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-root-wrapper \{\n\s+--ag-column-border: 1px solid var\(--nds-border-subtle\);\n\s+--ag-pinned-column-border: 1px solid var\(--nds-border\);/)
+    expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-header-cell,\n\.fw-prs \.nds-ag-wrap \.ag-header-group-cell \{\n\s+--ag-header-column-border: 1px solid var\(--nds-border-subtle\);\n\s+--ag-header-column-border-height: 100%;/)
+    expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-header-cell\.ag-header-cell-last-left-pinned,\n\.fw-prs \.nds-ag-wrap \.ag-grid-pinned-left-cells \.ag-header-group-cell \{\n\s+--ag-header-column-border: none;/)
+    expect(css).toMatch(/\.fw-prs \.nds-ag-nexus \.ag-header-cell\.nds-ag-head-tone--start \{\n\s+box-shadow: none;/)
+    // the strip's band keeps no left edge of its own (start = false) and its 2 px solid line (K10)
+    expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
+  })
+
+  it('K13: the lines of an order (C rows) on the raised surface (v2.css:445 `.sheet tr.C td{background:var(--nds-surface-raised)}`), the order white', () => {
+    expect(source).toContain('`fw-prs-row is-${params.data.kind.toLowerCase()}`')
+    expect(css).toMatch(/\.fw-prs \.ag-row\.fw-prs-row\.is-c \{\n\s+--ag-data-background-color: var\(--nds-surface-raised\);[^}]*\n\s+background-color: var\(--nds-surface-raised\);/)
+    expect(css).not.toMatch(/\.fw-prs-row\.is-p \{/)
+    expect(sheetRowsOf([order14], new Set()).map((row) => row.kind)).toEqual(['P', 'C', 'C', 'C'])
+  })
+
+  it('K15: the phone card’s money line reads the phone’s 16 px and the own total bold (js/sheet.js:237, base.css:49)', () => {
+    expect(css).toMatch(/\.fw-prs-cardline \{\n\s+flex-wrap: wrap;\n\s+gap: var\(--nds-space-6\) var\(--nds-space-10\);[^}]*font-size: 16px;\n\}/)
+    expect(css).not.toMatch(/\.fw-prs-cardline \{[^}]*font-size: var\(--nds-font-size-sm\)/)
+    expect(css).toMatch(/\.fw-prs-cardline > b \{\n\s+font-weight: var\(--nds-font-weight-bold\);/)
+    const card = render(createElement(PriceCards, { orders: [order14], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' }))
+    expect(card).toMatch(/<span class="fw-prs-cardline">[\s\S]*<b class="fw-prs-num">/)
+  })
+
+  it('K16: the toolbar count — "n orders" bold, then "· n piece lines" in the count’s muted words (js/sheet.js:163)', () => {
+    expect(source).toContain("<b>{t('toolbar.orders', { count: orders.length })}</b> · {t('toolbar.lines', { count: lineCount })}")
+    expect(source).not.toContain("count={`${t('toolbar.orders'")
+    expect(en('toolbar.orders', { count: 13 })).toBe('13 orders')
+    expect(en('toolbar.lines', { count: 18 })).toBe('18 piece lines')
+  })
+
+  it('the ≠ window: the LINE’s picture through the rows’ picture part at 84 × 105 (js/sheet.js:271 `itemPic(it, 84, { cls:\'lg tall\' })`), and the design’s banknote', () => {
+    expect(win).toContain('<OrderPicture order={{ id: order.id, lines: [line] }} label={title} size="board" />')
+    expect(win).not.toContain('PricePicture')
+    expect(win).not.toContain('order.picture')
+    expect(win).toContain('icon={Banknote}')
+    expect(win).not.toContain('Landmark')
+    expect(cells).not.toContain('export function PricePicture')
+    expect(css).not.toContain('.fw-prs-pic')
+    expect(css).toMatch(/\.fw-prs-win-head \.fw-rpic\.fw-rpic-board \{\n\s+--fw-rpic-size: 84px;\n\s+height: 105px;\n\s+border-radius: var\(--nds-radius-2xl\);/)
+    // the line's own picture, no "+n"; a line with none: the placeholder (never the order's empty `picture`)
+    expect(orderPictureOf({ lines: [equalLine!] })).toEqual({ url: '/api/files/example-suit-1/small', product: 'Race suit', count: 1 })
+    const drawn = render(createElement(OrderPicture, { order: { id: order14.id, lines: [equalLine!] }, label: 'Race suit 1', size: 'board' }))
+    expect(drawn).toContain('class="fw-rpic fw-rpic-board"')
+    expect(drawn).toContain('example-suit-1')
+    expect(drawn).not.toContain('fw-rpic-more')
+    expect(render(createElement(OrderPicture, { order: { id: order14.id, lines: [unequalLine!] }, label: 'Race suit 2', size: 'board' }))).toContain('fw-rpic-none')
+  })
+
+  it('honest error: with no read the sheet draws the read’s words — never zero tiles, zero tab counts or a zero totals row', () => {
+    expect(sheetFaceOf(false, true, false)).toBe('reading')
+    expect(sheetFaceOf(false, false, true)).toBe('failed')
+    expect(sheetFaceOf(false, true, true)).toBe('reading')
+    expect(sheetFaceOf(true, false, true)).toBe('sheet')
+    expect(sheetFaceOf(true, true, false)).toBe('sheet')
+    expect(source).toContain('const face = sheetFaceOf(read !== null, props.loading, props.error !== null)')
+    expect(source).not.toContain('EMPTY_KPIS')
+    expect(source).not.toContain('EMPTY_TABS')
+    expect(source).toContain('const tabRow = tabCounts ? (')
+    expect(source).toContain("{face === 'reading' && (")
+    expect(source).toContain("{face === 'sheet' &&")
+    // the error's words (the Banner with Try again) stand whether a read is on screen or not
+    expect(source).toMatch(/\{props\.error && \(\n\s+<Banner\n\s+tone="danger"/)
+    expect(en('page.reading')).toBe('Reading the prices…')
+    expect(it_('page.reading')).toBe('Lettura dei prezzi…')
+    expect(en('page.failed')).toBe('The prices could not be read.')
+  })
+
+  it('honest error: a failed read always says so; the read of the SAME terms stays under the words, a read of other terms is dropped', () => {
+    const all = readTermsKey({ tab: 'all', q: '' }, '')
+    expect(readTermsKey({ tab: 'all', q: ' ' }, '')).toBe(all)
+    expect(readTermsKey({ tab: 'neq', q: '' }, '')).not.toBe(all)
+    expect(readTermsKey({ tab: 'all', q: 'suit' }, '')).not.toBe(all)
+    expect(readTermsKey({ tab: 'all', q: '' }, 'party-c1')).not.toBe(all)
+    expect(afterFailedRead(PORTAL_PRICES, all, all)).toBe(PORTAL_PRICES)
+    expect(afterFailedRead(PORTAL_PRICES, all, readTermsKey({ tab: 'eq', q: '' }, ''))).toBeNull()
+    expect(afterFailedRead(null, null, all)).toBeNull()
+    expect(hook).toContain('const asked = readTermsKey(terms.current, doorKeyRef.current)')
+    expect(hook).toContain('afterFailedRead(readRef.current, shownRef.current, asked) === null')
+    expect(hook).toMatch(/\.catch\(\(\) => \{[\s\S]*setState\('failed'\)\n\s+\}\)/)
+    expect(hook).not.toContain("setState(readRef.current ? 'ready' : 'failed')")
+    // both doors show the words whenever the read failed, with Try again
+    for (const page of ['../../portal/customer/prices/sheet/PricesPage.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx']) {
+      const text = readFileSync(new URL(page, import.meta.url), 'utf8')
+      expect(text, page).toContain("error={prices.state === 'failed' ? t('page.failed') : null}")
+      expect(text, page).toContain('onRetry={prices.retry}')
+    }
+  })
+
+  it('the foot’s lock keeps its size when the sentence wraps (as the agreed grid’s K14)', () => {
+    expect(css).toMatch(/\.fw-prs-lock > svg \{\n\s+flex: none;/)
   })
 })

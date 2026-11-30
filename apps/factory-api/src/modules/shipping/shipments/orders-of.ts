@@ -183,7 +183,7 @@ export async function joinOrdersOf(db: Reader, salesOrderIds: readonly string[])
 
 /**
  * The shipment an order would join, as joinProblems reads it: its first order, its site's company. owr-s2-21 (the Owner, 2026-11-30:
- * a customer hold stops only new orders): the customer's account hold no longer stops a join (`customerHold` null).
+ * a customer hold stops only new orders): the customer's account hold no longer stops a join (owr-s3-12: its code CUSTOMER_HOLD is gone).
  */
 export async function joinShipmentFacts(
   db: Reader,
@@ -192,7 +192,7 @@ export async function joinShipmentFacts(
   const first = (await joinOrdersOf(db, [shipment.salesOrderId])).get(shipment.salesOrderId)
   if (!first) return null
   const site = await db.site.findUnique({ where: { id: shipment.siteId }, select: { companyId: true } })
-  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined ? {} : { shipTo: shipment.shipTo }), customerHold: null })
+  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined ? {} : { shipTo: shipment.shipTo }) })
 }
 
 /** The words of joinProblems for each of these orders against the shipment (an order it does not find: none). */

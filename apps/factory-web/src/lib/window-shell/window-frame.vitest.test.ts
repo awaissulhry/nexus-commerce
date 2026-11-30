@@ -71,10 +71,14 @@ describe('owr-b-11 11.1 — the window frame reaches every office and portal win
   it('the factory Modal loads the frame (both shells load lib/i18n/ds-parts) and passes its props to the DS Modal untouched', () => {
     const parts = source('../i18n/ds-parts.tsx')
     expect(parts).toContain("import '../window-shell/window-frame.css'")
-    expect(parts).toContain('export const Modal = ({ icon, tone, title, ...props }: ModalProps) => (')
-    // no sheet, class or size of its own: a floor window opens exactly as it asks
+    // owr-b-18 (18.1, pin moved): `width` is the Modal's one new prop
+    expect(parts).toContain('export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => (')
+    // no sheet, class or size of its own: a floor window opens exactly as it asks — its one class is the design width a window NAMES
+    // (owr-b-18, opt-in: without `width` the window's own className passes untouched, window-design-options.vitest.test.ts)
     const modal = parts.slice(parts.indexOf('export const Modal ='), parts.indexOf('export const DetailModal'))
-    expect(modal).not.toMatch(/\bsheet\b|className=|size=/)
+    expect(modal).not.toMatch(/\bsheet\b|size=/)
+    expect(modal.match(/className=/g)).toEqual(['className='])
+    expect(modal).toContain('className={classWithWidth(props.className, width)}')
     for (const shell of ['../../shell/office/view/OfficeShellView.tsx', '../../portal/shell/view/PortalShellView.tsx']) expect(source(shell), shell).toContain('i18n/ds-parts')
   })
 

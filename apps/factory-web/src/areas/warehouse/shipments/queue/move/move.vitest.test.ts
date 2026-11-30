@@ -53,7 +53,7 @@ describe('Move garments to…', () => {
   it('a target that cannot take an order says why in Warehouse\'s join words', () => {
     expect(targetHeld({ verdicts: [{ orderId: 'so-2', allowed: false, code: 'SHIP_TO', why: 'x' }] })).toEqual({ key: 'shipOrders.why.SHIP_TO' })
     expect(targetHeld({ verdicts: [{ orderId: 'so-2', allowed: false, code: null, why: null }] })).toEqual({ key: 'shipOrders.cannotJoin' })
-    expect(moveHeld(model(), preview(), targets({ verdicts: [{ orderId: 'so-2', allowed: false, code: 'CUSTOMER_HOLD', why: 'x' }] }))).toEqual({ key: 'shipOrders.why.CUSTOMER_HOLD' })
+    expect(moveHeld(model(), preview(), targets({ verdicts: [{ orderId: 'so-2', allowed: false, code: 'CURRENCY', why: 'x' }] }))).toEqual({ key: 'shipOrders.why.CURRENCY' }) // owr-s3-12: was CUSTOMER_HOLD (gone)
   })
 
   it('the request: the lines that move (capped at what may move), both versions, why and the office\'s words', () => {

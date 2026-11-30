@@ -69,8 +69,8 @@ export const elsewherePreviewContract = defineContract({
       earliest: instant().nullable(),
       /** Every problem of the fields, with its code (the screens word it). */
       problems: z.array(problemView),
-      /** R-9: the customer's account hold (its words) and credit hold now; whether this person may record over them (with a reason). */
-      holds: output({ held: z.boolean(), accountHold: z.string().nullable(), creditHeld: z.boolean(), mayRelease: z.boolean() }),
+      /** R-9: the customer's credit hold now (owr-s2-21: an account hold no longer holds it; owr-s3-12: its words are gone); whether this person may record over it (with a reason). */
+      holds: output({ held: z.boolean(), creditHeld: z.boolean(), mayRelease: z.boolean() }),
       /** R-10: that paper DDT (number and date) is recorded already for this customer. */
       ddtUsed: z.boolean(),
       /** The site tells the customer when goods leave (ShippingSettings.customerNoticeOn): the recording does too. */

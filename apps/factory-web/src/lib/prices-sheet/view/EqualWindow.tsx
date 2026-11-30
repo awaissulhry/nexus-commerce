@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Check, Landmark, Lock, MessageSquare } from 'lucide-react'
+import { Banknote, Check, Lock, MessageSquare } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
@@ -9,13 +9,16 @@ import type { Locale } from '../../i18n/locales'
 import { euroWords } from '../decimal-sum'
 import { equalOf, orderNameOf, pieceNoOf, type PricesDoor } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
-import { PricePicture } from './PriceCells'
+import { OrderPicture } from './PriceCells'
 
 /**
  * owr-s4-4 step 4.1 — "The two prices are not equal" (prototype sheet.js `sheetModal('eq')` :269-275; the design's window head: the price
  * icon tile, emerald): the picture (84), "Race suit 2 · Your order 14", pieces and leather; three tiles — the customer's price (emerald),
  * "Not equal ≠ € 40 · yours is lower" (red), the factory's price with its lock (violet); the door's line; the portal "Ask the factory" +
  * "Take the factory price (€ 520)", the office "Write to the customer" + "Close". A centred window (a bottom sheet on a phone: the DS).
+ * owr-s4-15a: the head's icon is the design's `bank` — a banknote (prototype js/ui.js:282 `M_ICON` /price/ → 'bank', index.html:65
+ * `i-bank` = rect + circle), never a bank building; the picture is the LINE's (js/sheet.js:271 `itemPic(it, 84)`), drawn by the ONE
+ * picture part of the rows (OrderPicture → lib/record-picture) — it stayed empty before (the read's order `picture` is always null).
  */
 export interface EqualWindowProps {
   readonly door: PricesDoor
@@ -40,7 +43,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
     <Modal
       open
       size="sm"
-      icon={Landmark}
+      icon={Banknote}
       tone="emerald"
       onClose={onClose}
       title={t('win.title')}
@@ -67,7 +70,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
     >
       <div className="fw-prs-win">
         <div className="fw-prs-win-head">
-          <PricePicture url={order.picture?.url ?? null} size={84} label={title} />
+          <OrderPicture order={{ id: order.id, lines: [line] }} label={title} size="board" />
           <div className="fw-prs-win-words">
             <div className="fw-prs-win-title">
               {title} · {orderNameOf(order, door, t, locale)}

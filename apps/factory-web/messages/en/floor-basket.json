@@ -92,7 +92,8 @@
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
     "helpTake": "Help: take it",
-    "pickDepartment": "Pick your department first."
+    "pickDepartment": "Pick your department first.",
+    "asked": "Asked"
   },
   "stepBar": {
     "step": "Step {at} / {total}",

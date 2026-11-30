@@ -274,7 +274,7 @@ describe('declarations', () => {
 describe('several orders of one customer on one shipment (B-OP-040; on since B-OP-047)', () => {
   const milano = { name: 'Brand Alpha store', line1: 'Via Esempio 1', postalCode: '20100', city: 'Milano', country: 'IT' }
   const first: JoinOrder = { id: 'SO-1', number: 'SO-0150', partyId: 'P1', companyId: 'C1', status: 'CONFIRMED', shipTo: milano, currency: 'EUR', taxMode: 'IT_B2B', incoterm: null, billTo: { legalName: 'Brand Alpha', vatNumber: 'IT 0000000000 1' } }
-  const shipment = joinShipmentOf(first, { number: 'SH-0012', status: 'DRAFT', siteId: 'A1', siteCompanyId: 'C1', customerHold: null })
+  const shipment = joinShipmentOf(first, { number: 'SH-0012', status: 'DRAFT', siteId: 'A1', siteCompanyId: 'C1' })
   const other = (fields: Partial<JoinOrder> = {}): JoinOrder => ({ ...first, id: 'SO-2', number: 'SO-0151', ...fields })
 
   it('the same address normalised (case, spaces, postal code): an order of the same customer, address, currency and terms joins (B-OP-047)', () => {
@@ -282,11 +282,12 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
     expect(joinProblems(shipment, other({ shipTo: { ...milano, city: ' milano ' }, billTo: { vatNumber: 'IT00000000001' } }))).toEqual([])
     expect(joinVerdict(joinProblems(shipment, other()))).toEqual({ allowed: true, code: null, why: null })
     expect(JOIN_PROBLEM_CODES).not.toContain('MULTI_ORDER_OFF')
+    expect(JOIN_PROBLEM_CODES).not.toContain('CUSTOMER_HOLD') // owr-s3-12: a customer hold stops only new orders (owr-s2-21), never a join
     expect(joinVerdict([])).toEqual({ allowed: true, code: null, why: null })
     expect(joinVerdict(joinProblems(shipment, other({ currency: 'USD' }))).code).toBe('CURRENCY')
   })
 
-  it('says the real reason first, in words: another address, company, currency, tax mode, Incoterm, VAT number, state, hold', () => {
+  it('says the real reason first, in words: another address, company, currency, tax mode, Incoterm, VAT number, state', () => {
     const bologna = { ...milano, line1: 'Via Altra 2', postalCode: '40100', city: 'Bologna' }
     expect(joinProblems(shipment, other({ shipTo: bologna }))[0]).toEqual({ code: 'SHIP_TO', message: 'SO-0151 goes to Bologna, shipment SH-0012 to Milano: one shipment goes to one address.' })
     expect(joinProblems(shipment, other({ shipTo: { ...milano, line1: 'Via Altra 2' } }))[0]!.message).toBe('SO-0151 goes to Via Altra 2, Milano, shipment SH-0012 to Via Esempio 1, Milano: one shipment goes to one address.')
@@ -298,7 +299,6 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
     expect(joinProblems(shipment, other({ status: 'PENDING_APPROVAL' }))[0]!.message).toBe('SO-0151 is PENDING_APPROVAL: only an open order (confirmed, in production, ready or partly shipped) joins a shipment.')
     for (const status of ['CANCELLED', 'CLOSED', 'SHIPPED']) expect(joinProblems(shipment, other({ status }))[0]!.code).toBe('ORDER_STATE')
     expect(joinProblems({ ...shipment, status: 'PACKED' }, other())[0]).toEqual({ code: 'SHIPMENT_STATE', message: 'Shipment SH-0012 is PACKED: orders join a shipment only while it is a DRAFT.' })
-    expect(joinProblems({ ...shipment, customerHold: 'BRAND-ALPHA is on hold.' }, other())[0]).toEqual({ code: 'CUSTOMER_HOLD', message: 'BRAND-ALPHA is on hold.' })
     expect(joinProblems(shipment, other({ siteIds: ['B1'] }))[0]!.code).toBe('SITE')
     // Garments at the shipment's site among others: it joins; every real reason is said, in order (B-OP-047: nothing after them).
     expect(joinProblems(shipment, other({ siteIds: ['A1', 'B1'] }))).toEqual([])

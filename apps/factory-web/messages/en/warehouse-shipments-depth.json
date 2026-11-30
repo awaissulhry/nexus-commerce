@@ -977,8 +977,7 @@
       "INCOTERM": "Another Incoterm",
       "BILL_TO_VAT": "Bills another VAT number",
       "ORDER_STATE": "Not an open order",
-      "SHIPMENT_STATE": "The shipment is no longer a draft",
-      "CUSTOMER_HOLD": "The customer is on hold"
+      "SHIPMENT_STATE": "The shipment is no longer a draft"
     }
   },
   "elsewhere": {

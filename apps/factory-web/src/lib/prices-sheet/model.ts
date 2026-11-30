@@ -57,6 +57,14 @@ export function kpiTilesOf(kpis: PricesRead['kpis'], door: PricesDoor): KpiTile[
  * row's 52; the 32 px picture of the order and the line still fits (4 px above and below). */
 export const PRICE_ROW_PX = 40
 
+/**
+ * owr-s4-15a (look S4 K13, P1 / P8 and the agreed grid A1 / A8 / A14): the heads row and the strip above it as the design's table, not
+ * the DS compact header (28 px each) — prototype css/v2.css:436 `.sheet th,.sheet td{height:40px}` (the heads), :438 `.sheet thead
+ * tr.strip th{…height:30px}` (the strip). The agreed grid is the same table (js/sheet.js:256-257 `table.sheet pl`): it takes both too.
+ */
+export const SHEET_HEAD_PX = 40
+export const SHEET_STRIP_PX = 30
+
 /** What really scrolls sideways in the grid (AG Grid 36: `.ag-grid-viewport`, the rows' viewport; the header and the scroll bar follow
  * it): the scroll hint (lib/scroll-hint, prototype js/app.js:323 `sheetEdge`) reads and moves it — no second scroll box. */
 export const SHEET_SCROLLER = '.ag-grid-viewport'
@@ -334,6 +342,28 @@ export const FLASH_MS = 1600
 export function touchesPrices(type: string): boolean {
   return type === 'agreed_price.changed' || type === 'sales_order.brand_price_changed' || type.startsWith('sales_order.') || type.startsWith('portal_order_request.')
 }
+
+// ---- a failed read is never drawn as data (owr-s4-15a, look round 3 "to check": zeros after a 429) ------------------------------
+
+/** What a read asked for: the tab, the search and the door's own key (the office's customer chip). */
+export const readTermsKey = (terms: { readonly tab: PriceTab; readonly q: string }, doorKey: string): string => JSON.stringify([terms.tab, terms.q.trim(), doorKey])
+
+/**
+ * What stays on screen after a read failed (a 429, a lost connection): the read of the SAME terms (a live re-read, a re-read after an act,
+ * Try again) stays under the error's words; a read of OTHER terms (another tab, a search, another customer) is never shown under the new
+ * ones — its rows would stand under a tab they do not belong to. Null: the page has no read and draws only the words.
+ */
+export function afterFailedRead<R>(shown: R | null, shownTerms: string | null, asked: string): R | null {
+  return shown !== null && shownTerms === asked ? shown : null
+}
+
+/**
+ * What the sheet draws (look S4 P8 after a 429: every tile 0, empty tabs and no words). With a read: the tiles, the card and the sheet
+ * (the error's words above them when the last read failed). With none: never the tiles, the tab counts or the totals row — they would read
+ * 0 as if 0 were the data — but the read's words: "Reading the prices…" while it reads, the error with Try again once it failed.
+ */
+export type SheetFace = 'sheet' | 'reading' | 'failed'
+export const sheetFaceOf = (hasRead: boolean, loading: boolean, failed: boolean): SheetFace => (hasRead ? 'sheet' : failed && !loading ? 'failed' : 'reading')
 
 // ---- the acts and their answers -----------------------------------------------------------------------------------------------
 
