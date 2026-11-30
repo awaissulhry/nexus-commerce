@@ -13,6 +13,8 @@ import { mediaName } from '../help/model'
 import { problemWords } from '../help/view/HelpWindowView'
 import { MediaWindow } from '../help/view/MediaWindow'
 import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload } from './model'
+// owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
+import { basketNameOf } from '../model'
 import '../help/help2.css'
 
 /**
@@ -93,7 +95,7 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
       <Modal
         open
         onClose={close}
-        title={t('photo.title', { code: read.basket.code })}
+        title={t('photo.title', { code: basketNameOf(read.basket.code) })}
         size="md"
         sheet
         className="fw-floor-dialog"
@@ -117,5 +119,5 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
       </Modal>
     )
   }
-  return <MediaWindow open={open ? { kind: 'PHOTO', title: t('photo.title', { code: read.basket.code }) } : null} busy={busy} failed={failed} onPhoto={(blob) => void send(blob)} onVoice={() => undefined} onClose={close} />
+  return <MediaWindow open={open ? { kind: 'PHOTO', title: t('photo.title', { code: basketNameOf(read.basket.code) }) } : null} busy={busy} failed={failed} onPhoto={(blob) => void send(blob)} onVoice={() => undefined} onClose={close} />
 }

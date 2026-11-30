@@ -114,7 +114,7 @@ function Sheet({ model, actions }: { model: TimesheetModel; actions?: TimesheetA
       band={{
         back,
         // ‹ Timesheets · the person's name · "<month> · code <code>" (short, one line, as the design's `.ref`; the old hint's "printed … by …"
-        // was the paper's stamp: the shell's print frame prints who printed it and when, PrintFrameView.tsx `print.printedBy`) · ONE pill
+        // was the paper's stamp; owr-b-25: the shell's print frame that printed it went) · ONE pill
         // (its stage), the design's flag in its own tone · the approval · ⋯ (Send back, the shell's Print INSIDE it, the Keyboard line).
         title: value.person.name,
         ref: t('timesheet.meta', { month: monthWords(value.periodStart.slice(0, 7), locale), code: value.person.employeeCode ?? '—' }),

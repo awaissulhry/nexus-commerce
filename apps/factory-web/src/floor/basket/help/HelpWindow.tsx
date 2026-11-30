@@ -9,12 +9,15 @@ import { pickDepartment, raiseCall, raisePayload, readCallTypes, uploadCallFile,
 import { measureVoice } from './media'
 import { mediaName, needsDepartment, pickOutcome, PROBLEM_CODES, raiseOutcome, tilesOf, VOICE_ASK, WINDOW_ASK_CODES, type AskTo } from './model'
 import { HelpWindowView, type WindowAction, type WindowStep } from './view/HelpWindowView'
+import { AskedLine } from './view/AskedLine'
 
 /**
  * owb-fl8 step 1 + 2 — the container of the Problem window and the Ask window: reads the site's types of the group when it opens,
  * offers the department pick when the phone has none (settle 3), tells the call with ONE tap online first (else saved on this
  * phone, the same action under the same id: `andon.call.send`), and after "Something else (voice)" puts the voice note on the new
  * call. A told call closes the window: the red card (or the ask card) on the basket is the answer, once the basket is read again.
+ * owr-s5-19 step 11 (look row W-19 (2); P/app.js:220 fask): a told ASK closes the window and the short floating line says "Asked. You see
+ * here when it is done." (view/AskedLine).
  */
 
 export interface HelpWindowProps {
@@ -40,6 +43,8 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const [pickedHere, setPickedHere] = useState(false)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [whom, setWhom] = useState<AskTo>(to ?? 'DESIGNER')
+  // owr-s5-19 step 11: when this window's ask went (the floating line's moment); null: none.
+  const [askedAt, setAskedAt] = useState<number | null>(null)
   const voiceOpenedAt = useRef(0)
   // owr-s5-15: the window's five; the locked basket's one-tap ask is never a tile (it is sent from the lock, one tap).
   const codes: readonly string[] = group === 'ASK' ? WINDOW_ASK_CODES : PROBLEM_CODES
@@ -119,6 +124,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
           }
         }
         feedback('success')
+        if (group === 'ASK') setAskedAt(Date.now())
         onChanged?.()
         return close()
       }
@@ -180,19 +186,22 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   }
 
   return (
-    <HelpWindowView
-      model={{
-        group,
-        open,
-        step,
-        basket: { code: read.basket.code, picture: read.picture?.src ?? null },
-        tiles: tilesOf(types?.types ?? [], codes),
-        none: types?.none ?? null,
-        departments,
-        online,
-        whom: group === 'ASK' ? whom : null,
-      }}
-      onAction={onAction}
-    />
+    <>
+      <HelpWindowView
+        model={{
+          group,
+          open,
+          step,
+          basket: { code: read.basket.code, picture: read.picture?.src ?? null },
+          tiles: tilesOf(types?.types ?? [], codes),
+          none: types?.none ?? null,
+          departments,
+          online,
+          whom: group === 'ASK' ? whom : null,
+        }}
+        onAction={onAction}
+      />
+      {group === 'ASK' ? <AskedLine at={askedAt} /> : null}
+    </>
   )
 }

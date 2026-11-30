@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
-import { iconOf, lettersOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOf, toneOfName } from './model'
+import { iconOf, isPictureTone, KEPT_TONES, lettersOf, offeredTonesOf, PICTURE_ICONS, PICTURE_TONES, pictureOf, toneOf, toneOfName } from './model'
 import { PeoplePicture } from './view/PeoplePicture'
 import { TeamChip } from './view/TeamChip'
 
@@ -30,7 +30,32 @@ describe('owb-b5 w5.4: the people picture — the model', () => {
     expect(PICTURE_ICONS).toHaveLength(12)
     expect(new Set(PICTURE_ICONS).size).toBe(12)
     expect(PICTURE_ICONS).toEqual(['factory', 'shirt', 'scissors', 'layers', 'shield', 'ruler', 'flag', 'package', 'briefcase', 'image', 'users', 'truck'])
-    expect(PICTURE_TONES).toEqual(['slate', 'purple', 'emerald', 'pink', 'orange', 'blue', 'yellow', 'red', 'violet', 'cyan'])
+    // owr-s3-16 (look re-shoot 3, D10; prototype js/org.js:27 PIC_BG): this pin MOVED to the design's ten in the design's order — teal
+    // (the DS emerald) · orange · pink · purple · blue · red · cyan · amber (the DS yellow) · slate · indigo
+    expect(PICTURE_TONES).toEqual(['emerald', 'orange', 'pink', 'purple', 'blue', 'red', 'cyan', 'yellow', 'slate', 'indigo'])
+    expect(new Set(PICTURE_TONES).size).toBe(10)
+    expect(KEPT_TONES).toEqual(['violet'])
+  })
+
+  it('owr-s3-16 (D10): a violet stored before still draws and is the picker\'s current pick until changed; it is never offered and never a name\'s own colour', () => {
+    expect(isPictureTone('indigo')).toBe(true)
+    expect(isPictureTone('violet')).toBe(true)
+    expect(isPictureTone('gold')).toBe(false)
+    expect(toneOf('indigo')).toBe('indigo')
+    expect(toneOf('violet')).toBe('violet')
+    expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'violet' }).tone).toBe('violet')
+    expect(pictureOf({ name: 'Team Lia', who: 'team', kind: 'LETTERS', colour: 'indigo' }).tone).toBe('indigo')
+    // the picker: the ten in their order; a kept current pick is one more, last; an unknown one is not offered
+    expect(offeredTonesOf('pink')).toEqual(PICTURE_TONES)
+    expect(offeredTonesOf(null)).toEqual(PICTURE_TONES)
+    expect(offeredTonesOf('gold')).toEqual(PICTURE_TONES)
+    expect(offeredTonesOf('violet')).toEqual([...PICTURE_TONES, 'violet'])
+    // ONE list for a name's own colour too: always one of the ten
+    for (const name of ['Team Noor', 'Team Kian', 'Team Lia', 'Omar Ortis', 'Petra Pane', 'Wes Weaver', 'Dora Campione', 'A', 'Line 1 team', 'Seed Factory A']) expect(PICTURE_TONES as readonly string[], name).toContain(toneOfName(name))
+    // the domain keeps the same list in the same order (the server checks a stored name against it)
+    const domain = source('../../../../../packages/factory-domain/src/people/teams/picture.ts')
+    expect(domain).toContain(`export const PICTURE_TONES = [${PICTURE_TONES.map((tone) => `'${tone}'`).join(', ')}] as const`)
+    expect(domain).toContain(`export const KEPT_PICTURE_TONES = [${KEPT_TONES.map((tone) => `'${tone}'`).join(', ')}] as const`)
   })
 
   it('an unknown icon → none (the letters show); an unknown or missing colour → slate', () => {
@@ -81,14 +106,14 @@ describe('owb-b5 w5.4: the people picture — the parts', () => {
 
   it('every tone has its rule on the DS grid tokens; no raw colour; lucide only', () => {
     const css = source('./people-picture.css')
-    for (const tone of PICTURE_TONES) expect(css, tone).toContain(`.fw-ppic.t-${tone} { background: var(--nds-grid-tone-${tone}-bg); color: var(--nds-grid-tone-${tone}-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-${tone}-rule); }`)
+    for (const tone of [...PICTURE_TONES, ...KEPT_TONES]) expect(css, tone).toContain(`.fw-ppic.t-${tone} { background: var(--nds-grid-tone-${tone}-bg); color: var(--nds-grid-tone-${tone}-fg); box-shadow: inset 0 0 0 1px var(--nds-grid-tone-${tone}-rule); }`)
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
     expect(source('./view/PeoplePicture.tsx')).toContain("from 'lucide-react'")
   })
 
   it('owr-s3-10b (R-78b; prototype tBadge): a team or a unit is SOLID — the tone\'s strong step, white words; a person keeps the soft step', () => {
     const css = source('./people-picture.css')
-    for (const tone of PICTURE_TONES) expect(css, tone).toContain(`.fw-ppic.is-team.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); color: var(--nds-white); box-shadow: none; }`)
+    for (const tone of [...PICTURE_TONES, ...KEPT_TONES]) expect(css, tone).toContain(`.fw-ppic.is-team.t-${tone} { background: var(--nds-grid-tone-${tone}-solid); color: var(--nds-white); box-shadow: none; }`)
   })
 
   it('the lab: letters, icons, tones, fallbacks, chips', () => {

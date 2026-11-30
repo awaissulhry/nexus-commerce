@@ -111,7 +111,8 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
       <p className="fw-fs-quiet">{t('unit.ownFactsNote')}</p>
       {model.factsHref ? (
         <span className="fw-fs-acts">
-          <Button size="sm" asChild>
+          {/* owr-s3-16 (q-office.css:61 a phone: `.oemodal .mbody .btn.sm{min-height:40px}`): `fw-fs-sbtn` — 40 high on a phone, as the pills */}
+          <Button size="sm" asChild className="fw-fs-sbtn">
             <Link href={model.factsHref}>
               <Plus size={14} aria-hidden />
               {t('person.addOwnFact')}
@@ -170,7 +171,9 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
               <option key={kind} value={t(`kind.${kind}`)} />
             ))}
           </datalist>
-          <span className="fw-fs-label">{t('unit.picture')}</span>
+          {/* owr-s3-16 (v2.css:35 `.b`; org.js:216, :221-225): the window's small headings are `fw-fs-b`, 13 px semibold; a field's label
+              keeps the label class */}
+          <span className="fw-fs-b">{t('unit.picture')}</span>
           <PicturePicker name={draft.name} picture={draft.picture} onLetters={actions.onLetters} onIcon={actions.onIcon} onColour={actions.onColour} />
           <Field label={t('unit.about')}>
             <Input size="sm" fieldClassName="fw-fs-inp" value={draft.about} maxLength={ABOUT_MAX} placeholder={t('unit.aboutHint')} onChange={(event) => actions.onAbout(event.target.value)} />
@@ -183,7 +186,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
             <p className="fw-fs-quiet">{t('unit.leaderLater')}</p>
           ) : (
             <>
-              <span className="fw-fs-label">{t('unit.leaderLabel')}</span>
+              <span className="fw-fs-b">{t('unit.leaderLabel')}</span>
               {/* owr-s3-15 (D8; org.js:221-225 `btn sm` + pFace(p, 20), v2.css:802): a pill is the design's small button with the person's
                   20 px face; pressed = the primary's soft ground, line and words (structure.css `fw-fs-pill`), never the solid fill */}
               <div className="fw-fs-pills" role="group" aria-label={t('unit.leaderLabel')}>
@@ -198,7 +201,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
                 </Button>
               </div>
               {members.length === 0 ? <p className="fw-fs-quiet">{t('unit.addPeopleFirst')}</p> : null}
-              <span className="fw-fs-label">{t('unit.standIn')}</span>
+              <span className="fw-fs-b">{t('unit.standIn')}</span>
               <div className="fw-fs-pills" role="group" aria-label={t('unit.standIn')}>
                 {standIns.map((row) => (
                   <Button key={row.employeeId} size="sm" className="fw-fs-pill" aria-pressed={draft.standInId === row.employeeId} onClick={() => actions.onStandIn(row.employeeId)}>
@@ -223,7 +226,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
           )}
           {draft.takesOrders || draft.worksFor.length > 0 ? (
             <>
-              <span className="fw-fs-label">{t('unit.worksFor')}</span>
+              <span className="fw-fs-b">{t('unit.worksFor')}</span>
               <div className="fw-fs-pills" role="group" aria-label={t('unit.worksFor')}>
                 <Button size="sm" className="fw-fs-pill" aria-pressed={draft.worksFor.length === 0} onClick={() => actions.onWorksFor(null)}>
                   {t('glance.allCustomers')}
@@ -244,7 +247,7 @@ export function UnitWindow({ model, actions }: { model: UnitWindowModel; actions
                 <Input size="sm" fieldClassName="fw-fs-inp" inputMode="numeric" value={draft.maxBaskets} maxLength={3} placeholder={t('unit.noLimit')} onChange={(event) => actions.onMax(event.target.value)} />
               </Field>
               {/* owb-ss-lm3h (prototype oeSet paused|0 / paused|1): "New orders" as two buttons, the chosen one pressed */}
-              <span className="fw-fs-label">{t('glance.newOrders')}</span>
+              <span className="fw-fs-b">{t('glance.newOrders')}</span>
               <span className="fw-fs-acts" role="group" aria-label={t('glance.newOrders')}>
                 <Button size="sm" className="fw-fs-pill" aria-pressed={draft.takesNewOrders} onClick={() => actions.onTakesNew(true)}>
                   <Play size={14} aria-hidden />
@@ -463,7 +466,7 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
     >
       <Problem problem={model.problem} />
       <fieldset className="fw-fs-fieldset">
-        <legend className="fw-fs-label">{t('merge.keep')}</legend>
+        <legend className="fw-fs-b">{t('merge.keep')}</legend>
         {ids.map((id) => {
           const node = model.tree?.byId.get(id)
           if (!node) return null
@@ -489,14 +492,17 @@ export function MergeWindow({ model, actions }: { model: MergeWindowModel; actio
       <Field label={t(team ? 'merge.nameTeam' : 'merge.nameUnit')}>
         <Input size="sm" fieldClassName="fw-fs-inp" value={draft.name} maxLength={NAME_MAX} onChange={(event) => actions.onName(event.target.value)} />
       </Field>
-      <span className="fw-fs-label">{t('merge.leader')}</span>
+      <span className="fw-fs-b">{t('merge.leader')}</span>
+      {/* owr-s3-16 (org.js:241 `btn sm` + pFace(p, 20), v2.css:802): "Who leads it" wears the unit window's pill — the SAME pressed rule
+          (structure.css `fw-fs-pill`: the primary's soft ground, line and words, 30 high, 40 on a phone) and the person's 20 px face */}
       <div className="fw-fs-pills" role="group" aria-label={t('merge.leader')}>
         {model.leaders.map((leader) => (
-          <Button key={leader.employeeId} size="sm" active={draft.leaderId === leader.employeeId} aria-pressed={draft.leaderId === leader.employeeId} onClick={() => actions.onLeader(leader.employeeId)}>
+          <Button key={leader.employeeId} size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === leader.employeeId} onClick={() => actions.onLeader(leader.employeeId)}>
+            <PeoplePicture source={{ name: leader.name, who: 'person' }} size="sm" nameBeside />
             {leader.name}
           </Button>
         ))}
-        <Button size="sm" active={draft.leaderId === null} aria-pressed={draft.leaderId === null} onClick={() => actions.onLeader(null)}>
+        <Button size="sm" className="fw-fs-pill" aria-pressed={draft.leaderId === null} onClick={() => actions.onLeader(null)}>
           {t('unit.nobody')}
         </Button>
       </div>
@@ -713,7 +719,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
                   </label>
                   {model.newRoleHref ? (
                     <span className="fw-fs-acts">
-                      <Button size="sm" asChild>
+                      <Button size="sm" asChild className="fw-fs-sbtn">
                         <Link href={model.newRoleHref}>
                           <Plus size={14} aria-hidden />
                           {t('person.newRole')}
@@ -737,7 +743,8 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
         </section>
         <section className="fw-fs-col" aria-label={t('person.howWorks')}>
           <h3 className="fw-fs-h3">{t('person.howWorks')}</h3>
-          <span className="fw-fs-label">{t('facts.speaks')}</span>
+          {/* owr-s3-16 (org.js:252 `<div class="b">Reads and speaks</div>`) */}
+          <span className="fw-fs-b">{t('facts.speaks')}</span>
           <span className="fw-fs-acts" role="group" aria-label={t('facts.speaks')}>
             {speaks.map((code) => (
               <Button key={code} size="sm" className="fw-fs-pchip" aria-pressed={draft.locale === code} onClick={() => actions.onSpeaks(code)}>
@@ -777,7 +784,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
           )}
           {model.factsHref ? (
             <span className="fw-fs-acts">
-              <Button size="sm" asChild>
+              <Button size="sm" asChild className="fw-fs-sbtn">
                 <Link href={model.factsHref}>
                   <Plus size={14} aria-hidden />
                   {t('person.addOwnFact')}

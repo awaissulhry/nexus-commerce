@@ -22,6 +22,8 @@
    `.card{border-radius:12px;box-shadow:var(--lift)}`, :591-592 `--lift` light / dark) — never the DS card's deep 22 px shadow. The lift
    in the DS's shadow colour (`--nds-shadow-rgb` = the design's rgb(20 28 38)), as lib/kpi-tile does. */
 .fw-agr-shut {
+  /* owr-s4-20a (look S4 K12): the `.card`'s own room, 16 px 18 px (css/base.css:169); a phone 14 px (css/v2.css:394) */
+  padding: var(--nds-space-16) var(--nds-space-18);
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-2xl); /* 12px */
   background: var(--nds-surface);
@@ -30,15 +32,47 @@
 .dark .fw-agr-shut {
   box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);
 }
+@media (max-width: 719px) {
+  .fw-agr-shut {
+    padding: var(--nds-space-14);
+  }
+}
 /* owr-s4-10 (A7, A11, P13): the shut page as the design's lockPage — its sentence on ONE line, the card's air above and below.
    owr-s4-15a (K12, phone): the words keep the start alignment of the design's `.empty` (css/base.css:191: centred items, no text-align) —
-   one line stands centred, a reason that wraps on a phone reads left-aligned under the centred title (the DS EmptyState centres the text). */
+   one line stands centred, a reason that wraps on a phone reads left-aligned under the centred title (the DS EmptyState centres the text).
+   owr-s4-20a (look S4 K12, A7 / A11 / P13): the design's `.empty` inside the card — 36 px 12 px of air (css/v2.css:608, over base.css:191's
+   28 px), its three parts 8 px apart (base.css:191 `gap:8px`), the page's words in the muted text (base.css:191 `color:var(--nds-text-2)`)
+   at the page's own size and line (base.css:58 / :69: 13 px office, 16 px portal; line 1.45): the card 212 px tall in the office, the
+   reason 14 + 12 = 26 px in from the card's edge on a phone. */
 .fw-agr-shut .nds-empty {
-  padding: var(--nds-space-48) var(--nds-space-12);
+  gap: var(--nds-space-8);
+  padding: calc(var(--nds-space-24) + var(--nds-space-12)) var(--nds-space-12);
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-body);
+  line-height: 1.45;
   text-align: start;
 }
+/* the lock: 26 px in a 52 px circle of the primary's soft tint (css/v2.css:608 `.empty > .ic{width:26px;height:26px;padding:13px;
+   border-radius:50%;background:var(--nds-primary-soft);color:var(--nds-primary)}`); the gap spaces it, not the DS's 14 px margin */
+.fw-agr-shut .nds-empty .ico {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 0;
+  background: var(--nds-primary-soft);
+}
+/* the title: the design's `.b` — 600, in the muted text (never the DS's 14 px / 700 text colour), no margin of its own */
+.fw-agr-shut .nds-empty .t {
+  margin-bottom: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+}
+/* the reason: the page's size and line, muted (never the DS's 12.5 px) */
 .fw-agr-shut .nds-empty .d {
   max-width: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 /* owr-s4-10 (A7, P13): the page's head where the shell draws no band row (a person with no Finance page): on top of the page.
    owr-s4-14a (look S4 A7, P13 — Dina): it IS the band row — the DS band (`.nds-workspace-subheader`: the surface, its line under it)
@@ -119,6 +153,30 @@
 }
 .fw-agr .ag-layout-auto-height .ag-grid-scrolling-rows {
   min-height: 0;
+}
+/* owr-s4-20a (look S4 K21, A1 / A8): the card as the design's `.card` — its 1 px line in --nds-border-subtle (css/base.css:169), never the
+   DS grid card's --nds-border, and the faint lift (css/v2.css:591-594 `--lift`, light / dark; the shut card's, above) */
+.nds-gridcard.fw-agr-card {
+  border-color: var(--nds-border-subtle);
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);
+}
+.dark .nds-gridcard.fw-agr-card {
+  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);
+}
+/* owr-s4-20a (look S4 K20, A1 / A8 / A14): the card's top bar as the design's `.sheetbar` (css/v2.css:430 `padding:8px 12px`, js/sheet.js:254)
+   — 46 px with its 30 px buttons (v2.css:431 `.sheetbar .btn.sm{min-height:30px}`): the DS `sm` button (12.5 px, 0 11 px) at the DS's 30 px
+   control height; on a phone the name stands 18 px under the card's edge. Only the top bar: the bulk bar under it keeps its own. */
+.fw-agr-card > .nds-toolbar:first-child {
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.fw-agr-card > .nds-toolbar:first-child .nds-btn.sm {
+  height: var(--nds-control-h-md); /* 30px */
+}
+/* owr-s4-20a (look S4 K21): the foot as the design's `.sheetfoot` — at least 44 px, 6 px 12 px (css/v2.css:468), its words under the bar's */
+.fw-agr .nds-grid-footstrip {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--nds-space-6) var(--nds-space-12);
 }
 .fw-agr-who,
 .fw-agr-chips,
@@ -253,7 +311,7 @@
    - a 1 px line after EVERY cell — the rows, the add row (its three lines: after the tick column, the product's edge, before Orders) and
      the heads, strip included: v2.css:436 `.sheet th,.sheet td{…border-right:1px solid var(--nds-border-subtle)}`;
    - the pinned product column's edge ONE 1 px `--nds-border` line (v2.css:441 `.sheet .ci{…border-right:1px solid var(--nds-border)}`):
-     the pinned part's own edge — its last head and its band draw none of their own;
+     the pinned part's own edge (owr-s4-20a K13 a: in the strip and the heads its last head and its band draw it, below);
    - a group's edge is that same 1 px line — never the DS's 2 px group mark (`.nds-ag-head-tone--start`) nor its 2 px strip partition. */
 .fw-agr .nds-ag-wrap .ag-root-wrapper {
   --ag-column-border: 1px solid var(--nds-border-subtle);
@@ -264,12 +322,18 @@
   --ag-header-column-border: 1px solid var(--nds-border-subtle);
   --ag-header-column-border-height: 100%;
 }
+/* owr-s4-20a (look S4 K13 a, A1 / A8 / A14): the product's edge runs through EVERY row, the strip and the heads too (v2.css:441 `.sheet .ci`
+   is a `th` as well as a `td`) — AG's own edge in the header (its pinned part's wrapper) lies under the heads' backgrounds, so the
+   product's last head and its band draw it, the 1 px --nds-border line in the same place as the rows' (never a second line beside it). */
 .fw-agr .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,
-.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell {
-  --ag-header-column-border: none;
+.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell.fw-agr-stripband {
+  --ag-header-column-border: 1px solid var(--nds-border);
 }
-.fw-agr .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {
-  box-shadow: none;
+/* owr-s4-20a (look S4 K13; owr-s4-15a open point 3): the pinned part's 4 px shadow on every row, heads and strip included (v2.css:441
+   `.sheet .ci{…box-shadow:4px 0 6px -3px rgb(20 28 38 / .10)}`, the DS's shadow colour) — AG 36 keeps the pinned cells of each row in ONE
+   sticky box (`.ag-grid-pinned-left-cells`, z-index 2 over the scrolling cells), so its shadow falls on the scrolling cells as the design's */
+.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells {
+  box-shadow: 4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.1);
 }
 /* the strip's 2 px line in each band's SOLID tone (v2.css:438 `border-bottom:2px solid var(--t-solid)`; the DS's
    `--nds-grid-tone-<tone>-solid` = the design's `--t-solid`): slate under Product and Orders, violet under the price band */
@@ -334,6 +398,11 @@
   gap: var(--nds-space-8);
   min-width: 0;
   height: 100%;
+}
+/* owr-s4-20a (look S4 K9, A1 / A8 / A14): "Add this product" / "Ask the factory for a price" as the design's `btn sm` (js/sheet.js:261;
+   css/base.css:136 `.btn.sm{min-height:30px;padding:0 11px;font-size:12.5px}`): the DS `sm` button at the DS's 30 px control height */
+.fw-agr-addrow .nds-btn.sm {
+  height: var(--nds-control-h-md); /* 30px */
 }
 
 /* ---- the heads: a step's end typed in the head (prototype .cin.brk), the × beside it; the strip's lock ---- */

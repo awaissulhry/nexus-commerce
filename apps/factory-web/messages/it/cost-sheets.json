@@ -261,7 +261,8 @@
       "forbidden": "Non nel tuo ruolo.",
       "notFound": "Non c'è più.",
       "invalid": "La richiesta è stata rifiutata così com'è.",
-      "noColourway": "Questo prodotto non ha ancora una variante: aggiungila in Panoramica e varianti."
+      "noColourway": "Questo prodotto non ha ancora una variante: aggiungila in Panoramica e varianti.",
+      "rateLimited": "Troppe richieste: attendi un momento, poi riprova."
     },
     "write": {
       "unavailable": "Non salvato: la fabbrica non risponde. Riprova tra poco.",
@@ -269,7 +270,8 @@
       "forbidden": "Non salvato: non nel tuo ruolo.",
       "stepUp": "Non salvato: serve un codice nuovo dell'autenticatore.",
       "notFound": "Non c'è più: l'elenco è stato riletto.",
-      "invalid": "Non salvato: un valore è stato rifiutato. Guarda i campi e riprova."
+      "invalid": "Non salvato: un valore è stato rifiutato. Guarda i campi e riprova.",
+      "rateLimited": "Non salvato: troppe richieste. Attendi un momento, poi riprova."
     }
   },
   "verRefusal": {

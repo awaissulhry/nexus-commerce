@@ -6,7 +6,6 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { ThreadPrint } from '../../../_shared/record-thread/ThreadPrint'
 import {
   addLines,
   addParcel,
@@ -522,7 +521,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       model={model}
       depth={depth}
       // B-TH-264: the docked thread (Head with Activity's doors, files line, Files view, feed, box) — "Reply to" reaches this shipment's
-      // customer only, the files are this shipment's; the print view prints the thread with ThreadPrint (B-TH-280).
+      // customer only, the files are this shipment's.
       thread={
         value ? (
           <OfficeRecordThread
@@ -536,7 +535,6 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
           />
         ) : null
       }
-      printThread={value ? <ThreadPrint record={{ type: 'Shipment', id: value.id, companyId: value.companyId, siteId: value.siteId }} title={`${value.number} · ${value.party.legalName}`} party={{ id: value.partyId, name: value.party.legalName }} /> : null}
       // B-W2b-170: the customer's tracking page (links.tracking) on Carrier & tracking.
       trackingLink={value ? <TrackingLinkCard shipmentId={value.id} /> : null}
       // owb-ss3 step 3.3: to our warehouse first — where it is, and It arrived at the warehouse / Send on to the customer (the

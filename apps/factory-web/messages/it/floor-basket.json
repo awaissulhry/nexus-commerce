@@ -62,6 +62,7 @@
     "unavailable": "Non è stato possibile leggere il cesto.",
     "retry": "Riprova",
     "designPage": "Pagina del disegno",
+    "designTitle": "Pagina del disegno · {name}",
     "readAloud": "Cesto {code}. {state}. {step}",
     "readStep": "Fase {at} di {total}: {now}.",
     "readNext": "Poi: {next}."

@@ -14,6 +14,7 @@ import {
   SHEET_HEAD_PX,
   SHEET_SCROLLER,
   SHEET_STRIP_PX,
+  SHEET_TOTALS_PX,
   TOAST_KEYS,
   afterFailedRead,
   cardSubOf,
@@ -38,6 +39,7 @@ import {
   orderNameOf,
   orderPictureOf,
   pieceNoOf,
+  priceRowHeightOf,
   priceTyped,
   readTermsKey,
   refusalToastOf,
@@ -569,8 +571,12 @@ describe('owr-s4-14a — look round 2 (K10 heads, K11 order picture, P5-a Clear,
   })
   const identity = (row: GridRow) => render(createElement(IdentityCell, { data: row, context: portalCtx() } as unknown as Parameters<typeof IdentityCell>[0]))
 
-  it('K10: the column heads row reads plain (the slate heads under every band); only the strip wears the group’s tone, with a 2 px line in its solid tone (v2.css:437-440)', () => {
-    expect(source).toContain("return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }")
+  it('K10: the column heads row reads plain (no tone on any head); only the strip wears the group’s tone, with a 2 px line in its solid tone (v2.css:437-440)', () => {
+    // owr-s4-20a (moved pin, look S4 K13 b; v2.css:437): plain = the DS head on --nds-surface-raised, never the slate tint the heads wore
+    // through `groupOf` → `tone: 'slate'` (withGroupHeaderClass is gone)
+    expect(source).not.toContain("return { group: COLUMN_GROUP[colId as PriceColumn], tone: 'slate' }")
+    expect(source).not.toContain('groupToneHeaderClasses')
+    expect(source).not.toContain('withGroupHeaderClass')
     expect(source).not.toContain('return { group, tone: GROUP_TONE[group] }')
     expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
     expect(source).toContain("headerClass: bandClass('identity')")
@@ -640,8 +646,11 @@ describe('owr-s4-15a — look round 3 (K13 lines and heads, K15 card money line,
   it('K13: a 1 px line after every cell, body and heads (v2.css:436), the pinned edge ONE 1 px --nds-border line (:441), group edges 1 px — never the DS 2 px mark', () => {
     expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-root-wrapper \{\n\s+--ag-column-border: 1px solid var\(--nds-border-subtle\);\n\s+--ag-pinned-column-border: 1px solid var\(--nds-border\);/)
     expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-header-cell,\n\.fw-prs \.nds-ag-wrap \.ag-header-group-cell \{\n\s+--ag-header-column-border: 1px solid var\(--nds-border-subtle\);\n\s+--ag-header-column-border-height: 100%;/)
-    expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-header-cell\.ag-header-cell-last-left-pinned,\n\.fw-prs \.nds-ag-wrap \.ag-grid-pinned-left-cells \.ag-header-group-cell \{\n\s+--ag-header-column-border: none;/)
-    expect(css).toMatch(/\.fw-prs \.nds-ag-nexus \.ag-header-cell\.nds-ag-head-tone--start \{\n\s+box-shadow: none;/)
+    // owr-s4-20a (moved pins, look S4 K13 a / b): the order column's last head and its band DRAW the edge (1 px --nds-border) — never
+    // `none`; no head carries a tone any more, so the rule that took the DS's 2 px start mark off a head is gone with it
+    expect(css).toMatch(/\.fw-prs \.nds-ag-wrap \.ag-header-cell\.ag-header-cell-last-left-pinned,\n\.fw-prs \.nds-ag-wrap \.ag-grid-pinned-left-cells \.ag-header-group-cell\.fw-prs-band \{\n\s+--ag-header-column-border: 1px solid var\(--nds-border\);/)
+    expect(css).not.toContain('--ag-header-column-border: none;')
+    expect(css).not.toContain('.fw-prs .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {')
     // the strip's band keeps no left edge of its own (start = false) and its 2 px solid line (K10)
     expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
   })
@@ -728,5 +737,125 @@ describe('owr-s4-15a — look round 3 (K13 lines and heads, K15 card money line,
 
   it('the foot’s lock keeps its size when the sentence wraps (as the agreed grid’s K14)', () => {
     expect(css).toMatch(/\.fw-prs-lock > svg \{\n\s+flex: none;/)
+  })
+})
+
+describe('owr-s4-20a — look round 4 (K13 edge + heads + shadow, K18 state chip, K19 ≠ window, K21 card + foot + totals row)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+  const cells = readFileSync(new URL('./view/PriceCells.tsx', import.meta.url), 'utf8')
+  const win = readFileSync(new URL('./view/EqualWindow.tsx', import.meta.url), 'utf8')
+  /** The declarations of the FIRST rule whose selector is exactly `selector`. */
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+  const ctx = (door: PricesDoor): PricesContext => ({
+    door,
+    t: en,
+    locale: 'en',
+    shut: new Set(),
+    totals: totalsOf(PORTAL_PRICES.orders, new Set()),
+    mayPrice: door === 'office',
+    acts: { send: true, confirm: door === 'office', withdraw: door === 'portal', askCancel: door === 'portal' },
+    department: (no) => fixedDepartments(createTranslator('en', catalogueFor('en', 'department', 'office'))).find((dept) => dept.no === no) ?? null,
+    hrefOf: (order) => `/x/${order.id}`,
+    onToggle: () => undefined,
+    onEqual: () => undefined,
+    onBack: () => undefined,
+  })
+  const where = (door: PricesDoor, order: PriceOrder) =>
+    render(createElement(ValueCell, { data: sheetRowsOf([order], new Set()).find((row) => row.kind === 'P')! as GridRow, context: ctx(door), sheetColumn: 'where' } as unknown as Parameters<typeof ValueCell>[0]))
+
+  it('K13 a: the order column’s edge runs through the strip and the heads too — its last head and its band draw the 1 px --nds-border line (v2.css:441 `.sheet .ci`)', () => {
+    expect(ruleOf('.fw-prs .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,\n.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell.fw-prs-band')).toContain('--ag-header-column-border: 1px solid var(--nds-border);')
+    // the band in the pinned part is the order column's: every strip band carries `fw-prs-band`
+    expect(source).toContain("{ groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: bandClass('identity'), children: [identity] }")
+    expect(source).toContain("return [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`]")
+    expect(ruleOf('.fw-prs .nds-ag-wrap .ag-root-wrapper')).toContain('--ag-pinned-column-border: 1px solid var(--nds-border);')
+    expect(css).not.toContain('--ag-header-column-border: none;')
+  })
+
+  it('K13: the pinned part’s 4 px shadow on every row (v2.css:441 `box-shadow:4px 0 6px -3px rgb(20 28 38 / .10)`; 15a open point 3) — the DS’s shadow colour', () => {
+    expect(ruleOf('.fw-prs .nds-ag-wrap .ag-grid-pinned-left-cells')).toContain('box-shadow: 4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.1);')
+  })
+
+  it('K13 b: the heads row wears no tone — the DS head on --nds-surface-raised (v2.css:437), never the slate strip tint; only the strip’s bands are tinted', () => {
+    expect(source).toMatch(/children: ids\.map\(dataColumn\),\n\s+\}\)\),\n\s+\]\n\s+return bands\n/)
+    expect(source).not.toContain('const groupOf')
+    expect(source).not.toContain('groupToneHeaderClasses')
+    expect(css).not.toContain('.fw-prs .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {')
+  })
+
+  it('K18: the order’s state chip in "Where it is" is the md StateChip (its 13 px mark) at the design’s chip size — office 12 px / 24 px, portal 13 px / 26 px (ui.js:30, v2.css:70, :77)', () => {
+    const office = where('office', draft)
+    expect(office).toContain('<span class="fw-prs-life" data-door="office"><span class="nds-pill neutral md fw-sheet-st is-line" data-life="DRAFT"')
+    expect(office).toContain('width="13"')
+    expect(textOf(office)).toBe('Draft')
+    const portal = where('portal', draft)
+    expect(portal).toContain('<span class="fw-prs-life" data-door="portal"><span class="nds-pill neutral md fw-sheet-st is-line" data-life="DRAFT"')
+    // a status code outside the nine life words still reads in them, at the same size (owr-s4-10)
+    const partly = where('portal', { ...order14, life: 'PARTLY_SHIPPED' })
+    expect(partly).toContain('<span class="fw-prs-life" data-door="portal"><span class="nds-pill ')
+    expect(partly).toContain(' md fw-sheet-st')
+    expect(textOf(partly)).toBe('Shipped')
+    // a code the domain does not know stays plain words, with no chip
+    expect(where('office', { ...order14, life: 'SOMETHING_ELSE' })).toBe('<span class="fw-prs-muted">SOMETHING_ELSE</span>')
+    expect(cells).toContain('<LifeChip life={order.life} door={ctx.door} />')
+    expect(cells).not.toContain('<StateChip life={life as OrderLife} />')
+    const chip = ruleOf('.fw-prs-life > .nds-pill.md')
+    expect(chip).toContain('height: 24px;')
+    expect(chip).toContain('font-size: var(--nds-font-size-sm); /* 12px */')
+    expect(chip).toContain('line-height: 1.2;')
+    const portalChip = ruleOf(".fw-prs-life[data-door='portal'] > .nds-pill.md")
+    expect(portalChip).toContain('height: 26px;')
+    expect(portalChip).toContain('font-size: var(--nds-font-size-base); /* 13px */')
+  })
+
+  it('K19: the ≠ window as the design’s (v2.css:472 `.pricecmp .pc`): tiles 12 px 14 px, corner 10, label 12 px with its lock 5 px before, the small line 12 px, every word on the 1.45 line (base.css:58) → 95 px tiles; the title 1.1 em (v2.css:869: office 14.3 px, portal 17.6 px); width 560 stays', () => {
+    expect(ruleOf('.fw-prs-win')).toContain('line-height: 1.45;')
+    const title = ruleOf('.fw-prs-win-title')
+    expect(title).toContain('font-size: 1.1em;')
+    expect(title).toContain('font-weight: var(--nds-font-weight-bold);')
+    expect(title).not.toContain('--nds-font-size-lg')
+    const tile = ruleOf('.fw-prs-cmp-tile')
+    expect(tile).toContain('padding: var(--nds-space-12) var(--nds-space-14);')
+    expect(tile).toContain('border-radius: var(--nds-radius-xl); /* 10px */')
+    expect(tile).not.toContain('--nds-radius-md')
+    const label = ruleOf('.fw-prs-cmp-k')
+    expect(label).toContain('gap: var(--nds-space-5);')
+    expect(label).toContain('font-size: var(--nds-font-size-sm); /* 12px */')
+    expect(label).toContain('font-weight: var(--nds-font-weight-bold);')
+    expect(ruleOf('.fw-prs-cmp-s')).toContain('font-size: var(--nds-font-size-sm); /* 12px */')
+    expect(ruleOf('.fw-prs-cmp-v')).toContain('font-size: var(--nds-font-size-xl);')
+    // the parts the rules name, and the window's width (owr-s4-17: the DS md, 560 px)
+    expect(win).toContain('<div className="fw-prs-win">')
+    expect(win).toContain('<div className="fw-prs-win-title">')
+    expect(win).toContain('<div className="fw-prs-cmp-k">{t(`win.own.${door}`)}</div>')
+    expect(win).toContain('<p className="fw-prs-muted fw-prs-win-line">{t(`win.line.${door}`)}</p>')
+    expect(win).toContain('size="md"')
+  })
+
+  it('K21: the sheet’s card edge 1 px --nds-border-subtle with the faint lift (base.css:169, v2.css:591-594); the foot at least 44 px (v2.css:468)', () => {
+    const card = ruleOf('.fw-prs .nds-gridcard.nds-grid-sheet')
+    expect(card).toContain('border-color: var(--nds-border-subtle);')
+    expect(card).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);')
+    expect(ruleOf('.dark .fw-prs .nds-gridcard.nds-grid-sheet')).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);')
+    const foot = ruleOf('.fw-prs .nds-gridcard.nds-grid-sheet .nds-grid-footstrip')
+    expect(foot).toContain('flex: 0 0 auto;')
+    expect(foot).toContain('height: auto;')
+    expect(foot).toContain('min-height: 44px;')
+    expect(source).toContain('<GridSheet')
+    expect(source).toContain('<GridFooterStrip>')
+  })
+
+  it('K21: the totals row 44 px (v2.css:465 `.sheet tfoot td{…height:44px}`; 15a open point 4) — the page’s own row height, every other row 40 px', () => {
+    expect(SHEET_TOTALS_PX).toBe(44)
+    expect(priceRowHeightOf({ node: { rowPinned: 'bottom' } })).toBe(44)
+    expect(priceRowHeightOf({ node: { rowPinned: null } })).toBe(40)
+    expect(priceRowHeightOf({ node: {} })).toBe(40)
+    expect(source).toContain('rowHeight={PRICE_ROW_PX}')
+    expect(source).toContain('getRowHeight={priceRowHeightOf}')
+    expect(source).toContain('pinnedBottomRowData={PINNED_BOTTOM}')
   })
 })

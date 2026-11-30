@@ -51,17 +51,16 @@ const MOVE_ICON: Readonly<Record<JobMove, ReactNode>> = {
  * one-screen close with its tiles; once handed back: the failure code, the API's minutes, Reopen / Close, and the Line lead confirms).
  * Every old ?tab= keeps working (R-8). Keys: s start the work, h hand back. A floor technician is named only here (Owner W1).
  */
-// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's); `printThread` what the print view
-// shows of it.
-export function JobRecordView({ model, actions, thread, printThread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-265: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's).
+export function JobRecordView({ model, actions, thread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode }) {
   return (
     <PlantMessages>
-      <JobRecordBody model={model} actions={actions} thread={thread} printThread={printThread} />
+      <JobRecordBody model={model} actions={actions} thread={thread} />
     </PlantMessages>
   )
 }
 
-function JobRecordBody({ model, actions, thread, printThread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function JobRecordBody({ model, actions, thread }: { model: JobRecordModel; actions?: JobRecordActions; thread?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -189,7 +188,6 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
     <RecordFrame
       {...frame}
       thread={thread ?? null}
-      printThread={printThread}
       record={thread ? { type: 'MaintenanceJob', id: job.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
       band={{
         // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Jobs · the number · its type in plain words · ONE pill · the chips · ONE

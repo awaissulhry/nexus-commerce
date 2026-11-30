@@ -157,7 +157,7 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
                   const look = lookOf(card, picked === READY_CHIP, locale)
                   return (
                     <div key={card.bundleId} role="listitem">
-                      <LeadRow look={look} now={now} stepLabel={tb('stepBar.changeLabel', { code: card.code })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: card.code })} onStep={() => onAction({ type: 'step', code: card.code })} />
+                      <LeadRow look={look} now={now} stepLabel={tb('stepBar.changeLabel', { code: basketNameOf(card.code) })} readyWord={tb('state.READY')} onOpen={() => onAction({ type: 'open', code: card.code })} onStep={() => onAction({ type: 'step', code: card.code })} />
                     </div>
                   )
                 })}

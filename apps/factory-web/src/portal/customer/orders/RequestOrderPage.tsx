@@ -187,7 +187,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       ? {
           title: shown.title,
           back: { href: `${frame.prefix}/orders`, label: t('band.back') },
-          refs: shown.customerRef ? { theirs: shown.customerRef, ours: null } : null,
+          // owr-s2-28 step 8 (lead 04; the design's band has no ref): no "Your ref. X" — their PO stays in Order facts › Your reference.
+          refs: null,
           // The shared StateChip draws the life's own words (the label is only the plain pill's, never drawn with a life).
           status: { label: '', tone: 'neutral', life: shown.life, note: shown.note },
           picture: { recordId: id, number: shown.title, source: 'customerRequest', onOpen: shown.may.picture ? () => setPictureOpen(true) : null },

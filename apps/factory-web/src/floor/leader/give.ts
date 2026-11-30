@@ -1,5 +1,6 @@
 import type { DepartmentTone } from '../../lib/department/model'
 import type { BasketTeam, TeamPerson } from '../basket/api'
+import { basketNameOf } from '../basket/model'
 import { deptOfBasket, holdersOf, rowLookOf } from './model'
 import type { GivePerson } from './view/GiveWindowView'
 import type { RowLook } from './view/parts'
@@ -14,10 +15,12 @@ export const personLabel = (person: TeamPerson, index: number, words: (n: number
 
 /**
  * The people a basket may be given to: only where the site names workers (`name` set; at a station site the key is a placeholder and the
- * server refuses a give: SITE_NAMES_NO_WORKERS). Each with what he or she holds.
+ * server refuses a give: SITE_NAMES_NO_WORKERS). Each with what he or she holds. owr-s5-19 step 2 (look row W-97 (1); P/fsteps.js
+ * ftoModal `bdiN(x.id)` "B-0405"): the held basket by its NAME (basket/model basketNameOf), never its card code — the short chip
+ * leaves the person's name its room on a phone.
  */
 export function givePeopleOf(team: BasketTeam, bundleId: string, words: (n: number) => string): GivePerson[] {
-  return team.people.flatMap((person, index) => (person.name === null ? [] : [{ key: person.key, label: personLabel(person, index, words), holds: person.holds?.code ?? null, current: person.holds?.bundleId === bundleId }]))
+  return team.people.flatMap((person, index) => (person.name === null ? [] : [{ key: person.key, label: personLabel(person, index, words), holds: person.holds ? basketNameOf(person.holds.code) : null, current: person.holds?.bundleId === bundleId }]))
 }
 
 /** The tone of the basket a person holds (its department's; slate: none known), for the chip that names it (P/fsteps.js ftoModal). */

@@ -42,7 +42,7 @@ import { rich } from './view/rich'
 import { inRouteOrder, lineDepartmentOf, referenceLeatherOf, routeRatesWordsOf, stepDepartmentsOf } from './route-lines'
 import { sizeCostsOf } from '../bysize/model'
 import { SizeCostCard } from '../bysize/view/SizeCostCard'
-import { readProblem } from '../versions/model'
+import { readProblem, writeProblem } from '../versions/model'
 import { ApiError } from '../../../../../lib/api/errors'
 import { deptRatesOf } from '../rates/model'
 import type { RateRow } from '../rates/api'
@@ -512,11 +512,14 @@ describe('owr-s4-14c — the Cost tab as the design (look round 2)', () => {
     for (const locale of LOCALES) for (const key of ['ratesCard.line', 'ratesCard.cpmOne', 'ratesCard.cpmRange', 'ratesCard.cpmNone', 'ratesCard.eff', 'ratesCard.effRange', 'ratesCard.overhead', 'ratesCard.noOverhead', 'now.introNoSize']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
   })
 
-  it('SP-13: the rates window\'s reference leather is the product\'s main leather as the cost in each leather names it, else the main line', () => {
-    const costs = leatherCosts.parse({ currency: 'EUR', baseSize: '52', kept: null, leathers: [{ valueId: 'v1', itemId: 'kan', name: 'Kangaroo', main: false, costNow: null, standard: null, from: null, workedOut: true }, { valueId: 'v2', itemId: 'cow', name: 'Cowhide', main: true, costNow: null, standard: null, from: null, workedOut: false }] })
-    expect(referenceLeatherOf(costs, 'line-leather')).toBe('cow')
-    expect(referenceLeatherOf(null, 'line-leather')).toBe('line-leather')
-    expect(referenceLeatherOf({ ...costs, leathers: [] }, null)).toBeNull()
+  // owr-s4-20b (look round 4 SP-13 a): moved — the reference is the ONE main-material rule's (the leathers read's `mainMaterial`), no longer
+  // "the cost in each leather's `main`, else a main line of kind LEATHER" (a second rule: it missed JKT-01 / JKT-02). The new pins are
+  // in the owr-s4-20b block below (prototype js/cost.js:98 `ref`, :109).
+  it('SP-13: the rates window\'s reference leather is the product\'s main leather — the leathers read\'s main one first (owr-s4-20b: the ONE rule)', () => {
+    const view = { mainMaterial: ['Cowhide', 'Kangaroo'], leathers: [{ valueId: 'v2', itemId: 'cow', code: 'COW', name: 'Cowhide', nameI18n: null, main: true }, { valueId: 'v1', itemId: 'kan', code: 'KAN', name: 'Kangaroo', nameI18n: null, main: false }] }
+    expect(referenceLeatherOf(view, [])).toEqual({ itemId: 'cow', name: 'Cowhide' })
+    expect(referenceLeatherOf(null, [])).toBeUndefined()
+    expect(referenceLeatherOf({ mainMaterial: [], leathers: [] }, [])).toBeNull()
   })
 })
 
@@ -729,5 +732,145 @@ describe('owr-s4-15c — the Cost tab, look round 3 (bugs first)', () => {
     expect(css).toContain('.fw-ct-sizes .fw-ct-base td {\n  background: var(--nds-primary-soft);')
     for (const locale of LOCALES) for (const key of ['size.title', 'size.info', 'size.col.size', 'size.col.materials', 'size.col.now', 'size.col.against', 'size.base', 'size.answer', 'size.near', 'size.baseUnknown', 'size.notKnown']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
     expect(words('en')['size.title']).toBe('By size')
+  })
+})
+
+// ---- owr-s4-20b (look round 4 SP-13 a–b, SP-15 g–j, SP-16; prototype js/cost.js:48, :53, :61, :86-91, :98, :109) ----------------------
+describe('owr-s4-20b — the Cost tab and the rates window, look round 4 (bugs first)', () => {
+  const looks = deptLooksOf(DEPT_ROWS, 'en')
+  const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
+  const money = (amount: string | null | undefined) => (amount == null ? '—' : `€${amount}`)
+  const RATE_LIMITED = new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.')
+
+  it('SP-15 i (bug): kept versions in the table but none in force — the line on top says the card\'s words, never "No standard cost is kept yet"', () => {
+    // JKT-01: "Standard cost, kept" lists version 2 and version 1, the price against cost has no standard in force, no rough standard
+    expect(topLineOf({ kept: null, shownKept: 2, costNow: null, rows: [], targetPct: '20' }, euro)).toEqual([{ key: 'top.notInForce' }, { key: 'top.nowUnknown' }, { key: 'top.noPrices' }])
+    // none kept at all: the old words stay true
+    expect(topLineOf({ kept: null, shownKept: 0, costNow: null, rows: [], targetPct: '20' }, euro)[0]).toEqual({ key: 'top.rough' })
+    expect(topLineOf({ kept: null, costNow: null, rows: [], targetPct: '20' }, euro)[0]).toEqual({ key: 'top.rough' })
+    // a rough standard in force: the line names it (the card says "No kept version counts today. The orders count with the rough standard …")
+    expect(topLineOf({ kept: null, rough: { amount: '160', kind: 'Jacket' }, shownKept: 2, costNow: null, rows: null, targetPct: '20' }, euro)[0]).toEqual({ key: 'top.roughAmount', params: { amount: '€160' } })
+    // a standard in force: its version, whatever the table holds
+    expect(topLineOf({ kept: { amount: '377.21', version: 2, keptAt: '2026-11-12T09:15:00Z' }, shownKept: 2, costNow: null, rows: null, targetPct: '20' }, euro)[0]).toEqual({ key: 'top.kept', params: { amount: '€377.21', version: 2 } })
+    // ONE state, ONE sentence: the line's words are the card's (without the card's door to Settings › Types)
+    expect(words('en')['top.notInForce']).toBe('No kept version counts today, and its kind has no rough standard.')
+    expect(words('en')['kept.notInForce']).toBe(words('en')['top.notInForce']!.replace(/\.$/, ' (Products › Settings › Types).'))
+    expect(words('it')['top.notInForce']).toBe('Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo.')
+    expect(words('it')['kept.notInForce']).toBe(words('it')['top.notInForce']!.replace(/\.$/, ' (Prodotti › Impostazioni › Tipi).'))
+    // the page: the line and the card read the SAME count of kept versions
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain('const keptCount = versionRows ? keptVersionsOf(versionRows).length : 0')
+    expect(page).toContain('shownKept: keptCount,')
+    expect(page).toContain('answer: keptAnswerOf(keptNow, money, day, rough, keptCount),')
+  })
+
+  it('SP-13 a (bug): the rates window\'s reference leather is THE main material by the ONE rule (the leathers read\'s `mainMaterial`) — JKT-01 / JKT-02 have one', () => {
+    const row = (itemId: string | null, name: string, main = false) => ({ valueId: `v-${name}`, itemId, code: name.slice(0, 3).toUpperCase(), name, nameI18n: null, main })
+    const lines = [
+      { item: { id: 'lea-100', name: 'Seed cowhide 1.2 mm', kind: 'LEATHER' } },
+      { item: { id: 'pro-300', name: 'Seed shoulder protector level 2', kind: 'PROTECTOR' } },
+      { item: { id: 'lin-200', name: 'Seed mesh lining', kind: 'TEXTILE' } },
+    ]
+    // JKT-01 / JKT-02: no leather group, the leather line not marked main — the rule's step 3 names its leather line (was: no reference)
+    expect(referenceLeatherOf({ mainMaterial: ['Seed cowhide 1.2 mm'], leathers: [] }, lines)).toEqual({ itemId: 'lea-100', name: 'Seed cowhide 1.2 mm' })
+    // the product's leathers (step 1): the main one first, its material from its row
+    expect(referenceLeatherOf({ mainMaterial: ['Kangaroo', 'Cowhide'], leathers: [row('kan', 'Kangaroo', true), row('cow', 'Cowhide')] }, lines)).toEqual({ itemId: 'kan', name: 'Kangaroo' })
+    // a main line of another kind (step 2: a fabric product): no main LEATHER — the window says so
+    expect(referenceLeatherOf({ mainMaterial: ['Seed mesh lining'], leathers: [] }, lines)).toBeNull()
+    // a name the material list read here does not hold (another revision in view): the window finds the leather by its name
+    expect(referenceLeatherOf({ mainMaterial: [' Demo goat 1.1 mm '], leathers: [] }, lines)).toEqual({ itemId: null, name: 'Demo goat 1.1 mm' })
+    // none chosen: null ("no main leather yet"); not read: undefined (nothing said)
+    expect(referenceLeatherOf({ mainMaterial: [], leathers: [] }, lines)).toBeNull()
+    expect(referenceLeatherOf({ mainMaterial: ['  '], leathers: [] }, lines)).toBeNull()
+    expect(referenceLeatherOf(undefined, lines)).toBeUndefined()
+    // the page: ONE rule — the leathers read (the record's, else its own), never the cost in each leather's `main` or a main line
+    const page = read('../page/CostPage.tsx')
+    expect(page).toContain('reference={referenceLeatherOf(leathersView, bomItems ?? [])}')
+    expect(page).toContain("const recordLeathers = model.leathers?.status === 'ready' ? model.leathers.value : null")
+    expect(page).toContain('getLeathers(api, style.id, control.signal).then(')
+    expect(page).toContain('const leathersView = recordLeathers ?? ownLeathers')
+    expect(page).not.toContain('mainLeatherOf')
+    expect(page).not.toContain('isMainLine')
+    expect(page).not.toMatch(/referenceLeatherOf\(leatherRead/)
+    expect(read('route-lines.ts')).toContain("const name = leathers.mainMaterial.map((entry) => entry.trim()).find((entry) => entry !== '')")
+  })
+
+  it('the 429 words (SP-13 b, SP-16): a rate limit says "Too many requests" in the Cost tab — never "Something went wrong on the server"', () => {
+    expect(problemKeyOf(RATE_LIMITED)).toBe('problem.rateLimited')
+    expect(problemKeyOf({ kind: 'rate_limited' })).toBe('problem.rateLimited')
+    // Keep's and the rates' save refusal fall back to the same key
+    expect(refusalOf(RATE_LIMITED)).toEqual({ key: 'problem.rateLimited' })
+    expect(refusalOf(RATE_LIMITED, [])).toEqual({ key: 'problem.rateLimited' })
+    // the live cost's read (cost-sheets words) → the card's failed state with its own words
+    expect(readProblem(RATE_LIMITED)).toBe('verProblem.read.rateLimited')
+    expect(nowReadOf('verProblem.read.rateLimited')).toEqual({ state: 'failed', problem: 'problem.rateLimited' })
+    expect(writeProblem(RATE_LIMITED)).toEqual({ key: 'verProblem.write.rateLimited', reload: false })
+    // the other kinds keep theirs
+    expect(problemKeyOf({ kind: 'internal' })).toBe('problem.unavailable')
+    expect(readProblem(new ApiError('internal', 500, 'internal', 'x'))).toBe('verProblem.read.unavailable')
+    expect(words('en')['problem.rateLimited']).toBe('Too many requests: wait a moment, then try again.')
+    expect(words('it')['problem.rateLimited']).toBe('Troppe richieste: attendi un momento, poi riprova.')
+    const sheets = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['cost-sheets'] ?? {}
+    expect(sheets('en')['verProblem.read.rateLimited']).toBe('Too many requests: wait a moment, then try again.')
+    expect(sheets('it')['verProblem.read.rateLimited']).toBe('Troppe richieste: attendi un momento, poi riprova.')
+    expect(sheets('en')['verProblem.write.rateLimited']).toBe('Not saved: too many requests. Wait a moment, then try again.')
+    expect(sheets('it')['verProblem.write.rateLimited']).toBe('Non salvato: troppe richieste. Attendi un momento, poi riprova.')
+    // the card as KS-01 showed it on a 429 (`SP-16-ks01-429-phone-light`): its own words, the Try again stays
+    const model: CostNowModel = { state: 'failed', problem: nowReadOf(readProblem(RATE_LIMITED)).problem, cost: null, rows: [], missing: 0, money, keepHeld: null }
+    const text = textOf(render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined })))
+    expect(text).toContain('Too many requests: wait a moment, then try again.')
+    expect(text).not.toContain('Something went wrong on the server')
+  })
+
+  it('SP-15 h: the released revision takes the SAME Work-line rule — the route\'s order, the department flags, the rates sentence (no branch on the revision\'s state)', () => {
+    // the look's released JKT-02 (`SP-17-pre`) had its BOM and routing reads refused with 429 (the page text's `bad=` list: …/revisions/<id>/bom,
+    // …/routing): with no route read the lines fall back to their work centres. The rule itself reads no revision state:
+    const page = read('../page/CostPage.tsx')
+    const facts = page.slice(page.indexOf('const routeSteps = '), page.indexOf('const bomItems = '))
+    expect(facts).toContain("const routeSteps = model.routing.status === 'ready' ? model.routing.value.steps : null")
+    expect(facts).not.toMatch(/DRAFT|RELEASED|frozen|revision\.status/)
+    // an old released routing: each step's department is its kind's (routing contracts `department`: its own, else its kind's)
+    const released = [
+      { id: 'op-cut', department: { id: 'dept-2', number: 2 } },
+      { id: 'op-stitch', department: { id: 'dept-4', number: 4 } },
+      { id: 'op-quality', department: { id: 'dept-5', number: 5 } },
+      { id: 'op-pack', department: { id: 'dept-6', number: 6 } },
+    ]
+    const depts = stepDepartmentsOf(released, looks)
+    expect(released.map((step) => depts.get(step.id)?.shortName)).toEqual(['Cutting', 'Stitching', 'Quality', 'Packing'])
+    const work = [
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-stitch', workCentreKind: 'SEWING', cost: '48.25' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-cut', workCentreKind: 'CUTTING', cost: '7' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-quality', workCentreKind: 'INSPECTION', cost: '3.6' }),
+      line({ category: 'LABOUR', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: 'op-pack', workCentreKind: 'PACKING', cost: '1.05' }),
+    ]
+    const ordered = inRouteOrder(work, released.map((step) => step.id))
+    expect(ordered.map((entry) => lineDepartmentOf(entry, depts)?.shortName)).toEqual(['Cutting', 'Stitching', 'Quality', 'Packing'])
+    const rate = (over: Partial<RateRow>): RateRow => ({ id: 'r', companyId: 'c1', workCentreKind: 'CUTTING', departmentId: null, costPerMinute: '0.50', currency: 'EUR', plannedEfficiencyPct: '100', validFrom: '2026-01-01', status: 'ACTIVE', inForce: true, version: 1, ...over })
+    const rows = deptRatesOf(looks, [rate({ id: 'a', departmentId: 'dept-2', costPerMinute: '0.50' }), rate({ id: 'b', departmentId: 'dept-4', costPerMinute: '0.50' }), rate({ id: 'c', departmentId: 'dept-5', costPerMinute: '0.45' }), rate({ id: 'd', departmentId: 'dept-6', costPerMinute: '0.30' })])
+    expect(routeRatesWordsOf({ routeDepartments: released.map((step) => step.department.id), rows, overhead: { onWork: { low: 25, high: 25 }, onAll: null, fixed: '7.58' } }, (amount) => `€${Number(amount).toFixed(2)}`)).toEqual([
+      { key: 'ratesCard.cpmRange', params: { low: '€0.30', high: '€0.50' } },
+      { key: 'ratesCard.eff', params: { pct: 100 } },
+      { key: 'ratesCard.overheadWorkPlus', params: { pct: 25, amount: '€7.58' } },
+    ])
+  })
+
+  it('SP-15 j: a group row\'s "How it is worked out" is regular weight and muted (cost.js:53 `<td class="small muted">`), its name and amount stay bold', () => {
+    const css = read('cost.css')
+    expect(css).toContain('.fw-ct-group td.fw-ct-how {\n  color: var(--nds-text-2);\n  font-weight: var(--nds-font-weight-normal);\n}')
+    expect(css).toContain('.fw-ct-group td {\n  font-weight: var(--nds-font-weight-semibold);\n}')
+    const cost = costOfOne({ split: SPLIT }, '52')!
+    const model: CostNowModel = { state: 'ready', problem: null, cost, rows: cost.parts.map((part) => ({ part: part.part, amount: part.amount, share: part.share, how: howOf({ lines: LINES }, '52', part.part), lines: [], more: 0 })), missing: 0, money, keepHeld: null }
+    const html = render(createElement(CostNowCard, { model, onKeep: () => undefined, onRetry: () => undefined }))
+    // one how cell per group row (the four parts), none on a sub row or the total
+    expect(html.match(/<td class="fw-ct-how">/g)).toHaveLength(cost.parts.length)
+  })
+
+  it('SP-16: with no What if (no cost now — KS-01 has no colourway) the rates card takes the whole row; What if │ rates side by side otherwise (cost.js:91)', () => {
+    const view = read('../page/view/CostPageView.tsx')
+    expect(view).toContain('{whatIf ? (\n              <div className="fw-ct-pair">\n                {whatIf}\n                {rates}\n              </div>\n            ) : (\n              rates\n            )}\n            <KeptCard model={model.kept} />')
+    // the sized product keeps By size │ What if, then the kept versions, then the rates the whole row
+    expect(view).toContain('<div className="fw-ct-pair">\n              <SizeCostCard model={model.sizes} />\n              {whatIf}\n            </div>\n            <KeptCard model={model.kept} />\n            {rates}')
+    expect(view.match(/className="fw-ct-pair"/g)).toHaveLength(2)
   })
 })

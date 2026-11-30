@@ -62,6 +62,7 @@ export function ClaimWindow({ model, actions }: { model: ClaimWindowModel; actio
       icon={AlertTriangle}
       tone="red"
       size="md"
+      width={520} // owr-s2-28 (look C-P7): P/ship.js claimModal `.modal.paymodal` = 520 px
       act={{ words: t('claim.send'), icon: <Check size={14} aria-hidden />, onAct: () => actions.onSend?.(), held: model.held, busy: model.busy }}
       closeHeld={model.busy ? t('held.busy') : null}
     >

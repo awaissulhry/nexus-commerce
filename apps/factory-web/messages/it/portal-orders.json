@@ -1041,7 +1041,17 @@
       "waitYou_one": "{count} cosa aspetta voi.",
       "waitYou_other": "{count} cose aspettano voi.",
       "waitNoneYou": "Niente aspetta voi.",
-      "waitFactory": "La fabbrica lavora al resto."
+      "waitFactory": "La fabbrica lavora al resto.",
+      "accept": "La fabbrica ha cambiato il vostro ordine: accettatelo, per favore",
+      "fileAsked": "La fabbrica vi chiede un file",
+      "fileSent": "La fabbrica ha inviato il vostro file: controllatelo ({what})",
+      "fileAskedFactory": "Avete chiesto un file alla fabbrica: {what}",
+      "deposit": "L'acconto è aperto",
+      "depositPart": "L'acconto è pagato in parte",
+      "reads": "La fabbrica legge il vostro ordine e lo conferma",
+      "designHelp": "Il designer della fabbrica lavora alle vostre grafiche",
+      "openFiles": "Apri File",
+      "openMoney": "Apri Importi"
     },
     "dates": {
       "title": "Prossime date",

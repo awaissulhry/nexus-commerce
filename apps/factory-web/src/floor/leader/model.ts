@@ -57,7 +57,8 @@ export function groupsOf(team: Pick<BasketTeam, 'orders'>, filter: TeamFilter | 
 export const teamBasketsOf = (team: Pick<BasketTeam, 'orders'>): number => team.orders.reduce((sum, order) => sum + order.baskets.length, 0)
 
 /** For you of the leader: the same ONE list (news hidden once opened here; problems and asks while they wait), newest first. */
-export const leaderForYouOf = (team: Pick<BasketTeam, 'forYou'>, seen: readonly string[]): ForYouItem[] => unseenForYou(team.forYou, seen).sort((a, b) => b.at.localeCompare(a.at))
+/** owr-s5-19 step 12: `gotIt` — this device's "Got it" marks (a changed design got here leaves For you, as the worker's). */
+export const leaderForYouOf = (team: Pick<BasketTeam, 'forYou'>, seen: readonly string[], gotIt: readonly string[] = []): ForYouItem[] => unseenForYou(team.forYou, seen, gotIt).sort((a, b) => b.at.localeCompare(a.at))
 
 // ---- owb-fl-lm3a (look match): the rows as the prototype draws them -------------------------------------------------------------
 
