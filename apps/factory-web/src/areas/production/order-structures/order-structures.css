@@ -536,6 +536,12 @@ button.fw-os-use:focus-visible {
 .fw-os-sentence-r select {
   font-weight: var(--nds-font-weight-bold);
 }
+/* owr-s3-10 (W2-7; prototype v2.css:1328 `.rsent .inp{min-width:170px;flex:1 1 170px;min-height:40px;font-weight:700}` in the 15 px
+   sentence): the rule's three choices are 40 high, at the sentence's size — not the DS small select (28, 12.5 px) */
+.fw-os-sentence-r > .nds-select.sm select {
+  height: 40px;
+  font-size: var(--nds-font-size-md);
+}
 .fw-os-to {
   display: inline-flex;
   align-items: center;
@@ -568,6 +574,34 @@ button.fw-os-use:focus-visible {
 }
 .fw-os-pick {
   gap: var(--nds-space-8);
+}
+/* owr-s3-10 (W2-6a, W2-7; prototype v2.css:696-697 `.pchip`, :854 `.mfield .pchip{height:34px;padding:0 13px;border-radius:17px}`,
+   :1327 `.plteam{height:auto;min-height:34px;gap:8px}`, q-office.css:32): the window's choices are the design's pills — the surface, a
+   line, the text colour; chosen = the primary's soft ground and line — not the DS button's tonal face (corner 8, blue words) */
+.fw-os-part .fw-os-pick.nds-btn,
+.fw-os-fieldset .fw-os-pick.nds-btn {
+  height: auto;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--nds-border);
+  border-radius: 17px;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 600;
+}
+.fw-os-part .fw-os-pick.nds-btn[aria-pressed='true'],
+.fw-os-fieldset .fw-os-pick.nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+}
+.fw-os-part .fw-os-pick.nds-btn[aria-pressed='true']:disabled,
+.fw-os-fieldset .fw-os-pick.nds-btn[aria-pressed='true']:disabled {
+  opacity: 1;
+}
+/* v2.css:854 `.mfield .inp{min-height:40px}`: the windows' name and note fields */
+.nds-field.fw-os-inp {
+  height: 40px;
 }
 .fw-os-pick-s {
   color: var(--nds-text-2);
@@ -710,18 +744,6 @@ button.fw-os-use:focus-visible {
  * owr-s3-5 step 3 (R6 B6, G5; prototype rules.js `.plsteps`, `.rdiff`) — a structure's route as department chips in their order (on the
  * cards and under "1 · The route"), and the lines a new rule would change in "What this rule does now". DS tokens only.
  */
-.fw-os-steps {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-.fw-os-step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-}
 .fw-os-step-arr { color: var(--nds-text-muted); }
 .fw-os-diff {
   display: flex;
@@ -739,3 +761,54 @@ button.fw-os-use:focus-visible {
 }
 .fw-os-diff-r > svg { flex: 0 0 auto; margin-top: 2px; color: var(--nds-text-muted); }
 .fw-os-nochange { margin: var(--nds-space-4) 0; }
+/* owr-s3-10 (v2.css:854 `.mfield > span`: 12.5 px, 600, the second text colour): a window part's label */
+.fw-os-part > .fw-os-label {
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-2);
+}
+
+/* owr-s3-10 (v2.css:1326 `.plsteps{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center} .plsteps.big{margin-top:8px;gap:6px}`,
+   `.plsteps.big .rarr .ic{width:12px;height:12px}`): a structure's route as small department flags */
+.fw-os-plsteps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-os-plsteps.is-big {
+  gap: var(--nds-space-6);
+}
+.fw-os-plstep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+/* owr-s3-10 (R-125; the design's order window draws its choices as cards with no radio dot: the icon tile, the bold name, the line under
+   it; chosen = the primary's line and wash). The radio stays for the keyboard and a reader, out of sight; its focus rings the card. */
+.nds-radiocard.fw-os-ochoice {
+  position: relative;
+  align-items: center;
+}
+.nds-radiocard.fw-os-ochoice > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.nds-radiocard.fw-os-ochoice:has(> input:focus-visible) {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-os-choice-t {
+  display: grid;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.fw-os-choice-t > small {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-medium);
+  color: var(--nds-text-2);
+}

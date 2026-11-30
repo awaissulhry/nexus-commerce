@@ -7,6 +7,7 @@ import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-li
 import { Banner, KeyValue, Tabs } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
+import { Note } from '../../../../lib/note/Note'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -143,7 +144,12 @@ export function UnitProfileView({ model, actions }: { model: UnitProfileModel; a
           }
         />
       ) : null}
-      {unit?.closed ? <Banner tone="info">{t('profile.closedNote')}</Banner> : null}
+      {unit?.closed ? (
+        // owr-s3-10 (owr-b-13 13.2; prototype org.js:158 `.note.info.rnote`): the lock, "This unit is closed." in bold, then the rest.
+        <Note tone="info" icon={<Lock aria-hidden />} lead={t('profile.closedLead')}>
+          {t('profile.closedMore')}
+        </Note>
+      ) : null}
 
       <Tabs ariaLabel={t('profile.tabs')} tabs={tabs} active={model.tab} />
 
