@@ -864,6 +864,15 @@ describe('owr-s5-9 — a voice message keeps its length (StoredFile.durationSeco
  * at a site that names nobody and the office's carry none. Nothing else of the person (no id, no station).
  */
 describe('owr-s5-20 step 9 — a worker\'s bubble names the department their phone picked', () => {
+  // Check red 6 (a): the gate ON at A1 for this block, as every block that reads or writes the chat does (each switches it back off).
+  let gateOff: (() => Promise<void>) | null = null
+  beforeAll(async () => {
+    gateOff = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: A.actor })
+  })
+  afterAll(async () => {
+    await gateOff?.()
+  })
+
   it('the team leader reads the worker\'s message with the worker\'s department; "You" and a site that names nobody: none', async () => {
     const words = `Made-up: department check ${run}`
     await post('worker', 'everybody', { text: words })
