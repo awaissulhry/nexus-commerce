@@ -729,16 +729,21 @@ describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', ()
     expect((await call('worker', 'GET', '/production/baskets/B-NOT-THERE')).statusCode).toBe(404)
   })
 
-  it('step 15: the ref is a WHOLE code part — a short name ("B-1") reads no code that only contains it; a 3-part code is not read by its name', async () => {
-    const [whole] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND code LIKE '%-1-%'`, [A.siteA1])
-    expect(whole!.n, 'no basket of A1 has "1" as a whole middle part').toBe(0)
+  it('step 15: the ref is a WHOLE code part — a short name ("B-1") reads no code that only contains it; a 3-part code is read by its name', async () => {
+    const [whole] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = '1'`, [A.siteA1])
+    expect(whole!.n, 'no basket of A1 has "1" as its third part').toBe(0)
     expect((await call('worker', 'GET', '/production/baskets/B-1')).statusCode).toBe(404)
     // The ticket's own running part, cut short, names nothing either.
     const ref = ticket.split('-')[2]!
     expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref.slice(1)}`)}`)).statusCode).toBe(404)
-    // The seed's 3-part code (SEED-BN-0002: its ref is its last part) is read by its code only.
+    // The seed's 3-part code (SEED-BN-0002: its ref is its last part) is read by its name too, as the floor shows it ("B-0002"),
+    // when it is the only basket of A1 with that third part; by its code always.
     const second = await codeOf(A.bundle2)
-    if (second.split('-').length === 3) expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${second.split('-')[2]!}`)}`)).statusCode).toBe(404)
+    const secondRef = second.split('-')[2]!
+    const [alike] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = $2`, [A.siteA1, secondRef])
+    const byName = await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${secondRef}`)}`)
+    if (alike!.n === 1) expect(byName.statusCode).toBe(200)
+    else expect(byName.statusCode).toBe(404)
     expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(second)}`)).basket.id).toBe(A.bundle2)
   })
 
