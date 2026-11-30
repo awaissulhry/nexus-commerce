@@ -17,7 +17,7 @@ export interface DeleteGroup {
   readonly version: number
   readonly name: string
   readonly picture: ReactNode
-  /** owr-s1-7b: null — no read counts a chat's messages (the info counts photos, files and voice only): the line says the people alone. */
+  /** owr-s1-9: the info's `messageCount` ("{n} messages · {people}", chat.js:227-229); null — not read: the line says the people alone. */
   readonly messages: number | null
   readonly people: number
 }

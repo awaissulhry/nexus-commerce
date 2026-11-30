@@ -439,7 +439,6 @@
     "sendHeldNone": "La invia solo un collega che può ordinare: chiedete al vostro amministratore.",
     "discard": "Elimina…",
     "discardHeld": "La elimina solo il collega che ha iniziato questa bozza o chi può inviare ordini.",
-    "reorderHeld": "Copiare un ordine passato spetta ai colleghi che possono ordinare: chiedete al vostro amministratore.",
     "price": {
       "cell": "Il vostro prezzo per la riga {seq}",
       "total": "Totale",
@@ -477,7 +476,6 @@
     "notSent": "Non inviate. La fabbrica non vede una bozza.",
     "deleteDrafts": "Eliminate le bozze",
     "busy": "Ci stiamo lavorando…",
-    "send": "Inviate…",
     "sentOne": "Inviato: il vostro ordine · {title}.",
     "sentMany_one": "Inviato: {count} ordine.",
     "sentMany_other": "Inviati: {count} ordini.",
@@ -529,6 +527,17 @@
     "find": "Cercate un ordine…",
     "request": "Richiesta",
     "open": "Aprite l'ordine",
-    "sentBodyMany": "La fabbrica li ha."
+    "sentBodyMany": "La fabbrica li ha.",
+    "remakeOf": "Rifacimento di {number}",
+    "remakeOfTip": "Aprite l’ordine di cui questo è un rifacimento",
+    "designerHelps": "Il designer aiuta",
+    "designerHelpsTip": "Il designer della fabbrica vi aiuta: aprite la chat",
+    "withdraw": "Ritirate",
+    "withdrawOne": "Ritirare “{title}”? La fabbrica non lo avrà più. Resta sotto “Ritirati”.",
+    "withdrawnOne": "L’ordine è ritirato. Resta sotto “Ritirati”.",
+    "askInWindow": "Chiedete questa modifica sull’ordine: Chiedete una modifica…",
+    "typeSizes": "Taglie: scrivete ogni taglia con i suoi pezzi, come 50 × 2 · 52 × 3.",
+    "askSizesInstead": "Questa riga ha più taglie: scrivetele in Taglie.",
+    "sendDrafts": "Inviate le bozze"
   }
 }

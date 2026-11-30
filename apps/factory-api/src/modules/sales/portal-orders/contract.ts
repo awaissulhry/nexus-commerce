@@ -20,6 +20,8 @@ import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-l
 import { LINE_MODEL_KINDS } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 // owr-s2-1 (owr- "orders, both doors"): the open asks' columns (the office sheet's ONE list).
 import { SHEET_ASK_COLUMNS } from '@nexus/factory-domain/sales/orders-sheet/rules'
+// owr-s2-2 (web A's ask, P2 the List's "Last news"): the ONE log's word keys.
+import { ORDER_LOG_ACTIONS } from '@nexus/factory-domain/sales/order-log/faces'
 
 /**
  * Customer orders in the portal (B-W2b-175; SAL-075, SAL-076, SAL-080, SAL-081; design portal.customer.orders). Every
@@ -190,6 +192,17 @@ export const recordContract = defineContract({
         design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P3 on a confirmed order): the customer's own Draft/Sent order this order was confirmed from (its
+         * PortalOrderRequest id, the party's own; the newest decided one); null: none (a quote's order, one the office typed).
+         */
+        requestId: id().nullable().optional(),
+        /**
+         * owr-s2-2 (web C's ask, P5 the design approval window): the design approval (ARTWORK or PROOF on the order or one of its
+         * lines, OPEN, of this customer) that waits for this person's yes — its id, the oldest first; null: none, or the person does
+         * not read approvals (portal.approvals.view). Never an office series.
+         */
+        designApproval: output({ requestId: id() }).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own
@@ -427,7 +440,11 @@ export const sheetContract = defineContract({
       // owr-s2-1 P8: a DRAFT and a REQUEST (Sent) row too — the route of its lines' products (each product's RELEASED version: the
       // customer's own route on it first, else the product's), every department TO_COME (a true "not started"); null: no line names a
       // product, or no product has a route yet. Never an invented route.
-      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional() })),
+      // owr-s2-2 (web A's ask, P2; prototype portal.js:16 lastNews, :27-29 the List's "Last news"): the newest line of the row's ONE order
+      // log the customer may read (the faces ALLOW-list: its own people by name, every factory person "The factory"; never a worker, an
+      // office note or an office series) — its word key and when; null: none yet. Read over the row's own records (the order or Draft/
+      // Sent order, its lines, the request an order came from, its shipments); the order's files' rows are not read here.
+      items: z.array(row.extend({ kind: z.enum(SHEET_ROW_KINDS), status: status.nullable(), values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,

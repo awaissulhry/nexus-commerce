@@ -14,7 +14,7 @@ import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
 import { ADDRESSES, catalogueRead, draftRecord, lineOf, pastOrder, styleDetail, STYLES } from './design-data'
 // F-CP-150: the draft order page.
 import { LINE_TROUSERS } from './design-data'
-import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, reorderHeldKey, whoMayOrder } from './model'
+import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, whoMayOrder } from './model'
 // F-CP-151: the draft's files.
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
 import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf } from './model'
@@ -691,7 +691,7 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     for (const locale of ['it', 'en'] as const) {
       expect(t(locale)('draftPage.sendHeld', { names: 'Marta Esempio' })).toContain('Marta Esempio')
       expect(td(locale)('head.shared'), `head.shared ${locale}`).not.toMatch(/^head\.|\{/)
-      for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld', 'draftPage.reorderHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
+      for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
     }
     // od-w1.2 (S1-B3): the factory reads it from the first save — never "work starts only when you send it".
     expect(td('en')('head.shared')).toBe('The factory reads this draft from the first save.')
@@ -715,8 +715,6 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(draftDiscardHeld(draftRecord({ request: { may: { send: false, withdraw: false, discard: false } } }).request, FACTS)).toBe('draftPage.discardHeld')
     expect(draftDiscardHeld(draftRecord({ request: { may: { send: false, withdraw: false, discard: true } } }).request, FACTS)).toBeNull()
     expect(draftDiscardHeld(draftRecord().request, { ...FACTS, preview: true })).toBe('held.preview')
-    expect(reorderHeldKey(false)).toBe('draftPage.reorderHeld')
-    expect(reorderHeldKey(true)).toBeNull()
   })
 
   it('a 409 keeps what was typed: ONE banner says the draft changed and who changed it (once the API names them)', () => {
@@ -1035,10 +1033,18 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
 // ---- follow-up 22 (cp-fx12; design 12 §2 Doors): the start's four ways are actions — the design system's Card that is a button,
 // never a radio (an arrow key moved AND picked there: ArrowDown from "Describe it" started a "Pick styles" draft by mistake) -------
 
-describe('od-fx10 (re-walk 1): one name for one product in the price card and the table; "Add from" kept together', () => {
-  it('W-19: the three ways of "Add from" sit in one group that never wraps', () => {
-    expect(readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('<span className="fw-pno-addways">') // owb-po-f1c: the window's host draws "Add from"
-    expect(readFileSync(new URL('./neworder.css', import.meta.url), 'utf8')).toMatch(/\.fw-pno-addways \{\n  display: inline-flex;\n  flex-wrap: nowrap;/)
+// owr-s2-12 P4 (R5 P4; moved on purpose — was od-fx10 W-19 "the three ways of Add from sit in one group"): the row is gone; "Remake of
+// order N" in the Subject links that order (the server's owr-s2-2 contract); the catalogue's "Add to order" and Products' "Order it
+// again…" still open the window with their own door (?styles=, ?way=reorder&reorder=).
+describe('owr-s2-12 P4: no "Add from" row; "Remake of order N" in the Subject', () => {
+  it('the window\'s host draws no "Add from" row, and asks the remake once the Subject is left', () => {
+    const page = readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')
+    expect(page).not.toContain('fw-pno-addways')
+    expect(page).not.toContain("dw.t('add.from')")
+    expect(page).toContain('slots={{ panels }}')
+    expect(page).toContain("onHeaderLeave: (field) => void saveHeader(field).then((ok) => (ok && field === 'subject' ? remakeIfNamed() : undefined))")
+    expect(page).toContain('remakeInto(api, current.request.id, { version, yourNumber: number }, key)')
+    expect(readFileSync(new URL('./neworder.css', import.meta.url), 'utf8')).not.toContain('.fw-pno-addways')
   })
 })
 

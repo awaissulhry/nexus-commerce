@@ -202,9 +202,6 @@ export function draftDiscardHeld(request: Pick<DraftRequest, 'may'>, facts: Writ
   return writeHeld(facts) ?? (mayOf(request).discard ? null : 'draftPage.discardHeld')
 }
 
-/** Reorder copies a past order: a colleague whose access shows no orders sees it held with why (D11). */
-export const reorderHeldKey = (mayOrder: boolean): string | null => (mayOrder ? null : 'draftPage.reorderHeld')
-
 /** The draft as one of the page's states (the view draws one banner and the right cards for each). */
 export type DraftState = 'empty' | 'partly' | 'held' | 'sent' | 'refused' | 'withdrawn' | 'accepted'
 

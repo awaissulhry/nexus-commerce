@@ -131,7 +131,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'th-223-requests-failed', label: 'The requests could not be read', model: betaCase(() => ({ requests: { state: 'error', rows: [], complete: true } })), note: 'Said in words with Try again; the orders still show (never drawn as “no requests”).' },
     { id: 'th-223-empty', label: 'Nothing yet, for who may order: New order', model: betaCase(() => ({ read: bandRead(betaOrdersRead('OPEN', []), [], []), rows: [], requests: { state: 'ready', rows: [], complete: true } })) },
     { id: 'th-223-empty-viewer', label: 'Nothing yet, for who may not order (no New order)', model: betaCase(() => ({ read: bandRead(betaOrdersRead('OPEN', []), [], []), rows: [], requests: { state: 'ready', rows: [], complete: true } }), false), note: 'G1-B11: the words never name New order to a person who cannot order.' },
-    { id: 'th-223-no-prices', label: 'A colleague without prices', model: betaCase(() => ({ read: betaRead(null, { seesPrices: false }) })), note: 'No Net value column at all and one quiet line: “Prices are not part of your access”.' },
+    { id: 'th-223-no-prices', label: 'A colleague without prices', model: betaCase(() => ({ read: betaRead(null, { seesPrices: false }) })), note: 'One quiet line: “Prices are not part of your access” (owr-s2-3: the List has no money column for anybody).' },
     { id: 'normal', label: 'Brand Alpha: everything open (busy)', model: listCase() },
     { id: 'chip-empty', label: 'Nothing in a group', model: listCase(() => ({ group: 'READY', read: bandRead(ordersRead('OPEN', []), ROWS, []), rows: [] })) },
     { id: 'loading', label: 'Loading', model: listCase(() => ({ state: 'loading', read: null, rows: [] })) },

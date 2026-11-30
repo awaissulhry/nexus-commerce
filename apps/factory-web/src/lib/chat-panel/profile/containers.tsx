@@ -394,7 +394,8 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
           },
         }}
       />
-      {/* owr-s1-7b (mount line 4b): "Delete this group?" (owr-s1-5) — the group's picture, name and people; DELETE …?version= through the
+      {/* owr-s1-7b (mount line 4b): "Delete this group?" (owr-s1-5) — the group's picture, name, messages (owr-s1-9: the info's
+          messageCount, "{n} messages · {people}" as chat.js:227-229) and people; DELETE …?version= through the
           door's port; refusals in its words. Deleted: "The group is deleted.", the list reads again and shows (the chat is gone). */}
       <GroupDeleteWindow
         open={deleting && answer?.may.delete === true}
@@ -402,7 +403,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
         api={api}
         group={
           deleting && groupId && answer
-            ? { id: groupId, version: version ?? 0, name: answer.title.groupName ?? '', picture: <HeroPicture picture={answer.picture} photoUrl={photoUrl} px={40} />, messages: null, people: people0 }
+            ? { id: groupId, version: version ?? 0, name: answer.title.groupName ?? '', picture: <HeroPicture picture={answer.picture} photoUrl={photoUrl} px={40} />, messages: answer.messageCount ?? null, people: people0 }
             : null
         }
         onClose={() => setDeleting(false)}
