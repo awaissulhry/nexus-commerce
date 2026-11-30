@@ -453,6 +453,16 @@
   .fw-lt-table tr.fw-lt-main > td.fw-lt-span {
     flex: 1 1 100%;
   }
+  /* owr-s2-4 step 3 (O10): the ONE Sizes cell takes the whole row of the card, its label above (as a fact). */
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes {
+    flex: 1 1 100%;
+  }
+  .fw-lt-table tr.fw-lt-main > td.fw-lt-sizes::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--nds-text-muted);
+    font-size: var(--nds-font-size-xs);
+  }
   .fw-lt-table td.fw-lt-empty {
     display: none;
   }
@@ -492,3 +502,29 @@
 .fw-lt { container: fw-lt / inline-size; }
 .fw-lt-cards { grid-template-columns: minmax(0, 1fr); }
 @container fw-lt (min-width: 860px) { .fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* owr-s2-4 step 3 (O10; prototype rec.js linesTable "Sizes"): ONE Sizes cell per line, "S 2 · M 3 · L 1"; a press opens the per-size
+   editor. The button reads as the cell's words (a quiet field), the focus ring is the DS one. Tokens only. */
+.fw-lt-table .fw-lt-sizes {
+  text-align: start;
+  white-space: normal;
+}
+.fw-lt-sizesbtn {
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-sm);
+  padding: var(--nds-space-4) var(--nds-space-8);
+  cursor: pointer;
+  width: 100%;
+}
+.fw-lt-sizesbtn:hover {
+  border-color: var(--nds-border);
+}
+.fw-lt-sizesbtn:focus-visible {
+  box-shadow: var(--nds-focus-ring);
+  outline: none;
+  outline-offset: 1px;
+}

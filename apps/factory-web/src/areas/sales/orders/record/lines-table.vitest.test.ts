@@ -48,6 +48,8 @@ describe('F-OL-01 (d): columns by reader', () => {
     const owner = linesReaderOf(canOf('owner'))
     expect(owner).toEqual({ writes: true, prices: true, salesHint: false, moves: true })
     expect(columnsOf(owner, ['50', '52'], true).map((column) => column.key)).toEqual(['colour', 'size', 'size', 'pieces', 'unitPrice', 'lineTotal', 'readyBy', 'more'])
+    // owr-s2-4 step 3 (O10, pin moved): on the real page the line has ONE Sizes cell; the column per size is the per-size editor a press opens.
+    expect(columnsOf(owner, ['50', '52'], true, true).map((column) => column.key)).toEqual(['colour', 'sizes', 'pieces', 'unitPrice', 'lineTotal', 'readyBy', 'more'])
   })
 
   it('Sales: no money column anywhere and one line why; Finance reads prices, types nothing; Read-only: plain numbers, no ⋯', () => {

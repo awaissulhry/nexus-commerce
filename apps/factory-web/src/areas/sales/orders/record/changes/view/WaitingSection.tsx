@@ -272,7 +272,8 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         {item.face === 'request' ? (
           <>
             {/* Answer… opens the ONE review window on this page — only for the team that answers the kind (the others read who does). */}
-            {item.mine && request && <AnswerDoor request={request} model={model} />}
+            {/* owr-s2-4 (M-48; prototype rec.js waitingGroups): on the real page ONE plain button per row (the page's filled button is the head's). */}
+            {item.mine && request && <AnswerDoor request={request} model={model} plain={!!model.flow} />}
           </>
         ) : item.face === 'problem' ? (
           // L2: a pointer — the problem is answered on Production › Problems & holds (its Reply lives there).
@@ -285,8 +286,9 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         ) : (
           <WaitingDoorView door={door} order={order} model={model} actions={actions} here="changes" />
         )}
-        {/* F-OC-302: the ONE row ⋯ — Discuss a request (by its reference: the customer reads its own words) · Copy link to this row. */}
-        <RowMenu order={order} prefix={model.prefix} label={t('changesTab.menu.label')} anchor={item.anchor} discuss={request && model.people?.mayNote !== false /* fx6 (walk 1): Discuss only with threads.post */ ? { part: t('discuss.request', { kind: w.t(`parts.request.kind.${request.kind}`) }), target: { kind: 'OrderChangeRequest', id: request.id } } : null} discussLabel={request ? t('changesTab.menu.discussRequest', { kind: w.t(`parts.request.kind.${request.kind}`).toLocaleLowerCase(locale) }) /* fx8 */ : null} />
+        {/* F-OC-302: the ONE row ⋯ — Discuss a request (by its reference: the customer reads its own words) · Copy link to this row.
+            owr-s2-4 (M-48): the design's row has ONE button and no ⋯ — on the real page the ⋯ is not drawn (the chat is the panel's). */}
+        {model.flow ? null : <RowMenu order={order} prefix={model.prefix} label={t('changesTab.menu.label')} anchor={item.anchor} discuss={request && model.people?.mayNote !== false /* fx6 (walk 1): Discuss only with threads.post */ ? { part: t('discuss.request', { kind: w.t(`parts.request.kind.${request.kind}`) }), target: { kind: 'OrderChangeRequest', id: request.id } } : null} discussLabel={request ? t('changesTab.menu.discussRequest', { kind: w.t(`parts.request.kind.${request.kind}`).toLocaleLowerCase(locale) }) /* fx8 */ : null} />}
       </div>
     </div>
   )

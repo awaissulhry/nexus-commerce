@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { PRINT_AGAIN_REASONS, SMALL_CHANGE_NOTE_MAX } from '@nexus/factory-domain/production/print-start/prints'
+import { PRINT_AGAIN_REASONS, PRINT_PAGE_KINDS, SMALL_CHANGE_NOTE_MAX } from '@nexus/factory-domain/production/print-start/prints'
 
 /**
  * "Print again" and the print sheet (owb- order workflow, S3 ss2 step 2.3; the Shape of build/briefs/owb-ss2.md + S3 lead settle
@@ -15,7 +15,8 @@ export const printAgainContract = defineContract({
     reason: z.enum(PRINT_AGAIN_REASONS),
     /** Required on SMALL_CHANGE (the floor reads it with the design). */
     note: z.string().trim().max(SMALL_CHANGE_NOTE_MAX).nullish(),
-    pages: z.array(input({ salesOrderLineId: id(), page: z.number().int().min(1).max(500) })).max(200),
+    /** owr-s3-6: `kind` MEASUREMENTS — the line's measurement page (page 1; a reader of measurements only); left out: its design page. */
+    pages: z.array(input({ salesOrderLineId: id(), page: z.number().int().min(1).max(500), kind: z.enum(PRINT_PAGE_KINDS).optional() })).max(200),
     cards: z.array(input({ bundleId: id() })).max(2000),
   }),
   response: { 201: output({ printId: id(), printNo: z.number().int(), solvedCalls: z.number().int() }) },
@@ -104,6 +105,12 @@ export const listPlacementsContract = defineContract({
       pages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
       /** The order was printed (its FIRST print): "Print this page again…" is offered to the people who print. */
       printed: z.boolean(),
+      /**
+       * owr-s3-6 (COVERAGE O2; prototype ui.js qrModal's Measurement-page switch): each goods line's measurement page (its newest
+       * measurement sheet, page 1) and the places saved on them — body data: only for a reader of measurements (else both empty).
+       */
+      measurementPages: z.array(output({ salesOrderLineId: id(), label: z.string(), fileId: id(), contentType: z.string() })),
+      measurementPlacements: z.array(placementView),
     }),
   },
 })
@@ -119,6 +126,24 @@ export const savePlacementContract = defineContract({
     pageWidthMm: z.number().max(2000),
     pageHeightMm: z.number().max(2000),
     /** The place's version as read (a second save moves it); left out for a new place. */
+    version: z.number().int().min(1).optional(),
+  }),
+  response: { 200: placementView },
+})
+
+// ---- owr-s3-6 (COVERAGE O2): the scan code's place on a MEASUREMENT page (its own table: the design table keeps a code off body data) ----
+export const saveMeasurementPlacementContract = defineContract({
+  params: input({ orderId: id(), salesOrderLineId: id() }),
+  body: input({
+    /** The line's newest measurement sheet (the page the print draws). */
+    fileId: id(),
+    /** Its first page (the print draws page 1 of a measurement sheet). */
+    page: z.number().int().min(1).max(500),
+    xMm: z.number().min(0).max(2000),
+    yMm: z.number().min(0).max(2000),
+    sizeMm: z.number().min(0).max(2000),
+    pageWidthMm: z.number().max(2000),
+    pageHeightMm: z.number().max(2000),
     version: z.number().int().min(1).optional(),
   }),
   response: { 200: placementView },

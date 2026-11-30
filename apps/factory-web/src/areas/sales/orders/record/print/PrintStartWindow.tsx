@@ -61,8 +61,10 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
   const key = useRef<{ body: string; key: string } | null>(null)
   // owb-ss-lm2a: the saved places, the pages drawn, the first line's route, Place the scan code at a piece.
   const [placements, setPlacements] = useState<readonly Placement[]>([])
+  // owr-s3-6 (COVERAGE O2): the code's places on the measurement pages (their own rows); Place the scan code opens on the page tapped.
+  const [measurePlacements, setMeasurePlacements] = useState<readonly Placement[]>([])
   const [routeNos, setRouteNos] = useState<readonly number[]>([])
-  const [placing, setPlacing] = useState<string | null>(null)
+  const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
   const { departments } = useDepartments(api)
 
   const load = useCallback(() => {
@@ -78,7 +80,10 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
   // The places of the code (a reader who may not read them sees the usual place: nothing is said).
   const loadPlaces = useCallback(() => {
     readPlacements(api, orderId)
-      .then((answer) => setPlacements(answer.placements))
+      .then((answer) => {
+        setPlacements(answer.placements)
+        setMeasurePlacements(answer.measurementPlacements)
+      })
       .catch(() => undefined)
   }, [api, orderId])
   useEffect(() => loadPlaces(), [loadPlaces])
@@ -115,10 +120,10 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
         ...piece,
         pages: piece.pages.map((page) => {
           const value = drawn.get(drawKeyOf({ fileId: page.fileId, page: 1 }))
-          return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(placements, page.salesOrderLineId, page.fileId, 1) }
+          return { ...page, drawn: value && value !== 'failed' ? value : null, drawFailed: value === 'failed', saved: savedOf(page.kind === 'MEASUREMENTS' ? measurePlacements : placements, page.salesOrderLineId, page.fileId, 1) }
         }),
       })),
-    [pieces, drawn, placements],
+    [pieces, drawn, placements, measurePlacements],
   )
 
   const held = startHeldOf({ may, preview, reason, busy })
@@ -173,7 +178,7 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
             setProblem(null)
           },
           onStart: () => void start(),
-          onPlace: (salesOrderLineId) => setPlacing(salesOrderLineId),
+          onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
         }}
       />
       {placing ? (
@@ -184,7 +189,8 @@ function Container({ open, onClose, companyId, orderId }: PrintStartWindowProps)
           }}
           companyId={companyId}
           orderId={orderId}
-          atPiece={placing}
+          atPiece={placing.salesOrderLineId}
+          atPage={placing.kind}
           back="print"
         />
       ) : null}

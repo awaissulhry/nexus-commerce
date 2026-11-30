@@ -16,6 +16,11 @@ import { useFlowWords } from '../../record/flow-words'
 import { cellsOf, confirmAsOf, confirmHeldOf, missingOf, openDetailsOf, productHeldOf, promiseProblemOf, sizesTextOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
+import type { ReadPictures } from '../../../../../lib/record-picture/cache'
+// owr-s2-4 step 5 (M-2): the draft parts' own look comes with the window — opened from Incoming or the sheet (no draft page loaded) its
+// two days stood one under the other and its open details had a bullet dot.
+import '../../../../../lib/order-draft/order-draft.css'
 import './office-draft.css'
 
 export interface ConfirmWindowModel {
@@ -28,6 +33,8 @@ export interface ConfirmWindowModel {
   readonly writeHeld: string | null
   /** Today in the company's zone (YYYY-MM-DD): a promised day before it is refused. */
   readonly today: string
+  /** owr-s2-4 step 5 (O13): the order's picture — the page's ONE batch read of the request's picture (absent: a design case, the shirt). */
+  readonly picture?: { readonly read: ReadPictures | null } | null
 }
 
 /**
@@ -66,7 +73,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
   return (
     <WindowShell
       open
-      size="lg"
+      size="md" /* owr-s2-4 step 5 (M-2): the design's window is 560 wide (prototype office.js officeModal confirm) */
       icon={Check}
       tone="blue"
       onClose={() => actions?.onClose?.()}
@@ -76,8 +83,10 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     >
       <div className="fw-od-dialog">
         <div className="fw-od-cfcard">
+          {/* owr-s2-4 step 5 (O13; prototype office.js confirm card): the order's picture through the ONE batch read (the request's
+              picture, as the Draft / Sent page draws it); a design case without the read keeps the shirt. */}
           <span className="fw-od-cfcard-pic" aria-hidden="true">
-            <Shirt size={26} />
+            {model.picture ? <RecordPicture source="portalOrder" recordId={record.request.id} number={record.request.number ?? title} size="board" read={model.picture.read} /> : <Shirt size={26} />}
           </span>
           <span className="fw-od-cfcard-said">
             <strong>{[record.request.number, title].filter(Boolean).join(' · ')}</strong>
@@ -110,7 +119,8 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           </YellowLine>
         ) : null}
         {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
-        <div className="fw-od-fields">
+        {/* owr-s2-4 step 5 (M-2): the two days side by side (one under the other on a phone), as the design. */}
+        <div className="fw-od-fields fw-od-two">
           <Field label={f('cf.promised')} error={promise ? f(promise) : undefined}>
             <Input type="date" value={confirm.promise} min={model.today} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promise ? true : undefined} />
           </Field>
@@ -119,13 +129,15 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           </Field>
         </div>
         {/* owb-of-lm10 (prototype): the promise said once, in a blue note under the two days. */}
-        <Banner tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('lm.confirm.promiseTitle')}>
-          {f('cf.promiseHint')}
-        </Banner>
+        {/* owr-s2-4 step 5 (M-2): the blue note says its sentence ONCE (the design's words), no bold title repeating it. */}
+        <Banner tone="info" icon={<CalendarDays size={18} aria-hidden />} title={f('owr.confirm.promiseNote')} />
         {rows.map((row) => {
           const entry = confirm.entries[row.id]
           if (!entry) return null
           const needs = missingOf(row, entry)
+          // owr-s2-4 step 5 (M-2): a row with nothing to decide draws no block ("Decided" + "As in the draft" are not the design's); who
+          // sees prices keeps its unit price field (the price is set at the confirm), nothing more.
+          if (!entry.needs && entry.styleId && needs.length === 0 && !record.seesPrices) return null
           const colours = entry.styleId ? (model.details[entry.styleId]?.colourways ?? []).filter((colourway) => colourway.status === 'ACTIVE') : []
           const colour = colours.find((colourway) => colourway.id === entry.colourwayId) ?? null
           const offered = colour?.offeredSizes ?? []
@@ -134,7 +146,6 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
               <div className="fw-od-parthead">
                 <strong>{rowLabelOf(row, t)}</strong>
                 {row.sizing ? <Tag tone="info">{t(`siz.${row.sizing}`)}</Tag> : null}
-                {needs.length === 0 ? <Tag tone="success">{t('state.DECIDED')}</Tag> : null}
                 {!entry.styleId ? (
                   <Tag tone="danger">
                     <CircleAlert size={12} aria-hidden /> {f('cf.noProduct')}
@@ -189,9 +200,6 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
                 </div>
               ) : (
                 <div className="fw-od-fields">
-                  <p className="fw-od-quiet">
-                    {t('cf.fromDraft')}: {entry.sizesText.replace(/:/g, ' × ')}
-                  </p>
                   {record.seesPrices ? (
                     <Field label={`${t('cf.unit')} · ${t('cf.listPrice')}`}>
                       <Input value={entry.unitPrice} inputMode="decimal" onChange={(event) => actions?.onEntry?.(row.id, { unitPrice: event.target.value })} />

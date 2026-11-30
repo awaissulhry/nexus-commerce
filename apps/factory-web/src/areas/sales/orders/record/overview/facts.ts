@@ -106,3 +106,23 @@ export function noteFailureOf(problem: string): Phrase {
   return { key: words[problem] ?? 'problem.write.internal' }
 }
 // ---- end F-OO-210
+
+// ---- owr-s2-4 step 2 (O9; prototype rec.js orderBody "Order facts"): the design's six facts first, today's rows under "More facts" ----
+/** How the order ships, as the design says it: by our warehouse · together with other orders · alone, in its own box · not chosen yet. */
+export type DeliveryWay = 'WAREHOUSE' | 'TOGETHER' | 'ALONE' | null
+
+/**
+ * The order's delivery way from what is read: a warehouse leg (S3) → by our warehouse; a shipment that carries another order too →
+ * together; a shipment of this order alone → alone, in its own box; no shipment yet → null ("Not chosen yet": the way is chosen when it
+ * ships). Never a way that is not on a record.
+ */
+export function deliveryWayOf(order: { readonly chain: { readonly shipments: readonly { readonly orders?: readonly { readonly id: string }[] | undefined }[] } }, legs: readonly unknown[] | null | undefined): DeliveryWay {
+  if ((legs ?? []).length > 0) return 'WAREHOUSE'
+  const shipments = order.chain.shipments
+  if (shipments.length === 0) return null
+  return shipments.some((shipment) => (shipment.orders ?? []).length > 1) ? 'TOGETHER' : 'ALONE'
+}
+
+/** The pieces of the order: its lines' pieces (a charge line is not a piece). */
+export const orderPiecesOf = (order: { readonly lines: readonly { readonly quantity: number; readonly feeKind?: string | null }[] }): number => order.lines.filter((line) => !line.feeKind).reduce((sum, line) => sum + line.quantity, 0)
+// ---- end owr-s2-4 step 2
