@@ -48,7 +48,8 @@
 
 /// An order request from the portal (SAL-072, SAL-073, SAL-074; design portal.customer.neworder): a draft kept with us
 /// while the customer (or the office for it, OD s.1) builds it (the portal's "Draft saved 10:42"), then sent with a number of the company's
-/// PORTAL_REQUEST series ("our request RQ-0087"). The office makes the order or a quote from it (ACCEPTED, naming it) or
+/// PORTAL_REQUEST series ("our request RQ-0087": the office's only) and the customer's own "Your order n" (customerSeq, owr-s2-22).
+/// The office makes the order or a quote from it (ACCEPTED, naming it) or
 /// refuses it in words (REFUSED); the customer may withdraw it before that (WITHDRAWN). DRAFT → SENT → ACCEPTED | REFUSED
 /// | WITHDRAWN; the last three are final. A draft is deleted when the customer discards it (it has no number); nothing
 /// else is ever deleted. Its lines and sizes change only while it is a DRAFT.
@@ -129,6 +130,15 @@ model PortalOrderRequest {
   /// Who set the picture: a person of the customer or of the office.
   pictureSetById String?                 @db.Uuid
   // ── end owb-b1
+  // ── owr-s2-22 (lead 14, 2026-11-30; design prototype core.js:352 `portalNo`: every sent order is "Your order n")
+  /// The customer's own number of the order ("Your order 7"), given by the DATABASE at its first Send (DRAFT → SENT), never by
+  /// the app, and never changed after (a Send after "Take it back" keeps it; the …_owr_s2_portal_no_guards triggers): the next
+  /// of the customer's ONE series per tenant, company and customer, which it shares with SalesOrder.customerSeq — so the order
+  /// made from it at Confirm (or from the quote it became) says the SAME number, and an order the office makes meanwhile takes
+  /// the next one. Null on a draft never sent (D7: no number on a draft; a draft taken back keeps its number, the portal shows
+  /// none until it is sent again). Per customer, so it tells nothing of other customers; its customer's portal reads it.
+  customerSeq    Int?
+  // ── end owr-s2-22
 
   company    Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   party      Party                    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -146,6 +156,8 @@ model PortalOrderRequest {
   lineColumnUses OrderLineColumnUse[] @relation("OrderLineColumnUseRequest")
 
   @@unique([tenantId, companyId, number])
+  // owr-s2-22: the customer's own number, once per company and customer (as SalesOrder's).
+  @@unique([tenantId, companyId, partyId, customerSeq])
   // The target of its lines' reference: a line of the same party.
   @@unique([tenantId, partyId, id])
   // The office's Approvals source (what waits) and the customer's drafts.
