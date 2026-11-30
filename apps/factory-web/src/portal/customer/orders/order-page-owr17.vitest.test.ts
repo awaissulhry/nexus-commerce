@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
-import { BRAND_ALPHA } from '../../../lib/testing/two-brands'
+import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
 import { ClaimWindowBody, type ClaimWindowModel } from './view/ClaimWindow'
 import { WrittenLook } from './view/overview/LookCards'
@@ -79,7 +79,8 @@ describe('S2-6 — "Ask for a change": the design’s three doors (Change a line
   })
 
   it('wall: the window names the customer’s own order only — never an office series, never another brand', () => {
-    const html = draw()
+    // Brand Beta's window (its own address) holds nothing of Brand Alpha
+    const html = draw({ subtitle: 'Your order 3 · Beta jackets', sheetHref: `/p/${BRAND_BETA.code}/orders` })
     expect(textOf(html)).not.toMatch(/\b(SO|RQ|SH)-/)
     expect(scanText(html, BRAND_ALPHA)).toEqual([])
   })
