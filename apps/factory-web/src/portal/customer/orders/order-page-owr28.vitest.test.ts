@@ -13,6 +13,7 @@ import type { OrderBookModel } from './book-doors'
 import { MARCO } from '../book/fixtures'
 import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutPrices } from './design-data'
 import { withGroupWords } from './files-tab'
+import { orderBandOf } from './band'
 import { overviewOf } from './overview/model'
 import { linesAnswerOf } from './overview/look'
 import { waitingHrefOf } from '../production/model'
@@ -392,5 +393,26 @@ describe('M-7 — What changed: each ask of the customer is ONE story under "Ask
     expect(view).toContain('const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7')
     expect(view).toContain('stories={stories} />')
     expect(read('../../../lib/change-log/OrderChangeLog.tsx')).toContain('const rows = useMemo(() => withStories(state.rows, stories), [state.rows, stories]) // owr-s2-28 step 7')
+  })
+})
+
+// ── step 8 · the band: "Your order n · subject · state", NO "Your ref." (lead 04, shared-asks 20:04; P/rec.js orderBand ref none) ────────
+describe('S2-6 / M-40 — the portal order band holds no "Your ref. X"; their PO stays in Order facts › Your reference', () => {
+  it('the order page: no ref in the band; Order facts still says Your reference', () => {
+    const record = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, subject: 'Race suits 2027' })
+    const band = orderBandOf({ words: orderWords('en'), record, prefix: PREFIX, facts: { ask: { held: null } } })
+    expect(band.refs ?? null).toBeNull()
+    expect(band.title).toBe('Your order 11 · Race suits 2027')
+    expect(JSON.stringify(band, (_key, value) => (typeof value === 'function' ? undefined : value))).not.toContain(record.order.customerRef!)
+    const facts = textOf(render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null } }), record, actions: {} })))
+    expect(facts).toContain(`Your reference ${record.order.customerRef}`)
+  })
+
+  it('the Draft/Sent page and its design case: no ref in the band; its Order facts keep "Your reference"', () => {
+    const page = read('./RequestOrderPage.tsx')
+    expect(page).toContain('          refs: null,\n')
+    expect(page).not.toContain('refs: shown.customerRef')
+    expect(read('./request/fixtures.ts')).toContain('refs: null, // owr-s2-28 step 8')
+    expect(read('./view/RequestOrderView.tsx')).toContain("{ id: 'ref', label: t('facts.ref'), value: frame.customerRef ?? t('facts.none') },")
   })
 })
