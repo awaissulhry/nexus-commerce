@@ -22,7 +22,6 @@ import { lockCells, reserveReleased, tenantOf } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
 import { freightView } from './freight'
-import { assertNotOnHold } from '../../parties/holds/stops'
 // owb- (order workflow, S3 ss1 step 1.2): our warehouse first.
 import { legOf, planLegInCommand, refusedLeg, warehouseDestinationOf } from '../warehouse-leg/store'
 import { leavingWarningsOf } from '../warehouse-leg/payment' // owr-s3-4: paymentDue on the shipment read
@@ -477,8 +476,8 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
   const carrierName = carrierNameFor(transportBy, carrierCode)
 
   const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
-    // B-W2b-290 (SAL-023): no new shipment while the customer is on hold for the order's company (409 in words).
-    await assertNotOnHold(tools.tx, { partyId: order.partyId, companyId: order.companyId }, 'SHIPMENT')
+    // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
+    // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
     const id = newId()
     const number = await allocateNumber(tools, { companyId: order.companyId, kind: 'SHIPMENT' }, { type: 'Shipment', id })
     await tools.tx.shipment.create({

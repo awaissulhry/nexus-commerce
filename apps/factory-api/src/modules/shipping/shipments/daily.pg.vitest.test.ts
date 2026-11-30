@@ -266,6 +266,16 @@ describe('a partial shipment from finished-goods stock and its backorder (LOG-00
     expect((await ok('companyB', 'GET', '/shipping/ready')).orders).toEqual([])
   })
 
+  // owr-s2-21 (the Owner, 2026-11-30 13:02, "Follow the design": a customer hold stops only NEW orders and the office's Confirm; running
+  // orders go on and CAN ship). SO-0002's customer goes on hold with company A (an account hold, a quality dispute) here; SB is planned,
+  // packed and leaves under it (the next three tests, unchanged), then the hold is released.
+  it('owr-s2-21: SO-0002’s customer goes on hold with company A — its running order still plans, packs and ships (below)', async () => {
+    const [order] = await admin<{ partyId: string; companyId: string }>(`SELECT "partyId", "companyId" FROM "SalesOrder" WHERE id = $1`, [so2()])
+    S.hold = newId()
+    await admin(`INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt") VALUES ($1, $2, $3, $4, 'QUALITY_DISPUTE', 'A made-up dispute about last season.', now())`, [S.hold, A.tenant, order!.partyId, order!.companyId])
+    expect(await admin(`SELECT 1 FROM "PartyHold" WHERE id = $1 AND "releasedAt" IS NULL`, [S.hold])).toHaveLength(1)
+  })
+
   it('plans SB with part of SO-0002: the backorder per line and size, and the list of orders with a backorder', async () => {
     const sb = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), lines: [{ workOrderSizeId: blk52(), quantity: 1 }] }, 201)).shipment
     S.sb = sb.id
@@ -357,6 +367,15 @@ describe('a partial shipment from finished-goods stock and its backorder (LOG-00
     const stock = await ok('production', 'GET', `/inventory/finished?workOrderId=${wo1()}`)
     const item = (stock.items as Json[]).find((entry) => entry.id === scheduleA.finishedItemId || entry.itemId === scheduleA.finishedItemId)
     expect(item?.onHand ?? 0).toBe(0)
+  })
+
+  it('owr-s2-21: SB left while its customer was on hold (planned, packed and shipped under it); the hold is then released', async () => {
+    expect((await ok('warehouse', 'GET', `/shipping/shipments/${S.sb}`)).shipment.status).toBe('SHIPPED')
+    expect(await admin(`SELECT 1 FROM "PartyHold" WHERE id = $1 AND "releasedAt" IS NULL`, [S.hold])).toHaveLength(1)
+    const left = await admin(`SELECT 1 FROM "AuditLog" WHERE action = 'shipping.left' AND "recordId" = $1`, [S.sb])
+    expect(left).toHaveLength(1)
+    // op-fx2: a hold is released with when, by whom and why, all three.
+    await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Test over' WHERE id = $1`, [S.hold, newId()])
   })
 })
 
