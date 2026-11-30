@@ -125,7 +125,7 @@
       "archived": "Archived: restore it to change it.",
       "right": "Your role cannot keep size curves."
     },
-    "how": "On a quote: a style block’s ⋯ › Fill by curve, type the total, the sizes stay editable.",
+    "how": "On a quote: Style actions › Fill by curve on a style block, type the total, the sizes stay editable.",
     "keys": {
       "new": "New curve"
     },

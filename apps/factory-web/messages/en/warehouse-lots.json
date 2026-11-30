@@ -562,7 +562,7 @@
       "empty": "No lots yet",
       "emptyBody": "Lots are made when goods are received (or with the opening stock).",
       "receive": "Receive goods",
-      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (row ⋯)."
+      "decideWhere": "Several lots that pass their checks are released here (select them: Release N lots); blocking, rejecting, a single release and the Cr VI result happen in Compliance › Tests & substances (the Actions menu on the lot’s row)."
     },
     "view": {
       "waiting": "Waiting for release (on hold)",
