@@ -59,6 +59,30 @@
       "title": "Sizes",
       "range": "Sizes {range}.",
       "info": "The sizes of this product. Sizes & measurements holds the size table and how to measure."
+    },
+    "techPack": {
+      "title": "Tech pack",
+      "info": "The tech pack of your design, as the factory made it for you: the pictures, the logos, the materials and the sizes. It has no price.",
+      "newestBefore": "The newest one is",
+      "version": "version {version}",
+      "newestAfter": ". Work from the newest one.",
+      "none": "No tech pack yet. The factory makes it when the design is ready.",
+      "row": "Tech pack {label}",
+      "language": {
+        "en": "English",
+        "it": "Italian"
+      },
+      "parts_one": "{count} part",
+      "parts_other": "{count} parts",
+      "newestTag": "Newest",
+      "superseded": "Superseded",
+      "download": "Download",
+      "downloadOf": "Download tech pack {label}",
+      "downloadHeld": "Downloads are not part of your access.",
+      "busy": "Wait: a tech pack is downloading.",
+      "downloadFailed": "The PDF could not be downloaded. Try again.",
+      "failed": "The tech packs could not be read.",
+      "retry": "Try again"
     }
   },
   "sizes": {

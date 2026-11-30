@@ -1,0 +1,6 @@
+/* owb-pd-wf2 (W10; prototype PROD_ST active = green): the DS success pill is blue in this theme, so a product's Active chip takes
+   the grid's emerald tone (light and dark from the tokens), as the order sheet's life chips do (lib/order-cells, owr-s2-5). */
+.nds-pill.fw-pd-st.is-emerald {
+  color: var(--nds-grid-tone-emerald-fg);
+  background: var(--nds-grid-tone-emerald-bg);
+}
