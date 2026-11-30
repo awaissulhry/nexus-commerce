@@ -90,7 +90,9 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
     // owr-s5-19 step 12: + the card's picture names the basket too (the shirt mark's number) — 5.
     expect(source('./home/view/ForYouList.tsx').match(/basketNameOf\(item\.code\)/g)).toHaveLength(5)
     expect(source('./home/view/BasketHomeView.tsx')).toContain('<bdi className="fw-bk-code">{basketNameOf(row.code)}</bdi>')
-    expect(source('./steps/view/StepsWindowView.tsx')).toContain('<bdi className="fw-bk-code">{basketNameOf(basket.code)}</bdi>')
+    // owr-s5-19 step 6: a Choose row hands the name to ChooseWords (bold, with 'label · n pieces' under it) and to its picture.
+    expect(source('./steps/view/StepsWindowView.tsx')).toContain('<ChooseWords name={basketNameOf(basket.code)}')
+    expect(source('./steps/view/StepsWindowView.tsx')).toContain('<bdi className="fw-bk-code">{name}</bdi>')
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('{head.label ?? basketNameOf(head.code)}')
     expect(source('../leader/view/parts.tsx').match(/basketNameOf\(look\.code\)/g)).toHaveLength(2)
     expect(source('../leader/view/LeaderHomeView.tsx')).toContain('<bdi>{basketNameOf(person.holds.code)}</bdi>')
