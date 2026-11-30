@@ -832,6 +832,8 @@ export const FLOOR_NO_TILE: ReadonlyArray<{ readonly id: string; readonly title:
   { id: 'floor.board', title: 'Board', titleIt: 'Tabellone', href: '/floor/board', permission: 'floor.lead' },
   // owb-fl9: Chains — the device's chain, one step, its lots, +12 / −12.
   { id: 'floor.chains', title: 'Chains', titleIt: 'Catene', href: '/floor/chains' },
+  // owr-s5-3: Chat — "Floor · everybody" and one chat per basket; its tab shows only while the site's FLOOR_CHAT gate is ON (D13).
+  { id: 'floor.chat', title: 'Chat', titleIt: 'Chat', href: '/floor/chat' },
 ]
 
 export const LINKS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly scr: readonly string[]; readonly task: string }> = [
