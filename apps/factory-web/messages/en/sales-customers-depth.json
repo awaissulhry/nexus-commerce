@@ -107,7 +107,7 @@
     "dialog": {
       "title": "Put {name} on hold?",
       "sub": "{code} · for new orders",
-      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on, but their shipments wait. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
+      "body": "The office starts no new order for {name}, and an incoming order says “Customer on hold” before you confirm it. Running orders go on and ship. Quotes show a warning. The customer reads nothing of it. Release… on Terms & requirements lifts it.",
       "release": "Release the hold ({reason})",
       "company": "For",
       "companyHint": "One company, or every company of the group.",

@@ -107,7 +107,7 @@
     "dialog": {
       "title": "Mettere {name} in blocco?",
       "sub": "{code} · per i nuovi ordini",
-      "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono, ma le loro spedizioni attendono. I preventivi mostrano un avviso. Il cliente non ne vede nulla. Sblocca… in Condizioni e requisiti lo toglie.",
+      "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono e si spediscono. I preventivi mostrano un avviso. Il cliente non ne vede nulla. Sblocca… in Condizioni e requisiti lo toglie.",
       "release": "Togli il blocco ({reason})",
       "company": "Per",
       "companyHint": "Un’azienda, o tutte le aziende del gruppo.",
