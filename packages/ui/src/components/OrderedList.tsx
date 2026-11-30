@@ -30,10 +30,16 @@ export interface OrderedListProps {
   liveDrag?: boolean
   /** B-W2b-F41: the list's words in the person's language; a word left out stays English. */
   labels?: Partial<OrderedListLabels>
+  /**
+   * owr-b-7 (D8): what a row shows at its end, after ↑ ↓ — the design's × that takes a step out (a `ToolbarButton` of the
+   * caller's, named for its row). Drawn on every row, also when the list has one item (nothing to move, still something to
+   * take out); a button in it never starts a live drag. Absent: every row is exactly as before.
+   */
+  renderTrailing?: (item: string, index: number) => ReactNode
 }
 
 /** Controlled ordering with equivalent pointer and keyboard actions; identities remain stable. */
-export function OrderedList({ label, items, onChange, renderItem, itemLabel = item => item, disabled = false, draggable = true, keyboardGrip = false, compact = false, liveDrag = false, labels }: OrderedListProps) {
+export function OrderedList({ label, items, onChange, renderItem, itemLabel = item => item, disabled = false, draggable = true, keyboardGrip = false, compact = false, liveDrag = false, labels, renderTrailing }: OrderedListProps) {
   const words = mergeLabels(ORDERED_LIST_LABELS, labels)
   const dragged = useRef<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -70,6 +76,7 @@ export function OrderedList({ label, items, onChange, renderItem, itemLabel = it
         <span className="nds-ordered-list-content">{renderItem ? renderItem(item) : item}</span>
         {items.length > 1 && !keyboardGrip && <><ToolbarButton label={words.moveUp(itemLabel(item))} icon={<ArrowUp size={16} />} disabled={disabled || index === 0} onClick={() => move(index, index - 1)} />
         <ToolbarButton label={words.moveDown(itemLabel(item))} icon={<ArrowDown size={16} />} disabled={disabled || index === items.length - 1} onClick={() => move(index, index + 1)} /></>}
+        {renderTrailing?.(item, index)}
       </li>})}
     </ol>
     <span className="sr-only" role="status">{announcement}</span>

@@ -1,0 +1,120 @@
+import { z } from 'zod'
+import { defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { money } from '@nexus/factory-domain/money/marked'
+import { ASK_TO_KINDS, FLOOR_ASK_CODES } from '@nexus/factory-domain/production/baskets/signals'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
+
+/**
+ * owr-s2-9 (owr- "orders, both doors": the walk gaps G1–G3 of LF2/plan/PL-walks.md § B; plan.md § 1 "From the walk map") — the office
+ * contracts web B codes against (written first). No price anywhere but G3's own amount (money.price: only the price grain reads it).
+ *
+ *   G1 · walk 88 (prototype fplus.js:176-180, 235-238)  a worker's question passed to the customer: the order's floor asks, "Ask the
+ *        customer" (the question goes into the customer's ORDER chat as the factory — never who asked, never a worker or a basket
+ *        number), the ask waits "with the customer", "Give the answer to the floor…" (the worker reads it on the basket; the call is done)
+ *   G2 · walks 44 + 50 (prototype rec.js:89, 354, 510)   "Ask <customer> to accept" a change saved without the tick: the SAME
+ *        re-acceptance the tick starts (the order waits — reapprovalNeededAt —, a REVISED_ORDER request on the latest amendment, its
+ *        e-mail to the customer's buyer)
+ *   G3 · walk 42 (prototype rec.js:356, 381-382)         "Add a charge": a name and an amount → a charge line of the order (Lines ›
+ *        Charges), through the ONE amendment path (totals, revision, log, the customer's re-acceptance rule)
+ */
+
+const version = z.number().int().min(1)
+const orderParams = input({ orderId: id() })
+
+// ---- G1 -------------------------------------------------------------------------------------------------------------------------
+
+export const FLOOR_ASK_STATES = ['ASKED', 'TAKEN', 'WITH_CUSTOMER'] as const
+
+/** One floor ask of the order, as the order page's Production › Problems & holds shows it (the office: a basket's code is the office's). */
+export const floorAskView = output({
+  callId: id(),
+  /** The ask's code (ASK_LOGO · ASK_PATCH · ASK_TO_PATCH · ASK_UNCLEAR · ASK_OTHER); the web words it. */
+  typeCode: z.enum(FLOOR_ASK_CODES),
+  /** Who answers it on the floor's side (the designer, or the team leader). */
+  to: z.enum(ASK_TO_KINDS),
+  /** When the worker asked. */
+  since: instant(),
+  /** ASKED (sent, seen) · TAKEN (someone is on it) · WITH_CUSTOMER (asked of the customer, waiting for its answer). */
+  state: z.enum(FLOOR_ASK_STATES),
+  /** The basket's code (B-…) for the office; null: an ask on the work order. Never sent to the customer. */
+  basketCode: z.string().nullable(),
+  /** What it is about in words: the product's code and name, its colour and size; null: not known. */
+  about: z.string().nullable(),
+  /** When the customer was asked (WITH_CUSTOMER); null: not asked. */
+  customerAskedAt: instant().nullable(),
+  /** askCustomer: an open ask not asked yet, for sales or the designer on the order · giveAnswer: an ask WITH_CUSTOMER, for the same people. */
+  may: output({ askCustomer: z.boolean(), giveAnswer: z.boolean() }),
+})
+
+/** GET /sales/orders/:orderId/floor-asks — the order's OPEN floor asks, oldest first (the order's wall; the brand wall of the calls). */
+export const floorAsksContract = defineContract({ params: orderParams, response: { 200: output({ asks: z.array(floorAskView) }) } })
+
+/**
+ * POST /sales/orders/:orderId/floor-asks/:callId/ask-customer — "Ask the customer": ONE factory message in the customer's chat of the
+ * order (no author, no worker, no basket number, no office person: the portal draws "The factory"), the ask WITH_CUSTOMER. Refused in
+ * words: not an open ask of this order, asked already, the order has no customer chat yet. 200 { ask, messageId }.
+ */
+export const askCustomerContract = defineContract({
+  params: input({ orderId: id(), callId: id() }),
+  body: input({}),
+  response: { 200: output({ ask: floorAskView, messageId: id() }) },
+})
+
+/**
+ * POST /sales/orders/:orderId/floor-asks/:callId/customer-answer { answer } — "Give the answer to the floor": the customer's answer as
+ * the words the worker reads ("An answer for you"; the floor's own SOLVED step, S5's calls); the ask is done. Only an ask WITH_CUSTOMER.
+ */
+export const customerAnswerContract = defineContract({
+  params: input({ orderId: id(), callId: id() }),
+  body: input({ answer: z.string().trim().min(1).max(CALL_LIMITS.resolutionNote) }),
+  response: { 200: output({ callId: id(), done: z.literal(true) }) },
+})
+
+// ---- G2 -------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * POST /sales/orders/:orderId/ask-acceptance { version, question? } — "Ask <customer> to accept": the order's latest change saved
+ * without the tick asks the customer after all — the order waits (reapprovalNeededAt), a REVISED_ORDER request on that amendment, its
+ * e-mail to the customer's buyer (its ORDERS contact) only. Refused in words: no change saved, the latest one accepted already, a
+ * request waiting already, no buyer with an e-mail, a closed or cancelled order. orders.manage over the order. 200 the request.
+ */
+export const askAcceptanceContract = defineContract({
+  params: orderParams,
+  body: input({ version, question: z.string().trim().min(1).max(1000).optional() }),
+  response: {
+    200: output({
+      orderId: id(),
+      /** The order's version after the ask. */
+      version: z.number().int(),
+      amendment: output({ id: id(), revision: z.number().int() }),
+      approvalRequestId: id(),
+      /** The buyer's address the link went to. */
+      sentTo: z.string(),
+    }),
+  },
+})
+
+/** On GET /sales/orders/:orderId/amendments (additive): whether "Ask <customer> to accept" applies now, else why not in words. */
+export const askAcceptanceState = output({ may: z.boolean(), held: z.string().nullable() })
+
+// ---- G3 -------------------------------------------------------------------------------------------------------------------------
+
+export const CHARGE_LABEL_MAX = 120
+
+/**
+ * POST /sales/orders/:orderId/charges { version, label, amount } — "Add a charge" (BUILT AFTER lead 68's small schema wave: the fee kind
+ * CHARGE; until then the route is not registered): a charge line (kind FEE) of the order, `label` its words, `amount` net in the
+ * order's currency (major units, "40.00"), through the ONE amendment path. orders.manage AND the price grain (who sees no price adds
+ * none). 200 the order's new version and the charge.
+ */
+export const addChargeContract = defineContract({
+  params: orderParams,
+  body: input({ version, label: z.string().trim().min(1).max(CHARGE_LABEL_MAX), amount: money.price(unitPrice()) }),
+  response: {
+    200: output({
+      orderId: id(),
+      version: z.number().int(),
+      charge: output({ lineId: id(), seq: z.number().int(), label: z.string(), amount: money.price(z.number().int()) }),
+    }),
+  },
+})

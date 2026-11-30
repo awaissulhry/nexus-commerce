@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { orderDepartmentsOf } from './departments' // owb-po-lms1 (item 12)
 import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the Draft and Sent rows' bar, every department to come
+import { lastNewsOf } from './last-news' // owr-s2-2 (web A's ask, P2): the List's "Last news"
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import type { OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
@@ -87,6 +88,8 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   // owr-s2-1 P8: each DRAFT and REQUEST (Sent) row's bar — its lines' products' route, every department TO_COME (a true "not
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
   const requestDepartments = await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER').map((item) => item.id))
+  // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).
+  const news = await lastNewsOf(reader, items)
   return {
     ...list,
     ...band, // pg-s1 S1.2: groups, open, needsYou
@@ -94,7 +97,7 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
     columns: columns.map((column) => ({ ...column, options: column.options && [...column.options] })),
     // Plan §0.5: a row shows the customer's own number only (`yourNumber`), never the office's series (pg-s1 S1.3: the list answers
     // `number: null` for an order and a request alike). owb- po1.1: + a draft's row (number null too) and every row's facts.
-    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)!, departments: (item.kind === 'ORDER' ? departments.get(item.id) : requestDepartments.get(item.id)) ?? null })),
+    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)!, departments: (item.kind === 'ORDER' ? departments.get(item.id) : requestDepartments.get(item.id)) ?? null, lastNews: news.get(item.id) ?? null })),
     ownColumns, // owb- po1.1
   }
 }

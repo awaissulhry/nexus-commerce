@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { ApiClient } from '../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model'
-import { announcePortalOrderFile, completePortalOrderFile, downloadOrderFilesZip, type PortalFileAsk, type PortalOrderFiles } from './api'
+import { announcePortalOrderFile, askFactoryForFile, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
 import { saveBytes } from './hooks'
 
 /**
@@ -12,8 +12,8 @@ import { saveBytes } from './hooks'
  *              red (an ask is late) · blue (a file you asked for arrived: check it) · yellow (a file still waits) · green
  *   groups     the customer's own group words over the read's: Your order · Lines & mockups · Asks (the rest as the read says them)
  *   doors      Add a file… (the read's `may.add`: POST …/files on the order or one of its lines, S1 server owb-po-lms1) · Download all (the
- *              read's `may.zip`: ONE zip, logged). "Ask the factory for a file…" is NOT built on the server (no place for a customer's ask
- *              without a schema change): its door is not drawn.
+ *              read's `may.zip`: ONE zip, logged) · owr-s2-12 P10: "Ask the factory for a file…" (the read's `may.ask`; the server's
+ *              owr-s2-2 customer-file-asks: Which file? · Due day; "Cancel this ask" on your own open one).
  *
  * The hook keeps the add window and the zip for the page (OrderPage mounts it: two lines). Never a person, an office note or a series.
  */
@@ -75,14 +75,30 @@ export function addProblemOf(window: Pick<AddWindow, 'fileName' | 'group' | 'lin
   return null
 }
 
+/** owr-s2-12 P10 ("Ask the factory for a file"): which file (the words), the due day (if you want). */
+export interface AskWindow {
+  readonly what: string
+  readonly dueOn: string
+  readonly busy: boolean
+  readonly problem: 'needWhat' | null
+  readonly failed: boolean
+}
+/** The ask's words: 1–200 (the server's limit). */
+export const ASK_WHAT_MAX = 200
+export const askProblemOf = (window: Pick<AskWindow, 'what'>): 'needWhat' | null => (window.what.trim() === '' ? 'needWhat' : null)
+
 export interface FilesActsModel {
   readonly window: AddWindow | null
+  /** owr-s2-12 P10: the ask window, or null. */
+  readonly askWindow?: AskWindow | null
+  /** owr-s2-12 P10: the asks being cancelled now. */
+  readonly withdrawing?: readonly string[]
   readonly zipping: boolean
   /** The last act's outcome (a key of `filesTab.*`: add.done, zipFailed), or null. */
   readonly said: string | null
   /** Why a door waits (a preview, offline: words), or null. */
   readonly held: string | null
-  readonly may: { readonly add: boolean; readonly zip: boolean }
+  readonly may: { readonly add: boolean; readonly zip: boolean; /** owr-s2-12 P10: the read's `may.ask` (portal.upload). */ readonly ask?: boolean }
 }
 
 export interface FilesActs {
@@ -92,6 +108,13 @@ export interface FilesActs {
   readonly onAddPlace: (place: { group: 'ORDER' | 'LINES'; lineId: string | null }) => void
   readonly onWindowSend: () => void
   readonly onWindowClose: () => void
+  /** owr-s2-12 P10: "Ask the factory for a file…" and its window; "Cancel this ask" on your own open ask. */
+  readonly onAskFile?: () => void
+  readonly onAskWhat?: (what: string) => void
+  readonly onAskDue?: (day: string) => void
+  readonly onAskSend?: () => void
+  readonly onAskClose?: () => void
+  readonly onWithdrawAsk?: (ask: PortalFileAsk) => void
 }
 
 /**
@@ -105,7 +128,28 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
   const [zipping, setZipping] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const picked = useRef<File | null>(null)
-  const may = useMemo(() => ({ add: side?.may?.add === true, zip: side?.may?.zip === true }), [side])
+  const may = useMemo(() => ({ add: side?.may?.add === true, zip: side?.may?.zip === true, ask: side?.may?.ask === true }), [side])
+  const [askWin, setAskWin] = useState<AskWindow | null>(null)
+  const [withdrawing, setWithdrawing] = useState<readonly string[]>([])
+  const askKey = useRef<string | null>(null)
+
+  // owr-s2-12 P10: the ask goes once (one key per window), then the files read lists it in Waiting for files.
+  const sendAsk = useCallback(async () => {
+    if (!askWin || askWin.busy) return
+    const problem = askProblemOf(askWin)
+    if (problem) return setAskWin({ ...askWin, problem })
+    setAskWin({ ...askWin, busy: true, problem: null, failed: false })
+    askKey.current ??= newIdempotencyKey()
+    try {
+      await askFactoryForFile(api, orderId, { what: askWin.what.trim().slice(0, ASK_WHAT_MAX), ...(askWin.dueOn ? { dueOn: askWin.dueOn } : {}) }, askKey.current)
+      askKey.current = null
+      setAskWin(null)
+      setSaid('ask.done')
+      reload()
+    } catch {
+      setAskWin((current) => (current ? { ...current, busy: false, failed: true } : current))
+    }
+  }, [api, orderId, askWin, reload])
 
   const send = useCallback(async () => {
     if (!win || win.busy) return
@@ -151,6 +195,28 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     onAddPlace: (place) => setWin((current) => (current ? { ...current, group: place.group, lineId: place.group === 'LINES' ? place.lineId : null, problem: null } : current)),
     onWindowSend: () => void send(),
     onWindowClose: () => setWin((current) => (current?.busy ? current : null)),
+    onAskFile: () => {
+      if (held || !may.ask) return
+      askKey.current = null
+      setSaid(null)
+      setAskWin({ what: '', dueOn: '', busy: false, problem: null, failed: false })
+    },
+    onAskWhat: (what) => setAskWin((current) => (current ? { ...current, what, problem: null } : current)),
+    onAskDue: (dueOn) => setAskWin((current) => (current ? { ...current, dueOn } : current)),
+    onAskSend: () => void sendAsk(),
+    onAskClose: () => setAskWin((current) => (current?.busy ? current : null)),
+    onWithdrawAsk: (ask) => {
+      if (held || ask.version === undefined || withdrawing.includes(ask.id)) return
+      setWithdrawing((ids) => [...ids, ask.id])
+      setSaid(null)
+      withdrawFileAsk(api, ask.id, { version: ask.version })
+        .then(() => {
+          setSaid('ask.cancelled')
+          reload()
+        })
+        .catch(() => setSaid('ask.cancelFailed'))
+        .finally(() => setWithdrawing((ids) => ids.filter((id) => id !== ask.id)))
+    },
   }
-  return { model: { window: win, zipping, said, held, may }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, zipping, said, held, may }, actions }
 }

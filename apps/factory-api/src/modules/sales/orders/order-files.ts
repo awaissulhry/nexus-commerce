@@ -37,6 +37,8 @@ import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { inquiryOfOrder } from '../inquiries/quote'
 import { techPackOf } from '../inquiries/views'
+import { officeFileAskView } from '../customer-file-asks/contract' // owr-s2-2 P10
+import { officeAsksOfRecord } from '../customer-file-asks/office' // owr-s2-2 P10
 // B-OF-033 (order files tab): the order's asks for files, sent with its files (modules/sales/file-asks/read.ts).
 import { serverClock } from '../../../core/time'
 import { askView, customerAskView, orderAsksOf } from '../file-asks/read'
@@ -806,6 +808,11 @@ export const orderFilesContract = defineContract({
       asksLeftOut: z.number().int(),
       customerAsks: z.array(customerAskView),
       // ---- end B-OF-033
+      /**
+       * owr-s2-2 P10: the customer's asks to the factory for a file on this order ("Uploads it: we"): OPEN and ARRIVED, oldest first
+       * (withdrawn ones left out) — customer-file-asks/contract.ts officeFileAskView; `may.answer` = "Upload for this ask…".
+       */
+      fromCustomer: z.array(officeFileAskView).optional(),
     }),
   },
 })
@@ -817,6 +824,8 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
   const asked = await caller.withClient((db) => orderAsksOf(db, actorOf(context), context.actorId, read.order, serverClock.now()))
   // ---- end B-OF-033
+  // owr-s2-2 P10: the customer's asks to the factory on this order (the order's wall passed above: readOfficeOrderFiles).
+  const fromCustomer = await caller.withClient((db) => officeAsksOfRecord(db, context, { recordType: 'SalesOrder', recordId: read.order.id }, serverClock.now()))
   // ---- B-OF-001: per shown file, how many versions its series keeps and whether Nexus made it (one query each for the shown ids).
   const shownFiles = read.groups.flatMap((group) => group.files)
   const facts = await caller.withClient(async (db) => {
@@ -866,5 +875,6 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
     asks: asked.asks, // B-OF-033
     asksLeftOut: asked.asksLeftOut, // B-OF-033
     customerAsks: asked.customerAsks, // B-OF-033
+    fromCustomer, // owr-s2-2 P10
   }
 }

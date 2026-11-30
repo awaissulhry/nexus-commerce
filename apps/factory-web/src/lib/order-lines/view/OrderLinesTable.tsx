@@ -1,11 +1,11 @@
 'use client'
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
+import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
-import { FIXED_COLUMNS, modelChoiceOf, modelGroupsOf, modeHeldOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesLayout, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
+import { FIXED_COLUMNS, modelChoiceOf, modelGroupsOf, modeHeldOf, orderMaterialsOf, piecesOfRows, piecesTyped, priceHintOf, type LinePrices, type LineRow, type LinesLayout, type LinesMode, type ModelChoice, type ModelStyle, type NewDesignKind } from '../model'
 import { cleanOwnValue, ownValueText } from '../own-columns/rules'
 import { useCell, useHeldModel } from '../redraw'
 import type { OwnColumn, OwnValue, RemovedLine } from '../schema'
@@ -53,6 +53,12 @@ export interface OrderLinesModel {
   /** owb-po-lm2: the fixed columns' order — 'draft' (the New order window, the default) or 'record' (the order page: Line · Sizes · Pieces ·
    * Material, then Factory price · Line total · Your price when `prices.factory`). */
   readonly layout?: LinesLayout
+  /** owr-s2-12 (walk 106; prototype composeWin foot "5 pieces · about € 225 (1 line with no price yet)"): the order's sum in words (money
+   * only) and the lines with no price yet; absent or null: the pieces only. */
+  readonly sum?: { readonly words: string; readonly noPrice: number } | null
+  /** owr-s2-12 step 6 (walk 49; prototype rec.js — the changed cell in orange): a confirmed order's asks typed and not sent yet (line id →
+   * the pieces asked): the Pieces cell keeps the asked number and is marked; absent: none. */
+  readonly asked?: Readonly<Record<string, number>>
 }
 
 /** The keys the office says in its own words. */
@@ -77,6 +83,8 @@ export interface OrderLinesActions {
   readonly onMaterial?: (rowId: string, value: string) => void
   /** "Add the material…": the host opens the line's options with a Material option. */
   readonly onAddMaterial?: (rowId: string) => void
+  /** owr-s2-12 (walk 106): a line with no Material yet picks one of the materials this order names — the host adds the option, picked. */
+  readonly onMaterialNew?: (rowId: string, choice: { readonly topic: string; readonly options: readonly string[]; readonly picked: string }) => void
   /** The Sizes cell: the host opens the line's sizes (a size run, made to measure, people, a size file). */
   readonly onSizes?: (rowId: string) => void
   /** A typed total (null = not given yet), on leaving the cell. */
@@ -222,7 +230,23 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
         ) : null}
         {foot}
         <span className="fw-ol-grow" />
-        {model.rows.length > 0 ? <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong> : null}
+        {model.rows.length > 0 ? (
+          (model.layout ?? 'draft') === 'draft' ? (
+            // owr-s2-12 (walk 106; moved on purpose: "N pieces in all"): "5 pieces · about € 225 (1 line with no price yet)".
+            <span className="fw-ol-total is-draft">
+              <strong>{t('totalDraft', { count: pieces, n: words.count(pieces) })}</strong>
+              {model.sum ? (
+                <>
+                  {' · '}
+                  {t('about')} <strong>{model.sum.words}</strong>
+                  {model.sum.noPrice > 0 ? <span className="fw-ol-quiet"> {t('noPrice', { count: model.sum.noPrice })}</span> : null}
+                </>
+              ) : null}
+            </span>
+          ) : (
+            <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong>
+          )
+        ) : null}
       </div>
       {draft && model.removed.length > 0 && actions?.onPutBack ? (
         <ul className="fw-ol-removed" aria-label={t('removed.title')}>
@@ -264,8 +288,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
   return (
     <>
       {card ? (
-        <span className="fw-ol-cardhead">
-          <strong>{t('line', { seq })}</strong>
+        // owr-s2-12 (walk 112; prototype composeWin phone card — moved on purpose: a "Line 1" heading over a full-width Model): the line's
+        // picture, then its model and its buttons on ONE row; its fields two by two under them (order-lines.css).
+        <span className="fw-ol-cardhead" aria-label={t('line', { seq })}>
+          <span className="fw-ol-pic" aria-hidden>
+            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
+          </span>
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
@@ -277,7 +305,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       )}
       {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
         id === 'model' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)} data-field="model">
             {label(t(model.layout === 'record' ? 'col.line' : 'col.model'))}
             <ModelCell ctx={ctx} row={row} seq={seq} />
             {refusal ? (
@@ -287,12 +315,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             ) : null}
           </div>
         ) : id === 'material' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell" data-cell={cell(col++)} data-field="material">
             {label(t('col.material'))}
             {row ? <MaterialCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
         ) : id === 'sizes' ? (
-          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className={draft && row ? 'fw-ol-cell is-field' : 'fw-ol-cell'} data-cell={cell(col++)} data-field="sizes">
             {label(t('col.sizes'))}
             {row ? (
               // owb-po-lm2e (prototype `composeWin`: a field in every row): in a draft the Sizes door looks like a field ("Can come later"
@@ -305,7 +333,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
             )}
           </div>
         ) : (
-          <div key={id} role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
+          <div key={id} role={card ? undefined : 'gridcell'} className={row && model.asked?.[row.id] !== undefined ? 'fw-ol-cell fw-ol-num is-asked' : 'fw-ol-cell fw-ol-num'} data-cell={cell(col++)} data-field="pieces">
             {label(t('col.pieces'))}
             {row ? <PiecesCell ctx={ctx} row={row} seq={seq} /> : <span className="fw-ol-quiet">—</span>}
           </div>
@@ -332,7 +360,7 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       {model.prices ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
-          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} /> : <span className="fw-ol-quiet">—</span>}
+          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
@@ -434,18 +462,39 @@ function ModelCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow | null; se
   )
 }
 
+/** owr-s2-12: the Material select's last choice, "Add the material…" (never a material's own name). */
+const ADD_MATERIAL = 'fw:add-material'
+
 function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: number }) {
   const { words, actions, lineHeld, draft, asks } = ctx
   const { t } = words
   const material = row.material
   if (material.how === 'NONE') {
     if (row.model.kind === 'TEXT' || row.model.kind === null) return <span className="fw-ol-quiet">{material.words ?? '—'}</span>
-    return draft ? (
-      <Button size="sm" variant="quiet" heldReason={lineHeld} onClick={() => actions?.onAddMaterial?.(row.id)}>
-        {material.words ?? t('material.add')}
-      </Button>
-    ) : (
-      <span>{material.words ?? '—'}</span>
+    if (!draft) return <span>{material.words ?? '—'}</span>
+    // owr-s2-12 (walk 106; prototype composeWin — moved on purpose: a "New: …" line had a button "Add the material…" only): a select like
+    // every line's — "Not decided yet", the materials this order already names, and "Add the material…" (the line's options window).
+    const known = orderMaterialsOf(ctx.model.rows)
+    return (
+      <Select
+        value=""
+        aria-label={t('material.aria', { seq })}
+        disabled={lineHeld !== null}
+        className="fw-ol-open"
+        onChange={(event) => {
+          const value = event.target.value
+          if (value === ADD_MATERIAL) actions?.onAddMaterial?.(row.id)
+          else if (value !== '' && known) actions?.onMaterialNew?.(row.id, { topic: known.topic, options: known.options, picked: value })
+        }}
+      >
+        <option value="">{material.words ?? t('material.open')}</option>
+        {(known?.options ?? []).map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+        <option value={ADD_MATERIAL}>{t('material.add')}</option>
+      </Select>
     )
   }
   if (!draft && !asks) return <span>{material.words ?? t('later')}</span>
@@ -470,7 +519,9 @@ function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: n
 function PiecesCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: number }) {
   const { words, actions, lineHeld, draft, asks } = ctx
   const { t } = words
-  const value = row.pieces.count === null ? '' : String(row.pieces.count)
+  // owr-s2-12 step 6 (walk 49): an ask typed and not sent yet keeps its number in the cell (marked orange: order-lines.css).
+  const asked = ctx.model.asked?.[row.id]
+  const value = asked !== undefined ? String(asked) : row.pieces.count === null ? '' : String(row.pieces.count)
   const field = useCell(value, (text) => {
     const typed = piecesTyped(text)
     if ('problem' in typed) {
@@ -559,16 +610,23 @@ function OwnCell({ column, row, seq, held, words, actions }: { column: OwnColumn
   )
 }
 
-function PriceCell({ prices, row, seq, held, words, actions }: { prices: LinePrices; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions }) {
+function PriceCell({ prices, row, seq, held, words, actions, hint: withHint = true }: { prices: LinePrices; row: LineRow; seq: number; held: string | null; words: LinesWords; actions?: OrderLinesActions; /** owr-s2-12: false on the order page (its Factory price column says "agreed"; the design draws no hint under Your price there). */ hint?: boolean }) {
   const { t } = words
   const mine = prices.byLine[row.id]
   const hint = priceHintOf(row, mine)
   const field = useCell(mine?.own ?? '', (text) => actions?.onPrice?.(row.id, text))
-  const hintWords = hint.kind === 'AGREED' ? t('price.agreed', { amount: words.money(hint.amount, prices.currency) ?? hint.amount }) : hint.kind === 'MATERIAL' ? t('price.material') : t('price.factory')
+  // owr-s2-12 (walks 106 + 112; prototype composeWin `hint` — moved on purpose: plain grey words): a green pill "✓ agreed € 520", a dashed
+  // pill "choose the material" / "no agreed price yet" (its tip: the factory answers with a price); nothing before a model is chosen.
+  const hintWords = hint.kind === 'AGREED' ? t('price.agreed', { amount: words.money(hint.amount, prices.currency) ?? hint.amount }) : hint.kind === 'MATERIAL' ? t('price.material') : t('price.none')
+  const mark = currencyMarkOf(words, prices.currency)
   return (
-    <span className="fw-ol-price">
+    <span className="fw-ol-price is-own">
       {prices.edit && held === null ? (
-        <Input
+        <span className="fw-ol-pricein">
+          <span className="fw-ol-cur" aria-hidden>
+            {mark}
+          </span>
+          <Input
           value={field.text}
           inputMode="decimal"
           aria-label={t('price.aria', { seq })}
@@ -582,12 +640,24 @@ function PriceCell({ prices, row, seq, held, words, actions }: { prices: LinePri
             if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
           }}
         />
+        </span>
       ) : (
         <span>{words.money(mine?.own ?? null, prices.currency) ?? '—'}</span>
       )}
-      <span className={`fw-ol-hint${hint.kind === 'AGREED' ? ' is-ok' : ''}`}>{hintWords}</span>
+      {!withHint || row.model.kind === null || row.model.kind === 'TEXT' ? null : (
+        <span className={`fw-ol-hint is-pill${hint.kind === 'AGREED' ? ' is-ok' : ' is-ask'}`} title={hint.kind === 'FACTORY' ? t('price.noneTip') : hint.kind === 'MATERIAL' ? t('price.materialTip') : undefined}>
+          {hint.kind === 'AGREED' ? <Check size={12} aria-hidden /> : null}
+          {hintWords}
+        </span>
+      )}
     </span>
   )
+}
+
+/** owr-s2-12: the currency's mark before Your price ("€"), from the page's own money words. */
+export function currencyMarkOf(words: Pick<LinesWords, 'money'>, currency: string): string {
+  const mark = (words.money('0', currency) ?? currency).replace(/[\d.,\s\u00a0\u202f-]/g, '')
+  return mark === '' ? currency : mark
 }
 
 /** owb-po-lm2 (web B's ask): Factory price — today's list price with its "agreed" tag, else "the factory answers". */

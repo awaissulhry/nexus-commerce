@@ -206,7 +206,6 @@ export function tabsFor(can: StyleAbilities, grains: Pick<Grains, 'cost'> = { co
   })
 }
 
-export const STATUS_TONE: Record<StyleView['status'], Tone> = { DRAFT: 'info', ACTIVE: 'success', ARCHIVED: 'neutral' }
 export const REVISION_TONE: Record<StyleView['revisions'][number]['status'], Tone> = { DRAFT: 'info', RELEASED: 'success', OBSOLETE: 'neutral' }
 
 // ---- the revision in view ---------------------------------------------------------------------------------------------

@@ -1,0 +1,191 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { ACCEPTANCE_HELD } from './acceptance-state'
+import { NEEDS_ASK_RIGHT } from './ask-acceptance'
+
+/**
+ * owr-s2-9 G1 + G2 (the walk gaps; LF2/plan/PL-walks.md § B) through the app's real routes on a throwaway PostgreSQL 17 database from the
+ * migrations (the runtime login: row-level security and the guards are real), on the seeds up to shipping (SEED-SO-0002 = customer P1's,
+ * made by WO-0001 with its baskets) and the andon seed (the ask codes). A floor ask, an amendment saved without the tick and the
+ * customer's buyer are planted with the database's rules off. Every name is made up. Tests WRITTEN, run at the end run (the Owner's
+ * rule): `node scripts/factory/run-pg-tests.mjs modules/sales/orders/owr-walk-gaps`.
+ *
+ *   G1    the order's floor asks; "Ask the customer" → ONE factory message in the customer's order chat (no author, no worker, no basket
+ *         number, nobody who asked) and the ask WITH_CUSTOMER; twice refused; "Give the answer to the floor" → the call SOLVED with the
+ *         customer's words (resolution ANSWERED); WALLS: another customer's role 404, someone with neither right 403
+ *   G2    "Ask <customer> to accept" a change saved without the tick → the order waits, a REVISED_ORDER request on that amendment to the
+ *         buyer; the Changes tab's state follows (may → held "asked already"); without partners.approvals.ask: refused BEFORE any write
+ */
+
+vi.setConfig({ testTimeout: 120_000 })
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+
+const NS = 'owr-s2-9-walk-gaps'
+const tenant = seedUuid(NS, 'tenant')
+const PEOPLE = { sales: newId(), salesNoAsk: newId(), designer: newId(), onlyOther: newId(), nobody: newId() }
+const OTHER_PARTY = newId()
+const grant = (permissions: readonly string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
+const SALES = ['orders.view', 'orders.manage', 'files.read', 'threads.read', 'threads.post', 'partners.approvals.ask', 'partners.approvals.view', 'production.calls.answer']
+const DESIGNER = ['home.view', 'files.read', 'threads.read', 'threads.post', 'parties.view', 'orders.view.own', 'production.calls.answer']
+const SESSIONS: Record<string, () => SessionContext> = {
+  sales: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.sales, grants: [grant(SALES)] }),
+  salesNoAsk: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.salesNoAsk, grants: [grant(SALES.filter((right) => right !== 'partners.approvals.ask'))] }),
+  designer: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.designer, grants: [grant(DESIGNER)] }),
+  onlyOther: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.onlyOther, grants: [grant(SALES, [OTHER_PARTY])] }),
+  nobody: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.nobody, grants: [grant(['home.view'])] }),
+}
+
+type Json = Record<string, any>
+let serial = 0
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+const one = async <T = Json>(sql: string, values: unknown[] = []): Promise<T> => (await admin<T>(sql, values))[0]!
+const get = (who: string, url: string) => app.inject({ method: 'GET', url, headers: { 'x-test-session': who } })
+const post = (who: string, url: string, payload: unknown = {}) => app.inject({ method: 'POST', url, payload: payload as object, headers: { 'x-test-session': who, 'idempotency-key': `owr-s2-9-${++serial}` } })
+
+async function planted(rows: readonly { readonly sql: string; readonly values: unknown[] }[]): Promise<void> {
+  await db.admin.query('BEGIN')
+  try {
+    await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    for (const row of rows) await db.admin.query(row.sql, row.values)
+    await db.admin.query('COMMIT')
+  } catch (error) {
+    await db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+
+const S = { so2: '', company: '', party: '', call: newId(), basketCode: '', amendment: newId(), buyerEmail: '' }
+
+beforeAll(async () => {
+  db = await migratedDatabase('owr_s2_9_walk_gaps')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
+  await seedCore({ db: database, namespace: NS })
+  await seedShipping({ db: database, namespace: NS })
+  await seedAndon({ db: database, namespace: NS })
+  const so2 = await one<{ id: string; companyId: string; partyId: string }>(`SELECT id, "companyId", "partyId" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [tenant])
+  Object.assign(S, { so2: so2.id, company: so2.companyId, party: so2.partyId })
+  const basket = await one<{ id: string; workOrderId: string; siteId: string; code: string }>(`SELECT b.id, b."workOrderId", b."siteId", b.code FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'WO-0001' ORDER BY b.code LIMIT 1`, [tenant])
+  S.basketCode = basket.code
+  const type = await one<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "tenantId" = $1 AND "siteId" = $2 AND code = 'ASK_LOGO'`, [tenant, basket.siteId])
+  const station = await one<{ id: string }>(`SELECT id FROM "Station" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1`, [tenant, basket.siteId])
+  S.buyerEmail = 'bea.buyer@owr-walk-gaps.example.com'
+  await planted([
+    ...Object.entries(PEOPLE).map(([key, userId]) => ({ sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE')`, values: [userId, tenant, `owr.gaps.${key}@example.com`, `Made-up ${key}`] })),
+    // The designer is on SEED-SO-0002.
+    { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), tenant, S.so2, PEOPLE.designer] },
+    // G1: a worker's ask on WO-0001's basket (the worker stays out of every answer).
+    {
+      sql: `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", "bundleId", status, "sentAt", version, "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'SENT', now() - interval '1 hour', 1, now() - interval '1 hour', now() - interval '1 hour')`,
+      values: [S.call, tenant, basket.siteId, type.id, station.id, basket.workOrderId, basket.id],
+    },
+    // G2: a change saved WITHOUT the tick (the snapshots as stored: the asking reads none of them), and the customer's buyer.
+    {
+      sql: `INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt", "createdById")
+            VALUES ($1, $2, $3, $4, $5, 99, 'Made-up change', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 0, 0, 0, 0, false, 'owr-s2-9-test', now(), $6)`,
+      values: [S.amendment, tenant, S.company, S.so2, S.party, PEOPLE.sales],
+    },
+    { sql: `UPDATE "SalesOrder" SET "reapprovalNeededAt" = NULL WHERE id = $1`, values: [S.so2] },
+    { sql: `INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles, status, version, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'Made-up Bea', $4, ARRAY['ORDERS']::"PartyContactRole"[], 'ACTIVE', 1, now(), now())`, values: ['00000000-0000-4000-8000-00000000b0b0', tenant, S.party, S.buyerEmail] },
+  ])
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
+  )
+}, 900_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+  await db?.close()
+}, 60_000)
+
+describe('G1 a worker\'s question passed to the customer', () => {
+  it('the order\'s floor asks: the ask with its basket (office only), may ask the customer', async () => {
+    const read = await get('sales', `/sales/orders/${S.so2}/floor-asks`)
+    expect(read.statusCode, read.body.slice(0, 300)).toBe(200)
+    const ask = (read.json().asks as Json[]).find((row) => row.callId === S.call)
+    expect(ask).toMatchObject({ typeCode: 'ASK_LOGO', to: 'DESIGNER', state: 'ASKED', basketCode: S.basketCode, customerAskedAt: null, may: { askCustomer: true, giveAnswer: false } })
+  })
+
+  it('WALLS: another customer\'s role 404; someone with neither right 403', async () => {
+    expect((await get('onlyOther', `/sales/orders/${S.so2}/floor-asks`)).statusCode).toBe(404)
+    expect((await get('nobody', `/sales/orders/${S.so2}/floor-asks`)).statusCode).toBe(403)
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(404)
+  })
+
+  it('"Ask the customer": ONE factory message — no author, no worker, no basket number, nobody who asked — and the ask WITH_CUSTOMER; once', async () => {
+    const asked = await post('designer', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)
+    expect(asked.statusCode, asked.body.slice(0, 300)).toBe(200)
+    expect(asked.json().ask).toMatchObject({ callId: S.call, state: 'WITH_CUSTOMER', may: { askCustomer: false, giveAnswer: true } })
+    const message = await one<Json>(`SELECT direction, audience, "authorKind", "authorId", "authorName", "bodyText" FROM "Message" WHERE id = $1`, [asked.json().messageId])
+    expect(message).toMatchObject({ authorKind: 'SYSTEM', authorId: null, authorName: null })
+    expect(message.bodyText).toMatch(/question from the factory|domanda dalla fabbrica/i)
+    expect(message.bodyText).not.toContain(S.basketCode)
+    expect(message.bodyText).not.toMatch(/Made-up|worker|operaio/i)
+    const call = await one<Json>(`SELECT "customerAskedAt", "customerAskedById" FROM "HelpCall" WHERE id = $1`, [S.call])
+    expect(call.customerAskedById).toBe(PEOPLE.designer)
+    expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(409)
+  })
+
+  it('"Give the answer to the floor": the call SOLVED with the customer\'s words, resolution ANSWERED', async () => {
+    expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/customer-answer`, { answer: '   ' })).statusCode).toBe(400)
+    const done = await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/customer-answer`, { answer: 'Use the logo of the 2026 file.' })
+    expect(done.statusCode, done.body.slice(0, 300)).toBe(200)
+    expect(done.json()).toEqual({ callId: S.call, done: true })
+    const call = await one<Json>(`SELECT status, "resolutionCode", "resolutionNote" FROM "HelpCall" WHERE id = $1`, [S.call])
+    expect(call).toMatchObject({ status: 'SOLVED', resolutionCode: 'ANSWERED', resolutionNote: 'Use the logo of the 2026 file.' })
+    expect(((await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]).some((row) => row.callId === S.call)).toBe(false)
+  })
+})
+
+describe('G2 ask the customer to accept a change saved without the tick', () => {
+  it('without partners.approvals.ask: refused BEFORE any write (the order does not wait)', async () => {
+    const order = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
+    const refused = await post('salesNoAsk', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version })
+    expect(refused.statusCode).toBe(403)
+    expect(refused.json().error.message).toBe(NEEDS_ASK_RIGHT)
+    expect((await one<Json>(`SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1`, [S.so2])).reapprovalNeededAt).toBeNull()
+  })
+
+  it('the Changes tab says it applies; the ask: the order waits, a REVISED_ORDER request on that amendment to the buyer', async () => {
+    const before = await get('sales', `/sales/orders/${S.so2}/amendments`)
+    expect(before.json().askAcceptance).toEqual({ may: true, held: null })
+    const order = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
+    const asked = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version })
+    expect(asked.statusCode, asked.body.slice(0, 400)).toBe(200)
+    expect(asked.json()).toMatchObject({ orderId: S.so2, version: order.version + 1, amendment: { id: S.amendment, revision: 99 }, sentTo: S.buyerEmail })
+    expect((await one<Json>(`SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1`, [S.so2])).reapprovalNeededAt).not.toBeNull()
+    const request = await one<Json>(`SELECT kind, status, "recordType", "recordId", "partyId" FROM "ApprovalRequest" WHERE id = $1`, [asked.json().approvalRequestId])
+    expect(request).toMatchObject({ kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment', recordId: S.amendment, partyId: S.party })
+    const link = await one<Json>(`SELECT email FROM "OneOffLink" WHERE "recordId" = $1`, [asked.json().approvalRequestId])
+    expect(link.email).toBe(S.buyerEmail)
+    // Asked once: the tab says why not now; a second ask is refused in the same words.
+    expect((await get('sales', `/sales/orders/${S.so2}/amendments`)).json().askAcceptance).toEqual({ may: false, held: ACCEPTANCE_HELD.waiting })
+    const again = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: order.version + 1 })
+    expect(again.statusCode).toBe(409)
+    expect(again.json().error.message).toBe(ACCEPTANCE_HELD.waiting)
+  })
+
+  it('WALLS: another customer\'s role does not find the order; the designer (no orders.manage) is refused', async () => {
+    expect((await post('onlyOther', `/sales/orders/${S.so2}/ask-acceptance`, { version: 1 })).statusCode).toBe(404)
+    expect((await post('designer', `/sales/orders/${S.so2}/ask-acceptance`, { version: 1 })).statusCode).toBe(403)
+  })
+})
+
