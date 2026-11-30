@@ -409,7 +409,8 @@ describe('owr-s4-10 — the agreed grid as the design draws it (A1, A8, A13, A14
     const source = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
     expect(source).toContain("if (colId.startsWith('step:')) return { group: 'steps', tone: 'slate' }")
     expect(source).not.toContain("return { group: 'steps', tone: 'violet' }")
-    expect(source).toContain("headerClass: groupToneClasses('violet'), headerGroupComponent: StripHead")
+    // owr-s4-15a (moved pin, K13): the violet band through bandClass — its tint, no 2 px edge, the 2 px solid violet line under it
+    expect(source).toContain("headerClass: bandClass('violet'), headerGroupComponent: StripHead")
   })
 
   it('A13 (K5): a card is exactly its rows’ height — no blank band under the add row; the foot’s counts small and grey', () => {
@@ -436,7 +437,9 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     const door = office.match(/<a [^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
     expect(door).toContain('class="nds-btn ghost fw-note-door"')
     expect(door).toContain('href="/w/demo/finance/prices-by-customer"')
-    expect(door).toContain('lucide-landmark')
+    // owr-s4-15a (moved pin, look S4 K1): the design's `bank` is a banknote (index.html:65 `i-bank`), never a bank building
+    expect(door).toContain('lucide-banknote')
+    expect(door).not.toContain('lucide-landmark')
     expect(textOf(door)).toBe('Prices by customer')
     expect(office).not.toContain('nds-banner')
     expect(textOf(render(createElement(AgreedNote, { door: 'portal', pricesHref: '/prices' })))).toBe(
@@ -464,7 +467,7 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
   })
 
   it('K6: the scroll hint (lib/scroll-hint) wraps the grid inside its card and reads the grid’s own viewport — no second scroll box (prototype js/sheet.js:256, js/app.js:323)', () => {
-    expect(source).toContain("import { SHEET_SCROLLER } from '../../prices-sheet/model'")
+    expect(source).toContain("import { SHEET_HEAD_PX, SHEET_SCROLLER, SHEET_STRIP_PX } from '../../prices-sheet/model'")
     expect(source).toContain('<ScrollHint scroller={SHEET_SCROLLER}>')
     const hint = source.slice(source.indexOf('<ScrollHint'), source.indexOf('</ScrollHint>'))
     expect(hint).toContain('<NexusGrid<GridRow>')
@@ -520,5 +523,86 @@ describe('owr-s4-14a — K9: the add row as the design (A1, A8, A14; prototype j
     expect(css).not.toMatch(/\.fw-agr-plus \{[^}]*background: var\(--nds-primary-soft\)/)
     expect(css).toMatch(/\.fw-agr \.ag-row\.fw-agr-row\.is-add \{\n\s+background: color-mix\(in srgb, var\(--nds-primary\) 5%, var\(--nds-surface\)\);\n\s+box-shadow: inset 0 -2px 0 var\(--nds-primary-soft\);/)
     expect(grid).toContain("params.data?.kind === 'N' ? 'fw-agr-row is-add' : 'fw-agr-row'")
+  })
+})
+
+describe('owr-s4-15a — look round 3 (K12 shut card, K13 lines and heads, K14 foot lock, the door’s banknote)', () => {
+  const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+  const grid = readFileSync(new URL('./view/AgreedGrid.tsx', import.meta.url), 'utf8')
+  /** The declarations of the rule whose selector is exactly `selector`. */
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+
+  it('K12: the shut card is FLAT as the design’s lockPage (ui.js:185 a plain `.card`; base.css:169, v2.css:591-594): 1 px line, corner 12, the faint lift — never the DS card shadow', () => {
+    const card = ruleOf('.fw-agr-shut')
+    expect(card).toContain('border: 1px solid var(--nds-border-subtle);')
+    expect(card).toContain('border-radius: var(--nds-radius-2xl);')
+    expect(card).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);')
+    expect(card).not.toContain('--nds-shadow-card')
+    expect(ruleOf('.dark .fw-agr-shut')).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.25);')
+    expect(css).not.toMatch(/\.fw-agr-shut \{[^}]*--nds-shadow-card/)
+    // the four price pages draw this one card when shut
+    expect(render(createElement(PricesShut, { door: 'office' }))).toMatch(/^<div class="fw-agr-shut"><div class="nds-empty/)
+  })
+
+  it('K12 (phone): the words keep the start alignment of the design’s `.empty` — one line stands centred, a wrapped reason reads left-aligned', () => {
+    const empty = ruleOf('.fw-agr-shut .nds-empty')
+    expect(empty).toContain('padding: var(--nds-space-48) var(--nds-space-12);')
+    expect(empty).toContain('text-align: start;')
+    expect(ruleOf('.fw-agr-shut .nds-empty .d')).toContain('max-width: none;')
+  })
+
+  it('K13: the heads row 40 px and the strip 30 px (v2.css:436, :438), as the Prices sheet', () => {
+    expect(grid).toContain('headerHeight={SHEET_HEAD_PX}')
+    expect(grid).toContain('groupHeaderHeight={SHEET_STRIP_PX}')
+  })
+
+  it('K13: each band its tint and a 2 px line in its SOLID tone under it — slate · violet · slate (v2.css:438, js/sheet.js:256) — and no 2 px edge of its own', () => {
+    expect(grid).toContain("const bandClass = (tone: 'slate' | 'violet'): string[] => [...groupToneClasses(tone, false), 'fw-agr-stripband', `fw-agr-stripband-${tone}`]")
+    expect(grid).toContain("headerClass: bandClass('slate'), children: [product]")
+    expect(grid).toContain("headerClass: bandClass('slate'), children: [lines]")
+    expect(grid).not.toContain("headerClass: groupToneClasses('slate')")
+    expect(grid).not.toContain("headerClass: groupToneClasses('violet')")
+    expect(ruleOf('.fw-agr .ag-header-group-cell.fw-agr-stripband')).toContain('box-shadow: inset 0 -2px 0 var(--fw-agr-stripband-solid);')
+    expect(ruleOf('.fw-agr-stripband-slate')).toContain('--fw-agr-stripband-solid: var(--nds-grid-tone-slate-solid);')
+    expect(ruleOf('.fw-agr-stripband-violet')).toContain('--fw-agr-stripband-solid: var(--nds-grid-tone-violet-solid);')
+    // never the page head's band (`.fw-agr-band`, FinancePageHead): another name
+    expect(grid).not.toContain("'fw-agr-band'")
+  })
+
+  it('K13: a 1 px line after every cell — rows, the add row’s three, the heads and the strip (v2.css:436) — the product’s edge ONE 1 px --nds-border line (:441), group edges 1 px', () => {
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-root-wrapper')).toContain('--ag-column-border: 1px solid var(--nds-border-subtle);')
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-root-wrapper')).toContain('--ag-pinned-column-border: 1px solid var(--nds-border);')
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell,\n.fw-agr .nds-ag-wrap .ag-header-group-cell')).toContain('--ag-header-column-border: 1px solid var(--nds-border-subtle);')
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell,\n.fw-agr .nds-ag-wrap .ag-header-group-cell')).toContain('--ag-header-column-border-height: 100%;')
+    expect(ruleOf('.fw-agr .nds-ag-wrap .ag-header-cell.ag-header-cell-last-left-pinned,\n.fw-agr .nds-ag-wrap .ag-grid-pinned-left-cells .ag-header-group-cell')).toContain('--ag-header-column-border: none;')
+    expect(ruleOf('.fw-agr .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start')).toContain('box-shadow: none;')
+    // the add row spans its first step cell over every step: its right line falls before Orders (the design's three lines)
+    expect(grid).toContain("colSpan: index === 0 ? (cell: { data?: GridRow }) => (cell.data?.kind === 'N' ? steps.length : 1) : undefined")
+    // the rows keep the design's heights (K4: 46 px, the add row 50)
+    expect(AGREED_ROW_PX).toBe(46)
+    expect(AGREED_ADD_ROW_PX).toBe(50)
+  })
+
+  it('K14: the foot’s lock keeps its 12 px at the start of the first line and the words wrap under it (js/sheet.js:262; base.css:62 `.ic{flex:none}`)', () => {
+    const lock = ruleOf('.fw-agr-lock')
+    expect(lock).toContain('display: block;')
+    expect(lock).not.toContain('inline-flex')
+    const icon = ruleOf('.fw-agr-lock > svg')
+    expect(icon).toContain('display: inline-block;')
+    expect(icon).toContain('flex: none;')
+    expect(icon).toContain('vertical-align: middle;')
+    expect(grid).toContain('<Lock size={12} aria-hidden />')
+  })
+
+  it('the door of both notes is the design’s banknote (office "Prices by customer", portal "Prices")', () => {
+    for (const door of ['office', 'portal'] as const) {
+      const html = render(createElement(AgreedNote, { door, pricesHref: '/x' }))
+      const link = html.match(/<a [^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+      expect(link, door).toContain('lucide-banknote')
+      expect(link, door).not.toContain('lucide-landmark')
+    }
   })
 })

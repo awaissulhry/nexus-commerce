@@ -8,6 +8,7 @@ import { EMPTY_SHEET, OFFICE_READ, SEED_SHEET } from '../../../lib/agreed-grid/f
 import { ALSO_NEEDS, DECLARED_PAGES, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { runOfficeAct, type OfficeAgreedRead } from './api'
 import { FinancePageHead } from './FinancePageHead'
+import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
 
@@ -194,5 +195,22 @@ describe('owr-s4-14a — Dina’s head is the page’s band row (look S4 A7, P13
     // the gutter it steps out of: the shell's page padding (desktop 24 / 30, under 720 px 12 / 16) — the two stay in step
     expect(shell).toMatch(/\.fw-office-main \{\n\s+flex: 1 0 auto;\n\s+padding: var\(--nds-space-24\) var\(--nds-space-30\) /)
     expect(shell).toMatch(/@media \(max-width: 719px\) \{[\s\S]*\.fw-office-main \{\n\s+padding: var\(--nds-space-12\) var\(--nds-space-16\) /)
+  })
+})
+
+describe('owr-s4-15a — the shut Finance pages wear the design’s flat card (look S4 K12, A7 / P13: Sam, Dina)', () => {
+  const css = readFileSync(new URL('../../../lib/agreed-grid/agreed-grid.css', import.meta.url), 'utf8')
+
+  it('Agreed prices and Prices by customer draw the ONE shut card (office words) — flat as the design’s lockPage, never the DS card’s deep shadow', () => {
+    for (const page of ['./AgreedPricesPage.tsx', '../prices-by-customer/PricesByCustomerPage.tsx']) {
+      expect(readFileSync(new URL(page, import.meta.url), 'utf8'), page).toContain('<PricesShut door="office" />')
+    }
+    const html = render(createElement(PricesShut, { door: 'office' }))
+    expect(html).toMatch(/^<div class="fw-agr-shut">/)
+    expect(textOf(html)).toBe('You may not open the prices. Only a person who may see prices opens this page. Ask your admin if you need it.')
+    const card = css.slice(css.indexOf('.fw-agr-shut {'), css.indexOf('}', css.indexOf('.fw-agr-shut {')))
+    expect(card).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);')
+    expect(card).not.toContain('--nds-shadow-card')
+    expect(css).toMatch(/\.fw-agr-shut \.nds-empty \{[^}]*text-align: start;/)
   })
 })
