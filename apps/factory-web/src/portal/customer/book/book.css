@@ -538,10 +538,8 @@ a.fw-bk-tk:focus-visible {
   min-height: 44px;
 }
 
-/* ── the windows (design payModal / payOffModal / askModal: 520 wide; a sheet on a phone) ── */
-.nds-modal.fw-bk-win {
-  width: 520px;
-}
+/* ── the windows (design payModal / payOffModal / askModal: 520 wide; a sheet on a phone) — owr-s3-13: the 520 is the window frame's
+   `width={520}` (lib/window-shell/window-width.css, from 720 px), no width rule of the book's own ── */
 .fw-bk-mtitle {
   display: inline-flex;
   align-items: center;

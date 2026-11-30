@@ -600,3 +600,14 @@ describe('owr-s3-10c (W2-6a re-shoot): with "All sites" the structure window rea
     expect(page).not.toContain('getTeamsBoard(api, scope.siteId)')
   })
 })
+
+// ---- owr-s3-13 (owr-b-18 18.1, #2392; prototype rules.js:141 / :157 / :190 modalShell `wide`, css/v2.css:408 `.modal.wide`) ----
+describe('owr-s3-13: the rule, structure and order windows are the design\'s 860 wide', () => {
+  it('the three windows name `width={860}` (the frame\'s design width), not the DS 920 `size="xl"`', () => {
+    const windows = source('./view/Windows.tsx')
+    expect(windows.match(/<WindowShell\n/g)).toHaveLength(3)
+    expect(windows.match(/\n {6}width=\{860\} \/\/ owr-s3-13/g)).toHaveLength(3)
+    expect(windows).not.toContain('size="xl"')
+    expect(windows).not.toMatch(/width=\{(?!860\})/)
+  })
+})
