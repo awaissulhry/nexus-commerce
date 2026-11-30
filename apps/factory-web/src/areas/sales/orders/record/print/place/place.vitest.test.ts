@@ -8,8 +8,6 @@ import {
   kindFor,
   kindsOf,
   placePiecesOf,
-  startPlaceOf,
-  usualPlaceOf,
   dragged,
   isPdfBytes,
   keyed,
