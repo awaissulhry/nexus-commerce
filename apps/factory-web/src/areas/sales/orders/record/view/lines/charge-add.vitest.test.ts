@@ -34,9 +34,9 @@ const withCharge = (): Order => {
   return { ...base, lines: [...base.lines, { ...base.lines[0]!, id: 'charge-1', seq: 91, kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: 4000, sizes: [], quantity: 1 }] }
 }
 
-describe('G3: live only once POST …/charges is on main (owr-s2-9b)', () => {
-  it('while the route is not live the Charges card stays as today: no row, no dead button, "A charge changes from the quote"', () => {
-    expect(CHARGE_ROUTE_ON).toBe(false)
+describe('G3: live since POST …/charges is on main (owr-s2-9b, #2341)', () => {
+  it('the switch is on; without a model (no price right, no order) the Charges card draws no row and no dead button', () => {
+    expect(CHARGE_ROUTE_ON).toBe(true)
     const out = html(createElement(LinesFoot, { order: noFees(), pieces: 12, prices: true, charges: null, totals: null }))
     expect(out).toContain('No extra charge.')
     expect(out).not.toContain('Add a charge')

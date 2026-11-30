@@ -14,12 +14,12 @@ import type { OrderAbilities, Phrase } from '../model'
  *            holds it (amendHeld: closed, cancelled, shipped, a state that takes no change) — then no row
  *   checks   the design's two words: a name ("Type what the charge is for.") and an amount above 0, at most 999 999 ("Type the amount of
  *            the charge: a number above 0. A discount is a lower price on the line.")
- *   live     CHARGE_ROUTE_ON — false while POST …/charges is not on main (owr-s2-9b): the Charges card stays as today (no row, no dead
- *            button, today's "A charge changes from the quote"). The lead flips it to true in the PR that lands after owr-s2-9b.
+ *   live     CHARGE_ROUTE_ON — true since POST …/charges landed (owr-s2-9b, #2341). Kept as one switch: false again draws the Charges
+ *            card as before (no row, no dead button, "A charge changes from the quote").
  */
 
-/** POST /sales/orders/:orderId/charges is on main (owr-s2-9b). While false, nothing of "Add a charge" is drawn. */
-export const CHARGE_ROUTE_ON: boolean = false
+/** POST /sales/orders/:orderId/charges is on main (owr-s2-9b, #2341). While false, nothing of "Add a charge" is drawn. */
+export const CHARGE_ROUTE_ON: boolean = true
 
 /** The contract's own limits: the words at most 120 characters (CHARGE_LABEL_MAX); the amount above 0, at most 999 999 (the design's). */
 export const CHARGE_LABEL_MAX = 120
