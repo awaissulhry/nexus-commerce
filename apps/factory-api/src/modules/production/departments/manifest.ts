@@ -16,4 +16,6 @@ export const manifest = defineManifest({
   'PATCH /production/departments/:departmentId': manage,
   'POST /production/departments/:departmentId/close': manage,
   'POST /production/departments/:departmentId/open': manage,
+  // owr-s4-5 step 4 (D4): the factory's order of its departments.
+  'PUT /production/departments/order': manage,
 })

@@ -193,21 +193,30 @@ export async function routerActivity(page: Page, ms: number, action: () => Promi
   return seen
 }
 
-// ---- tw- T.3 (W2.3, 10-design §10): the composer's audience chip — ONE menu of radio rows ("Office note · Reply to X by email · In X's
-// portal"); its name says the audience in use ("Who reads what you write: Office note"). Rows are matched with the party left open.
+// ---- tw- T.3 → owr-s1-5 (5.5, moved to the new truth): the composer's three audience chips — "Customer sees it" · "Office note" ·
+// "For the floor" (an order chat) — above the writing row, pressed = in use. "Customer sees it" carries the two ways (Reply to X by email ·
+// In X's portal) as a small menu when both are offered; its name says the way in use ("Who reads what you write: Customer sees it · …").
 const COMPOSER = words('record-thread-composer')
-export const audienceChip = (scope: Page | Locator): Locator => scope.getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('modeLabel'))}: `) })
+/** The Office note chip (a press) — kept under its old name for the stages that call it (th5-projects, th6-records). */
+export const audienceChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`^${escapeText(COMPOSER('aud.office'))}`) })
+/** The "Customer sees it" chip: a menu of its two ways when both are offered, else a press. */
+export const customerChip = (scope: Page | Locator): Locator => scope.locator('.fw-rt-cx-auds').getByRole('button', { name: new RegExp(`(^${escapeText(COMPOSER('aud.customer'))}|${escapeText(COMPOSER('modeLabel'))}: ${escapeText(COMPOSER('aud.customer'))})`) })
 /**
- * A row of the chip's menu: `note`, `reply` (by email) or `portal`, whatever the party's name. tw- fx1 (end check 1, th5): the DS
- * draws the row in use with a "✓" before its words (`[aria-checked='true']::before`, part of its accessible name) — the row may
- * start with it.
+ * A row of the Customer chip's menu: `reply` (by email) or `portal`, whatever the party's name. tw- fx1: the DS draws the row in use with
+ * a "✓" before its words (part of its accessible name) — the row may start with it.
  */
 const TICK = '(?:✓\\s*)?'
-export const audienceRow = (way: 'note' | 'reply' | 'portal'): RegExp =>
-  way === 'note' ? new RegExp(`^${TICK}${escapeText(COMPOSER('mode.note'))}$`) : new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
+export const audienceRow = (way: 'reply' | 'portal'): RegExp => new RegExp(`^${TICK}${escapeText(COMPOSER(way === 'reply' ? 'modeMenu.reply' : 'modeMenu.portal', { party: '@@' })).replace('@@', '.+')}$`)
 export async function chooseAudience(page: Page, scope: Page | Locator, way: 'note' | 'reply' | 'portal'): Promise<void> {
-  await chooseFromMenu(audienceChip(scope).first(), page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
-  await expect(audienceChip(scope).first()).toHaveAttribute('aria-label', way === 'note' ? `${COMPOSER('modeLabel')}: ${COMPOSER('mode.note')}` : new RegExp(`^${escapeText(COMPOSER('modeLabel'))}: `))
+  if (way === 'note') {
+    await audienceChip(scope).first().click()
+    await expect(audienceChip(scope).first()).toHaveAttribute('aria-pressed', 'true')
+    return
+  }
+  const chip = customerChip(scope).first()
+  if ((await chip.getAttribute('aria-haspopup')) === 'menu') await chooseFromMenu(chip, page.getByRole('menuitemcheckbox', { name: audienceRow(way) }))
+  else await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
 }
 // ---- end tw- T.3
 

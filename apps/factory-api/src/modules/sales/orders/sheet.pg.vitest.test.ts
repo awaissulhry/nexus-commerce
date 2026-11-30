@@ -14,6 +14,10 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *   SH-5  an office number never on a REQUEST row; a Sent request carries its own RQ number
  *   SH-6  the designer (orders.view.own) lists only the rows it is on; not on → absent
  *   SH-7  the cursor walks without a repeat; a cursor that is not ours is 400
+ *   SH-8  owb-of-wf2 (W1, W2): every filter's count is its rows' count under the same walls (also 0); `withdrawn=true` adds the
+ *         withdrawn rows under All only
+ *   SH-9  owb-of-wf2 (W5, W3): an ORDER row's departments (numbers and states only) behind the order's production wall — the designer
+ *         on the order (orders.view.own alone) reads none; a REQUEST row none; every row's last change names no floor worker
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -39,7 +43,7 @@ afterAll(async () => {
 const sheet = async (who: Parameters<OfficeWorld['get']>[0], query = '') => {
   const answer = await w.get(who, `/sales/orders/sheet${query}`)
   expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
-  return answer.json() as { rows: Json[]; tiles: Json; nextCursor: string | null }
+  return answer.json() as { rows: Json[]; tiles: Json; counts: Record<'all' | 'drafts' | 'incoming' | 'confirmed' | 'production' | 'ready' | 'shipped' | 'delivered' | 'withdrawn', number>; nextCursor: string | null }
 }
 
 describe('SH-1 one list over both records', () => {
@@ -50,12 +54,14 @@ describe('SH-1 one list over both records', () => {
     expect(page.rows.map((row) => row.id)).toEqual(expect.arrayContaining([w.ids.so1, w.ids.rq1]))
     const request = page.rows.find((row) => row.id === w.ids.rq1)!
     expect(request).toMatchObject({ kind: 'REQUEST', life: 'SENT', where: null, promised: null, party: { id: w.ids.p1 } })
-    expect(Object.keys(request).sort()).toEqual(['customerOnHold', 'daysLate', 'id', 'kind', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pieces', 'promised', 'restricted', 'subject', 'version', 'wantedFor', 'where'])
+    // owb-of-wf2: + departments (W5) and lastChange (W3), additive.
+    expect(Object.keys(request).sort()).toEqual(['customerOnHold', 'daysLate', 'departments', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pieces', 'promised', 'restricted', 'subject', 'version', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
     expect(Object.keys(page.tiles).sort()).toEqual(['inProduction', 'incoming', 'late', 'problems', 'readyToShip', 'waitingForPrint'])
     expect(page.tiles.incoming).toBeGreaterThanOrEqual(1)
+    expect(Object.keys(page.counts).sort()).toEqual(['all', 'confirmed', 'delivered', 'drafts', 'incoming', 'production', 'ready', 'shipped', 'withdrawn'])
   })
 })
 
@@ -137,5 +143,87 @@ describe('SH-7 the cursor', () => {
     expect(walked).toEqual(whole)
     expect(new Set(walked).size).toBe(walked.length)
     expect((await w.get('sales', '/sales/orders/sheet?cursor=not-ours')).statusCode).toBe(400)
+  })
+})
+
+// ---- owb-of-wf2 (walk fix: Sales › Orders as the design) -------------------------------------------------------------------------
+const LIVES = ['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const
+
+describe('SH-8 every tab says its count, under the rows\' own walls', () => {
+  it('each filter\'s count is the number of its rows — for Sales, for a role limited to another customer, for the designer (0 counts too)', async () => {
+    for (const who of ['sales', 'onlyP4', 'designer'] as const) {
+      const counts = (await sheet(who, '?limit=1')).counts
+      for (const life of LIVES) {
+        const rows = (await sheet(who, `?life=${life}&limit=100`)).rows
+        expect(counts[life], `${who} ${life}`).toBe(rows.length)
+      }
+    }
+    // A count of 0 is a count: the limited role has no draft of P1, and its counts never hold P1's rows.
+    const limited = (await sheet('onlyP4', '?limit=1')).counts
+    const sales = (await sheet('sales', '?limit=1')).counts
+    expect(limited.drafts).toBe(0)
+    expect(sales.drafts).toBeGreaterThanOrEqual(1)
+    expect(limited.all).toBeLessThan(sales.all)
+  })
+
+  it('the counts follow the customer and the search as the rows do', async () => {
+    const one = await sheet('sales', `?partyId=${w.ids.p4}&limit=100`)
+    expect(one.counts.all).toBe(one.rows.length)
+    for (const row of one.rows) expect(row.party.id).toBe(w.ids.p4)
+    const found = await sheet('sales', '?q=SEED-RQ-0001&limit=100')
+    expect(found.counts.incoming).toBe((await sheet('sales', '?life=incoming&q=SEED-RQ-0001&limit=100')).rows.length)
+  })
+
+  it('withdrawn=true adds the withdrawn rows under All (the toolbar\'s chip) and nothing under another filter', async () => {
+    const all = await sheet('sales', '?limit=100')
+    const withGone = await sheet('sales', '?withdrawn=true&limit=100')
+    const gone = (await sheet('sales', '?life=withdrawn&limit=100')).rows.map((row) => row.id)
+    expect(gone).toContain(w.ids.rq3)
+    expect(withGone.rows.map((row) => row.id).sort()).toEqual([...all.rows.map((row) => row.id), ...gone].sort())
+    expect(withGone.rows.length).toBe(all.counts.all + all.counts.withdrawn)
+    expect((await sheet('sales', '?life=drafts&withdrawn=true&limit=100')).rows.map((row) => row.id)).toEqual((await sheet('sales', '?life=drafts&limit=100')).rows.map((row) => row.id))
+    // The brand wall holds with the chip too.
+    for (const row of (await sheet('onlyP4', '?withdrawn=true&limit=100')).rows) expect(row.party.id).toBe(w.ids.p4)
+  })
+})
+
+describe('SH-9 the department dots and the last change', () => {
+  it('an ORDER row says its route\'s departments, numbers and states only; a REQUEST row none', async () => {
+    const page = await sheet('sales', '?withdrawn=true&limit=100')
+    for (const row of page.rows) {
+      if (row.kind === 'REQUEST') expect(row.departments, row.id).toBeNull()
+      for (const step of (row.departments ?? []) as Json[]) {
+        expect(Object.keys(step).sort()).toEqual(['no', 'state'])
+        expect(Number.isInteger(step.no)).toBe(true)
+        expect(['DONE', 'NOW', 'TO_COME']).toContain(step.state)
+      }
+    }
+    expect(page.rows.some((row) => row.kind === 'ORDER' && Array.isArray(row.departments) && row.departments.length > 0)).toBe(true)
+    expect(JSON.stringify(page.rows.map((row) => row.departments))).not.toMatch(/WO-|worker|team|basket/i)
+  })
+
+  it('the production wall: the designer on an order (orders.view.own alone) reads its row but no department; Sales reads them', async () => {
+    const sales = await sheet('sales', '?limit=100')
+    const barred = sales.rows.find((row) => row.kind === 'ORDER' && Array.isArray(row.departments) && row.departments.length > 0)!
+    await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE') ON CONFLICT DO NOTHING`, values: [newId(), w.tenant, barred.id, w.people.designer] }])
+    const mine = await sheet('designer', '?limit=100')
+    const row = mine.rows.find((entry) => entry.id === barred.id)!
+    expect(row).toMatchObject({ kind: 'ORDER', departments: null })
+    for (const entry of mine.rows) expect(entry.departments, entry.id).toBeNull()
+    // The limited role: its own rows only, and so its own departments only.
+    for (const entry of (await sheet('onlyP4', '?limit=100')).rows) expect(entry.party.id).toBe(w.ids.p4)
+  })
+
+  it('the last change: when, and who as the order page names them — never a floor worker\'s name', async () => {
+    const page = await sheet('sales', '?withdrawn=true&limit=100')
+    for (const row of page.rows) {
+      if (row.lastChange === null) continue
+      expect(Object.keys(row.lastChange).sort()).toEqual(['at', 'by'])
+      expect(Number.isNaN(Date.parse(row.lastChange.at))).toBe(false)
+      expect(['OFFICE', 'CUSTOMER', 'FLOOR', 'SYSTEM']).toContain(row.lastChange.by.kind)
+      if (row.lastChange.by.kind === 'FLOOR' || row.lastChange.by.kind === 'SYSTEM') expect(row.lastChange.by.name).toBeNull()
+      if (row.lastChange.by.kind === 'CUSTOMER') expect(row.lastChange.by.name).toBe(row.party.name)
+    }
+    expect([...keysIn(page)].filter((key) => MONEY_KEY.test(key))).toEqual([])
   })
 })

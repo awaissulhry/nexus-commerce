@@ -485,7 +485,7 @@
     "runs_other": "Runs on {count}",
     "notOn_one": "Not on {count}: why is beside it",
     "notOn_other": "Not on {count}: why is beside each",
-    "cancelOne": "Cancelling is one order at a time (⋯ on its row): each shows what it stops.",
+    "cancelOne": "Cancelling is one order at a time (the More menu on its row): each shows what it stops.",
     "many": {
       "title": {
         "ready_one": "Mark {count} order ready",
@@ -621,7 +621,6 @@
       "hint": "a typed row is a draft",
       "tip": "Start a new order: it is a draft until it is sent",
       "customer": "Pick a customer…",
-      "subject": "Type a subject…",
       "type": "Type to start an order…"
     },
     "line": {
@@ -635,6 +634,7 @@
     },
     "open": "Open {number}",
     "addLine": "Add a piece to {number}",
+    "addLineAfterConfirm": "Confirm the order first: then a piece is added on the order",
     "deleteDraft": "Delete this draft ({number}): it was never sent",
     "picture": {
       "choose": "The picture of {number}: choose another"
@@ -756,8 +756,7 @@
       "production": "In production",
       "ready": "Ready to ship",
       "shipped": "Shipped",
-      "delivered": "Delivered",
-      "withdrawn": "Withdrawn"
+      "delivered": "Delivered"
     },
     "tile": {
       "incoming": "Incoming",
@@ -801,7 +800,6 @@
     },
     "bulk": {
       "confirm": "Confirm",
-      "deleteDrafts": "Delete the drafts",
       "restrict": "Restrict on the floor",
       "export": "Export",
       "confirmed_one": "{count} order confirmed",
@@ -818,8 +816,7 @@
       "restricted_other": "{count} orders restricted",
       "skippedNotOrder_one": "{count} skipped: not confirmed yet, or already restricted",
       "skippedNotOrder_other": "{count} skipped: not confirmed yet, or already restricted",
-      "noDrafts": "No draft is selected. A sent order is never deleted.",
-      "designer": "Give to the designer…",
+      "designer": "Give the graphics to the designer",
       "left_one": "{count} left: confirm it later",
       "left_other": "{count} left: confirm them later"
     },
@@ -897,7 +894,18 @@
     },
     "newRow": "New row",
     "view": {
-      "sheet": "Sheet"
+      "sheet": "Sheet",
+      "list": "List",
+      "label": "View"
+    },
+    "withdrawn": "Withdrawn",
+    "withdrawnHint": "Withdrawn and cancelled orders are kept, but hidden",
+    "list": {
+      "lastChange": "Last change",
+      "selectAll": "Select all",
+      "empty": "No order here.",
+      "byFloor": "The floor",
+      "bySystem": "Nexus"
     },
     "customise": {
       "open": "Customise",

@@ -56,6 +56,7 @@ export function ChatPanelView({ model, actions, children }: { model: ChatPanelMo
       openInfo: () => undefined,
       openPerson: () => undefined,
       openFind: () => undefined,
+      openList: () => undefined,
       back: () => actions?.onBack?.(),
       close: () => actions?.onClose?.(),
       refresh: () => actions?.onRetry?.(),

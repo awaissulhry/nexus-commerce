@@ -132,7 +132,7 @@
     "draftHint": "Una bozza: ogni campo si salva quando lo lasci (Invio o Tab); Esc rimette il valore salvato.",
     "add": "Aggiungi lavorazione",
     "frozen": "Le lavorazioni si modificano solo in bozza; i conteggi seguono kit e rientri.",
-    "frozenReopen": "Si modifica solo in bozza: non è ancora uscito nulla, quindi ⋯ Riporta in bozza lo riapre.",
+    "frozenReopen": "Si modifica solo in bozza: non è ancora uscito nulla, quindi Altre azioni › Riporta in bozza lo riapre.",
     "empty": {
       "title": "Nessuna lavorazione",
       "body": "Sceglile dal ciclo dell’ordine di produzione."

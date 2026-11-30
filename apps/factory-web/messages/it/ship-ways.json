@@ -40,7 +40,6 @@
     "held": {
       "nothing": "Niente da fare qui ora",
       "busy": "Ci sto lavorando…",
-      "long": "Al massimo {max} caratteri",
       "deliveredFirst": "Va prima al nostro magazzino: inoltrala al cliente prima che possa essere consegnata"
     },
     "arrived": {
@@ -53,9 +52,6 @@
       "act": "Inoltra",
       "anyway": "Inoltra comunque",
       "line": "I capi lasciano {place} per l’indirizzo del cliente.",
-      "carrier": "Vettore",
-      "tracking": "Numero di tracciamento",
-      "optional": "Puoi lasciarlo vuoto.",
       "ddt": "Con la merce viaggia un documento di trasporto (DDT) di vendita all’indirizzo del cliente: emettilo prima in Magazzino, a meno che questa spedizione viaggi senza."
     },
     "readFailed": "Non è stato possibile leggere la spedizione",
@@ -87,7 +83,22 @@
       "title": "Questa spedizione va prima al nostro magazzino: {place}",
       "transfer": "La merce verso il nostro magazzino viaggia come trasferimento."
     },
-    "transferWhy": "La merce verso il nostro magazzino viaggia come trasferimento."
+    "transferWhy": "La merce verso il nostro magazzino viaggia come trasferimento.",
+    "done": {
+      "arrived": "È al magazzino.",
+      "sendOn": "Inoltrata al cliente."
+    },
+    "paymentDue": {
+      "title": "Un pagamento dovuto è ancora aperto",
+      "body": "Puoi inoltrarla. Lo storico tiene che è partita con un pagamento aperto."
+    },
+    "refused": {
+      "NO_SALE_DDT": {
+        "title": "Ancora nessun DDT di vendita",
+        "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
+        "link": "Apri i suoi documenti in Magazzino"
+      }
+    }
   },
   "warning": {
     "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto"

@@ -5,11 +5,12 @@ import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
 import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
 import { COLUMNS_KEY, columnsFromStore, columnsOfPreferences, preferencesOfColumns } from './columns'
-import { Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
-import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
+import { Eye, Kanban, List, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { Button, FilterChip, Input, SegmentedControl } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { formatNumber } from '../../../../../lib/i18n/format'
 import { OrdersSheet } from '../../../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../../../lib/orders-sheet/pictures'
 import { PrintStartWindow } from '../../record/print/PrintStartWindow'
@@ -20,6 +21,7 @@ import { NS, OFFICE_COLUMNS, TILES, filtersOf, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
+import { OfficeListView } from './OfficeListView' // owb-of-wf2 (W3): the design's List
 import { AsksWindow } from './windows/AsksWindow'
 import { DeleteDraftsWindow } from './windows/DeleteDraftsWindow'
 import { PickCustomerWindow } from './windows/PickCustomerWindow'
@@ -34,9 +36,10 @@ const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'in
 
 /**
  * owb-of3 step 4 — Sales › Orders, the Sheet: the ONE orders sheet part (kind `office`) on of1's sheet read — Draft and Sent orders
- * beside the confirmed ones, the six tiles, the filters, the chips as doors, typing by L2, the customer's asks, the bulk acts. The
- * band keeps today's layout switch (Board and By promise week stay today's views) and New order; live changes wait behind
- * "N updates · Show". The S3 windows (Print and start, Print again, Ship) are the base's stubs, mounted here.
+ * beside the confirmed ones, the six tiles, the filters, the chips as doors, typing by L2, the customer's asks, the bulk acts; live
+ * changes wait behind "N updates · Show". The S3 windows (Print and start, Print again, Ship) are the base's stubs, mounted here.
+ * owb-of-wf2 (walk fix, the design's Sales › Orders): the design's 8 tabs, each with its count; the views Sheet | List only (Board and
+ * By promise week went; the List is the design's plain table, OfficeListView); the Withdrawn chip in the Sheet's toolbar.
  */
 export function OfficeSheetPage() {
   return (
@@ -49,7 +52,7 @@ export function OfficeSheetPage() {
 function Page() {
   const { model, actions } = useOfficeSheet()
   const t = useT(NS)
-  const o = useT('orders')
+  const locale = useLocale()
   const [q, setQ] = useState(model.q)
   const sent = useRef(model.q)
   // The search follows the typing (a short pause), into the address.
@@ -83,6 +86,20 @@ function Page() {
   }
   const done = actions.onDone
   const close = actions.onCloseWindow
+  // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
+  const filters = { items: filtersOf(model.counts, t), active: model.filter, onPick: (id: string) => isSheetFilter(id) && actions.onFilter(id) }
+  const viewSwitch = (
+    <SegmentedControl
+      size="sm"
+      ariaLabel={t('office.view.label')}
+      value={model.view}
+      onChange={(value) => actions.onView(value === 'list' ? 'list' : 'sheet')}
+      options={[
+        { value: 'sheet', label: t('office.view.sheet'), icon: <Kanban size={14} aria-hidden /> },
+        { value: 'list', label: t('office.view.list'), icon: <List size={14} aria-hidden /> },
+      ]}
+    />
+  )
 
   return (
     <div className="fw-osp">
@@ -112,59 +129,62 @@ function Page() {
       )}
 
       <SheetPicturesProvider value={model.pictures}>
-        <OrdersSheet
-          kind="office"
-          orders={model.orders}
-          columns={columns}
-          filters={{ items: filtersOf(model.tiles, t), active: model.filter, onPick: (id) => isSheetFilter(id) && actions.onFilter(id) }}
-          filtersEnd={
-            <SegmentedControl
-              size="sm"
-              ariaLabel={o('list.layoutLabel')}
-              value="list"
-              onChange={(value) => actions.onLayout(value === 'board' ? 'board' : value === 'week' ? 'week' : 'list')}
-              options={[
-                { value: 'list', label: t('office.view.sheet') },
-                { value: 'board', label: o('layout.board') },
-                { value: 'week', label: o('layout.week') },
-              ]}
-            />
-          }
-          toolbar={
-            <>
-              <span className="fw-osp-search">
-                <Input value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.search')} aria-label={t('office.search')} />
-              </span>
-              {model.updates > 0 && (
-                <Button size="sm" variant="tonal" onClick={actions.onShowUpdates}>
-                  <RefreshCw size={14} aria-hidden /> {t('office.updates', { count: model.updates })}
+        {model.view === 'list' ? (
+          <>
+            {model.problem && <Banner tone="danger" title={model.problem} />}
+            <OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk} loading={model.loading} onOpen={actions.onOpen} />
+          </>
+        ) : (
+          <OrdersSheet
+            kind="office"
+            orders={model.orders}
+            columns={columns}
+            filters={filters}
+            filtersEnd={viewSwitch}
+            toolbarAside={
+              /* owb-of-wf2 (W1; prototype sheet.js sheetbar): the withdrawn orders stay under All, hidden; this chip shows them again */
+              model.counts && model.counts.withdrawn > 0 ? (
+                <FilterChip pressed={model.withdrawnShown} count={formatNumber(model.counts.withdrawn, locale)} title={t('office.withdrawnHint')} onClick={() => actions.onWithdrawn(!model.withdrawnShown)}>
+                  <Eye size={12} aria-hidden /> {t('office.withdrawn')}
+                </FilterChip>
+              ) : null
+            }
+            toolbar={
+              <>
+                <span className="fw-osp-search">
+                  <Input value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.search')} aria-label={t('office.search')} />
+                </span>
+                {model.updates > 0 && (
+                  <Button size="sm" variant="tonal" onClick={actions.onShowUpdates}>
+                    <RefreshCw size={14} aria-hidden /> {t('office.updates', { count: model.updates })}
+                  </Button>
+                )}
+              </>
+            }
+            toolbarEnd={
+              <>
+                <Button size="sm" heldReason={model.manage ? null : t('office.refused.forbidden')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
+                  <Plus size={14} aria-hidden /> {t('office.newRow')}
                 </Button>
-              )}
-            </>
-          }
-          toolbarEnd={
-            <>
-              <Button size="sm" heldReason={model.manage ? null : t('office.refused.forbidden')} onClick={() => void actions.onNewOrder({ column: 'customer', value: '' })}>
-                <Plus size={14} aria-hidden /> {t('office.newRow')}
-              </Button>
-              <Button size="sm" onClick={() => setCustomising(true)}>
-                <SlidersHorizontal size={14} aria-hidden /> {t('office.customise.open')}
-              </Button>
-              {exportAct ? (
-                <Button size="sm" heldReason={model.orders.length === 0 ? t('part.empty') : null} onClick={() => exportAct.run(model.orders.map((order) => order.key))}>
-                  {t('office.bulk.export')}
+                <Button size="sm" onClick={() => setCustomising(true)}>
+                  <SlidersHorizontal size={14} aria-hidden /> {t('office.customise.open')}
                 </Button>
-              ) : null}
-            </>
-          }
-          onCommit={actions.onCommit}
-          onOpen={actions.onOpen}
-          onNewOrder={model.manage ? actions.onNewOrder : undefined}
-          bulk={actions.bulk}
-          live={{ lastChange: model.lastChange, flashKeys: model.flashKeys }}
-          loading={model.loading}
-          error={model.problem}
-        />
+                {exportAct ? (
+                  <Button size="sm" heldReason={model.orders.length === 0 ? t('part.empty') : null} onClick={() => exportAct.run(model.orders.map((order) => order.key))}>
+                    {t('office.bulk.export')}
+                  </Button>
+                ) : null}
+              </>
+            }
+            onCommit={actions.onCommit}
+            onOpen={actions.onOpen}
+            onNewOrder={model.manage ? actions.onNewOrder : undefined}
+            bulk={actions.bulk}
+            live={{ lastChange: model.lastChange, flashKeys: model.flashKeys }}
+            loading={model.loading}
+            error={model.problem}
+          />
+        )}
       </SheetPicturesProvider>
       {customising && (
         <PreferencesModal

@@ -323,6 +323,11 @@ export const shipmentSchema = z.object({
   origin: z.enum(['NEXUS', 'ELSEWHERE']).optional(),
   externalDdt: z.object({ number: z.string(), date: z.string() }).nullable().optional(),
   // ---- end F-OP-123
+  /**
+   * owr-s3-5 (shipment window; ship.js shipModal `payWarn`; server owr-s3-4): a payment step due before shipping is still open on an
+   * order it carries, and the goods would leave to the customer — the window's yellow line BEFORE Ship it (absent: the 409 says it).
+   */
+  paymentDue: z.boolean().optional(),
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 const oneShipment = z.object({ shipment: shipmentSchema })

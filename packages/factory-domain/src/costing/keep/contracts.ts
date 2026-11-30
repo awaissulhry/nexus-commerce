@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { KEEP_REASON_MAX } from './rules'
+import { STANDARD_FROM } from './standard'
 
 /**
  * owb-pd3 (S4; brief owb-pd-server.md § Shape "pd3", which web B's Cost tab reads) — the contracts of the product's price against
@@ -45,6 +46,12 @@ export const priceAgainstCostView = output({
   ),
   /** The lowest price that keeps the target, from the same cost as the rows. */
   lowestPriceForTarget: money.cost(z.string().nullable()),
+  /**
+   * owr-s4-5 step 2 (design cost.js:85-87 "Rough standard · in use"): the standard the orders count with — KEPT (the kept standard),
+   * else ROUGH (the rough standard of its kind: its type's own, else its parent's), else null; `kind` names the kind ("Touring
+   * jacket"); `fromTypeId` the type the rough standard comes from. EUR only (another currency: from and amount null).
+   */
+  standard: output({ from: z.enum(STANDARD_FROM).nullable(), amount: money.cost(z.string().nullable()), kind: z.string(), fromTypeId: id().nullable() }),
 })
 export type PriceAgainstCostView = z.infer<typeof priceAgainstCostView>
 

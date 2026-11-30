@@ -485,7 +485,7 @@
     "runs_other": "Si applica a {count}",
     "notOn_one": "Non su {count}: il motivo è accanto",
     "notOn_other": "Non su {count}: il motivo è accanto a ognuno",
-    "cancelOne": "Si annulla un ordine alla volta (⋯ sulla sua riga): ognuno mostra cosa ferma.",
+    "cancelOne": "Si annulla un ordine alla volta (menu Altro sulla sua riga): ognuno mostra cosa ferma.",
     "many": {
       "title": {
         "ready_one": "Segna {count} ordine come pronto",
@@ -621,7 +621,6 @@
       "hint": "una riga scritta è una bozza",
       "tip": "Inizia un nuovo ordine: è una bozza finché non viene inviato",
       "customer": "Scegli un cliente…",
-      "subject": "Scrivi un oggetto…",
       "type": "Scrivete per iniziare un ordine…"
     },
     "line": {
@@ -635,6 +634,7 @@
     },
     "open": "Apri {number}",
     "addLine": "Aggiungi un pezzo a {number}",
+    "addLineAfterConfirm": "Prima conferma l’ordine: poi un pezzo si aggiunge sull’ordine",
     "deleteDraft": "Elimina questa bozza ({number}): non è mai stata inviata",
     "picture": {
       "choose": "L’immagine di {number}: scegline un’altra"
@@ -756,8 +756,7 @@
       "production": "In produzione",
       "ready": "Pronti da spedire",
       "shipped": "Spediti",
-      "delivered": "Consegnati",
-      "withdrawn": "Ritirati"
+      "delivered": "Consegnati"
     },
     "tile": {
       "incoming": "In arrivo",
@@ -801,7 +800,6 @@
     },
     "bulk": {
       "confirm": "Conferma",
-      "deleteDrafts": "Elimina le bozze",
       "restrict": "Limita in reparto",
       "export": "Esporta",
       "confirmed_one": "{count} ordine confermato",
@@ -818,8 +816,7 @@
       "restricted_other": "{count} ordini limitati",
       "skippedNotOrder_one": "{count} saltato: non ancora confermato, o già limitato",
       "skippedNotOrder_other": "{count} saltati: non ancora confermati, o già limitati",
-      "noDrafts": "Nessuna bozza selezionata. Un ordine inviato non si elimina mai.",
-      "designer": "Dai al grafico…",
+      "designer": "Dai la grafica al grafico",
       "left_one": "{count} rimasto: confermalo dopo",
       "left_other": "{count} rimasti: confermali dopo"
     },
@@ -897,7 +894,18 @@
     },
     "newRow": "Nuova riga",
     "view": {
-      "sheet": "Foglio"
+      "sheet": "Foglio",
+      "list": "Elenco",
+      "label": "Vista"
+    },
+    "withdrawn": "Ritirati",
+    "withdrawnHint": "Gli ordini ritirati e annullati restano, ma nascosti",
+    "list": {
+      "lastChange": "Ultima modifica",
+      "selectAll": "Seleziona tutti",
+      "empty": "Nessun ordine qui.",
+      "byFloor": "Il reparto",
+      "bySystem": "Nexus"
     },
     "customise": {
       "open": "Personalizza",

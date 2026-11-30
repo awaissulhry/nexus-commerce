@@ -9,6 +9,8 @@ import { cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, invoice
 import { ddtReasonOf, type SendOnState } from '@nexus/factory-domain/shipping/ddt'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+// owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" in the audit row of Ship it.
+import { leftWarningsAfter, leftWarningsOfShipment } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
 // B-OS-014, B-OS-017 (order shipments tab): the goods handed over at a typed time; "this shipment travels without a DDT".
@@ -515,7 +517,7 @@ export async function shipShipment(
       companyId: current.companyId,
       siteId: current.siteId,
       before: { status: 'PACKED' },
-      after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedWarningsAfter(passed) },
+      after: { status: 'SHIPPED', ddt: live?.number ?? null, serials, /* B-OS-014 */ ...(shippedAt ? { shippedAt: shippedAt.toISOString(), byHand: true } : {}), /* owb- */ ...passedWarningsAfter(passed), /* owr-s3-4 (B9): left with no carrier chosen — a warning, never a 409 */ ...leftWarningsAfter(leftWarningsOfShipment(current)) },
       ...(reason ? { reason } : {}), // B-OS-014
     })
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }

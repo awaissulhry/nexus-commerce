@@ -1,13 +1,17 @@
 import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { TILES } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
+import { whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
+import { departmentByNo, type Department } from '../../../../lib/department/model'
+import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
+import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 
 /**
  * owb-of4 step 2 — Today re-faced (design § 5zk, § 5zl: "the same counter tile as Orders and Today"), pure: the six tiles of the
  * orders sheet (Incoming · Waiting for the print · In production · Problems · Late · Ready to ship), each a door to the sheet's own
- * filter; "The factory now" — the pieces of the orders in production, department by department (their stage); "Last changes" — the
- * orders changed last (the sheet read is newest change first). Every number is a read's own; a read that did not answer is one quiet
- * line, never a made-up number.
+ * filter; "The factory now" — the pieces of the orders in production, department by department (their stage); "Last changes" — owr-s2-5:
+ * the 7 newest log lines across the orders the reader sees (`GET /sales/orders/latest-changes`). Every number is a read's own; a read
+ * that did not answer is one quiet line, never a made-up number.
  */
 
 export const TODAY_NS = 'today'
@@ -31,40 +35,95 @@ export function piecesByDepartmentOf(rows: readonly SheetRowRead[]): ReadonlyMap
   return out.size > 0 ? out : null
 }
 
-/** "Last changes": the orders changed last, newest first (the read's own order), at most `count`. */
-export const lastChangedOf = (rows: readonly SheetRowRead[], count = 5): readonly SheetRowRead[] => rows.slice(0, count)
-
 /** The page of a row: an order's own page; a draft or a sent order today's office page (L3). */
 export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>): string => (row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`)
 
 // ---- owb-of-lm1 (LOOK MATCH, prototype office.js officeToday): "Needs you" — the orders' next acts, in the prototype's order ----------
 
 export type NeedKind = 'confirm' | 'print' | 'problem' | 'ship' | 'labelHere' | 'labelWaits'
+
+/**
+ * owr-s2-5 step 1 (O5 a; prototype office.js:46 "Problem on B-…: <kind>") — one basket's open problem as the board read sends it
+ * (S5's board: `code`, `flags.problem.typeCode` — a floor problem code: MATERIAL · DAMAGED · UNCLEAR · MACHINE · PAPER), its order and
+ * its customer's name (the office reads it only for a customer it reaches).
+ */
+export interface BasketProblem {
+  readonly bundleId: string
+  /** The basket's number ("B-0405"). */
+  readonly code: string
+  readonly typeCode: string
+  readonly salesOrderId: string | null
+  readonly customer: string | null
+}
+
 export interface Need {
   readonly kind: NeedKind
-  readonly row: SheetRowRead
-  /** problem: how many problems the floor reported on the order. */
+  /** The order's sheet row; null: a basket's problem whose order is not among the sheet's first rows (its order id is the basket's). */
+  readonly row: SheetRowRead | null
+  /** problem without the board (a reader who has no board): how many problems the floor reported on the order. */
   readonly problems?: number
+  /** problem with the board: the ONE basket it is on ("Problem on B-0405: Material missing"). */
+  readonly basket?: BasketProblem
 }
 const NEED_RANK: Readonly<Record<NeedKind, number>> = { confirm: 0, print: 1, problem: 2, ship: 3, labelHere: 4, labelWaits: 4 }
 /** Its tone (the prototype's: blue · violet · red · emerald · slate). */
 export const NEED_TONE = { confirm: 'blue', print: 'violet', problem: 'red', ship: 'emerald', labelHere: 'slate', labelWaits: 'slate' } as const
 
+/** The floor's problem codes Today words (prototype core.js PROBLEMS); another code says "Problem on B-…" alone. */
+export const PROBLEM_KINDS = ['MATERIAL', 'DAMAGED', 'UNCLEAR', 'MACHINE', 'PAPER'] as const
+export const problemKindOf = (typeCode: string): (typeof PROBLEM_KINDS)[number] | null => ((PROBLEM_KINDS as readonly string[]).includes(typeCode) ? (typeCode as (typeof PROBLEM_KINDS)[number]) : null)
+
+/** Every basket of the board with an open problem, in the board's order (department by department, then the column's order). */
+export function basketProblemsOf(
+  columns: readonly { readonly baskets: readonly { readonly bundleId: string; readonly code: string; readonly salesOrderId?: string | null; readonly customer?: { readonly name?: string | null } | null; readonly flags?: { readonly problem?: { readonly typeCode: string } | null } | null }[] }[],
+): readonly BasketProblem[] {
+  return columns.flatMap((column) =>
+    column.baskets.flatMap((basket) => {
+      const problem = basket.flags?.problem ?? null
+      return problem ? [{ bundleId: basket.bundleId, code: basket.code, typeCode: problem.typeCode, salesOrderId: basket.salesOrderId ?? null, customer: basket.customer?.name ?? null }] : []
+    }),
+  )
+}
+
 /**
  * What waits for the office, order by order: a Sent order → Confirm the order · a confirmed order before the print → Print and start
- * the work · problems on the floor → a problem · ready → Choose how to ship · at our warehouse → the label is here / waits for the
- * customer's label. Sorted as the prototype lists them (all to confirm, then all to print, …), the read's order inside.
+ * the work · a problem · ready → Choose how to ship · at our warehouse → the label is here / waits for the customer's label. Sorted as
+ * the prototype lists them (all to confirm, then all to print, …), the read's order inside.
+ *
+ * owr-s2-5 step 1 (O5 a): with the board read (`baskets` not null) a problem is ONE basket's ("Problem on B-0405: Material missing",
+ * the prototype's officeToday), its order's row when the sheet's first rows hold it; without the board (a reader who has none) today's
+ * "n problems on the floor" per order stays — the only fact that reader has.
  */
-export function needsOf(rows: readonly SheetRowRead[]): readonly Need[] {
+export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketProblem[] | null = null): readonly Need[] {
   const out: Need[] = []
   for (const row of rows) {
     if (row.life === 'SENT') out.push({ kind: 'confirm', row })
     else if (row.life === 'CONFIRMED') out.push({ kind: 'print', row })
     else if (row.life === 'READY_TO_SHIP') out.push({ kind: 'ship', row })
     else if (row.life === 'AT_OUR_WAREHOUSE') out.push({ kind: row.news.label === 'RECEIVED' ? 'labelHere' : 'labelWaits', row })
-    if (row.news.problems > 0) out.push({ kind: 'problem', row, problems: row.news.problems })
+    if (baskets === null && row.news.problems > 0) out.push({ kind: 'problem', row, problems: row.news.problems })
+  }
+  if (baskets !== null) {
+    const orderRow = new Map(rows.filter((row) => row.kind === 'ORDER').map((row) => [row.id, row] as const))
+    for (const basket of baskets) out.push({ kind: 'problem', row: basket.salesOrderId ? (orderRow.get(basket.salesOrderId) ?? null) : null, basket })
   }
   return out.map((need, index) => ({ need, index })).sort((a, b) => NEED_RANK[a.need.kind] - NEED_RANK[b.need.kind] || a.index - b.index).map(({ need }) => need)
+}
+
+/** A need's own key (a list key): its kind and its basket, else its order. */
+export const needKeyOf = (need: Need): string => `${need.kind}:${need.basket ? `basket:${need.basket.bundleId}` : `${need.row?.kind ?? ''}:${need.row?.id ?? ''}`}`
+
+/** The page a need opens: its order's row page; a basket whose row is not here, its order's page; no order at all, the baskets board. */
+export function needHrefOf(prefix: string, need: Need): string {
+  if (need.row) return rowHrefOf(prefix, need.row)
+  if (need.basket?.salesOrderId) return `${prefix}/sales/orders/${encodeURIComponent(need.basket.salesOrderId)}`
+  return `${prefix}/production/baskets`
+}
+
+/** The line under a need's title: "SEED-SO-0001 · Seed Racing" (the order's number when known · the customer). */
+export function needSubOf(need: Need, noNumber: string): string {
+  if (need.row) return `${need.row.number ?? noNumber} · ${need.row.party.name}`
+  return need.basket?.customer ?? ''
 }
 
 /** "The factory now": every basket by department (the board's columns), in the departments' order; the order of each basket's picture. */
@@ -74,9 +133,29 @@ export function basketsByDepartmentOf(columns: readonly { readonly department: {
   return out
 }
 
-/** "Last changes": the logs of the orders changed last, merged, newest first, at most `count` rows. */
-export function mergedChangesOf<R extends { readonly at: string }>(pages: readonly (readonly R[])[], count = 7): readonly R[] {
-  return pages.flat().sort((a, b) => b.at.localeCompare(a.at)).slice(0, count)
+/** owr-s2-5 step 1 (O5 b; prototype office.js:51): "Last changes" = the 7 newest log lines across the orders the reader sees (ONE read). */
+export const LAST_CHANGES = 7
+
+/**
+ * Who a "Last changes" row names and its letters face, from the face ONLY (lib/change-log whoViewOf): a person by name (PERSON); a
+ * department by its short name, its first letter on a slate face (the prototype's station face, "Stitching department"); "The factory",
+ * "Office", "Nexus" by their words. A worker never: the server sends a floor row as its department.
+ */
+export type LastChangeFace = { readonly kind: 'name'; readonly name: string } | { readonly kind: 'word'; readonly key: string } | { readonly kind: 'department'; readonly name: string; readonly letter: string }
+export function lastChangeFaceOf(row: Pick<LatestChange, 'who'>, departments: readonly Department[]): LastChangeFace {
+  const who = whoViewOf(row.who)
+  if (who.kind !== 'department') return who
+  const name = departmentByNo(departments, who.no)?.shortName?.trim() || String(who.no)
+  return { kind: 'department', name, letter: [...name][0] ?? '?' }
+}
+
+/** The order a row belongs to, as "who · order no · time" says it: its number; a Draft never sent has none ("Draft"). */
+export const lastChangeOrderOf = (row: Pick<LatestChange, 'order'>, noNumber: string): string => row.order.number ?? noNumber
+
+/** The prototype's short time of a change ("26/11 07:40", fmtT): day/month and the 24-hour time, in the site's zone. */
+export function shortWhenOf(at: string, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit' }).format(new Date(at))
+  return `${day} ${formatTime(at, { locale, timeZone })}`
 }
 
 // ---- owb-of-lm11 (lead 88 YES: Today = the prototype's parts ONLY) ---------------------------------------------------------------------

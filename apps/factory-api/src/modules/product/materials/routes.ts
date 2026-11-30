@@ -6,6 +6,7 @@ import {
   archiveMaterialContract,
   createMaterialContract,
   getMaterialContract,
+  leadTimeContract,
   listMaterialsContract,
   reactivateMaterialContract,
   standardCostContract,
@@ -13,7 +14,7 @@ import {
   updateMaterialContract,
 } from './contract'
 import { manifest } from './manifest'
-import { createMaterial, getMaterial, listMaterials, moveMaterial, setStandardCost, updateMaterial } from './materials'
+import { createMaterial, getMaterial, listMaterials, moveMaterial, setLeadTime, setStandardCost, updateMaterial } from './materials'
 // B-W2b-328 (SCM-186): colour and size variants of one material.
 import { addVariants, addVariantsContract, bomSizes, bomSizesContract, listVariants, listVariantsContract, updateVariant, updateVariantContract } from './variants'
 
@@ -47,6 +48,9 @@ export default defineRoutes('product.materials', manifest, async (app) => {
   app.put('/product/materials/:materialId/standard-cost', { schema: standardCostContract }, async (request) => ({
     material: await setStandardCost(request, request.params.materialId, request.body, idempotencyKeyFrom(request)),
   }))
+
+  // owr-s4-5 C6: the material's own days to come (the Materials row's "Wait, days").
+  app.put('/product/materials/:materialId/lead-time', { schema: leadTimeContract }, async (request) => setLeadTime(request, request.params.materialId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/product/materials/:materialId/colours', { schema: addColourContract }, async (request, reply) =>
     reply.code(201).send({ material: await addColour(request, request.params.materialId, request.body, idempotencyKeyFrom(request)) }),

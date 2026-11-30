@@ -460,12 +460,34 @@
     "ours": "Le persone della vostra azienda",
     "factory": {
       "title": "Le persone della fabbrica per il vostro marchio",
-      "who": "È la fabbrica a decidere chi lavora per il vostro marchio.",
-      "none": "La fabbrica non ha ancora indicato nessuno per il vostro marchio."
+      "none": "La fabbrica non ha ancora indicato nessuno per il vostro marchio.",
+      "lock": "Il titolare della fabbrica decide chi lavora per il vostro marchio. Scegliete tra queste persone per un gruppo o per un ordine."
     },
     "wall": "Le vostre persone vedono solo i vostri ordini, disegni e prezzi. Nessun altro cliente li vede.",
     "closed": "Il vostro accesso non comprende Le vostre persone.",
     "moved": "I vostri colleghi, i loro ruoli e gli inviti sono in Le vostre persone.",
-    "open": "Aprite Le vostre persone"
+    "open": "Aprite Le vostre persone",
+    "invite": "Invitate una persona",
+    "change": "Modificate",
+    "changeOf": "Modificate {name}",
+    "close": "Chiudete",
+    "acts": "Cosa potete fare",
+    "whatAdmin": "{what}, gestisce le persone",
+    "col": {
+      "face": "Immagine",
+      "person": "Persona",
+      "role": "Ruolo",
+      "what": "Cosa fa questa persona",
+      "change": "Modifica di una persona"
+    },
+    "what": {
+      "customer-buyer": "Ordini, vede i prezzi",
+      "customer-designer": "Avvia e compila gli ordini, non vede i prezzi",
+      "customer-finance": "Fatture e pagamenti",
+      "customer-quality": "Qualità, certificati e reclami",
+      "customer-production": "Ordini in produzione e ordini urgenti",
+      "customer-viewer": "Legge ordini e documenti",
+      "customer-admin": "Tutto, gestisce le persone"
+    }
   }
 }

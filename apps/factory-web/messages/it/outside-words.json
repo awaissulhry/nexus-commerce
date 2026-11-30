@@ -60,14 +60,12 @@
   },
   "record-picture": {
     "window": {
-      "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: voi, l'ufficio e il reparto della fabbrica. La decidete voi.",
+      "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: voi, l'ufficio e il reparto. La decidete voi.",
       "upload": "Un'immagine dal vostro computer o telefono",
-      "design": "Usate il design",
       "held": {
         "stale": "L'immagine è cambiata nel frattempo. Chiudete la finestra e riapritela.",
         "gone": "Questo ordine ora non è più alla vostra portata.",
         "uploading": "Aspettate che il caricamento finisca.",
-        "same": "Questa è già l'immagine. Sceglietene prima un'altra.",
         "closeSaving": "Aspettate: l'immagine si sta salvando."
       },
       "refused": {
@@ -76,6 +74,12 @@
         "notAllowed": "Questo file non può essere l'immagine. Solo un'immagine o un PDF di questo ordine: mai un file con prezzi né una tabella taglie.",
         "upload": "Il file non è stato caricato. Riprovate o scegliete un altro file.",
         "failed": "L'immagine non è stata salvata. Riprovate."
+      },
+      "pick": "Scegliete un'immagine o un PDF…",
+      "use": "Usatela come immagine",
+      "back": "Tornate al design della prima riga",
+      "now": {
+        "other": "La vostra immagine"
       }
     }
   },

@@ -33,7 +33,8 @@ import type { DesignDeskView } from './contract'
  *              call: page 1 of each goods line with a design file, and how many carry a place); an order with no design page is left
  *              out (nothing to place). Never null now.
  *   floor      the floor's open asks to the designer (ASK_LOGO · ASK_PATCH · ASK_UNCLEAR), read ONLY through S5's openDesignerAsks over
- *              the orders the caller sees, oldest first
+ *              the orders the caller sees, oldest first; owr-s2-5: each with its order's id and its basket's number (the card's Chat,
+ *              Mockup and picture), never the worker who asked
  */
 
 type Reader = FactoryClient
@@ -144,7 +145,9 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     for (const companyId of unique(orders.map((order) => order.companyId))) {
       const ids = orders.filter((order) => order.companyId === companyId).map((order) => order.id)
       for (const ask of await openDesignerAsks(client, { companyId, orderIds: ids })) {
-        floor.push({ callId: ask.callId, orderNumber: ask.salesOrderId ? (orderOf.get(ask.salesOrderId)?.number ?? null) : null, what: ask.typeCode, since: ask.since, state: ask.state })
+        // owr-s2-5 (O4, O6): its order's id (an order this reader sees: `ids` are only those) and its basket's number; no worker.
+        const order = ask.salesOrderId ? orderOf.get(ask.salesOrderId) : undefined
+        floor.push({ callId: ask.callId, orderId: order?.id ?? null, orderNumber: order?.number ?? null, basketCode: ask.basketCode, what: ask.typeCode, since: ask.since, state: ask.state })
       }
     }
     floor.sort((a, b) => a.since.localeCompare(b.since))

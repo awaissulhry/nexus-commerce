@@ -55,7 +55,8 @@ export const leavingPreviewContract = defineContract({
 
 export const startLeavingContract = defineContract({
   params: input({ employeeId: id() }),
-  body: input({ lastWorkingDay: businessDate(), exitVisit: z.boolean().optional(), ppeReturn: z.boolean().optional() }),
+  // owr-s3-4 (R6 B7; design org.js "Take the person out"): the design's window names no day — none given is today (Europe/Rome).
+  body: input({ lastWorkingDay: businessDate().optional(), exitVisit: z.boolean().optional(), ppeReturn: z.boolean().optional() }),
   response: { 200: output({ leaver: leaverOut }), 201: output({ leaver: leaverOut }) },
 })
 

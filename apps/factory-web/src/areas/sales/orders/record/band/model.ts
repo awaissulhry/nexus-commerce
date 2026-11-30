@@ -133,36 +133,9 @@ export function bandTagsOf(facts: TagFacts): BandTag[] {
 export const openProblemsOf = (issues: readonly { readonly status: string }[] | null | undefined): number => (issues ?? []).filter((issue) => issue.status === 'OPEN').length
 
 // ---- the order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side") -------------------------------
-
-/** What the customer wrote when it sent the order: the mail's subject, its text, its described lines and its files (names only). */
-export interface TextCard {
-  readonly subject: string | null
-  readonly text: string | null
-  /** The lines in the customer's own words ("As in the message"): their number and words. */
-  readonly lines: readonly { readonly seq: number; readonly words: string }[]
-  readonly files: readonly { readonly id: string; readonly name: string }[]
-}
-
-/** The request facts this card reads (lib/order-draft's DraftRequest, the parts it needs). */
-export interface WrittenRequest {
-  readonly subject?: string | null
-  readonly note: string | null
-  readonly customLines?: readonly { readonly seq: number; readonly kind: string; readonly description: string | null }[]
-  readonly files?: { readonly references: readonly { readonly id: string; readonly originalName: string | null }[] }
-}
-
-/**
- * The card "The order as it was written" — only for an order that came as text: the customer's mail has words, or a line is in the
- * customer's own words (a DESCRIBED line). An order typed from the catalogue has no card (null).
- */
-export function textCardOf(request: WrittenRequest | null | undefined): TextCard | null {
-  if (!request) return null
-  const text = request.note?.trim() || null
-  const lines = (request.customLines ?? []).filter((line) => line.kind === 'DESCRIBED' && !!line.description?.trim()).map((line) => ({ seq: line.seq, words: line.description!.trim() }))
-  if (!text && lines.length === 0) return null
-  const files = (request.files?.references ?? []).filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))
-  return { subject: request.subject?.trim() || null, text, lines, files }
-}
+// owr-s2-6 (P3: the customer's order page draws the same card): ONE model for both doors, in lib/order-draft/written.ts.
+import type { TextCard } from '../../../../../lib/order-draft/written'
+export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'
 
 // ---- Restrict on the floor (owb-of5 step 2; design § 5g R23; of1 step 4) ----------------------------------------------------------
 

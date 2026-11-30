@@ -226,7 +226,7 @@
     "ownCompany": "this company",
     "outside_one": "{count} option outside the certificate",
     "outside_other": "{count} options outside the certificate",
-    "archivedBanner": "Read-only: the group is archived. Restore it (⋯) to change it."
+    "archivedBanner": "Read-only: the group is archived. Restore it (More actions › Restore…) to change it."
   },
   "tab": {
     "options": "Options",

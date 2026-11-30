@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -100,3 +101,66 @@ export async function shownFactoryAuthorsFor(caller: CommandCaller, tenantId: st
     return new Set()
   }
 }
+
+// ---- owr-s1-2 (the S1 lead's contract change: every message view carries `authorFaceKey`, the key the profile route opens) -----------
+/** A message as its writer's face key reads it. `authorId` given: the office's read (else read here, in the tenant's scope). */
+export interface AuthoredRow {
+  readonly id: string
+  readonly authorKind: string
+  readonly authorName: string | null
+  readonly channel: string
+  /** A quiet line (it has no writer: null). */
+  readonly quiet?: boolean
+  readonly authorId?: string | null
+}
+
+/**
+ * A portal post's writer is its post's audit row (the post carries no author id): the action partner/service.ts writes (its POST_ACTION —
+ * the same words; not imported: partner/service reads this file, and this file is read by threads.ts, so the import would be a load loop).
+ */
+const PORTAL_POST_ACTION = 'portal.postMessage'
+
+/** A mail sender with no account of ours: the key from the name the mail gave (`c:<16 hex>`: sha256 of it in lower case — the profile route's own). */
+export const senderFaceKey = (name: string | null): string => `c:${createHash('sha256').update((name ?? '').toLowerCase(), 'utf8').digest('hex').slice(0, 16)}`
+
+/**
+ * Each message's writer as a Face key for this reader — `u:<userId>` named, `factory:<n>` hidden (THE face rule: on the portal a factory
+ * person not given to the customer, a nameless writer), `c:<16 hex>` a mail sender with no account, null for a system or quiet line and a
+ * floor worker — and the ONE face book that numbered them (one per answer: pass `extraUserIds` for the answer's other faces, a quiet
+ * line's `whom`). An office writer by its id, a portal post by who posted it (its audit row: a portal post carries no author id). `db`:
+ * the tenant's scope (the portal: after its own read).
+ */
+export async function authorFacesOf(db: Reader, reader: FaceReader, rows: readonly AuthoredRow[], extraUserIds: readonly string[], now: Date): Promise<{ keys: Map<string, string | null>; book: FaceBook }> {
+  const users = rows.filter((row) => row.authorKind === 'USER' && row.quiet !== true)
+  const missing = unique(users.filter((row) => row.authorId === undefined).map((row) => row.id))
+  const read = missing.length === 0 ? [] : await db.message.findMany({ where: { id: { in: missing } }, select: { id: true, authorId: true } })
+  const authorOf = new Map<string, string | null>([...users.filter((row) => row.authorId !== undefined).map((row) => [row.id, row.authorId ?? null] as const), ...read.map((row) => [row.id, row.authorId] as const)])
+  const posts = unique(rows.filter((row) => row.authorKind === 'PARTY' && row.channel === 'PORTAL').map((row) => row.id))
+  const audits = posts.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Message', recordId: { in: posts }, action: PORTAL_POST_ACTION }, select: { recordId: true, actorId: true } })
+  const posterOf = new Map(audits.map((row) => [row.recordId, row.actorId] as const))
+  const book = await facesOf(db, reader, [...authorOf.values(), ...posterOf.values(), ...extraUserIds], now)
+  const keys = new Map<string, string | null>()
+  for (const row of rows) {
+    if (row.quiet === true || row.authorKind === 'SYSTEM' || row.authorKind === 'WORKER') keys.set(row.id, null)
+    else if (row.authorKind === 'USER') {
+      const authorId = authorOf.get(row.id)
+      keys.set(row.id, (authorId ? book.of(authorId)?.key : undefined) ?? book.hidden('nameless').key)
+    } else {
+      const posterId = posterOf.get(row.id)
+      keys.set(row.id, (posterId ? book.of(posterId)?.key : undefined) ?? senderFaceKey(row.authorName))
+    }
+  }
+  return { keys, book }
+}
+
+/** From a portal or link request: the same in the tenant's system scope after the caller's own read; a direct call reads nothing (all null). */
+export async function authorFacesFor(caller: CommandCaller, tenantId: string, reader: FaceReader, rows: readonly AuthoredRow[], extraUserIds: readonly string[]): Promise<{ keys: Map<string, string | null>; book: FaceBook | null }> {
+  if ((rows.length === 0 && extraUserIds.length === 0) || !('server' in (caller as object))) return { keys: new Map(), book: null }
+  // Fails closed, as shownFactoryAuthorsFor: no key (null) rather than a name.
+  try {
+    return await systemCallerOf(caller as unknown as FastifyRequest)(tenantId).withClient((db) => authorFacesOf(db, reader, rows, extraUserIds, new Date()))
+  } catch {
+    return { keys: new Map(), book: null }
+  }
+}
+// ---- end owr-s1-2

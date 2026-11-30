@@ -4,7 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, holds, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { decimalOfMinor, exportCellOf, isMoneyValue, type StoredValue } from '@nexus/factory-domain/fields/values'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
-import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
+import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { PEOPLE_STRUCTURE_MANAGE, PEOPLE_STRUCTURE_VIEW } from '@nexus/factory-domain/people/structure/permissions'
 import { personPicture, teamPicture, type Picture } from '@nexus/factory-domain/people/teams/picture'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -191,10 +191,17 @@ function factText(field: FieldRow, value: StoredValue, words: (id: string) => st
   return null
 }
 
+/**
+ * owr-s3-4 (R6 B8; design org.js Facts: "No figure about the work of one person is kept here: no speed, no count, no rank"; Statuto
+ * dei Lavoratori art. 4 and 8): a PERSON's own facts never show a figure — a number or an amount field of Employee is left out
+ * (a team's facts keep every type).
+ */
+const FIGURE_TYPES: ReadonlySet<string> = new Set(['NUMBER', 'MONEY'])
+
 /** "Your own facts" of a record of a model (Team, Employee): the custom fields this person sees, with their values, in order. */
 export async function ownFactsOf(client: Client, context: OfficeContext, model: 'Team' | 'Employee', record: { readonly id: string; readonly companyId: string }) {
   const actor = actorOf(context)
-  const fields = fieldsSeen(actor, await fieldsOfModel(client, model), record.companyId, null)
+  const fields = fieldsSeen(actor, await fieldsOfModel(client, model), record.companyId, null).filter((field) => model !== 'Employee' || !FIGURE_TYPES.has(field.type))
   if (fields.length === 0) return []
   const values = (await valuesOfRecords(client, model, [record.id], fields.map((field) => field.id))).get(record.id)
   if (!values || values.size === 0) return []
@@ -252,5 +259,23 @@ export async function unitRecord(caller: CommandCaller, unitId: string) {
     if (!unit) throw new NotFoundError('Unit not found.')
     assertSeesUnit(context, unit)
     return unitRecordView(client, context, unit)
+  })
+}
+
+// ---- owr-s3-4 step 3 (R6 B8): a person's own facts ----------------------------------------------------------------------------
+
+/**
+ * GET /people/employees/:employeeId/facts (people.view over the person's company and site): the person profile's Facts rows — the
+ * custom fields of Employee this reader sees (Admin › Fields), each as a label and one line of words, in order; never a number or
+ * an amount (no figure about one person's work: FIGURE_TYPES). `mayEdit`: the reader keeps the person's record
+ * (people.employees.manage) — the values are written through the generic fields write (PUT /fields/values/Employee/:employeeId,
+ * platform/fields), the profile's "Edit the profile…".
+ */
+export async function personFacts(caller: CommandCaller, employeeId: string) {
+  const context = officeOf(caller)
+  return caller.withClient(async (client) => {
+    const employee = isUuid(employeeId) ? await client.employee.findUnique({ where: { id: employeeId }, select: { id: true, companyId: true, siteId: true } }) : null
+    if (!employee || !may(context, PEOPLE_VIEW, employee)) throw new NotFoundError('Employee not found.')
+    return { facts: await ownFactsOf(client, context, 'Employee', employee), mayEdit: may(context, PEOPLE_EMPLOYEES_MANAGE, employee) }
   })
 }

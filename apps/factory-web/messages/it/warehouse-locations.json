@@ -156,7 +156,7 @@
       "archiveTitle": "Archiviazione",
       "isArchived": "Archiviata: non riceve più giacenza.",
       "archiveHeld": "Non si può ancora archiviare. {reason}",
-      "archiveFree": "Vuota e senza ubicazioni attive dentro: si può archiviare (⋯ Archivia)."
+      "archiveFree": "Vuota e senza ubicazioni attive dentro: si può archiviare (Altre azioni › Archivia)."
     },
     "conflict": {
       "title": "Modificata da qualcun altro nel frattempo",

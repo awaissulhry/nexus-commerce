@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Image as ImageIcon, Package, Pause, Pin, Play } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
 import { departmentIconOf } from '../../../lib/department/icons'
@@ -38,6 +38,10 @@ export interface RowLook {
   readonly newDesign?: boolean
   /** owb-fl-lm8: the reader holds it ("Mine" in place of the name). */
   readonly mine?: boolean
+  /** owr-s5-6 (F5; P/fsteps.js lbRow): its order is restricted on the floor ("Restricted", slate, the lock). */
+  readonly restricted?: boolean
+  /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold — ONE "On hold" chip in the place of the state. */
+  readonly onHold?: boolean
 }
 
 /** owb-fl-lm8: the row's sub-line under its number ("Race suit No. 19", "Knee slider, molded · 20 pieces"); nothing when it says nothing. */
@@ -77,7 +81,10 @@ export function WorkChip({ state }: { readonly state: WorkState | 'READY' }) {
   )
 }
 
-/** The chips of a row: Do this first, the state, a problem, a new design (owb-fl-lm8), the person who holds it ("Mine": the reader). */
+/**
+ * The chips of a row: Do this first, the state, a problem, a new design (owb-fl-lm8), the person who holds it ("Mine": the reader).
+ * owr-s5-6 (F5; P/fsteps.js lbRow): "On hold" (yellow, the pause) in the place of the state; "Restricted" (slate, the lock) before the person.
+ */
 function RowChips({ look }: { readonly look: RowLook }) {
   const tb = useT(BASKET_NS)
   return (
@@ -87,7 +94,13 @@ function RowChips({ look }: { readonly look: RowLook }) {
           {tb('flag.first')}
         </ToneChip>
       ) : null}
-      <WorkChip state={look.state} />
+      {look.onHold && look.state !== 'READY' ? (
+        <ToneChip tone="yellow" icon={<Pause />}>
+          {tb('flag.onHold')}
+        </ToneChip>
+      ) : (
+        <WorkChip state={look.state} />
+      )}
       {look.problem ? (
         <ToneChip tone="red" icon={<CircleAlert />}>
           {tb('flag.problem')}
@@ -96,6 +109,11 @@ function RowChips({ look }: { readonly look: RowLook }) {
       {look.newDesign ? (
         <ToneChip tone="yellow" icon={<ImageIcon />}>
           {tb('flag.newDesign')}
+        </ToneChip>
+      ) : null}
+      {look.restricted ? (
+        <ToneChip tone="slate" icon={<Lock />}>
+          {tb('flag.restricted')}
         </ToneChip>
       ) : null}
       {look.worker ? <WorkerMark name={look.worker} mine={look.mine} /> : null}

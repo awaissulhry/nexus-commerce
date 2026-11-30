@@ -18,6 +18,7 @@ import { mayOnThread, wallScopesOf } from './records'
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { ORDER_THREAD_TYPES, orderWallFilter } from './order-wall'
 import { contextOf } from './threads'
+import { deletionsOf } from './chat/deleted' // owr-s1-2 (R18)
 
 /**
  * Conversations waiting on us across records (B-TH-047; threads plan TH-3, N10, N25, X-G06; design O-SAL-INQ-LIST.list-F05/F11/F14
@@ -205,6 +206,8 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery) {
     ])
     const partyOf = new Map(parties.map((party) => [party.id, party]))
     const messageOf = new Map(messages.map((message) => [message.id, message]))
+    // owr-s1-2 (R18, D1 a): a waiting message deleted for everyone shows no words.
+    const gone = (await deletionsOf(client, { userId: null }, page.map((row) => row.messageId))).erased
     return {
       rows: page.map((row, index) => {
         const party = partyOf.get(row.partyId)
@@ -217,7 +220,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery) {
           label: labels[index] ?? `${row.recordType} ${row.recordId.slice(-6)}`,
           companyId: row.companyId,
           party: party ? { id: party.id, code: party.code, name: partyName(party) } : { id: row.partyId, code: '', name: '' },
-          lastMessage: { id: row.messageId, at: toUtcIso(row.at), channel: message?.channel ?? 'EMAIL', authorName: message?.authorName ?? null, excerpt: excerptOf(message?.bodyText ?? '') },
+          lastMessage: { id: row.messageId, at: toUtcIso(row.at), channel: message?.channel ?? 'EMAIL', authorName: message?.authorName ?? null, excerpt: gone.has(row.messageId) ? '' : excerptOf(message?.bodyText ?? '') },
           waiting: { since: toUtcIso(waiting.since), workingMinutes: spent.minutes, calendar: spent.calendar, amber: amberOf(waiting, spent.minutes), thresholdDays: waiting.thresholdDays },
         }
       }),
