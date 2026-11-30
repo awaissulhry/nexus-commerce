@@ -14,7 +14,7 @@ import type { ProjectPage, ProjectView } from '../../api'
 import { listHref, partyHref, type Phrase } from '../../model'
 import { NoticeLine, ProjectsMessages, StatusPill, TargetDate, useWords } from '../../parts'
 import { bandRows, changeHeld, primaryOf, RECORD_NS, type BandLine } from '../model'
-import { PROJECT_KEYS, ProjectFrame } from '../ProjectFrame'
+import { ProjectFrame } from '../ProjectFrame'
 import type { ProjectRecordActions, ProjectRecordModel } from '../view-model'
 import { CloseDialog } from './CloseDialog'
 import { EditDialog } from './EditDialog'
@@ -147,9 +147,6 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
     </>
   )
 
-  // An office-only project has nobody to reply to: the keys list leaves "R" out.
-  const keys = project.party ? PROJECT_KEYS : PROJECT_KEYS.filter((entry) => entry.words !== 'keys.reply')
-
   return (
     <>
       <ProjectFrame
@@ -171,7 +168,6 @@ function Page({ model, actions, thread, people, linked, news }: { model: Project
         notices={notices}
         side={side}
         sideLabel={t('frame.sideLabel')}
-        keys={keys}
         detailsOpen={model.detailsOpen}
       />
       {model.dialog?.kind === 'close' && <CloseDialog project={project} draft={model.dialog.draft} busy={model.dialog.busy} problem={model.dialog.problem} offline={model.offline} actions={actions?.close} />}

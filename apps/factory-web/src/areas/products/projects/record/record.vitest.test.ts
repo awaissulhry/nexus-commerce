@@ -25,7 +25,6 @@ import {
   RECORD_NS,
   threadAudience,
 } from './model'
-import { PROJECT_KEYS } from './ProjectFrame'
 import { latestFiles } from './view/ProjectRecordView'
 
 /**
@@ -122,9 +121,16 @@ describe('the thread’s audience (PROJ.thread-F02, F08; W01, W20, W38)', () => 
     }
   })
 
-  it('the keys list leaves "R" (reply) out where there is nobody to reply to; ⌘J is never listed (the thread is the page)', () => {
-    expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.thread')).toBe(false)
-    expect(PROJECT_KEYS.some((entry) => entry.words === 'keys.reply')).toBe(true)
+  // owr-s4-20c (moved pin: the keys list belonged to the band's "Keyboard" line, which went — BASE owr-b-21's rule for every record band,
+  // the Owner 30 Nov; prototype ui.js:164-168 bandHTML draws no key window on a record): the frame lists no keys and opens no key window.
+  it('the frame lists no keys and opens no key window: the band\'s "Keyboard" line is gone (owr-s4-20c)', () => {
+    const frame = readFileSync(new URL('./ProjectFrame.tsx', import.meta.url), 'utf8')
+    for (const gone of ['PROJECT_KEYS', "t('keys.line')", "t('keys.lineHint')", "t('keys.title')", 'setKeysOpen', 'fw-rcf-keylist', '<Keyboard', 'sep-keys']) expect(frame, gone).not.toContain(gone)
+    // the ⋯ only with the page's own lines; none (the generic record page, a page being read) → no ⋯ at all
+    expect(frame).toContain('{band.more?.length ? <Menu label={<MoreHorizontal size={16} aria-label={band.moreLabel ?? t(\'more\')} />} items={[...band.more]} align="right"')
+    const view = readFileSync(new URL('./view/ProjectRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('PROJECT_KEYS')
+    expect(view).not.toContain('keys={keys}')
   })
 })
 
