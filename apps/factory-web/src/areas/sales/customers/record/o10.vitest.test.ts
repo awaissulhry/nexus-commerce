@@ -63,12 +63,17 @@ describe('O10: the design’s two-up flow and the Work card', () => {
     expect(tab.indexOf('<IdentitySection')).toBeGreaterThan(flow)
     expect(tab.indexOf('<CustomerStructurePart')).toBeGreaterThan(tab.indexOf('<IdentitySection'))
   })
-  it('Work: the band INSIDE the design’s card (bag tile, orange, "All orders of <customer>", the count, the sentence)', () => {
+  // owr-s2-10c step 3 (O10a) — MOVED to the new truth: the card's body is the design's (WorkCard: six counter tiles, "What waits:", "Before an
+  // order"), drawn from the band's own model; the groups band is no longer drawn on the Work tab.
+  it('Work: the design’s body INSIDE the design’s card (bag tile, orange, "All orders of <customer>", the count, the sentence, ⓘ, Show all)', () => {
     const tab = read('./view/WorkTab.tsx')
-    const start = tab.indexOf('<Section id="cw-all" icon={<ShoppingBag aria-hidden />} tone="orange"')
+    const start = tab.indexOf('<Section\n          id="cw-all"\n          icon={<ShoppingBag aria-hidden />}\n          tone="orange"')
     expect(start).toBeGreaterThan(-1)
-    expect(tab.slice(start, tab.indexOf('</Section>', start))).toContain('<WorkBand model={bandModel} actions={bandActions} />')
-    expect(tab.match(/<WorkBand /g)).toHaveLength(1)
+    const card = tab.slice(start, tab.indexOf('</Section>', start))
+    expect(card).toContain('<WorkCardBody model={bandModel} actions={bandActions} quotesHref={`${prefix}${basePath}?tab=quotes`} />')
+    expect(card).toContain('info={<WorkCardInfo model={bandModel} />}')
+    expect(card).toContain("{t('customers.work.card.showAll')}")
+    expect(tab).not.toContain('<WorkBand ')
   })
   it('Overview: every card carries its mark (Where stands route emerald · All orders bag orange · People blue · Next dates · Linked violet · Facts slate · Requests yellow)', () => {
     const view = read('./view/overview/CustomerOverviewView.tsx')

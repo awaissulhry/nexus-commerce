@@ -708,6 +708,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           rows={state ? [] : items}
           rowId={(row) => row.id}
           columns={columns}
+          {...(model.columnGroups ? { columnGroups: model.columnGroups } : {}) /* owr-s2-10c step 3 (O10a): the host's strip (the customer's Work tab) */}
           count={items ? countWords(items.length, count, !!model.list.more, model.countOf, t, s) /* F-CW-104 */ : '—'}
           search={searchField}
           tools={
