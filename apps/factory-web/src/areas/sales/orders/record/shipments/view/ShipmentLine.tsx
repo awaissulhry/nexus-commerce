@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, CheckCircle2, FileText, Hourglass, Maximize2, Package, Pause, Truck, Undo2, Warehouse, XCircle } from 'lucide-react'
+import { CheckCheck, CheckCircle2, FileText, Hourglass, Landmark, Maximize2, Package, Pause, Truck, Undo2, Warehouse, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { rowAnchor } from '../../dock/discuss'
 import type { RowAct } from '../doors'
-import type { NextAct, ShipLine } from '../look'
+import type { NextAct, ShipLine, WarehouseNote } from '../look'
 import type { LegAct } from '../legs/model'
 import { shipmentHref, shipmentTabHref } from './hrefs'
 import { useShipSay } from './say'
@@ -27,7 +27,7 @@ export interface ShipmentLineProps {
   readonly prefix: string
   readonly companyId: string
   readonly next: NextAct
-  readonly note: { readonly kind: 'waits' | 'label'; readonly place: string } | null
+  readonly note: WarehouseNote | null
   /** Send on from the note (the leg's window); false: the reader may not. */
   readonly sendOn: boolean
   readonly onLegAct?: (act: LegAct) => void
@@ -112,6 +112,12 @@ export function ShipmentLineView({ line, prefix, companyId, next, note, sendOn, 
           </Link>
         </Button>
       </div>
+      {note?.paymentDue ? (
+        // owr-s3-5 (R6 B3; ship.js shipModal's owing note): the payment that is due, BEFORE Send on — a warning, never a stop.
+        <Banner tone="warning" icon={<Landmark size={16} aria-hidden />} title={w('leg.paymentDue.title')}>
+          {w('leg.paymentDue.body')}
+        </Banner>
+      ) : null}
       {note ? (
         <Banner
           tone={note.kind === 'label' ? 'info' : 'warning'}

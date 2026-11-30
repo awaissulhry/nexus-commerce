@@ -13,7 +13,7 @@ export interface OrderLegsModel {
   /** The shipments at our warehouse now; null while not read (the bar then draws as before). */
   readonly atWarehouse: AtWarehouse | null
   readonly rights: ShipRights
-  /** Opens the leg's window on a shipment ("It arrived at the warehouse" · "Send on to the customer"). */
+  /** Does the leg's act on a shipment ("It arrived at the warehouse" · "Send on to the customer"): at once (owr-s3-5), a window only when refused or warned. */
   readonly onAct: (shipmentId: string, act: LegAct) => void
 }
 
@@ -41,7 +41,7 @@ export function OrderLegs({ orderId, stamp, children }: { orderId: string; stamp
   return (
     <>
       {children(model)}
-      {open && session ? <LegActWindow open act={open.act} salesOrderId={orderId} shipmentId={open.shipmentId} onClose={() => setOpen(null)} onDone={read.reload} /> : null}
+      {open && session ? <LegActWindow open act={open.act} salesOrderId={orderId} shipmentId={open.shipmentId} sawPayment /* owr-s3-5: the row's note said it first */ onClose={() => setOpen(null)} onDone={read.reload} /> : null}
     </>
   )
 }

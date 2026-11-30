@@ -228,8 +228,17 @@ export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { read
   return null
 }
 
-/** The note under a shipment that sits at our warehouse: it waits for the customer's label, or the label is here (send it on). */
-export function warehouseNoteOf(leg: Pick<Leg, 'state' | 'warehouse' | 'label'> | null): { readonly kind: 'waits' | 'label'; readonly place: string } | null {
+/**
+ * The note under a shipment that sits at our warehouse: it waits for the customer's label, or the label is here (send it on). owr-s3-5
+ * (R6 B3): a payment that is due is said here BEFORE Send on (the legs read's paymentDue): a yellow line; the press goes on with it.
+ */
+export interface WarehouseNote {
+  readonly kind: 'waits' | 'label'
+  readonly place: string
+  readonly paymentDue: boolean
+}
+
+export function warehouseNoteOf(leg: Pick<Leg, 'state' | 'warehouse' | 'label' | 'paymentDue'> | null): WarehouseNote | null {
   if (!leg || leg.state !== 'AT_OUR_WAREHOUSE') return null
-  return { kind: leg.label ? 'label' : 'waits', place: leg.warehouse.name }
+  return { kind: leg.label ? 'label' : 'waits', place: leg.warehouse.name, paymentDue: leg.paymentDue }
 }
