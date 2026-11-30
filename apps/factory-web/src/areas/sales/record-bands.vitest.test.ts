@@ -13,6 +13,7 @@ import { designScreen as returnScreen } from './returns/record/fixtures'
 import { designScreen as serviceScreen } from './service/record/fixtures'
 import { designScreen as profileScreen } from './mtm/record/fixtures'
 import { RECORD as PROFILE } from './mtm/demo/fixtures'
+import { CONSUMER_CASE } from './service/demo/fixtures'
 
 /**
  * owr-b-5b (plan § 3 D12 "one band rule for every record"; brief owr-b-5 § 1, § 3 rows 1–6, § 6; prototype ui.js:164-168 bandHTML; the
@@ -337,5 +338,31 @@ describe('owr-b-28 — the measurement profile fits 3 phone rows (B5)', () => {
       expect(catalogue.band.title, lang).toBeUndefined()
       expect(catalogue.band.back, lang).toBeTruthy()
     }
+  })
+})
+
+// ---- owr-b-28 (the D12 re-shoot, look/BASE.md B-12.5): what left the band is in the body in every mode (B3) -------------------------
+describe('owr-b-28 — the service case: its channel and the day it was opened on an editable case too', () => {
+  const CHANNEL: Readonly<Record<string, string>> = { OFFICE: 'At the office', MAIL: 'By mail', PHONE: 'By phone', PORTAL: 'From the portal', LINK: 'From a link' }
+
+  it('28.5: an editable case shows "How it came" and "Opened" as a read-only fact line above the form (once); a reader sees them in the read list (once)', () => {
+    const editable = fromBand(page(serviceScreen, 'case').html)
+    expect(editable).toContain('class="fw-svc-form"')
+    const facts = editable.slice(0, editable.indexOf('class="fw-svc-form"'))
+    expect(textOf(facts)).toContain('How it came')
+    expect(textOf(facts)).toContain(CHANNEL[CONSUMER_CASE.channel]!)
+    expect(textOf(facts)).toContain('Opened')
+    // Facts, never fields: the form below has no channel and no opened field.
+    const form = editable.slice(editable.indexOf('class="fw-svc-form"'))
+    expect(textOf(form)).not.toContain('How it came')
+    expect(textOf(form)).not.toContain('Opened')
+    const reader = fromBand(page(serviceScreen, 'case-production').html)
+    expect(reader).not.toContain('class="fw-svc-form"')
+    for (const [label, html] of [['editable', editable], ['reader', reader]] as const) {
+      expect(textOf(html).split('How it came').length - 1, label).toBe(1)
+      expect(textOf(html).split(CHANNEL[CONSUMER_CASE.channel]!).length - 1, label).toBe(1)
+    }
+    const view = source('./service/record/view/CaseTab.tsx')
+    expect(view).toContain("{ label: t('new.channel'), value: t(`channel.${record.channel}`) },\n                    { label: t('col.opened'), value: day(record.openedAt) },\n                  ]}\n                />\n              <div className=\"fw-svc-form\">")
   })
 })
