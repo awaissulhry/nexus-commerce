@@ -322,6 +322,12 @@ const requestBody = output({
   uploads: output({ open: z.boolean(), words: z.string().nullable() }),
   /** owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back); [] once sent. */
   removedLines: z.array(removedLine),
+  /**
+   * owr-s2-9 (web C's ask, walk 106: a "New: <kind>" line's Material select): the leathers the customer may pick — the ACTIVE values of
+   * the ACTIVE MATERIAL option groups of the products it may order (its own label and our collection), by name in the reader's language,
+   * each once, A → Z. Names only: never a price or a material cost.
+   */
+  materials: z.array(output({ id: id(), name: z.string() })).optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */
