@@ -1,8 +1,8 @@
 'use client'
 
-import { memo, type CSSProperties } from 'react'
+import { memo } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Send, Shirt, Undo2, X } from 'lucide-react'
+import { BarChart3, Check, ChevronDown, ChevronRight, Lock, Send, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -51,21 +51,14 @@ type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
 const muted = (words: string) => <span className="fw-prs-muted">{words}</span>
 const dash = () => muted('—')
 
-/** A picture of an order in the ≠ window (84 px): its file, else the garment mark. owr-s4-14a: the cards draw OrderPicture. */
-export function PricePicture({ url, size, label }: { url: string | null; size: number; label: string }) {
-  return (
-    <span className="fw-prs-pic" style={{ '--fw-prs-pic': `${size}px` } as CSSProperties} role="img" aria-label={label}>
-      {url ? <img src={url} alt="" /> : <Shirt size={Math.round(size / 2.4)} aria-hidden />}
-    </span>
-  )
-}
-
 /**
  * owr-s4-14a (look S4 K11, P1 / P7 / P8 / P14) — an order's picture as the design draws it: its first piece's picture with "+n" for the
  * other pieces in the corner (prototype js/ui.js:14 `orderPic`, css/v2.css:63 `.pic .more`), built from the order's lines (`orderPictureOf`;
  * the read sends each line's picture, never the order's). ONE picture part with "+N": lib/record-picture's RecordPicture (the orders
  * sheet's, the band's, Home's), given the line's address it already holds — nothing is read. The sheet's row: 30 px (`log`, js/sheet.js:127
- * `orderPage(o, 30)`); a phone card: 64 px (`board`, js/sheet.js:237 `orderPic(o, 64)`).
+ * `orderPage(o, 30)`); a phone card: 64 px (`board`, js/sheet.js:237 `orderPic(o, 64)`). owr-s4-15a (round 2 open point): the ≠ window
+ * draws it too, for its ONE line (`{ id, lines: [line] }`: that line's picture, no "+n" — js/sheet.js:271 `itemPic(it, 84)`), 84 px there
+ * (prices-sheet.css `.fw-prs-win-head`); the order's own `picture` (always null in the read) is drawn nowhere any more.
  */
 export function OrderPicture({ order, label, size }: { order: Pick<PriceOrder, 'id' | 'lines'>; label: string; size: 'log' | 'board' }) {
   const picture = orderPictureOf(order)

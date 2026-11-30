@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, CheckCheck, Download, Hourglass, Lock, Search, X } from 'lucide-react'
-import { Button, Input } from '@nexus/ui/primitives'
+import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { Banner, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
@@ -45,7 +45,9 @@ import {
   PRICE_KEYS,
   PRICE_ROW_PX,
   PRICE_TABS,
+  SHEET_HEAD_PX,
   SHEET_SCROLLER,
+  SHEET_STRIP_PX,
   TAB_TONE,
   TOTALS_KEY,
   columnsOf,
@@ -58,6 +60,7 @@ import {
   orderKey,
   priceTyped,
   refusalToastOf,
+  sheetFaceOf,
   sheetRowsOf,
   takeableCount,
   takeableOf,
@@ -144,9 +147,6 @@ const DEFAULT_COLUMN: ColDef<GridRow> = {
 }
 
 type SaveState = 'idle' | 'saving' | 'saved'
-
-const EMPTY_KPIS: PricesRead['kpis'] = { notEqual: 0, notPriced: 0, equal: 0, ownTotal: '0.00', officialTotal: '0.00' }
-const EMPTY_TABS: PricesRead['tabs'] = { all: 0, neq: 0, open: 0, eq: 0 }
 
 /** The columns a person hid, kept on this device (a remembered convenience: the page works without it). */
 function useHiddenColumns(door: PricesDoor): [ReadonlySet<PriceColumn>, (column: PriceColumn, shown: boolean) => void] {
@@ -476,10 +476,13 @@ function Sheet(props: PricesSheetProps) {
   }, [orders, windowKey])
 
   // ---- the parts around the sheet -------------------------------------------------------------------------------------------
-  const kpis = read?.kpis ?? EMPTY_KPIS
-  const tabCounts = read?.tabs ?? EMPTY_TABS
+  // owr-s4-15a (honest error; look S4 P8 after a 429: every tile 0, empty tabs, no words): the tiles, the tab counts and the totals row
+  // come only from a read — with none the page says it reads, or that the read failed (the Banner with Try again), never 0 as if it were
+  // the data (model.ts `sheetFaceOf`).
+  const face = sheetFaceOf(read !== null, props.loading, props.error !== null)
+  const tabCounts = read?.tabs
 
-  const tabRow = (
+  const tabRow = tabCounts ? (
     <div className="fw-prs-tabrow">
       <Tabs
         ariaLabel={t('tabs.label')}
@@ -499,7 +502,7 @@ function Sheet(props: PricesSheetProps) {
         })}
       />
     </div>
-  )
+  ) : null
 
   const lineCount = orders.reduce((sum, order) => sum + order.lines.length, 0)
   const keys = useMemo<ListKey[]>(() => PRICE_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), [t])
@@ -533,7 +536,8 @@ function Sheet(props: PricesSheetProps) {
     ) : null
 
   // owr-s4-13 (look S4 K5): an empty tab (Not equal 0, Equal 0) shows only the totals row — the sheet ends after it, never a tall blank
-  // sheet (prices-sheet.css `.fw-prs-empty`, AG's auto height with no minimum body). The first read keeps the full sheet for its loading rows.
+  // sheet (prices-sheet.css `.fw-prs-empty`, AG's auto height with no minimum body). A read again with Try again keeps the full sheet for its
+  // loading rows (owr-s4-15a: the first read draws no sheet at all — "Reading the prices…", `sheetFaceOf`).
   const emptyTab = rows.length === 0 && !props.loading
   const sheet = (
     <GridSheet
@@ -543,8 +547,14 @@ function Sheet(props: PricesSheetProps) {
       toolbar={
         <>
           {tabRow}
+          {/* owr-s4-15a (look S4 K16, P1 / P8): "13 orders" bold, then "· 18 piece lines" muted (prototype js/sheet.js:163 `<span class="b">…
+              </span><span class="muted">· …</span>`) — the DS count's own bold (`.nds-toolbar .cnt b`: the text colour, 700; the rest muted). */}
           <GridToolbar
-            count={`${t('toolbar.orders', { count: orders.length })} · ${t('toolbar.lines', { count: lineCount })}`}
+            count={
+              <>
+                <b>{t('toolbar.orders', { count: orders.length })}</b> · {t('toolbar.lines', { count: lineCount })}
+              </>
+            }
             right={
               <>
                 <SaveWords save={save} t={t} />
@@ -588,6 +598,9 @@ function Sheet(props: PricesSheetProps) {
           fill={!emptyTab}
           domLayout={emptyTab ? 'autoHeight' : 'normal'}
           rowHeight={PRICE_ROW_PX}
+          // owr-s4-15a (look S4 K13): the heads row 40 px and the strip 30 px, as the design's table (prototype css/v2.css:436, :438).
+          headerHeight={SHEET_HEAD_PX}
+          groupHeaderHeight={SHEET_STRIP_PX}
           {...SHEET_GRID_OPTIONS}
           cellSelection={false}
           undoRedoCellEditing={false}
@@ -618,8 +631,8 @@ function Sheet(props: PricesSheetProps) {
 
   return (
     <div className="fw-prs" ref={ref}>
-      {/* owr-s4-13 (look S4 K3): the design's KPI tiles (lib/kpi-tile; prototype js/sheet.js:233-234) */}
-      <PriceKpis kpis={kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />
+      {/* owr-s4-13 (look S4 K3): the design's KPI tiles (lib/kpi-tile; prototype js/sheet.js:233-234) — owr-s4-15a: only from a read */}
+      {read && <PriceKpis kpis={read.kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />}
       {props.note}
       {props.error && (
         <Banner
@@ -634,14 +647,21 @@ function Sheet(props: PricesSheetProps) {
           }
         />
       )}
-      {cards ? (
-        <div className="fw-prs-phonecard">
-          {tabRow}
-          <PriceCards orders={orders} door={door} t={t} locale={locale} hrefOf={hrefOf} />
-        </div>
-      ) : (
-        sheet
+      {face === 'reading' && (
+        <p className="fw-prs-loading" role="status">
+          <Spinner size={14} />
+          {t('page.reading')}
+        </p>
       )}
+      {face === 'sheet' &&
+        (cards ? (
+          <div className="fw-prs-phonecard">
+            {tabRow}
+            <PriceCards orders={orders} door={door} t={t} locale={locale} hrefOf={hrefOf} />
+          </div>
+        ) : (
+          sheet
+        ))}
       {windowed && (
         <EqualWindow
           door={door}
