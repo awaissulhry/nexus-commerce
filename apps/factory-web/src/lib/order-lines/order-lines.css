@@ -28,6 +28,13 @@
 .fw-ol-price { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--nds-space-2); }
 .fw-ol-hint { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .fw-ol-hint.is-ok { color: var(--nds-text-strong); }
+/* owr-s2-12 (walks 106 + 112): under Your price — a green pill "✓ agreed € 520", a dashed pill "choose the material" / "no agreed price
+   yet"; the currency's mark before the box */
+.fw-ol-hint.is-pill { display: inline-flex; align-items: center; gap: var(--nds-space-2); padding: 0 var(--nds-space-8); border-radius: var(--nds-radius-full); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); line-height: 1.6; white-space: nowrap; }
+.fw-ol-hint.is-pill.is-ok { background: var(--nds-success-soft); color: var(--nds-success-text); }
+.fw-ol-hint.is-pill.is-ask { border: 1px dashed var(--nds-warning-text); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
+.fw-ol-pricein { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.fw-ol-cur { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-ol-refused { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 .fw-ol-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .fw-ol-grow { flex: 1 1 auto; }
@@ -42,6 +49,18 @@
 .fw-ol-card .fw-ol-acts { grid-column: 2 / 3; grid-row: 1; }
 .fw-ol-card .fw-ol-cell:first-of-type { grid-column: 1 / -1; }
 .fw-ol-card .fw-ol-cell.fw-ol-num { align-items: flex-start; }
+/* owr-s2-12 (walk 112; prototype composeWin phone card): the picture, the model and the buttons on ONE row; the fields two by two under
+   them (left: the picture's track + the first half; right: the second half + the buttons' track); the Model's own label goes. */
+.fw-ol-card { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) auto; align-items: start; gap: var(--nds-space-10) var(--nds-space-12); padding: var(--nds-space-12); }
+.fw-ol-card .fw-ol-cardhead { grid-column: 1; grid-row: 1; align-self: center; }
+.fw-ol-card .fw-ol-cell:first-of-type { grid-column: 2 / 4; grid-row: 1; align-self: center; }
+.fw-ol-card .fw-ol-cell:first-of-type > .fw-ol-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fw-ol-card .fw-ol-acts { grid-column: 4; grid-row: 1; align-self: center; }
+.fw-ol-card .fw-ol-cell:nth-child(even of .fw-ol-cell) { grid-column: 1 / 3; }
+.fw-ol-card .fw-ol-cell:nth-child(odd of .fw-ol-cell):not(:first-of-type) { grid-column: 3 / 5; }
+.fw-ol-card .fw-ol-cell > .fw-ol-label { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-ol-card .fw-ol-price { align-items: flex-start; }
+.fw-ol-card .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2.25rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-ol-label { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 /* own columns as chips (OwnChips): two, then "+ n" */
 .fw-ol-chips { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-4); min-width: 0; }
@@ -49,6 +68,12 @@
 /* the window "Columns of your own" */
 .fw-ol-ownlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-ol-ownrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* owr-s2-12 (walk 107; prototype lcolModal): each own column a bordered row; switches, the often used ones and the kinds are round chips
+   (the chosen one tinted) */
+.fw-ol-ownlist .fw-ol-ownrow { padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); }
+.fw-ol-ownkind { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.nds-btn.fw-ol-chipbtn { border-radius: var(--nds-radius-full); }
+.nds-btn.fw-ol-chipbtn.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-primary); }
 .fw-ol-ownrow .fw-ol-grow { min-width: 6rem; }
 .fw-ol-ownnew { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-ol-kinds { display: flex; flex-wrap: wrap; gap: var(--nds-space-4); }
@@ -61,3 +86,6 @@
 .fw-ol-cell.is-field > .fw-ol-cellbtn { box-sizing: border-box; width: 100%; min-height: 2rem; padding: var(--nds-space-4) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .fw-ol-cell.is-field > .fw-ol-cellbtn:hover { border-color: var(--nds-border-strong); }
 .fw-ol-fieldbox { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; max-width: 7rem; min-height: 2rem; padding: 0 var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-strong); }
+
+/* owr-s2-12 step 6 (walk 49; prototype rec.js): a confirmed order's Pieces typed and not asked yet — the cell in orange */
+.fw-ol-cell.is-asked input { border-color: var(--nds-warning); background: var(--nds-amber-soft); color: var(--nds-amber-text); }

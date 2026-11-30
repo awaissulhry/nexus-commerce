@@ -2,16 +2,15 @@
 
 import { BarChart3, Columns3, Info, List, Shirt, Tag } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
-import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { OrderLinesTable, ownColumnsOfRecord } from '../../../../lib/order-lines'
 import type { OrderRecord } from '../api'
 import { shownLinesOf } from '../model'
 import { linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf } from '../order-lines'
 import { chargesOf, lineGroupsOf, linesAnswerOf } from '../overview/look'
-import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { AnswerLine, Flow, Row, Section } from './sections'
+import { AskBar } from './ReviewAskWindow'
 import { KeyValues } from './overview/LookCards'
 import './overview/look.css' // owb-po-lm3
 
@@ -25,7 +24,6 @@ import './overview/look.css' // owb-po-lm3
  */
 export function LinesTab({ model, record, actions }: { model: OrderRecordViewModel; record: OrderRecord; actions?: OrderRecordActions }) {
   const words = useOrderWords()
-  const page = usePageWords()
   const { t } = words
   const money = record.seesPrices
   const currency = record.order.currency
@@ -58,6 +56,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         door: 'portal',
         // owb-po-lm2b: the order page's column order — Line · Sizes · Pieces · Material · Factory price · Line total · Your price.
         layout: 'record',
+        asked: asks.pieces, // owr-s2-12 step 6 (walk 49): the asked pieces stay in their cell, marked orange
       }}
       actions={{
         onAsk: (rowId, field, value) => (field === 'pieces' ? actions?.onLineAsk?.(rowId, value) : undefined),
@@ -120,22 +119,8 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
         </Section>
       ))}
       {asked > 0 ? (
-        <EditModeBar
-          count={asked}
-          message={
-            <span className="fw-pord-asks">
-              {page('lines.asked', { count: asked })}{' '}
-              <Button size="sm" variant="quiet" onClick={() => actions?.onUndoAsk?.()}>
-                {page('lines.undo')}
-              </Button>
-            </span>
-          }
-          onDiscard={() => actions?.onDiscardAsks?.()}
-          onApply={() => actions?.onReviewAsks?.()}
-          applyLabel={page('lines.review')}
-          applyHeldReason={model.changeHeld}
-          saveShortcut
-        />
+        // owr-s2-12 step 6 (walk 49; moved on purpose: the DS edit bar "1 change not asked yet · Undo · Save with ⌘S"): the dark bar.
+        <AskBar count={asked} held={model.changeHeld} onUndo={() => actions?.onUndoAsk?.()} onDiscard={() => actions?.onDiscardAsks?.()} onReview={() => actions?.onReviewAsks?.()} />
       ) : null}
       {model.options /* B-W2b-374: the lines' options and artwork (drawn only when a line has some) */}
       <Flow>

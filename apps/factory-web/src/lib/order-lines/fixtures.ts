@@ -75,7 +75,7 @@ export const designScreen = defineDesignScreen<OrderLinesModel>({
   title: 'The ONE lines table — model, material, sizes, pieces, own columns, your price (owb-po3)',
   view: OrderLinesTable,
   cases: [
-    { id: 'draft', label: 'A draft, with money and three own columns', model: base, note: 'Your price: agreed € 45 on line 1, "the factory answers" on the others.' },
+    { id: 'draft', label: 'A draft, with money and three own columns', model: base, note: 'Your price: agreed € 45 on line 1, "no agreed price yet" on line 2, nothing on the line in words (owr-s2-12).' },
     { id: 'no-money', label: 'A draft read by the customer’s designer: no price anywhere', model: { ...base, prices: null }, note: 'No Your price column and no price key.' },
     { id: 'pending', label: '"Add a line" with nothing above: Choose the model…', model: { ...base, rows: [], pending: true, columns: [] }, note: 'Nothing is chosen for you.' },
     { id: 'removed', label: 'A line taken out: Put it back', model: { ...base, removed: [{ id: 'l-9', seq: 4, words: 'Track gloves', removedAt: '2026-11-28T09:00:00Z' }] } },
