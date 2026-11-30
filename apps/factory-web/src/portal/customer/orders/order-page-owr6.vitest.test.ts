@@ -240,7 +240,7 @@ describe('walk 53 — "I paid: tell the factory": three figures, this step or an
     // owr-s2-31 (look M-53, moved on purpose; P/rec.js moneyModal 'opaid'): ONE grey box of three figures (was three tiles), the design's
     // choice cards, five separate "How" pills (was a segmented bar) — the same order: figures · choices · How · Date + reference · notice.
     for (const words of ['<div className="fw-pord-money"', 'name="notice-mode"', "page('money.mode.partTitle')", 'aria-labelledby="fw-pord-how"', "page('money.field.notePh')", "page('money.windowNote')"]) expect(view, words).toContain(words)
-    expect(at('<div className="fw-pord-money"')).toBeLessThan(at('name="notice-mode"'))
+    expect(at('<div className="fw-pord-money"')).toBeLessThan(at("{choice('step', Check,"))
     expect(at('aria-labelledby="fw-pord-how"')).toBeLessThan(at("page('money.field.notePh')"))
     expect(view).not.toContain("page('money.windowLine')")
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')

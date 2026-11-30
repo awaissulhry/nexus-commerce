@@ -80,9 +80,9 @@ describe('M-109 — the ONE lines table’s opt-in `confirmedFields` (the office
 
   it('with it: Sizes is a field holding the run, Material its select, Your price the "€" field; a size file reads in a field’s box', () => {
     const html = draw({ ...confirmed, confirmedFields: true })
-    expect(html).toContain('aria-label="Sizes · Line 1"')
-    expect(html).toContain('value="2 × 50 · 1 × 52"')
-    expect(html).toContain('aria-label="Sizes · Line 2"')
+    expect(html).toMatch(/<input[^>]*aria-label="Sizes · Line 1"[^>]*value="2 × 50 · 1 × 52"/)
+    expect(html).toMatch(/<input[^>]*aria-label="Sizes · Line 2"/)
+    expect(html).not.toContain('class="fw-ol-cellbtn"')
     expect(html).toContain('class="fw-ol-fieldbox is-text">In the size file<')
     expect(html).toContain('fw-ol-pricein')
     expect(html).toContain('value="44"')
@@ -90,7 +90,8 @@ describe('M-109 — the ONE lines table’s opt-in `confirmedFields` (the office
 
   it('without it (the office’s order page): Sizes stays the run’s button, Your price is frozen — nothing typed', () => {
     const html = draw(confirmed)
-    expect(html).not.toContain('aria-label="Sizes · Line 1"')
+    expect(html).not.toMatch(/<input[^>]*aria-label="Sizes · Line 1"/)
+    expect(html).toContain('<button type="button" class="fw-ol-cellbtn" aria-haspopup="dialog" aria-label="Sizes · Line 1">2 × 50 · 1 × 52</button>')
     expect(html).not.toContain('value="44"')
     expect(html).not.toContain('fw-ol-fieldbox is-text')
     expect(html).not.toContain('fw-ol-pricein')
