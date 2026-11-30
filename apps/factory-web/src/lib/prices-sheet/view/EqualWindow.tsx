@@ -7,7 +7,7 @@ import { Modal } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { euroWords } from '../decimal-sum'
-import { equalOf, type PricesDoor } from '../model'
+import { equalOf, orderNameOf, pieceNoOf, type PricesDoor } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 import { PricePicture } from './PriceCells'
 
@@ -35,7 +35,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
   const state = equalOf(line)
   const portal = door === 'portal'
   const side = state.kind === 'notEqual' ? `win.${state.lower ? 'lower' : 'higher'}.${door}` : null
-  const title = t('cell.piece', { product: line.product, seq: line.seq })
+  const title = t('cell.piece', { product: line.product, seq: pieceNoOf(order, line) })
   return (
     <Modal
       open
@@ -70,7 +70,7 @@ export function EqualWindow({ door, order, line, t, locale, orderHref, onTake, b
           <PricePicture url={order.picture?.url ?? null} size={84} label={title} />
           <div className="fw-prs-win-words">
             <div className="fw-prs-win-title">
-              {title} · {order.number}
+              {title} · {orderNameOf(order, door, t)}
             </div>
             <div className="fw-prs-muted">
               {line.pieces > 1 ? `${t('win.pieces', { count: line.pieces })} · ` : ''}

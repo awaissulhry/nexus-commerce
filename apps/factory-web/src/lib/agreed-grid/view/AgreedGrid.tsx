@@ -253,9 +253,11 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const stepBusy = useMemo(() => new Set([...busy].filter((key) => key.startsWith('step:'))), [busy])
   const stepBusyKey = [...stepBusy].join(',')
   const columnDefs = useMemo(() => {
+    // owr-s4-10 (K8, A1 / A8): only the strip's band is violet; the step heads under it read plain, as the product's and the orders'
+    // heads (the design's white heads row: "1 – [50] pieces ×" in black words), each band still drawing its edge.
     const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
       if (colId === 'product') return { group: 'product', tone: 'slate' }
-      if (colId.startsWith('step:')) return { group: 'steps', tone: 'violet' }
+      if (colId.startsWith('step:')) return { group: 'steps', tone: 'slate' }
       if (colId === 'lines') return { group: 'orders', tone: 'slate' }
       return undefined
     }
@@ -487,7 +489,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
           }
           footer={
             <GridFooterStrip>
-              <span>
+              <span className="fw-agr-foot">
                 {t('foot.products', { count: sheet.rows.length })} · {t('foot.steps', { count: steps.length })}
               </span>
               <GridFooterSpacer />

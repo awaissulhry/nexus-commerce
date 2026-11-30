@@ -77,10 +77,10 @@ export const ORDER_15 = (number: string, customer: PriceOrder['customer']): Pric
 
 const SEED = { id: 'party-c1', code: 'SEED', name: 'Seed Racing' }
 
-/** The portal read of Seed Racing's Buyer (GET /portal/pricing/prices). */
+/** The portal read of Seed Racing's Buyer (GET /portal/pricing/prices): the customer's own numbers; a draft has none (owr-s4-10). */
 export const PORTAL_PRICES: PricesRead = {
   currency: 'EUR',
-  orders: [ORDER_14('Your order 14', null), DRAFT_21('Your order 21', null), ORDER_15('Your order 15', null)],
+  orders: [ORDER_14('Your order 14', null), DRAFT_21('', null), ORDER_15('Your order 15', null)],
   kpis: { notEqual: 1, notPriced: 2, equal: 2, ownTotal: '1560.00', officialTotal: '2140.00' },
   tabs: { all: 3, neq: 1, open: 2, eq: 1 },
   lastChange: '2026-11-30T09:41:00Z',

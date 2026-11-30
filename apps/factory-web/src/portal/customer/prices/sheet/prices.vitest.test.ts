@@ -28,7 +28,7 @@ function recording(answer: unknown): { api: ApiClient; calls: Array<{ method: st
 }
 
 const order14 = ORDER_14('Your order 14', null)
-const draft = DRAFT_21('Your order 21', null)
+const draft = DRAFT_21('', null) // owr-s4-10: the portal's draft carries no number (the sheet says "Draft")
 
 describe('owr-s4-4 4.2 — who opens Orders › Prices and who takes the factory price', () => {
   it('a role that sees prices opens it; Dario is shut; unknown access waits (P13)', () => {
