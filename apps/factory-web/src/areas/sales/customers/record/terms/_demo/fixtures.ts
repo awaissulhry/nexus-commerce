@@ -383,7 +383,7 @@ function WindowInside({ window, model }: { window: TermsTabWindow; model: TermsT
 export function CtTermsDesign({ ct }: { ct: CtCaseModel }): ReactNode {
   const locale = useLocale()
   const { model, open, window } = ctTabOf(ct, locale)
-  const tab = createElement(TermsTab, { model, hold: null, requirements: null })
+  const tab = createElement(TermsTab, { model, requirements: null }) // owr-s2-20: the hold window is the record's, mounted once
   const room: CSSProperties | null = ct.room ? { width: `${ct.room}px`, maxWidth: '100%' } : null
   const box: HTMLAttributes<HTMLDivElement> & { readonly 'data-ct-room'?: number } = { 'data-ct-room': ct.room, style: room ?? undefined }
   return createElement(WithMessages, { namespaces: TERMS_TAB_NAMESPACES }, createElement('div', box, tab, window ? createElement(WindowInside, { window, model: open }) : null))

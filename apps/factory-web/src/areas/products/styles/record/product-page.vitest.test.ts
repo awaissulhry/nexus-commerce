@@ -8,7 +8,7 @@ import { cellProblemOf, specHeld } from './spec/spec-model'
 import { abilitiesOf, bandPrimaryOf, grainsOf, mayEditDraftParts, mayEditFacts, startRevisionHeld, STYLE_TABS, tabsFor } from '../model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { readFileSync } from 'node:fs'
-import { howItIsMadeOf, howToOf, isSheet, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
+import { beforeReleaseRows, howItIsMadeOf, howToOf, isSheet, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, whereUsedOf } from './product-model'
 
 /**
  * owb-pd4 — the product page's rules, written per step (not run: Owner rule, checks at the end).
@@ -130,7 +130,13 @@ describe('step 4.2 — the Product sheet', () => {
     // owb-pd-lm2 (A7, prodSheetSvg): the six facts in the prototype's order; no size table, no protectors on the page.
     expect(sheet.facts.map((fact) => fact.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection', 'sheet.revisionLabel'])
     expect(sheet.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ text: 'Cowhide' })
-    expect(productSheetOf({ style: demoStyle(), gallery: null, material: null, locale: 'en' }).facts.map((fact) => fact.label)).not.toContain('sheet.material')
+    // owr-s4-14b (look SP-4; design prod.js:142, pin moved): the Material row is ALWAYS there, as on the PDF — none known: "Not chosen
+    // yet" for a protective product (the demo jacket is PPE), "Fabric" for another.
+    const none = productSheetOf({ style: demoStyle(), gallery: null, material: null, locale: 'en' })
+    expect(none.facts.map((fact) => fact.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection', 'sheet.revisionLabel'])
+    expect(none.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ key: 'sheet.noMaterial' })
+    const hoodie = productSheetOf({ style: demoStyle({ ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } }), gallery: null, material: null, locale: 'en' })
+    expect(hoodie.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual(demoStyle().productType === 'JACKET' ? { key: 'sheet.noMaterial' } : { key: 'sheet.fabric' })
     expect(Object.keys(sheet).sort()).toEqual(['code', 'facts', 'name', 'pictures'])
   })
 })
@@ -248,5 +254,99 @@ describe('walk fix wf1 — the Compliance tab without its right says why, it nev
     // only today's parts in the closed "More" wait for the tab's read.
     expect(loading).toContain('CE class A. The label goes on each piece.')
     expect(loading).toContain('Protection class')
+  })
+})
+
+// ---- owr-s4-14b (look SP-3 / C2, C3, C4; design prod.js:63-64, :69, :76-77, :80-81, :84-85) ----
+const summaryOf = (blockers: number) => ({ styleId: 's', code: 'DEMO-JKT-01', revision: { id: 'r3', revision: 3, status: 'DRAFT' as const }, checked: true, completenessPct: '70', blockers, warnings: 4, first: { code: 'BOM' as const, state: 'BLOCKED' as const, message: '', fix: 'bom' as const }, open: blockers + 1 })
+const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+
+describe('owr-s4-14b — the band as the design', () => {
+  it('SP-3: both band buttons full size; ✓ Release / + Start with their icon; Release solid while things are open (the check refuses in words)', () => {
+    const band = source('./view/StyleRecordView.tsx')
+    expect(band).toContain('<Check size={16} aria-hidden /> {t(\'action.release\'')
+    expect(band).toContain('<Plus size={16} aria-hidden /> {t(\'action.startRevision\'')
+    expect(band).not.toMatch(/<Button size="sm" variant="primary"/)
+    expect(band).not.toMatch(/<Button size="sm" onClick=\{\(\) => actions\?\.onSheet/)
+    expect(band).toContain("held && held.key !== 'held.blockers'")
+  })
+  it('SP-3: the things chip bordered yellow, the name bold, a picture tile always; the count is the ONE count', () => {
+    const band = source('./view/StyleRecordView.tsx')
+    expect(band).toContain('className="fw-pd-things"')
+    expect(band).toContain('<span className="fw-pd-bandpic is-empty" aria-hidden />')
+    expect(band).toContain('thingsBeforeRelease(model.gateSummary')
+    expect(band).not.toContain('bom.issues.length : 0')
+    const css = source('./product.css')
+    expect(css).toContain('.nds-tag.warning.fw-pd-things')
+    expect(css).toContain('var(--nds-grid-tone-yellow-rule)')
+    expect(css).toMatch(/\.fw-st-title \.fw-st-title-name \{ font-weight: inherit;/)
+  })
+  it('C3: open asks are a YELLOW count on Versions & changes with "A change is asked" — never the grey DS count; none, no mark', () => {
+    const band = source('./view/StyleRecordView.tsx')
+    expect(band).toContain('className="fw-pd-tabmark"')
+    expect(band).not.toContain("count: item === 'versions' ? asked : undefined")
+    expect(source('./product.css')).toMatch(/\.fw-pd-tabmark \{[^}]*background: var\(--nds-grid-tone-yellow-bg\)/)
+  })
+})
+
+describe('owr-s4-14b — the Overview as the design (C4)', () => {
+  it('the answer line: a draft neutral slate, a ready draft violet "Ready for release.", never yellow or blue', () => {
+    const asDraft = { status: 'ready' as const, value: demoStyle({ status: 'DRAFT' }) }
+    const draft = renderView(StyleDesign, recordModel('owner', { style: asDraft, gateSummary: { status: 'ready', value: summaryOf(2) } }), 'en')
+    expect(draft).toContain('fw-sec-ans fw-sec-tone-slate')
+    expect(draft).not.toContain('fw-sec-ans fw-sec-tone-yellow')
+    expect(draft).not.toContain('fw-sec-ans fw-sec-tone-blue')
+    const ready = renderView(StyleDesign, recordModel('owner', { style: asDraft, gateSummary: { status: 'ready', value: summaryOf(0) } }), 'en')
+    expect(ready).toContain('fw-sec-ans fw-sec-tone-violet')
+    expect(textOf(ready)).toContain('Ready for release.')
+  })
+  it('Before release: the count badge, ONE sentence, the tile yellow; no completeness bar, no "Open the check"', () => {
+    const html = renderView(StyleDesign, recordModel('owner', { gateSummary: { status: 'ready', value: summaryOf(2) } }), 'en')
+    const card = /<section id="pd-release"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+    expect(card).toContain('fw-sec-tone-yellow')
+    expect(textOf(card)).toContain('2 things before release.')
+    expect(textOf(card)).not.toContain('Completeness')
+    expect(textOf(card)).not.toContain('Open the check')
+    const ready = renderView(StyleDesign, recordModel('owner', { gateSummary: { status: 'ready', value: summaryOf(0) } }), 'en')
+    expect(textOf(/<section id="pd-release"[\s\S]*?<\/section>/.exec(ready)?.[0] ?? '')).toContain('Ready. The owner can release it.')
+  })
+  it('Before release: one warning row per blocker of the gate (the rows = the count), each with its Show me', () => {
+    const finding = (code: string, severity: 'BLOCKER' | 'WARNING') => ({ code, severity, message: '', cell: { lineId: null, column: null, size: null, colourwayId: null, alternateId: null, stepId: null, recordId: null, field: null } })
+    const gate = {
+      revision: { id: 'r3', styleId: 's', revision: 3, status: 'DRAFT', version: 1 },
+      items: [
+        { code: 'BOM', state: 'BLOCKED', scored: true, fix: 'bom', message: '', findings: [finding('NO_LINES', 'BLOCKER')] },
+        { code: 'LABEL', state: 'WARNING', scored: true, fix: 'labels', message: '', findings: [finding('LABEL_MISSING', 'WARNING')] },
+        { code: 'ROUTING', state: 'BLOCKED', scored: true, fix: 'routing', message: '', findings: [finding('NO_STEPS', 'BLOCKER')] },
+      ],
+      blockers: [finding('NO_LINES', 'BLOCKER'), finding('NO_STEPS', 'BLOCKER')],
+      scope: { colourways: [], sizes: [] },
+    } as never
+    const rows = beforeReleaseRows(gate, { bom: null, routing: null }, { prefix: '/w/SCA', styleId: 's' })
+    expect(rows).toHaveLength(2)
+    expect(rows.every((row) => row.href?.startsWith('/w/SCA/products/styles/s?tab='))).toBe(true)
+  })
+  it('Product facts: the design\'s grid with MATERIALS for every reader (Sam too); no "Read only" sentence', () => {
+    for (const role of ['owner', 'sales'] as const) {
+      const html = renderView(StyleDesign, recordModel(role, { leathers: { status: 'ready', value: { styleId: 's', version: 1, groupId: null, groupCode: null, own: true, mainItemId: null, leathers: [{ valueId: 'v1', itemId: null, code: 'KAN', name: 'Kangaroo', nameI18n: null, main: true }, { valueId: 'v2', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], choices: [], mayChange: false, held: null } } }), 'en')
+      const card = /<section id="pd-facts"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+      expect(card, role).toContain('fw-pd-kv')
+      expect(textOf(card), role).toContain('Kangaroo · Cowhide')
+      expect(textOf(card), role).not.toContain('Read only: your role reads this product.')
+    }
+    expect(materialWordsOf({ leathers: [] }, 'Mesh lining')).toBe('Mesh lining')
+    expect(materialWordsOf(null, null)).toBeNull()
+  })
+  it('Sizes: "Sizes (the base size is marked)" over round 34 px chips', () => {
+    expect(textOf(renderView(StyleDesign, recordModel('owner'), 'en'))).toContain('Sizes (the base size is marked)')
+    expect(source('./product.css')).toMatch(/\.fw-pd-ov \.fw-pd-size \{ height: 34px;[^}]*border-radius: 17px;/)
+  })
+  it('Where it is used: the state in small text (no chip), no lead sentence; her own orders only: "No open order of yours …"', () => {
+    const html = renderView(StyleDesign, recordModel('owner'), 'en')
+    const card = /<section id="pd-used"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+    expect(card).not.toContain('fw-sheet-st')
+    expect(textOf(card)).not.toMatch(/open orders?, \d+ pieces\./)
+    const own = textOf(renderView(StyleDesign, recordModel('owner', { can: { ...recordModel('owner').can, ordersAll: false }, orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 } } } }), 'en'))
+    expect(own).toContain('No open order of yours uses it yet.')
   })
 })

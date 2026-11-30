@@ -62,7 +62,7 @@ export interface ChatPanelProps {
  * chat panel, both doors (and the floor's page on the same parts): an `<aside aria-label="Chat">` with its start edge (drag 320–760)
  * and the view of its state — the list · one chat (its head ONE row with the thread's: rt/head/panel-place) · the chat's info and a
  * person (web B's slots) · find in the chat (web B's search). Beside the page from 1,240 px, over it below, the full width on a phone
- * (from under the top bar to the top of the bottom bar). Esc (outside a field, a menu or a window) closes it.
+ * (from under the top bar to the bottom edge, over the bottom bar: owr-s1-10). Esc (outside a field, a menu or a window) closes it.
  */
 export function ChatPanel(props: ChatPanelProps): ReactElement {
   const ns = props.ns ?? CHAT_PANEL_NS
@@ -106,16 +106,14 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow])
   useEffect(() => onPlace?.(place), [onPlace, place])
 
-  // Over the page and on a phone: from under the top bar to the top of the bottom bar (measured as RecordFrame measures its dock).
+  // Over the page and on a phone: from under the top bar (measured as RecordFrame measures its dock) to the bottom edge — owr-s1-10
+  // (item 2): on a phone the open chat covers the bottom bar, its composer at the screen's bottom (chat-panel.css).
   useLayoutEffect(() => {
     const element = aside.current
     if (!element || layout === 'beside') return
     const measure = () => {
       const bar = document.querySelector<HTMLElement>('header[role="banner"]')
-      const bottom = document.querySelector<HTMLElement>('.nds-bottombar')
-      const below = bottom && getComputedStyle(bottom).display !== 'none' ? bottom.getBoundingClientRect().height : 0
       element.style.setProperty('--fw-cp-top', `${Math.round(bar?.getBoundingClientRect().bottom ?? 0)}px`)
-      element.style.setProperty('--fw-cp-bottom', `${Math.round(below)}px`)
     }
     measure()
     window.addEventListener('resize', measure)

@@ -15,7 +15,7 @@ import { storeUrl } from '../../../../../record-panels/store' // ct-fx3 G-W03: t
 import { listPriceLists, type PriceListRow } from '../../../pricelists/api'
 import type { CompanyTerms, Holds, Requirements } from '../../depth/api'
 import { failedRead, LOADING, ready, type Notice, type Read } from '../../depth/model'
-import type { HoldCardActions, HoldCardModel } from '../../depth/view/HoldCard'
+import type { HoldCardActions } from '../../depth/view/HoldCard'
 import type { RequirementsActions, RequirementsModel } from '../../depth/view/RequirementsTab' // F-CT-505 (W2.1)
 import { getCommercialTerms, listPaymentTerms, updateCommercialTerms, type CommercialTerms, type PaymentTermsRow } from '../../terms/api'
 import { termsAbilitiesOf } from '../../terms/model'
@@ -47,7 +47,8 @@ import {
  * shown (`enabled`): the customer's own terms (R1, moved here from cu/terms/CommercialTerms.tsx — read again only when the party's
  * version moved past the one it answered: never after its own PATCH, whose answer IS the new version) and its carrier block (R19, the
  * same rule). The holds, the terms per company and the requirements are the depth provider's ONE reads (handed in: Money and the
- * Overview read them too); the hold window is the provider's own (HoldDialogView, the one Money opens), mounted as it is.
+ * Overview read them too); the hold window is the provider's own (HoldDialogView, the one Money opens), mounted ONCE by the record
+ * (owr-s2-20): the tab hands its acts only.
  * The four NEW windows (Change terms… · Change delivery… · Set terms for {company}… / Customer PO number… · Back to the customer's
  * terms…) keep their drafts here; each Save is ONE command at the version read, with the Idempotency-Key of its attempt; a 409 reads
  * again and says someone else changed it. The arrival: `#<section>` (or the record's old-address anchor) comes into view once the
@@ -59,8 +60,8 @@ export interface TermsDepth {
   readonly holds: Read<Holds>
   readonly companyTerms: Read<CompanyTerms>
   readonly requirements: Read<Requirements>
-  /** The hold window — the provider's ONE state, shared with Money: mounted as it is. */
-  readonly hold: { readonly model: HoldCardModel; readonly actions: HoldCardActions }
+  /** The hold's acts — the provider's ONE state, shared with Money (owr-s2-20: the window is the record's, mounted once). */
+  readonly hold: { readonly actions: HoldCardActions }
   /** F-CT-505 (W2.1): the requirement windows (Add · Replace with a new version… · End…) — the provider's ONE state, mounted as they are. */
   readonly requirementsWindow: { readonly model: RequirementsModel; readonly actions: RequirementsActions }
   /** A company-terms write answered (R5, R6): the provider keeps the fresh read (no second read). */
@@ -103,8 +104,6 @@ export interface TermsTabContainer {
   /** What the view draws; null until the party is read (or while another tab shows). */
   readonly model: TermsTabModel | null
   readonly actions: TermsTabActions
-  /** The depth provider's hold window (HoldDialogView), mounted by the view as it is; null: not handed. */
-  readonly hold: TermsDepth['hold'] | null
   /** F-CT-505: the provider's requirement windows (RequirementWindows), mounted by the view as they are; null: not handed. */
   readonly requirementsWindow: TermsDepth['requirementsWindow'] | null
   readonly notices: TermsNotices
@@ -407,7 +406,6 @@ export function useTermsTab(input: TermsTabInput): TermsTabContainer {
   return {
     model,
     actions,
-    hold: on ? (depth?.hold ?? null) : null,
     requirementsWindow: on ? (depth?.requirementsWindow ?? null) : null, // F-CT-505
     notices: {
       own: on ? notice : null,

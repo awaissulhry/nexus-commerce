@@ -12,7 +12,7 @@ import { BULK_MAX, bulkReach, type BulkKind, type ListCan, type Side } from './m
 
 export interface BarAct {
   readonly id: string
-  /** Its place: the lowest orders are promoted (Customers: Add task 10 · Set supervisor 20 · VIES 40 · Block 50 · Archive 60). */
+  /** Its place: the lowest orders are promoted (Customers: Add task 10 · Set supervisor 20 · VIES 40 · Archive 60; owr-s2-20: no Block). */
   readonly order: number
   readonly label: string
   readonly icon: ReactNode
@@ -35,9 +35,12 @@ export function barOf<A extends { readonly order: number }>(acts: readonly A[], 
 /** The shared list's own acts on a selection. */
 export type SharedActId = 'vies' | 'block' | 'archive'
 
-/** Their places: Suppliers' Check VIES leads (then its Request documents, 20); the customers' leads after Add task and Set supervisor. */
-export const SHARED_ORDER: Readonly<Record<Side, Readonly<Record<SharedActId, number>>>> = Object.freeze({
-  customers: Object.freeze({ vies: 40, block: 50, archive: 60 }),
+/**
+ * Their places: Suppliers' Check VIES leads (then its Request documents, 20); the customers' leads after Add task and Set supervisor. A
+ * side without a place for an act does not have it: owr-s2-20 (the Owner, 2026-11-30 "One hold") — the customers' bar has no Block.
+ */
+export const SHARED_ORDER: Readonly<Record<Side, Readonly<Partial<Record<SharedActId, number>>>>> = Object.freeze({
+  customers: Object.freeze({ vies: 40, archive: 60 }),
   suppliers: Object.freeze({ vies: 10, block: 50, archive: 60 }),
 })
 
@@ -55,10 +58,11 @@ export interface SharedAct {
 export function sharedActsOf(side: Side, can: ListCan, rows: readonly PartyRow[]): SharedAct[] {
   const out: SharedAct[] = []
   const add = (id: SharedActId, kind: BulkKind, allowed: boolean, none: string) => {
-    if (!allowed) return
+    const order = SHARED_ORDER[side][id]
+    if (!allowed || order === undefined) return
     const { reach, skipped } = bulkReach(kind, rows)
     const held = reach.length === 0 ? { key: none } : reach.length > BULK_MAX ? { key: 'held.bulkMax', params: { max: BULK_MAX } } : null
-    out.push({ id, order: SHARED_ORDER[side][id], reach, skipped, held })
+    out.push({ id, order, reach, skipped, held })
   }
   add('vies', 'vies', can.vies, 'held.noEuNumber')
   add('block', 'block', can.block, 'held.nothingToBlock')

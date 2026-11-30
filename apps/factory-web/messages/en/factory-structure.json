@@ -115,8 +115,7 @@
     "name": "Its name",
     "nameTeamHint": "For example: Team Noor",
     "nameUnitHint": "For example: Floor C",
-    "kind": "What kind of unit",
-    "kindHint": "Your own word is fine.",
+    "kind": "What kind of unit (your own word is fine)",
     "about": "About (not needed)",
     "aboutHint": "What this unit does",
     "howItWorks": "How it works",
@@ -134,6 +133,7 @@
     "takesNew": "It takes new orders",
     "takesNoNew": "It takes no new order now",
     "ownFacts": "Your own facts",
+    "ownFactsLine": "Anything you want to keep on this profile: a room, a machine, a phone, a note.",
     "ownFactsNote": "Your own facts are read here. Their fields are made in Admin › Fields & lists (Team or unit).",
     "held": {
       "name": "Type a name first.",
