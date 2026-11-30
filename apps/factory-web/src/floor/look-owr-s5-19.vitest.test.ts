@@ -10,7 +10,10 @@ import { LOCALES } from '../lib/i18n/locales'
 import { CATALOGUE, messagesFor, URDU } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import type { BasketTeam } from './basket/api'
-import { basketNameOf } from './basket/model'
+import { QUALITY, STITCHING } from './basket/fixtures'
+import { basketNameOf, deptOf } from './basket/model'
+import { piecesOfBasket, READY_KEY } from './basket/steps/model'
+import { StepsBody, type StepsWindowModel } from './basket/steps/view/StepsWindowView'
 import { UndoBar } from './basket/undo/view/UndoBar'
 import { givePeopleOf } from './leader/give'
 import { keptDayOf, wantMyDay } from './me/api'
@@ -227,5 +230,81 @@ describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as 
     expect(own).not.toContain('Team leader: Tilde Lead')
     expect(own).toContain('Team Tilde')
     expect(drawMe({ ...me, name: 'Omar Operator' })).toContain('Team leader: Tilde Lead')
+  })
+})
+
+describe('step 6 — Steps › Choose: each row the basket\'s picture, its name in bold, "label · n pieces"; the step that holds the chosen filled (W-94)', () => {
+  const stitching = deptOf(STITCHING, 'en')!
+  const quality = deptOf(QUALITY, 'en')!
+  const model = (ids: readonly string[]): StepsWindowModel => ({
+    open: true,
+    title: 'Steps · SO-2026-0002',
+    head: null,
+    state: 'ready',
+    mode: 'steps',
+    one: null,
+    many: {
+      rows: [
+        { key: 'dept-4', dept: stitching, name: 'Stitching', here: ids.includes('bnd-1') ? 1 : 0 },
+        { key: 'dept-5', dept: quality, name: 'Quality', here: ids.includes('bnd-2') ? 1 : 0 },
+        { key: READY_KEY, dept: null, name: '', here: 0 },
+      ],
+      baskets: [
+        { bundleId: 'bnd-1', code: CODE, here: stitching, chosen: ids.includes('bnd-1'), label: 'Knee sliders', pieces: 40, picture: null, held: null },
+        { bundleId: 'bnd-2', code: 'BN-NZ-0001J3-7', here: quality, chosen: ids.includes('bnd-2'), label: 'Race suit No. 19', pieces: null, picture: null, held: null },
+      ],
+      choice: { mode: 'chosen', ids },
+      at: [
+        { id: 'dept-4', dept: stitching, count: 1 },
+        { id: 'dept-5', dept: quality, count: 1 },
+      ],
+      chosen: ids.length,
+    },
+    leader: true,
+    canRoute: false,
+    whyTo: null,
+    route: null,
+    said: null,
+    done: [],
+    busy: false,
+  })
+
+  it('(1) a Choose row: the picture part (no picture: the shirt mark), the NAME in bold, "Knee sliders · 40 pieces" under it, the chip, the tick', () => {
+    const html = draw(createElement(StepsBody, { model: model(['bnd-1']), onAction: () => undefined }))
+    const who = html.slice(html.indexOf('fw-bk-who'), html.indexOf('</div>', html.indexOf('fw-bk-who')))
+    expect(who.match(/class="fw-bk-wrow-pic"/g)).toHaveLength(2)
+    expect(who).toContain('lucide-shirt')
+    expect(who).toContain('<span class="fw-bk-wrow-t"><bdi class="fw-bk-code">B-0001J2</bdi>')
+    expect(who).toContain('Knee sliders')
+    expect(who).toContain('· 40 pieces')
+    // one garment: what it is, no pieces
+    expect(who).toContain('Race suit No. 19')
+    expect(who.match(/pieces/g)).toHaveLength(1)
+    expect(who).not.toContain(CODE)
+    const order = ['fw-bk-wrow-pic', 'B-0001J2', 'Knee sliders', 'fw-bk-chip', 'fw-bk-tk'].map((word) => who.indexOf(word))
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('(1) the pieces as the basket page says them: more than one garment, or small parts; one garment: none', () => {
+    expect(piecesOfBasket({ quantity: 40, smallParts: false })).toBe(40)
+    expect(piecesOfBasket({ quantity: 1, smallParts: true })).toBe(1)
+    expect(piecesOfBasket({ quantity: 1, smallParts: false })).toBeNull()
+    expect(src('./basket/steps/StepsWindow.tsx')).toContain('label: view.basket.words.label, pieces: piecesOfBasket(view.basket), picture: view.picture')
+  })
+
+  it('(2) the step where ALL the chosen baskets are is filled in its department\'s colour, "1 here", no button; the others stay buttons', () => {
+    const html = draw(createElement(StepsBody, { model: model(['bnd-1']), onAction: () => undefined }))
+    const rows = html.slice(html.lastIndexOf('fw-bk-srows'))
+    expect(rows).toMatch(/<li class="fw-bk-srow is-now fw-dept-tone-[a-z]+" aria-current="step">/)
+    const filled = rows.slice(rows.indexOf('is-now'), rows.indexOf('</li>', rows.indexOf('is-now')))
+    expect(filled).toContain('Stitching')
+    expect(filled).toContain('1 here')
+    expect(filled).not.toContain('<button')
+    expect(rows.match(/<button type="button" class="fw-bk-srow/g)).toHaveLength(2)
+  })
+
+  it('(2) chosen at two steps: no step holds them all, none is filled; none chosen: none filled', () => {
+    expect(draw(createElement(StepsBody, { model: model(['bnd-1', 'bnd-2']), onAction: () => undefined }))).not.toContain('fw-bk-srow is-now')
+    expect(draw(createElement(StepsBody, { model: model([]), onAction: () => undefined }))).not.toContain('fw-bk-srow is-now')
   })
 })

@@ -1469,9 +1469,19 @@ button.fw-bk-srow[aria-disabled='true'] {
   font: inherit;
   cursor: pointer;
 }
-.fw-bk-wrow > .fw-bk-code {
+/* owr-s5-19 step 6 (look row W-94 (1); P/fsteps.js fwrow `basketPic(b, 40)` + `.grow.fw-2`, v2.css:1194 `.fw-2{display:grid;gap:1px}`): a
+   Choose row — the basket's picture (40 px; none: the shirt mark), its name in bold over "label · n pieces" at the reading start, the
+   step's chip, the tick. */
+.fw-bk-wrow-pic {
+  display: inline-flex;
+  flex: none;
+}
+.fw-bk-wrow-t {
+  display: grid;
   flex: 1 1 auto;
+  gap: 1px;
   min-width: 0;
+  text-align: start;
 }
 .fw-bk-wrow[aria-pressed='true'] {
   border-color: var(--nds-primary);

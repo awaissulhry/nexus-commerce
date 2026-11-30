@@ -12,7 +12,7 @@ import { orderScopes, teamOrderCountOf } from '../../leader/model'
 import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { undoStore } from '../undo/store'
-import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
 import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/StepsWindowView'
 
@@ -36,7 +36,10 @@ export type StepsTarget =
    */
   | { readonly kind: 'order'; readonly salesOrderId: string | null; readonly label: string; readonly number?: string | null; readonly subject?: string | null; readonly picture?: BasketPicture | null; readonly codes: readonly string[] }
 
-type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly (ManyBasket & { readonly own: boolean; readonly addable?: readonly string[] })[] }
+/** owr-s5-19 step 6 (W-94 (1)): each basket of many also keeps what its Choose row draws — what it is, its pieces, its picture. */
+type ManyLoaded = ManyBasket & { readonly own: boolean; readonly addable?: readonly string[]; readonly label?: string | null; readonly pieces?: number | null; readonly picture?: BasketPicture | null }
+
+type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly ManyLoaded[] }
 
 type Mode = { readonly kind: 'steps' } | { readonly kind: 'why'; readonly key: string } | { readonly kind: 'route' } | { readonly kind: 'done'; readonly lines: readonly string[] }
 
@@ -79,7 +82,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
     const answers = await Promise.all(target.codes.map((code) => fetchBasket(api, code, false)))
     const baskets = answers.flatMap((answer) => {
       const view = answer.ok ? viewOf(answer.value) : null
-      return view ? [{ bundleId: view.basket.id, code: view.basket.code, steps: view.route.steps, own: view.route.own, addable: view.route.addable }] : []
+      return view ? [{ bundleId: view.basket.id, code: view.basket.code, steps: view.route.steps, own: view.route.own, addable: view.route.addable, label: view.basket.words.label, pieces: piecesOfBasket(view.basket), picture: view.picture }] : []
     })
     setLoaded(baskets.length > 0 ? { state: 'many', baskets } : { state: 'failed' })
   }, [api, target])
@@ -334,7 +337,18 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
               rows: manyRows,
               baskets: many.map((basket) => {
                 const here = hereDepartmentOf(basket)
-                return { bundleId: basket.bundleId, code: basket.code, here: here ? (deptById(here) ?? deptOf(basket.steps.find((step) => step.department?.id === here)?.department ?? null, locale)) : null, chosen: choice.mode === 'chosen' && choice.ids.includes(basket.bundleId) }
+                // owr-s5-19 step 6 (W-94 (1); P fwrow): the Choose row's picture (or the picture part's shirt mark), what it is and its pieces.
+                const picture = basket.picture ?? null
+                return {
+                  bundleId: basket.bundleId,
+                  code: basket.code,
+                  here: here ? (deptById(here) ?? deptOf(basket.steps.find((step) => step.department?.id === here)?.department ?? null, locale)) : null,
+                  chosen: choice.mode === 'chosen' && choice.ids.includes(basket.bundleId),
+                  label: basket.label ?? null,
+                  pieces: basket.pieces ?? null,
+                  picture: rowPictureOf({ id: basket.bundleId, code: basket.code, label: basket.label ?? null }, picture),
+                  held: heldOf(picture, Date.now()),
+                }
               }),
               choice,
               at: atDepartments,
