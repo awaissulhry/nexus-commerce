@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
+import { isApiError } from '../../../../lib/api/errors'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -13,7 +14,7 @@ import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/reco
 import { shipRightsOf, warningsOf } from '../../../sales/orders/record/shipments/legs/model'
 import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
 import { addLines, addParcel, cancelShipment, getShipment, markPacked, placeLine, readyToShip, removeLine, shipShipment, unpack, updateShipment, type ReadyOrder, type Shipment } from '../api'
-import { arrangeTransport, readTransport, setExpectedArrival, typeTrackingNumber, type Transport } from '../booking/api'
+import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
@@ -32,9 +33,21 @@ export interface ShipmentWindowProps {
   readonly onChanged?: () => void
   /** The row's "Ship it" (ship.js shRow): the window ships at once and shows only when the step was refused or warned. */
   readonly shipAtOnce?: boolean
-  /** Mark delivered, by the host's own window (the order tab's delivered door); absent: the window offers no Mark delivered. */
+  /**
+   * owr-s3-10b (the lead's decision, 2026-11-30: follow the design — ship.js:109 shDelivered + app.js:192 toast "Saved."): the row's Mark
+   * delivered — ONE press marks it delivered (today, by the person pressing: the Warehouse's own status event), the design's toast, no
+   * window. The server keeps no take-back for it (no Undo). Refused, the window shows with the Warehouse's words.
+   */
+  readonly deliverAtOnce?: boolean
+  /**
+   * The order tab's delivered window — only where the server asks why: DELIVERED typed over a carrier's labels needs a reason (B-OS-015),
+   * so that one press opens the window that asks it. Absent: the window offers no Mark delivered.
+   */
   readonly onMarkDelivered?: () => void
 }
+
+/** The status event was refused for its missing reason (B-OS-015: DELIVERED over a carrier's labels). */
+const reasonAsked = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issue.path === 'body/reason')
 
 /**
  * owr-s3-5 step 2 (plan.md § 1; PL-review OVR B4 "a second DOOR onto the same Warehouse parts and commands. One legal path stays."; R6 B4;
@@ -65,7 +78,7 @@ interface Reads {
   readonly targets: MoveTargets | null
 }
 
-function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
+function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('shipment-window')
@@ -80,7 +93,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
   const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
   // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
-  const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce ? 'wait' : 'shown')
+  const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')
   const fired = useRef(false)
   const seq = useRef(0)
 
@@ -153,14 +166,49 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
     return ok
   }
 
-  // The row's "Ship it": at once, when the shipment is read (React runs an effect twice in development: once).
+  /**
+   * owr-s3-10b: Mark delivered in ONE press — the Warehouse's own status event (DELIVERED, now, by the person: `POST …/own-transport/
+   * events`, shipping.manage), the design's toast. Over a carrier's labels the server asks why: the order tab's window asks it.
+   */
+  const deliver = async (): Promise<'done' | 'reason' | 'refused'> => {
+    if (!reads || busy) return 'refused'
+    setBusy(true)
+    setProblem(null)
+    try {
+      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED' }, newIdempotencyKey())
+      toast(t('done.delivered'), 'success')
+      onChanged?.()
+      return 'done'
+    } catch (error) {
+      if (reasonAsked(error) && onMarkDelivered) return 'reason'
+      const said = writeProblem(error)
+      setProblem({ key: said.key, detail: said.detail ?? null })
+      void load()
+      return 'refused'
+    } finally {
+      setBusy(false)
+    }
+  }
+  const delivered = (outcome: 'done' | 'reason' | 'refused'): boolean => {
+    if (outcome === 'refused') return false
+    onClose()
+    if (outcome === 'reason') onMarkDelivered?.()
+    return true
+  }
+
+  // The row's "Ship it" / "Mark delivered": at once, when the shipment is read (React runs an effect twice in development: once).
   useEffect(() => {
     if (drawn !== 'wait' || !reads || fired.current) return
     fired.current = true
     setDrawn('running')
-    void ship(false).then((ok) => {
-      if (!ok) setDrawn('shown')
-    })
+    if (deliverAtOnce)
+      void deliver().then((outcome) => {
+        if (!delivered(outcome)) setDrawn('shown')
+      })
+    else
+      void ship(false).then((ok) => {
+        if (!ok) setDrawn('shown')
+      })
   }, [drawn, reads]) // once, when read
 
   if (drawn === 'running' || (drawn === 'wait' && !failed)) return null
@@ -267,10 +315,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, o
             void run(() => markArrived(api, leg.shipmentId, leg.version), t('done.arrived')).then((ok) => {
               if (ok) onClose()
             })
-          else if (act.kind === 'delivered' && onMarkDelivered) {
-            onClose()
-            onMarkDelivered()
-          }
+          else if (act.kind === 'delivered' && onMarkDelivered) void deliver().then(delivered)
         },
       }}
     />

@@ -10,6 +10,7 @@ import { GroupDeleteWindow } from './GroupDeleteWindow'
 import { infoSchema } from '../schemas' // owr-s1-9
 import { MessageDeleteWindow } from './MessageDeleteWindow'
 import { WhatItSaidWindow } from './WhatItSaidWindow'
+import { readFileSync } from 'node:fs'
 
 // owr-s1-10b: the DS Modal opens only in a browser (null until hydrated, then a portal: packages/ui Modal.tsx:240-242), so a static
 // render of any window is ''. Here the factory Modal draws in place — its name, its body and its foot (as S2's progress.vitest does) —
@@ -17,8 +18,9 @@ import { WhatItSaidWindow } from './WhatItSaidWindow'
 vi.mock('../../i18n/ds-parts', async (original) => {
   const actual = await original<typeof import('../../i18n/ds-parts')>()
   const { createElement: h } = await import('react')
-  const Modal = ({ open, title, subtitle, children, footer }: { open: boolean; title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) =>
-    open ? h('section', { role: 'dialog' }, h('h2', null, title as never), subtitle ? h('p', null, subtitle as never) : null, children as never, h('footer', null, footer as never)) : null
+  // owr-s1-10: the window's size is drawn too (`data-size`), so its width is read.
+  const Modal = ({ open, title, subtitle, children, footer, size }: { open: boolean; title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown; size?: string }) =>
+    open ? h('section', { role: 'dialog', 'data-size': size ?? 'sm' }, h('h2', null, title as never), subtitle ? h('p', null, subtitle as never) : null, children as never, h('footer', null, footer as never)) : null
   return { ...actual, Modal }
 })
 
@@ -121,5 +123,28 @@ describe('the windows (en + it)', () => {
         expect(CATALOGUE[locale]['chat-panel']![key], `${locale} ${key}`).toBeTruthy()
       }
     }
+  })
+})
+
+describe('owr-s1-10 — the windows as the design (look r28, r32; prototype chat.js chatModal, ui.js modalShell, v2.css:172-175 .bcard)', () => {
+  const card = { who: 'Bianca Brand', you: false, time: '13:30', words: { text: 'Perfect. I send the measurements.' }, tone: 'emerald' } as const
+  it('both windows are the design\'s 560 px (the DS md), so "Delete for everyone" stands in ONE row with Cancel and Delete for me', () => {
+    const message = render(createElement(MessageDeleteWindow, { open: true, door: 'portal', card, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }))
+    expect(message).toContain('data-size="md"')
+    const group = render(createElement(GroupDeleteWindow, { open: true, door: 'portal', api: DESIGN_CHAT_API, group: { id: 'g', version: 1, name: 'Samples 2028', picture: null, messages: 0, people: 1 }, onClose: () => undefined, onDeleted: () => undefined }))
+    expect(group).toContain('data-size="md"')
+  })
+  it('the message card: the face 36 in the writer\'s colour (the bubble\'s tone), "<name> · <time>", the words', () => {
+    const html = render(createElement(MessageDeleteWindow, { open: true, door: 'office', card, scope: { forAll: true, forMe: true }, onCancel: () => undefined, onDelete: () => undefined }))
+    expect(html).toMatch(/<span class="fw-rt-av is-px is-px-36 fw-rt-tone-emerald" aria-hidden="true">BB<\/span>/)
+    expect(html).toContain('class="fw-cp-delcard"')
+  })
+  it('the card is the design\'s .bcard: white, a subtle line, the 4 px grey bar on its start side, radius 10, padding 12, gap 12', () => {
+    const css = readFileSync(new URL('./delete.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const at = css.indexOf('.fw-cp-delcard {')
+    const rule = css.slice(at, css.indexOf('}', at))
+    for (const bit of ['background: var(--nds-surface);', 'border: 1px solid var(--nds-border-subtle);', 'border-inline-start: 4px solid var(--nds-border-strong);', 'border-radius: 10px;', 'padding: 12px;', 'gap: 12px;', 'grid-template-columns: auto minmax(0, 1fr);']) expect(rule).toContain(bit)
+    expect(rule).not.toContain('surface-raised')
+    expect(css).toContain('.fw-cp-delcard + .fw-cp-delline {\n  margin-block-start: 14px;')
   })
 })

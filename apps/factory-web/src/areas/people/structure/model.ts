@@ -369,7 +369,8 @@ export const KIND_MAX = 30
 /** The kinds offered (your own word is fine): words of the catalogue `kind.<KEY>`. */
 export const KIND_WORDS = ['COMPANY', 'MANAGEMENT', 'DEPARTMENT', 'GROUP', 'SERVICE'] as const
 
-export function newUnitDraftOf(input: { siteId: string; parentId: string | null; takesOrders: boolean; count: number }): UnitDraft {
+/** owr-s3-10b (R-78b; prototype org.js oe: a new unit's kind starts as "Group"): `kindWord`, the page's word for it (a team has none). */
+export function newUnitDraftOf(input: { siteId: string; parentId: string | null; takesOrders: boolean; count: number; kindWord?: string }): UnitDraft {
   return {
     id: null,
     version: 0,
@@ -377,7 +378,7 @@ export function newUnitDraftOf(input: { siteId: string; parentId: string | null;
     parentId: input.parentId,
     takesOrders: input.takesOrders,
     name: '',
-    kindWord: '',
+    kindWord: input.takesOrders ? '' : (input.kindWord ?? ''),
     about: '',
     picture: { kind: 'LETTERS', icon: null, colour: toneForNew(input.count) },
     leaderId: null,

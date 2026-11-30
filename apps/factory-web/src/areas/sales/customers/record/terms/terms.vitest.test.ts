@@ -304,7 +304,8 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
     expect(said1(one.stops!.desc, 'it')).toBe('I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre.')
     expect(one.inForce[0]!.cause).toBe(true)
     expect(holdSection(holdsInput({ hasIdentity: true })).inForce[0]!.cause).toBe(false)
-    expect(one.placeInHead).toBe(false) // Z22: the ⋯ keeps "Put on hold for another reason…"
+    expect(one.placeInHead).toBe(false) // Z22 → owr-s2-20: the ⋯ keeps "Put on hold for another company…" only where the window can (below)
+    expect(one.another).toBe(false) // owr-s2-20: no `manyCompanies` (one company, or a customer of one company): no line
     const two = holdSection(holdsInput({ read: ready({ ...HOLDS, holds: [hold(), hold({ id: '0190f0e2-c700-7000-8000-000000000603', reason: 'LEGAL', companyId: B.id, company: { code: B.code, name: B.name } })] }) }))
     expect(said1(two.answer!, 'en')).toMatch(/^2 holds in force: .+ \(every company\) and legal \(Seed Company B\)\.$/)
     expect(said1(two.stops!.title, 'en')).toBe('New orders of Seed Customer One S.r.l. wait until the hold is released. Running orders go on and ship.') // owr-s2-21
@@ -605,9 +606,14 @@ describe('the views of the tab (W1.3)', () => {
     }
   })
 
-  it('the hold window is the depth provider\'s own HoldDialogView, imported and mounted as it is — never copied', () => {
-    expect(source('TermsTab.tsx')).toContain("import { HoldDialogView, type HoldCardActions, type HoldCardModel } from '../../../depth/view/HoldCard'")
-    expect(source('TermsTab.tsx')).toContain('<HoldDialogView model={hold.model} actions={hold.actions} />')
+  // owr-s2-20 (pin moved: the tab mounted HoldDialogView itself): the ONE hold window is the record's, mounted once — the tab opens it by
+  // its acts (onPlaceHold / onReleaseHold) and never mounts or copies it.
+  it('the hold window is the depth provider\'s own HoldDialogView, mounted ONCE by the record — the tab never mounts or copies it', () => {
+    expect(source('TermsTab.tsx')).not.toMatch(/<HoldDialogView|import \{ HoldDialogView/)
+    expect(source('TermsTab.tsx')).not.toMatch(/\bhold\?:/)
+    const record = readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(record).toContain('const hold = useCustomerHold(record.party)')
+    expect(record.match(/\{hold\.window /g)).toHaveLength(1)
     for (const { name, source: text } of views) {
       expect(text, name).not.toMatch(/function HoldDialogView|hold\.dialog\./)
       expect(text, name).not.toMatch(/Kit\.tsx'|production\.css'/) // the kit is imported by its module, never its files edited or copied
@@ -699,7 +705,8 @@ describe('the page mounts the tab (W1.4)', () => {
     const cr = source('../CustomerRecord.tsx')
     expect(cr).toContain("const terms = useTermsTab({ partyId, party: record.party, model: record.model, reload: record.reload, actions: record.actions /* F-CT-516 */, moreHistory: record.moreHistory, retryHistory: record.retryHistory /* ct-fx3 G-W08 */, depth: termsDepth, enabled: tab === 'terms' })")
     // owb-b5 (w5.5) gave the tab the company for S3's CustomerStructurePart slot (owb-of-f1c: the pin follows that prop).
-    expect(cr).toContain("const termsTab = named && record.party && tab === 'terms' ? <TermsTab model={terms.model} actions={terms.actions} hold={terms.hold} requirements={terms.requirementsWindow /* F-CT-508 */} companyId={session.company?.id ?? null /* owb-b5 (w5.5): S3's slot */} /> : null")
+    // owr-s2-20 (pin moved: the tab took `hold={terms.hold}` and mounted the window): the ONE hold window is the record's, mounted once.
+    expect(cr).toContain("const termsTab = named && record.party && tab === 'terms' ? <TermsTab model={terms.model} actions={terms.actions} requirements={terms.requirementsWindow /* F-CT-508 */} companyId={session.company?.id ?? null /* owb-b5 (w5.5): S3's slot */} /> : null")
     expect(cr).toContain('const termsNotice = <TermsNotices notices={terms.notices} />')
     expect(cr).not.toMatch(/CommercialTerms\b|terms: \(party, reload\)/)
     // People's notice line is untouched (Z5: the depth's notice is split instead).
@@ -716,11 +723,12 @@ describe('the page mounts the tab (W1.4)', () => {
     expect(view).not.toMatch(/customers\.anchor\.(label|commercial|hold)|href="#party-commercial"|depth\?\.tax/) // the anchor line and the old Tax part went
   })
 
-  it('the depth provider hands the tab its part — its ONE reads, its hold window, its notice — and keeps Money\'s hold connector word for word', () => {
+  // owr-s2-20 (pins moved): the tab gets the hold's acts only; the window is useCustomerHold's, mounted ONCE by the record (Money opens it too).
+  it('the depth provider hands the tab its part — its ONE reads, its hold\'s acts, its notice — and the record its ONE hold window', () => {
     const depth = source('../../depth/CustomerDepth.tsx')
     expect(depth).toContain('export function useCustomerTerms(party: Party | null | undefined): TermsDepth | null {')
-    expect(depth).toContain('export function useCustomerHold(party: Party)')
-    expect(depth).toContain('window: <HoldDialogView model={{ read: state.holds.read, can: state.can, status: party.status, prefix, dialog: state.holds.dialog, companies: state.companies }} actions={state.holds} />,')
+    expect(depth).toContain('export function useCustomerHold(party: Party | null | undefined)')
+    expect(depth).toContain('window: party ? <HoldDialogView model={holdModelOf(state, party, prefix)} actions={{ ...state.holds, onPlace: place }} /> : null,')
     expect(depth).not.toMatch(/function TaxPart|<HoldCard |PoNumberCard|tax: </)
     expect(source('../../depth/view/HoldCard.tsx')).toContain('export function HoldDialogView(')
   })
@@ -1268,3 +1276,48 @@ describe('ct-fx3 G-W12: the customer band\'s Check VIES is hidden without the ri
     expect(view).toContain("const viesLine = side === 'customers' && viesApplies(party)") // the supplier's band never has the line
   })
 })
+
+// ---- owr-s2-20 (the Owner, 2026-11-30 "One hold": the customer's menu item opens the SAME Hold as the Terms tab; the separate Block
+// goes; prototype rec.js:476-479 `ohold`) — the Terms tab's side of the ONE hold window -------------------------------------------------
+describe('owr-s2-20 — one hold: the Terms tab opens the record\'s ONE window, "another company" only where the window can', () => {
+  const view = (name: string) => readFileSync(new URL(`../view/terms/${name}`, import.meta.url), 'utf8')
+  it('"Put on hold for another company…" only while one is in force AND the window draws its company line (manyCompanies)', () => {
+    expect(holdSection(holdsInput({ manyCompanies: true })).another).toBe(true)
+    expect(holdSection(holdsInput({ manyCompanies: false })).another).toBe(false)
+    expect(holdSection(holdsInput()).another).toBe(false) // absent: no
+    // nothing in force: Put on hold… is in the head, never the ⋯ line
+    const none = holdSection(holdsInput({ manyCompanies: true, read: ready({ ...HOLDS, onHold: false, holds: [], ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } }) }))
+    expect([none.placeInHead, none.another]).toEqual([true, false])
+    expect(view('HoldSection.tsx')).toContain("[hold.another ? actItem('another', said('ct.hold.another'), hold.place, say, () => actions?.onPlaceHold?.()) : null]")
+    expect(view('HoldSection.tsx')).not.toContain("hold.placeInHead ? null : actItem('another'")
+  })
+
+  it('the tab passes the window\'s own company rule (holdCompanyChoice: a customer of every company, more than one company)', () => {
+    const tab = readFileSync(new URL('./tab.ts', import.meta.url), 'utf8')
+    expect(tab).toContain("import { holdCompanyChoice, type Read } from '../../depth/model'")
+    expect(tab).toContain('manyCompanies: holdCompanyChoice(party.companyId, Object.keys(reads.companyNames))')
+  })
+
+  it('the container hands the hold\'s acts only (no window): Put on hold… names the customer\'s own company', () => {
+    const hook = readFileSync(new URL('./use-terms-tab.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('readonly hold: { readonly actions: HoldCardActions }')
+    expect(hook).not.toContain("hold: on ? (depth?.hold ?? null) : null")
+    expect(hook).toContain('onPlaceHold: () => depth?.hold.actions.onPlace?.(),')
+    const depth = readFileSync(new URL('../../depth/CustomerDepth.tsx', import.meta.url), 'utf8')
+    expect(depth).toContain('hold: { actions: { ...state.holds, onPlace: () => state.holds.onPlace(party.companyId ?? undefined) } },')
+  })
+
+  it('the words in en and it: "another company", and the ⓘ names the ONE hold (no Block on the record any more)', () => {
+    const en = CATALOGUE.en[CT]!
+    const it_ = CATALOGUE.it[CT]!
+    expect(en['ct.hold.another']).toBe('Put on hold for another company…')
+    expect(it_['ct.hold.another']).toBe('Metti in blocco per un’altra azienda…')
+    for (const words of [en['ct.hold.info.block'], it_['ct.hold.info.block']]) {
+      expect(words).toBeTruthy()
+      expect(words).not.toMatch(/Block…|Blocca…/)
+      expect(words).not.toContain('⋯')
+    }
+    expect(en['ct.hold.info.block']).toContain('More actions › Put on hold…')
+  })
+})
+// ---- end owr-s2-20

@@ -28,9 +28,8 @@ export function PicturePicker({ name, picture, onLetters, onIcon, onColour }: { 
       </div>
       <div className="fw-fs-pic-row" role="group" aria-label={t('unit.colour')}>
         {PICTURE_TONES.map((tone) => (
-          <button key={tone} type="button" className="fw-fs-tone" aria-pressed={picture.colour === tone} aria-label={t(`tone.${tone}`)} onClick={() => onColour(tone)}>
-            <PeoplePicture source={{ name: shown, who: 'team', kind: 'LETTERS', colour: tone }} size="sm" nameBeside />
-          </button>
+          // owr-s3-10b (R-78b; prototype v2.css:1103 `.oe-bg`): a colour is a round swatch of its solid tone, no letters
+          <button key={tone} type="button" className={`fw-fs-swatch t-${tone}`} aria-pressed={picture.colour === tone} aria-label={t(`tone.${tone}`)} onClick={() => onColour(tone)} />
         ))}
       </div>
     </div>

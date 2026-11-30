@@ -105,27 +105,25 @@
     "history": "Blocchi tolti",
     "system": "il sistema",
     "dialog": {
-      "place": "Metti il cliente in blocco",
+      "title": "Mettere {name} in blocco?",
+      "sub": "{code} · per i nuovi ordini",
+      "body": "L’ufficio non avvia nuovi ordini per {name} e un ordine in arrivo mostra “Cliente in sospeso” prima della conferma. Gli ordini in corso proseguono, ma le loro spedizioni attendono. I preventivi mostrano un avviso. Il cliente non ne vede nulla. Sblocca… in Condizioni e requisiti lo toglie.",
       "release": "Togli il blocco ({reason})",
       "company": "Per",
       "companyHint": "Un’azienda, o tutte le aziende del gruppo.",
-      "reason": "Motivo",
-      "pick": "Scegli un motivo",
-      "words": "Perché",
-      "wordsHint": "Lo vedono sul preventivo, sull’ordine e sulla spedizione.",
-      "stops": "Nuovi ordini e spedizioni attenderanno lo sblocco.",
+      "why": "Perché (se vuoi)",
+      "whyHint": "Per esempio: una fattura è aperta",
+      "noWhy": "Nessun motivo indicato",
       "releaseWords": "Perché viene tolto",
       "releaseHint": "Resta nella storia del blocco.",
       "confirmPlace": "Metti in blocco",
       "confirmRelease": "Sblocca"
     },
     "problem": {
-      "reason": "Scegli il motivo.",
-      "why": "Scrivi perché il cliente va in blocco.",
       "whyRelease": "Scrivi perché il blocco viene tolto."
     },
     "refused": {
-      "same": "Lì è già in vigore un blocco per questo motivo: toglilo o scegli un altro motivo.",
+      "same": "Questo cliente è già in blocco lì: prima togli quel blocco.",
       "company": "Non è un’azienda in cui questo cliente può essere bloccato."
     },
     "placed": "Il cliente è in blocco.",
