@@ -172,5 +172,43 @@
   },
   "mat": {
     "lock": "La revisione {revision} è rilasciata: la sua distinta è bloccata."
+  },
+  "more": {
+    "title": "Altro",
+    "open": "Mostra altro",
+    "close": "Mostra meno"
+  },
+  "compliance": {
+    "answer": {
+      "notPpe": "Nessuna classe di protezione. Questo prodotto non è un indumento protettivo.",
+      "class": "Classe CE {class}. L’etichetta va su ogni capo.",
+      "level": "Livello CE {level}. L’etichetta va su ogni capo.",
+      "none": "Ancora nessuna classe CE. Scegline una prima del rilascio."
+    },
+    "lock": "La revisione {revision} è rilasciata: è bloccata.",
+    "class": {
+      "title": "Classe di protezione",
+      "info": "La classe dell’indumento protettivo (EN 17092): AAA è la più alta.",
+      "infoGloves": "Il livello dei guanti protettivi (EN 13594): il livello 2 regge il colpo più forte.",
+      "group": "La classe di protezione",
+      "chip": "Classe {class}",
+      "level": "Livello {level}",
+      "levelKp": "Livello {level} KP",
+      "readOnly": "Solo lettura: la classe cambia su una bozza, con il permesso di gestire i prodotti o dal designer.",
+      "other": "La sua norma è {standard}: la classe si scrive nei Dati del prodotto della Panoramica.",
+      "noStandard": "Non è ancora indicata una norma: indicala nei Dati del prodotto della Panoramica."
+    },
+    "label": {
+      "title": "Etichetta",
+      "info": "Le parole sull’etichetta di ogni capo.",
+      "standard": "Norma",
+      "class": "Classe",
+      "madeBy": "Fabbricato da",
+      "product": "Prodotto"
+    },
+    "more": {
+      "answer": "I controlli, i certificati, i documenti, il modello dell’etichetta e come si traccia ogni capo.",
+      "info": "Quello che la legge chiede a un indumento protettivo oltre alla sua classe: ogni controllo e che cosa blocca, i certificati per ogni variante colore e taglia, la dichiarazione di conformità e la nota informativa, il modello dell’etichetta e come si traccia ogni capo. Chiusa per tenere la pagina corta."
+    }
   }
 }

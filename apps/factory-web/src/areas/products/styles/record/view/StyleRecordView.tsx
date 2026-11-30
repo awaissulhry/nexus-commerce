@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StyleView } from '../../api'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
-import { bandPrimaryOf, draftOf, editableRevision, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
+import { bandPrimaryOf, draftOf, isWideTab, nextRevisionNumber, releaseHeld, releasedOf, revisionInView, startRevisionHeld, stepRevision, tabsFor, type StyleTab } from '../../model'
 // owb-pd-lm2 (A3): the status chip and the revision words of the list (one look for a product's state).
 import { revisionWords } from '../../list/list-model'
 import { StatusPill } from '../../list/view/StatusPill'
@@ -303,7 +303,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
 
   // owb-pd-lm4: the Route tab says a released revision in its own ONE lock line (prototype prodOpsTab), not this banner.
   // owb-pd-lm7: Materials says a released revision in its own ONE lock line (prototype prodMaterialsTab), not this banner.
-  const frozenTab = ((tab === 'compliance' && model.can.complianceTab) || tab === 'patterns') && revision && !editableRevision(style, revision)
+  // owr-s4-8 (G4): Compliance says it in its own lock line (prototype lockLine), Patterns inside its closed "More" (the design draws
+  // none) — no tab uses the frozen banner any more.
   const madeFrom = model.madeFrom ?? null
 
   return (
@@ -383,27 +384,6 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
                   <span className="fw-st-inline">
                     <Lock size={14} aria-hidden /> {t('record.archivedBanner')}
                   </span>
-                }
-              />
-            )}
-            {frozenTab && revision && (
-              <Banner
-                tone="info"
-                title={
-                  <span className="fw-st-inline">
-                    <Lock size={14} aria-hidden /> {t(revision.status === 'RELEASED' ? 'record.frozenReleased' : 'record.frozenObsolete', { revision: revision.revision })}
-                  </span>
-                }
-                action={
-                  draft && draft.id !== revision.id ? (
-                    <Button size="sm" onClick={() => actions?.onRevision?.(draft.id)}>
-                      {t('record.goToDraft', { revision: draft.revision })}
-                    </Button>
-                  ) : !startHeld ? (
-                    <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'startRevision' })}>
-                      {t('action.startRevision', { revision: next })}
-                    </Button>
-                  ) : undefined
                 }
               />
             )}

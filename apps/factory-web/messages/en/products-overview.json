@@ -172,5 +172,43 @@
   },
   "mat": {
     "lock": "Revision {revision} is released: its material list is frozen."
+  },
+  "more": {
+    "title": "More",
+    "open": "Show more",
+    "close": "Show less"
+  },
+  "compliance": {
+    "answer": {
+      "notPpe": "No protection class. This product is not protective clothing.",
+      "class": "CE class {class}. The label goes on each piece.",
+      "level": "CE level {level}. The label goes on each piece.",
+      "none": "No CE class yet. Choose one before release."
+    },
+    "lock": "Revision {revision} is released: it is frozen.",
+    "class": {
+      "title": "Protection class",
+      "info": "The class of the protective garment (EN 17092): AAA is the highest.",
+      "infoGloves": "The level of the protective gloves (EN 13594): level 2 takes the harder hit.",
+      "group": "The protection class",
+      "chip": "Class {class}",
+      "level": "Level {level}",
+      "levelKp": "Level {level} KP",
+      "readOnly": "Read only: the class changes on a draft, with the right to manage products or by the designer.",
+      "other": "Its standard is {standard}: its class is typed in Product facts on the Overview.",
+      "noStandard": "No standard is named yet: name it in Product facts on the Overview."
+    },
+    "label": {
+      "title": "Label",
+      "info": "The words on the label of each piece.",
+      "standard": "Standard",
+      "class": "Class",
+      "madeBy": "Made by",
+      "product": "Product"
+    },
+    "more": {
+      "answer": "The checks, the certificates, the documents, the label template and how each piece is traced.",
+      "info": "What the law asks of a protective garment besides its class: each check and what it stops, the certificates for each colourway and size, the declaration of conformity and the leaflet, the label template and how each piece is traced. Closed to keep the page short."
+    }
   }
 }
