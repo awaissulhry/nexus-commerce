@@ -4,9 +4,10 @@ import { useEffect, type ReactNode } from 'react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Kbd, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { moneyText } from '../../styles/model'
 import type { ProductType } from '../api'
-import { inheritedOf, kindHeld, mayKeepTypeOf, parentChoices, PPE_CATEGORIES, PRODUCT_TYPES, REQUIRABLE_ATTRIBUTES, typeChanged, typeProblems, type GarmentKind, type PpeCategory, type RequirableAttribute, type TypeDraft } from '../model'
+import { inheritedOf, kindHeld, mayKeepTypeOf, parentChoices, PPE_CATEGORIES, PRODUCT_TYPES, REQUIRABLE_ATTRIBUTES, roughTextOf, typeChanged, typeProblems, type GarmentKind, type PpeCategory, type RequirableAttribute, type TypeDraft } from '../model'
 import type { ProductSettingsActions, ProductSettingsModel } from '../view-model'
 import { ChangedLine } from './parts'
 // B-W2b-283 (FU1:03): a type's measurement template is picked here.
@@ -36,6 +37,7 @@ function useSubmitKey(open: boolean, held: boolean, run: () => void) {
  */
 export function TypeDialog({ model, actions }: { model: ProductSettingsModel; actions?: ProductSettingsActions }) {
   const t = useT('products-settings')
+  const locale = useLocale()
   const dialog = model.typeDialog
   const types = model.types.value ?? []
   const draft = dialog?.draft ?? null
@@ -95,6 +97,10 @@ export function TypeDialog({ model, actions }: { model: ProductSettingsModel; ac
     return t('type.inherits', { value: words ?? String(value.value), code: codeOf(value.fromTypeId) })
   }
   const ppeWords = (category: PpeCategory | null) => (category ? t(`ppe.${category}`) : null)
+  // owr-s4-6 (C11; design gap, words per S4 lead answer 4): the rough standard cost of one piece — its own, else the one in use above it.
+  const roughInUse = type?.roughStandardCostInUse
+  const roughFrom = roughInUse && roughInUse.value !== null && roughInUse.fromTypeId !== type?.id ? t('type.roughInherits', { amount: moneyText(roughTextOf(roughInUse.value), 'EUR', locale), code: codeOf(roughInUse.fromTypeId) }) : undefined
+  const roughWords = (text: string) => (text.trim() === '' ? (roughFrom ?? t('type.noneOwn')) : moneyText(text, 'EUR', locale))
   const inheritedRequired = new Map((inherited?.requiredAttributes ?? []).map((entry) => [entry.name, entry.fromTypeId]))
   const title = type ? t('type.titleOf', { code: type.code, name: type.name }) : t('type.titleNew')
 
@@ -121,6 +127,7 @@ export function TypeDialog({ model, actions }: { model: ProductSettingsModel; ac
           { label: t('type.ppeCategory'), value: valueOr(ppeWords(own.defaultPpeCategory), 'defaultPpeCategory', ppeWords(inherited?.defaults.defaultPpeCategory.value ?? null)) },
           { label: t('type.standard'), value: valueOr(own.defaultPpeStandard || null, 'defaultPpeStandard', inherited?.defaults.defaultPpeStandard.value ?? null) },
           { label: t('type.ppeClass'), value: valueOr(own.defaultPpeClass || null, 'defaultPpeClass', inherited?.defaults.defaultPpeClass.value ?? null) },
+          ...(own.roughStandard !== undefined ? [{ label: t('type.rough'), value: roughWords(own.roughStandard) }] : []),
         ]}
       />
     )
@@ -256,6 +263,16 @@ export function TypeDialog({ model, actions }: { model: ProductSettingsModel; ac
           <Field label={t('type.ppeClass')} hint={draft.defaultPpeClass.trim() === '' ? (inherits('defaultPpeClass', null) ?? t('type.ppeClassHint')) : t('type.ppeClassHint')} error={at('defaultPpeClass')}>
             <Input size="sm" value={draft.defaultPpeClass} maxLength={10} onChange={(event) => set({ defaultPpeClass: event.target.value })} />
           </Field>
+          {/* owr-s4-6 (C11): typed only with costing.rates.manage and the cost grain (the read carries it only with the grain). */}
+          {draft.roughStandard !== undefined ? (
+            <Field label={t('type.rough')} hint={draft.roughStandard.trim() === '' ? (roughFrom ?? t('type.roughHint')) : t('type.roughHint')} error={at('roughStandard')}>
+              {model.can.ratesManage ? (
+                <Input size="sm" inputMode="decimal" prefix="€" value={draft.roughStandard} maxLength={11} onChange={(event) => set({ roughStandard: event.target.value })} />
+              ) : (
+                <span className="fw-pst-text">{roughWords(draft.roughStandard)}</span>
+              )}
+            </Field>
+          ) : null}
         </div>
       </fieldset>
     </div>

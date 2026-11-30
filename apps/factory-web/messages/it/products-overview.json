@@ -41,7 +41,7 @@
     },
     "design": {
       "title": "Design",
-      "info": "La pagina A4 del design: davanti e dietro, e i suoi dati. \"Scarica la scheda\" la apre per stamparla o salvarla in PDF. Non mostra mai un prezzo.",
+      "info": "La pagina A4 del design: davanti e dietro. Premi “Scheda prodotto (PDF)” per scaricarla.",
       "download": "Scarica la scheda"
     },
     "facts": {
@@ -252,7 +252,8 @@
       "long": "Scrivi al massimo 200 caratteri.",
       "asked": "La modifica è chiesta.",
       "marked": "Fatto.",
-      "newest": "Qui si vedono solo le {count} più recenti."
+      "newest": "Qui si vedono solo le {count} più recenti.",
+      "tabHint": "È chiesta una modifica"
     },
     "more": {
       "answer": "Il confronto delle revisioni, ogni revisione per intero, le richieste e gli ordini di modifica, e gli ordini su revisioni più vecchie.",

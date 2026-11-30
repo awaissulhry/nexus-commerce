@@ -41,6 +41,8 @@ import {
   rulesChanged,
   rulesDraftOf,
   rulesLoosenings,
+  roughMinorOf,
+  roughTextOf,
   rulesPreview,
   STYLE_LIFECYCLES,
   toleranceBody,
@@ -344,5 +346,52 @@ describe('money by grain (A1 §2.6): the cost per minute reaches only the cost g
     }
     expect(html('quality')).not.toContain('€')
     expect(html('quality')).toContain('Your role does not read the costing values.')
+  })
+})
+
+// owr-s4-6 (C8): "One person may keep a cost" moved here from the rates window — shown only to who may change the costing settings.
+describe('C8 — the switch "One person may keep a cost" on Costing defaults', () => {
+  const html = (id: string, locale: 'en' | 'it' = 'en') => render(designScreen.cases.find((item) => item.id === id)!.model, locale)
+  it('the person with costing.rates.manage sees the switch and what OFF means (four eyes); the others never', () => {
+    const owner = designScreen.cases.find((item) => item.id === 'company')!.model
+    expect(owner.model.can.ratesManage).toBe(true)
+    expect(html('company')).toContain('One person may keep a cost')
+    expect(html('company')).toContain('Off: a second person (Finance) approves every standard cost. Four eyes.')
+    expect(html('company', 'it')).toContain('Una persona sola può fissare un costo')
+    for (const id of ['developer', 'sales', 'quality']) expect(html(id), id).not.toContain('One person may keep a cost')
+  })
+  it('no reason field and no Save until the switch moves (the draft starts from the saved switch)', () => {
+    const company = html('company')
+    expect(company).not.toContain('Why the switch changes')
+    expect(company).not.toContain('Save the switch')
+  })
+})
+
+// owr-s4-6 (C11; design gap — words per S4 lead answer 4): "Rough standard cost of one piece, €" on a type — minor units on the wire,
+// typed with costing.rates.manage and the cost grain, sent only when it changed (null: none of its own, the parent's in use).
+describe('C11 — the rough standard cost of one piece', () => {
+  it('typed € → minor units, exactly (never a float); a wrong amount is refused; empty = none of its own', () => {
+    expect(roughMinorOf('160')).toBe(16000)
+    expect(roughMinorOf('160,5')).toBe(16050)
+    expect(roughMinorOf(' 0.07 ')).toBe(7)
+    expect(roughMinorOf('')).toBeNull()
+    for (const wrong of ['-1', '1.234', 'abc', '12345678']) expect(roughMinorOf(wrong), wrong).toBeUndefined()
+    expect(roughTextOf(16050)).toBe('160.50')
+    expect(roughTextOf(7)).toBe('0.07')
+    expect(roughTextOf(null)).toBe('')
+  })
+  it('the draft carries it only when the read does (the cost grain); a change goes as roughStandardCost, the same amount is no change', () => {
+    const base = typeOf('DEMO-JKT-TOUR')
+    const withRough = { ...base, roughStandardCost: 16000, roughStandardCostInUse: { value: 16000, fromTypeId: base.id } } as typeof base
+    expect(typeDraftOf(base, base.companyId).roughStandard).toBeUndefined()
+    const draft = typeDraftOf(withRough, withRough.companyId)
+    expect(draft.roughStandard).toBe('160.00')
+    expect(typeChanged(withRough, { ...draft, roughStandard: '160' })).toEqual([])
+    expect(updateTypeBody(withRough, { ...draft, roughStandard: '175,5' })).toEqual({ version: withRough.version, roughStandardCost: 17550 })
+    expect(updateTypeBody(withRough, { ...draft, roughStandard: '' })).toEqual({ version: withRough.version, roughStandardCost: null })
+    expect(typeProblems({ ...draft, roughStandard: 'abc' }, null).roughStandard).toBe('type.problem.rough')
+  })
+  it('the words in it and en', () => {
+    for (const locale of LOCALES) for (const key of ['type.rough', 'type.roughHint', 'type.roughInherits', 'type.problem.rough']) expect(CATALOGUE[locale]['products-settings']![key], `${locale} ${key}`).toBeTruthy()
   })
 })

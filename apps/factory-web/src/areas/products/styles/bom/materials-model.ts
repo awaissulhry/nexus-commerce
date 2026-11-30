@@ -1,5 +1,5 @@
 import { dimensionOf, UOMS } from '@nexus/factory-domain/product/units/units'
-import type { BomLine, BomLineInput, BomView, CostSheetView, MaterialView } from '../api'
+import type { BomLine, BomLineInput, BomView, CostSheetView, LeathersView, MaterialView } from '../api'
 import type { BomDepthView, BomStructureView } from './depth/api'
 import { costCellOf, decimalInput, defaultCostCell, type Grains } from '../model'
 
@@ -290,4 +290,68 @@ export function leatherPick(lines: readonly Pick<BomLine, 'id' | 'isMain' | 'ite
   if (has) return { kind: 'mark', lineId: has.id }
   if (main && main.item.kind === 'LEATHER') return { kind: 'swap', lineId: main.id }
   return { kind: 'add' }
+}
+
+// ---- owr-s4-6 (C9; prototype mat.js:40, 49 "Main material"): the product's leathers --------------------------------------------
+
+/** The leathers the product is made in (the read's materials) — the main line's leather always among them. */
+export function productLeathersOf(view: Pick<LeathersView, 'leathers'>, lines: readonly Pick<BomLine, 'isMain' | 'item'>[]): string[] {
+  const main = lines.find((line) => line.isMain === true)
+  const ids = view.leathers.flatMap((leather) => (leather.itemId ? [leather.itemId] : []))
+  return main && main.item.kind === 'LEATHER' && !ids.includes(main.item.id) ? [main.item.id, ...ids] : ids
+}
+
+/** The chips: the library's leathers (the read's choices), then any leather of the product the library no longer offers. */
+export function leatherChipsOf(view: Pick<LeathersView, 'leathers' | 'choices'>): { readonly itemId: string; readonly name: string }[] {
+  const chips = view.choices.map((choice) => ({ itemId: choice.itemId, name: choice.name }))
+  for (const leather of view.leathers) if (leather.itemId && !chips.some((chip) => chip.itemId === leather.itemId)) chips.push({ itemId: leather.itemId, name: leather.name })
+  return chips
+}
+
+/**
+ * A leather chip pressed, as the write it makes. No main line that is a leather yet: today's BOM pick (leatherPick: the main line takes
+ * it). Else the product's leathers as ONE set: a chip not pressed adds it; a pressed one takes it out; the main line's leather stays
+ * (said, nothing sent — the server's MAIN_TAKEN_OUT).
+ */
+export type LeatherPress = { kind: 'bom'; pick: LeatherPick } | { kind: 'set'; itemIds: string[] } | { kind: 'mainStays' }
+export function leatherPress(view: Pick<LeathersView, 'leathers'>, lines: readonly Pick<BomLine, 'id' | 'isMain' | 'item'>[], itemId: string): LeatherPress {
+  const main = lines.find((line) => line.isMain === true)
+  if (!main || main.item.kind !== 'LEATHER') return { kind: 'bom', pick: leatherPick(lines, itemId) }
+  if (itemId === main.item.id) return { kind: 'mainStays' }
+  const ids = productLeathersOf(view, lines)
+  return ids.includes(itemId) ? { kind: 'set', itemIds: ids.filter((id) => id !== itemId) } : { kind: 'set', itemIds: [...ids, itemId] }
+}
+
+/** "Kangaroo or Cowhide": the leathers the customer picks from, for the main line's sub line (null: fewer than two). */
+export function customerPicksOf(view: Pick<LeathersView, 'leathers'> | null, locale: 'it' | 'en'): string | null {
+  const names = view ? view.leathers.map((leather) => leather.name) : []
+  if (names.length < 2) return null
+  return new Intl.ListFormat(locale === 'it' ? 'it-IT' : 'en-GB', { type: 'disjunction' }).format(names)
+}
+
+// ---- owr-s4-6 (C6; prototype mat.js:40-46; lead 68 answer 2): Wait and Cost typed in the row — the MATERIAL's, for every product ----
+
+export const WAIT_MAX = 365
+export const COST_MAX = 99999
+
+/** "Wait, days" typed: a whole number from 0 to 365 (empty clears the material's own); null: the same as now (nothing sent). */
+export function waitWriteOf(text: string, now: number | null): { days: number | null } | { problem: string } | null {
+  const typed = text.trim()
+  if (typed === '') return now === null ? null : { days: null }
+  if (!/^\d{1,3}$/.test(typed) || Number(typed) > WAIT_MAX) return { problem: 'mat.list.problem.wait' }
+  const days = Number(typed)
+  return days === now ? null : { days }
+}
+
+/**
+ * "Cost, one piece" typed (S4 lead answer 3): the material's price per UNIT (its unit shown beside it; "€ x one piece" stays the hint
+ * under it — never divided back from the line), 0 to 99999 with at most 4 decimals, through the material's own price write
+ * (product.materials.cost + the cost grain; audited). null: the same as now.
+ */
+export function costWriteOf(text: string, now: string | null): { standardCost: string } | { problem: string } | null {
+  const typed = text.trim().replace(',', '.')
+  if (typed === '' && now === null) return null
+  if (!/^\d{1,5}(?:\.\d{1,4})?$/.test(typed) || Number(typed) > COST_MAX) return { problem: 'mat.list.problem.cost' }
+  const normal = typed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  return now !== null && Number(now) === Number(normal) ? null : { standardCost: normal }
 }

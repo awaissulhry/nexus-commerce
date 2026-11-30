@@ -226,6 +226,14 @@
       "levels": "La protezione: {pocket}",
       "none": "Nessuna",
       "empty": "Nessuna protezione è posizionata in questa revisione."
+    },
+    "zoneName": {
+      "SHOULDER": "Spalle",
+      "ELBOW": "Gomiti",
+      "BACK": "Schiena",
+      "CHEST": "Petto",
+      "HIP": "Fianchi",
+      "KNEE": "Ginocchia"
     }
   }
 }

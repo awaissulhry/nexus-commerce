@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../lib/api/errors'
-import { REVISIONS } from '../../demo/fixtures'
+import { renderView, textOf } from '../../../../../lib/record-thread/parts/testing'
+import { demoStyle, recordModel, REVISIONS, StyleDesign } from '../../demo/fixtures'
 import { demoProtectors, PLACEMENTS, PROTECTOR } from './fixtures'
-import { cellPatch, draftOf, draftPatch, draftProblems, findingWords, markKey, overlapWith, protectorsHeld, shownValue, sizesText, withProtector } from './protectors-model'
+import { cellPatch, draftOf, draftPatch, draftProblems, findingWords, markKey, NO_PROTECTORS, overlapWith, protectorsHeld, shownValue, sizesText, withProtector } from './protectors-model'
 import { placementProblem } from './use-protectors'
 
 /** B-W2b-233 (SCR-287): the Protector placement section's rules and words, with made-up data. */
@@ -97,5 +98,42 @@ describe('Protectors as the prototype draws them', () => {
     expect(view).toContain("actions?.onDialog?.({ kind: 'remove', ids: [row.id] })")
     expect(view).toContain("actions?.onCell?.(row, 'level', next)")
     expect(view).not.toContain('ListFrame')
+  })
+})
+
+// owr-s4-6 (C7; prototype prod.js PROT_ZONES, walk 68): the KIND's zones (a jacket Shoulders, Elbows, Back), then any other placed pocket;
+// chips Level 2 · Level 1 · None on a draft, a flag (None too) on a released revision.
+describe('C7 — the zones of the kind', () => {
+  const sizesTab = (protectors: ReturnType<typeof demoProtectors>, style = demoStyle(), locale: 'en' | 'it' = 'en') => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'sizes', style: { status: 'ready', value: style }, protectors: { ...NO_PROTECTORS, part: { status: 'ready', value: protectors } } }), locale)
+    const from = html.indexOf('id="pd-sizes-protectors"')
+    return html.slice(from, html.indexOf('</section>', from))
+  }
+  it('a jacket with nothing placed, on a draft: Shoulders, Elbows, Back with None pressed — no Chest, Hips or Knees', () => {
+    const text = textOf(sizesTab(demoProtectors({ empty: true })))
+    for (const zone of ['Shoulders', 'Elbows', 'Back']) expect(text, zone).toContain(zone)
+    for (const gone of ['Chest', 'Hips', 'Knees']) expect(text, gone).not.toContain(gone)
+    expect(text).toContain('0 of 3 zones have a protector.')
+  })
+  it('a released jacket: the three zones with a flag each — a placed level, or None', () => {
+    const released = REVISIONS.find((revision) => revision.status === 'RELEASED')!
+    const html = sizesTab(demoProtectors({ revision: released }))
+    expect(textOf(html)).toContain('3 of 3 zones have a protector.')
+    expect(html).not.toContain('aria-pressed')
+    const empty = textOf(sizesTab(demoProtectors({ revision: released, empty: true })))
+    expect(empty).toContain('0 of 3 zones have a protector.')
+    expect(empty.match(/None/g)?.length).toBe(3)
+  })
+  it('a pocket outside the kind that holds a placement still shows (nothing hidden); in it the zone names are plural too', () => {
+    const view = demoProtectors()
+    const chest = { ...view.placements[0]!, id: 'chest-1', seq: 9, pocket: 'CHEST' as const, sizes: [] }
+    const text = textOf(sizesTab({ ...view, placements: [...view.placements, chest] }))
+    expect(text).toContain('Chest')
+    expect(text).toContain('4 of 4 zones have a protector.')
+    expect(textOf(sizesTab(demoProtectors({ empty: true }), demoStyle(), 'it'))).toContain('Spalle')
+  })
+  it('a kind with no zones (a vest) and nothing placed shows no Protectors section', () => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'sizes', style: { status: 'ready', value: { ...demoStyle(), productType: 'VEST' } }, protectors: { ...NO_PROTECTORS, part: { status: 'ready', value: demoProtectors({ empty: true }) } } }), 'en')
+    expect(html).not.toContain('id="pd-sizes-protectors"')
   })
 })
