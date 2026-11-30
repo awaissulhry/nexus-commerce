@@ -33,7 +33,8 @@ import { catalogueLines, readLines } from '../sales/portal-ordering/store'
  *   R16 a: a new agreed price is read live by a draft (the function over the draft's lines), while every confirmed SalesOrderLine
  *   price and every InvoiceLine stay as they were (rows compared before and after the reprice and every read).
  *
- * owr-s4-2: the Prices reads joined this wall (the last case). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
+ * owr-s4-2: the Prices reads joined this wall (the last case). owr-s4-12: the Products list range holds the agreed and offered prices
+ * and nothing else (never a list entry). Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs
  * modules/pricing/one-price`. Written, not run (Owner rule: checks at the end).
  */
 
@@ -124,6 +125,8 @@ describe('ONE price function (owr-s4-1 step 1.5)', () => {
     const four = await everyReader(4)
     expect(four).toMatchObject({ fn: 405, source: 'AGREED', hint: 405, confirm: 405, priceAgainstCost: 405 })
     expect(four.inRange).toContain(405)
+    // owr-s4-12: the range is P1's two agreed cells and nothing else (no list entry of P1's price list).
+    expect([...four.inRange].sort((a, b) => a - b)).toEqual([395, 405])
     expect(four.catalogueRange).toEqual([395, 405])
     const twelve = await everyReader(12)
     expect(twelve).toMatchObject({ fn: 395, source: 'OFFER', hint: 395, confirm: 395, priceAgainstCost: 395 })
