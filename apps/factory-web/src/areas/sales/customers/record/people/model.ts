@@ -22,6 +22,8 @@ export type PeopleSectionId = (typeof PEOPLE_SECTIONS)[number]
 
 /** The answer line's own address (above the sections). */
 export const PEOPLE_ANSWER_ID = 'answer'
+/** owr-s2-18: the facts and the chips of what waits on us — the first thing in the People section's "More" (the answer line on top is the design's sentence). */
+export const PEOPLE_FACTS_ID = 'people-facts'
 
 /**
  * The Production kit's Section (used in place, Kit.tsx untouched) names the addresses of the tabs it was made for in its type; this
