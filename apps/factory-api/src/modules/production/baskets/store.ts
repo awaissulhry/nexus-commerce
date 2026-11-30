@@ -290,3 +290,41 @@ export async function designChangedOf(db: Reader, workOrderIds: readonly string[
   })
   return new Set(notes.flatMap((note) => (orderOf.has(note.threadId) ? [orderOf.get(note.threadId)!] : [])))
 }
+
+/** The note's words without its "The design changed:" prefix (the line's title says it; look/S5.md W-82); the words as written otherwise. */
+export const designWordsOf = (text: string): string => (text.startsWith(DESIGN_CHANGED_PREFIX) ? text.slice(DESIGN_CHANGED_PREFIX.length).trim() : text.trim())
+
+/**
+ * owr-s5-14 (look/S5.md W-82; P/fplus.js fnewsList `chg`: every basket of the department whose design changed) — the newest "The design
+ * changed: …" note for the floor of each of these work orders, on its open thread, not older than a tablet shows a note
+ * (FLOOR_MESSAGES.days): its words (at most FLOOR_MESSAGES.text letters, the prefix kept: designWordsOf takes it off) and when. The same
+ * notes designChangedOf finds; whether a person saw one stays on the device (settle 12). Read through the tenant's system view (the
+ * floor role reads no thread).
+ */
+export async function designNotesOf(db: Reader, workOrderIds: readonly string[], now: Date): Promise<Map<string, { readonly text: string; readonly at: Date }>> {
+  const ids = [...new Set(workOrderIds)]
+  if (ids.length === 0) return new Map()
+  const threads = await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: ids }, status: 'OPEN' }, select: { id: true, recordId: true } })
+  if (threads.length === 0) return new Map()
+  const orderOf = new Map(threads.map((thread) => [thread.id, thread.recordId]))
+  const notes = await db.message.findMany({
+    where: {
+      threadId: { in: threads.map((thread) => thread.id) },
+      direction: 'INTERNAL_NOTE',
+      channel: 'APP',
+      forFloor: true,
+      at: { gte: new Date(now.getTime() - FLOOR_MESSAGES.days * 24 * 60 * 60 * 1000) },
+      bodyText: { startsWith: DESIGN_CHANGED_PREFIX },
+    },
+    // Newest first: `distinct` keeps the first note of each thread in this order (the newest).
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    distinct: ['threadId'],
+    select: { threadId: true, bodyText: true, at: true },
+  })
+  const out = new Map<string, { readonly text: string; readonly at: Date }>()
+  for (const note of notes) {
+    const workOrderId = orderOf.get(note.threadId)
+    if (workOrderId && !out.has(workOrderId)) out.set(workOrderId, { text: note.bodyText.slice(0, FLOOR_MESSAGES.text), at: note.at })
+  }
+  return out
+}
