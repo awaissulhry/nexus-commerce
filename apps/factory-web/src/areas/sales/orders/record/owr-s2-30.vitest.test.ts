@@ -39,3 +39,17 @@ describe('owr-s2-30 step 1: Print again only after the first print; a never-prin
     for (const locale of LOCALES) expect(CATALOGUE[locale]['print-start']?.['again.notPrinted'], locale).toBeTruthy()
   })
 })
+
+// ---- step 2: S2-4 / F department marks in the tone's SOLID step (prototype v2.css:136 `.deptbar i.done, i.now {var(--t-solid)}`) --------
+describe('owr-s2-30 step 2: the sheet\'s, the List\'s and the cards\' department marks — done / now in the solid step, light and dark', () => {
+  const css = read('../../../../lib/orders-sheet/orders-sheet.css')
+  it('done and now draw --fw-dept-solid (the department chip dot\'s fill), never the tone\'s text step; to come stays the sunken surface', () => {
+    expect(css).toMatch(/\.fw-osh-dots > i\[data-state='done'\],\n\.fw-osh-dots > i\[data-state='now'\] \{\n {2}background: var\(--fw-dept-solid, var\(--fw-dept-fg\)\);\n\}/)
+    expect(css).toMatch(/\.fw-osh-dots > i \{[^}]*background: var\(--nds-surface-sunken\);/)
+    expect(css).toMatch(/\.fw-osh-dots > i\[data-state='now'\] \{\n {2}box-shadow: 0 0 0 2px var\(--fw-dept-bg\);/)
+  })
+  it('the ONE part (DeptDots: Sheet, List, phone cards, both doors) loads the solid table, whose dark block keeps the solid', () => {
+    expect(read('../../../../lib/orders-sheet/view/DeptDots.tsx')).toContain("import '../../dept-solid/dept-solid.css'")
+    for (const file of ['../../../../lib/orders-sheet/view/SheetCells.tsx', '../../../../lib/orders-sheet/view/SheetCards.tsx', '../list/office-sheet/OfficeListView.tsx']) expect(read(file), file).toContain('<DeptDots ')
+  })
+})
