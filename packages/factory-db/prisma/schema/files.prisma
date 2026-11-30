@@ -131,6 +131,13 @@ model StoredFile {
   /// version of the series). Copies and new versions carry it (the API).
   /// @not-money a lock flag: the file shows prices
   priced           Boolean        @default(false)
+  /// owr-s5-9 (lane owr-, S5 small wave, ADDITIVE; design chat.js:90 "Voice · 0:06"): a voice note's length in whole seconds, as
+  /// the floor's device said it at the upload. Only on an AUDIO file and only 1 to 120 (the floor's two minutes,
+  /// CALL_FILE_LIMITS.voiceSeconds): the CHECK `StoredFile_durationSeconds_voice`. Null on every other file, on a voice note
+  /// whose length was not said, and on every voice note kept before it (the office's and the portal's voice paths keep none).
+  /// The floor's voice uploads (floor chat, help call, handover) write it once, right after the announce. No Prisma default:
+  /// NULL for every old row. The floor reads it (the floor chat's search hit and bubble); hidden from the partner role.
+  durationSeconds  Int?
   version          Int            @default(1)
   createdAt        DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
