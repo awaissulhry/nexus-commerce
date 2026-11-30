@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
+import { render, textOf } from '../../../../lib/record-thread/parts/testing'
+import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
+import { rolePermissions } from '../../../../shell/design-data'
+import { SentLines, type SentLinesModel } from '../draft/view/SentLines'
 import { printAgainShownOf, PRINT_AGAIN_STATUSES } from './print/model'
 
 /**
@@ -51,5 +56,46 @@ describe('owr-s2-30 step 2: the sheet\'s, the List\'s and the cards\' department
   it('the ONE part (DeptDots: Sheet, List, phone cards, both doors) loads the solid table, whose dark block keeps the solid', () => {
     expect(read('../../../../lib/orders-sheet/view/DeptDots.tsx')).toContain("import '../../dept-solid/dept-solid.css'")
     for (const file of ['../../../../lib/orders-sheet/view/SheetCells.tsx', '../../../../lib/orders-sheet/view/SheetCards.tsx', '../list/office-sheet/OfficeListView.tsx']) expect(read(file), file).toContain('<DeptDots ')
+  })
+})
+
+// ---- step 3: F, the SENT order's Lines (prototype rec.js linesTab: secFlow(charges, totals), `lacts` msg icon, Pieces a field) ----------
+describe('owr-s2-30 step 3: the Sent order\'s Lines — Charges | Totals side by side, the notes icon at the row\'s end, Pieces as a field', () => {
+  const base = kindsRecord({ seesPrices: false, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: null } })
+  const first = base.request.lines[0]!
+  const record = { ...base, request: { ...base.request, lines: [{ ...first, note: 'Made-up: logo on the left sleeve' }, ...base.request.lines.slice(1)] } }
+  const model: SentLinesModel = { record, styles: [], writeHeld: null, sentAdds: true, pending: false, saving: [], sheetHref: null, problem: null, stale: false }
+  const html = (over: Partial<SentLinesModel> = {}) => render(createElement(SentLines, { model: { ...model, ...over }, table: { onAdd: () => undefined, onRemove: () => undefined, onPieces: () => undefined } }), 'en')
+
+  it('Charges | Totals: the pair\'s own two-column rule wins over the kit\'s one column, whatever order the files load in', () => {
+    const css = read('./view/lines/lines.css')
+    expect(css).toContain('@container fw-lt (min-width: 860px) { .fw-pt-pairs.fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }')
+    expect(html()).toContain('class="fw-pt-pairs fw-lt-cards"')
+  })
+
+  it('each line carries its note: the notes icon at the row\'s end; a line with a note opens its row in the office\'s words', () => {
+    const out = html()
+    expect(out).toContain('aria-label="Hide the notes of this line"')
+    expect(textOf(out)).toContain('On the order — the customer sees it')
+    expect(textOf(out)).toContain('Made-up: logo on the left sleeve')
+    expect(textOf(out)).not.toContain('the factory sees it')
+    expect(out).toContain('aria-label="Notes of this line"') // the other lines: closed, the icon still there
+    expect(read('../draft/view/SentLines.tsx')).toContain("note: noteOf.get(row.id) ?? null")
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['order-lines']?.['office.notes.onOrder'], locale).toBeTruthy()
+  })
+
+  it('Pieces counted from the sizes: the design\'s field face (opt-in countedOpensSizes), a press opens the line\'s sizes; never the grey box here', () => {
+    const out = html()
+    expect(out).toContain('class="fw-ol-cell fw-ol-num is-field"')
+    expect(out).toMatch(/<button type="button" class="fw-ol-cellbtn" aria-haspopup="dialog" aria-label="Pieces · Line 1" title="Counted from the sizes or the people: change them there\.">/)
+    expect(out).not.toContain('fw-ol-fieldbox')
+    expect(read('../draft/view/SentLines.tsx')).toContain('countedOpensSizes: true')
+    expect(read('../../../../lib/order-lines/order-lines.css')).toContain('.fw-ol-cell.fw-ol-num.is-field > .fw-ol-cellbtn { justify-content: flex-end; max-width: 7rem; margin-inline-start: auto; }')
+  })
+
+  it('"Make style draft…" is drawn only for product.styles.manage: Sales holds no such right (its absence for Sam is right)', () => {
+    expect(rolePermissions('sales')).not.toContain('product.styles.manage')
+    expect(rolePermissions('production_manager')).toContain('product.styles.manage')
+    expect(read('../draft/OfficeDraftPage.tsx')).toContain("mayStyles: office?.may.styleDraft ?? may('product.styles.manage')")
   })
 })

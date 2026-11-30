@@ -516,6 +516,9 @@
 .fw-lt { container: fw-lt / inline-size; }
 .fw-lt-cards { grid-template-columns: minmax(0, 1fr); }
 @container fw-lt (min-width: 860px) { .fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* owr-s2-30 (look round 5, F: the SENT order's Charges and Totals stood one under the other at 1440): the pair's own rule wins over the
+   kit's one-column `.fw-pt-pairs` whatever order the two files load in (the Sent page has no `pt` room of the kit to make it two). */
+@container fw-lt (min-width: 860px) { .fw-pt-pairs.fw-lt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* owr-s2-4 step 3 (O10; prototype rec.js linesTable "Sizes"): ONE Sizes cell per line, "S 2 · M 3 · L 1"; a press opens the per-size
    editor. The button reads as the cell's words (a quiet field), the focus ring is the DS one. Tokens only. */
