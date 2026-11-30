@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { render } from '../../../../../lib/record-thread/parts/testing'
 import { facesOf, faceCountsOf } from './faces'
 import type { PersonRow } from './people'
-import { PeopleFaces } from '../view/people/PeopleFaces'
+import { PeopleFaces, PeopleLine } from '../view/people/PeopleFaces'
 
 /**
  * owr-s2-10 step 2 (O12; prototype rec.js custBody people `.ppl`): ONE People section of faces — the customer's active people and the
@@ -40,27 +40,81 @@ describe('owr-s2-10 O12 — the People faces', () => {
     expect(facesOf([], null)).toEqual([])
   })
 
-  it('the section draws a face per person with "role · customer" or "Factory office", and its line counts both sides', () => {
+  it('the section draws a face per person with "role · customer" or "Factory office"; its counts are the tab\'s answer line (owr-s2-18)', () => {
     const faces = facesOf([row('c-1')], [{ userId: 'u-9', name: 'Sam Example' }])
     const html = render(createElement(PeopleFaces, { faces, customer: 'Seed Racing' }))
     expect(html).toContain('Person c-1')
     expect(html).toContain('Contact · Seed Racing')
     expect(html).toContain('Factory office')
-    expect(html).toContain('1 people of the customer, 1 of the factory work for this customer.')
+    // owr-s2-18 (pin moved; prototype rec.js:233 `answer: people.length ? '' : …`): the section has no line of its own while it has faces
+    expect(html).not.toContain('of the factory work for this customer.')
     expect(html).toContain('aria-label="Person c-1: open the card"')
+    expect(render(createElement(PeopleFaces, { faces: [], customer: 'Seed Racing' }))).toContain('No person yet.')
   })
 
   it('the tab: the faces first, the full table and the Factory people card in ONE closed "More"; a people chip opens it', () => {
     const tab = readFileSync(new URL('../view/people/PeopleTab.tsx', import.meta.url), 'utf8')
-    expect(tab.indexOf('<PeopleFaces')).toBeLessThan(tab.indexOf('<Disclosure id={PEOPLE_MORE_ID}'))
-    expect(tab.indexOf('<Disclosure id={PEOPLE_MORE_ID}')).toBeLessThan(tab.indexOf('<PeopleSection'))
+    // owr-s2-18 (pin moved): the More carries its own class (`fw-ca-more`: people.css styles only fw-ca-* classes)
+    expect(tab.indexOf('<PeopleFaces')).toBeLessThan(tab.indexOf('<Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more"'))
+    expect(tab.indexOf('<Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more"')).toBeLessThan(tab.indexOf('<PeopleSection'))
     expect(tab).toContain("if (chip && typeof document !== 'undefined' && SECTION_OF[chip] === 'people') document.getElementById(PEOPLE_MORE_ID)?.setAttribute('open', '')")
     const record = readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')
     expect(record).toContain('factoryPeople={factoryPeople ? factoryPeople.people : null}')
     for (const locale of ['en', 'it']) {
       const words = JSON.parse(readFileSync(new URL(`../../../../../../messages/${locale}/customer-people.json`, import.meta.url), 'utf8')) as { faces: Record<string, unknown> & { portal: Record<string, string> } }
-      for (const key of ['title', 'line', 'info', 'none', 'factory', 'contact', 'open', 'noMail', 'noLogin', 'details', 'more']) expect(typeof words.faces[key], `${locale} ${key}`).toBe('string')
+      // owr-s2-18 (pin moved): `line` became the answer line's parts (lineWho_one / _other · lineOf · lineEnd) and its door's word
+      for (const key of ['title', 'lineWho_one', 'lineWho_other', 'lineOf', 'lineEnd', 'byCustomer', 'info', 'none', 'factory', 'contact', 'open', 'noMail', 'noLogin', 'details', 'more']) expect(typeof words.faces[key], `${locale} ${key}`).toBe('string')
+      expect(words.faces.line, locale).toBeUndefined()
       for (const status of ['ACTIVE', 'INVITED', 'SUSPENDED', 'DEACTIVATED']) expect(typeof words.faces.portal[status], `${locale} ${status}`).toBe('string')
     }
+  })
+})
+
+describe('owr-s2-18 — look round 2 (S2-23 / C-O12; prototype rec.js:232): the tab\'s ONE answer line is the design\'s sentence', () => {
+  const words = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+
+  it('"4 people of the customer, 3 of the factory work for this customer." — the counts bold, one person said as one; en and it', () => {
+    const many = facesOf([row('c-1'), row('c-2'), row('c-3'), row('c-4')], [{ userId: 'u-1', name: 'Sam Example' }, { userId: 'u-2', name: 'Dina Example' }, { userId: 'u-3', name: 'Sara Example' }])
+    const html = render(createElement(PeopleLine, { faces: many }))
+    expect(html).toContain('id="answer"')
+    expect(html).toContain('<strong>4 people</strong>')
+    expect(html).toContain('<strong>3</strong>')
+    expect(words(html)).toBe('4 people of the customer, 3 of the factory work for this customer.')
+    const one = facesOf([row('c-1')], null)
+    expect(words(render(createElement(PeopleLine, { faces: one })))).toBe('1 person of the customer, 0 of the factory work for this customer.')
+    expect(words(render(createElement(PeopleLine, { faces: many }), 'it'))).toBe('4 persone del cliente, 3 della fabbrica lavorano per questo cliente.')
+    expect(words(render(createElement(PeopleLine, { faces: one }), 'it'))).toBe('1 persona del cliente, 0 della fabbrica lavorano per questo cliente.')
+    // the design's blue line with the users icon (the record kit's AnswerLine), no chips
+    expect(html).toContain('fw-sec-ans fw-sec-tone-blue')
+    expect(html).not.toContain('fw-ca-chips')
+  })
+
+  it('the door "People by customer" only for who keeps that page (prototype chatBoss()); none for sales', () => {
+    const faces = facesOf([row('c-1')], null)
+    const owner = render(createElement(PeopleLine, { faces, byCustomerHref: '/w/DEMO/people/by-customer' }))
+    expect(owner).toContain('href="/w/DEMO/people/by-customer"')
+    expect(owner).toContain('People by customer')
+    expect(owner).toContain('lucide-users')
+    const sales = render(createElement(PeopleLine, { faces, byCustomerHref: null }))
+    expect(sales).not.toContain('People by customer')
+    expect(sales).not.toContain('href=')
+    const record = readFileSync(new URL('../CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(record).toContain('byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null')
+  })
+
+  it('the tab: the answer line first, then the faces; the facts + chips (what waits on us) open the closed "More", before the table', () => {
+    const tab = readFileSync(new URL('../view/people/PeopleTab.tsx', import.meta.url), 'utf8')
+    const at = (part: string) => tab.indexOf(part)
+    expect(at('<PeopleLine faces={faces} byCustomerHref={byCustomerHref} />')).toBeGreaterThan(-1)
+    expect(at('<PeopleLine')).toBeLessThan(at('<PeopleFaces'))
+    expect(at('<Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more"')).toBeLessThan(at('<PeopleAnswer answer={model.answer}'))
+    expect(at('<PeopleAnswer answer={model.answer}')).toBeLessThan(at('<PeopleSection'))
+    const answer = readFileSync(new URL('../view/people/PeopleAnswer.tsx', import.meta.url), 'utf8')
+    expect(answer).toContain('<div id={PEOPLE_FACTS_ID} className="fw-ca-ans">')
+    expect(answer).not.toContain('PEOPLE_ANSWER_ID')
+    // the anchors the tab wraps keep landing under the band (a wrapper keeps every rule that reached them)
+    const css = readFileSync(new URL('../view/people/people.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-ca > .fw-ca-more :is(#people-facts, #people),')
+    expect(css).toContain('.fw-ca > div :is(#addresses, #riders) { scroll-margin-top: var(--fw-ca-land); }')
   })
 })

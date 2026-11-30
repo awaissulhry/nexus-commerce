@@ -63,7 +63,7 @@ export interface FilesBoxActions {
 /** owr-s2-11 (walk 108): a file that may be the order's picture — an image or a PDF (its first page), never a size sheet. */
 const picturable = (file: Pick<DraftFile, 'contentType' | 'kind'>): boolean => file.kind !== 'SHEET' && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf')
 
-export function FilesBox({ model, actions, logo = false }: { model: FilesBoxModel; actions?: FilesBoxActions; logo?: boolean }) {
+export function FilesBox({ model, actions, logo = false, drop = true }: { model: FilesBoxModel; actions?: FilesBoxActions; logo?: boolean; /** owr-s2-17 (look S2-5; P/portal.js composeWin "Drop a file on this window, or attach one."): false — no drop box (the host's whole window takes the drop). */ drop?: boolean }) {
   const { t } = useDraftWords()
   return (
     <div className="fw-od-files">
@@ -122,7 +122,7 @@ export function FilesBox({ model, actions, logo = false }: { model: FilesBoxMode
       {model.open ? (
         model.addHeld ? (
           <p className="fw-od-held">{model.addHeld}</p>
-        ) : (
+        ) : !drop ? null : (
           // od-fx8 W-27: ONE prompt — the part's own words in the drop area (the design system's prompt and its file-type hint give way).
           <FileDropzone multiple accept={model.accept} labels={{ prompt: t(model.dropKey) }} hint="" onFiles={(files) => actions?.onFiles?.(files)} />
         )

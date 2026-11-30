@@ -119,6 +119,15 @@
       "stops1": "No new quotes, orders or shipments for this customer.",
       "stops2": "Open quotes show a warning; records already made keep it."
     },
+    "hold": {
+      "title": "Put {name} on hold?",
+      "sub": "{code} · for new orders",
+      "body": "The office starts no new quote, order or shipment for {name}. Open quotes show a warning; records already made stay as they are. Unblock lifts it with one press.",
+      "why": "Why (if you want)",
+      "whyHint": "For example: an invoice is open",
+      "noWhy": "No reason given",
+      "go": "Put on hold"
+    },
     "archive": {
       "titleOne": "Archive {name}?",
       "titleMany_one": "Archive {count} customer?",
@@ -284,7 +293,17 @@
       "card": {
         "inWork_one": "{count} order in work",
         "inWork_other": "{count} orders in work",
-        "delivered": ", {count} delivered. Each order is in one group."
+        "delivered": ", {count} delivered. Each order is in one group.",
+        "tiles": "The orders of {customer}, by group",
+        "waits": "What waits:",
+        "info": "Every order of this customer, in six groups by where it is. A tile filters the list.",
+        "showAll": "Show all"
+      },
+      "cols": {
+        "order": "Order",
+        "what": "What",
+        "work": "Work",
+        "talk": "Talk"
       }
     },
     "quotesTab": {

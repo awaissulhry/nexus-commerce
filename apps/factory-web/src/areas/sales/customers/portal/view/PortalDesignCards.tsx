@@ -9,7 +9,10 @@ import { PeoplePicture } from '../../../../../lib/people-picture/view/PeoplePict
 import { inviteHeld, STATUS_TONE } from '../../../../admin/users/partners/model'
 import { LEVELS, limitsDraftOf, limitsHeld } from '../limits/model'
 import type { PortalAccessActions, PortalAccessModel } from '../model'
-import { asksByRecordOf, portalPeopleOf, seeLevelOf } from '../design'
+import { portalPeopleOf, seeLevelOf } from '../design'
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-19 step 1: the order's picture (the ONE part)
+import { thingWordsOf, waitsCountOf, waitsHrefOf } from '../waits' // owr-s2-19 step 1 (O9)
+import { chipClassOf } from '../../record/view/CustomerBandParts' // owr-s2-10c (C-O9): the design's flag tones
 import { heldWords, usePortalT } from './parts'
 
 /**
@@ -20,18 +23,25 @@ import { heldWords, usePortalT } from './parts'
  *  - What they see: the four chips Status · Progress · Gates · Quality — a press saves that level at once (the limits' own Apply, its
  *    fresh code too); held with words without production.brand.manage; the sentence says the level in words.
  *  - Production: one sentence of what the production part of the portal shows (never a worker, a basket number or an office note).
- *  - Asks that wait for the customer: what we asked this customer and still waits (the portal's requests read, one customer's, walled by
- *    its API), one row per record with its things, a row opens the record. The per-order waits of the design (the deposit open, a design
- *    that waits for their yes) need a server read: asked of the S2 SERVER in shared-asks (owr-s2-10b); until then this card lists our asks.
+ *  - Asks that wait for the customer: owr-s2-19 step 1 — what waits on THIS customer per open order (owr-s2-9c's read, walled by the
+ *    server: the customer first, then its orders as the orders list scopes them): one row per order — its picture, its number, "n things",
+ *    the things in words — a row opens the order's Changes tab (prototype rec.js:252). Our other asks stay in More › Requests.
  * Draws what the container read (PortalAccess.tsx); fetches nothing. Today's cards (the switch, Preview, Limits, Requests) are under More.
  */
+// owr-s2-10c (look round 2 Batch F row C-O9): the cards stand in the design's two columns whatever their heights — the left Portal, What they
+// see; the right Production, Asks that wait for the customer (the column flow had let a tall Portal card push What they see to the right).
+// One column under 860 px of the tab, in the same order.
 export function PortalDesignCards({ model, actions }: { model: PortalAccessModel; actions?: PortalAccessActions | undefined }) {
   return (
-    <div className="fw-sec-flow">
-      <PortalCard model={model} actions={actions} />
-      {model.limits ? <SeeCard model={model} actions={actions} /> : null}
-      {model.limits ? <ProductionCard model={model} /> : null}
-      <AsksCard model={model} actions={actions} />
+    <div className="fw-pd-cols">
+      <div className="fw-pd-col">
+        <PortalCard model={model} actions={actions} />
+        {model.limits ? <SeeCard model={model} actions={actions} /> : null}
+      </div>
+      <div className="fw-pd-col">
+        {model.limits ? <ProductionCard model={model} /> : null}
+        <AsksCard model={model} actions={actions} />
+      </div>
     </div>
   )
 }
@@ -66,7 +76,11 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
                 <b>{person.displayName}</b>
                 <small className="fw-pa-hint">{t('design.portal.sub', { role: person.roleName ?? (person.roleKey ? t(`role.${person.roleKey}`) : t('design.portal.noRole')), customer: name })}</small>
               </span>
-              <Pill tone={STATUS_TONE[person.status]}>{person.status === 'ACTIVE' ? t('design.portal.hasLogin') : t(`status.${person.status}`)}</Pill>
+              {/* owr-s2-10c (C-O9; prototype rec.js:250 `flag t-emerald` "Has a login"): the design's emerald flag, not the DS success pill (blue in
+                  this theme) — the band's own tone classes; the other states keep their meaning in a group tone. */}
+              <Pill tone={STATUS_TONE[person.status]} className={chipClassOf(STATUS_TONE[person.status])}>
+                {person.status === 'ACTIVE' ? t('design.portal.hasLogin') : t(`status.${person.status}`)}
+              </Pill>
             </li>
           ))}
         </ul>
@@ -134,12 +148,14 @@ function ProductionCard({ model }: { model: PortalAccessModel }) {
   )
 }
 
+// owr-s2-19 step 1 (O9; prototype rec.js:252): the design's per-order list — `<orderPage 36> <b>SO-…</b> · n things <small>the things</small> ›`,
+// the card yellow with the things' count while something waits, slate with "Nothing waits for the customer." when nothing does.
 function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: PortalAccessActions | undefined }) {
   const t = usePortalT()
   const locale = useLocale()
-  const rows = model.requests.items
-  const groups = rows ? asksByRecordOf(rows) : []
-  const count = rows ? rows.length : null
+  const waits = model.waits ?? null
+  const orders = waits?.orders ?? null
+  const count = orders ? waitsCountOf(orders) : null
   return (
     <Section
       id="portal-asks"
@@ -148,22 +164,23 @@ function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: Port
       title={t('design.asks.title')}
       count={count}
       info={<p>{t('design.asks.info')}</p>}
-      answer={rows && rows.length === 0 && !model.requests.problem ? t('design.asks.none') : undefined}
+      answer={orders && orders.length === 0 && !waits?.problem ? t('design.asks.none') : undefined}
     >
-      {model.requests.problem ? (
-        <PartFailed part={t('design.asks.title')} problem={t(model.requests.problem)} onRetry={() => actions?.onRetryRequests?.()} />
-      ) : rows === null ? (
+      {waits?.problem ? (
+        <PartFailed part={t('design.asks.title')} problem={t(waits.problem)} onRetry={() => actions?.onRetryWaits?.()} />
+      ) : orders === null ? (
         <PartReading rows={2} height={44} />
-      ) : groups.length > 0 ? (
+      ) : orders.length > 0 ? (
         <ul className="fw-pa-d-rows">
-          {groups.map((group) => (
-            <li key={group.key}>
-              <Link className="fw-pa-d-row is-link" href={group.href} aria-label={t('design.asks.open', { record: group.label })}>
+          {orders.map((order) => (
+            <li key={order.orderId}>
+              <Link className="fw-pa-d-row is-link" href={waitsHrefOf(model.prefix, order.orderId)} aria-label={t('design.asks.open', { record: order.number })}>
+                <RecordPicture source="order" recordId={order.orderId} number={order.number} size="cell" read={waits?.pictures ?? null} />
                 <span className="fw-pa-d-grow">
                   <span>
-                    <b>{group.label}</b> · {t('design.asks.things', { count: group.items.length })}
+                    <b>{order.number}</b> · {t('design.asks.things', { count: order.things.length })}
                   </span>
-                  <small className="fw-pa-hint">{group.items.map((item) => (locale === 'en' ? item.words.en : item.words.it)).join(' · ')}</small>
+                  <small className="fw-pa-hint">{thingWordsOf(order, locale)}</small>
                 </span>
                 <ChevronRight size={16} aria-hidden />
               </Link>

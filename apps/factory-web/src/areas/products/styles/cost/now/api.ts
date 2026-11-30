@@ -3,8 +3,9 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
 
 /**
  * owb-pd5b step 5.3 (S4; brief owb-pd-server.md § Shape "pd3") — the Cost tab's own calls, with this web's own zod (checked against pd3
- * as landed by owb-pd8b: every field the page draws is read, a new one never breaks it): price against cost (every CUSTOMER price list
- * entry of the product against its cost, the target, the kept standard cost and the cost now; the answer is the view itself, no wrapper
+ * as landed by owb-pd8b: every field the page draws is read, a new one never breaks it): price against cost (every agreed or offered
+ * price of the product against its cost — owr-s4-12: never a price list entry, so no agreed price = no row, "No customer has an agreed
+ * price for this product yet." — the target, the kept standard cost and the cost now; the answer is the view itself, no wrapper
  * — the price, the cost AND the margin grain, else 403: the page does not ask then) and Keep
  * (ONE command: kept by the same person when the company allows it, else sent for approval to Finance — four eyes). EUR only.
  */

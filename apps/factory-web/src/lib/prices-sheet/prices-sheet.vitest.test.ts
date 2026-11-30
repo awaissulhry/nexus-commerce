@@ -5,8 +5,11 @@ import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { DRAFT_21, EMPTY_PRICES, OFFICE_PRICES, ORDER_14, ORDER_15, PORTAL_PRICES } from './fixtures'
+import { euroWords } from './decimal-sum'
 import {
   NS,
+  PRICE_ROW_PX,
+  SHEET_SCROLLER,
   TOAST_KEYS,
   changedKeysOf,
   columnsOf,
@@ -27,7 +30,6 @@ import {
   orderEqualOf,
   orderKey,
   orderNameOf,
-  oursHeldOf,
   pieceNoOf,
   priceTyped,
   refusalToastOf,
@@ -43,6 +45,8 @@ import {
 import type { PriceOrder, PricesRead } from './schema'
 import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
+import { PriceKpis } from './view/PriceKpis'
+import { PricesNote } from './view/PricesNote'
 import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
 
 /**
@@ -150,19 +154,21 @@ describe('owr-s4-4 4.1 — columns, strip, who types where', () => {
     expect(en('col.factoryPrice.portal')).toBe('Factory price (each)')
   })
 
-  it('the customer types its own price where the read allows it; the office types ours on an ORDER line only; the undo arrow on a hand price', () => {
+  // owb-of-wf4 (the Owner 2026-11-30 "Follow the design": sheet.js:110 fprice `ed: !portal && money`, any life). Was: "the office types
+  // ours on an ORDER line only" — a DRAFT line refused ("Confirm the order first; then type our price.", gone with its words).
+  it('the customer types its own price where the read allows it; the office types ours on a line of any life; the undo arrow on a hand price', () => {
     expect(mayTypeOwn('portal', unequalLine!)).toBe(true)
     expect(mayTypeOwn('office', unequalLine!)).toBe(false)
     expect(mayTypeOwn('portal', { ...unequalLine!, own: { ...unequalLine!.own, editable: false } })).toBe(false)
-    expect(mayTypeOurs('office', order14, true)).toBe(true)
-    expect(mayTypeOurs('office', draft, true)).toBe(false)
-    expect(mayTypeOurs('office', order14, false)).toBe(false)
-    expect(mayTypeOurs('portal', order14, true)).toBe(false)
-    expect(oursHeldOf('office', draft, true)).toBe('confirmFirst')
-    expect(en('refused.confirmFirst')).toBe('Confirm the order first; then type our price.')
-    expect(mayBack('office', byHand, byHand.lines[0]!, true)).toBe(true)
-    expect(mayBack('office', order14, equalLine!, true)).toBe(false)
-    expect(mayBack('portal', byHand, byHand.lines[0]!, true)).toBe(false)
+    expect(mayTypeOurs('office', true)).toBe(true)
+    expect(mayTypeOurs('office', false)).toBe(false)
+    expect(mayTypeOurs('portal', true)).toBe(false)
+    expect(TOAST_KEYS).not.toContain('refused.confirmFirst')
+    expect(mayBack('office', byHand.lines[0]!, true)).toBe(true)
+    expect(mayBack('office', equalLine!, true)).toBe(false)
+    expect(mayBack('portal', byHand.lines[0]!, true)).toBe(false)
+    // a DRAFT / SENT line typed by hand (the request line's own price of ours): the same arrow
+    expect(mayBack('office', { ...draft.lines[0]!, factory: { ...draft.lines[0]!.factory, source: 'HAND', agreed: '300.00' } }, true)).toBe(true)
   })
 })
 
@@ -252,7 +258,7 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     expect(Object.keys(CATALOGUE.it[NS] ?? {}).sort()).toEqual(enKeys)
     const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
     for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
-    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
     for (const file of files) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)
@@ -413,5 +419,90 @@ describe('owr-s4-10 — the sheet’s keys, toolbar and selection band (its sour
   it('P1: Customise and Export in the toolbar are words only; the foot\'s count is small and grey', () => {
     expect(source).not.toContain('SlidersHorizontal')
     expect(source).toContain('className="fw-prs-foot"')
+  })
+})
+
+describe('owr-s4-13 — the Prices page on the shared kit (look S4 K1 note, K3 tiles, K4 row and foot, K5 empty tab, K6 scroll hint)', () => {
+  const source = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')
+
+  it('K1: the note is lib/note (prototype js/sheet.js:235): role note, the lock, the bold first sentence, ONE paragraph, the ghost door "Agreed prices 2027" with its tag inline after the words — never the DS Banner', () => {
+    const html = render(createElement(PricesNote, { door: 'portal', agreedHref: '/w/demo/agreed-prices', year: 2027 }))
+    expect(html).toMatch(/^<div class="fw-note is-info has-door" role="note"><span class="fw-note-ic" aria-hidden="true"><svg[^>]*lucide-lock/)
+    expect(html).toContain('<span class="fw-note-lead">Only people who may see prices open this page.</span> A factory price comes from the prices you agreed for the year.')
+    const door = html.match(/<a [^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+    expect(door).toContain('class="nds-btn ghost fw-note-door"')
+    expect(door).toContain('href="/w/demo/agreed-prices"')
+    expect(door).toContain('lucide-tag')
+    expect(textOf(door)).toBe('Agreed prices 2027')
+    expect(html).not.toContain('nds-banner')
+    expect(textOf(render(createElement(PricesNote, { door: 'office', agreedHref: '/x', year: 2027 })))).toBe(
+      'Only people who may see prices open this page. A price fills itself from the prices agreed for the year. You can type another price for one line; the sheet marks it “by hand”. Agreed prices 2027',
+    )
+    const note = readFileSync(new URL('./view/PricesNote.tsx', import.meta.url), 'utf8')
+    expect(note).toContain("from '../../note/Note'")
+    expect(note).not.toContain('Banner')
+  })
+
+  it('K3: the five tiles are lib/kpi-tile (prototype js/sheet.js:233-234): icon tile, the number BEFORE the words, the tone per tile, the three counts are buttons (the open tab pressed), the totals only count', () => {
+    const html = render(createElement(PriceKpis, { kpis: PORTAL_PRICES.kpis, door: 'portal', tab: 'neq', onTab: () => undefined, t: en, locale: 'en' }))
+    expect(html.startsWith('<div class="fw-kpis">')).toBe(true)
+    const tiles = html.match(/<(?:button|div) [^>]*class="fw-kpi [^"]*"[^>]*>/g) ?? []
+    expect(tiles).toEqual([
+      '<button type="button" class="fw-kpi fw-dept-tone-red" aria-pressed="true">',
+      '<button type="button" class="fw-kpi fw-dept-tone-yellow" aria-pressed="false">',
+      '<button type="button" class="fw-kpi fw-dept-tone-emerald" aria-pressed="false">',
+      '<div class="fw-kpi fw-dept-tone-emerald">',
+      '<div class="fw-kpi fw-dept-tone-violet">',
+    ])
+    // the design's icons, in order: alert · hourglass · check · chart · lock
+    const icons = [...html.matchAll(/<span class="fw-kpi-ic" aria-hidden="true"><svg[^>]*class="lucide ([a-z-]+)/g)].map((match) => match[1])
+    expect(icons).toEqual(['lucide-triangle-alert', 'lucide-hourglass', 'lucide-check', 'lucide-chart-column', 'lucide-lock'])
+    // the number first, the words under it; singular at 1
+    expect(textOf(html)).toBe(`1 Line not equal 2 Lines not priced yet 2 Lines equal ${euroWords('1560.00', 'en')} Your own total — your notes ${euroWords('2140.00', 'en')} Official total — only the factory changes it`.replace(/\s+/g, ' '))
+    for (const tile of html.split('class="fw-kpi ').slice(1)) expect(tile.indexOf('fw-kpi-n')).toBeLessThan(tile.indexOf('fw-kpi-l'))
+    const italian = render(createElement(PriceKpis, { kpis: PORTAL_PRICES.kpis, door: 'portal', tab: 'all', onTab: () => undefined, t: it_, locale: 'it' }), 'it')
+    expect(textOf(italian)).toContain('1 Riga non uguale')
+    expect(italian).not.toContain('aria-pressed="true"')
+    expect(kpiTilesOf(EMPTY_PRICES.kpis, 'office').map((tile) => tile.tone)).toEqual(['red', 'yellow', 'emerald', 'emerald', 'violet'])
+    // the sheet draws the tiles through PriceKpis; the DS MetricStrip is gone
+    expect(source).toContain('<PriceKpis kpis={kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />')
+    expect(source).not.toContain('MetricStrip')
+    expect(source).not.toContain('fw-prs-kpil')
+  })
+
+  it('K4: a row is the design’s 40 px (prototype css/v2.css:436 `.sheet td{height:40px}`), never the DS media row (52)', () => {
+    expect(PRICE_ROW_PX).toBe(40)
+    expect(source).toContain('rowHeight={PRICE_ROW_PX}')
+    expect(source).not.toContain('rows="media"')
+  })
+
+  it('K4 foot: "n rows" 12.5 px grey, "Live · last change" green (--ok-fg = the DS success-strong) with the 8 px pulsing dot, still under reduced motion (prototype css/v2.css:468-474)', () => {
+    expect(css).toMatch(/\.fw-prs-foot \{\n\s+color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm-plus\);/)
+    expect(css).toMatch(/\.fw-prs-live \{[^}]*gap: var\(--nds-space-6\);[^}]*color: var\(--nds-success-strong\);[^}]*font-size: var\(--nds-font-size-sm-plus\);[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
+    expect(css).toMatch(/\.fw-prs-live > i \{[^}]*width: 8px;[^}]*height: 8px;[^}]*animation: fw-prs-pulse 2s infinite;/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^@]*\.fw-prs-live > i \{\n\s+animation: none;/)
+    expect(css).toMatch(/\.fw-prs-lock \{\n\s+color: var\(--nds-text-2\);\n\s+font-size: var\(--nds-font-size-sm\);/)
+  })
+
+  it('K5: an empty tab (no row) drops `fill` for auto height with no minimum body and no viewport-tall host — the sheet ends after its totals row; with rows (or on the first read) it fills', () => {
+    expect(source).toContain('const emptyTab = rows.length === 0 && !props.loading')
+    expect(source).toContain("className={emptyTab ? 'fw-prs-empty' : undefined}")
+    expect(source).toContain('fill={!emptyTab}')
+    expect(source).toContain("domLayout={emptyTab ? 'autoHeight' : 'normal'}")
+    expect(source).not.toMatch(/<NexusGrid<GridRow>\n\s+fill\n/)
+    expect(css).toMatch(/\.nds-grid-sheet\.fw-prs-empty \{\n\s+height: auto;\n\s+min-height: 0;/)
+    expect(css).toMatch(/\.fw-prs-empty \.ag-root-wrapper \{\n\s+--ag-auto-height-min-body-height: 0px;/)
+    expect(css).toMatch(/\.fw-prs-empty \.ag-layout-auto-height \.ag-grid-scrolling-rows \{\n\s+min-height: 0;/)
+    expect(sheetRowsOf(EMPTY_PRICES.orders, new Set())).toEqual([])
+  })
+
+  it('K6: the scroll hint (lib/scroll-hint) wraps the grid and reads the grid’s own viewport (no second scroll box); it hands the sheet’s height on to the grid', () => {
+    expect(SHEET_SCROLLER).toBe('.ag-grid-viewport')
+    expect(source).toContain('<ScrollHint scroller={SHEET_SCROLLER} className="fw-prs-shint">')
+    const hint = source.slice(source.indexOf('<ScrollHint'), source.indexOf('</ScrollHint>'))
+    expect(hint).toContain('<NexusGrid<GridRow>')
+    expect(source.indexOf('<ScrollHint')).toBeGreaterThan(source.indexOf('<GridSheet'))
+    expect(css).toMatch(/\.fw-prs-shint \{\n\s+display: flex;\n\s+flex: 1 1 0;\n\s+flex-direction: column;\n\s+min-height: 0;/)
   })
 })

@@ -110,4 +110,7 @@ export const manifest = defineManifest({
   // owr-s2-1 O5b (Today › "Last changes"): the newest order-log lines across the orders the reader may see (orders.view, or
   // orders.view.own while on the order: ids in SQL); the office's faces, a floor worker never by name; no price in any value.
   'GET /sales/orders/latest-changes': ORDER_READ,
+  // owr-s2-9c (O9, S2 web's ask 07:27): what waits on ONE customer, per open order — orders.view, or orders.view.own (the designer's own
+  // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does.
+  'GET /sales/customers/:partyId/customer-waits': ORDER_READ,
 })

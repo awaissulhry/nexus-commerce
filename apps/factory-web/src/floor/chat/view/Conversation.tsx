@@ -286,7 +286,7 @@ function FindView({ query, model, words, onAction }: { query: FindQuery; model: 
                   </span>
                   <span className="fw-cp-r2">
                     <span className="fw-cp-ell fw-cp-prev">
-                      <HitWords kind={hit.kind} text={hit.text} q={q} t={t} />
+                      <HitWords kind={hit.kind} text={hit.text} q={q} seconds={hit.seconds} t={t} />
                     </span>
                   </span>
                 </span>

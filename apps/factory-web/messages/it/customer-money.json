@@ -104,7 +104,8 @@
       "refundsWordsBy_one": "{count} rimborso da fare entro il {date}",
       "refundsWordsBy_other": "{count} rimborsi da fare, il primo entro il {date}",
       "depositsLate_one": "{count} acconto in ritardo",
-      "depositsLate_other": "{count} acconti in ritardo"
+      "depositsLate_other": "{count} acconti in ritardo",
+      "pricesByCustomer": "Prezzi per cliente"
     },
     "door": {
       "finance": "Apri in Amministrazione ›",

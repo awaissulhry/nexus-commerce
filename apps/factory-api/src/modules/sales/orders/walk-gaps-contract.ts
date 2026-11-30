@@ -44,6 +44,13 @@ export const floorAskView = output({
   customerAskedAt: instant().nullable(),
   /** askCustomer: an open ask not asked yet, for sales or the designer on the order · giveAnswer: an ask WITH_CUSTOMER, for the same people. */
   may: output({ askCustomer: z.boolean(), giveAnswer: z.boolean() }),
+  /**
+   * owr-s2-9c (web B's ask 2026-11-30 08:58; prototype fplus.js:177 basketPic): the ask's piece picture — the line's colour picture as the
+   * order read's `lines[].picture` (the colourway's own, else the style's main; files.read over the file's company): its file, type and
+   * the ~320 px small preview's presigned GET (60 seconds; null until the preview exists). null: no picture the reader may open, or an
+   * ask on the work order (no basket, no line). Never sent to the customer (an office read).
+   */
+  picture: output({ fileId: id(), contentType: z.string(), small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
 })
 
 /** GET /sales/orders/:orderId/floor-asks — the order's OPEN floor asks, oldest first (the order's wall; the brand wall of the calls). */
@@ -94,8 +101,19 @@ export const askAcceptanceContract = defineContract({
   },
 })
 
-/** On GET /sales/orders/:orderId/amendments (additive): whether "Ask <customer> to accept" applies now, else why not in words. */
-export const askAcceptanceState = output({ may: z.boolean(), held: z.string().nullable() })
+/**
+ * owr-s2-9c (web B's ask 2026-11-30 08:58): the code of the held words, so the web words every case in en + it without matching the
+ * English sentence. closed: the order is closed or cancelled · nothingSaved: no change saved · accepted: the customer accepted this
+ * version · waiting: the customer was asked already · noBuyer: no buyer with an e-mail. ./acceptance-state.ts ACCEPTANCE_HELD keys.
+ */
+export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer'] as const
+export type AcceptanceHeldCode = (typeof ACCEPTANCE_HELD_CODES)[number]
+
+/**
+ * On GET /sales/orders/:orderId/amendments (additive): whether "Ask <customer> to accept" applies now, else why not in words.
+ * owr-s2-9c: + `heldCode` beside `held` (null exactly when `held` is null).
+ */
+export const askAcceptanceState = output({ may: z.boolean(), held: z.string().nullable(), heldCode: z.enum(ACCEPTANCE_HELD_CODES).nullable().optional() })
 
 // ---- G3 -------------------------------------------------------------------------------------------------------------------------
 

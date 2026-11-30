@@ -8,10 +8,12 @@ import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedCostSheets } from '../../../../../../packages/factory-db/seed/cost-sheets'
 import { seed as seedPricing } from '../../../../../../packages/factory-db/seed/pricing'
+import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -27,6 +29,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
  * row and with a reason; ON → KEPT by the same person (APPROVED, keptAloneReason, frozen standards written) and the price against cost
  * reads it as kept; the same cost again → SAME_AS_KEPT; a moved cost the same day → KEPT_TODAY. Made-up people and figures.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/costing/keep`. Written, not run (Owner rule: checks at the end).
+ * owr-s4-12 ("agreed" means one thing): P1's price LIST is not an agreed price — Price against cost has no row until P1 agrees this
+ * year's prices for the jacket in Cowhide (the agreed prices seed's leather; 1–50 430.00 AGREED, 51+ 420.00 an OFFER).
  */
 
 let db: MigratedDatabase
@@ -39,6 +43,10 @@ const tenant = id('tenant')
 const companyA = id('company:A')
 const jacket = id('product:style:JKT-01')
 const revision1 = id('product:revision:JKT-01:1')
+const P1 = id('party:P1')
+const seedOwner = id('actor')
+const thisYear = Number.parseInt(businessDate(new Date()).slice(0, 4), 10)
+let leather: AgreedPricesSeed['leather']
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const key = () => `t-${run}-${++keys}`
@@ -77,6 +85,18 @@ async function refusal(session: string, url: string, payload: unknown, code: str
 const pacUrl = `/costing/styles/${jacket}/price-against-cost?revisionId=${revision1}`
 const keepUrl = `/costing/styles/${jacket}/revisions/${revision1}/keep`
 const sheetOf = async (sheetId: string) => (await admin('SELECT state::text AS state, "createdById", "approvedById", "keptAloneReason", "approvalTaskId", "sheetVersion" FROM "CostSheet" WHERE id = $1', [sheetId]))[0]!
+/** owr-s4-12: P1's agreed prices of this year for the jacket in Cowhide — 1–50 430.00 (AGREED), 51+ 420.00 (an OFFER: it prices drafts, so it counts). */
+async function agreeThisYear(): Promise<void> {
+  const step1 = newId()
+  const step51 = newId()
+  await admin(`INSERT INTO "AgreedPriceStep" (id, "tenantId", "partyId", year, "fromQty", seq, version, "createdById") VALUES ($1, $2, $3, $4, 1, 0, 1, $5), ($6, $2, $3, $4, 51, 1, 1, $5)`, [step1, tenant, P1, thisYear, seedOwner, step51])
+  await admin(
+    `INSERT INTO "AgreedPrice" (id, "tenantId", "companyId", "partyId", year, "styleId", "materialValueId", "stepId", "unitPrice", currency, state, "offeredAt", "offeredById", "agreedAt", "agreedById", version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 430.00, 'EUR', 'AGREED', now() - interval '1 hour', $9, now(), $9, 1),
+            ($10, $2, $3, $4, $5, $6, $7, $11, 420.00, 'EUR', 'OFFER', now(), $9, NULL, NULL, 1)`,
+    [newId(), tenant, companyA, P1, thisYear, jacket, leather.cow, step1, seedOwner, newId(), step51],
+  )
+}
 const frozenKept = async () => admin<{ unitCost: string; breakdown: Json }>(`SELECT s."unitCost"::text AS "unitCost", s.breakdown FROM "StandardCost" s JOIN "Item" i ON i.id = s."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v."styleId" = $1 AND s."companyId" = $2 AND s.status = 'FROZEN' AND s.breakdown->>'basis' = 'KEEP'`, [jacket, companyA])
 
 beforeAll(async () => {
@@ -85,6 +105,8 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: NS })
   await seedCostSheets({ db: database, namespace: NS })
   await seedPricing({ db: database, namespace: NS })
+  // owr-s4-12: the leather an agreed price is for (the seed's own grid is for NEXT year: unused today).
+  leather = (await seedAgreedPrices({ db: database, namespace: NS })).leather
   await database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: new Date(), actorId: newId() }))
   const roles = new Map((await admin<{ id: string; key: string }>('SELECT id, key FROM "Role" WHERE "tenantId" = $1', [tenant])).map((row) => [row.key, row.id]))
   for (const [person, userId] of Object.entries(PEOPLE) as Array<[keyof typeof PEOPLE, string]>) {
@@ -114,12 +136,25 @@ describe('price against cost (3.1)', () => {
     }
   })
 
+  it('has no row while no customer has an agreed price — P1\'s price list is not one (owr-s4-12)', async () => {
+    // P1's list prices the jacket (SEED-PL-P1: 420.00, RED 430.00): no row ("No customer has an agreed price for this product yet.").
+    const answer = await ok('owner', 'GET', pacUrl)
+    expect(answer.rows).toEqual([])
+    // The lowest price that keeps the target needs no agreed price.
+    expect(Number(answer.lowestPriceForTarget)).toBeGreaterThanOrEqual(Number(answer.kept?.amount ?? answer.costNow))
+  })
+
   it('lists P1\'s agreed prices of the jacket against ONE cost: margin = (price − cost) ÷ price, the flag against the target', async () => {
+    await agreeThisYear()
     const answer = await ok('owner', 'GET', pacUrl)
     expect(answer.currency).toBe('EUR')
     expect(answer.costNow, 'the seed\'s jacket costs completely').not.toBeNull()
     const prices = answer.rows.map((row: Json) => [row.customer.code, row.material, row.minQty, Number(row.price)])
-    expect(prices).toEqual(expect.arrayContaining([expect.arrayContaining([420]), expect.arrayContaining([430])]))
+    // One row per agreed (or offered) price — customer · leather · step — and no list row.
+    expect(prices).toEqual([
+      ['SEED-C1', 'Cowhide', 1, 430],
+      ['SEED-C1', 'Cowhide', 51, 420],
+    ])
     for (const row of answer.rows) {
       const cost = Number(row.cost)
       expect(cost).toBe(Number(answer.kept?.amount ?? answer.costNow))

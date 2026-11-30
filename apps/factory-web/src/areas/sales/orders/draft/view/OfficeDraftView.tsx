@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
-import { CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
+import { Check, CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
 import { Banner, Card, SummaryTable, Tabs } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
@@ -94,7 +94,8 @@ export interface OfficeDraftModel {
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
   mayConfirm: boolean
-  /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right). */
+  /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
+   * owb-of-wf5: and whose lines it changes and takes out. */
   sentAdds?: boolean
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
@@ -192,7 +193,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         uploads: model.uploads,
         keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],
         customer: model.customer?.name ?? null,
-        sentAdds: model.sentAdds === true, // owb-of-wf3: its Lines tab offers "Add a line"
+        sentAdds: model.sentAdds === true, // owb-of-wf3: its Lines tab offers "Add a line"; owb-of-wf5: and changes and takes out its lines
       }}
       actions={{
         onHeader: actions?.onHeader,
@@ -369,7 +370,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
         primary: confirmable ? (
           <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {f('act.confirm')}
+            {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
+            <Check size={14} aria-hidden /> {f('act.confirm')}
           </Button>
         ) : undefined,
       }}

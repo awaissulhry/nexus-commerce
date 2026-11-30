@@ -12,7 +12,6 @@
     "some": "Columns · {n}…",
     "none": "Add a column…"
   },
-  "total": "{pieces} pieces in all",
   "removed": {
     "title": "Lines taken out",
     "line": "Line {seq} is taken out: {words}.",
@@ -34,6 +33,12 @@
   "copy": "Copy line {seq}",
   "takeOut": "Take line {seq} out",
   "dropPending": "Take the new line out",
+  "openBig": "Open the mockup of line {seq}",
+  "notes": {
+    "show": "Notes of this line",
+    "hide": "Hide the notes of this line",
+    "onOrder": "On the order — the factory sees it"
+  },
   "sizes": {
     "mtm": "Made to measure",
     "mtmPeople_one": "Made to measure · {count} person",
@@ -145,8 +150,7 @@
     },
     "mode": {
       "sent": "Sent by the customer: it reads until you confirm it or the customer takes it back.",
-      "confirmed": "Confirmed: change it with Amend.",
-      "sentAdds": "Sent by the customer: its lines read until you confirm it. You may add a line; the Confirm window asks what it still needs."
+      "confirmed": "Confirmed: change it with Amend."
     },
     "price": {
       "factory": "no list price yet",

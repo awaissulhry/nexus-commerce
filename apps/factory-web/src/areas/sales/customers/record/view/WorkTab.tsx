@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Eye, ShoppingBag } from 'lucide-react' // F-OP-203: the segments' icons; owr-s2-10b: the card's bag
+import { Building2, Eye, ShoppingBag, X } from 'lucide-react' // F-OP-203: the segments' icons; owr-s2-10b: the card's bag; owr-s2-10c: Show all
 import { Section } from '../../../../../lib/record-sections/Kit' // owr-s2-10b step 3 (O10): the design's card around the band
 import { workCardAnswerOf } from '../work-band' // owr-s2-10b step 3 (O10)
 import type { Translate } from '../../../../../lib/i18n/messages' // owr-s2-10b step 3 (O10)
+import type { ListColumnGroup } from '../../../../../list-frame/ListFrame' // owr-s2-10c step 3 (O10a)
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components' // F-CP-113: the made order announced
 import { useT } from '../../../../../lib/i18n/provider'
@@ -55,7 +56,8 @@ import { NAMESPACE as SHEET_NS, phasePhrase } from '../../../orders/list/sheet/m
 import { IN_PRODUCTION_VIEW } from '../use-customer-work'
 import { bandOf, chipsOf, groupShown, whysOf, type BandGroup } from '../work-band'
 import { beforeLineOf, NO_BEFORE_ORDER, type BeforeOrderCounts } from '../before-order'
-import { WorkBand, type WorkBandActions, type WorkBandModel } from './WorkBand'
+import type { WorkBandActions, WorkBandModel } from './WorkBand' // owr-s2-10c step 3: the card draws the band's model as the design (WorkCard)
+import { WorkCardBody, WorkCardInfo } from './WorkCard' // owr-s2-10c step 3 (O10a)
 // ---- end F-CW-101
 import { WorkLayoutTools } from '../work-layout' // F-CW-103: the Work tab's own browser layout
 // ---- F-CW-302 (10-design §3.6; S35): the foot line — the order the rows stand in and the customer's urgency state (host-only) ----
@@ -235,6 +237,19 @@ export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freez
 /** cw fx5 (walk W-5, W-14): no menu button in the header of a narrow fixed column — "Promised" / "Promesso" whole beside its sort mark (Picture, New messages and ⋯ have none already). */
 export const WORK_PLAIN_HEADS: readonly string[] = Object.freeze(['picture', 'promised', 'newMessages'])
 
+// ---- owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid :184 `tr.strip`: ORDER slate · WHAT slate · WORK orange (3) · TALK blue) ----
+/** The design's strip over the Work columns, drawn by the list frame's ONE `columnGroups`: every Work column that joins a wider room rides with WORK. */
+export const WORK_COLUMN_GROUPS: ReadonlyArray<{ readonly id: string; readonly key: string; readonly tone: ListColumnGroup['tone']; readonly columns: readonly string[] }> = Object.freeze([
+  { id: 'order', key: 'customers.work.cols.order', tone: 'slate', columns: ['picture', 'number'] },
+  { id: 'what', key: 'customers.work.cols.what', tone: 'slate', columns: ['subject'] },
+  { id: 'work', key: 'customers.work.cols.work', tone: 'orange', columns: ['status', 'whereItIs', 'promised', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'] },
+  { id: 'talk', key: 'customers.work.cols.talk', tone: 'blue', columns: ['newMessages'] },
+])
+/** The strip's groups in the page's words (`t` = parties). */
+export function workColumnGroupsOf(t: Translate): ListColumnGroup[] {
+  return WORK_COLUMN_GROUPS.map((group) => ({ id: group.id, label: t(group.key), tone: group.tone, columns: group.columns }))
+}
+
 // ---- cw fx7 (third look N-1): adding columns never takes "Where it is" under the 275 px it has beside the thread ----
 /** The room "Where it is" keeps in EVERY room: what it has beside the open thread at 1440 (two chips and the pieces line fit). */
 export const WORK_WHERE_ROOM = 275
@@ -399,6 +414,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
   const t = useT('parties')
   const o = useT('orders')
   const s = useT(SHEET_NS) // F-CW-101
+  const workGroups = useMemo(() => workColumnGroupsOf(t), [t]) // owr-s2-10c step 3 (O10a)
   const d = useT('sales-orders-depth') // cw fx5 (W-11): our priority's level words
   const params = useSearchParams()
   // ---- F-CP-113: "Add the lines" opens the ONE lines editor (the New order page's own) in a large window here: no page hop, no
@@ -485,6 +501,8 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
       ...(price ? [{ id: NOT_EQUAL_VIEW, label: t('customers.work.view.notEqual'), active: notEqual }] : []), // F-CP-141
     ],
     preset: workPreset(rows, waiting, columnSet === 'money' /* F-CP-141: the Not equal view opens on the money columns; F-CP-105: the toggle on every view */, workRoom.joined /* F-CW-103; cw fx8: the columns join one at a time */),
+    // owr-s2-10c step 3 (O10a; prototype rec.js ordersGrid `tr.strip`): ORDER · WHAT · WORK · TALK over the Work columns (none on Money).
+    ...(columnSet === 'money' ? {} : { columnGroups: workGroups }),
     // F-CW-103 (S11): by the tab's own room (the sheet then asks no window). F-CW-104 (10-design §3.8): the Money set's wide columns
     // (Picture · Promised · Paid) return as soon as the row fits whole — from the `wide` room.
     wide: columnSet === 'money' ? workRoom.room !== 'base' : workRoom.room === 'widest',
@@ -596,8 +614,27 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
         <RequestDoorNoticeBanner door={door} />
         {/* owr-s2-10b step 3 (O10; prototype rec.js work: sec({ title:`All orders of ${name}`, icon:'bag', tone:'orange', n, answer })): the
             band INSIDE the design's card — the bag tile, the title, the count, "n orders in work, m delivered. Each order is in one group." */}
-        <Section id="cw-all" icon={<ShoppingBag aria-hidden />} tone="orange" title={t('customers.work.band.all', { customer: party.name })} count={picture.total} answer={workCardAnswer(workCardAnswerOf(picture), t)}>
-          <WorkBand model={bandModel} actions={bandActions} />
+        {/* owr-s2-10c step 3 (O10a; prototype rec.js work :200-203): the card's body as the design — the six counter tiles, the yellow line
+            "What waits:", the row "Before an order: …"; "Show all" is the card's button while a group is shown; the band's extras in its ⓘ. */}
+        <Section
+          id="cw-all"
+          icon={<ShoppingBag aria-hidden />}
+          tone="orange"
+          title={t('customers.work.band.all', { customer: party.name })}
+          count={picture.total}
+          answer={workCardAnswer(workCardAnswerOf(picture), t)}
+          info={<WorkCardInfo model={bandModel} />}
+          buttons={
+            shownGroup
+              ? [
+                  <Button key="all" size="sm" onClick={showAll}>
+                    <X size={14} aria-hidden /> {t('customers.work.card.showAll')}
+                  </Button>,
+                ]
+              : []
+          }
+        >
+          <WorkCardBody model={bandModel} actions={bandActions} quotesHref={`${prefix}${basePath}?tab=quotes`} />
         </Section>
         {gone && (
           <p className="fw-cw-line" role="status">

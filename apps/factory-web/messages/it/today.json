@@ -37,6 +37,7 @@
       "PAPER": "Pagina persa o rovinata"
     },
     "changesNone": "Ancora nessuna modifica.",
-    "whoDepartment": "Reparto {name}"
+    "whoDepartment": "Reparto {name}",
+    "deptTile": "{no} · {name}"
   }
 }

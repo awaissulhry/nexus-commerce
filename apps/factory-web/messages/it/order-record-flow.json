@@ -282,7 +282,8 @@
     },
     "lines": {
       "sizes": "Taglie",
-      "sizesOpen": "Cambia le taglie di {line}"
+      "sizesOpen": "Cambia le taglie di {line}",
+      "total": "totale"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",
@@ -297,7 +298,6 @@
       "place": "Posiziona il codice…",
       "strip": "I mockup delle righe",
       "thumb": "Mockup del pezzo {i}",
-      "close": "Chiudi",
       "drawing": "La pagina si sta disegnando…",
       "failed": "Questa pagina non si può disegnare.",
       "region": {
@@ -310,7 +310,16 @@
         "BOTTOM_LEFT": "in basso a sinistra",
         "BOTTOM_MIDDLE": "in basso al centro",
         "BOTTOM_RIGHT": "in basso a destra"
-      }
+      },
+      "bigSub": "Pagina {size} · fronte e retro",
+      "before": "La pagina prima",
+      "next": "La pagina dopo",
+      "smaller": "Più piccola",
+      "bigger": "Più grande",
+      "zoom": "{pct}%",
+      "whole": "Pagina intera",
+      "download": "Scarica",
+      "downloadFailed": "Non è stato possibile scaricare il file. Riprova."
     },
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
@@ -319,9 +328,10 @@
       "lead": "{now} → poi {next}.",
       "leadOnly": "Ora in {now}.",
       "passed": "Passati:",
-      "ready": "Pronti {k} di {n}",
       "onIt": "Ci lavora:",
-      "ask": "Chiedi un aggiornamento"
+      "ask": "Chiedi un aggiornamento",
+      "readyWord": "Pronti",
+      "of": "di {n}"
     },
     "baskets": {
       "title": "Cesti",
@@ -347,9 +357,9 @@
       "notSet": "non impostata",
       "date": "Nuova data promessa",
       "why": "Perché (se vuoi)",
-      "whyNone": "Nessun motivo",
       "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
-      "save": "Salva la promessa"
+      "save": "Salva la promessa",
+      "whyPh": "Per esempio: la pelle è arrivata in ritardo"
     },
     "money": {
       "takingOut": "Il pagamento viene tolto…",
@@ -357,7 +367,7 @@
       "undo": "Annulla"
     },
     "confirm": {
-      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull'ordine: scheda Produzione, “Cambia la promessa…”."
+      "promiseNote": "Prometti questo giorno. Il cliente lo vede. Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: scheda Produzione, “Cambia la promessa…”."
     },
     "band": {
       "people": "Le persone di questo ordine",
@@ -366,7 +376,8 @@
     },
     "withSales": {
       "title": "Questo ordine è con le vendite.",
-      "body": "Non sei su questo ordine. Le vendite te lo danno quando serve la designer."
+      "body": "Lo vedi quando è chiesto un lavoro di grafica, o quando è confermato.",
+      "head": "Presso le vendite"
     },
     "draftTabs": {
       "production": "Produzione",
@@ -389,6 +400,101 @@
       "noFiles": "Ancora nessun file, e niente è chiesto.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} file."
+    },
+    "floorAsk": {
+      "title": "Domande dal reparto",
+      "asks": "chiede al {to}: {what}",
+      "floorAsks": "Il reparto chiede al {to}: {what}",
+      "to": {
+        "DESIGNER": "designer",
+        "TEAM_LEADER": "capo squadra"
+      },
+      "what": {
+        "ASK_LOGO": "Manca il logo",
+        "ASK_PATCH": "Manca la toppa",
+        "ASK_TO_PATCH": "Mandalo alla squadra toppe",
+        "ASK_UNCLEAR": "Disegno non chiaro",
+        "ASK_OTHER": "Altro (voce)"
+      },
+      "state": {
+        "ASKED": "Chiesta",
+        "TAKEN": "Ci sta lavorando",
+        "WITH_CUSTOMER": "Dal cliente"
+      },
+      "askCustomer": "Chiedi al cliente",
+      "giveAnswer": "Dai la risposta al reparto…",
+      "busy": "Una domanda sta andando al cliente.",
+      "waits_one": "{count} domanda dal reparto aspetta.",
+      "waits_other": "{count} domande dal reparto aspettano.",
+      "window": "La risposta del cliente",
+      "askedAt": "chiesta alle {at}",
+      "field": "Che cosa ha risposto il cliente?",
+      "placeholder": "Per esempio: usate il logo del file 2026.",
+      "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
+      "send": "Dai la risposta al reparto"
+    },
+    "accept": {
+      "ask": "Chiedi a {customer} di accettare",
+      "noBuyer": "Il cliente non ha un compratore con un’e-mail: aggiungine uno sul cliente (il ruolo Ordini)."
+    },
+    "charge": {
+      "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",
+      "label": "Per che cosa è il costo",
+      "labelHint": "Per esempio: supplemento urgenza",
+      "amount": "L’importo del costo",
+      "amountHint": "0",
+      "add": "Aggiungi un costo",
+      "problem": {
+        "label": "Scrivi per che cosa è il costo.",
+        "long": "Le parole di un costo hanno al massimo 120 caratteri.",
+        "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
+      }
+    },
+    "info": {
+      "where": "Dove si trova l’ordine ora. Sposta un cesto nella scheda Produzione.",
+      "asks": "Cosa aspetta una risposta, e il collegamento a ogni modifica.",
+      "people": "Le persone che lavorano a questo ordine. Sono nella sua chat.",
+      "dates": "Le date che contano per questo ordine.",
+      "linked": "I documenti che appartengono a questo ordine.",
+      "facts": "I dati fissi dell’ordine."
+    },
+    "steps": {
+      "list": "I passi fino alla spedizione",
+      "CONFIRMED": "Confermato",
+      "PRINTED": "Stampato",
+      "IN_PRODUCTION": "In produzione",
+      "QUALITY": "Controllo qualità",
+      "PACKED": "Imballato",
+      "SHIPPED": "Spedito"
+    },
+    "restrictShort": "Riserva",
+    "holds": {
+      "nothing": "Niente ferma questo ordine.",
+      "stops_one": "{count} cosa ferma questo ordine.",
+      "stops_other": "{count} cose fermano questo ordine.",
+      "noQuestion": "Nessuna domanda aspetta una risposta.",
+      "questions_one": "{count} domanda aspetta una risposta.",
+      "questions_other": "{count} domande aspettano una risposta.",
+      "final": {
+        "PASSED": "Controllo qualità: superato.",
+        "FAILED": "Controllo qualità: non superato.",
+        "WAITING": "Controllo qualità: in attesa."
+      },
+      "put": "Metti in pausa…",
+      "restricted": "Riservato: in reparto lo vede solo un operaio nominato."
+    },
+    "dates": {
+      "promised": "Promesso per il",
+      "moved_one": "Spostato {count} volta.",
+      "moved_other": "Spostato {count} volte.",
+      "never": "Mai spostato.",
+      "none": "Nessuna promessa ancora. Si fissa quando l’ordine è confermato."
+    },
+    "waiting": {
+      "onUs": "In attesa da noi",
+      "onCustomer": "In attesa di {customer}",
+      "still": "Ancora da fare",
+      "production": "Produzione"
     }
   }
 }

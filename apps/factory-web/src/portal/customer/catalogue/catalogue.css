@@ -208,6 +208,19 @@ button.fw-pcat-name:focus-visible {
   min-width: 0;
 }
 
+/* owr-s4-11 (look SP-P8; design v2.css:854 `.mfield .pchip`): the Type chips are the design's 34 px pills, padding 0 13 px, 12.5 px words;
+   on a phone 44 px (design q-tech.css:100 `.mfield .pchip`) — the DS chip re-dressed by size alone (DS tokens, no colour). */
+.fw-pcat-new-chips .nds-fchip {
+  height: 34px;
+  padding: 0 13px;
+  font-size: var(--nds-font-size-sm-plus);
+}
+@media (max-width: 719px) {
+  .fw-pcat-new-chips .nds-fchip {
+    height: 44px;
+  }
+}
+
 .fw-pcat-new-note {
   margin: 0;
   color: var(--nds-text-2);
@@ -273,3 +286,40 @@ button.fw-pcat-name:focus-visible {
 .fw-pcat-pcard-sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-pcat-pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); margin-top: auto; padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
 .fw-pcat-none { margin: 0; display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+
+/* ── owr-s4-11 (look SP-P9 / SP-5 page; prototype prod.js:61-65 prodBand, portal; css v2.css:60 `.pic`, base.css:119 `.band .ref`): the
+   product band's own face — the picture 36 px (corner 8, a subtle line, the sunken ground), the ref "Your design" in the second text
+   colour, and the Active chip in the design's emerald (the grid's emerald tone, as the office band's Active: owb-pd-wf2). DS tokens only. */
+.fw-pprod-bandpic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: 8px;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-muted);
+}
+.fw-pprod-bandpic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fw-pprod-bandref {
+  font-size: var(--nds-font-size-base);
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}
+.nds-pill.fw-pprod-active {
+  color: var(--nds-grid-tone-emerald-fg);
+  background: var(--nds-grid-tone-emerald-bg);
+}
+/* the design hides the ref under 1280 px of room (base.css:166 `.portal .band .ref{display:none}`) */
+@media (max-width: 1279px) {
+  .fw-pprod-bandref {
+    display: none;
+  }
+}

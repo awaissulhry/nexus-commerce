@@ -83,6 +83,12 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* owr-s2-16 (look round 2 S2-16; prototype office.js officeModal confirm): in the Confirm window the open details stand on their own lines
+   with room above and below (never pressed under the heading or on the sentence after them). */
+.fw-od-dialog .fw-od-notes {
+  margin-block: var(--nds-space-8);
+}
+
 .fw-od-note {
   display: flex;
   align-items: flex-start;
@@ -623,3 +629,11 @@
 .fw-odw-remake-words { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .fw-odw-remake-words strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
 .fw-odw-remake-words small { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+/* owr-s2-17 (look S2-5; prototype portal.js `aside.cmp-side` + v2.css:1269-1273): the New order window's ONE side panel — the order at
+   one look, Still open, What happens next — one card, a thin line between its parts, the heads small capital labels. DS tokens only. */
+.fw-odw-panel { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.fw-odw-panel > * + * { border-top: 1px solid var(--nds-border-subtle); padding-top: var(--nds-space-14); }
+.fw-odw-cap { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--nds-text-2); }
+/* owr-s2-17: a file over the window — its dashed edge (prototype v2.css:832 `.cmp.drop`). */
+.fw-odw.is-drop { outline: 3px dashed var(--nds-primary); outline-offset: -6px; border-radius: var(--nds-radius-lg); }

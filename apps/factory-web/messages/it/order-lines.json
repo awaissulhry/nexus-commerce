@@ -12,7 +12,6 @@
     "some": "Colonne · {n}…",
     "none": "Aggiungete una colonna…"
   },
-  "total": "{pieces} pezzi in tutto",
   "removed": {
     "title": "Righe tolte",
     "line": "La riga {seq} è stata tolta: {words}.",
@@ -34,6 +33,12 @@
   "copy": "Copiate la riga {seq}",
   "takeOut": "Togliete la riga {seq}",
   "dropPending": "Togliete la nuova riga",
+  "openBig": "Aprite il mockup della riga {seq}",
+  "notes": {
+    "show": "Note di questa riga",
+    "hide": "Nascondete le note di questa riga",
+    "onOrder": "Sull’ordine — la fabbrica la vede"
+  },
   "sizes": {
     "mtm": "Su misura",
     "mtmPeople_one": "Su misura · {count} persona",
@@ -145,8 +150,7 @@
     },
     "mode": {
       "sent": "Inviato dal cliente: resta in lettura finché non lo confermi o il cliente lo ritira.",
-      "confirmed": "Confermato: cambialo con Modifica.",
-      "sentAdds": "Inviato dal cliente: le sue righe restano in lettura finché non lo confermi. Puoi aggiungere una riga; la finestra di conferma chiede ciò che le manca."
+      "confirmed": "Confermato: cambialo con Modifica."
     },
     "price": {
       "factory": "ancora nessun prezzo di listino",

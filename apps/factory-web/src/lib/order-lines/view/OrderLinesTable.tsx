@@ -1,7 +1,7 @@
 'use client'
 
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { Check, Columns3, Copy, FileText, Hourglass, Image as ImageIcon, Plus, Undo2, X } from 'lucide-react'
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, Columns3, Copy, Eye, FileText, Hourglass, Image as ImageIcon, Info, MessageSquare, Plus, Undo2, X } from 'lucide-react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import type { Room } from '../../window-shell/model'
@@ -63,14 +63,22 @@ export interface OrderLinesModel {
   /**
    * owb-of-wf3 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a draft, a sent
    * or a confirmed order): in 'sent' the host may still ADD a line — "Add a line", the new line's Model picked and saved on that first
-   * pick (as in a draft); every saved line still reads, and what the new line leaves open the host's Confirm window asks. Absent: a
-   * sent order reads (the portal's).
+   * pick (as in a draft). owb-of-wf5 (canEditOrder again; sheet.js `can`, rec.js mayOut): and the saved lines write as a draft's too —
+   * Model, Material, Sizes, Pieces — and a line is taken out (never the last one); no Copy and no "Put it back" there (the design has
+   * neither on a sent order), and no mode line. Absent: a sent order reads (the portal's).
    */
   readonly sentAdds?: boolean
+  /**
+   * owr-s2-17 (S1's look round 09:4x: the order page's Lines cut at the right at a 974 px page; prototype rec.js linesTab "THE TABLE
+   * FOLLOWS ITS ROOM": `data-stackw` = the columns' least widths, fitTables) — 'least': the table turns into one card a line as soon as
+   * its room is narrower than its columns' least widths (never cut, never a hidden sideways scroll); absent: cards only in a phone-sized
+   * room (the New order window keeps its table).
+   */
+  readonly stack?: 'least'
 }
 
-/** The keys the office says in its own words. owb-of-wf3: + 'mode.sentAdds' (the office's only). */
-const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted', 'mode.sentAdds'])
+/** The keys the office says in its own words. owb-of-wf5: 'mode.sentAdds' gone (a sent order the office writes has no mode line). */
+const OFFICE_KEYS: ReadonlySet<string> = new Set(['col.price', 'mode.sent', 'mode.confirmed', 'price.factory', 'price.aria', 'pieces.counted'])
 
 /** owb-po-lm2d: a column's least width in rem (the model wide; the Material select whole: "Not decided yet"; the rest as before). */
 export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, material: 10.5, other: 7.5 }
@@ -78,9 +86,11 @@ export const COLUMN_MIN_REM: Readonly<Record<string, number>> = { model: 11, mat
 /** The grid's columns: the line mark, each head at its least width (the model 2 shares, the rest 1), the row's buttons. */
 export function gridStyleOf(heads: ReadonlyArray<{ readonly min: number }>): CSSProperties {
   const tracks = heads.map((head, index) => `minmax(${head.min}rem, ${index === 0 ? 2 : 1}fr)`).join(' ')
-  const least = 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
-  return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${least}rem` } as CSSProperties
+  return { '--fw-ol-template': `2.75rem ${tracks} 5rem`, '--fw-ol-least': `${leastRemOf(heads)}rem` } as CSSProperties
 }
+
+/** owr-s2-17: the table's least width in rem — the line mark, each column at its least, the row's buttons. */
+export const leastRemOf = (heads: ReadonlyArray<{ readonly min: number }>): number => 2.75 + 5 + heads.reduce((sum, head) => sum + head.min, 0)
 
 export type AskField = 'model' | 'material' | 'pieces'
 
@@ -110,6 +120,8 @@ export interface OrderLinesActions {
   readonly onRefused?: (rowId: string, words: string) => void
   /** Confirmed: a typed change becomes an ask (web B wires it, po6); absent: a confirmed order reads. */
   readonly onAsk?: (rowId: string, field: AskField, value: string) => void
+  /** owr-s2-19 step 2: a line's picture pressed (a row with `opensBig`): the host opens its design file big; the picture gets the focus back. */
+  readonly onOpenBig?: (rowId: string, returnTo: HTMLElement | null) => void
 }
 
 /**
@@ -118,6 +130,12 @@ export interface OrderLinesActions {
  */
 export const LINES_CARDS_BELOW = 520
 export const linesRoomOf = (width: number): Room => (width > 0 && width < LINES_CARDS_BELOW ? 'narrow' : 'wide')
+
+/** owr-s2-17 (`stack: 'least'`): cards below the columns' least widths (1 rem = 16 px), and always in a phone-sized room; 0 = not measured. */
+export const stackRoomOf = (width: number, leastRem: number): Room => (width > 0 && width < Math.max(LINES_CARDS_BELOW, leastRem * 16) ? 'narrow' : 'wide')
+
+/** The room's width as measured (a module's own function: `useRoomWidth` measures again only when it changes). */
+const widthOf = (width: number): number => width
 
 /** The arrow keys: ← → in a row, ↑ ↓ between rows (a text field keeps ← → for its caret; a list keeps ↑ ↓ for its choices). */
 function moveInGrid(event: KeyboardEvent<HTMLDivElement>) {
@@ -163,15 +181,15 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   const model = useHeldModel(given)
   const words = useDoorWords(model.door)
   const { t } = words
-  const measured = useRoomWidth(linesRoomOf, 'wide')
-  const room = model.room ?? measured.value
+  const measured = useRoomWidth(widthOf, 0)
   const asks = model.mode === 'confirmed' && actions?.onAsk !== undefined
-  const modeHeld = modeHeldOf(model.mode, asks)
-  const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
-  const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const draft = model.mode === 'draft'
   // owb-of-wf3: a sent order that still takes a new line (the office): "Add a line" and the new line's row write as in a draft.
+  // owb-of-wf5: and its saved lines too (the design's canEditOrder): no mode line, take-out while more than one line, no Copy.
   const sentAdds = model.mode === 'sent' && model.sentAdds === true
+  const modeHeld = sentAdds ? null : modeHeldOf(model.mode, asks)
+  const lineHeld = model.writeHeld ?? (modeHeld ? t(modeHeld) : null)
+  const ownHeld = model.writeHeld ?? (model.mode === 'shipped' ? t('mode.shipped') : null)
   const adds = draft || sentAdds
   const fixed = FIXED_COLUMNS[model.layout ?? 'draft']
   const factory = model.prices?.factory === true
@@ -181,15 +199,26 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
     ...model.columns.map((column) => ({ words: column.name, num: false, min: COLUMN_MIN_REM.other })),
     ...(model.prices ? [...(factory ? [{ words: t('col.factory'), num: true, min: COLUMN_MIN_REM.other }, { words: t('col.lineTotal'), num: true, min: COLUMN_MIN_REM.other }] : []), { words: t('col.price'), num: true, min: COLUMN_MIN_REM.other }] : []),
   ]
+  // owr-s2-17: the room — given (the design index, the tests), else measured: by the columns' least widths (`stack`), else a phone's.
+  const room = model.room ?? (model.stack === 'least' ? stackRoomOf(measured.value, leastRemOf(heads)) : linesRoomOf(measured.value))
   const pieces = piecesOfRows(model.rows)
-  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft, asks }
-  // owb-of-wf3: the new line's row of a sent order writes as a draft's (its Model saves it); the saved lines keep `ctx` (they read).
-  const pendingCtx: RowContext = sentAdds ? { ...ctx, lineHeld: model.writeHeld, draft: true } : ctx
+  // owr-s2-19 step 3 (P/rec.js:375 `leNote`): which lines show their notes row — a line that holds a note opens at first; the icon toggles.
+  const [notesShown, setNotesShown] = useState<Readonly<Record<string, boolean>>>({})
+  const notes: RowNotes = {
+    open: (row) => notesShown[row.id] ?? Boolean(row.note),
+    toggle: (rowId, open) => setNotesShown((current) => ({ ...current, [rowId]: !open })),
+  }
+  // owb-of-wf5: every row of a sent order the office writes, the new line's and the saved ones, writes as a draft's (rec.js mayOut:
+  // take-out on draft · sent while more than one line; Copy is the draft's only).
+  const ctx: RowContext = { words, model, actions, lineHeld, ownHeld, draft: adds, asks, copies: draft, takesOut: draft || (sentAdds && model.rows.length > 1), notes }
   return (
     <section ref={measured.ref} className={`fw-ol fw-ol-${room}`} aria-label={t('title')}>
-      {modeHeld ? <p className="fw-ol-mode">{t(sentAdds ? 'mode.sentAdds' : modeHeld)}</p> : null}
+      {modeHeld ? <p className="fw-ol-mode">{t(modeHeld)}</p> : null}
       {model.rows.length === 0 && !model.pending ? (
-        <p className="fw-ol-quiet">{t('empty')}</p>
+        // owr-s2-17 (look S2-5; P/portal.js composeWin `cmp-none`): "ⓘ No line yet. …" — the info mark before the words.
+        <p className="fw-ol-quiet fw-ol-none">
+          <Info size={14} aria-hidden /> {t('empty')}
+        </p>
       ) : room === 'narrow' ? (
         <ul className="fw-ol-cards" aria-label={t('title')}>
           {model.rows.map((row, index) => (
@@ -199,7 +228,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
           ))}
           {model.pending ? (
             <li className="fw-ol-card" id="line-new">
-              <Cells ctx={pendingCtx} row={null} index={model.rows.length} card />
+              <Cells ctx={ctx} row={null} index={model.rows.length} card />
             </li>
           ) : null}
         </ul>
@@ -224,7 +253,7 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
             ))}
             {model.pending ? (
               <div role="row" id="line-new" className="fw-ol-row" aria-rowindex={model.rows.length + 2}>
-                <Cells ctx={pendingCtx} row={null} index={model.rows.length} />
+                <Cells ctx={ctx} row={null} index={model.rows.length} />
               </div>
             ) : null}
           </div>
@@ -256,9 +285,8 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
                 </>
               ) : null}
             </span>
-          ) : (
-            <strong className="fw-ol-total">{t('total', { pieces: words.count(pieces) })}</strong>
-          )
+          ) : // owr-s2-17 (look M-49 / M-109; prototype rec.js linesTab): the order page's card says its pieces in its head — no "N pieces in all".
+          null
         ) : null}
       </div>
       {draft && model.removed.length > 0 && actions?.onPutBack ? (
@@ -277,6 +305,12 @@ export function OrderLinesTable({ model: given, actions, foot, columnsDoor = 'fo
   )
 }
 
+/** owr-s2-19 step 3: a line's notes row — shown or not, and the icon's toggle. */
+interface RowNotes {
+  readonly open: (row: LineRow) => boolean
+  readonly toggle: (rowId: string, open: boolean) => void
+}
+
 interface RowContext {
   readonly words: LinesWords
   readonly model: OrderLinesModel
@@ -285,8 +319,15 @@ interface RowContext {
   readonly lineHeld: string | null
   /** Why the own values write nothing (words), or null. */
   readonly ownHeld: string | null
+  /** The line's cells write (a draft; owb-of-wf5: a sent order the office writes). */
   readonly draft: boolean
   readonly asks: boolean
+  /** owb-of-wf5: Copy a line (a draft's only). */
+  readonly copies: boolean
+  /** owb-of-wf5: Take out (a draft; a sent order the office writes, while it has more than one line: never the last one). */
+  readonly takesOut: boolean
+  /** owr-s2-19 step 3: the line's notes row. */
+  readonly notes: RowNotes
 }
 
 /** One line's cells: a grid row's cells, or a card's labelled fields (`card`). */
@@ -304,16 +345,12 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
         // owr-s2-12 (walk 112; prototype composeWin phone card — moved on purpose: a "Line 1" heading over a full-width Model): the line's
         // picture, then its model and its buttons on ONE row; its fields two by two under them (order-lines.css).
         <span className="fw-ol-cardhead" aria-label={t('line', { seq })}>
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       ) : (
         <span role="rowheader" className="fw-ol-n" aria-label={t('line', { seq })}>
           {/* owb-po-lm2: the line's picture place (the prototype's 40 px picture): its model's kind until the style's picture is read. */}
-          <span className="fw-ol-pic" aria-hidden>
-            {row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} /> : <ImageIcon size={16} />}
-          </span>
+          <LinePic row={row} seq={seq} words={words} actions={actions} />
         </span>
       )}
       {FIXED_COLUMNS[model.layout ?? 'draft'].map((id) =>
@@ -373,20 +410,24 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
       {model.prices ? (
         <div role={card ? undefined : 'gridcell'} className="fw-ol-cell fw-ol-num" data-cell={cell(col++)}>
           {label(t('col.price'))}
-          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={draft ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
+          {/* owb-of-wf5: the customer's own price is typed in a draft only (a sent order the office writes keeps it frozen: the money wall) */}
+          {row ? <PriceCell prices={model.prices} row={row} seq={seq} held={model.mode === 'draft' ? lineHeld : t('price.frozen')} words={words} actions={actions} hint={model.prices.factory !== true} /> : <span className="fw-ol-quiet">—</span>}
         </div>
       ) : null}
       <div role={card ? undefined : 'gridcell'} className="fw-ol-acts" data-cell={cell(col++)}>
+        {row && row.note !== undefined ? <NotesButton row={row} words={words} notes={ctx.notes} /> : null}
         {draft && row ? (
           <>
-            {actions?.onCopy ? (
+            {ctx.copies && actions?.onCopy ? (
               <Button size="sm" variant="quiet" aria-label={t('copy', { seq })} heldReason={lineHeld} onClick={() => actions.onCopy?.(row.id)}>
                 <Copy size={14} aria-hidden />
               </Button>
             ) : null}
-            <Button size="sm" variant="quiet" aria-label={t('takeOut', { seq })} heldReason={lineHeld} onClick={() => actions?.onTakeOut?.(row.id)}>
-              <X size={14} aria-hidden />
-            </Button>
+            {ctx.takesOut ? (
+              <Button size="sm" variant="quiet" aria-label={t('takeOut', { seq })} heldReason={lineHeld} onClick={() => actions?.onTakeOut?.(row.id)}>
+                <X size={14} aria-hidden />
+              </Button>
+            ) : null}
           </>
         ) : draft && !row ? (
           <Button size="sm" variant="quiet" aria-label={t('dropPending')} onClick={() => actions?.onDropPending?.()}>
@@ -394,7 +435,59 @@ function Cells({ ctx, row, index, card = false }: { ctx: RowContext; row: LineRo
           </Button>
         ) : null}
       </div>
+      {row && row.note !== undefined && ctx.notes.open(row) ? <NotesRow row={row} words={words} card={card} /> : null}
     </>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (look M-49; prototype rec.js:375 `ibtn('leNote', …, 'msg', open ? 'Hide the notes of this line' : 'Notes of this line',
+ * 'ghost')`): the line's notes icon, first of the row's buttons; it says whether its row is open.
+ */
+function NotesButton({ row, words, notes }: { row: LineRow; words: LinesWords; notes: RowNotes }) {
+  const open = notes.open(row)
+  const name = words.t(open ? 'notes.hide' : 'notes.show')
+  return (
+    <Button size="sm" variant="quiet" aria-label={name} title={name} aria-expanded={open} aria-controls={`line-notes-${row.id}`} onClick={() => notes.toggle(row.id, open)}>
+      <MessageSquare size={14} aria-hidden />
+    </Button>
+  )
+}
+
+/**
+ * owr-s2-19 step 3 (prototype rec.js:376 `tr.lnote`): under the line, across its cells — the eye, "On the order — the factory sees it" and the
+ * line's note (the customer and the factory both read it), or "—". Read only here: the line's note is written by the factory.
+ */
+function NotesRow({ row, words, card }: { row: LineRow; words: LinesWords; card: boolean }) {
+  return (
+    <div role={card ? undefined : 'gridcell'} id={`line-notes-${row.id}`} className="fw-ol-notes">
+      <span className="fw-ol-notes-h">
+        <Eye size={14} aria-hidden /> {words.t('notes.onOrder')}
+      </span>
+      {row.note ? <p className="fw-ol-note">{row.note}</p> : <p className="fw-ol-note fw-ol-quiet">—</p>}
+    </div>
+  )
+}
+
+/**
+ * The line's picture place: its picture (else its model's kind). owr-s2-19 step 2 (prototype rec.js:370 `btnpic` "Open the mockup of line
+ * N"): a row the host can open big (`opensBig`) makes the picture a button to `onOpenBig` (zoom-in); else it is a picture, hidden from
+ * a reader (the row's header names the line).
+ */
+function LinePic({ row, seq, words, actions }: { row: LineRow | null; seq: number; words: LinesWords; actions?: OrderLinesActions | undefined }) {
+  const face = row?.picture ? <img src={row.picture.url} alt="" /> : row?.model.kind === 'TEXT' ? <FileText size={16} aria-hidden /> : <ImageIcon size={16} aria-hidden />
+  if (row?.opensBig && actions?.onOpenBig) {
+    const name = words.t('openBig', { seq })
+    return (
+      <button type="button" className="fw-ol-pic is-big" aria-label={name} title={name} onClick={(event) => actions.onOpenBig?.(row.id, event.currentTarget)}>
+        {face}
+      </button>
+    )
+  }
+  return (
+    <span className="fw-ol-pic" aria-hidden>
+      {face}
+    </span>
   )
 }
 

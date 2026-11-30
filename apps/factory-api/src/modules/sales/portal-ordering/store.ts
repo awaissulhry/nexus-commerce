@@ -71,6 +71,9 @@ export const LINE_COLUMNS = {
   choices: true,
   // owr-s4-1 (S4's price swap, S2's yes): the leather picked — the agreed price's key (A/modules/pricing requestLinePricesOf).
   materialValueId: true,
+  // owb-of-wf4: OUR price typed by hand by the office (the price grain; null: the line follows the one price function). The ONE
+  // price of the line (A/modules/pricing requestLinePricesOf) takes it first; the accept carries it onto the order line.
+  handUnitPrice: true,
 } as const satisfies Prisma.PortalOrderRequestLineSelect
 
 export type RequestRow = Prisma.PortalOrderRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>

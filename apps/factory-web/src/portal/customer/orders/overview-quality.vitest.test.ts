@@ -277,8 +277,14 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
   })
 
   it('Italian: the same parts in Italian words, and the customer is "voi" (never "tu")', () => {
-    const text = textOf(draw({}, 'it'))
-    for (const words of ['Qualità e foto', 'Rilasciati dal controllo qualità', 'Ripresi', 'Controlli durante la produzione', 'Ispezione finale', 'Righe 1, 2', 'Aprite il rapporto', 'Blocchi', 'Foto', 'Condivisa il']) expect(text).toContain(words)
+    const html = draw({}, 'it')
+    const text = textOf(html)
+    for (const words of ['Qualità e foto', 'Rilasciati dal controllo qualità', 'Ripresi', 'Controlli durante la produzione', 'Ispezione finale', 'Righe 1, 2', 'Aprite il rapporto', 'Blocchi', 'Altro sulla qualità']) expect(text).toContain(words)
+    // owr-s2-fx2 (moved with owr-s2-6 walk 87, on purpose; P/rec.js orderBody › photos `pf-grid`): the "Foto" part and its "Condivisa il"
+    // rows became the design's grid of tiles — its name "Foto" and each tile's button name, in Italian with "voi".
+    expect(html).toContain('class="fw-pord-photogrid" aria-label="Foto"')
+    expect(html).toContain('aria-label="Aprite la foto BX-200 first piece front.jpg del ')
+    expect(html).toContain('aria-label="Aprite la foto BX-200 label detail.jpg del ')
     const mine = Object.entries(CATALOGUE.it['portal-orders']!).filter(([key]) => key.startsWith('production.quality.'))
     expect(mine.length).toBeGreaterThan(50)
     for (const [key, value] of mine) expect(value, key).not.toMatch(TU_FORM)

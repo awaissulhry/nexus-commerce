@@ -748,7 +748,20 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `factory_customer_file_ask_guard` of `…_owr_chat_rest_guards` word for word plus the customer's answer to the file that came: accepted
    (when, an active portal person) or asked again (when, why 1 to 200), once, never both, only on an answered ask; the ask keeps its
    answer and the next round is a NEW ask of the same order and words at `rounds` + 1 (one round for each asked-again round); the office
-   never writes the customer's answer; a portal session changes only withdrawnAt, those four columns, the version and updatedAt):
+   never writes the customer's answer; a portal session changes only withdrawnAt, those four columns, the version and updatedAt),
+   `…_owb_wf4_hand_price_guards` (walk fix owb-of-wf4, the Owner's "Follow the design" for our price on a sent order; between its
+   generated schema folder `…_owb_wf4_hand_price` (PortalOrderRequestLine.handUnitPrice) and its policy folder: REDEFINES
+   `factory_portal_order_request_line_guard` of `…_owb_wf3_sent_line_guards` — the customer's portal never writes our price; on a
+   SENT request the office changes that one column of a line; at least 0), `…_owb_wf5_sent_edit_guards` (walk fix owb-of-wf5, the
+   Owner's "Follow the design" for cell edits and take-out on a sent order; no schema folder of its own, its policy folder follows it:
+   REDEFINES `factory_portal_order_request_line_guard` of `…_owb_wf4_hand_price_guards` — on a SENT request the office changes a live
+   line's cells or takes it out, never a price on it; `factory_portal_order_request_size_guard` of `…_portal_sales_w2b_guards` — the
+   office writes a sent line's size rows; `factory_portal_order_request_guard` of `…_order_workflow_guards` — SENT → SENT the office
+   also changes the subject and the requested day), `…_production_redo_start_guards` (owr-s5-13, look row W-93, the Owner's yes of
+   2026-11-30 for "Work again"; no schema folder of its own, its policy folder follows it: REDEFINES
+   `factory_operation_scan_timing_check` of `…_floor_work_w2b_guards` — a START at a reported step passes when the bundle's newest
+   counting BACK move has the reason REDO, went back to that step or an earlier one, and is not older than the report; MISTAKE, OTHER,
+   the move's Undo and a newer report keep the refusal):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

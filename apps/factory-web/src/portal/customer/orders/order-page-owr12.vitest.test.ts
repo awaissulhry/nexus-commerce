@@ -38,7 +38,7 @@ describe('walk 49 — "Review and ask the factory": ONE window', () => {
     const text = textOf(html)
     for (const words of ['Line · what', 'Before', 'After', 'Race suit 1 · Pieces', 'an ask', 'Why (if you want)', 'The factory confirmed this order.', 'Your own price, your notes and your own columns are saved now.']) expect(text, words).toContain(words)
     expect(html).toContain('placeholder="For example: the customer added a rider"')
-    expect(html).toContain(`maxlength="${WHY_MAX}"`)
+    expect(html).toContain(`maxLength="${WHY_MAX}"`)
     expect(text).not.toMatch(/Step \d of \d|Colourway|Deliver to/)
     const it = textOf(render(withWords(createElement(ReviewAskBody, { model: REVIEW, actions: { onWhy: () => undefined } })), 'it'))
     expect(it).toContain('Perché (se volete)')

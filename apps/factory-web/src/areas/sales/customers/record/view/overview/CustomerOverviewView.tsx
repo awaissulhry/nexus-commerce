@@ -28,7 +28,8 @@ import {
   type Say,
   type StripKind,
 } from '../../overview/model'
-import { WorkBand, type WorkBandActions, type WorkBandModel } from '../WorkBand'
+import type { WorkBandActions, WorkBandModel } from '../WorkBand'
+import { WorkGroupTiles } from '../WorkCard' // owr-s2-10c step 4 (O10b): the design's six tiles inside Where <customer> stands
 
 /**
  * F-CO-103 (customer page › Overview; plan §1; 10-design; picture 20; lead settles S5, S6, S9, S10, S23, S24) — the customer's
@@ -137,6 +138,9 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
       {/* owr-s2-10b step 3 (O10; prototype rec.js overview: each sec({ icon, tone })): the design's marks on every card of the tab. */}
       <OverviewCard lead icon={<Route aria-hidden />} tone="emerald" title={t('customers.overview.where', { customer })}>
         <Headline sentence={headline.sentence ? headline.sentence.map(said).join(' · ') : null} quiet={headline.quiet ? said(headline.quiet) : null} />
+        {/* owr-s2-10c step 4 (O10b; prototype rec.js overview :206): the six counter tiles in the same card (a press opens the Work tab at
+            that group); the separate "All orders of" card is drawn only while there is no band (no order yet, its Before-an-order line). */}
+        {model.band === 'band' && band ? <WorkGroupTiles model={band.model} onGroup={band.actions?.onGroup ?? null} /> : null}
         {stripsShown && (
           <Strips
             label={t('customers.overview.strip.label', { customer })}
@@ -151,11 +155,8 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
 
       {/* 2 — All orders of <customer>: the Work tab's band INSIDE a card (S6: as a direct child of the kit's root its own size
           container would be renamed and its phone fold would die). */}
-      {model.band !== 'off' && (
+      {model.band !== 'off' && !(model.band === 'band' && band) && (
         <OverviewCard icon={<ShoppingBag aria-hidden />} tone="orange" title={bandTitle}>
-          {model.band === 'band' && band ? (
-            <WorkBand model={band.model} actions={band.actions} />
-          ) : (
             <div className="fw-ro-stack">
               <p className="fw-ro-hint">{t('customers.work.emptyAll', { customer })}</p>
               {before.length > 0 && (
@@ -176,7 +177,6 @@ function Cards({ model, band, before = [], actions, fields }: CustomerOverviewVi
                 </p>
               )}
             </div>
-          )}
         </OverviewCard>
       )}
 

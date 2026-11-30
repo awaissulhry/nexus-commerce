@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Check, type LucideIcon } from 'lucide-react'
 import { departmentToneClass, type DepartmentTone } from '../../department/model'
 import '../../department/department.css'
+import '../../dept-solid/dept-solid.css' // owr-s2-18: the tone's solid step (tile and card edges, icons), light and dark
 import './office-cards.css'
 
 /**

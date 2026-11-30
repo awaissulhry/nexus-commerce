@@ -166,8 +166,15 @@ const line = output({
    * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
    */
   picture: output({ small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
-  /** owb-po-lms1: the line's newest artwork file the customer may open — its name and pages (no page count is stored: 1); null: none. */
-  mockup: output({ name: z.string(), pages: z.number().int() }).nullable().optional(),
+  /**
+   * owb-po-lms1: the line's newest artwork file the customer may open — its name and pages (no page count is stored: 1); null: none.
+   * owr-s2-9c (web C's ask 2026-11-30 10:25, "Open big", look S2-7): + `fileId` — that same file (the order's own design file, shared
+   * with this customer, available, past the content wall; a priced one only with prices): the portal opens it big through GET
+   * /files/:fileId (+ /download), the files' own walls. Never another customer's file.
+   */
+  mockup: output({ name: z.string(), pages: z.number().int(), fileId: id().optional() }).nullable().optional(),
+  // owr-s2-fx3: NO `note` here — SalesOrderLine.note is the office's "For the floor — no prices" note (StyleTable), never the customer's.
+  // The customer's line words are the line's `description` ("On the order — the customer sees it"), already in this read.
   /** owr-s2-1 P11 c (D3 a): the line's front + back pair in its colour (`linePair`); null: none marked. */
   pictures: linePair.nullable().optional(),
 })

@@ -279,7 +279,9 @@ export const orderLineSchema = z.object({
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
   // owb-po-lm3 (server lms1, item 9): the line's newest mockup (artwork) the customer may open — its name for the viewer's caption;
   // `pages` is always 1 (no page count is stored): never drawn. Absent or null: the line's own words.
-  mockup: z.object({ name: z.string(), pages: z.number().int().min(1) }).nullable().optional().catch(undefined),
+  // owr-s2-19 step 2 (owr-s2-9c #2353, "Open big"): + `fileId` — that same file (the customer's own, shared, past the content wall): the
+  // page opens it big in the ONE file viewer through GET /files/:fileId (+ …/download), the files' own walls. Absent: no "Open big".
+  mockup: z.object({ name: z.string(), pages: z.number().int().min(1), fileId: z.string().optional() }).nullable().optional().catch(undefined),
   // owr-s2-6 (P11 c, D3 a; owr-s2-1's contract `linePair`): the line's FRONT and BACK pictures in its colour (BASE's StyleImage.view:
   // the colourway's own first, else the product's), small previews only, each null when none is marked so; null or absent: neither
   // (the viewer keeps the one `picture`).
@@ -824,6 +826,17 @@ export const askFactoryForFile = (api: ApiClient, orderId: string, body: { what:
   api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/file-asks`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
 export const withdrawFileAsk = (api: ApiClient, askId: string, body: { version: number }, idempotencyKey: string = newIdempotencyKey()) =>
   api.post(`/portal/file-asks/${encodeURIComponent(askId)}/withdraw`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
+/**
+ * owr-s2-17 (the server's owr-s2-9b contract customer-file-asks/contract.ts; prototype files.js:28 `fileAccept` / `fask|<order>|<ask>`):
+ * "Accept" — POST /portal/file-asks/:askId/accept { version } → { ask } (ACCEPTED: the ask is closed) · "Ask again…" — POST
+ * /portal/file-asks/:askId/ask-again { version, why 1–200 } → 201 { ask (the next round, OPEN), earlier (ASKED_AGAIN: it keeps its file) }.
+ * The customer's OWN arrived ask only (another customer's: 404; not arrived: 409).
+ */
+export const ASK_AGAIN_WHY_MAX = 200
+export const acceptFileAsk = (api: ApiClient, askId: string, body: { version: number }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/file-asks/${encodeURIComponent(askId)}/accept`, { body: { ...body }, schema: fileAskAnswer, idempotencyKey })
+export const askFileAgain = (api: ApiClient, askId: string, body: { version: number; why: string }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post(`/portal/file-asks/${encodeURIComponent(askId)}/ask-again`, { body: { ...body }, schema: fileAskAnswer.passthrough(), idempotencyKey })
 
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })

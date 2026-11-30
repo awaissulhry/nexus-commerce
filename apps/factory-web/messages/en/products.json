@@ -116,7 +116,8 @@
     "archivedBanner": "Archived: read only. Press “Take it back” at the top to change it.",
     "goToDraft": "Go to revision {revision} (draft)",
     "madeFrom": "Made from {number} — Open",
-    "variantsLabel": "Colourways & sizes"
+    "variantsLabel": "Colourways & sizes",
+    "lockStart": "Start the next revision to change it."
   },
   "action": {
     "release": "Release revision {revision}",
@@ -564,23 +565,12 @@
     "keyNew": "New product",
     "tableLabel": "Products",
     "allTypes": "All types",
-    "clearAll": "Clear filters",
     "more": "Show more",
     "failed": "Could not load the products",
-    "noMatch": {
-      "title": "No product matches these filters",
-      "body": "Pick another chip or clear the filters."
-    },
     "forbidden": {
       "title": "You do not have access to products",
       "body": "The product office, production manager and owner roles read products; ask the owner for one of them."
     },
-    "empty": {
-      "title": "No products yet",
-      "body": "Create the first product: its colourways, sizes, BOM and routing follow in its studio.",
-      "bodyView": "The product office creates the products."
-    },
-    "emptyCreate": "Create the first product",
     "col": {
       "status": "Status",
       "revision": "Revision",
@@ -606,7 +596,8 @@
       "archiveHeld_one": "{count} of them is archived already: take it out of the selection.",
       "archiveHeld_other": "{count} of them are archived already: take them out of the selection.",
       "archiveTitle_one": "Archive {count} product?",
-      "archiveTitle_other": "Archive {count} products?"
+      "archiveTitle_other": "Archive {count} products?",
+      "archiveAct": "Archive"
     },
     "margin": {
       "pct": "{pct} %",
@@ -640,7 +631,9 @@
       "active": "Active",
       "archived": "Archived"
     },
-    "sizesBase": "{range}, base {base}"
+    "sizesBase": "{range}, base {base}",
+    "oneSize": "One size",
+    "none": "No product here."
   },
   "completeness": {
     "colourways": "Missing: colourways",
@@ -667,7 +660,7 @@
   },
   "newStyle": {
     "title": "A new product",
-    "intro": "It starts as a draft, then it is released.",
+    "intro": "It starts as a draft. The owner releases it.",
     "everyCompany": "Every company",
     "create": "Make the draft",
     "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",
@@ -681,7 +674,8 @@
     "namePlaceholder": "For example: Race suit 2027, blue",
     "whoFor": "Who it is for",
     "cancel": "Cancel",
-    "type": "Type"
+    "type": "Type",
+    "nameAria": "The name of the product"
   },
   "compliance": {
     "upload": {

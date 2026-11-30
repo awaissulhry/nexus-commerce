@@ -1,5 +1,5 @@
 import type { WorkOrder, WorkOrderStatus } from '../../../_shared/api'
-import { percentOf, stepTotals, type Phrase } from '../../../_shared/model'
+import type { Phrase } from '../../../_shared/model'
 import type { Finished } from '../../daily/api'
 import { FINISHABLE } from '../../daily/model'
 
@@ -10,13 +10,8 @@ import { FINISHABLE } from '../../daily/model'
 
 // ---- the band ------------------------------------------------------------------------------------------------------------------
 
-/** "% done": finished ÷ pieces; "Not released yet" before the release; "—" where finished is not counted (never 0). */
-export function doneFact(workOrder: Pick<WorkOrder, 'status' | 'cells' | 'pieces'>): Phrase {
-  if (workOrder.status === 'DRAFT') return { key: 'progress.notFrozen' }
-  const finished = stepTotals(workOrder).finished
-  const percent = percentOf(finished, workOrder.pieces)
-  return percent === null ? { key: 'band.doneUnknown' } : { key: 'band.done', params: { percent } }
-}
+// owr-b-14 (14.1): "% done" (doneFact) left the band — the design's band carries ONE status + its flags (prototype rec.js:81); the
+// Overview's size run says each step's "n of N".
 
 /** The customer fact: its one customer (a link with parties.view), a work order made before the one-customer rule, or none. */
 export type CustomerFact = { readonly kind: 'customer'; readonly id: string; readonly code: string; readonly name: string } | { readonly kind: 'mixed' } | { readonly kind: 'none' }

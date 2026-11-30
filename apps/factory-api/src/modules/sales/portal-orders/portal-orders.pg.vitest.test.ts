@@ -348,7 +348,8 @@ describe('owb-po-lms1: design, mockup, remakeOf, delivery on the order record (t
     expect(['ALONE', 'TOGETHER', 'WAREHOUSE']).toContain(record.order.delivery)
     for (const line of record.lines as Json[]) {
       expect(line).toHaveProperty('mockup')
-      if (line.mockup !== null) expect(line.mockup).toEqual({ name: expect.any(String), pages: 1 })
+      // owr-s2-9c (pin moved: + fileId, "Open big"): the same file the name is of.
+      if (line.mockup !== null) expect(line.mockup).toEqual({ name: expect.any(String), pages: 1, fileId: expect.any(String) })
     }
     const text = JSON.stringify(record)
     expect(text).not.toContain(QUESTION)
@@ -785,3 +786,55 @@ describe('PG-O2: a line\'s floor note and its close-short reason stay in the off
   })
 })
 // ---- end pp-s PG-O2
+
+// ---- owr-s2-9c (web C's ask 10:25 "Open big"; look M-49 the line's notes): the mockup's file and the line's note on the order record.
+describe('owr-s2-9c: the mockup\'s file ("Open big") on the portal order record; owr-s2-fx3: the line\'s FLOOR note never reaches it (the walls)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the line names its newest shared artwork file; never its floor note (SalesOrderLine.note) nor the order\'s office note; another customer: 404', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    const line = await one<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> \'FEE\' ORDER BY seq LIMIT 1', [so2])
+    // This world holds no stored file until the files seed (B-OF-005 adds it too): the planted artwork is a copy of its file of P1.
+    if ((await admin('SELECT 1 FROM "StoredFile" WHERE id = $1', [seedUuid(NS, 'files:partner:P1')])).length === 0) await seedFiles({ db: h.database, namespace: NS })
+    const source = await one<{ id: string }>(`SELECT id FROM "StoredFile" WHERE id = $1 AND status = 'AVAILABLE' AND "partyId" = $2`, [seedUuid(NS, 'files:partner:P1'), P1])
+    const artworkId = newId()
+    const NOTE = 'Made-up floor note: stitch the logo 8 cm wide' // SalesOrderLine.note = "For the floor — no prices" (office StyleTable)
+    const OFFICE_NOTE = 'Made-up office note: watch the margin on this one'
+    const changes = { id: artworkId, companyId: companyA, recordType: 'SalesOrderLine', recordId: line.id, kind: 'PHOTO', contentType: 'image/png', originalName: 'T-9C mockup front.png', visibility: ['OFFICE', 'PARTNER'], partyId: P1, floorSiteId: null, priced: false, seriesId: null, versionNo: 1, sourceFileId: null, supersededAt: null, thumbnailKey: null, exifStrippedAt: null, category: 'ARTWORK', status: 'AVAILABLE', storageKey: `t/${T}/c/${companyA}/2026/${newId()}` }
+    const before = await one<{ note: string | null; orderNote: string | null }>('SELECT l.note, o."internalNote" AS "orderNote" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1', [line.id])
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || $1::jsonb FROM "StoredFile" f WHERE f.id = $2::uuid))`, [JSON.stringify(changes), source.id])
+      await admin('UPDATE "SalesOrderLine" SET note = $2 WHERE id = $1', [line.id, NOTE])
+      await admin('UPDATE "SalesOrder" SET "internalNote" = $2 WHERE id = $1', [so2, OFFICE_NOTE])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    try {
+      const record = await ok(browsers.buyer, `/portal/sales-orders/${so2}`)
+      const read = (record.lines as Json[]).find((row) => row.id === line.id)!
+      expect(read.mockup).toEqual({ name: 'T-9C mockup front.png', pages: 1, fileId: artworkId })
+      // owr-s2-fx3: the line's note is the FLOOR's (office only): no `note` key, and its words nowhere in the customer's answer.
+      expect('note' in read).toBe(false)
+      // The order's own note is the office's: never in the customer's answer; nor an office series.
+      const text = JSON.stringify(record)
+      expect(text).not.toContain(NOTE)
+      expect(text).not.toContain(OFFICE_NOTE)
+      expect(text).not.toMatch(/\b(SO|RQ|SH)-\d/)
+      // The brand wall: another customer reads nothing of it.
+      const theirs = await browsers.other.get(`/portal/sales-orders/${so2}`)
+      expect(theirs.status).toBe(404)
+      expect(JSON.stringify(theirs.body)).not.toMatch(new RegExp(`${artworkId}|${NOTE}`))
+    } finally {
+      // The cases after read the seeds as they were.
+      await admin('BEGIN')
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('DELETE FROM "StoredFile" WHERE id = $1', [artworkId])
+      await admin('UPDATE "SalesOrderLine" SET note = $2 WHERE id = $1', [line.id, before.note])
+      await admin('UPDATE "SalesOrder" SET "internalNote" = $2 WHERE id = $1', [so2, before.orderNote])
+      await admin('COMMIT')
+    }
+  })
+})
+// ---- end owr-s2-9c

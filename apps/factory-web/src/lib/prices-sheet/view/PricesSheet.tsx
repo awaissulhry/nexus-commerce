@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, CheckCheck, Download, Hourglass, Lock, Search, X } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { Banner, MetricStrip, Tabs, useToast } from '@nexus/ui/components'
+import { Banner, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -31,9 +31,10 @@ import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { formatNumber, formatTime } from '../../i18n/format'
 import { useRoomWidth } from '../../order-cells/use-room-width'
+import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
-import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
+import { plainAmount, sameAmount } from '../decimal-sum'
 import {
   COLUMN_GROUP,
   COLUMN_WIDTH,
@@ -42,14 +43,15 @@ import {
   NS,
   NUMBER_COLUMNS,
   PRICE_KEYS,
+  PRICE_ROW_PX,
   PRICE_TABS,
+  SHEET_SCROLLER,
   TAB_TONE,
   TOTALS_KEY,
   columnsOf,
   csvOf,
   groupsOf,
   isCardsRoom,
-  kpiTilesOf,
   lockedGroupOf,
   mayTypeOurs,
   mayTypeOwn,
@@ -62,7 +64,6 @@ import {
   toastOf,
   totalsOf,
   typedRefusalOf,
-  type KpiTone,
   type PriceColumn,
   type PriceGroup,
   type PriceTab,
@@ -77,6 +78,7 @@ import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
 import { EqualWindow } from './EqualWindow'
 import { PriceCards } from './PriceCards'
+import { PriceKpis } from './PriceKpis'
 import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './PriceCells'
 import '../prices-sheet.css'
 
@@ -140,9 +142,6 @@ const DEFAULT_COLUMN: ColDef<GridRow> = {
   // price is never handed in (no save, no refusal words: the editor just stayed open).
   suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),
 }
-
-/** A KPI tile's colour (the DS tokens of its tone). */
-const ACCENT: Readonly<Record<KpiTone, string>> = Object.freeze({ danger: 'var(--nds-danger)', warning: 'var(--nds-warning)', success: 'var(--nds-success)', violet: 'var(--nds-grid-tone-violet-fg)' })
 
 type SaveState = 'idle' | 'saving' | 'saved'
 
@@ -250,6 +249,7 @@ function Sheet(props: PricesSheetProps) {
   const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
   const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
   const hrefOf = useCallback((order: PriceOrder, act?: RowAct) => propsRef.current.hrefOf(order, act), [])
+  const onKpiTab = useCallback((next: PriceTab) => propsRef.current.onTab(next), [])
 
   const context = useMemo<PricesContext>(
     () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack }),
@@ -301,7 +301,7 @@ function Sheet(props: PricesSheetProps) {
       }
       const answer = await run(act)
       if (answer.ok) typedRef.current.delete(cell)
-      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big' || answer.why === 'confirmFirst') {
+      else if (answer.why === 'price' || answer.why === 'negative' || answer.why === 'big') {
         typedRef.current.set(cell, raw)
         reopen(row.key, column)
       } else typedRef.current.delete(cell)
@@ -348,7 +348,7 @@ function Sheet(props: PricesSheetProps) {
       const editableOf = (row: GridRow | undefined): boolean => {
         if (!row || row.kind !== 'C' || !row.line) return false
         if (id === 'ownPrice') return mayTypeOwn(door, row.line)
-        if (id === 'factoryPrice') return mayTypeOurs(door, row.order, propsRef.current.mayPrice)
+        if (id === 'factoryPrice') return mayTypeOurs(door, propsRef.current.mayPrice)
         return false
       }
       return {
@@ -372,7 +372,6 @@ function Sheet(props: PricesSheetProps) {
         cellRendererParams: { sheetColumn: id },
         tooltipValueGetter: (params) => {
           const row = params.data
-          if (id === 'factoryPrice' && row && row.kind === 'C' && door === 'office' && propsRef.current.mayPrice && row.order.kind !== 'ORDER') return t('refused.confirmFirst')
           if (id === 'ownPrice' && row && row.kind === 'C' && row.line && door === 'portal' && !row.line.own.editable && row.line.own.why) return row.line.own.why
           return undefined
         },
@@ -469,20 +468,6 @@ function Sheet(props: PricesSheetProps) {
   // ---- the parts around the sheet -------------------------------------------------------------------------------------------
   const kpis = read?.kpis ?? EMPTY_KPIS
   const tabCounts = read?.tabs ?? EMPTY_TABS
-  const tiles = kpiTilesOf(kpis, door).map((tile) => ({
-    label:
-      tile.id === 'official' ? (
-        <span className="fw-prs-kpil">
-          <Lock size={12} aria-hidden />
-          {t(tile.key)}
-        </span>
-      ) : (
-        t(tile.key, tile.count === undefined ? undefined : { count: tile.count })
-      ),
-    value: tile.amount !== undefined ? euroWords(tile.amount, locale) : formatNumber(tile.count ?? 0, locale),
-    accent: ACCENT[tile.tone],
-    ...(tile.tab ? { onClick: () => propsRef.current.onTab(tile.tab!), active: tab === tile.tab } : {}),
-  }))
 
   const tabRow = (
     <div className="fw-prs-tabrow">
@@ -536,10 +521,14 @@ function Sheet(props: PricesSheetProps) {
       </div>
     ) : null
 
+  // owr-s4-13 (look S4 K5): an empty tab (Not equal 0, Equal 0) shows only the totals row — the sheet ends after it, never a tall blank
+  // sheet (prices-sheet.css `.fw-prs-empty`, AG's auto height with no minimum body). The first read keeps the full sheet for its loading rows.
+  const emptyTab = rows.length === 0 && !props.loading
   const sheet = (
     <GridSheet
       density="compact"
       gutter={0}
+      className={emptyTab ? 'fw-prs-empty' : undefined}
       toolbar={
         <>
           {tabRow}
@@ -581,39 +570,45 @@ function Sheet(props: PricesSheetProps) {
         </GridFooterStrip>
       }
     >
-      <NexusGrid<GridRow>
-        fill
-        rows="media"
-        {...SHEET_GRID_OPTIONS}
-        cellSelection={false}
-        undoRedoCellEditing={false}
-        readOnlyEdit
-        rowData={rows}
-        columnDefs={columnDefs}
-        defaultColDef={DEFAULT_COLUMN}
-        pinnedBottomRowData={PINNED_BOTTOM}
-        getRowId={getRowId}
-        getRowClass={getRowClass}
-        rowClassRules={rowClassRules}
-        rowSelection={rowSelection}
-        selectionColumnDef={selectionColumnDef}
-        context={context}
-        emptyCells="blank"
-        loading={props.loading && orders.length === 0}
-        reloading={props.reloading && orders.length > 0}
-        // P15: with no line the sheet shows its totals row only (no "nothing here" block).
-        suppressNoRowsOverlay
-        onGridReady={onGridReady}
-        onCellEditRequest={onCellEditRequest}
-        onCellKeyDown={onCellKeyDown}
-        onSelectionChanged={onSelectionChanged}
-      />
+      {/* owr-s4-13 (look S4 K6): the design's sideways-scroll hint (lib/scroll-hint; prototype js/sheet.js:167 `.sheetwrap`, js/app.js:323)
+          reads the grid's own viewport — no second scroll box. K4: the design's 40 px row (PRICE_ROW_PX), not the DS media row. */}
+      <ScrollHint scroller={SHEET_SCROLLER} className="fw-prs-shint">
+        <NexusGrid<GridRow>
+          fill={!emptyTab}
+          domLayout={emptyTab ? 'autoHeight' : 'normal'}
+          rowHeight={PRICE_ROW_PX}
+          {...SHEET_GRID_OPTIONS}
+          cellSelection={false}
+          undoRedoCellEditing={false}
+          readOnlyEdit
+          rowData={rows}
+          columnDefs={columnDefs}
+          defaultColDef={DEFAULT_COLUMN}
+          pinnedBottomRowData={PINNED_BOTTOM}
+          getRowId={getRowId}
+          getRowClass={getRowClass}
+          rowClassRules={rowClassRules}
+          rowSelection={rowSelection}
+          selectionColumnDef={selectionColumnDef}
+          context={context}
+          emptyCells="blank"
+          loading={props.loading && orders.length === 0}
+          reloading={props.reloading && orders.length > 0}
+          // P15: with no line the sheet shows its totals row only (no "nothing here" block).
+          suppressNoRowsOverlay
+          onGridReady={onGridReady}
+          onCellEditRequest={onCellEditRequest}
+          onCellKeyDown={onCellKeyDown}
+          onSelectionChanged={onSelectionChanged}
+        />
+      </ScrollHint>
     </GridSheet>
   )
 
   return (
     <div className="fw-prs" ref={ref}>
-      <MetricStrip size="sm" metrics={tiles} className="fw-prs-kpis" />
+      {/* owr-s4-13 (look S4 K3): the design's KPI tiles (lib/kpi-tile; prototype js/sheet.js:233-234) */}
+      <PriceKpis kpis={kpis} door={door} tab={tab} onTab={onKpiTab} t={t} locale={locale} />
       {props.note}
       {props.error && (
         <Banner

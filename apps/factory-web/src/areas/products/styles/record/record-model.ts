@@ -101,6 +101,8 @@ export interface StyleRecordViewModel {
   grains: Grains
   /** The company the page works in (a tenant-wide style's cost sheet is priced for it). */
   companyId: string | null
+  /** owr-s4-11 (look SP-19): the factory's name — Compliance › Label "Made by" (the design draws the factory that makes it). */
+  factoryName?: string | null
   style: Loaded<StyleView>
   /** The revision in view (`?rev=`, else the draft, else the released one). */
   revisionId: string | null

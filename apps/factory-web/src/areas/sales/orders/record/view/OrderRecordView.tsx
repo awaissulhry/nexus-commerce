@@ -5,7 +5,7 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
-import { FileX, ShieldOff } from 'lucide-react'
+import { FileX, Lock, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
@@ -134,12 +134,20 @@ function OrderRecord({ model, actions, thread, printThread, customFields }: { mo
   const listHref = `${model.prefix}/sales/orders`
   const loaded = model.order
 
+  // owr-s2-16 (look round 2 S2-18; prototype office.js:109): a designer not on the order reads the design's page — the band "‹ Design desk ·
+  // With sales" (no ⋯, no Print: nothing of the order to act on), the lock in a blue circle, "This order is with sales." and when she
+  // sees it; no second way back (the band's Back is the one).
+  const withSales = loaded.status === 'forbidden' && loaded.withSales
   if (loaded.status !== 'ready') {
     return (
       <RecordFrame
         recordType="SalesOrder"
         personId={model.personId ?? null}
-        band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }}
+        band={
+          withSales
+            ? { back: <Link href={`${model.prefix}/home/design-desk`}>{withSalesWords('back.designDesk')}</Link>, title: withSalesWords('owr.withSales.head'), design: true, noMore: true }
+            : { back: <Link href={listHref}>{t('record.back')}</Link>, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.title'), moreLabel: t('record.more') }
+        }
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
@@ -154,13 +162,22 @@ function OrderRecord({ model, actions, thread, printThread, customFields }: { mo
               ))}
             </div>
           </Card>
+        ) : withSales ? (
+          <Card padded>
+            <div className="fw-so-withsales">
+              <span className="fw-so-withsales-i" aria-hidden="true">
+                <Lock size={22} />
+              </span>
+              <p className="fw-so-withsales-t">{withSalesWords('owr.withSales.title')}</p>
+              <p className="fw-so-withsales-s">{withSalesWords('owr.withSales.body')}</p>
+            </div>
+          </Card>
         ) : (
           <Card padded>
             <EmptyState
               icon={loaded.status === 'forbidden' ? <ShieldOff size={24} aria-hidden /> : <FileX size={24} aria-hidden />}
-              // owr-s2-4 step 5 (O16): "This order is with sales." — existence only, no content (a designer not on the order).
-              title={loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.title') : t(`record.state.${loaded.status}.title`)}
-              description={loaded.status === 'error' ? t(loaded.problem) : loaded.status === 'forbidden' && loaded.withSales ? withSalesWords('owr.withSales.body') : t(`record.state.${loaded.status}.body`)}
+              title={t(`record.state.${loaded.status}.title`)}
+              description={loaded.status === 'error' ? t(loaded.problem) : t(`record.state.${loaded.status}.body`)}
               action={
                 loaded.status === 'error' ? (
                   <Button size="sm" onClick={() => actions?.onRetry?.()}>
@@ -307,6 +324,8 @@ function ReadyRecord({ order, model, actions, thread, printThread, customFields 
       </Button>
     ) : step.kind ? (
       <Button size="sm" variant="primary" heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+        {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
+        {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
       </Button>
     ) : null
@@ -742,4 +761,11 @@ function FrameBridge({ into }: { into: { current: RecordFrameState | null } }) {
 export function PartState({ problem, onRetry, label }: { problem: string | null; onRetry?: () => void; label: string }) {
   const t = useT('orders')
   return <CardState part={label} problem={problem ? t(problem) : null} onRetry={onRetry} />
+}
+
+/** owr-s2-16 (prototype office.js officeNext): the band act's icon — Print and start the work… a printer, Ship… and Send on a truck, It arrived a warehouse. */
+const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck } as const
+function BandActIcon({ kind }: { kind: keyof typeof BAND_ACT_ICON }) {
+  const Icon = BAND_ACT_ICON[kind]
+  return <Icon size={14} aria-hidden />
 }

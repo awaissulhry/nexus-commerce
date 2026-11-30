@@ -11,9 +11,13 @@ import { NEW_DESIGN_KINDS, NEW_DESIGN_NAME_MAX, type NewDesignKind } from '../mo
 /**
  * owr-s4-6b (P8; prototype `prod.js:153-158` productModal 'pnew', the customer's side) — "A new design": ONE centred window (THE window
  * frame, lib/window-shell, at its default size; a sheet on a phone): a pink shirt tile, "A new design", "The factory makes a product of
- * it. You can then order it."; "Its name" (60 characters, "For example: Race suit 2027, blue"), "Type" as five chips (Race suit ·
- * Jacket · Gloves · Hoodie · T-shirt), one note on the mockup; the foot Cancel · "Ask the factory". Draws its model; the page sends it
+ * it. You can then order it."; "Its name" (60 characters, "For example: Race suit 2027, blue"), "Type" as six chips (Race suit ·
+ * Jacket · Gloves · Hoodie · T-shirt · Molded part), one note on the mockup; the foot Cancel · "Ask the factory". Draws its model; the page sends it
  * through today's new-design path (CataloguePage). Words: `portal-product`.
+ * owr-s4-11 (look SP-P8, prototype prod.js:156-159 + :165 prodNew): six types (Molded part too), the chips the design's 34 px pills
+ * (catalogue.css), and "Ask the factory" SOLID from the start: a press without a name says why at the name field (the design's
+ * `sayBad('Type the name of the product first.', 'pname')`); only a running ask holds it. The DS sizes are sm 440 · md 560: the frame's
+ * default md is the nearest to the design's 520 (no size of its own).
  */
 
 export interface NewDesignModel {
@@ -32,12 +36,11 @@ export interface NewDesignActions {
   readonly onClose?: () => void
 }
 
-/** Why "Ask the factory" waits (a `portal-product` key), or null: a name is needed first. */
+/** Why "Ask the factory" refuses a press (a `portal-product` key), or null: a name is needed first (said at the name field). */
 export const newDesignHeld = (model: Pick<NewDesignModel, 'name'>): string | null => (model.name.trim() === '' ? 'newDesign.nameFirst' : null)
 
 export function NewDesignWindow({ model, actions }: { model: NewDesignModel; actions?: NewDesignActions }) {
   const t = useT('portal-product')
-  const held = newDesignHeld(model)
   return (
     <WindowShell
       open
@@ -46,7 +49,7 @@ export function NewDesignWindow({ model, actions }: { model: NewDesignModel; act
       tone="pink"
       title={t('newDesign.title')}
       subtitle={t('newDesign.subtitle')}
-      act={{ words: t('newDesign.ask'), onAct: () => actions?.onAsk?.(), held: held ? t(held) : null, busy: model.busy, icon: <Check size={14} /> }}
+      act={{ words: t('newDesign.ask'), onAct: () => actions?.onAsk?.(), busy: model.busy, icon: <Check size={14} /> }}
     >
       <NewDesignBody model={model} actions={actions} />
     </WindowShell>
@@ -58,9 +61,11 @@ export function NewDesignBody({ model, actions }: { model: NewDesignModel; actio
   const t = useT('portal-product')
   const nameId = useId()
   const typeId = useId()
+  // owr-s4-11: a press without a name says why at the name field; any other problem stays the window's banner.
+  const nameProblem = model.problem === 'newDesign.nameFirst'
   return (
     <div className="fw-pcat-new">
-      <Field label={t('newDesign.name')} htmlFor={nameId}>
+      <Field label={t('newDesign.name')} htmlFor={nameId} error={nameProblem ? t('newDesign.nameFirst') : undefined}>
         <Input
           id={nameId}
           value={model.name}
@@ -78,14 +83,14 @@ export function NewDesignBody({ model, actions }: { model: NewDesignModel; actio
         </span>
         <span className="fw-pcat-new-chips">
           {NEW_DESIGN_KINDS.map((kind) => (
-            <FilterChip key={kind} size="md" pressed={model.kind === kind} disabled={model.busy} onClick={() => actions?.onKind?.(kind)}>
+            <FilterChip key={kind} pressed={model.kind === kind} disabled={model.busy} onClick={() => actions?.onKind?.(kind)}>
               {t(`newDesign.kind.${kind}`)}
             </FilterChip>
           ))}
         </span>
       </div>
       <p className="fw-pcat-new-note">{t('newDesign.note')}</p>
-      {model.problem ? <Banner tone="danger" title={t(model.problem)} /> : null}
+      {model.problem && !nameProblem ? <Banner tone="danger" title={t(model.problem)} /> : null}
     </div>
   )
 }

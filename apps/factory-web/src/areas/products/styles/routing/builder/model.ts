@@ -274,14 +274,18 @@ export interface PaletteRow {
   readonly dept: Department
   /** How often it is in the route now (0: not in it). */
   readonly count: number
-  /** Made in this window (the mark "new"). */
+  /** The mark "new": a department that is not on the floor (no floor screens yet), or one made in this window. */
   readonly fresh: boolean
 }
 
-/** The departments to add: the open ones, in the factory's order. */
+/**
+ * The departments to add: the open ones, in the factory's order. owr-s4-11 (look SP-10, prototype prod.js routeBuilder `pal` + DEPTS
+ * `fresh`): the design marks every department that is not on the floor "new" (Design, Molding, Assembly), as the Route tab does
+ * (route/model freshDepartmentsOf: not floorReady), and one made in this window too.
+ */
 export function paletteOf(state: BuilderState, looks: readonly DeptLook[], fresh: ReadonlySet<string>): PaletteRow[] {
   const counts = countsOf(state)
-  return looks.filter((look) => !look.closed).map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) }))
+  return looks.filter((look) => !look.closed).map((look) => ({ id: look.id, dept: look.dept, count: counts.get(look.id) ?? 0, fresh: fresh.has(look.id) || !look.floorReady }))
 }
 
 export interface StepRow {

@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import { readCookie, writeCookie } from '../../../lib/cookies'
+import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
 import { TENANT_COOKIE, tokenFromFragment } from './auth-model'
@@ -49,7 +49,6 @@ interface Held {
 
 /** `company`: the sign-in name remembered on this device (the page reads its cookie on the server). */
 export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?: string }) {
-  const router = useRouter()
   const api = useMemo(() => browserApi(), [])
   const [model, setModel] = useState<OfficeAuthViewModel>(() => ({ screen: firstScreen(start, company), autoFocus: true }))
   const held = useRef<Held>({})
@@ -60,15 +59,19 @@ export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?
   const wait = useCallback(() => setModel((current) => ({ ...current, busy: true, problem: null })), [])
   const refuse = useCallback((problem: OfficeAuthViewModel['problem']) => setModel((current) => ({ ...current, busy: false, problem })), [])
 
-  /** A session is open: remember the company's sign-in name on this device and go in. */
-  const enter = useCallback(
-    (opened: OpenSession, to = opened.to) => {
-      writeCookie(TENANT_COOKIE, opened.tenantSlug)
-      held.current = {}
-      router.replace(to)
-    },
-    [router],
-  )
+  /**
+   * A session is open: remember the company's sign-in name on this device and go in.
+   * owr-b-14 (14.3; BASE look B-1): first the person's own language into the language cookie (as OfficeShell keeps it), then a FULL load
+   * of the first page (as the portal's sign-in, portal/signin/PortalSignIn.tsx `window.location.replace`): the root layout is rendered
+   * once and kept across client navigations, so after a client-side replace its skip link and `<html lang>` kept the sign-in page's
+   * language ("Vai al contenuto" on an English page) until the next load. The fresh render reads the cookie: the reader's language.
+   */
+  const enter = useCallback((opened: OpenSession, to = opened.to) => {
+    writeCookie(TENANT_COOKIE, opened.tenantSlug)
+    writeCookie(LOCALE_COOKIE, opened.locale)
+    held.current = {}
+    window.location.replace(to)
+  }, [])
 
   const follow = useCallback(
     (outcome: SignInOutcome) => {

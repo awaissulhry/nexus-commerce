@@ -116,6 +116,9 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
   }
 }
 
+/** owr-s4-11 (look SP-P9, prototype prodBand `prodPic(p, 36)`): the band's picture — the sheet's front, else the main picture; null: none. */
+export const bandPictureOf = (page: Pick<PortalProductPage, 'picture' | 'sheet'>): string | null => page.sheet.pictures.find((picture) => picture.side !== 'BACK')?.src ?? page.picture
+
 /** What the page shows for a read that failed: another customer's product, or one gone, is "not in your catalogue" — never its data. */
 export const readStateOf = (error: { kind?: string } | null): 'missing' | 'error' => (error?.kind === 'not_found' || error?.kind === 'forbidden' ? 'missing' : 'error')
 

@@ -104,21 +104,24 @@ describe('owb-f1d item 2 — a Draft’s lines change in place (A’s ONE table,
   })
 })
 
-describe('owb-f1d item 3 — "I paid" takes the customer’s own proof file', () => {
+describe('owb-f1d item 3 → owr-s2-17 M-53 — "I paid" as the design: the notice alone', () => {
   it('the body names the uploaded file only when there is one', () => {
     const draft = { amount: '324', paidOn: '2026-11-27', method: '', note: '' }
     expect(noticeBodyOf(draft, 's', 'f-1')).toEqual({ fileId: 'f-1', stepId: 's', amount: 32400, paidOn: '2026-11-27' })
     expect(noticeBodyOf(draft, 's')).toEqual({ stepId: 's', amount: 32400, paidOn: '2026-11-27' })
   })
 
-  it('today’s portal upload on the order, once (a retry sends the same file); a file still being checked is said, never sent', () => {
+  // owr-s2-17 (look M-53, moved on purpose; P/rec.js moneyModal 'opaid'): the design's "I paid" window has no "Proof of payment" block —
+  // the window sends the notice alone (the server's optional `fileId` stays in its contract, unsent); the block's words went with it.
+  it('M-53: no proof block — no file field, no upload on the notice, no proof words (en + it)', () => {
     const page = read('./OrderPage.tsx')
-    expect(page).toContain('await announceOrderFile(api, id, { originalName: noticeFile.name, contentType, sizeBytes: noticeFile.size, sha256: await sha256Hex(bytes) })')
-    expect(page).toContain('if (open.file.uploadedId) return open.file.uploadedId')
-    expect(page).toContain("if (done.status !== 'AVAILABLE') throw new Error('checking')")
-    expect(page).toContain("!can('portal.upload') || !can('portal.comment') ? pageT('money.file.mayUpload') : null")
-    expect(read('./view/MoneyTab.tsx')).toContain("<Field label={page('money.field.file')} hint={page('money.file.hint')}>")
-    for (const locale of ['en', 'it'] as const) for (const key of ['money.field.file', 'money.file.hint', 'money.file.choose', 'money.file.remove', 'money.file.checking', 'money.file.mayUpload']) expect(CATALOGUE[locale]['portal-order-page']![key], `${locale} ${key}`).toBeTruthy()
+    expect(page).not.toContain('noticeFileId(')
+    expect(page).not.toContain("pageT('money.file.mayUpload')")
+    expect(page).toContain('const body = noticeBodyOf(open.draft, open.step?.id ?? null)')
+    const tab = read('./view/MoneyTab.tsx')
+    expect(tab).not.toContain("page('money.field.file')")
+    expect(tab).not.toContain('onNoticeFile')
+    for (const locale of ['en', 'it'] as const) for (const key of ['money.field.file', 'money.file.hint', 'money.file.choose', 'money.file.remove', 'money.file.checking', 'money.file.mayUpload']) expect(CATALOGUE[locale]['portal-order-page']![key], `${locale} ${key}`).toBeUndefined()
   })
 })
 
@@ -143,7 +146,9 @@ describe('owb-f1d item 4 — the office’s quiet line names the person; the por
   })
 
   it('the office reads `who` (optional, never waits for it) and draws the line as the system’s pill — no lock (it is shared)', () => {
-    expect(read('../../../areas/_shared/record-thread/api.ts')).toContain('who: z.string().nullable().optional() }).nullable().optional().catch(undefined),')
+    // owr-s2-fx2 (moved: S1's owr-s1-5 added `line` and `whom` after `who` in the same event — `who` stays optional, the event stays
+    // optional and caught, never waited for).
+    expect(read('../../../areas/_shared/record-thread/api.ts')).toMatch(/\n {2}event: z\.object\(\{ key: z\.string\(\), args: [^\n]*, count: z\.number\(\)\.int\(\)\.min\(1\), who: z\.string\(\)\.nullable\(\)\.optional\(\), [^\n]*\}\)\.nullable\(\)\.optional\(\)\.catch\(undefined\),\n/)
     expect(read('../../../lib/record-thread/card/model.ts')).toContain('...(message.event ? { event: message.event } : {}),')
     const card = read('../../../lib/record-thread/card/view/MessageCard.tsx')
     expect(card).toContain("const system = (message.kind === 'note' && message.authorKind === 'SYSTEM') || quiet !== null")

@@ -42,10 +42,13 @@ describe('the kept versions', () => {
       expect(second.inUse).toBe(false)
     }
   })
-  it('the price against cost not read: the newest kept version is in use', () => {
+  it('owr-s4-11 (bug): no standard in force → no version is "in use" (CostPage passes the newest kept one when the price against cost is not read)', () => {
     const table = keptRowsOf(rows, {}, null)
-    expect(table[0]!.inUse).toBe(true)
-    expect(table.filter((row) => row.inUse)).toHaveLength(1)
+    expect(table.length).toBeGreaterThan(0)
+    expect(table.filter((row) => row.inUse)).toHaveLength(0)
+    const [newest] = keptVersionsOf(rows)
+    const named = keptRowsOf(rows, {}, { amount: String(newest!.baseCost), version: newest!.sheetVersion, keptAt: newest!.approvedAt! })
+    expect(named.filter((row) => row.inUse).map((row) => row.id)).toEqual([newest!.id])
   })
   it('the answer: version n, the amount, the day — or none kept, the rough standard of its kind', () => {
     expect(keptAnswerOf({ amount: '190', version: 2, keptAt: '2026-11-20T10:00:00Z' }, (amount) => `€${amount}`, () => '20 Nov 2026')).toEqual({ key: 'kept.answer', params: { version: 2, amount: '€190', day: '20 Nov 2026' } })
@@ -53,6 +56,10 @@ describe('the kept versions', () => {
     // owr-s4-6 (C11; prototype cost.js:87): none kept, the rough standard of its kind with its amount (the kind in small letters).
     expect(keptAnswerOf(null, (amount) => `€${amount}`, String, { amount: '160', kind: 'Race suit' })).toEqual({ key: 'kept.noneRough', params: { kind: 'race suit', amount: '€160' } })
     expect(keptAnswerOf({ amount: '190', version: 2, keptAt: '2026-11-20T10:00:00Z' }, String, String, { amount: '160', kind: 'Race suit' }).key).toBe('kept.answer')
+    // owr-s4-11 (bug): kept versions in the table but none in force today — never "No version is kept yet." above them.
+    expect(keptAnswerOf(null, String, String, null, 2)).toEqual({ key: 'kept.notInForce' })
+    expect(keptAnswerOf(null, (amount) => `€${amount}`, String, { amount: '160', kind: 'Race suit' }, 2)).toEqual({ key: 'kept.notInForceRough', params: { kind: 'race suit', amount: '€160' } })
+    for (const locale of LOCALES) for (const key of ['kept.notInForce', 'kept.notInForceRough']) expect(key in (CATALOGUE[locale]['products-cost'] ?? {}), `${locale} ${key}`).toBe(true)
   })
   it('owr-s4-6 (C11): the "Rough standard" row — in use while no version is kept; none typed, no row', () => {
     expect(roughRowOf({ amount: '160', kind: 'Race suit' }, null)).toEqual({ amount: '160', kind: 'race suit', inUse: true })

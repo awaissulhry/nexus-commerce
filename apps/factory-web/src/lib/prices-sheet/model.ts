@@ -25,7 +25,8 @@ export const isPriceTab = (value: string | null | undefined): value is PriceTab 
 /** A tab's tone (prototype `PRICE_FILTERS`): Not equal red · Not priced yet yellow · Equal emerald. */
 export const TAB_TONE: Readonly<Record<PriceTab, 'red' | 'yellow' | 'emerald' | null>> = Object.freeze({ all: null, neq: 'red', open: 'yellow', eq: 'emerald' })
 
-export type KpiTone = 'danger' | 'warning' | 'success' | 'violet'
+/** owr-s4-13 (look S4 K3): a tile's tone = the design's (prototype js/sheet.js:234 `t-red` · `t-yellow` · `t-emerald` · `t-violet`), a DS grid tone. */
+export type KpiTone = 'red' | 'yellow' | 'emerald' | 'violet'
 
 export interface KpiTile {
   readonly id: 'neq' | 'open' | 'eq' | 'own' | 'official'
@@ -41,13 +42,23 @@ export interface KpiTile {
 /** The five tiles (prototype `pricesPage`): three counts that filter, then the customer's own total and the official total (lock). */
 export function kpiTilesOf(kpis: PricesRead['kpis'], door: PricesDoor): KpiTile[] {
   return [
-    { id: 'neq', key: 'kpi.notEqual', count: kpis.notEqual, tone: 'danger', tab: 'neq' },
-    { id: 'open', key: 'kpi.notPriced', count: kpis.notPriced, tone: 'warning', tab: 'open' },
-    { id: 'eq', key: 'kpi.equal', count: kpis.equal, tone: 'success', tab: 'eq' },
-    { id: 'own', key: `kpi.own.${door}`, amount: kpis.ownTotal, tone: 'success', tab: null },
+    { id: 'neq', key: 'kpi.notEqual', count: kpis.notEqual, tone: 'red', tab: 'neq' },
+    { id: 'open', key: 'kpi.notPriced', count: kpis.notPriced, tone: 'yellow', tab: 'open' },
+    { id: 'eq', key: 'kpi.equal', count: kpis.equal, tone: 'emerald', tab: 'eq' },
+    { id: 'own', key: `kpi.own.${door}`, amount: kpis.ownTotal, tone: 'emerald', tab: null },
     { id: 'official', key: 'kpi.official', amount: kpis.officialTotal, tone: 'violet', tab: null },
   ]
 }
+
+// ---- the sheet's geometry (owr-s4-13, look S4 K4 / K6) ------------------------------------------------------------------------
+
+/** A row of the sheet: the design's 40 px (prototype css/v2.css:436 `.sheet th,.sheet td{height:40px;padding:0 10px}`), not the DS media
+ * row's 52; the 32 px picture of the order and the line still fits (4 px above and below). */
+export const PRICE_ROW_PX = 40
+
+/** What really scrolls sideways in the grid (AG Grid 36: `.ag-grid-viewport`, the rows' viewport; the header and the scroll bar follow
+ * it): the scroll hint (lib/scroll-hint, prototype js/app.js:323 `sheetEdge`) reads and moves it — no second scroll box. */
+export const SHEET_SCROLLER = '.ag-grid-viewport'
 
 // ---- the rows -----------------------------------------------------------------------------------------------------------------
 
@@ -149,15 +160,15 @@ export function priceTyped(text: string): PriceTyped {
 /** The customer types its own price where the read allows it (DRAFT; SENT with D6; an open ORDER) — only on the portal. */
 export const mayTypeOwn = (door: PricesDoor, line: PriceLine): boolean => door === 'portal' && line.own.editable
 
-/** The office types its own price on an ORDER line, with the price right; a DRAFT / SENT line waits for Confirm (lead answer 4). */
-export const mayTypeOurs = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): boolean => door === 'office' && mayPrice && order.kind === 'ORDER'
+/**
+ * The office types its own price, with the price right, on a line of any life (owb-of-wf4, the Owner 2026-11-30 "Follow the design":
+ * prototype sheet.js:110 fprice `ed: !portal && money`): an ORDER line (an amendment), a DRAFT or SENT line (the request line's own
+ * price of ours, carried onto the order at Confirm). Was: an ORDER line only, a DRAFT / SENT line "Confirm the order first".
+ */
+export const mayTypeOurs = (door: PricesDoor, mayPrice: boolean): boolean => door === 'office' && mayPrice
 
-/** Why the office cannot type its price here: "Confirm the order first; then type our price." (a DRAFT or SENT line). */
-export const oursHeldOf = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, mayPrice: boolean): 'confirmFirst' | null => (door === 'office' && mayPrice && order.kind !== 'ORDER' ? 'confirmFirst' : null)
-
-/** The undo arrow "Back to the agreed price (€ n)": a price typed by hand on a line that has an agreed price (office, price right). */
-export const mayBack = (door: PricesDoor, order: Pick<PriceOrder, 'kind'>, line: PriceLine, mayPrice: boolean): boolean =>
-  door === 'office' && mayPrice && order.kind === 'ORDER' && line.factory.source === 'HAND' && line.factory.agreed !== null
+/** The undo arrow "Back to the agreed price (€ n)": a price typed by hand on a line that has an agreed price (office, price right; any life). */
+export const mayBack = (door: PricesDoor, line: PriceLine, mayPrice: boolean): boolean => door === 'office' && mayPrice && line.factory.source === 'HAND' && line.factory.agreed !== null
 
 // ---- the factory price's tag and the equal states ------------------------------------------------------------------------------
 
@@ -306,7 +317,7 @@ export type PricesAct =
   | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
   | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
 
-export type RefusalWhy = 'price' | 'negative' | 'big' | 'confirmFirst' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
 
@@ -339,7 +350,7 @@ export interface Toast {
 
 /** A refusal in words: the typed ones are warnings, a 403 says the door's words ("Prices are not part of your access."). */
 export function refusalToastOf(why: RefusalWhy, door: PricesDoor): Toast {
-  const typed = why === 'price' || why === 'negative' || why === 'big' || why === 'confirmFirst'
+  const typed = why === 'price' || why === 'negative' || why === 'big'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
 
@@ -363,7 +374,6 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.price',
   'refused.negative',
   'refused.big',
-  'refused.confirmFirst',
   'refused.forbidden.office',
   'refused.forbidden.portal',
   'refused.stale',

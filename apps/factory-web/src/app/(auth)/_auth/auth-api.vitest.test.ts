@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../../../lib/api/client'
+import { pickLocale } from '../../../lib/i18n/locales'
 import { rememberScope } from '../../../lib/session/scope-memory'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, sessionPlaces, signIn } from './auth-api'
 
@@ -172,5 +174,43 @@ describe('an invitation (PLT-015)', () => {
     await acceptInvitation(api, { token: TOKEN, displayName: 'x', password: 'calm-meadow-river-91' })
     await confirmReset(api, { token: TOKEN, password: 'calm-meadow-river-91' })
     for (const call of calls) expect(call.url).not.toContain(TOKEN.split('.')[2]!)
+  })
+})
+
+// ---- owr-b-14 (14.3; BASE look B-1): the first office page after sign-in speaks the reader's language ----
+describe('owr-b-14 14.3 — the sign-in carries the person\'s own language into the first office page', () => {
+  it('the open session names the person\'s language, picked as the office layout picks it (the person\'s, else Italian)', () => {
+    const me = ME({ enabled: false, required: false, satisfied: true })
+    expect(sessionPlaces(me, undefined)).toMatchObject({ kind: 'open', locale: 'it' })
+    expect(sessionPlaces({ ...me, user: { ...me.user, locale: 'en' } }, undefined)).toMatchObject({ locale: 'en' })
+    expect(sessionPlaces({ ...me, user: { ...me.user, locale: 'en-GB' } }, undefined)).toMatchObject({ locale: 'en' })
+    // a language the office does not speak: Italian, as the office layout (pickLocale with the person alone)
+    expect(sessionPlaces({ ...me, user: { ...me.user, locale: 'de' } }, undefined)).toMatchObject({ locale: pickLocale({ person: 'de' }) })
+    expect(pickLocale({ person: 'de' })).toBe('it')
+    const layout = readFileSync(new URL('../../(office)/layout.tsx', import.meta.url), 'utf8')
+    expect(layout).toContain('const locale = pickLocale({ person: load.session.user.locale })')
+  })
+
+  it('signing in writes it into the language cookie, then loads the first page fresh (the root layout reads the cookie)', async () => {
+    const { api } = scripted({
+      ...CSRF,
+      'POST /auth/office/sign-in': { status: 200, body: { status: 'signed_in' } },
+      'GET /auth/office/me': { status: 200, body: { ...ME({ enabled: false, required: false, satisfied: true }), user: { id: USER, email: 'alex.demo@example.com', displayName: 'Alex Demo', locale: 'en' } } },
+    })
+    expect(await signIn(api, { company: 'demo', email: 'alex.demo@example.com', password: 'p' })).toMatchObject({ kind: 'open', locale: 'en' })
+    const auth = readFileSync(new URL('./OfficeAuth.tsx', import.meta.url), 'utf8')
+    const enter = auth.slice(auth.indexOf('const enter = useCallback('), auth.indexOf('const follow = useCallback('))
+    expect(enter).toContain('writeCookie(LOCALE_COOKIE, opened.locale)')
+    expect(enter).toContain('window.location.replace(to)')
+    expect(enter.indexOf('writeCookie(LOCALE_COOKIE, opened.locale)')).toBeLessThan(enter.indexOf('window.location.replace(to)'))
+    // a client-side replace kept the sign-in page's root layout (its skip link and <html lang>) on the first office page
+    expect(auth).not.toContain('router.replace(')
+    expect(auth).not.toContain('useRouter')
+    // the root layout's skip link and <html lang> are the request's language: the cookie first (lib/i18n/server.ts)
+    const server = readFileSync(new URL('../../../lib/i18n/server.ts', import.meta.url), 'utf8')
+    expect(server).toContain('cookie: jar.get(LOCALE_COOKIE)?.value')
+    const root = readFileSync(new URL('../../layout.tsx', import.meta.url), 'utf8')
+    expect(root).toContain('const locale = await requestLocale()')
+    expect(root).toContain("{t('a11y.skipToContent')}")
   })
 })

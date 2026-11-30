@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
-import { Lock, Reply, ShieldCheck } from 'lucide-react'
-import { Tag, ToolbarButton } from '@nexus/ui/primitives'
+import { Lock, Pause, Reply, ShieldCheck } from 'lucide-react'
+import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../../lib/records/record-links'
@@ -23,7 +23,10 @@ import { GateRows } from '../../links/view/OrderLinks' // F-SC-W4: the complianc
 import { gatesOf } from '../../links/model' // F-SC-W4
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { isFinal } from '../../../model' // owb-of6
-import { FloorFact } from '../overview/FlowParts' // owb-of6 step 1: Restrict on the floor (design § 5k Problems & holds)
+import { RestrictDoor } from '../overview/FlowParts' // owr-s2-16: Restrict in the head (design rec.js:461)
+import { holdOrderMoveOf } from '../../overview/where' // owr-s2-16 (M-46): Put on hold… — the ONE Hold dialog on the domain's plan
+import { FloorAnswerWindow, FloorAskRows } from './FloorAsks' // owr-s2-9w G1: the floor's asks, Ask the customer, the answer window
+import { useFlowWords } from '../../flow-words' // owr-s2-9w G1
 
 const NCR_NS = 'ncr'
 
@@ -38,6 +41,9 @@ const NCR_NS = 'ncr'
  *                    day and "late", how far it escalated, who answers; Reply in the thread (a customer's report) / Open the note
  *   Quality          the final checks, the verdict first, each its own inspection (B28) with its defects; the NCRs with severity,
  *                    stage and title — withheld in one line of words without the quality rights
+ * owr-s2-9w G1 (walk 88; prototype rec.js:463): Needs an answer starts with the floor's open asks of this order (FloorAsks.tsx) — "Ask
+ *                    the customer", then "Give the answer to the floor…" (its window); counted in the answer line ("1 question from the
+ *                    floor waits.") as the design's `F.fasks`
  * A failed read says so with its own Try again (B27); the rest of the tab still draws.
  */
 export function ProblemsSection(props: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
@@ -51,6 +57,7 @@ export function ProblemsSection(props: { order: Order; model: OrderRecordModel; 
 function Problems({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const n = useT(NCR_NS)
+  const f = useFlowWords() // owr-s2-9w G1
   const locale = useLocale()
   const frame = useRecordFrame()
   const state = model.production ?? null
@@ -66,6 +73,9 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const notes = read?.headline?.holdNotes ?? null
   const asks = model.asks ?? null
   const answers = asks?.value ? waitingAnswersOf(asks.value.issues, model.today) : null
+  // owr-s2-9w G1: the floor's open asks of this order (the page's floor-asks read; null: not read here).
+  const floor = model.floorAsks ?? null
+  const floorCount = floor?.asks.value?.length ?? 0
   const withheld = new Set(read?.withheld ?? [])
   const finals = finalChecksOf(read?.quality?.final)
   const verdict = qualityVerdictOf(finals)
@@ -80,11 +90,34 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
 
   const answer = [
     stops > 0 ? t('productionTab.problems.stops', { count: stops }) : t('productionTab.problems.stopsNothing'),
-    answers ? (answers.length > 0 ? t('productionTab.now.questions', { count: answers.length }) : t('productionTab.problems.noQuestions')) : null,
+    floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : null, // owr-s2-9w G1 (prototype rec.js:461)
+    answers ? (answers.length > 0 ? t('productionTab.now.questions', { count: answers.length }) : floorCount > 0 ? null : t('productionTab.problems.noQuestions')) : null,
     verdict ? t(`productionTab.problems.final.${verdict}`) : finals ? t('productionTab.problems.final.none') : null,
   ]
     .filter(Boolean)
     .join(' · ')
+
+  // ---- owr-s2-16 (look round 2 S2-14, M-46; prototype rec.js:459-462): the design's face on the real page — ONE answer in sentences
+  // ("Nothing stops this order. No question waits for an answer." + the final check), the head "Put on hold…" (the ONE Hold dialog on the
+  // domain's plan, for who may hold) and "Restrict"; the body lists rows only (no empty sub-parts, no foot row). ----
+  const flow = !!model.flow
+  const questions = answers?.length ?? 0
+  const flowAnswer = (
+    <>
+      <b>{stops > 0 ? f('owr.holds.stops', { count: stops }) : f('owr.holds.nothing')}</b> {floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : questions > 0 ? f('owr.holds.questions', { count: questions }) : f('owr.holds.noQuestion')}
+      {verdict ? ` ${f(`owr.holds.final.${verdict}`)}` : ''}
+    </>
+  )
+  const holdMove = flow ? holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null) : null
+  const holdHeld = holdMove?.held ? ('key' in holdMove.held ? t(holdMove.held.key, holdMove.held.params) : say(holdMove.held, locale)) : model.busy ? t('held.busy') : null
+  const holdDoor = holdMove && !readOnly ? (
+    <Button key="hold" size="sm" variant="secondary" heldReason={holdHeld} onClick={() => (holdMove.hold ? actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units }) : undefined)}>
+      <Pause size={14} aria-hidden /> {f('owr.holds.put')}
+    </Button>
+  ) : null
+  const restrictDoor = model.flow && model.flow.restrict.may && !readOnly && !isFinal(order) ? <RestrictDoor key="restrict" short restricted={model.flow.restrict.now !== null} busy={model.flow.restrict.busy} onRestrict={actions?.flow?.onRestrict} /> : null
+  const hasQuality = (finals?.length ?? 0) > 0 || (ncrs?.length ?? 0) > 0 || !!raiseFrom
+  // ---- end owr-s2-16
 
   let body
   if (!state || state.status === 'loading') body = <PartReading rows={2} height={34} />
@@ -93,8 +126,8 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
     body = (
       <div className="fw-pt-ph">
         <div className="fw-pt-now-blk">
-          <h3 className="fw-pt-h3">{t('productionTab.problems.stopsTitle')}</h3>
-          {stops === 0 && holds === 'read' ? <Quiet>{t('productionTab.problems.stopsNothing')}</Quiet> : null}
+          {!flow || stops > 0 ? <h3 className="fw-pt-h3">{t('productionTab.problems.stopsTitle')}</h3> : null}
+          {!flow && stops === 0 && holds === 'read' ? <Quiet>{t('productionTab.problems.stopsNothing')}</Quiet> : null}
           {stops > 0 || holds !== 'read' ? (
             <ul className="fw-so-strips" aria-label={t('productionTab.problems.stopsTitle')}>
               {doors.map(({ strip, doors: shown }) => (
@@ -120,10 +153,14 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
             </ul>
           ) : null}
 
-          {asks ? <h3 className="fw-pt-h3">{t('productionTab.problems.answersTitle')}</h3> : null}
+          {(asks || floor) && (!flow || floorCount > 0 || questions > 0) ? <h3 className="fw-pt-h3">{t('productionTab.problems.answersTitle')}</h3> : null}
+          {/* owr-s2-9w G1 (walk 88): the floor's asks first (the design's rows), then the order's issues. */}
+          {floor && !floor.asks.value && !floor.asks.problem ? <PartReading rows={1} height={22} /> : null}
+          {floor?.asks.problem ? <PartFailed part={f('owr.floorAsk.title')} problem={floor.asks.problem} onRetry={() => actions?.floorAsks?.onRetry()} /> : null}
+          {floor ? <FloorAskRows model={floor} actions={actions?.floorAsks} /> : null}
           {asks && !asks.value && !asks.problem ? <PartReading rows={1} height={22} /> : null}
           {asks?.problem ? <PartFailed part={t('productionTab.partAsks')} problem={asks.problem} onRetry={() => actions?.onRetryAsks?.()} /> : null}
-          {answers && answers.length === 0 ? <Quiet>{t('productionTab.problems.noQuestions')}</Quiet> : null}
+          {!flow && answers && answers.length === 0 && floorCount === 0 ? <Quiet>{t('productionTab.problems.noQuestions')}</Quiet> : null}
           {answers && answers.length > 0 ? (
             <ul className="fw-pt-moves">
               {answers.map((entry) => (
@@ -156,7 +193,14 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
           ) : null}
         </div>
 
-        <div className="fw-pt-now-blk fw-pt-ph-q">
+        {/* owr-s2-16: Restricted said as a row (its door is the head's Restrict). */}
+        {flow && model.flow?.restrict.now ? (
+          <p className="fw-pt-inline">
+            <Lock size={14} aria-hidden /> {f('owr.holds.restricted')}
+          </p>
+        ) : null}
+        {model.flow?.restrict.problem ? <p className="fw-pt-sub" role="alert">{model.flow.restrict.problem === 'restrict.failed' ? f('floor.failed') : model.flow.restrict.problem}</p> : null}
+        {!flow || hasQuality ? <div className="fw-pt-now-blk fw-pt-ph-q">
           <h3 className="fw-pt-h3">
             <ShieldCheck size={14} aria-hidden /> {t('productionTab.problems.qualityTitle')}
           </h3>
@@ -204,14 +248,20 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
               {t('productionTab.problems.raiseNcr')}
             </Link>
           ) : null}
-        </div>
+        </div> : null}
       </div>
     )
   return (
-    <Section id="holds" {...sectionMarkOf(model.flow, 'holds')} title={t('productionTab.problems.title')} answer={answer} info={<p>{t('productionTab.problems.infoBody')}</p>}>
+    <Section id="holds"
+      {...sectionMarkOf(model.flow, 'holds')}
+      title={t('productionTab.problems.title')}
+      answer={flow ? flowAnswer : answer}
+      buttons={flow ? [...(holdDoor ? [holdDoor] : []), ...(restrictDoor ? [restrictDoor] : [])] : undefined}
+      info={<p>{t('productionTab.problems.infoBody')}</p>}
+    >
       {body}
-      {/* owb-of6 step 1: Restrict on the floor, as on Overview's Order facts (orders.manage; never the designer). */}
-      {model.flow ? <FloorFact restricted={model.flow.restrict.now} may={model.flow.restrict.may && !readOnly && !isFinal(order)} busy={model.flow.restrict.busy} problem={model.flow.restrict.problem} onRestrict={actions?.flow?.onRestrict} /> : null}
+      {/* owr-s2-9w G1: "The customer's answer" while it is open. */}
+      {floor ? <FloorAnswerWindow model={floor} actions={actions?.floorAsks} /> : null}
     </Section>
   )
 }

@@ -34,10 +34,11 @@ import { officeAddCustomLine, officeChangeCustomLine, officeRemoveLine } from '.
  *     limited to customer B gets "not found" on A's order (404), as a wrong id
  *   - REFUSED without the right: orders.view only → 403; the designer scope (on-the-order.ts): a designer not on the order → 404; on it
  *     but without orders.manage → 403; on it with orders.manage → allowed (the confirmed order's right exactly)
- *   - GUARDS: sizes on a sent order's new line (400 "typed in the Confirm window"), the customer's own price (400, the money wall), a
- *     stale version (409); every line of a sent order stays as it is (the office's change and take-out: 409, OFFICE_DRAFT_WORDS.SENT);
- *     the database refuses an office UPDATE or DELETE of a sent line, a size row, a new line with a price; a confirmed request takes no
- *     line (409)
+ *   - GUARDS: the customer's own price (400, the money wall), a stale version (409); owb-of-wf5 moved these to the new truth (the
+ *     Owner's "Follow the design": the office edits a sent order's cells and takes a line out): the new line takes its sizes (was:
+ *     400 "typed in the Confirm window"), the office changes and takes out its own new line (was: 409, OFFICE_DRAFT_WORDS.SENT),
+ *     the database lets the office change a sent line's note and add a size row (was: refused) and still refuses a DELETE and a new
+ *     line with a price; a confirmed request takes no line (409)
  *   - the Confirm maps the added line into the order (it is the customer's request's line like any other)
  */
 
@@ -112,7 +113,10 @@ async function sentOrder(subject: string): Promise<Json> {
   const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject }, 201)
   const url = `/portal/order-requests/${made.request.id}`
   const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
-  return (await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })).request
+  const sent = (await ok(browsers.buyer, 'POST', `${url}/send`, { version: added.request.version })).request
+  // owr-s2-9c (the portal series wall; pin moved from the portal's `number`): the portal reads no RQ- number; the office's is the row's.
+  expect(sent.number).toBeNull()
+  return { ...sent, number: (await one<{ number: string }>('SELECT number FROM "PortalOrderRequest" WHERE id = $1', [sent.id])).number }
 }
 const EXTRA = { description: 'Made-up extra rain jacket', quantity: 2 }
 
@@ -221,26 +225,32 @@ describe('owb-of-wf3: the office adds a piece to a SENT order', { timeout: SLOW_
     expect((answer.request.customLines as Json[]).some((line) => line.description === EXTRA.description)).toBe(true)
   })
 
-  it('guards: no sizes, never the customer’s own price, a stale version 409; the lines it holds stay as they are; a confirmed one takes no line', async () => {
+  it('guards: never the customer’s own price, a stale version 409; owb-of-wf5: its sizes taken, the office changes its own new line; a confirmed one takes no line', async () => {
     const sent = await sentOrder('Made-up sent order, the guards')
-    const sizes = await thrown(officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version, line: { ...EXTRA, quantity: undefined, sizing: 'STANDARD', sizes: [{ size: '50', quantity: 1 }] } }))
-    expect(sizes).toMatchObject({ kind: 'validation_failed', message: OFFICE_DRAFT_WORDS.SENT_SIZES.en })
     expect((await thrown(officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version, line: { ...EXTRA, brandUnitPrice: '10' } })))?.message).toBe(OFFICE_DRAFT_WORDS.OWN_PRICE.en)
     expect(await thrown(officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version - 1, line: EXTRA }))).toMatchObject({ kind: 'conflict' })
-    const answer = (await officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version, line: EXTRA })) as Json
+    // owb-of-wf5 (moved: was 400 OFFICE_DRAFT_WORDS.SENT_SIZES "typed in the Confirm window"): the new line takes its sizes.
+    const sized = (await officeAddCustomLine(h.app, manager(), sent.id, { version: sent.version, line: { description: 'Made-up sized rain jacket', sizing: 'STANDARD', sizes: [{ size: '50', quantity: 1 }] } })) as Json
+    const sizedLine = (sized.request.customLines as Json[]).find((line) => line.description === 'Made-up sized rain jacket')!
+    expect(sizedLine).toMatchObject({ sizes: [{ size: '50', quantity: 1 }] })
+    const answer = (await officeAddCustomLine(h.app, manager(), sent.id, { version: sized.request.version, line: EXTRA })) as Json
     const added = (answer.request.customLines as Json[]).find((line) => line.description === EXTRA.description)!
-    // The office changes and takes out nothing on a sent order, its own new line neither (a late detail: the Confirm window).
-    expect((await thrown(officeChangeCustomLine(h.app, manager(), sent.id, added.id, { version: answer.request.version, quantity: 3 })))?.message).toBe(OFFICE_DRAFT_WORDS.SENT.en)
-    expect((await thrown(officeRemoveLine(h.app, manager(), sent.id, added.id, answer.request.version)))?.message).toBe(OFFICE_DRAFT_WORDS.SENT.en)
-    // The database's last word (…_owb_wf3_sent_line_guards): the office runtime updates or deletes no sent line, adds no size row and no
-    // line with a price; the customer's portal adds none either (its wall test: packages/factory-db customer-page D6).
+    // owb-of-wf5 (moved: was 409 OFFICE_DRAFT_WORDS.SENT): the office changes and takes out its own new line on a sent order.
+    const changed = (await officeChangeCustomLine(h.app, manager(), sent.id, added.id, { version: answer.request.version, quantity: 3 })) as Json
+    expect((changed.request.customLines as Json[]).find((line) => line.id === added.id)).toMatchObject({ quantity: 3 })
+    // The database's last word (…_owb_wf3_sent_line_guards; owb-of-wf5 …_owb_wf5_sent_edit_guards): the office runtime changes a sent
+    // line's note and adds a size row now (moved: was refused), deletes no line and adds none with a price; the customer's portal adds
+    // none either (its wall test: packages/factory-db customer-page D6).
     const asOffice = <R>(work: (client: any) => Promise<R>) => h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, work)
-    await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: added.id }, data: { note: 'Made-up later note', version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
+    await asOffice((client) => client.portalOrderRequestLine.update({ where: { id: added.id }, data: { note: 'Made-up later note', version: { increment: 1 } }, select: { id: true } }))
     await expect(asOffice((client) => client.portalOrderRequestLine.delete({ where: { id: added.id }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
-    await expect(asOffice((client) => client.portalOrderRequestSize.create({ data: { id: newId(), partyId: P1, lineId: added.id, size: '50', quantity: 1, createdById: officeId, createdAt: new Date(), updatedAt: new Date() }, select: { id: true } }))).rejects.toThrow(/change only while its request is a DRAFT/)
+    await asOffice((client) => client.portalOrderRequestSize.create({ data: { id: newId(), partyId: P1, lineId: sizedLine.id, size: '52', quantity: 1, createdById: officeId, createdAt: new Date(), updatedAt: new Date() }, select: { id: true } }))
     await expect(asOffice((client) => client.portalOrderRequestLine.create({ data: { id: newId(), partyId: P1, requestId: sent.id, seq: 9, kind: 'DESCRIBED', description: 'Made-up priced line', brandUnitPrice: '10', createdById: officeId, createdAt: new Date(), updatedAt: new Date() }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
-    expect(await one(`SELECT note, quantity FROM "PortalOrderRequestLine" WHERE id = $1`, [added.id])).toEqual({ note: null, quantity: 2 })
-    expect(await one(`SELECT count(*)::int AS n FROM "PortalOrderRequestLine" WHERE "requestId" = $1`, [sent.id])).toEqual({ n: 2 })
+    expect(await one(`SELECT note, quantity FROM "PortalOrderRequestLine" WHERE id = $1`, [added.id])).toEqual({ note: 'Made-up later note', quantity: 3 })
+    expect(await one(`SELECT count(*)::int AS n FROM "PortalOrderRequestLine" WHERE "requestId" = $1`, [sent.id])).toEqual({ n: 3 })
+    // the office's sized new line taken out again (two others stay live)
+    const out = (await officeRemoveLine(h.app, manager(), sent.id, sizedLine.id, await one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [sent.id]).then((row) => row.version))) as Json
+    expect((out.request.customLines as Json[]).map((line) => line.id)).not.toContain(sizedLine.id)
     // The Confirm maps the added line into the order like any line of the request; then the order takes no line here (409).
     const current = await one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [sent.id])
     await acceptRequest(manager(), sent.id, { version: current.version, as: 'ORDER', map: [{ lineId: added.id, into: [{ styleId: jkt02, colourwayId: red02, sizes: [{ size: '50', quantity: 2 }] }] }] } as never)

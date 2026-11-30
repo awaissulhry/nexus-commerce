@@ -33,6 +33,19 @@ export function piecesByDepartmentOf(rows: readonly SheetRowRead[]): ReadonlyMap
   return out.size > 0 ? out : null
 }
 
+/**
+ * owr-s2-18 (look round 2, S2-21; prototype office.js:49 `${s.n} · ${esc(s.short)}`): a tile of Today's "The factory now" names its
+ * department's number before the short name ("7 · Design", "1 · Pattern"). The order page's strip keeps the short name alone (ui.js:73).
+ * `label` composes the words (the page's translator); the long name stays the hint.
+ */
+export const numberedDeptOf = (dept: Department, label: (no: number, name: string) => string): Department => ({ ...dept, shortName: label(dept.no, dept.shortName) })
+
+/**
+ * owr-s2-18 (look round 2, S2-21; prototype office.js:46-51): "Needs you" of a reader of every order holds the orders' next acts ONLY —
+ * today's queue (approvals, alerts, tasks, mentions) is read and drawn for a reader of no order, where it is the card's only content.
+ */
+export const readsTodayQueue = (readsOrders: boolean): boolean => !readsOrders
+
 /** The page of a row: an order's own page; a draft or a sent order today's office page (L3). */
 export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>): string => (row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`)
 

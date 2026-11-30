@@ -359,8 +359,8 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         }}
       >
         <div className="fw-st">
-          {/* owb-pd-wf1 (walk W11): the order page's tab strip — the DS Tabs `sm` with the factory TabLink; the open tab a blue word with
-              its bar under it (product.css gives the strip the height the order page's count pills give its own). */}
+          {/* owb-pd-wf1 (walk W11): the DS Tabs `sm` with the factory TabLink; owr-s4-11 (look T1): product.css draws it as the design — the
+              words 13.5 px, the grey base line, the open tab blue with its 3 px bar on the strip's bottom edge. */}
           <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabItems} active={tab} size="sm" overflow="scroll" linkAs={TabLink} />
           {/* B-TH-261: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
