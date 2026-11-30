@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { ArrowRight, Scale } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { Freshness, RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
+import { RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts'
+import { chipClassOf } from '../../../customers/record/view/CustomerBandParts' // owr-b-5b: every band chip is the design's flag in its tone
 // ---- B-TH-259: the case on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -80,7 +81,8 @@ function Body({ model, actions, thread, printThread }: { model: ServiceRecordMod
   )
   // B-TH-259: the states before the case is read sit in the frame with the way back and no thread.
   const waiting = (title: ReactNode, children: ReactNode) => (
-    <RecordFrame recordType="ServiceCase" personId={model.me} band={{ back: <Link href={listHref}>{t('band.back')}</Link>, title, moreLabel: t('band.more') }} thread={null} threadLabel={t('record.dockLabel')}>
+    // owr-b-5b (plan § 3 D12; brief owr-b-5 R1): the states before the read draw the same design band (no jump once the case is read).
+    <RecordFrame recordType="ServiceCase" personId={model.me} band={{ back: <Link href={listHref}>{t('band.back')}</Link>, title, moreLabel: t('band.more'), design: true }} thread={null} threadLabel={t('record.dockLabel')}>
       {children}
     </RecordFrame>
   )
@@ -121,18 +123,33 @@ function Body({ model, actions, thread, printThread }: { model: ServiceRecordMod
   ]
 
   const garment = record.garmentSerial ?? record.serial ?? record.garmentBatch ?? record.batchNumber
+  // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 5; prototype ui.js bandHTML): the band's chips — today's details in today's order, each
+  // the design's flag in its tone. The freshness word left the band (W12: only the shell's "updates paused" notice).
   const meta = (
-    <span className="fw-svc-row">
-      <KindTag kind={record.kind} />
-      <span>{t(`channel.${record.channel}`)}</span>
-      <PriorityTag priority={record.priority} />
-      {garment && <span className="fw-svc-code">{garment}</span>}
-      <span>{t('band.owner', { name: say(personPhrase(record.people, record.ownerId, model.me)) ?? '' })}</span>
-      <span>{t('band.opened', { date: day(record.openedAt) })}</span>
+    <>
+      <KindTag kind={record.kind} flag />
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t(`channel.${record.channel}`)}
+      </Tag>
+      <PriorityTag priority={record.priority} flag />
+      {garment && (
+        <Tag tone="neutral" className={chipClassOf('neutral')}>
+          <span className="fw-svc-code">{garment}</span>
+        </Tag>
+      )}
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('band.owner', { name: say(personPhrase(record.people, record.ownerId, model.me)) ?? '' })}
+      </Tag>
+      <Tag tone="neutral" className={chipClassOf('neutral')}>
+        {t('band.opened', { date: day(record.openedAt) })}
+      </Tag>
       {/* B-TH-259: ONE pill in the band (the status); "Tells the customer" is a detail. */}
-      {record.notifyCustomer && <Tag tone="info">{t('band.tellsCustomer')}</Tag>}
-      <Freshness asOf={model.asOf} live={model.live} />
-    </span>
+      {record.notifyCustomer && (
+        <Tag tone="info" className={chipClassOf('info')}>
+          {t('band.tellsCustomer')}
+        </Tag>
+      )}
+    </>
   )
   // B-TH-259: tabs 5 → 3 — Case counts its status mails, Linked records & actions its records.
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({ id: tab, href: recordHref(model.prefix, record.id, tab), label: t(`tab.${tab}`), count: tab === 'linked' ? record.links.length : tab === 'case' ? record.mails.length || null : null }))
@@ -145,14 +162,19 @@ function Body({ model, actions, thread, printThread }: { model: ServiceRecordMod
         threadLabel={t('record.dockLabelOf', { number: record.number })}
         thread={thread ?? null}
         printThread={printThread}
+        record={thread ? { type: 'ServiceCase', id: record.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
         band={{
           back: <Link href={listHref}>{t('band.back')}</Link>,
-          title: `${record.number} · ${record.party ? record.party.legalName : t('row.rider')}`,
-          status: <StatusPill status={record.status} />,
+          // owr-b-5b (plan § 3 D12; brief owr-b-5 row 5): ‹ Service · the case number · its customer (or "rider") in plain words · ONE pill ·
+          // the chips · ONE main (Decide cover / the next move) · ⋯ (the other moves, today's lines, the shell's Print inside, Keyboard).
+          title: record.number,
+          ref: record.party ? record.party.legalName : t('row.rider'),
+          status: <StatusPill status={record.status} flag />,
           meta,
           primary: primaryButton ?? undefined,
           more: menu,
           moreLabel: t('band.more'),
+          design: true, // owr-b-5b
         }}
       >
         <div className="fw-svc-stack">
