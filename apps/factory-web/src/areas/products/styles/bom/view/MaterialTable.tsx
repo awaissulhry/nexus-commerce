@@ -137,8 +137,10 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
                         <button type="button" className="fw-pd-mt-open" onClick={() => open(row)} title={t('mat.list.open', { name })}>
                           {name}
                         </button>
+                        {/* owr-s4-15b (look SP-7 c / W80; prototype mat.js:40 `<div class="small muted">${esc(r.part)}${r.main ? ` · the
+                            customer picks: …` : ''}`): the sub line is the part (and the main line's picks) — no material code. */}
                         <span className="fw-pd-mt-sub">
-                          {line.item.code} · {section}
+                          {section}
                           {fact?.main ? ` · ${t('mat.list.mainWord')}` : ''}
                           {fact?.main && picks ? ` · ${t('mat.list.picks', { names: picks })}` : ''}
                           {ce ? (
@@ -366,7 +368,9 @@ function AddRow({ model, actions }: { model: StyleRecordViewModel; actions?: Sty
               </option>
             ))
           ) : (
-            <option value="">{t('mat.list.addUnit')}</option>
+            // owr-s4-15b (look W80; prototype mat.js:15 BOM_UNITS = ['pcs', …], :54 the add row's unit select starts on "pcs"): the design's
+            // first unit before a material is picked (its title says the material's units follow once it is picked).
+            <option value="">{tp('uom.PCS')}</option>
           )}
         </Select>
       </span>
