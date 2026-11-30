@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
 
@@ -70,6 +70,34 @@ const sheetRow = output({
   pieces: z.number().int(),
   may: output({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLine),
+  /**
+   * owb-of-wf2 (walk fix W5, additive): ORDER only — the departments of the order's route in order, each DONE, here NOW or TO_COME
+   * (the portal's ONE rule, portal-orders/departments.ts: numbers only, never a worker, a team or a basket); null: a REQUEST row, no
+   * route, or a reader the order's production wall keeps out (orders.view.own alone: "Allow production").
+   */
+  departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable(),
+  /**
+   * owb-of-wf2 (walk fix W3, additive; the List's "Last change"): the record's newest audit row — when, and who as the order page names
+   * them (orders/views.ts lastChangeOf: an office person by name, the customer by its name, the floor and Nexus by kind only, never a
+   * worker); null: nothing written that may be named.
+   */
+  lastChange: output({ at: instant(), by: output({ kind: z.enum(['OFFICE', 'CUSTOMER', 'FLOOR', 'SYSTEM']), name: z.string().nullable() }) }).nullable(),
+})
+
+/**
+ * owb-of-wf2 (walk fix W2, additive): how many rows each filter keeps — the same walls and the same `partyId` / `q` as the rows (a
+ * tab's count opens exactly its rows), also 0. `withdrawn` counts the rows the toolbar's Withdrawn chip adds under All.
+ */
+const sheetCounts = output({
+  all: z.number().int(),
+  drafts: z.number().int(),
+  incoming: z.number().int(),
+  confirmed: z.number().int(),
+  production: z.number().int(),
+  ready: z.number().int(),
+  shipped: z.number().int(),
+  delivered: z.number().int(),
+  withdrawn: z.number().int(),
 })
 
 export const SHEET_LIMIT = 100
@@ -81,11 +109,14 @@ export const orderSheetContract = defineContract({
     partyId: id().optional(),
     cursor: z.string().trim().min(1).max(80).optional(),
     limit: z.coerce.number().int().min(1).max(SHEET_LIMIT).default(50),
+    /** owb-of-wf2 (W1): `true` under `life=all` adds the withdrawn rows (the toolbar's Withdrawn chip, prototype sheet.js showGone). */
+    withdrawn: z.enum(['true', 'false']).optional(),
   }),
   response: {
     200: output({
       rows: z.array(sheetRow),
       tiles: output({ incoming: z.number().int(), waitingForPrint: z.number().int(), inProduction: z.number().int(), problems: z.number().int(), late: z.number().int(), readyToShip: z.number().int() }),
+      counts: sheetCounts,
       nextCursor: z.string().nullable(),
     }),
   },
