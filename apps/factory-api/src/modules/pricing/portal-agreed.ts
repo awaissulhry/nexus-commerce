@@ -225,11 +225,13 @@ export async function askStep(app: FastifyInstance, request: FastifyRequest, bod
   const { sheet } = await onPortalSheet(app, request, { name: 'portalPricing.stepAdd', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
     const { tx, now } = tools
     const partyId = scope.party.id
-    const steps = await ensureSteps(tx, { partyId, year: body.year, actorId: null, now })
-    const fromQty = nextStepFrom(steps.map((step) => step.fromQty))
-    if (body.fromQty !== undefined && body.fromQty !== fromQty) throw new ConflictError(words('stepTaken', scope.locale))
     const stepId = newId()
+    let fromQty: number
     try {
+      // A year never started stores its three first steps first (no person); then the step after the last one.
+      const steps = await ensureSteps(tx, { partyId, year: body.year, actorId: null, now })
+      fromQty = nextStepFrom(steps.map((step) => step.fromQty))
+      if (body.fromQty !== undefined && body.fromQty !== fromQty) throw new ConflictError(words('stepTaken', scope.locale))
       await tx.agreedPriceStep.create({ data: { id: stepId, partyId, year: body.year, fromQty, seq: Math.max(0, ...steps.map((step) => step.seq)) + 1, createdAt: now, updatedAt: now }, select: { id: true } })
     } catch (error) {
       if (isStepRace(error)) throw new ConflictError(words('stepTaken', scope.locale))
