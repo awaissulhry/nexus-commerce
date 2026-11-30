@@ -49,8 +49,11 @@ describe('starts on Office note, safe by default (P3)', () => {
     const reply = composer(ORDER, draft({ mode: 'reply' }))
     expect(reply).toContain('class="fw-rt-cx-audp is-emerald" aria-pressed="true"')
     expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
-    const beta = textOf(composer({ ...ORDER, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
+    // owr-s1-10b: Brand Beta's record carries Beta's own order number — owr-s1-5's "For the floor" chip names this record for a screen
+    // reader, and the old fixture kept Alpha's number on Beta's record. The scan still refuses every datum of Alpha.
+    const beta = textOf(composer({ ...ORDER, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
     expect(beta).toContain(`Send to ${BRAND_BETA.tradeName}`)
+    expect(beta).toContain(BRAND_BETA.numbers.order)
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
@@ -175,7 +178,8 @@ describe('B-TH-237: “In the portal only” — offered by the customer’s por
     expect(text).toContain(`Post to ${BRAND_ALPHA.tradeName}`)
     expect(sendKey('portal')).toBe('send.portal')
     expect(textOf(composer(PORTAL, draft({ mode: 'portal', body: 'x' }), 'it'))).toContain(`Pubblica per ${BRAND_ALPHA.tradeName}`)
-    const beta = textOf(composer({ ...PORTAL, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'portal', body: 'x' })))
+    // owr-s1-10b: Beta's record with Beta's own order number (the floor chip names this record); every datum of Alpha still refused.
+    const beta = textOf(composer({ ...PORTAL, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'portal', body: 'x' })))
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
