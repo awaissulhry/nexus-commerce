@@ -161,6 +161,8 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, next: null })).toEqual({ kind: 'before' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, next: null })).toEqual({ kind: 'none' })
     expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    // owr-s2-16 (pin added to the design's rule, rec.js:440): an order in production with no basket says the same sentence.
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], next: null })).toEqual({ kind: 'allReady' })
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], next: 'SEWING' })).toEqual({ kind: 'lead', dept: 'Cutting', next: 'SEWING' })
   })
@@ -187,7 +189,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     const css = read('../production/flow-production.css')
     expect(css).toContain('.fw-pt-col { container: ptcol / inline-size; }')
     expect(css).toContain('.fw-pt-cols .fw-pt-steps-hd { display: none; }')
-    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.ready', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
+    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.readyWord', 'owr.now.of', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
   })
 })
 

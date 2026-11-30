@@ -327,9 +327,10 @@
       "lead": "{now} → {next} next.",
       "leadOnly": "{now} now.",
       "passed": "Passed:",
-      "ready": "Ready {k} of {n}",
       "onIt": "On it:",
-      "ask": "Ask for an update"
+      "ask": "Ask for an update",
+      "readyWord": "Ready",
+      "of": "of {n}"
     },
     "baskets": {
       "title": "Baskets",
@@ -464,6 +465,28 @@
       "PACKED": "Packed",
       "SHIPPED": "Shipped"
     },
-    "restrictShort": "Restrict"
+    "restrictShort": "Restrict",
+    "holds": {
+      "nothing": "Nothing stops this order.",
+      "stops_one": "{count} thing stops this order.",
+      "stops_other": "{count} things stop this order.",
+      "noQuestion": "No question waits for an answer.",
+      "questions_one": "{count} question waits for an answer.",
+      "questions_other": "{count} questions wait for an answer.",
+      "final": {
+        "PASSED": "Quality check: passed.",
+        "FAILED": "Quality check: failed.",
+        "WAITING": "Quality check: waiting."
+      },
+      "put": "Put on hold…",
+      "restricted": "Restricted: only a named worker sees it on the floor."
+    },
+    "dates": {
+      "promised": "Promised",
+      "moved_one": "Moved {count} time.",
+      "moved_other": "Moved {count} times.",
+      "never": "Never moved.",
+      "none": "No promise yet. It is set when the order is confirmed."
+    }
   }
 }

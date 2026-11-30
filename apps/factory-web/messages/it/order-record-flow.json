@@ -327,9 +327,10 @@
       "lead": "{now} → poi {next}.",
       "leadOnly": "Ora in {now}.",
       "passed": "Passati:",
-      "ready": "Pronti {k} di {n}",
       "onIt": "Ci lavora:",
-      "ask": "Chiedi un aggiornamento"
+      "ask": "Chiedi un aggiornamento",
+      "readyWord": "Pronti",
+      "of": "di {n}"
     },
     "baskets": {
       "title": "Cesti",
@@ -464,6 +465,28 @@
       "PACKED": "Imballato",
       "SHIPPED": "Spedito"
     },
-    "restrictShort": "Riserva"
+    "restrictShort": "Riserva",
+    "holds": {
+      "nothing": "Niente ferma questo ordine.",
+      "stops_one": "{count} cosa ferma questo ordine.",
+      "stops_other": "{count} cose fermano questo ordine.",
+      "noQuestion": "Nessuna domanda aspetta una risposta.",
+      "questions_one": "{count} domanda aspetta una risposta.",
+      "questions_other": "{count} domande aspettano una risposta.",
+      "final": {
+        "PASSED": "Controllo qualità: superato.",
+        "FAILED": "Controllo qualità: non superato.",
+        "WAITING": "Controllo qualità: in attesa."
+      },
+      "put": "Metti in pausa…",
+      "restricted": "Riservato: in reparto lo vede solo un operaio nominato."
+    },
+    "dates": {
+      "promised": "Promesso per il",
+      "moved_one": "Spostato {count} volta.",
+      "moved_other": "Spostato {count} volte.",
+      "never": "Mai spostato.",
+      "none": "Nessuna promessa ancora. Si fissa quando l’ordine è confermato."
+    }
   }
 }
