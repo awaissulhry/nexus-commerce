@@ -122,6 +122,8 @@ function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; 
   }
 
 
+  // owr-s4-6 (C10): the reference leather and the other leathers' read-only % (the function's `rows` are the window's `leathers`).
+  const percents = leatherPercentsOf(loaded.status === 'ready' ? loaded.leathers : [], reference)
   const model: RatesWindowModel = {
     state: loaded.status,
     problem: loaded.status === 'failed' ? loaded.problem : null,
@@ -131,7 +133,8 @@ function Door({ api, change, companyId, onSaved, reference }: { api: ApiClient; 
     effToday: effToday(rows),
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
-    ...leatherPercentsOf(loaded.status === 'ready' ? loaded.leathers : [], reference),
+    reference: percents.reference,
+    leathers: percents.rows,
     problems,
     held: ratesHeldOf(problems, writes, busy),
     busy,
