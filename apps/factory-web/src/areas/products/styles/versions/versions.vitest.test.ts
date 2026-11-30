@@ -33,6 +33,10 @@ import {
 } from '../release/model'
 import { changeLines, costLines, costState, defaultPair, mayWiden, moneyOf, pairHeld, pairIn, releasedText, versionsCan } from './model'
 import { demoCompare, demoGate, designScreen as versionsScreen, RELEASED_PART, STYLE_ORDERS, STYLE_REQUESTS, VERSIONS } from './fixtures'
+// owr-s4-14b item 14: What changed (the product history), the short day, the revision rows by name.
+import { historyDetail, historyIcon, historyRowsOf, historyWhat, historyWhen, historyWho, peopleOf, shortDay, shownRows, type ProductHistoryView } from './history-model'
+import { revisionLinesOfStyle } from './model'
+import { HistorySection } from './view/HistorySection'
 
 const CW = { BLK: '0190f0e2-7777-7000-8000-000000000011', ANT: '0190f0e2-7777-7000-8000-000000000012', RED: '0190f0e2-7777-7000-8000-000000000013' }
 const ready = (over: Partial<ReleaseState> = {}, gate = demoGate()): ReleaseState => ({ mode: 'release', gate: { status: 'ready', value: gate }, pick: WHOLE, none: { colourways: false, sizes: false }, partial: false, previewing: false, busy: false, problem: null, ...over })
@@ -212,5 +216,88 @@ describe('every design case of SCR-348 draws in both languages with no key left 
         }
       })
     }
+  }
+})
+
+// ---- owr-s4-14b item 14 (SP-22 / SP-23; design prod.js:114-131): What changed, the short day, the name on a revision ----------------
+
+const line = (over: Partial<ProductHistoryView['lines'][number]>): ProductHistoryView['lines'][number] => ({ code: 'PRODUCT_CHANGED', subject: null, from: null, to: null, at: '2026-11-26T07:00:00.000Z', source: 'OFFICE', by: 'Olivia Owner', ...over })
+const HISTORY: ProductHistoryView = {
+  lines: [
+    line({ code: 'CHANGE_DONE', from: 'A wider collar', at: '2026-11-26T07:00:00.000Z' }),
+    line({ code: 'CHANGE_ASKED', to: 'A wider collar', at: '2026-11-26T06:59:00.000Z', by: 'Sam Sales' }),
+    line({ code: 'CE_CLASS', from: 'A', to: 'AA', at: '2026-10-17T10:00:00.000Z' }),
+    line({ code: 'NAME', from: 'Seed jacket', to: 'Seed leather jacket', source: 'FLOOR', by: null, at: '2026-10-16T10:00:00.000Z' }),
+  ],
+  people: [{ id: '0190f0e2-7777-7000-8000-0000000000a1', name: 'Dina Designer' }],
+}
+const OWNER_HISTORY = { ...HISTORY, costLines: [{ code: 'OTHER_COST' as const, subject: "Agent's commission", from: '6.5', to: '7', currency: 'EUR', at: '2026-11-25T07:00:00.000Z', source: 'OFFICE' as const, by: 'Olivia Owner' }] } as unknown as ProductHistoryView
+
+describe('What changed (prod.js:114-131): the rows, newest first, the owner\'s money lines, 12 and the older ones', () => {
+  it('lines and the owner\'s cost lines together, newest first; a cost line is money with the bank icon (prod.js:127)', () => {
+    const rows = historyRowsOf(OWNER_HISTORY)
+    expect(rows.map((row) => [row.code, row.money])).toEqual([
+      ['CHANGE_DONE', false],
+      ['CHANGE_ASKED', false],
+      ['OTHER_COST', true],
+      ['CE_CLASS', false],
+      ['NAME', false],
+    ])
+    expect(historyIcon(rows[2]!)).toBe('bank')
+    expect(historyIcon(rows[0]!)).toBe('swap')
+    expect(historyIcon(rows[3]!)).toBe('layers')
+    // Sam's read: no cost line (the API sends no costLines key without the grain).
+    expect(historyRowsOf(HISTORY).some((row) => row.money)).toBe(false)
+  })
+
+  it('the newest 12, then "n older lines are kept" (prod.js:130)', () => {
+    const many = { lines: Array.from({ length: 15 }, (_, index) => line({ at: `2026-11-${String(10 + index).padStart(2, '0')}T07:00:00.000Z` })), people: [] }
+    const { shown, older } = shownRows(historyRowsOf(many))
+    expect(shown).toHaveLength(12)
+    expect(older).toBe(3)
+    expect(shown[0]!.at.startsWith('2026-11-24')).toBe(true)
+  })
+
+  it('"what · from → to" (prod.js:128); an ask "its words → Done" (prod.js:182); a cost by its own name, its amounts in money', () => {
+    const [done, asked, cost, ce, name] = historyRowsOf(OWNER_HISTORY)
+    expect(historyWhat(done!)).toEqual({ key: 'versions.history.code.CHANGE_DONE' })
+    expect(historyDetail(done!, 'en')).toEqual([{ text: 'A wider collar' }, { key: 'versions.history.done' }])
+    expect(historyDetail(asked!, 'en')).toEqual([{ text: 'A wider collar' }])
+    expect(historyDetail(ce!, 'en')).toEqual([{ text: 'A' }, { text: 'AA' }])
+    expect(historyWhat(cost!)).toEqual({ text: "Agent's commission" })
+    expect(historyDetail(cost!, 'en')!.map((words) => ('text' in words ? words.text : words.key)).join(' → ')).toMatch(/6\.50.*→.*7\.00/)
+    expect(historyDetail({ code: 'SIZED', subject: null, from: 'IN_SIZES', to: 'MADE_TO_MEASURE', currency: null, money: false }, 'en')).toEqual([{ key: 'versions.history.sized.IN_SIZES' }, { key: 'versions.history.sized.MADE_TO_MEASURE' }])
+    expect(historyDetail({ code: 'REVISION_RELEASED', subject: '2', from: null, to: null, currency: null, money: false }, 'en')).toEqual([{ key: 'versions.history.detail.REVISION_RELEASED', params: { subject: '2' } }])
+    // ONE allow-list: an office person by name, the floor without a person.
+    expect(historyWho(name!)).toEqual({ key: 'versions.history.who.FLOOR' })
+    expect(historyWho(done!)).toEqual({ text: 'Olivia Owner' })
+  })
+
+  it('the dates as the design: a history row "26/11 08:00" (prod.js:128), a revision or an ask "17/10" (prod.js:109, 136)', () => {
+    expect(historyWhen('2026-11-26T07:00:00.000Z', 'en')).toBe('26/11 08:00')
+    expect(shortDay('2026-10-17T10:00:00.000Z', 'en')).toBe('17/10')
+    expect(shortDay('2026-10-17T10:00:00.000Z', 'it')).toBe('17/10')
+    expect(shortDay(null, 'en')).toBe('—')
+  })
+
+  it('a revision row says the person\'s name where the office reads names (SP-23), else "You" / "A colleague" as before', () => {
+    const dina = '0190f0e2-7777-7000-8000-0000000000a1'
+    const rows = [{ id: 'r1', revision: 1, status: 'DRAFT' as const, changeNote: null, releasedAt: null, releasedById: null, createdAt: '2026-11-24T08:00:00.000Z', createdById: dina }]
+    expect(revisionLinesOfStyle(rows, 'me', peopleOf({ status: 'ready', value: HISTORY }))[0]!.who).toEqual({ name: 'Dina Designer' })
+    expect(revisionLinesOfStyle(rows, 'me')[0]!.who).not.toEqual({ name: 'Dina Designer' })
+  })
+
+  for (const locale of LOCALES) {
+    it(`the card draws in ${locale}: rows, the lock flag on the owner's line, the empty answer, no key left on screen`, () => {
+      const draw = (view: ProductHistoryView) =>
+        renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'products', 'products-overview', 'products-changes']) }, createElement(HistorySection, { model: { part: { status: 'ready', value: view } } })))
+      const html = draw(OWNER_HISTORY)
+      expect(html).toContain('Olivia Owner · 26/11 08:00')
+      expect(html).toContain('A wider collar')
+      expect(html).toContain(CATALOGUE[locale]['products-overview']!['versions.history.onlyYou'] as string)
+      expect(html).not.toMatch(/versions\.history\./)
+      const empty = draw({ lines: [], people: [] })
+      expect(empty).toContain(CATALOGUE[locale]['products-overview']!['versions.history.none'] as string)
+    })
   }
 })

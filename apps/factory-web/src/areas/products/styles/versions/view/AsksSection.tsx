@@ -7,6 +7,7 @@ import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { useWords } from '../../../changes/parts'
 import { useProductWords } from '../../record/product-words'
 import { ASK_MAX, ASK_TONE, askLinesOf, markDoneOf, type AsksActions, type AsksModel } from '../asks-model'
+import { shortDay } from '../history-model'
 
 /**
  * owr-s4-8 step 3 — "Changes asked" (design prototype prod.js prodChanges; walks 64, 66): the asks of the product, newest first, each
@@ -16,7 +17,7 @@ import { ASK_MAX, ASK_TONE, askLinesOf, markDoneOf, type AsksActions, type AsksM
  */
 export function AsksSection({ model, actions }: { model: AsksModel | undefined; actions?: AsksActions }) {
   const { t, tp } = useProductWords()
-  const { t: tc, say, day } = useWords()
+  const { t: tc, say, locale } = useWords()
   if (!model) return null
   const part = model.part
   const rows = part.status === 'ready' ? askLinesOf(part.value.rows, model.me) : []
@@ -47,7 +48,8 @@ export function AsksSection({ model, actions }: { model: AsksModel | undefined; 
                 <ArrowLeftRight size={14} aria-hidden />
                 <span className="fw-pd-req-text">
                   <span>{row.text}</span>
-                  <small>{[say(row.who), day(row.at)].filter(Boolean).join(' · ')}</small>
+                  {/* owr-s4-14b (SP-22 / SP-23; prod.js:136 `fmtT(c.t).slice(0, 5)`): the day as the design, "26/11". */}
+                  <small>{[say(row.who), shortDay(row.at, locale)].filter(Boolean).join(' · ')}</small>
                 </span>
                 <Pill tone={ASK_TONE[row.state]}>{t(`versions.asks.state.${row.state}`)}</Pill>
                 {mark === 'hidden' ? null : (

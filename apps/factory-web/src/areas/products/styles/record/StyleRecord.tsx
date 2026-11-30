@@ -81,7 +81,7 @@ import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { abilitiesOf, grainsOf, mayEditDraftParts, mayEditFacts, releasedOf, revisionInView, sha256Of, tabOf, type StyleTab } from '../model'
 // ---- owb-pd4 (steps 4.2–4.4): the Product sheet (`?sheet=1`), How it is made, Where it is used, the agreed prices ----
-import { isSheet, routeSummaryOf, sheetFileName } from './product-model'
+import { isSheet, materialWordsOf, routeSummaryOf, sheetFileName } from './product-model'
 import { productSheetOf } from '../sheet/sheet-model'
 import { isMainLine } from '../bom/materials-model'
 import { ProductSheetView } from '../sheet/view/ProductSheetView'
@@ -120,7 +120,10 @@ import { versionsCan } from '../versions/model'
 // owr-s4-8 (G4): Versions & changes › Changes asked — read on every tab (the tab's count), ask for a change, mark as done.
 import { useAsks } from '../versions/use-asks'
 import { asksCan } from '../versions/asks-model'
+// owr-s4-14b item 14: Versions & changes › What changed — the product history, read while the tab shows.
+import { useHistory } from '../versions/use-history'
 import { useReleaseGate } from '../release/use-release'
+import { readGate, type GateView } from '../release/api' // owr-s4-14b (look C4)
 
 /**
  * `/w/<company>/products/styles/<id>?tab=overview|sizes|bom|routing|cost|techpack|compliance|patterns|versions&rev=` (SCR-041 …
@@ -533,6 +536,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     onChanged: () => versions.reload(),
   })
   asksReload.current = asks.reload
+  // owr-s4-14b item 14 (SP-22 / SP-23; prod.js:110): What changed — read while Versions & changes shows, again when a revision moves.
+  const history = useHistory({ api, styleId: value?.id ?? null, enabled: tab === 'versions' && !sheet, loadKey: versionKey })
   const releasedNow = value ? releasedOf(value.revisions) : null
   const releaseOpen =
     dialog?.kind === 'release' && revision?.status === 'DRAFT' && can.bomView
@@ -711,7 +716,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     return () => controller.abort()
   }, [api, styleId, agreedWanted, valueCode])
   // ---- end owb-pd4
-  const leathersWanted = can.bomView && !sheet && tab === 'bom' && leathers.status === 'idle'
+  // owr-s4-14b (look C4 / SP-4; design prod.js:81 Product facts "Materials", :142 the sheet's "Material"): the Overview reads the product's
+  // leathers too (GET …/leathers, product.styles.view — Sam reads it as well), and so does the print view, so Product facts, the sheet
+  // preview and the PDF name the same material (the leathers, the main one first; else the BOM's main line).
+  const leathersWanted = (sheet || tab === 'overview' || (can.bomView && tab === 'bom')) && leathers.status === 'idle'
   useEffect(() => {
     if (!leathersWanted) return
     setLeathers({ status: 'loading' })
@@ -719,6 +727,28 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       .then((value) => setLeathers({ status: 'ready', value }))
       .catch((error: unknown) => setLeathers({ status: 'error', problem: readProblem(error) }))
   }, [api, styleId, leathersWanted])
+
+  // owr-s4-14b (look C4; design prod.js:84 Before release: one warning row per thing): the newest draft's release gate in detail, read
+  // while the Overview shows for a person who reads the BOM (the gate's own right, product.bom.view) — its blockers are the rows, the
+  // same blockers the ONE count (list-model thingsBeforeRelease) counts on the gate summary; read again when the draft's BOM changes.
+  const draftId = value?.revisions.find((entry) => entry.status === 'DRAFT')?.id ?? null
+  const gateKey = `${versionKey ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}`
+  const gateWanted = can.bomView && !sheet && tab === 'overview' && draftId !== null
+  const [gateDetail, setGateDetail] = useState<Part<GateView>>({ status: 'idle' })
+  useEffect(() => {
+    if (!gateWanted || !draftId) return
+    const controller = new AbortController()
+    setGateDetail((current) => (current.status === 'ready' ? current : { status: 'loading' }))
+    readGate(api, styleId, draftId, null, controller.signal)
+      .then((gate) => setGateDetail({ status: 'ready', value: gate }))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setGateDetail({ status: 'error', problem: readProblem(error) })
+      })
+    return () => controller.abort()
+  }, [api, styleId, gateWanted, draftId, gateKey])
+  // B-W2b-237: read while Overview & variants shows (B-TH-261: the GTINs' matrix is on it too); writes through the one queue above.
+  // owr-s4-14b: its gate summary is read on every tab — the band's "n things before release" is the ONE count of it.
+  const depth = useStyleDepth({ api, style: value, prefix, tab, permissions: session.permissions, gateKey, write: run, reloadStyle: () => void loadStyle() })
 
   // owr-s4-11 (look SP-19; prototype prod.js Label "Made by"): the factory that makes the product — the product's company, else the
   // company the page works in, by the name the person's session carries.
@@ -780,6 +810,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     release: releaseGate.model,
     // owr-s4-8
     asks: asks.model,
+    // owr-s4-14b
+    history: history.model,
     // owb-pd4
     routeSummary,
     ...(readsOrders ? { orders } : {}),
@@ -787,10 +819,11 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     ordersOpen: readsOrders,
     // owb-pd5
     releasedBom,
+    // owr-s4-14b (look SP-1 c / C4): the gate summary (the ONE count of things before release) and, on the Overview, the draft's gate.
+    gateSummary: depth.model?.gate,
+    gateDetail,
   }
 
-  // B-W2b-237: read while Overview & variants shows (B-TH-261: the GTINs' matrix is on it too); writes through the one queue above.
-  const depth = useStyleDepth({ api, style: value, prefix, tab, permissions: session.permissions, gateKey: `${versionKey ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}`, write: run, reloadStyle: () => void loadStyle() })
   // B-W2b-283 (FU1:01): read while the Overview shows; saved through the one queue above.
   const markets = useStyleMarkets({ api, style: value, tab, permissions: session.permissions, write: run, reloadStyle: () => void loadStyle() })
 
@@ -817,8 +850,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             ? productSheetOf({
                 style: value,
                 gallery: gallery.model.part.status === 'ready' ? gallery.model.part.value : null,
-                // owb-pd-lm2 (A7): the main material's name (the BOM's main line) for a person who reads the BOM; else no Material line.
-                material: bom.status === 'ready' ? (bom.value.lines.find(isMainLine)?.item.name ?? null) : null,
+                // owr-s4-14b (look SP-4): the material as the PDF names it — the leathers, else the BOM's main line (the row is always there).
+                material: materialWordsOf(leathers.status === 'ready' ? leathers.value : null, bom.status === 'ready' ? (bom.value.lines.find(isMainLine)?.item.name ?? null) : null),
                 locale,
               })
             : null
@@ -846,6 +879,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         release: releaseGate.actions,
         // owr-s4-8
         asks: asks.actions,
+        // owr-s4-14b
+        history: history.actions,
         pieces: pieces.actions,
         onRetryMaterialApprovals: approvals.reload,
         onRetryComposition: composition.reload,
