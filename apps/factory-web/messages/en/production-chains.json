@@ -50,7 +50,12 @@
     "bundleWord": "+ a bundle",
     "all": "All done",
     "takeBack": "−{count}",
-    "takeBackLabel": "Take {count} back: your last count"
+    "takeBackLabel": "Take {count} back: your last count",
+    "plus": "+{count}",
+    "takeBackNone": "Nothing of your own to take back here: the office takes back only its own last count, within 2 minutes.",
+    "minusOneHeld": "Your last count here was {count} pieces: take it back with −{count}.",
+    "plusOneHeld": "A count is a whole bundle of {count} pieces: use +{count} (a bundle).",
+    "plusOneNoBundle": "A count is a whole bundle: use + a bundle."
   },
   "count": {
     "done_one": "{count} piece counted.",

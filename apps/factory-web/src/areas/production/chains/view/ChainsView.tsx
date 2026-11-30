@@ -10,7 +10,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainBehalf, ChainLine, ChainPicture } from '../api'
-import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countHeld, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
+import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countBarOf, countHeld, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -47,6 +47,10 @@ import '../chains.css'
  * the garment sign. The card ends with the prototype's hint "Tap a cell to count pieces at a step." for a person who may count (KEEP:
  * only who may count reads the promise; a tap does nothing for anyone else) — never the "Slowest step: …" line the prototype has not
  * (the column head's red "n wait" flag says the slowest step).
+ * owr-s5-20 step 10 (look S5-14 (1), (2); P/lines.js:15–17 chainSelBar; the lead's A of 2026-11-30): the bar offers the prototype's five
+ * — "↺ −12 · −1 · +1 · +12 (a bundle) · All done" — on the EXISTING commands only (model countBarOf): ↺ −12 and −1 take back the office
+ * person's OWN last count (chains/take-back, never a worker's), HELD with the reason while there is none on this cell (or, −1, when it was
+ * more than one piece); +1 is the same count, only when a bundle is one piece (else held: a count is one whole bundle). For whom stays.
  */
 
 /** One order picture through the office picture part (the read holds its small address; nothing else is read). */
@@ -288,6 +292,10 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
   const who = whoOf(behalf, model.who ?? null)
   const held = countHeld(behalf, who, selected, model.busy === true)
   const heldReason = held ? t(held) : null
+  // owr-s5-20 step 10: the five of the prototype's bar; the take-back only with the page's offer of the office's own last count.
+  const bar = countBarOf(selected.bundle, model.takeBack && actions.onTakeBack ? model.takeBack : null)
+  const phrase = (said: Phrase): string => t(said.key, said.values)
+  const takeBack = () => actions.onTakeBack?.()
   const tone = departmentToneClass(departmentToneOf(selected.step.department?.tone))
   const facts = [t('sel.done', { done: selected.done, quantity: selected.quantity ?? '—' }), ...(selected.waiting !== null ? [t('sel.wait', { n: selected.waiting })] : [])].join(' · ')
   return (
@@ -313,11 +321,15 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
           </Select>
         </Field>
         <span className="fw-ch-sel-acts">
-          {model.takeBack && actions.onTakeBack ? (
-            <Button heldReason={model.busy ? t('sel.busy') : null} aria-label={t('sel.takeBackLabel', { count: model.takeBack.pieces })} onClick={actions.onTakeBack}>
-              <RotateCcw aria-hidden /> {t('sel.takeBack', { count: model.takeBack.pieces })}
-            </Button>
-          ) : null}
+          <Button heldReason={model.busy ? t('sel.busy') : bar.minusBundle ? phrase(bar.minusBundle) : null} aria-label={t('sel.takeBackLabel', { count: bar.pieces })} onClick={takeBack}>
+            <RotateCcw aria-hidden /> {t('sel.takeBack', { count: bar.pieces })}
+          </Button>
+          <Button heldReason={model.busy ? t('sel.busy') : bar.minusOne ? phrase(bar.minusOne) : null} aria-label={t('sel.takeBackLabel', { count: 1 })} onClick={takeBack}>
+            {t('sel.takeBack', { count: 1 })}
+          </Button>
+          <Button heldReason={heldReason ?? (bar.plusOne ? phrase(bar.plusOne) : null)} onClick={() => actions.onCount(false)}>
+            {t('sel.plus', { count: 1 })}
+          </Button>
           <Button className="fw-ch-tone" heldReason={heldReason} onClick={() => actions.onCount(false)}>
             <Plus aria-hidden /> {selected.bundle ? t('sel.bundle', { count: selected.bundle }) : t('sel.bundleWord')}
           </Button>
