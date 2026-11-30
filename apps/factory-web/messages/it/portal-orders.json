@@ -292,7 +292,7 @@
     "count_other": "{count} righe · {pieces} pezzi",
     "col": {
       "line": "Riga",
-      "style": "Modello",
+      "style": "Prodotto",
       "colour": "Variante colore",
       "pieces": "Pezzi",
       "open": "Aperti",
@@ -406,7 +406,7 @@
       "colourSizes": "La variante colore che avete scelto non è prodotta in tutte le taglie che tenete: portate quelle taglie a 0 o scegliete un'altra variante."
     },
     "colourway": "Variante colore",
-    "colourwayHint": "Un'altra variante colore di questo modello: vi produciamo le taglie che indicate.",
+    "colourwayHint": "Un'altra variante colore di questo prodotto: vi produciamo le taglie che indicate.",
     "colourwayKeep": "Tenete {colour}",
     "colourwayChanged": "Variante colore cambiata"
   },
@@ -641,7 +641,7 @@
     "waitingNoDay": "La vostra richiesta attende la nostra risposta.",
     "counter": "Vi proponiamo un'alternativa: rispondete in Cosa vi aspetta",
     "colourNote": "Per cambiare un colore scriveteci nella conversazione dell'ordine.",
-    "colourPick": "Un colore: scegliete un'altra variante colore del modello, riga per riga, nella modifica.",
+    "colourPick": "Un colore: scegliete un'altra variante colore del prodotto, riga per riga, nella modifica.",
     "sent": "La vostra richiesta è stata inviata. Rispondiamo qui e via e-mail.",
     "kind": {
       "CHANGE": {
@@ -1001,7 +1001,12 @@
       "none": "Ancora nessuna immagine",
       "noneHint": "Un'immagine del disegno: un'immagine o un PDF. Può arrivare dopo.",
       "attach": "Allegate un'immagine",
-      "strip": "Le immagini delle righe"
+      "strip": "Le immagini delle righe",
+      "a4": "Pagina A4 · fronte e retro su una pagina",
+      "front": "Fronte",
+      "back": "Retro",
+      "frontOf": "{line}: il fronte",
+      "backOf": "{line}: il retro"
     },
     "progress": {
       "title": "Avanzamento per riga",

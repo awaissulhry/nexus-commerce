@@ -155,6 +155,8 @@ describe('the reads asked of the S1 lead, drawn behind .optional() the day they 
     expect(text).toContain('The design waits for your approval')
     expect(html).toContain('class="fw-ptab-dot t-pink"')
     expect(text).toContain('Race-suits-mockup-1.pdf')
+    // owr-s2-6 (P11 a; P/ui.js mockViewer — moved on purpose, the sub-line was the line's name): the file's name, then the page it is.
+    expect(text).toContain('Race-suits-mockup-1.pdf A4 page · front and back on one page')
     expect(html).toContain('https://files.example.com/line-1.png')
     expect(text).toContain('Remake of Your order 9')
     expect(text).toContain('Alone, in its own box')
