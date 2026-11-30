@@ -806,7 +806,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           ? { ...depthSlots(depth.model, depth.actions, value?.skus ?? []), markets: markets.model ? <MarketsCard model={markets.model} actions={markets.actions} /> : null /* B-W2b-283 */ }
           : undefined /* B-W2b-237 */
       }
-      techPack={value && tab === 'techpack' ? <TechPackTab style={value} revisionId={revisionId} prefix={prefix} /> : null}
+      techPack={value && tab === 'techpack' ? <TechPackTab style={value} revisionId={revisionId} prefix={prefix} gallery={gallery.model} galleryActions={gallery.actions /* owr-s4-7: the Pins window is the gallery's ONE editor */} /> : null}
       costSheets={value && tab === 'cost' && can.costView ? <CostSheets style={value} revisionId={revisionId} cell={costCell} /> : null /* B-W2b-430 */}
       actions={{
         // B-W2b-245

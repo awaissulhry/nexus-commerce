@@ -36,6 +36,13 @@ export interface PanelPlace {
   readonly onNavigate?: (href: string) => void
   /** The panel is under 400 px wide: the office head moves Files and ⓘ into its ⋮ (brief step 4.2). */
   readonly narrow: boolean
+  /**
+   * owr-s5-3 (lead 68, decision A; additive): the host's own words for the head's back, Search and open buttons — the floor's Chat page in
+   * the floor's language (Urdu too; the panel's catalogue has none). Absent: the panel's words, as before.
+   */
+  readonly words?: { readonly back: string; readonly search: string; readonly open: string }
+  /** The open button's icon (the floor: Package for "Open the basket"). Absent: ShoppingBag ("Open the order"), as before. */
+  readonly openIcon?: ReactNode
 }
 
 export const PanelPlaceContext = createContext<PanelPlace | null>(null)

@@ -57,9 +57,19 @@ function picture(n: number, kind: PictureView['kind'], caption: string | null, p
   }
 }
 
-const PICTURES: PictureView[] = [
-  picture(1, 'SKETCH', 'Davanti', demoPicture('#e9e9e9', 'jacket', 'davanti'), { isMain: true }),
-  picture(2, 'SKETCH', 'Dietro', demoPicture('#e9e9e9', 'jacket', 'dietro')),
+/** owr-s4-7: the front and the back with their pins, also the Tech pack tab's design cases. */
+export const PICTURES: PictureView[] = [
+  // owr-s4-7 (round 38): the front and the back carry the tech pack's pins; a pin taken out is kept ("Taken out, and kept").
+  picture(1, 'SKETCH', 'Davanti', demoPicture('#e9e9e9', 'jacket', 'davanti'), {
+    isMain: true,
+    view: 'FRONT',
+    callouts: [
+      { n: 1, x: '0.62', y: '0.3', text: 'Doppia cucitura sulla spalla' },
+      { n: 2, x: '0.4', y: '0.55', text: 'Tasca con zip: 14 cm' },
+      { n: 3, x: '0.5', y: '0.8', text: 'Orlo con elastico', out: true, outAt: '2026-11-28T10:15:00.000Z' },
+    ],
+  }),
+  picture(2, 'SKETCH', 'Dietro', demoPicture('#e9e9e9', 'jacket', 'dietro'), { view: 'BACK', callouts: [{ n: 1, x: '0.5', y: '0.25', text: 'Etichetta qui' }] }),
   picture(3, 'PHOTO', 'Nero, davanti', demoPicture('#1F1F1F'), { colourway: CW.black }),
   picture(4, 'PHOTO', null, demoPicture('#B3122E'), { colourway: CW.red, file: { id: uid(104), name: 'rosso-campionario.webp', contentType: 'image/webp', sizeBytes: 1_250_000, status: 'AVAILABLE' }, printable: false }),
   picture(5, 'PAGE', 'Collo e polsi', demoPicture('#4A4D52', 'page'), {
@@ -72,6 +82,9 @@ const PICTURES: PictureView[] = [
   }),
   picture(6, 'PAGE', 'Tasca interna (rev. 2)', demoPicture('#4A4D52', 'page'), { revision: REVISION2, frozen: 'frozen', callouts: [{ n: 1, x: '0.45', y: '0.5', text: 'Tasca impermeabile termosaldata' }] }),
 ]
+
+/** Eight pins on the front (round 38: more than 7 warns, it never stops). */
+const EIGHT = Array.from({ length: 8 }, (_, index) => ({ n: index + 1, x: (0.2 + (index % 4) * 0.2).toFixed(2), y: (0.25 + Math.floor(index / 4) * 0.4).toFixed(2), text: `Punto ${index + 1}` }))
 
 function view(extra: Partial<StylePicturesView> = {}): StylePicturesView {
   return {
@@ -105,7 +118,11 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'owner', label: 'Sketches, photos per colourway, image pages with callouts', model: overview(ready()), note: 'The front flat is the main picture (the list, the gallery and the public DoC page show it). The red WebP photo is not in the tech pack PDF (JPEG or PNG ≤ 4 MB). Revision 2’s page is frozen.' },
     { id: 'viewer', label: 'A picture full size with its numbered callouts', model: overview(ready(view(), { dialog: { kind: 'view', pictureId: uid(5) } })) },
     { id: 'viewer-frozen', label: 'A released revision’s page full size', model: overview(ready(view(), { dialog: { kind: 'view', pictureId: uid(6) } })) },
-    { id: 'callouts', label: 'Callouts editor: click to place, type the text', model: overview(ready(view(), { dialog: { kind: 'callouts', pictureId: uid(5) } })) },
+    // owr-s4-7 (round 38 "Pins on the picture"): Callouts… opens the ONE pins editor (the tech pack's "Pins…").
+    { id: 'callouts', label: 'Pins on an image page (one picture)', model: overview(ready(view(), { dialog: { kind: 'callouts', pictureId: uid(5) } })), note: 'Tap the picture to place a pin; drag it or use the arrow keys; its words save when the field is left; Close only.' },
+    { id: 'pins-front', label: 'Pins on the front, with the back beside it', model: overview(ready(view(), { dialog: { kind: 'callouts', pictureId: uid(1) } })), note: 'Front │ Back; pin 3 is taken out and kept: Put back brings it again.' },
+    { id: 'pins-eight', label: 'Eight pins on the front: the warning, no stop', model: overview(ready(view({ pictures: [{ ...PICTURES[0]!, callouts: EIGHT }, PICTURES[1]!] }), { dialog: { kind: 'callouts', pictureId: uid(1) } })) },
+    { id: 'pins-held', label: 'Pins held (the edit rule)', model: overview(ready(view({ refusal: 'Style DEMO-JKT-01 is discontinued: nothing of it changes in this state.' }), { dialog: { kind: 'callouts', pictureId: uid(1) } })), note: 'Read only: the held words instead of the hint; no field to type in.' },
     { id: 'add', label: 'Add pictures: kind, colourway, revision; the style’s picture files', model: overview(ready(view(), { dialog: { kind: 'add' } })) },
     { id: 'add-sending', label: 'Add pictures: sending 2 of 3', model: overview(ready(view(), { dialog: { kind: 'add' }, upload: { state: 'sending', done: 2, of: 3, problem: null } })) },
     { id: 'add-failed', label: 'Add pictures: one was refused', model: overview(ready(view(), { dialog: { kind: 'add' }, upload: { state: 'failed', done: 1, of: 3, problem: 'gallery.add.failed' } })) },

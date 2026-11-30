@@ -1,0 +1,119 @@
+/*
+ * owr-s4-7 — the Tech pack tab and its windows, EXACTLY round 38 (prototype css/q-tech.css): the top (the reader and the ONE filled button,
+ * the cut line, the gaps), "PDFs made", the 11 parts, the Logos and Make windows. DS tokens only (no raw colour; a swatch shows the
+ * colour's own shade from the data). The page follows the tab's own room (`@container pt`, the section kit's); a window follows its own
+ * width (`@container tfw`), so it is right in a small window and on a phone.
+ */
+
+/* ── the top ── */
+.fw-tf-top { display: grid; gap: var(--nds-space-10); min-width: 0; }
+.fw-tf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-10) var(--nds-space-16); }
+.fw-tf-reader { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-10); min-width: 0; }
+.fw-tf-pills { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.fw-tf-lab { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.fw-tf-cut { margin: 0; display: flex; align-items: flex-start; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-tf-cut > svg { flex: none; margin-top: 2px; }
+.fw-tf-gaps { display: grid; gap: var(--nds-space-6); }
+.fw-tf-gap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); width: 100%; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-warning-border); border-radius: var(--nds-radius-lg); background: var(--nds-warning-soft); color: var(--nds-text); font: inherit; text-align: left; text-decoration: none; }
+.fw-tf-gap.is-door { cursor: pointer; }
+.fw-tf-gap.is-door:hover { border-color: var(--nds-warning-text); }
+.fw-tf-gap.is-door:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-tf-gap-i { flex: none; color: var(--nds-warning-text); }
+.fw-tf-gap-w { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.fw-tf-to { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+
+/* ── rows: "PDFs made", "What changed" (prototype reqrow payrow) ── */
+.fw-tf-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--nds-space-8); }
+.fw-tf-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); min-width: 0; }
+.fw-tf-row > svg { flex: none; color: var(--nds-text-2); }
+.fw-tf-row-t { flex: 1 1 200px; min-width: 0; display: grid; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-tf-row-t small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.fw-tf-miss { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-warning-border); border-radius: var(--nds-radius-lg); background: var(--nds-warning-soft); }
+.fw-tf-miss > svg { flex: none; color: var(--nds-warning-text); }
+.fw-tf-miss-w { flex: 1 1 180px; min-width: 0; font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-tf-note { margin: 0; display: flex; align-items: flex-start; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-tf-note > svg { flex: none; margin-top: 2px; }
+.fw-tf-cap { margin: var(--nds-space-4) 0 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-tf-muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-tf-small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-tf-nowrap { white-space: nowrap; }
+.fw-tf-grow { flex: 1 1 auto; }
+
+/* ── 1 the cover: the small picture beside the facts ── */
+.fw-tf-cover { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--nds-space-16); align-items: start; }
+.fw-tf-cpic { display: block; width: 112px; aspect-ratio: 3 / 4; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface); }
+.fw-tf-cpic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* ── 2 the pictures with pins: the list stands beside the picture ── */
+.fw-tf-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-18, 18px); }
+.fw-tf-fig { display: grid; grid-template-columns: minmax(0, 230px) minmax(0, 1fr); gap: var(--nds-space-14); align-items: start; min-width: 0; }
+.fw-tf-figt { display: grid; gap: var(--nds-space-8); min-width: 0; }
+.fw-tf-figh { display: flex; align-items: center; gap: var(--nds-space-8); }
+.fw-tf-pinlist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
+.fw-tf-pinlist li { display: flex; align-items: flex-start; gap: var(--nds-space-8); min-width: 0; }
+.fw-tf-pinlist li > span:last-child { min-width: 0; overflow-wrap: anywhere; padding-top: 2px; }
+.fw-tf-no { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--nds-danger); color: var(--nds-text-inverse); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 22px; text-align: center; }
+.fw-tf-mk { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; margin-right: var(--nds-space-2); border-radius: 5px; background: var(--nds-text-strong); color: var(--nds-text-inverse); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); vertical-align: middle; }
+.fw-tf-marks { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+/* ── 5 the colours · 7 the names of the steps (the reader Customer) ── */
+.fw-tf-cols { display: grid; gap: var(--nds-space-10); min-width: 0; }
+.fw-tf-sws { display: flex; flex-wrap: wrap; gap: var(--nds-space-10) var(--nds-space-24, 24px); }
+.fw-tf-sw { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.fw-tf-sw i { flex: none; width: 36px; height: 36px; border-radius: var(--nds-radius-md, 9px); border: 1px solid var(--nds-border-strong); background: var(--nds-surface-sunken); }
+.fw-tf-sw i.is-unknown { border-style: dashed; }
+.fw-tf-sw > span { display: grid; gap: 1px; font-size: var(--nds-font-size-sm); }
+.fw-tf-sw small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.fw-tf-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.fw-tf-step { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); }
+
+/* a narrow room: the two pictures one under the other; on a phone a picture takes the full width, its list comes under it */
+@container pt (max-width: 899px) {
+  .fw-tf-pics { grid-template-columns: minmax(0, 1fr); }
+}
+@container pt (max-width: 559px) {
+  .fw-tf-fig, .fw-tf-cover { grid-template-columns: minmax(0, 1fr); }
+  .fw-tf-make { width: 100%; justify-content: center; min-height: 46px; }
+  .fw-tf-reader { width: 100%; }
+}
+
+/* ── THE WINDOWS (logos · make the PDF): each follows its own width ── */
+.fw-tf-win { container: tfw / inline-size; display: grid; gap: var(--nds-space-14); min-width: 0; }
+.fw-tf-wtitle { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.fw-tf-field { display: grid; gap: var(--nds-space-6); min-width: 0; }
+.fw-tf-said { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.fw-tf-outs { display: grid; gap: var(--nds-space-6); margin-top: var(--nds-space-4); padding-top: var(--nds-space-10); border-top: 1px dashed var(--nds-border); }
+.fw-tf-outrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+/* Logos and artwork: two small pictures with the letters, one card for each logo */
+.fw-tf-logobody { grid-template-columns: 176px minmax(0, 1fr); align-items: start; }
+.fw-tf-logopics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+.fw-tf-span { grid-column: 1 / -1; margin: 0; }
+.fw-tf-mini { display: grid; gap: var(--nds-space-4); justify-items: center; min-width: 0; }
+.fw-tf-logolist { display: grid; gap: var(--nds-space-10); min-width: 0; }
+.fw-tf-logo { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised, var(--nds-surface)); }
+.fw-tf-logo.is-gap { border-color: var(--nds-warning-border); }
+.fw-tf-logoh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-tf-logof { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-8) var(--nds-space-10); }
+.fw-tf-f2 { grid-column: span 2; min-width: 0; }
+.fw-tf-logoadd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); }
+@container tfw (max-width: 719px) {
+  .fw-tf-logobody { grid-template-columns: minmax(0, 1fr); }
+  .fw-tf-logopics { grid-template-columns: repeat(2, 104px); justify-content: center; }
+  .fw-tf-logof { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Make the tech pack PDF: the parts are boxes to tick, two a row, one a row in a narrow window */
+.fw-tf-ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-6); }
+.fw-tf-tick { display: flex; align-items: center; gap: var(--nds-space-10); width: 100%; min-height: 44px; padding: var(--nds-space-6) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); color: var(--nds-text); font: inherit; text-align: left; cursor: pointer; }
+.fw-tf-tick[aria-pressed='true'] { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-tf-tick:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-tf-tick-t { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; font-size: var(--nds-font-size-sm); }
+.fw-tf-tick-t small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.fw-tf-box { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--nds-border-strong); background: var(--nds-surface); }
+.fw-tf-tick[aria-pressed='true'] .fw-tf-box { background: var(--nds-primary); border-color: var(--nds-primary); color: var(--nds-text-inverse); }
+@container tfw (max-width: 479px) {
+  .fw-tf-ticks { grid-template-columns: minmax(0, 1fr); }
+}
+/* a phone: everything to tap in these windows is 44 px or more */
+@media (max-width: 719px) {
+  .fw-tf-win button, .fw-tf-win input, .fw-tf-win select { min-height: 44px; }
+}

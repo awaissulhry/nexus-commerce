@@ -12,7 +12,8 @@ import { Dec, type Decimal } from '../tax/decimal'
  *   The steps        a customer's year holds at least two quantity steps; the first starts at 1 piece and each next one starts later
  *                    than the one before ("A step must be more than the step before it and less than the next one."). A step's
  *                    "up to" is the next step's first quantity − 1; the last step is open ("101 and more").
- *   A new step       after the last one: its first quantity is the last step's + 50, or + 100 from 101 pieces on (plAddTier).
+ *   A new step       after the last one: its first quantity is the last step's + 50, or + 100 from 101 pieces on (plAddTier). The
+ *                    customer adds one too (owr-s4-9, walk 17): the same quantity, and an ask with no wish on every row at it.
  *   A step out       only while more than two remain, never the open last one; its quantities go to the step after it (plDelTier).
  *   A percent        above −100 (the design's words: "from -99") and at most 1000, never 0 (raiseByPct of the pricelists).
  *   A typed price    is the factory's OFFER; it is AGREED at once when it equals the customer's open wish on that cell (plSet). A
@@ -55,8 +56,8 @@ export const AGREED_WORDS = Object.freeze({
   stale: { en: 'Somebody changed these prices just now. They are read again.', it: 'Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.' },
   gone: { en: 'This price is not here any more. The prices are read again.', it: "Questo prezzo non c'è più. I prezzi vengono letti di nuovo." },
   notAnOffer: { en: 'This price does not wait for your yes.', it: 'Questo prezzo non attende il vostro sì.' },
-  /** The customer's portal may not add a quantity step yet: its role holds no write on the steps (BASE's grants; the lead decides). */
-  portalStep: { en: 'Only the factory adds a quantity step for now. Ask the factory for it in the chat.', it: 'Per ora solo la fabbrica aggiunge uno scaglione. Chiedetelo alla fabbrica nella chat.' },
+  /** owr-s4-9: the customer's "Quantity step" on a screen that is not the latest (a second press, or somebody added a step just now). */
+  stepTaken: { en: 'This quantity step is there already. The prices are read again.', it: 'Questo scaglione di quantità c’è già. I prezzi vengono letti di nuovo.' },
   /** The customer asks on a step the factory has not saved yet (a year it never started). */
   portalNoSteps: { en: 'The factory has not set the quantity steps of this year yet. Ask for the product with "Ask the factory for a price".', it: 'La fabbrica non ha ancora fissato gli scaglioni di quest’anno. Chiedete il prodotto con "Chiedi un prezzo alla fabbrica".' },
   company: { en: 'Choose the company first: an agreed price belongs to the company that sells.', it: "Scegli prima l'azienda: un prezzo concordato appartiene all'azienda che vende." },

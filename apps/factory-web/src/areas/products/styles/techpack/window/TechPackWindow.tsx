@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { getStyle, type StyleView } from '../../api'
 import { revisionInView } from '../../model'
 import { listTechPackVersions, scanTechPack, techPackPdfBytes, type ScanView, type TechPackVersion } from '../api'
-import { allowedSections, failed, madeWords, pickVersion, readProblem, ready, reading, techPackCan, valueOf, windowAddress, windowTargetOf, WINDOW_PATH, type Read, type WindowTarget } from '../model'
+import { failed, madeWords, pickVersion, readProblem, ready, reading, techPackCan, valueOf, windowAddress, windowTargetOf, WINDOW_PATH, type Read, type WindowTarget } from '../model'
 import { readTechPackCode } from '@nexus/factory-domain/product/techpack/scan'
 import { useMakePdf } from '../use-make'
 import type { TechPackNotice } from '../view/TechPackTabView'
@@ -22,13 +21,11 @@ import { TechPackWindowView } from './view/TechPackWindowView'
 export function TechPackWindow() {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
   const prefix = pathname.replace(new RegExp(`${WINDOW_PATH.replace(/\//g, '\\/')}\\/?$`), '')
   const can = useMemo(() => techPackCan(session.permissions), [session.permissions])
-  const allowed = useMemo(() => allowedSections(can), [can])
   const asked = windowTargetOf(params)
 
   const [scan, setScan] = useState<Read<ScanView> | null>(null)
@@ -126,15 +123,17 @@ export function TechPackWindow() {
     target: {
       styleId: styleId ?? '',
       styleCode: styleValue?.code ?? '',
+      styleName: styleValue?.name ?? '',
       revision: revision ? { id: revision.id, revision: revision.revision, status: revision.status } : null,
-      privateLabel: styleValue?.brand ? { id: styleValue.brand.id, code: styleValue.brand.code, name: styleValue.brand.name } : null,
       companyId: styleValue && styleValue.companyId === null ? (session.company?.id ?? null) : null,
-      allowed,
+      archived: styleValue?.status === 'ARCHIVED',
+      // owr-s4-7: this page reads no PDF list and no copy: the window says neither the next version nor the gaps here.
+      nextLabel: null,
+      complete: null,
     },
     can,
     online,
-    opensHere: true,
-    windowFor: (made) => windowAddress(prefix, { ...asked, styleId, revisionId, versionId: made.version.id }),
+    // The version made opens in place (this page is the PDF window).
     onMade: (made) => {
       setNotice({ ...madeWords(made), tone: made.made ? 'success' : 'info' })
       setVersionsKey((n) => n + 1)
@@ -171,10 +170,7 @@ export function TechPackWindow() {
         },
         onScanCode: (code) => router.replace(windowAddress(prefix, { scan: code }), { scroll: false }),
         onRetry: () => setAttempt((n) => n + 1),
-        onMake: () => {
-          const shown = version
-          make.open({ audience: shown?.audience ?? 'INTERNAL', language: shown?.language === 'en' ? 'en' : shown?.language === 'it' ? 'it' : locale })
-        },
+        onMake: () => make.open(version?.audience ?? 'INTERNAL'),
         make: make.actions,
         onDismissNotice: () => setNotice(null),
       }}

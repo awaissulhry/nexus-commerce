@@ -280,6 +280,11 @@
         "off": "L'urgenza cliente è spenta per {customer}",
         "useEach": "Urgenza cliente: {companies} urgenti ora.",
         "useCompany": "{company} {used} di al massimo {max}"
+      },
+      "card": {
+        "inWork_one": "{count} ordine in lavoro",
+        "inWork_other": "{count} ordini in lavoro",
+        "delivered": ", {count} consegnati. Ogni ordine è in un solo gruppo."
       }
     },
     "quotesTab": {

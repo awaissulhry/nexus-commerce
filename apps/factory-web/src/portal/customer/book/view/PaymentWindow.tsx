@@ -17,6 +17,10 @@ import { CustomerPicture } from './parts'
  * never before 2000); a note. An amount above what is open is not stopped (a customer can pay too much) but the window says so before
  * Save. The same window changes a payment (`payment`): no choices, "Save the change". A centred window, 520 wide (a sheet on a phone).
  * Money in minor units; the typed amount may be a sum (`=200+50`), worked out exactly.
+ *
+ * owr-s3-8 (look C-6, C-7, C-16; design `.choice`, `.amt`, `.mgrid2`, `.mfield .pchip`): each choice has its icon tile at the left and
+ * its round mark at the right; the amount is typed big and bold from the left, 190 wide; the date takes 170, the note the rest; the
+ * "How was it paid?" chips stand 34 high.
  */
 export interface PaymentWindowProps {
   readonly customer: BookCustomer
@@ -122,7 +126,9 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
                 onChange={() => setMode('full')}
                 title={
                   <span className="fw-bk-choice">
-                    <CheckCheck size={18} aria-hidden />
+                    <span className="fw-bk-chi" aria-hidden>
+                      <CheckCheck size={17} />
+                    </span>
                     {t('win.full', { amount: money(open) })}
                   </span>
                 }
@@ -136,7 +142,9 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
               onChange={() => setMode('part')}
               title={
                 <span className="fw-bk-choice">
-                  <Hourglass size={18} aria-hidden />
+                  <span className="fw-bk-chi" aria-hidden>
+                    <Hourglass size={17} />
+                  </span>
                   {t('win.part')}
                 </span>
               }
@@ -146,17 +154,20 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
         )}
         {mode === 'part' ? (
           <Field label={t('win.amount')}>
-            <Input
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              prefix="€"
-              affix="outside"
-              inputMode="decimal"
-              maxLength={24}
-              placeholder="0"
-              aria-label={t('win.amountLabel')}
-              className="fw-bk-num"
-            />
+            <span className="fw-bk-amtwrap">
+              <Input
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                prefix="€"
+                affix="outside"
+                inputMode="decimal"
+                maxLength={24}
+                placeholder="0"
+                aria-label={t('win.amountLabel')}
+                className="fw-bk-amt-in"
+                fieldClassName="fw-bk-amt"
+              />
+            </span>
           </Field>
         ) : null}
         {above > 0 ? (
@@ -177,7 +188,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
             ))}
           </span>
         </div>
-        <div className="fw-bk-grid2">
+        <div className="fw-bk-grid2 is-date">
           <Field label={t('win.date')}>
             <DateField value={day} onChange={setDay} max={today} min="2000-01-01" ariaLabel={t('win.dateLabel')} />
           </Field>

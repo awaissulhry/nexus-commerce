@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { MapPin, Plus, Search, RotateCcw } from 'lucide-react'
+import { CheckCheck, Eye, MapPin, Plus, Search, RotateCcw, X } from 'lucide-react'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import {
@@ -14,8 +14,6 @@ import {
   NexusGrid,
   gridGeometry,
   groupToneClasses,
-  groupToneHeaderClasses,
-  withGroupHeaderClass,
   type ColDef,
   type ColGroupDef,
   type GridApi,
@@ -42,6 +40,12 @@ import { WhatsAppMark } from './WhatsAppMark'
  * archive), typed cells that save themselves, the first row "Type a name to add a customer", the delivery address (or "+ Address": the
  * customer's People & addresses), its first order (picture + #n) and "+n". Widths 43 + 366 / 115 / 149 / 160 / 147 / 106 = 1086 px:
  * no sideways scroll at 1440 with the menu open. No fetch: the page answers every typed cell.
+ *
+ * owr-s3-8 (look C-1, C-3, C-19, the design's words "A wider window gives each column more room"): the columns after the pinned first
+ * one grow with the room (flex, the design's width as their least), so a 1440 window shows no empty strip right of the grid; the strip
+ * row wears the group's tint over a 2px rule and the column names stay plain (design `tr.strip` / `tr.heads`); the selection's actions
+ * are a band of their own under the bar ("✓✓ n selected" … "× Clear", design bulkBar) — the bar keeps its search and chips; the first
+ * row "Type a name to add a customer" stands in the archive too (design custPage: the N row always).
  */
 
 export type CustomerCell = 'name' | 'contact' | 'phone' | 'email'
@@ -78,7 +82,9 @@ export interface CustomersGridProps {
   readonly onArchive: () => void
   readonly ordersLinked: number
   readonly saveWords: ReactNode
+  /** The selection's actions (the band under the bar shows them, with the count and Clear); null: nothing selected. */
   readonly bulk: ReactNode
+  readonly selectedCount: number
   readonly onSelected: (ids: readonly string[]) => void
   readonly context: Omit<CustomersContext, 't' | 'archive'>
 }
@@ -100,9 +106,9 @@ export function CustomersGrid(props: CustomersGridProps) {
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
   const rows = useMemo<Row[]>(() => {
     const list: Row[] = shown.map((customer) => ({ key: customer.id, kind: 'P', customer }))
-    const head: Row[] = !archive && props.context.mayManage ? [{ key: 'N', kind: 'N' }] : []
+    const head: Row[] = props.context.mayManage ? [{ key: 'N', kind: 'N' }] : []
     return [...head, ...(list.length > 0 ? list : [{ key: 'E', kind: 'E' } as Row])]
-  }, [shown, archive, props.context.mayManage])
+  }, [shown, props.context.mayManage])
 
   const context = useMemo<CustomersContext>(() => ({ ...props.context, t, archive }), [props.context, t, archive])
   useEffect(() => {
@@ -113,18 +119,11 @@ export function CustomersGrid(props: CustomersGridProps) {
   }, [context])
 
   const columnDefs = useMemo(() => {
-    const groupOf = (colId: string): { group: string; tone?: string } | undefined => {
-      if (colId === 'identity') return { group: 'customer', tone: 'slate' }
-      if (colId === 'contact' || colId === 'phone' || colId === 'email') return { group: 'contact', tone: 'blue' }
-      if (colId === 'address') return { group: 'address', tone: 'emerald' }
-      if (colId === 'orders') return { group: 'orders', tone: 'orange' }
-      return undefined
-    }
     const cell = (id: 'contact' | 'phone' | 'email'): ColDef<Row> => ({
       colId: id,
       headerName: t(`grid.col.${id}`),
-      width: CUSTOMER_WIDTHS[id],
-      minWidth: 80,
+      flex: CUSTOMER_WIDTHS[id],
+      minWidth: CUSTOMER_WIDTHS[id],
       cellRenderer: TypedCell,
       cellRendererParams: { cell: id },
       cellClass: 'fw-bk-cell is-typed',
@@ -144,16 +143,17 @@ export function CustomersGrid(props: CustomersGridProps) {
         groupId: 'address-band',
         headerName: t('grid.group.address'),
         headerClass: groupToneClasses('emerald'),
-        children: [{ colId: 'address', headerName: t('grid.col.address'), width: CUSTOMER_WIDTHS.address, minWidth: 90, cellRenderer: AddressCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+        children: [{ colId: 'address', headerName: t('grid.col.address'), flex: CUSTOMER_WIDTHS.address, minWidth: CUSTOMER_WIDTHS.address, cellRenderer: AddressCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
       },
       {
         groupId: 'orders-band',
         headerName: t('grid.group.orders'),
         headerClass: groupToneClasses('orange'),
-        children: [{ colId: 'orders', headerName: t('grid.col.orders'), width: CUSTOMER_WIDTHS.orders, minWidth: 90, cellRenderer: OrdersCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
+        children: [{ colId: 'orders', headerName: t('grid.col.orders'), flex: CUSTOMER_WIDTHS.orders, minWidth: CUSTOMER_WIDTHS.orders, cellRenderer: OrdersCell, cellClass: 'fw-bk-cell', suppressKeyboardEvent: ownKeys }],
       },
     ]
-    return withGroupHeaderClass<Row>(bands, (params) => groupToneHeaderClasses(params, groupOf))
+    // the column names stay plain (design `tr.heads`): only the strip row wears the group's tint (book.css draws its 2px rule)
+    return bands
   }, [t])
 
   const pickable = useCallback((row: Row | undefined) => row?.kind === 'P', [])
@@ -172,6 +172,11 @@ export function CustomersGrid(props: CustomersGridProps) {
     const api = apiRef.current
     if (!api) return
     onSelected(api.getSelectedRows().flatMap((row) => (row.kind === 'P' ? [row.customer.id] : [])))
+  }, [onSelected])
+  const onClear = useCallback(() => {
+    const api = apiRef.current
+    if (api && !api.isDestroyed()) api.deselectAll()
+    onSelected([])
   }, [onSelected])
   // A customer that left the rows leaves the selection.
   useEffect(() => {
@@ -193,7 +198,6 @@ export function CustomersGrid(props: CustomersGridProps) {
           count={<span className="fw-bk-count">{t('grid.count', { count: shown.length })}</span>}
           right={<span className="fw-bk-autosave">{props.saveWords}</span>}
         >
-          {props.bulk ?? (
             <>
               <Input
                 size="sm"
@@ -214,17 +218,17 @@ export function CustomersGrid(props: CustomersGridProps) {
                 ))}
                 {archiveChip ? (
                   <FilterChip pressed={archive} count={props.archivedCount} onClick={props.onArchive} title={t('grid.archiveTip')}>
+                    <Eye size={12} aria-hidden />
                     {t('grid.archive')}
                   </FilterChip>
                 ) : null}
               </span>
             </>
-          )}
         </GridToolbar>
       }
       footer={
         <GridFooterStrip>
-          <span>{t('grid.foot', { customers: t('grid.count', { count: props.customers.length }), orders: t('grid.orders', { count: props.ordersLinked }) })}</span>
+          <span className="fw-bk-footcount">{t('grid.foot', { customers: t('grid.count', { count: props.customers.length }), orders: t('grid.orders', { count: props.ordersLinked }) })}</span>
           <GridFooterSpacer />
           <span className="fw-bk-footnote">
             <WhatsAppMark size={13} />
@@ -234,6 +238,7 @@ export function CustomersGrid(props: CustomersGridProps) {
         </GridFooterStrip>
       }
     >
+      {props.bulk ? <BulkBand t={t} count={props.selectedCount} onClear={onClear}>{props.bulk}</BulkBand> : null}
       {phone ? (
         <CustomerBlocks customers={shown} context={context} />
       ) : (
@@ -258,6 +263,27 @@ export function CustomersGrid(props: CustomersGridProps) {
       />
       )}
     </GridCard>
+    </div>
+  )
+}
+
+/**
+ * owr-s3-8 (look C-3; design ui.js bulkBar): the selection's actions in a band of their own under the grid's bar — "✓✓ n selected", the
+ * actions, and "× Clear" at its end. Both grids of the book draw it.
+ */
+export function BulkBand({ t, count, onClear, children }: { t: Translate; count: number; onClear: () => void; children: ReactNode }) {
+  return (
+    <div className="fw-bk-bulkbar" role="toolbar" aria-label={t('grid.bulkLabel')}>
+      <span className="fw-bk-bulkn">
+        <CheckCheck size={15} aria-hidden />
+        {t('grid.selected', { count })}
+      </span>
+      {children}
+      <span className="fw-bk-grow" />
+      <Button size="sm" variant="link" onClick={onClear}>
+        <X size={14} aria-hidden />
+        {t('grid.clear')}
+      </Button>
     </div>
   )
 }
@@ -347,7 +373,7 @@ const AddressCell = memo(function AddressCell(params: Params) {
   const address = deliveryAddress(row.customer)
   if (!address) {
     return (
-      <Button asChild size="sm" variant="ghost" className="fw-bk-addbtn">
+      <Button asChild size="sm" variant="link" className="fw-bk-addbtn">
         <Link href={customerHref(ctx.prefix, row.customer.id, 'people')}>
           <Plus size={14} aria-hidden />
           {t('grid.addAddress')}

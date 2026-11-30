@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nextStepFrom } from '@nexus/factory-domain/pricing/agreed'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { AgreedAct, CellPick } from '../../../../lib/agreed-grid/model'
 import { agreedSheetSchema, sheetAnswerSchema, type AgreedRef, type AgreedSheet } from '../../../../lib/agreed-grid/schema'
@@ -32,11 +33,14 @@ export const askPrices = (api: ApiClient, body: { year: number; cells: ReadonlyA
 /** "Ask the factory for a price": a new row, an ask on each of its cells. */
 export const askRow = (api: ApiClient, body: { year: number; ref: AgreedRef }) => api.post('/portal/pricing/agreed/rows', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
-/** "Quantity step": a new step, an ask on each row's new cell. */
-export const askStep = (api: ApiClient, body: { year: number }) => api.post('/portal/pricing/agreed/steps', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
+/**
+ * "Quantity step" (owr-s4-9, walk 17): a new step after the last one, an ask (no wish) on each row's new cell. `fromQty`: the step the
+ * screen draws next (a second press on the same screen is refused 409: the prices are read again).
+ */
+export const askStep = (api: ApiClient, body: { year: number; fromQty?: number }) => api.post('/portal/pricing/agreed/steps', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
-/** One act of the agreed grid through its portal route: the sheet as it is now, and how many cells it agreed or asked. */
-export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct): Promise<{ readonly sheet: AgreedSheet; readonly count: number }> {
+/** One act of the agreed grid through its portal route (`sheet`: the one on the screen): the sheet as it is now, and how many cells it agreed or asked. */
+export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct, sheet?: AgreedSheet): Promise<{ readonly sheet: AgreedSheet; readonly count: number }> {
   switch (act.kind) {
     case 'yes': {
       const answer = await sayYes(api, { year, cells: act.cells })
@@ -49,7 +53,7 @@ export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct)
     case 'rowAdd':
       return { sheet: (await askRow(api, { year, ref: act.ref })).sheet, count: 1 }
     case 'stepAdd':
-      return { sheet: (await askStep(api, { year })).sheet, count: 1 }
+      return { sheet: (await askStep(api, sheet ? { year, fromQty: nextStepFrom(sheet.steps.map((step) => step.from)) } : { year })).sheet, count: 1 }
     case 'price':
     case 'stepUpTo':
     case 'stepOut':

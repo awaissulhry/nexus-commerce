@@ -22,10 +22,13 @@ export interface BarAct {
   readonly tone?: 'danger'
 }
 
-/** The promoted acts (2 beside Export N, 3 without it) and the rest for More ▾, each list in its order. */
-export function barOf<A extends { readonly order: number }>(acts: readonly A[], exportShown: boolean): { promoted: A[]; more: A[] } {
+/**
+ * The promoted acts (2 beside Export N, 3 without it) and the rest for More ▾, each list in its order. owr-s2-10b step 1 (O8): a side's
+ * design face may promote fewer (`promoted`: the customers' "Add a task", then Export N, the rest in More ▾); absent, as before.
+ */
+export function barOf<A extends { readonly order: number }>(acts: readonly A[], exportShown: boolean, promoted?: number): { promoted: A[]; more: A[] } {
   const sorted = [...acts].sort((a, b) => a.order - b.order)
-  const room = exportShown ? 2 : 3
+  const room = promoted ?? (exportShown ? 2 : 3)
   return { promoted: sorted.slice(0, room), more: sorted.slice(room) }
 }
 

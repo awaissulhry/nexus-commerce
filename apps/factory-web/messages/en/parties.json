@@ -280,6 +280,11 @@
         "off": "Customer urgency is off for {customer}",
         "useEach": "Customer urgency: {companies} urgent now.",
         "useCompany": "{company} {used} of at most {max}"
+      },
+      "card": {
+        "inWork_one": "{count} order in work",
+        "inWork_other": "{count} orders in work",
+        "delivered": ", {count} delivered. Each order is in one group."
       }
     },
     "quotesTab": {

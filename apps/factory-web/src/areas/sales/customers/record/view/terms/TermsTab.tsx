@@ -66,8 +66,12 @@ function TermsTabBody({ model, actions, hold, requirements, companyId }: TermsTa
       <TermsAnswer answer={model.answer} chip={model.chip} reading={model.answerReading} onChip={onChip} />
       <HoldSection model={model} actions={actions} />
       <CommercialSection model={model} actions={actions} />
-      <RequirementsSection model={model} actions={actions} />
-      <IdentitySection model={model} actions={actions} />
+      {/* owr-s2-10b step 3 (O10; prototype rec.js terms secFlow): Requirements and Tax identity & e-invoice two-up (Hold, Commercial terms and
+          How its orders are handled stay wide). */}
+      <div className="fw-sec-flow">
+        <RequirementsSection model={model} actions={actions} />
+        <IdentitySection model={model} actions={actions} />
+      </div>
       {/* owb-b5 (w5.5; design rec.js customer › terms): "How its orders are handled", last (S3 fills it; nothing until then). */}
       {companyId ? <CustomerStructurePart companyId={companyId} partyId={model.partyId} /> : null}
       {hold ? <HoldDialogView model={hold.model} actions={hold.actions} /> : null}

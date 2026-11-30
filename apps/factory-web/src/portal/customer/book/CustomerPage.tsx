@@ -7,7 +7,7 @@ import { Lock, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { EmptyState, Tabs, useToast, type TabItem } from '@nexus/ui/components'
 import { isApiError } from '../../../lib/api/errors'
-import { formatDateTime } from '../../../lib/i18n/format'
+import { formatDayTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { TabLink } from '../../../lib/tab-link/TabLink'
@@ -37,14 +37,14 @@ import {
   type Payment,
   type PaymentInput,
 } from './api'
-import { AMOUNT_MAX, BOOK_NS, PAY_TONE, customerHref, parseAmount, payStateOf } from './model'
+import { AMOUNT_MAX, BOOK_NS, customerHref, deliveryAddress, mainContact, parseAmount } from './model'
 import { useBookRead, useBookWrite, useRefusalWords } from './use-book'
 import { useBookDay, useBookMoney, useTalkText, type TalkKind } from './words'
 import { AcceptView } from './view/AcceptView'
 import { focusCell } from './view/BookInput'
 import { CustomerBody, type CustomerTab, type PartKind, type PartPatch } from './view/CustomerBody'
 import { DeleteWindow } from './view/DeleteWindow'
-import { LockLine } from './view/parts'
+import { CustomerPicture, LockLine, PayFlag, TalkButtons } from './view/parts'
 import { PayOffWindow } from './view/PayOffWindow'
 import { PaymentWindow } from './view/PaymentWindow'
 import { BookFailed, BookReading } from './view/states'
@@ -52,8 +52,6 @@ import { BookFailed, BookReading } from './view/states'
 /** The page's read: the customer with its history and the free orders; null: not in this brand's book (another brand's, or deleted). */
 type CustomerRead = OneCustomer | null
 
-const TONE_OF = { slate: 'neutral', red: 'danger', yellow: 'warning', emerald: 'success' } as const
-const STATE_WORD = { NONE: 'state.NONE', NOT_PAID: 'state.NOT_PAID', PART: 'state.PART', FULL: 'state.FULL' } as const
 
 /** The tab of the address (`?tab=`); Money only for a role that shows prices. */
 export function customerTabOf(raw: string | null, money: boolean): CustomerTab {
@@ -110,7 +108,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   const day = useBookDay()
   const talkText = useTalkText(moneyWords)
   const talk = useCallback((kind: TalkKind) => (record ? talkText(record, kind) : ''), [record, talkText])
-  const at = useCallback((iso: string) => formatDateTime(iso, { locale }), [locale])
+  // owr-s3-8 (look C-11; design fmtT "26/11 07:30"): What changed names the day and the time, no year
+  const at = useCallback((iso: string) => formatDayTime(iso, { locale }), [locale])
 
   /** A write's answer redraws the page; an order now linked leaves "Link an order…". */
   const put = useCallback(
@@ -124,16 +123,30 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
   )
 
   // ---- the band ---------------------------------------------------------------------------------------------------------------
+  // owr-s3-8b (look C-11, C-12, C-14, C-17, C-18, C-20; design rec.js ccBand): the band's face slot (PortalBand.face) carries the
+  // letters picture 34, "Rider · Milano" (the kind · the delivery address's city), the money flag in its own tone with its icon
+  // ("Part paid · € 950 open", the emerald "Paid in full"; only with prices), the "Archive" flag, and the three talk links before the
+  // buttons. The shell's status pill stays empty: the DS pill has no emerald and no icon.
   const m = seesMoney ? record?.money : undefined
-  const state = payStateOf(m)
   const open = (m?.open ?? 0) > 0
   const back = { href: `${prefix}/customers`, label: t('page.back') }
+  const city = record ? (deliveryAddress(record)?.city ?? '').trim() : ''
   usePortalBand(
     record
       ? {
           title: record.name,
           back,
-          status: m ? { label: open ? t('page.flagOpen', { state: t(STATE_WORD[state]), amount: moneyWords(m.open) }) : t(STATE_WORD[state]), tone: TONE_OF[PAY_TONE[state]] } : record.archivedAt ? { label: t('page.archive'), tone: 'neutral' } : null,
+          face: {
+            badge: <CustomerPicture customer={record} px={34} />,
+            meta: (
+              <>
+                <span className="fw-bk-bandref">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>
+                {m ? <PayFlag money={m} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}
+                {record.archivedAt ? <span className="fw-bk-flag fw-bk-tone-slate">{t('page.archive')}</span> : null}
+              </>
+            ),
+            lead: <TalkButtons customer={record} person={mainContact(record)} text="" subject="" />,
+          },
           actions: [
             ...(m && open && mayManage ? [{ id: 'paid', label: t('page.received'), icon: <Plus size={16} aria-hidden />, onClick: () => setPaying({ payment: null }) }] : []),
             // round 36 (walk 41): "New order" is always the ONE main button of this page (none in the archive).
@@ -303,7 +316,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
 
   const tabs: TabItem[] = [
     { id: 'overview', label: m && open ? <span className="fw-bk-tabdot">{t('page.tab.overview')}<i aria-label={t('page.moneyOpen')} /></span> : t('page.tab.overview'), href: customerHref(prefix, record.id, 'overview') },
-    { id: 'work', label: t('page.tab.work'), count: record.orders.length || null, href: customerHref(prefix, record.id, 'work') },
+    // owr-s3-8 (look C-20; design ccTabsOf): Work shows its count, 0 too; Money shows none at 0
+    { id: 'work', label: t('page.tab.work'), count: record.orders.length, href: customerHref(prefix, record.id, 'work') },
     ...(seesMoney ? [{ id: 'money', label: t('page.tab.money'), count: record.payments?.length || null, href: customerHref(prefix, record.id, 'money') }] : []),
     { id: 'people', label: t('page.tab.people'), count: record.contacts.length, href: customerHref(prefix, record.id, 'people') },
   ]
@@ -326,7 +340,8 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
               {t('page.bringBack')}
             </Button>
           ) : (
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
+            // owr-s3-8 (look C-11): the design's `btn ghost` has no frame (the DS `link` button)
+            <Button variant="link" onClick={() => setDeleting(true)}>
               <Trash2 size={16} aria-hidden />
               {t('page.delete')}
             </Button>
