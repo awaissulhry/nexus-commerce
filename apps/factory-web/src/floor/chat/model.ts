@@ -6,6 +6,7 @@ import type { RowModel } from '../../lib/record-thread/card/view/MessageRow'
 import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
 import { senderTone } from '../../lib/record-thread/parts/tones'
+import { basketNameOf } from '../basket/model'
 import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
 
 /**
@@ -14,7 +15,7 @@ import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type M
  *
  *   keys      "everybody" ("Floor · everybody", the site's room) or a basket's id; the page is /floor/chat, one chat open = `?key=`
  *   the list  "Floor · everybody" first, then by the last message, newest first; a chat with no message after the ones with one
- *   a row     the title (Floor · everybody / the basket's code) · the sub (Team leader and workers / the customer's CODE · what it
+ *   a row     the title (Floor · everybody / the basket's NAME "B-0001J2", owr-s5-20) · the sub (Team leader and workers / the customer's CODE · what it
  *             is) — shown in place of the preview while a chat has no message, as the prototype · the time (hh:mm today, Yesterday,
  *             the day) · the preview ("You: …", "Office: …", a worker's first name, "The floor"; Voice message, Photo) · the unread
  *   unread    the DEVICE's own: what this phone has seen per chat stays on the phone (seen.ts), never sent; the first list a phone
@@ -103,13 +104,20 @@ export interface FloorListRow {
   readonly basket: { readonly id: string; readonly code: string; readonly src: string | null } | null
 }
 
+/**
+ * owr-s5-20 step 1 (look S5-2 (1), S5-3 (1), S5-3b (1); P/chat.js:186 floorInfo `title: b.id`, the basket's name "B-0405") — a basket's
+ * chat is named by the basket's NAME, as the floor names it everywhere ("B-0001J2": basket/model basketNameOf, the paper's), in the list
+ * row, the chat's head and a search hit; the server's title stays the card CODE in `basket.code` (what "Open the basket" opens).
+ */
+export const chatTitleOf = (row: Pick<FloorChatRow, 'kind' | 'title'>, t: Translate): string => (row.kind === 'EVERYBODY' ? t('everybody.title') : basketNameOf(row.title ?? ''))
+
 export function listRowOf(row: FloorChatRow, unread: number, words: ChatWords): FloorListRow {
   const everybody = row.kind === 'EVERYBODY'
   const count = Math.max(0, unread)
   return {
     key: row.key,
     kind: row.kind,
-    title: everybody ? words.t('everybody.title') : (row.title ?? ''),
+    title: chatTitleOf(row, words.t),
     sub: everybody ? words.t('everybody.sub') : (row.sub ?? ''),
     time: row.last ? rowTimeOf(row.last.at, words) : null,
     timeOn: count > 0,

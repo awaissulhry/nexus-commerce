@@ -45,7 +45,7 @@ const pictureSchema = z.object({ fileId: z.string(), src: z.string(), expiresAt:
 export const chatRowSchema = z.object({
   key: z.string(),
   kind: z.enum(['EVERYBODY', 'BASKET']),
-  /** The basket's code; null for "Floor · everybody". */
+  /** The basket's card code (what opens it); null for "Floor · everybody". owr-s5-20: the page names the chat by the basket's NAME (model chatTitleOf). */
   title: z.string().nullable(),
   /** The customer's CODE · what the basket is; null for "Floor · everybody". */
   sub: z.string().nullable(),
