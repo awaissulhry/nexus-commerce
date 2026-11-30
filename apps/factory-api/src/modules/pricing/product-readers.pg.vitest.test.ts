@@ -20,13 +20,14 @@ import { LOCAL_COOKIE_SECRET } from '../../env'
  * owr-s4-1 step 1.2 on the local stack with the app's real routes: S4's two product readers on the one price function's rows.
  *
  *   Products list `agreedRange` (product/styles row-extras → A/modules/pricing agreedRangeOf): before this year has an agreed row,
- *   the range is P1's list as before (SEED-PL-P1: SEED-JKT-01 420.00, RED 430.00; the agreed prices seed's grid is for NEXT year,
- *   unused today); once P1 has this year's agreed prices for the jacket (405.00 AGREED, 395.00 an OFFER) they ARE the range and
- *   P1's list prices it no more; a person limited to another customer (P3) never reads P1's agreed prices (the brand wall).
- *   Price against cost (costing/price-against-cost agreedPricesOf): P1's rows are its agreed cells (the leather's name, the step's
- *   first quantity), its list rows are gone; the contract is unchanged.
+ *   the jacket has NO range and no margin, although P1's list prices it (SEED-PL-P1: SEED-JKT-01 420.00, RED 430.00) — owr-s4-12:
+ *   a list is not an agreed price ("No agreed price"; the agreed prices seed's grid is for NEXT year, unused today); once P1 has this
+ *   year's agreed prices for the jacket (405.00 AGREED, 395.00 an OFFER) they ARE the range; a person limited to another customer
+ *   (P3) never reads P1's agreed prices (the brand wall).
+ *   Price against cost (costing/price-against-cost agreedPricesOf): no row before an agreed price (owr-s4-12: never a list row),
+ *   then P1's rows are its agreed cells (the leather's name, the step's first quantity); the contract is unchanged.
  *
- * The older pins (row-extras-owb.pg, keep.pg) stay true as they are: their seeds have no agreed price, so the list rows hold.
+ * owr-s4-12 moved the older pins (row-extras-owb.pg, keep.pg) the same way: no agreed price → no range, no margin, no row.
  * Every name and price is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/pricing/product-readers`. Written, not
  * run (Owner rule: checks at the end).
  */
@@ -86,11 +87,16 @@ afterAll(async () => {
 }, 60_000)
 
 describe('the Products list range and Price against cost read the one price function (owr-s4-1 step 1.2)', () => {
-  it('before this year has an agreed row: the range is the customer\'s list, as before (next year\'s grid is not used today)', async () => {
+  it('before this year has an agreed row: no range, no margin, no Price against cost row — the customer\'s list is not an agreed price (owr-s4-12)', async () => {
     expect(seeded.year).toBeGreaterThan(thisYear)
-    expect(rangeOf(await rowOf('everything'))).toEqual([420, 430, 2])
+    const row = await rowOf('everything')
+    // The price grain keeps the field: null = "No agreed price" (never P1's list 420.00 / 430.00).
+    expect('agreedRange' in row).toBe(true)
+    expect(row.agreedRange).toBeNull()
+    expect(row.marginPct).toBeNull()
     const pac = await ok('everything', `/costing/styles/${jacket}/price-against-cost?revisionId=${revision1}`)
-    expect(pac.rows.filter((row: Json) => row.customer.id === P1).map((row: Json) => Number(row.price)).sort()).toEqual([420, 430])
+    // No customer has an agreed price for the jacket yet: no row at all (the list's 420.00 / 430.00 are not rows).
+    expect(pac.rows).toEqual([])
   })
 
   it('with this year\'s agreed prices: they ARE the range (an offer counts: it prices drafts) and the customer\'s list prices it no more', async () => {
@@ -109,10 +115,11 @@ describe('the Products list range and Price against cost read the one price func
     expect('marginPct' in (await rowOf('everything'))).toBe(true)
   })
 
-  it('Price against cost: the customer\'s rows are its agreed cells — the leather\'s name, the step\'s first quantity — and no list row', async () => {
+  it('Price against cost: the rows are the agreed cells — the leather\'s name, the step\'s first quantity — and no list row', async () => {
     const pac = await ok('everything', `/costing/styles/${jacket}/price-against-cost?revisionId=${revision1}`)
-    const p1 = pac.rows.filter((row: Json) => row.customer.id === P1).map((row: Json) => [row.customer.code, row.material, row.minQty, Number(row.price)])
-    expect(p1).toEqual([
+    // owr-s4-12: every row, not only P1's — another customer's list entry never makes a row.
+    const rows = pac.rows.map((row: Json) => [row.customer.code, row.material, row.minQty, Number(row.price)])
+    expect(rows).toEqual([
       ['SEED-C1', 'Cowhide', 1, 405],
       ['SEED-C1', 'Cowhide', 51, 395],
     ])
