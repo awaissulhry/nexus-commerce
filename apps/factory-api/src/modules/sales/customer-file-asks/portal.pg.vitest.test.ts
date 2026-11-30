@@ -11,7 +11,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } 
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { forgetProgress } from '../portal-orders/progress'
-import { PAST_DUE_WORDS } from './portal'
+import { ACCEPT_WORDS, PAST_DUE_WORDS } from './portal' // owr-s2-9b: + ACCEPT_WORDS
 
 /**
  * owr-s2-2 P10 (R5 P10; prototype files.js "Ask the factory for a file…") — the portal's side, on the local stack through the real app and
@@ -25,6 +25,10 @@ import { PAST_DUE_WORDS } from './portal'
  *   LOG       the order's ONE log shows "File asked" and "File ask cancelled", by the customer's own person by name
  *   WALLS     customer B never asks on, lists or cancels A's (404, the words of an unknown id); no office series in any answer; who in
  *             the office would answer is never read
+ *   owr-s2-9b ACCEPT / ASK AGAIN (prototype files.js:28): on the file that came (an answer planted with the database's rules off) the
+ *             buyer accepts (ACCEPTED, out of the list) or asks again with a why (ASKED_AGAIN keeps its file; round 2 OPEN with
+ *             again { times 1, why }); an empty why 400; the viewer 403; customer B 404 on both; twice / on the wrong state 409 in
+ *             words; the ONE log shows "File asked again" (the why) and "File accepted" by the customer's own person
  */
 
 let h: Harness
@@ -174,5 +178,79 @@ describe('owr-s2-2 P10 the portal asks the factory for a file', { timeout: SLOW_
     const theirs = await ok(browsers.other, 'GET', '/portal/sales-orders/sheet?chip=ALL&drafts=true')
     expect(JSON.stringify(theirs)).not.toContain(A.so)
     expect(JSON.stringify(sheet.items.map((item: Json) => item.lastNews))).not.toMatch(/SEED-SO-\d|SEED-RQ-\d|SH-\d{4}|name|worker/i)
+  })
+})
+
+describe('owr-s2-9b the customer accepts the file that came, or asks again with a why', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** The office's answer of an ask, planted with the database's rules off: a file of the order shared with P1 (no store needed). */
+  const plantAnswer = async (askId: string, name: string): Promise<string> => {
+    const fileId = newId()
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
+         VALUES ($1, $2, $3, 'SalesOrder', $4, 'DOCUMENT', $5, 'application/pdf', 100, repeat('a', 64), $6, $7, 'AVAILABLE', ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], $8, now())`,
+        [fileId, T, companyA, A.so, name, newId(), `t/${T}/orders/${fileId}`, P1],
+      )
+      await h.db.admin.query(`UPDATE "CustomerFileAsk" SET "answeredFileId" = $2, "answeredAt" = now(), "answeredById" = $3, version = version + 1 WHERE id = $1`, [askId, fileId, newId()])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    return fileId
+  }
+  let first: Json
+  let second: Json
+
+  it('ARRIVED: the buyer may accept or ask again, the viewer may not; customer B reaches neither (404)', async () => {
+    first = (await ok(browsers.buyer, 'POST', `/portal/sales-orders/${A.so}/file-asks`, { what: 'The mockup with the logo' }, 201)).ask
+    await plantAnswer(first.id, 'Made-up mockup.pdf')
+    const row = (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks.find((ask: Json) => ask.id === first.id)
+    expect(row).toMatchObject({ state: 'ARRIVED', round: 1, again: null, accepted: null, version: 2, may: { withdraw: false, accept: true, askAgain: true } })
+    const viewer = (await ok(browsers.viewer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks.find((ask: Json) => ask.id === first.id)
+    expect(viewer.may).toEqual({ withdraw: false, accept: false, askAgain: false })
+    expect((await call(browsers.viewer, 'POST', `/portal/file-asks/${first.id}/accept`, { version: 2 })).status).toBe(403)
+    for (const url of [`/portal/file-asks/${first.id}/accept`, `/portal/file-asks/${first.id}/ask-again`]) {
+      const answer = await call(browsers.other, 'POST', url, { version: 2, why: 'Made-up B why' })
+      expect(answer.status, url).toBe(404)
+      expect(JSON.stringify(answer.body)).not.toContain('The mockup with the logo')
+    }
+  })
+
+  it('ASK AGAIN: an empty why 400; the ask keeps its file (ASKED_AGAIN) and round 2 is a new OPEN ask with the why; twice 409', async () => {
+    expect((await call(browsers.buyer, 'POST', `/portal/file-asks/${first.id}/ask-again`, { version: 2, why: '   ' })).status).toBe(400)
+    const done = await ok(browsers.buyer, 'POST', `/portal/file-asks/${first.id}/ask-again`, { version: 2, why: 'The logo is cut off on the left' }, 201)
+    second = done.ask
+    expect(done.earlier).toMatchObject({ id: first.id, state: 'ASKED_AGAIN', round: 1, answered: { file: { name: 'Made-up mockup.pdf' } }, may: { accept: false, askAgain: false } })
+    expect(second).toMatchObject({ what: 'The mockup with the logo', state: 'OPEN', round: 2, again: { times: 1, why: 'The logo is cut off on the left' }, askedBy: { who: 'YOU' }, version: 1 })
+    const list = (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks.map((ask: Json) => ask.id)
+    expect(list).toContain(second.id)
+    expect(list).not.toContain(first.id)
+    const twice = await call(browsers.buyer, 'POST', `/portal/file-asks/${first.id}/ask-again`, { version: 3, why: 'Again' })
+    expect(twice.status).toBe(409)
+    expect((twice.body as Json).error.message).toBe(ACCEPT_WORDS.ASKED_AGAIN)
+    // Nothing erased: round 1 keeps its file, when and who.
+    const kept = (await h.db.admin.query(`SELECT "answeredFileId" IS NOT NULL AS kept, "askedAgainWhy", rounds FROM "CustomerFileAsk" WHERE id = $1`, [first.id])).rows[0]
+    expect(kept).toEqual({ kept: true, askedAgainWhy: 'The logo is cut off on the left', rounds: 1 })
+  })
+
+  it('ACCEPT: an OPEN round 409 in words; after its file came, ACCEPTED and out of the list; twice 409', async () => {
+    const open = await call(browsers.buyer, 'POST', `/portal/file-asks/${second.id}/accept`, { version: 1 })
+    expect(open.status).toBe(409)
+    expect((open.body as Json).error.message).toBe(ACCEPT_WORDS.OPEN)
+    await plantAnswer(second.id, 'Made-up mockup v2.pdf')
+    const done = await ok(browsers.buyer, 'POST', `/portal/file-asks/${second.id}/accept`, { version: 2 })
+    expect(done.ask).toMatchObject({ id: second.id, state: 'ACCEPTED', round: 2, accepted: { at: expect.any(String) }, answered: { file: { name: 'Made-up mockup v2.pdf' } } })
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/file-asks`)).asks.map((ask: Json) => ask.id)).not.toContain(second.id)
+    expect((await call(browsers.buyer, 'POST', `/portal/file-asks/${second.id}/accept`, { version: 3 })).status).toBe(409)
+  })
+
+  it('LOG: "File asked again" with the customer\'s why and "File accepted", by the customer\'s own person; no office series', async () => {
+    const log = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}/log`)
+    expect(log.rows.find((row: Json) => row.action === 'FILE_ASKED_AGAIN')).toMatchObject({ who: { face: 'PERSON', name: 'bea.buyer' }, from: { kind: 'TEXT', text: 'The mockup with the logo' }, to: { kind: 'TEXT', text: 'The logo is cut off on the left' } })
+    expect(log.rows.find((row: Json) => row.action === 'FILE_ACCEPTED')).toMatchObject({ who: { face: 'PERSON', name: 'bea.buyer' }, from: { kind: 'TEXT', text: 'The mockup with the logo' } })
+    expect(JSON.stringify(log)).not.toMatch(/SEED-SO-\d|SEED-RQ-\d|SH-\d{4}|answeredById/)
   })
 })

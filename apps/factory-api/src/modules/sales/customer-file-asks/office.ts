@@ -7,8 +7,10 @@ import { FILE_ASK_ANSWER_ACTION } from '@nexus/factory-domain/sales/order-log/fa
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { readOfficeReached } from '../../../platform/files/files'
-import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
+import { readOfficeReached, withRecordParty } from '../../../platform/files/files'
+import { fileLivePartyId, fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
+import { normaliseVisibility } from '../../../platform/files/rules' // owr-s2-9b
+import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owr-s2-9b: a file the customer can open now says so in the chat
 import type { FactoryClient } from '@nexus/factory-db'
 import { assertSees, officeContextOf, type OrderScope } from '../orders/access'
 import type { FileAskRecord, OfficeFileAskView } from './contract'
@@ -26,7 +28,9 @@ import { ASK_NOT_FOUND, LISTED_WHERE, OFFICE_ASK_COLUMNS, officeViewsOf, stateOf
  * assertSees, on-the-order.ts: the designer scope); out of reach is "… not found." with the words of an unknown id. The answer needs
  * files.upload over the order (platform/files record-scope); the file must be reached by the person (readOfficeReached: else "File not
  * found."), be one of THIS order's (its record), be shared with THIS customer and be available (the virus scan done); BASE's guard checks
- * it again. Sharing a file with a customer is the platform's files.manage at upload (not this command). ONE command: the ask answered
+ * it again. owr-s2-9b (lead 14, 2026-11-30 07:13, the narrow rule): a file not shared yet is shared with THE ASK'S customer by this command
+ * under files.upload — only the file sent as the answer, only to the party that asked (the record's own party: platform withRecordParty),
+ * never an earlier version, never a file shared with another customer; every other share stays the platform's files.manage. ONE command: the ask answered
  * at the version read, an audit row on the ask and one on its order (the ONE log's "File arrived": its file's name for the customer
  * only when it may open the file).
  */
@@ -64,6 +68,10 @@ export async function customerAsksOf(caller: CommandCaller, query: { readonly re
 
 export const FILE_NOT_OF_ORDER = 'Upload the file on this order first: it answers the ask on this order.'
 export const FILE_NOT_SHARED = 'Share the file with the customer: it answers the customer\'s ask.'
+/** owr-s2-9b: a file already shared with another customer never answers this one's ask. */
+export const FILE_OTHER_CUSTOMER = 'This file is shared with another customer: upload the file for this ask on this order.'
+/** owr-s2-9b: an earlier version is never shared more widely (the platform's rule). */
+export const FILE_EARLIER_VERSION = 'This is an earlier version of a file: answer with the current version.'
 export const FILE_NOT_READY = 'The file is still being checked. Answer the ask when it is ready.'
 
 /** POST /sales/customer-file-asks/:askId/answer { fileId, version } (see the file's head). */
@@ -80,15 +88,31 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
   })
   const state = stateOf(ask)
   if (state === 'WITHDRAWN') throw new InvalidStateError('The customer cancelled this ask.')
-  if (state === 'ARRIVED') throw new InvalidStateError('This ask has its file already.')
+  if (state === 'ARRIVED' || state === 'ACCEPTED') throw new InvalidStateError('This ask has its file already.')
+  if (state === 'ASKED_AGAIN') throw new InvalidStateError('The customer asked again: answer its next round.') // owr-s2-9b
   if (ask.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${ask.version}). Read it again.`)
   // The file: reached by the person (else "File not found."), of THIS order, shared with THIS customer, available.
   const file = await readOfficeReached(caller, body.fileId)
   if (file.recordType !== ask.recordType || file.recordId !== ask.recordId) throw new ValidationError(FILE_NOT_OF_ORDER, [{ path: 'body/fileId', message: FILE_NOT_OF_ORDER }])
-  if (!file.visibility.includes('PARTNER') || file.partyId !== ask.partyId) throw new ValidationError(FILE_NOT_SHARED, [{ path: 'body/fileId', message: FILE_NOT_SHARED }])
+  // owr-s2-9b: shared with the ask's customer already, or shared by this answer (files.upload: that file, that customer only).
+  if (file.partyId !== null && file.partyId !== ask.partyId) throw new ValidationError(FILE_OTHER_CUSTOMER, [{ path: 'body/fileId', message: FILE_OTHER_CUSTOMER }])
+  const shared = file.visibility.includes('PARTNER') && file.partyId === ask.partyId
   if (file.scanStatus === 'INFECTED') throw new InvalidStateError('This file was found infected: upload another one.')
   if (file.status !== 'AVAILABLE') throw new InvalidStateError(FILE_NOT_READY)
+  if (!shared && file.supersededAt !== null) throw new InvalidStateError(FILE_EARLIER_VERSION)
+  // The party a share reaches is the record's own (the brand wall, B-TH-003): the ask's customer, else refused in words.
+  const sharing = shared ? null : await withRecordParty(caller, file, { visibility: normaliseVisibility([...file.visibility, 'PARTNER']), companyId: file.companyId, floorSiteId: file.floorSiteId, partyId: ask.partyId }, 'body')
+  if (sharing !== null && sharing.partyId !== ask.partyId) throw new ValidationError(FILE_NOT_SHARED, [{ path: 'body/fileId', message: FILE_NOT_SHARED }])
   await command(caller, { name: 'orders.customerFileAsk.answer', idempotencyKey, input: { askId, fileId: body.fileId, version: body.version } }, async (tools) => {
+    // owr-s2-9b: the share first (the ask's guard wants the file shared with its customer), at the file's version read; audited as the
+    // platform audits a share, with the same live event and quiet line.
+    if (sharing !== null) {
+      const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE', supersededAt: null }, data: { visibility: [...sharing.visibility], partyId: sharing.partyId, version: { increment: 1 }, updatedAt: tools.now } })
+      if (moved.count === 0) throw new ConflictError('The file changed since you chose it. Choose it again.')
+      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, floorSiteId: file.floorSiteId, partyId: file.partyId }, after: { visibility: [...sharing.visibility], floorSiteId: file.floorSiteId, partyId: sharing.partyId, forAskId: ask.id } })
+      tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: [...sharing.visibility], partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
+      await writeQuietLine(tools, { record: { type: ask.recordType as 'SalesOrder' | 'PortalOrderRequest', id: ask.recordId }, actorId: context.actorId, eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id } })
+    }
     const done = await tools.tx.customerFileAsk.updateMany({
       where: { id: ask.id, version: body.version, answeredAt: null, withdrawnAt: null },
       data: { answeredFileId: file.id, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 }, updatedAt: tools.now },

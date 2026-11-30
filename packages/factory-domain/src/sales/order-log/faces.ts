@@ -109,6 +109,12 @@ export const FILE_ASK_ACTION = 'orders.customerFileAsk.ask'
 export const FILE_ASK_ANSWER_ACTION = 'orders.customerFileAsk.answer'
 export const FILE_ASK_WITHDRAW_ACTION = 'orders.customerFileAsk.withdraw'
 /**
+ * owr-s2-9b (prototype files.js:101-104 flog "File accepted" / "File asked again"): the customer's answer to the file that came — accepted
+ * (after { askId, what, fileId }) or asked again with its why (after { askId, nextAskId, what, why, fileId }): both doors read it.
+ */
+export const FILE_ASK_ACCEPT_ACTION = 'orders.customerFileAsk.accept'
+export const FILE_ASK_AGAIN_ACTION = 'orders.customerFileAsk.askAgain'
+/**
  * owb-of-wf3 (walk fix; the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, the office adds a piece to a
  * draft, a SENT or a confirmed order; P_WHAT shows "Line added" to the customer): a line the OFFICE added to a SENT request
  * (apps/factory-api portal-ordering requests.ts addSentLine). On the customer's ALLOW-list but NOT own-rows-only: once the order is
@@ -148,6 +154,9 @@ export const ORDER_LOG_ACTIONS = [
   'FILE_ASKED',
   'FILE_ARRIVED',
   'FILE_ASK_CANCELLED',
+  // owr-s2-9b: the customer's answer to the file that came — on the customer's ALLOW-list (both doors read it).
+  'FILE_ACCEPTED',
+  'FILE_ASKED_AGAIN',
   // owb-b7 (S2 ask 09:18, S5 ask 09:28; the base's allow-list): OFFICE words only — none of their actions is on the customer's
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
@@ -198,6 +207,9 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FILE_ASKED: 'file-plus',
   FILE_ARRIVED: 'paperclip',
   FILE_ASK_CANCELLED: 'undo-2',
+  // owr-s2-9b: icons the log already draws (LOG_ICONS): no new icon.
+  FILE_ACCEPTED: 'circle-check',
+  FILE_ASKED_AGAIN: 'rotate-ccw',
   RESTRICTION_CHANGED: 'lock',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
@@ -252,6 +264,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [FILE_ASK_ACTION]: 'FILE_ASKED',
   [FILE_ASK_ANSWER_ACTION]: 'FILE_ARRIVED',
   [FILE_ASK_WITHDRAW_ACTION]: 'FILE_ASK_CANCELLED',
+  // owr-s2-9b
+  [FILE_ASK_ACCEPT_ACTION]: 'FILE_ACCEPTED',
+  [FILE_ASK_AGAIN_ACTION]: 'FILE_ASKED_AGAIN',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -326,6 +341,9 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   FILE_ASK_ACTION,
   FILE_ASK_ANSWER_ACTION,
   FILE_ASK_WITHDRAW_ACTION,
+  // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
+  FILE_ASK_ACCEPT_ACTION,
+  FILE_ASK_AGAIN_ACTION,
 ])
 
 /**

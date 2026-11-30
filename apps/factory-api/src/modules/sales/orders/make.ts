@@ -146,7 +146,9 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     id: line.id,
     seq: line.seq,
     kind: line.kind,
-    feeKind: line.feeKind,
+    // owr-s2-9b: the enum now holds CHARGE (an ORDER's extra charge, added on the order); a quote never holds it (quotes take
+    // SALES_FEE_KINDS), so a quote line copies its own fee kind and a CHARGE could never come from a quote.
+    feeKind: line.feeKind === 'CHARGE' ? null : line.feeKind,
     styleId: line.styleId,
     styleRevisionId: line.styleRevisionId,
     revisionReleased: line.styleRevisionId !== null && released.has(line.styleRevisionId),

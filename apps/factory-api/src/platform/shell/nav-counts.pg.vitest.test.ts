@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { shellNavCounts, type NavCounts } from './nav-counts'
 import { officePricesNotEqualCount } from './prices-not-equal'
+import { waitingCount } from '../../modules/sales/incoming/incoming' // owr-s2-9b: the Incoming page's count (its route is gone)
 
 /**
  * owr-b-4 (order workflow, the rest; R2 § 3 C1–C2, coverage O1): GET /shell/nav-counts — the office menu's numbers — through the app's
@@ -107,7 +108,8 @@ const pages = {
     expect(sheet.nextCursor, 'the whole sheet in one page').toBeNull()
     return (sheet.rows as Json[]).length
   },
-  incoming: async (session: string) => (await ok(session, '/sales/incoming/waiting-count')).count as number | null,
+  // owr-s2-9b (S2 dropped GET /sales/incoming/waiting-count, BASE 04:13): Incoming's own count is the ONE function the page and the key share.
+  incoming: async (session: string) => (await waitingCount(callerOf(session))).count,
   teams: async (session: string, siteId: string) => {
     const board = await ok(session, `/production/teams/board?siteId=${siteId}`)
     expect(board.columns[0].team, 'the first column is "No team yet"').toBeNull()
