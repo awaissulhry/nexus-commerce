@@ -103,24 +103,7 @@
     },
     "callouts": {
       "list": "Callouts",
-      "item": "{n}. {text}",
-      "title": "Callouts on {name}",
-      "subtitle": "Click the picture to place a numbered callout, or add one and type its place.",
-      "held_one": "{count} callout needs a fix",
-      "held_other": "{count} callouts need a fix",
-      "save_one": "Save {count} callout",
-      "save_other": "Save {count} callouts",
-      "clickHint": "Click to place a callout here",
-      "full": "A picture has at most 60 callouts",
-      "add": "Add a callout",
-      "none": "No callouts yet.",
-      "textLabel": "Callout {n}",
-      "x": "Across %",
-      "y": "Down %",
-      "remove": "Remove callout {n}",
-      "place": "Place it from 0 to 100 %",
-      "textProblem": "Give it a text of 1 to 500 characters on one line",
-      "number": "Each number once, from 1 to 999"
+      "item": "{n}. {text}"
     },
     "remove": {
       "title": "Remove this picture?",
@@ -313,6 +296,44 @@
       "gone": "The file is no longer there: the list was read again.",
       "read": "The pattern files could not be read. Try again.",
       "readForbidden": "Your role does not read this revision’s pattern files."
+    }
+  },
+  "pins": {
+    "title": "Pins on the picture",
+    "subtitle": "{code} · {name} · each change is saved at once",
+    "which": "Which picture",
+    "front": "Front",
+    "back": "Back",
+    "picture": "Picture",
+    "hint": "Tap the picture to place a pin. Drag a pin, or use the arrow keys, to move it.",
+    "on": {
+      "front": "Pins on the front",
+      "back": "Pins on the back",
+      "picture": "Pins on the picture"
+    },
+    "add": "Add a pin",
+    "placeholder": "What must the maker know here?",
+    "wordsLabel": "The words of pin {n}",
+    "takeOut": "Take pin {n} out",
+    "none": "No pin on this picture yet.",
+    "many": "More than 7 pins on one picture.",
+    "manyBody": "They are hard to read. Use the other picture, or fewer pins.",
+    "oneThing": "One thing for one pin. A few words are enough.",
+    "draft": "It is kept when it has words.",
+    "outTitle": "Taken out, and kept",
+    "putBack": "Put back",
+    "close": "Close",
+    "label": "Pin {n}: {words}. Drag it, or use the arrow keys, to move it.",
+    "labelNone": "Pin {n}. Drag it, or use the arrow keys, to move it.",
+    "noWords": "No words yet",
+    "noPicture": "This product has no front or back picture yet. Add them on Overview & variants.",
+    "noLook": "The picture cannot be shown now.",
+    "say": {
+      "out": "Pin {n} is out. It is kept: “Put back” brings it again.",
+      "eight": "This picture has 8 pins now. More than 7 are hard to read. Use the other picture, or fewer pins.",
+      "full": "A picture has 20 pins at most. Take one out first, or use the other picture.",
+      "fullBack": "A picture has 20 pins at most. Take one out first.",
+      "fullAll": "A picture keeps 60 pins at most, those taken out too."
     }
   }
 }

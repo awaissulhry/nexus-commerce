@@ -103,24 +103,7 @@
     },
     "callouts": {
       "list": "Richiami",
-      "item": "{n}. {text}",
-      "title": "Richiami su {name}",
-      "subtitle": "Fai clic sull’immagine per mettere un richiamo numerato, oppure aggiungilo e scrivi la sua posizione.",
-      "held_one": "{count} richiamo da correggere",
-      "held_other": "{count} richiami da correggere",
-      "save_one": "Salva {count} richiamo",
-      "save_other": "Salva {count} richiami",
-      "clickHint": "Fai clic per mettere qui un richiamo",
-      "full": "Un’immagine ha al massimo 60 richiami",
-      "add": "Aggiungi un richiamo",
-      "none": "Ancora nessun richiamo.",
-      "textLabel": "Richiamo {n}",
-      "x": "Orizz. %",
-      "y": "Vert. %",
-      "remove": "Rimuovi il richiamo {n}",
-      "place": "Posizionalo da 0 a 100 %",
-      "textProblem": "Dagli un testo da 1 a 500 caratteri su una riga",
-      "number": "Ogni numero una volta, da 1 a 999"
+      "item": "{n}. {text}"
     },
     "remove": {
       "title": "Rimuovere questa immagine?",
@@ -313,6 +296,44 @@
       "gone": "Il file non c’è più: l’elenco è stato riletto.",
       "read": "I file non si sono potuti leggere. Riprova.",
       "readForbidden": "Il tuo ruolo non legge i file di questa revisione."
+    }
+  },
+  "pins": {
+    "title": "Punti sull’immagine",
+    "subtitle": "{code} · {name} · ogni modifica si salva subito",
+    "which": "Quale immagine",
+    "front": "Davanti",
+    "back": "Dietro",
+    "picture": "Immagine",
+    "hint": "Tocca l’immagine per mettere un punto. Trascina un punto, o usa le frecce, per spostarlo.",
+    "on": {
+      "front": "Punti sul davanti",
+      "back": "Punti sul dietro",
+      "picture": "Punti sull’immagine"
+    },
+    "add": "Aggiungi un punto",
+    "placeholder": "Che cosa deve sapere qui chi lo fa?",
+    "wordsLabel": "Le parole del punto {n}",
+    "takeOut": "Togli il punto {n}",
+    "none": "Ancora nessun punto su questa immagine.",
+    "many": "Più di 7 punti su un’immagine.",
+    "manyBody": "Si leggono male. Usa l’altra immagine, o meno punti.",
+    "oneThing": "Una cosa per ogni punto. Bastano poche parole.",
+    "draft": "Si conserva quando ha le sue parole.",
+    "outTitle": "Tolti, e conservati",
+    "putBack": "Rimetti",
+    "close": "Chiudi",
+    "label": "Punto {n}: {words}. Trascinalo, o usa le frecce, per spostarlo.",
+    "labelNone": "Punto {n}. Trascinalo, o usa le frecce, per spostarlo.",
+    "noWords": "Ancora senza parole",
+    "noPicture": "Questo prodotto non ha ancora un’immagine davanti o dietro. Aggiungile in Panoramica e varianti.",
+    "noLook": "Ora l’immagine non si può mostrare.",
+    "say": {
+      "out": "Il punto {n} è tolto. Si conserva: “Rimetti” lo riporta.",
+      "eight": "Questa immagine ora ha 8 punti. Più di 7 si leggono male. Usa l’altra immagine, o meno punti.",
+      "full": "Un’immagine ha al massimo 20 punti. Togline uno prima, o usa l’altra immagine.",
+      "fullBack": "Un’immagine ha al massimo 20 punti. Togline uno prima.",
+      "fullAll": "Un’immagine conserva al massimo 60 punti, anche quelli tolti."
     }
   }
 }
