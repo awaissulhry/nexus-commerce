@@ -16,6 +16,7 @@ import {
   copySteps,
   copyStepsOf,
   endIndexFor,
+  flowOrderOf,
   kindOfLooks,
   lineBody,
   LINE_STEPS_MAX,
@@ -412,6 +413,39 @@ describe('the window draws its model', () => {
     expect(narrow).toContain('.fw-rb-drop .nds-ordered-list-content {\n    flex: 1 1 calc(100% - 2.5rem);')
     expect(narrow).toContain('.fw-rb-drop .nds-ordered-list-content + * {\n    margin-inline-start: auto;')
     expect(narrow).toContain('.fw-rb-step .fw-rb-name {\n    overflow: visible;\n    white-space: normal;')
+  })
+
+  // owr-s4-14c (S3 look W2-6b; prototype prod.js:313-330 routeBuilder `pl`): the route of an order structure (Production › Order
+  // structures › Build the route…). Product mode stays as it is.
+  it('owr-s4-14c (W2-6b): a structure\'s route — the foot says "Back" (it goes back to its structure), not Cancel', () => {
+    const source = readFileSync(join(HERE, 'view/RouteBuilder.tsx'), 'utf8')
+    expect(source).toContain("leave={model.mode === 'structure' ? t('builder.back') : undefined}")
+    for (const locale of LOCALES) expect(has(locale, 'builder.back'), `${locale} builder.back`).toBe(true)
+    expect(CATALOGUE.en['products-route']?.['builder.back']).toBe('Back')
+    expect(CATALOGUE.it['products-route']?.['builder.back']).toBe('Indietro')
+  })
+
+  it('owr-s4-14c (W2-6b): a structure\'s route says "the minutes come from each product" — never "No minutes typed yet." or a total', () => {
+    const structure = startBuilder('structure', [{ departmentId: 'dept-1', minutes: null }, { departmentId: 'dept-6', minutes: null }])
+    for (const locale of LOCALES) {
+      const text = textOf(render(createElement(RouteBuilderBody, { model: view(structure, { total: null }), actions }), locale))
+      expect(text, locale).toContain(CATALOGUE[locale]['products-route']?.['builder.minutesFromProduct'] ?? '?')
+      expect(text, locale).not.toContain(CATALOGUE[locale]['products-route']?.['routes.noMinutes'] ?? '?')
+    }
+    expect(textOf(render(createElement(RouteBuilderBody, { model: view(structure, { total: '40' }), actions })))).not.toContain('minutes for one piece')
+    // product mode stays as it is
+    expect(textOf(render(createElement(RouteBuilderBody, { model: view(leather(), { total: null }), actions })))).toContain('No minutes typed yet.')
+  })
+
+  it('owr-s4-14c (W2-6b; prototype prod.js:240 DEPTS): a structure\'s route lists the departments in the flow\'s order; product mode keeps the factory\'s order', () => {
+    // the seed's order: the three new departments last (their seq after the six of the floor)
+    const seeded = deptLooksOf(DEPT_ROWS.map((entry) => ({ ...entry, seq: entry.number })), 'en')
+    const names = (mode: 'structure' | 'product') => paletteOf(startBuilder(mode, []), seeded, new Set()).map((row) => row.dept.shortName)
+    expect(names('structure')).toEqual(['Design', 'Pattern', 'Cutting', 'Molding', 'Patch & print', 'Stitching', 'Assembly', 'Quality', 'Packing'])
+    expect(names('product')).toEqual(['Pattern', 'Cutting', 'Patch & print', 'Stitching', 'Quality', 'Packing', 'Design', 'Molding', 'Assembly'])
+    // a department made later follows the flow, in the factory's order
+    const later = { ...seeded[0]!, id: 'dept-10', dept: { ...seeded[0]!.dept, no: 10, shortName: 'Laser cutting' } }
+    expect(flowOrderOf([later, ...seeded]).map((look) => look.dept.shortName).slice(-2)).toEqual(['Packing', 'Laser cutting'])
   })
 
   it('a line with no reason: the reason field, and the reason\'s words among what holds Save', () => {

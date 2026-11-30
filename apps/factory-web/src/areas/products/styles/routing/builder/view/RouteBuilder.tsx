@@ -115,6 +115,8 @@ export function RouteBuilder({ model, actions, manageSwitch, manageList }: Route
       title={t(`builder.title.${model.mode}`)}
       subtitle={model.subtitle}
       act={{ words: t(`builder.save.${model.mode}`), onAct: actions.onSave, held: model.save.held ? say(model.save.held) : null, busy: model.save.busy, icon: <Check size={14} /> }}
+      // owr-s4-14c (S3 look W2-6b; prototype prod.js:330): a structure's route goes back to its structure — the foot says "Back"
+      leave={model.mode === 'structure' ? t('builder.back') : undefined}
     >
       <RouteBuilderBody model={model} actions={actions} manageSwitch={manageSwitch} manageList={manageList} />
     </WindowShell>
@@ -223,8 +225,9 @@ export function RouteBuilderBody({ model, actions, manageSwitch, manageList }: R
           </h3>
           <span className="fw-rb-count">{model.steps.length}</span>
           <span className="fw-rb-grow" />
-          {/* owr-s4-14c (SP-10; prototype prod.js:316): the total alone — no ⓘ after it */}
-          <span className="fw-rb-total">{model.total === null ? t('routes.noMinutes') : t('builder.total', { minutes: minutesWords(model.total, locale) })}</span>
+          {/* owr-s4-14c (SP-10; prototype prod.js:326): the total alone — no ⓘ after it; a structure's route (S3 look W2-6b): "the minutes come
+              from each product" (a structure has no minutes of its own) */}
+          <span className="fw-rb-total">{model.mode === 'structure' ? t('builder.minutesFromProduct') : model.total === null ? t('routes.noMinutes') : t('builder.total', { minutes: minutesWords(model.total, locale) })}</span>
         </div>
         <p className="fw-rb-hint">{t('builder.routeHint')}</p>
         <div className="fw-rb-drop" onDragOver={overRoute} onDrop={dropOnRoute} onKeyDown={moveByKeys}>

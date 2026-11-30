@@ -205,7 +205,9 @@
       "nameTaken": "A ready-made route with this name is there already. Type another name.",
       "nameClosed": "A closed ready-made route has this name. Open it again under “Closed routes”, or type another name."
     },
-    "total": "{minutes} minutes for one piece"
+    "total": "{minutes} minutes for one piece",
+    "minutesFromProduct": "the minutes come from each product",
+    "back": "Back"
   },
   "refusal": {
     "NAME_EMPTY": "A department needs a name.",
