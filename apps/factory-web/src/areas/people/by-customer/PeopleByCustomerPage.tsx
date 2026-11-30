@@ -233,9 +233,17 @@ function Page() {
   return (
     <div className="fw-pbc">
       {/* owb-of-lm1 (LOOK MATCH, prototype chat.js peoplePage): the note, the grid card, then the card of the extra rights. */}
-      <Banner tone="info" icon={<Users size={18} aria-hidden />} title={t('intro.title')}>
-        {t('intro.body')}
-      </Banner>
+      {/* owr-s2-10c (M-20, look round 2 Batch F; prototype chat.js:236 `.note.info`): the note is ONE paragraph — its first sentence bold, the
+          rest after it on the same line (not a title over a second line). */}
+      <Banner
+        tone="info"
+        icon={<Users size={18} aria-hidden />}
+        title={
+          <span className="fw-pbc-note">
+            <b>{t('intro.title')}</b> <span className="fw-pbc-note-rest">{t('intro.body')}</span>
+          </span>
+        }
+      />
       {value && !write && <p className="fw-pbc-quiet"><Lock size={12} aria-hidden /> {t('readOnly')}</p>}
       {notice && <Banner tone={notice.tone} title={notice.words} action={<Button size="sm" variant="quiet" onClick={() => setNotice(null)}>{t('dismiss')}</Button>} />}
       {read.status === 'failed' && <Banner tone="danger" title={read.words} action={<Button size="sm" onClick={() => { setRead({ status: 'loading' }); load() }}>{t('retry')}</Button>} />}

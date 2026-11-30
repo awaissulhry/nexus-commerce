@@ -1,3 +1,4 @@
+import type { ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c step 3 (O10a)
 import type { CompanyRef } from '../../../../lib/session/session'
 import type { PartyDetail, PartyRow } from '../../quotes/api'
 import type { OrderBoard, OrderRow, OrderSort } from '../api'
@@ -214,6 +215,8 @@ export interface OrdersListModel {
   /** The host's own search words (placeholder and name): the sheet's longer ones are cut in a narrow toolbar. */
   searchLabel?: string | null
   // ---- end F-CW-104
+  /** owr-s2-10c step 3 (O10a): the host's column-group strip over the names (the list frame's ONE `columnGroups`); absent: one header row. */
+  columnGroups?: readonly ListColumnGroup[] | null
   /** The columns the host shows at first, and from 1800 px (a person's Customise wins); absent: the sheet's own. */
   preset?: {
     readonly shown: readonly string[]

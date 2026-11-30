@@ -31,7 +31,7 @@ import { useWorkBand } from './use-work-band' // F-CL-201
 import { bandHintOf, CustomersBand, groupName } from './view/CustomersBand' // F-CL-202
 import { useSupervisorMany } from './supervisor/use-supervisor-many'
 import { SupervisorManyDialog } from './supervisor/view/SupervisorManyDialog'
-import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanShown } from './lean' // owr-s2-10b step 1 (O8)
+import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanColumnGroupsOf, leanShown } from './lean' // owr-s2-10b step 1 (O8); owr-s2-10c: + leanColumnGroupsOf
 import { CustomersTop } from './view/CustomersTop' // owr-s2-10b step 1 (O8)
 
 /** The Add task window while open: the ticked customers as records, who may be given the tasks, the batch's one key. */
@@ -131,6 +131,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
   // F-CL-301 (walk W-13; 10-design §8): Customise tells the truth — the list's own columns, and Overdue not offered without prices.
   const prices = overdueList.can.price
   const customiseAbout = useMemo(() => customiseAboutOf(c, prices), [c, prices])
+  const leanGroups = useMemo(() => leanColumnGroupsOf(c), [c]) // owr-s2-10c step 2 (O8)
 
   const depth: ListDepthSlot = function useCustomersSlot(list: ListDepthArgs): ListDepth {
     const asked = useMemo(() => list.rows.map((row) => ({ recordType: 'Party', id: row.id })), [list.rows])
@@ -139,11 +140,13 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
     // F-CL-301 (walk W-11): and only for a reader of the list itself (parties.view): a no-access page asks for nothing.
     const work = useCustomersWork(api, list.rows, workReads)
     const band = useWorkBand(api, list.terms, workReads)
-    const columns = useCustomerColumns({ prefix, unread: rights.threads ? unread : null, overdue, work: workReads ? work : null, today, read: readPictures, onPicture: setViewer, wide })
-    const acts = customerBarActs(rights, list.selectedRows, c, { onTask: openTask, onSupervisor: openSupervisorFor })
     // A company with no customer at all: no band — the empty state carries the page (settle T28 / A11).
     const unfiltered = list.view === 'open' && !list.terms.q?.trim() && !list.terms.kind && !list.terms.taxMode
     const nobody = !!band.band && band.band.groups.every((group) => group.customers === 0) && list.rows.length === 0 && unfiltered && list.work === null
+    // owr-s2-10c step 2 (O8): the design face decides the cells too (the round letter, the design's chips, the qcard), so it is known first.
+    const lean = leanShown(workReads, nobody)
+    const columns = useCustomerColumns({ prefix, unread: rights.threads ? unread : null, overdue, work: workReads ? work : null, today, read: readPictures, onPicture: setViewer, wide, lean })
+    const acts = customerBarActs(rights, list.selectedRows, c, { onTask: openTask, onSupervisor: openSupervisorFor })
     const bandNode = workReads && !nobody ? <CustomersBand band={band.band} problem={band.problem} work={list.work} onWork={list.onWork} wide={wide} about={p('customers.intro')} words={bandWords} onRoom={setRoom} /> : undefined
     const workChip = list.work
       ? {
@@ -154,7 +157,6 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
       : null
     // owr-s2-10b step 1 (O8; prototype rec.js custList): the design's face — the "All customers" card with its six tiles in place of the head
     // and the band, the design's columns first (the rest in Customise), today's extras in ONE closed "More", the bar "Add a task · Export N".
-    const lean = leanShown(workReads, nobody)
     const needsCount = band.band?.groups.find((group) => group.group === 'NEEDS_US')?.customers ?? null
     const leanFace = lean
       ? {
@@ -162,6 +164,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
           count: c('lean.count', { count: list.total ?? list.rows.length }),
           foot: c('lean.rows', { count: list.rows.length }),
           promoted: LEAN_PROMOTED,
+          columnGroups: leanGroups, // owr-s2-10c step 2 (O8): the strip CUSTOMER · NEEDS US · WORK · TALK (ListFrame columnGroups)
           ...(list.work === 'NEEDS_US'
             ? { open: true }
             : {

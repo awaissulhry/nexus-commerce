@@ -10,6 +10,7 @@ import { inviteHeld, STATUS_TONE } from '../../../../admin/users/partners/model'
 import { LEVELS, limitsDraftOf, limitsHeld } from '../limits/model'
 import type { PortalAccessActions, PortalAccessModel } from '../model'
 import { asksByRecordOf, portalPeopleOf, seeLevelOf } from '../design'
+import { chipClassOf } from '../../record/view/CustomerBandParts' // owr-s2-10c (C-O9): the design's flag tones
 import { heldWords, usePortalT } from './parts'
 
 /**
@@ -25,13 +26,20 @@ import { heldWords, usePortalT } from './parts'
  *    that waits for their yes) need a server read: asked of the S2 SERVER in shared-asks (owr-s2-10b); until then this card lists our asks.
  * Draws what the container read (PortalAccess.tsx); fetches nothing. Today's cards (the switch, Preview, Limits, Requests) are under More.
  */
+// owr-s2-10c (look round 2 Batch F row C-O9): the cards stand in the design's two columns whatever their heights — the left Portal, What they
+// see; the right Production, Asks that wait for the customer (the column flow had let a tall Portal card push What they see to the right).
+// One column under 860 px of the tab, in the same order.
 export function PortalDesignCards({ model, actions }: { model: PortalAccessModel; actions?: PortalAccessActions | undefined }) {
   return (
-    <div className="fw-sec-flow">
-      <PortalCard model={model} actions={actions} />
-      {model.limits ? <SeeCard model={model} actions={actions} /> : null}
-      {model.limits ? <ProductionCard model={model} /> : null}
-      <AsksCard model={model} actions={actions} />
+    <div className="fw-pd-cols">
+      <div className="fw-pd-col">
+        <PortalCard model={model} actions={actions} />
+        {model.limits ? <SeeCard model={model} actions={actions} /> : null}
+      </div>
+      <div className="fw-pd-col">
+        {model.limits ? <ProductionCard model={model} /> : null}
+        <AsksCard model={model} actions={actions} />
+      </div>
     </div>
   )
 }
@@ -66,7 +74,11 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
                 <b>{person.displayName}</b>
                 <small className="fw-pa-hint">{t('design.portal.sub', { role: person.roleName ?? (person.roleKey ? t(`role.${person.roleKey}`) : t('design.portal.noRole')), customer: name })}</small>
               </span>
-              <Pill tone={STATUS_TONE[person.status]}>{person.status === 'ACTIVE' ? t('design.portal.hasLogin') : t(`status.${person.status}`)}</Pill>
+              {/* owr-s2-10c (C-O9; prototype rec.js:250 `flag t-emerald` "Has a login"): the design's emerald flag, not the DS success pill (blue in
+                  this theme) — the band's own tone classes; the other states keep their meaning in a group tone. */}
+              <Pill tone={STATUS_TONE[person.status]} className={chipClassOf(STATUS_TONE[person.status])}>
+                {person.status === 'ACTIVE' ? t('design.portal.hasLogin') : t(`status.${person.status}`)}
+              </Pill>
             </li>
           ))}
         </ul>

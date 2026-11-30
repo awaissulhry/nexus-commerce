@@ -228,3 +228,25 @@
 .fw-pa-d-grow { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .fw-pa-d-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 .fw-pa-more { min-width: 0; }
+
+/* owr-s2-10c (C-O9; prototype rec.js:246 `secFlow`): the design's two columns of the Portal settings cards, each from the top, the left
+   Portal + What they see, the right Production + Asks that wait for the customer; one column under 860 px of the tab (the kit's `pt`
+   room), in the same order. */
+.fw-pd-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-14);
+  align-items: start;
+  min-width: 0;
+}
+.fw-pd-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+@container pt (max-width: 859px) {
+  .fw-pd-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

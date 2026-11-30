@@ -234,3 +234,13 @@
   border-radius: 0;
   background: transparent;
 }
+
+/* owr-s2-10c step 1 (`columnGroups`, O8 / O10a; prototype v2.css `.sheet thead tr.strip th`): the column-group header row — each group
+ * cell on its DS group tone (`groupToneClasses`, no left edge), its words in small capitals, a 2 px rule of the tone under it. Only a
+ * list that names groups has these cells. */
+.fw-list-grid .ag-header-group-cell.fw-list-group {
+  font-size: var(--nds-font-size-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  box-shadow: inset 0 -2px 0 var(--nds-ag-tone-rule, var(--nds-border));
+}

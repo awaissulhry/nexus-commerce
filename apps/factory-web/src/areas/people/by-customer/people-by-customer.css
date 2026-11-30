@@ -237,3 +237,9 @@
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
 }
+
+/* owr-s2-10c (M-20; prototype chat.js:236 `.note.info .body` with its first sentence `.b`): ONE paragraph — the first sentence bold, the
+   rest in the body's weight on the same line. */
+.fw-pbc-note-rest {
+  font-weight: var(--nds-font-weight-normal);
+}

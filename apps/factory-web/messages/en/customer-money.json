@@ -104,7 +104,8 @@
       "refundsWordsBy_one": "{count} refund to make by {date}",
       "refundsWordsBy_other": "{count} refunds to make, the first by {date}",
       "depositsLate_one": "{count} deposit late",
-      "depositsLate_other": "{count} deposits late"
+      "depositsLate_other": "{count} deposits late",
+      "pricesByCustomer": "Prices by customer"
     },
     "door": {
       "finance": "Open in Finance ›",
