@@ -2,7 +2,10 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { NO_TEAM, NO_TEAM_ORDERS, teamNumbers } from '@nexus/factory-domain/production/baskets/board'
-import { askTo, FLOOR_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-15: the asks the team leader answers are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
+import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+// owr-s5-15 (W-19 (2)): the asks the team leader answers — sent to the Team leader (HelpCall.askTo), or naming nobody and theirs by the code.
+import { asksRoutedTo } from '../calls/routing'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -145,13 +148,13 @@ export async function teamHome(caller: CommandCaller) {
       const salesOrderId = bundleId ? (orderOfBasket.get(bundleId) ?? null) : null
       return salesOrderId ? (pictures.get(salesOrderId) ?? null) : null
     }
-    // owr-s5-14 (look/S5.md W-19; P/fsteps.js fAskCards = fasksFor('leader')): the asks the TEAM LEADER answers (askTo by the code); a
-    // designer's ask waits on the Design desk, not here.
-    const leaderAsks = FLOOR_ASK_CODES.filter((code) => askTo(code) === 'TEAM_LEADER')
+    // owr-s5-14 (look/S5.md W-19; P/fsteps.js fAskCards = fasksFor('leader')): the asks the TEAM LEADER answers; a designer's ask waits on
+    // the Design desk, not here. owr-s5-15 (lead 14's yes, W-19 (2)): the asks the worker sent to the Team leader (any of the window's
+    // five: HelpCall.askTo) and those that name nobody whose code is the team leader's (every older call; the locked basket's ask).
     const calls = facts.length === 0
       ? []
       : await db.helpCall.findMany({
-          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES, ...leaderAsks] } } },
+          where: { bundleId: { in: facts.map((fact) => fact.bundleId) }, status: { in: [...OPEN_CALL_STATUSES] }, OR: [{ type: { code: { in: [...FLOOR_PROBLEM_CODES] } } }, asksRoutedTo('TEAM_LEADER')] },
           orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
           take: 50,
           select: { id: true, bundleId: true, sentAt: true, status: true, escalatedAt: true, workerId: true, type: { select: { code: true } } },
@@ -162,7 +165,7 @@ export async function teamHome(caller: CommandCaller) {
     const askers = subject === 'WORKER' ? await workerNames(db, calls.flatMap((call) => (call.workerId ? [call.workerId] : []))) : new Map<string, string>()
     const forYou = [
       ...calls.map((call) => ({
-        kind: ((FLOOR_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
+        kind: ((FLOOR_ALL_ASK_CODES as readonly string[]).includes(call.type.code) ? 'ASK' : 'PROBLEM') as 'ASK' | 'PROBLEM',
         bundleId: call.bundleId,
         code: call.bundleId ? (codeOf.get(call.bundleId) ?? null) : null,
         words: words.get(call.type.code)?.labelEn ?? call.type.code,

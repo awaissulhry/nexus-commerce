@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { seed as seedCore } from '../seed/_core'
 import { seed as seedAndon, type AndonSeed } from '../seed/andon'
 import { seed as seedFiles } from '../seed/files'
 import { seed as seedPortalAuth, type PortalAuthSeed } from '../seed/portal-auth'
@@ -75,6 +76,8 @@ const refusalOf = (work: Promise<unknown>): Promise<string | null> => work.then(
 beforeAll(async () => {
   db = await migratedDatabase('owrb1rest')
   factory = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
+  // owr-s1-16: the tenant, its companies and sites first — the parties seed (via portal-auth) names company A (Party_tenantId_companyId_fkey).
+  await seedCore({ db: factory, namespace: NS })
   portal = await seedPortalAuth({ db: factory, namespace: NS })
   andon = await seedAndon({ db: factory, namespace: NS })
   fx = await seedOwrChatRest({ db: factory, namespace: NS })
@@ -292,7 +295,8 @@ describe('OrderStructure route and OrderStructureStep: a structure\'s own route 
     expect(await refusalOf(insert(office(), 'OrderStructureStep', step(own.id as string)))).toMatch(UNIQUE)
     // Another company's key: the guard finds no structure of its own route there (the reference holds it too).
     expect(await refusalOf(insert(office(), 'OrderStructureStep', step(own.id as string, { seq: 2, companyId: A.companyB })))).toMatch(/only on a structure whose route is its own/)
-    expect(await refusalOf(run(office(), `UPDATE "OrderStructureStep" SET "structureId" = $2::uuid WHERE id = $1::uuid`, first.id, fx.ids.structure))).toMatch(/never moves to another structure/)
+    // owr-s1-16: a free place in the other structure (its step 1 exists: the (structure, seq) key would speak before the guard).
+    expect(await refusalOf(run(office(), `UPDATE "OrderStructureStep" SET "structureId" = $2::uuid, seq = 999 WHERE id = $1::uuid`, first.id, fx.ids.structure))).toMatch(/never moves to another structure/)
     expect(await run(office(), `UPDATE "OrderStructureStep" SET seq = 3, minutes = 14 WHERE id = $1::uuid`, first.id)).toBe(1)
     expect(await run(office(), `DELETE FROM "OrderStructureStep" WHERE id = $1::uuid`, first.id)).toBe(1)
     expect(await refusalOf(db.admin.query('TRUNCATE "OrderStructureStep"'))).toMatch(/TRUNCATE on "OrderStructureStep" is refused/)

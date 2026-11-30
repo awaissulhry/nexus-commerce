@@ -82,6 +82,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
       onClose={onCancel}
       size="md"
       className="fw-bk-win"
+      width={520} // owr-s3-13 (owr-b-18 18.1; prototype `.modal.paymodal` v2.css:852): the design's 520 from the frame, not book.css
       title={
         <span className="fw-bk-mtitle">
           <CustomerPicture customer={customer} px={40} />

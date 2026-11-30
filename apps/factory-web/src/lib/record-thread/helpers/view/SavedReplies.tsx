@@ -1,5 +1,6 @@
 'use client'
 
+import { createContext, useContext } from 'react'
 import { ChevronDown, MessageSquareText, Save } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Spinner, Tag } from '@nexus/ui/primitives'
@@ -20,6 +21,13 @@ import '../helpers.css'
  * message languages, it · en · de · fr · es). Picking one only fills the box: the container asks the API to fill it from THIS record (POST …/fill) and the
  * person reads and changes it; nothing is sent by picking. The blanks the record could not fill are said under the box.
  */
+/**
+ * owr-s1-13 (look r8, r9): Saved replies inside the composer's box — the design draws no icon there, so the box hands this down: the
+ * trigger stays only as the menu's anchor (out of sight, out of the Tab order; the paperclip's row and "/" open the menu), and a focus
+ * that comes back to it (Esc, a pick) goes to the box. Null: today's trigger, seen and tabbable.
+ */
+export const RepliesInBoxContext = createContext<{ readonly onTriggerFocus: () => void } | null>(null)
+
 export function SavedReplies({ model, onPick, onRetry }: { model: SavedRepliesModel; onPick?: (replyId: string) => void; onRetry?: () => void }) {
   return (
     <WithMessages namespaces={[HELPERS_NS]}>
@@ -31,6 +39,7 @@ export function SavedReplies({ model, onPick, onRetry }: { model: SavedRepliesMo
 function Replies({ model, onPick, onRetry }: { model: SavedRepliesModel; onPick?: ((replyId: string) => void) | undefined; onRetry?: (() => void) | undefined }) {
   const t = useT(HELPERS_NS)
   const locale = useLocale()
+  const inBox = useContext(RepliesInBoxContext) // owr-s1-13
   const items: MenuItemDef[] = []
   if (model.status === 'loading') items.push({ id: 'loading', label: t('replies.loading'), disabled: true, description: t('replies.loadingHint') })
   else if (model.status === 'failed') items.push({ id: 'retry', label: t('replies.failed'), description: t('replies.retry'), onSelect: () => onRetry?.() })
@@ -50,7 +59,7 @@ function Replies({ model, onPick, onRetry }: { model: SavedRepliesModel; onPick?
     if (groups.mine.length > 0) items.push({ id: 'h-mine', heading: true, label: t('replies.mine') }, ...groups.mine.map(line))
   }
   return (
-    <span className="fw-rtm-replies">
+    <span className={`fw-rtm-replies${inBox ? ' is-quiet' : ''}`}>
       <Menu
         label={
           <>
@@ -59,7 +68,7 @@ function Replies({ model, onPick, onRetry }: { model: SavedRepliesModel; onPick?
           </>
         }
         items={items}
-        triggerProps={{ className: 'nds-btn sm', 'aria-label': t('replies.menu', { language: t(`language.${model.language}`) }) }}
+        triggerProps={{ className: 'nds-btn sm', 'aria-label': t('replies.menu', { language: t(`language.${model.language}`) }), ...(inBox ? { tabIndex: -1, onFocus: inBox.onTriggerFocus } : {}) }}
       />
       {model.filling && (
         <span className="fw-rtm-hint" role="status">

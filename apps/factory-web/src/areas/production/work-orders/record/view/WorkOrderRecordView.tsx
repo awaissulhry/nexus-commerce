@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Clock, FileX, PackageCheck, PauseCircle, ShieldOff, Unlock, Zap } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
@@ -35,7 +35,8 @@ import { CLOSE_NS } from '../../close/model'
 import { CloseBanners, CloseParts } from '../../close/view/CloseParts'
 import { VarianceAtClose } from '../../labour/variance/view/VarianceAtClose'
 // ---- B-TH-265: the work order on RecordFrame (the band in the shell's row, the docked thread, one notice) and "Order files (n)" ----
-import { RecordFrame, useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
+import { FrameDoors } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE FrameDoors (owr-b-5a's pattern)
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { OrderFilesDialog, orderFilesLine, orderThreadLines } from '../order-files/view/OrderFiles' // owr-b-5a: Order files and Order thread as ⋯ lines
 // ---- end B-TH-265
@@ -516,18 +517,6 @@ function ReadyRecord({ workOrder, model, actions, thread, printThread, fields }:
       )}
     </RecordFrame>
   )
-}
-
-/**
- * owr-b-5a (D12 sample band 3): the band's ⋯ lines are built outside the frame, so a child of the frame hands them the frame's doors (its
- * showThread for the Order thread lines). Draws nothing.
- */
-function FrameDoors({ into }: { into: RefObject<RecordFrameState | null> }): null {
-  const frame = useRecordFrame()
-  useEffect(() => {
-    into.current = frame
-  })
-  return null
 }
 
 /** A tab's part while it loads, or when its read failed (never drawn as empty): with Try again. */

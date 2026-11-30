@@ -20,6 +20,7 @@ import '../window.css'
  * carrier, the expected arrival), "Parcels" (each parcel: its tracking number that saves itself, its pieces, the parcel chips to move a
  * piece, × to take it off; Add a parcel; Move to a new shipment; "Put more on this shipment"), the hold row and Cancel the shipment, and
  * the foot's ONE next step. Draws its model; fetches nothing. Every act is a Warehouse command (the container).
+ * owr-s3-13: on the window frame's design options (owr-b-18) — 760 wide, the state chip in the head, a foot of acts only.
  */
 
 export interface ShipmentWindowModel {
@@ -97,7 +98,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
       return next
     })
   const act = ready && model.foot.act ? footActOf(model.foot.act, t, model.busy, () => actions.onAct?.()) : null
-  const more = ready && model.foot.more ? (
+  // owr-s3-13 (owr-b-18 18.3 + 18.4; prototype ship.js:186, `.mfoot` with no `.grow`): the foot holds its acts only. A draft: Mark as
+  // packed · Ship it now; packed: Unpack · Ship it — the door RIGHT beside the act, no Cancel. Shipped: Close · It arrived at the warehouse /
+  // Mark delivered. Anything else (delivered, cancelled, held, a planner, reading): Close alone, the window's primary; a planner's line
+  // "The shipping person packs and sends it." stands right beside it. Escape, the head's × and the backdrop still close the window.
+  const beside = ready && model.foot.more ? (
     <Button size="sm" onClick={model.foot.more === 'pack' ? actions.onPack : actions.onUnpack} disabled={model.busy}>
       {model.foot.more === 'pack' ? <Package size={14} aria-hidden /> : <Undo2 size={14} aria-hidden />}
       {t(model.foot.more === 'pack' ? 'foot.pack' : 'foot.unpack')}
@@ -105,6 +110,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   ) : ready && model.foot.planner ? (
     <span className="fw-sw-muted">{t('foot.planner')}</span>
   ) : undefined
+  const left = act !== null && model.foot.act !== null && model.foot.act.kind !== 'ship'
   return (
     <WindowShell
       open={model.open}
@@ -113,11 +119,20 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
       subtitle={ready ? model.subtitle : undefined}
       icon={HEAD_ICON[model.head.icon]}
       tone={model.head.tone}
-      size="xl"
-      act={act}
-      more={more}
+      // owr-s3-13 (owr-b-18 18.1; prototype ship.js:181 `.modal.wide.sendmodal`, v2.css:869 after :408): the design's 760.
+      width={760}
+      // owr-s3-13 (owr-b-18 18.2; ship.js:181 `</div>${shChip(sh, false)}${ibtn('closeModal' …)}`): the state chip in the head, with its icon.
+      headChip={
+        ready ? (
+          <Tag tone={model.chip.tone}>
+            <ChipIcon size={12} aria-hidden /> {model.chip.words}
+          </Tag>
+        ) : null
+      }
+      act={act ?? { words: t('foot.close'), onAct: actions.onClose, held: model.busy ? t('busy') : null }}
+      beside={beside}
       // owr-s3-10 (ship.js:186): a shipment that left says Close beside its act (It arrived at the warehouse / Mark delivered), not Cancel.
-      leave={ready && model.foot.act && model.foot.act.kind !== 'ship' ? t('foot.close') : undefined}
+      leave={left ? t('foot.close') : false}
       closeHeld={model.busy ? t('busy') : null}
     >
       <div className="fw-sw">
@@ -129,12 +144,6 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
         ) : null}
         {ready ? (
           <>
-            <div className="fw-sw-chip">
-              {/* owr-s3-10 (ship.js shChip): the state chip carries its state's icon, as the design's flag. */}
-              <Tag tone={model.chip.tone}>
-                <ChipIcon size={12} aria-hidden /> {model.chip.words}
-              </Tag>
-            </div>
             {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
                 first sentence, the rest in one paragraph. */}
             {model.hold ? (
