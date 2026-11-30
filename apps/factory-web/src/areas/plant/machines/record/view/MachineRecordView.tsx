@@ -14,6 +14,7 @@ import { Cost, JobPill, MachinePill, NoticeBanner, PlantMessages, SymptomText, u
 // ---- B-TH-265: the machine on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 // ---- end B-TH-265
 import { changeHeld, nextCheckWords } from '../../depth/model'
 import { DepthMessages, useDepthWords } from '../../depth/parts'
@@ -99,7 +100,8 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
   if (!machine || !value) {
     const loaded = model.loaded
     return (
-      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.machine'), moreLabel: t('record.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the machine is read).
+      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.machine'), moreLabel: t('record.more'), design: true }}>
         <div className="fw-pl-stack">
           {loaded.status === 'loading' ? (
             <Card padded aria-busy="true">
@@ -138,43 +140,35 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
   }
 
   const meta = (
-    <>
+    <BandFlags>
       <Tag tone="neutral">{machine.siteCode}</Tag>
       {value.card.repeatFailure && (
         <Tag tone="warning">
           <AlertTriangle size={11} aria-hidden /> {t('detail.repeatFailure', { count: value.card.requestsIn30Days })}
         </Tag>
       )}
-    </>
+    </BandFlags>
   )
-  // The band's primary: Report a problem, and New job for it beside it (at most two actions; the rest in the ⋯).
+  // owr-b-6a (plan § 3 D12, R6): the band's ONE main is Report a problem; New job for it was a second button beside it — now the TOP line
+  // of the ⋯ (a link to the new-job window; held in words without plant.jobs.manage).
   const primary = retired ? undefined : (
-    <span className="fw-pl-actions">
-      <Button size="sm" heldReason={model.can.manageJobs ? null : t('held.noManageJobs')} asChild={model.can.manageJobs}>
-        {model.can.manageJobs ? (
-          <Link href={`${model.prefix}/plant/jobs?new=1&machine=${encodeURIComponent(machine.id)}`}>
-            <Wrench size={14} aria-hidden /> {t('machineRecord.newJob')}
-          </Link>
-        ) : (
-          <>
-            <Wrench size={14} aria-hidden /> {t('machineRecord.newJob')}
-          </>
-        )}
-      </Button>
-      <Button size="sm" variant="primary" heldReason={value.canReport ? null : t('held.noReport')} asChild={value.canReport}>
-        {value.canReport ? (
-          <Link href={`${model.prefix}/plant/requests?report=1&machine=${encodeURIComponent(machine.id)}`} aria-keyshortcuts="r">
-            <TriangleAlert size={14} aria-hidden /> {t('requests.report')}
-          </Link>
-        ) : (
-          <>
-            <TriangleAlert size={14} aria-hidden /> {t('requests.report')}
-          </>
-        )}
-      </Button>
-    </span>
+    <Button size="sm" variant="primary" heldReason={value.canReport ? null : t('held.noReport')} asChild={value.canReport}>
+      {value.canReport ? (
+        <Link href={`${model.prefix}/plant/requests?report=1&machine=${encodeURIComponent(machine.id)}`} aria-keyshortcuts="r">
+          <TriangleAlert size={14} aria-hidden /> {t('requests.report')}
+        </Link>
+      ) : (
+        <>
+          <TriangleAlert size={14} aria-hidden /> {t('requests.report')}
+        </>
+      )}
+    </Button>
   )
+  const newJob: MenuItemDef[] = retired
+    ? []
+    : [{ id: 'newJob', label: t('machineRecord.newJob'), icon: <Wrench size={15} aria-hidden />, ...(model.can.manageJobs ? { href: `${model.prefix}/plant/jobs?new=1&machine=${encodeURIComponent(machine.id)}` } : { disabled: true, description: t('held.noManageJobs') }) }]
   const more: MenuItemDef[] = [
+    ...newJob,
     { id: 'tag', label: t('machines.printTag'), icon: <QrIcon size={15} aria-hidden />, href: `${listHref}/tags?ids=${encodeURIComponent(machine.id)}`, target: '_blank' as const },
     { id: 'jobs', label: t('record.machineJobs'), href: `${model.prefix}/plant/jobs?machine=${encodeURIComponent(machine.id)}&view=all` },
     ...(depth ? [{ id: 'status', label: d('status.open'), onSelect: () => actions?.depth?.onOpenStatus?.(), disabled: statusHeldKey !== null, ...(statusHeldKey ? { description: d(statusHeldKey) } : {}) }] : []),
@@ -183,7 +177,29 @@ function MachineRecordBody({ model, actions, thread, printThread }: { model: Mac
   ]
 
   return (
-    <RecordFrame {...frame} thread={thread ?? null} printThread={printThread} band={{ back, title: `${machine.assetNumber} · ${labelOf(machine.class, locale)}`, status: <MachinePill status={machine.status} locked={machine.locked} />, meta, primary, more, moreLabel: t('record.more') }}>
+    <RecordFrame
+      {...frame}
+      thread={thread ?? null}
+      printThread={printThread}
+      record={thread ? { type: 'Machine', id: machine.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
+      band={{
+        // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Machines · the asset number · its class in plain words · ONE pill · the
+        // chips · Report a problem · ⋯ (New job, the tag, its jobs, status, Copy, Retire, the shell's Print INSIDE it, Keyboard).
+        back,
+        title: machine.assetNumber,
+        ref: labelOf(machine.class, locale),
+        status: (
+          <BandFlags>
+            <MachinePill status={machine.status} locked={machine.locked} />
+          </BandFlags>
+        ),
+        meta,
+        primary,
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
+    >
       <div className="fw-pl-stack">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 

@@ -16,6 +16,7 @@ import { JobPill, MachinePill, NoticeBanner, PlantMessages, PriorityTag, say, St
 // ---- B-TH-265: the job on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { BandFlags } from '../../../../_shared/band-flags/BandFlags' // owr-b-6a: the chips' outline in their own tone
 // ---- end B-TH-265
 import type { DeepJobRecord } from '../../../requests/depth/api'
 import { closeHeld, failureLabel, lightboxPhotos } from '../../../requests/depth/model'
@@ -104,7 +105,8 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
   if (!job || !value) {
     const loaded = model.loaded
     return (
-      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.job'), moreLabel: t('record.more') }}>
+      // owr-b-6a (D12): the states before the read draw the same design band (no jump once the job is read).
+      <RecordFrame {...frame} thread={null} band={{ back, title: loaded.status === 'loading' ? <Skeleton width={260} height={22} /> : t('record.job'), moreLabel: t('record.more'), design: true }}>
         <div className="fw-pl-stack">
           {loaded.status === 'loading' ? (
             <Card padded aria-busy="true">
@@ -168,10 +170,11 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
     { id: 'copy', label: t('record.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(job.number).catch(() => undefined) },
     ...(job.open && job.status !== 'HANDED_BACK' ? [{ id: 'cancel', label: t('move.cancel'), icon: MOVE_ICON.cancel, tone: 'danger' as const, ...heldLine(can.manageJobs ? null : 'held.noManageJobs'), onSelect: () => actions?.onCancelJob?.() }] : []),
   ]
+  // owr-b-6a (plan § 3 D12, R3): the machine's state is a chip beside the job's ONE pill; every chip outlined in its own tone.
   const meta = (
-    <>
+    <BandFlags>
       <PriorityTag priority={job.priority} />
-      <MachinePill status={job.machine.status} locked={job.machine.locked} />
+      <MachinePill status={job.machine.status} locked={job.machine.locked} chip />
       {job.overdue && <Tag tone="danger">{t('jobs.overdue')}</Tag>}
       <Tag tone="neutral">{t(`jobSource.${job.source}`)}</Tag>
       {job.leadConfirmed && (
@@ -179,13 +182,35 @@ function JobRecordBody({ model, actions, thread, printThread }: { model: JobReco
           <CircleCheck size={11} aria-hidden /> {t('lead.tag')}
         </Tag>
       )}
-    </>
+    </BandFlags>
   )
 
   const photos = lightboxPhotos(model.media)
 
   return (
-    <RecordFrame {...frame} thread={thread ?? null} printThread={printThread} band={{ back, title: `${job.number} · ${t(`jobType.${job.type}`)}`, status: <JobPill status={job.status} />, meta, primary, more, moreLabel: t('record.more') }}>
+    <RecordFrame
+      {...frame}
+      thread={thread ?? null}
+      printThread={printThread}
+      record={thread ? { type: 'MaintenanceJob', id: job.id } : undefined /* owr-b-6a (D12, R8): the page names its record — its conversation lives in the office chat panel, so the band draws no Chat */}
+      band={{
+        // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Jobs · the number · its type in plain words · ONE pill · the chips · ONE
+        // main (the next move) · ⋯ (the other moves, the sheet, the machine, Cancel, the shell's Print INSIDE it, Keyboard). No Live word.
+        back,
+        title: job.number,
+        ref: t(`jobType.${job.type}`),
+        status: (
+          <BandFlags>
+            <JobPill status={job.status} />
+          </BandFlags>
+        ),
+        meta,
+        primary,
+        more,
+        moreLabel: t('record.more'),
+        design: true,
+      }}
+    >
       <div className="fw-pl-stack">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
 

@@ -44,17 +44,21 @@ export const say = (t: Translate, words: Words | null | undefined): string | nul
 
 // ---- pills -------------------------------------------------------------------------------------------------------------------
 
-export function MachinePill({ status, locked = false }: { status: MachineStatus; locked?: boolean }) {
+// owr-b-6a (plan § 3 D12, band rule R3): `chip` — the job band's chip (a DS Tag, the same tone and words) beside the job's ONE pill.
+export function MachinePill({ status, locked = false, chip = false }: { status: MachineStatus; locked?: boolean; chip?: boolean }) {
   const t = useWords()
-  return (
+  const words = locked ? (
+    <>
+      <Lock size={11} aria-hidden /> {t('machineStatus.LOCKED')}
+    </>
+  ) : (
+    t(`machineStatus.${status}`)
+  )
+  return chip ? (
+    <Tag tone={MACHINE_TONE[status]}>{words}</Tag>
+  ) : (
     <Pill tone={MACHINE_TONE[status]} dot>
-      {locked ? (
-        <>
-          <Lock size={11} aria-hidden /> {t('machineStatus.LOCKED')}
-        </>
-      ) : (
-        t(`machineStatus.${status}`)
-      )}
+      {words}
     </Pill>
   )
 }
