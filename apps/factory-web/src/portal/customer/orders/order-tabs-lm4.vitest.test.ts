@@ -81,7 +81,13 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
     expect(empty).toContain('The plan starts when the price is set.')
     expect(empty).not.toContain('How it adds up')
     expect(draw('lm4-money-check')).toContain('Price check')
-    expect(draw('lm4-money-check')).not.toMatch(/Open Prices|Agreed prices/)
+    // owr-s2-7 step 2 (moved pin, the new truth): Orders › Prices is built (S4), so a price holder's Price check has "Open Prices"
+    // (P/rec.js:681); without the door (no price holder) none, and never an "Agreed prices" door in this card.
+    expect(draw('lm4-money-check')).toContain('Open Prices')
+    expect(draw('lm4-money-check', 'it')).toContain('Aprite Prezzi')
+    expect(draw('lm4-money-check')).not.toContain('Agreed prices')
+    expect(draw('s27-money-check-no-door')).toContain('Price check')
+    expect(draw('s27-money-check-no-door')).not.toMatch(/Open Prices|Agreed prices/)
     expect(draw('lm4-money-error')).toContain('The money of this order could not be read.')
   })
 })
