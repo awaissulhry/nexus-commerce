@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
-import { CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
+import { Check, CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
 import { Banner, Card, SummaryTable, Tabs } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
@@ -370,7 +370,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
         primary: confirmable ? (
           <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {f('act.confirm')}
+            {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
+            <Check size={14} aria-hidden /> {f('act.confirm')}
           </Button>
         ) : undefined,
       }}

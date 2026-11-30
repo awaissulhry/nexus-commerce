@@ -142,12 +142,13 @@ export interface UploadAsk {
 
 // ── owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): "Add a file" — Its name, Where it belongs (the design's chips), Who can see it ──
 /** "Where it belongs": the design's chips over the order's places (Order & thread · Lines & mockups · Production). */
-export type AddGroup = 'order' | 'lines' | 'production'
-export const ADD_GROUPS: readonly AddGroup[] = ['order', 'lines', 'production']
-export const addGroupOf = (place: Pick<UploadPlace, 'kind'>): AddGroup => (place.kind === 'order' ? 'order' : place.kind === 'line' ? 'lines' : 'production')
+export type AddGroup = 'order' | 'lines' | 'production' | /* owr-s2-16 */ 'quality' | 'shipments'
+export const ADD_GROUPS: readonly AddGroup[] = ['order', 'lines', 'production', 'quality', 'shipments']
+const GROUP_OF_KIND: Readonly<Record<UploadPlace['kind'], AddGroup>> = { order: 'order', line: 'lines', workOrder: 'production', quality: 'quality', shipment: 'shipments' }
+export const addGroupOf = (place: Pick<UploadPlace, 'kind'>): AddGroup => GROUP_OF_KIND[place.kind]
 /**
- * The chips the window draws, in the design's order: a group only when the order offers a place in it. The design's "Quality" and
- * "Shipments" have no upload place on the order's read yet (shared-asks to the S2 server): they are not drawn, never a chip that does nothing.
+ * The chips the window draws, in the design's order: a group only when the order offers a place in it. owr-s2-16: "Quality" and
+ * "Shipments" from the read's `places` (owr-s2-9c) — drawn only where the reader may upload, never a chip that does nothing.
  */
 export const addGroupsOf = (places: readonly UploadPlace[]): AddGroup[] => ADD_GROUPS.filter((group) => places.some((place) => addGroupOf(place) === group))
 /** The places of one group (a group of more than one — the lines, the work orders — asks which one under the chips). */
@@ -186,9 +187,12 @@ export function addHeldOf(ask: UploadAsk, busy: boolean): { readonly ns: 'view' 
 export interface UploadPlace {
   readonly key: string
   /** F-OF-203: a work order too — the place a floor ask's file lands on, when the office uploads for it. */
-  readonly record: { readonly type: 'SalesOrder' | 'SalesOrderLine' | 'WorkOrder'; readonly id: string }
-  /** The words: "The order", or "Line {seq} · {what}" (the line's style and colour); F-OF-203: a work order by its number (`what`). */
-  readonly kind: 'order' | 'line' | 'workOrder'
+  readonly record: { readonly type: 'SalesOrder' | 'SalesOrderLine' | 'WorkOrder' | /* owr-s2-16 */ 'Inspection' | 'Shipment'; readonly id: string }
+  /** The words: "The order", or "Line {seq} · {what}" (the line's style and colour); F-OF-203: a work order by its number (`what`);
+   *  owr-s2-16: an inspection or a shipment by its label (`what`). */
+  readonly kind: 'order' | 'line' | 'workOrder' | /* owr-s2-16 */ 'quality' | 'shipment'
+  /** owr-s2-16 (owr-s2-9c `places`): the company the file is announced in when it is not the order's (an inspection's, a shipment's). */
+  readonly companyId?: string
   readonly seq?: number
   readonly what?: string | null
   /** Who may be asked to see a file there (a line's sharing waits for the read's `may`: B-OF-014). */
@@ -267,6 +271,8 @@ export interface OrderFile {
   // ---- end F-OF-101
   /** F-OF-201 (B-OF-033, S2): the ask this file answered (arrived or accepted); absent until S2. */
   readonly askId?: string | null
+  /** owr-s2-16 (owr-s2-9c): the earlier versions of its document, newest first (ORDER / LINES files only; absent: not said). */
+  readonly earlier?: readonly { readonly versionNo: number; readonly name: string; readonly at: string }[]
 }
 
 /** F-OP-125 (B5): a made-to-measure line's newest worksheet (body data; opened by the made-to-measure route, each opening recorded). */
@@ -314,6 +320,13 @@ export interface OrderFilesRead {
   /** The customer's open portal tasks "upload a document" on this order (its own home: no ask command on them). */
   readonly customerAsks?: readonly CustomerAsk[]
   // ---- end F-OF-201
+  // ---- owr-s2-16 (owr-s2-9c #2353): where "Add a file" may land a file for Quality / Shipments (only where the reader may upload), and the
+  // site of the order's live work orders when ONE (the Floor chip); absent in an older answer: no such chip. companyId null: the order's.
+  readonly places?: {
+    readonly inspections: readonly { readonly id: string; readonly label: string; readonly companyId: string | null }[]
+    readonly shipments: readonly { readonly id: string; readonly label: string; readonly companyId: string | null }[]
+  }
+  readonly floorSiteId?: string | null
 }
 
 /** The order's files on screen: the read (null while it is read), a failed read, and what this person may do. */

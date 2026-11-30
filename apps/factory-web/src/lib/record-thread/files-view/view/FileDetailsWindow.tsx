@@ -97,12 +97,22 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
               <b className="fw-of-det-name">{file.name}</b>
               <Pill tone="success">{t('details.now', { n: file.versionNo })}</Pill>
             </div>
+            {/* owr-s2-16 (owr-s2-9c `earlier`; prototype files.js:65): each earlier version as a row — its name, "Version n · dd/mm". */}
+            {(file.earlier ?? []).map((version) => (
+              <div key={version.versionNo} className="fw-of-det-row">
+                <span className="fw-of-det-tile" aria-hidden>
+                  <FileText size={16} />
+                </span>
+                <span className="fw-of-det-name">{version.name}</span>
+                <Pill tone="neutral">{t('details.earlierRow', { n: version.versionNo, day: dayWords(version.at, locale) })}</Pill>
+              </div>
+            ))}
             {earlier > 0 ? (
               <div className="fw-of-det-row">
                 <span className="fw-of-det-tile" aria-hidden>
                   <History size={16} />
                 </span>
-                <span className="fw-of-det-name fw-rtv-muted">{t('version.earlier', { count: earlier })}</span>
+                <span className="fw-of-det-name fw-rtv-muted">{(file.earlier ?? []).length > 0 ? t('details.restoreHint') : t('version.earlier', { count: earlier })}</span>
                 {details.versions ? (
                   <Button size="sm" variant="quiet" onClick={() => {
                     // The page's ONE depth lists and restores them: one window at a time (a restore makes a new version).

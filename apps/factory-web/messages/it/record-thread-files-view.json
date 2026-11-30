@@ -339,7 +339,9 @@
     "group": {
       "order": "Ordine e conversazione",
       "lines": "Righe e grafiche",
-      "production": "Produzione"
+      "production": "Produzione",
+      "quality": "Qualità",
+      "shipments": "Spedizioni"
     },
     "whichLine": "Quale riga",
     "whichWorkOrder": "Quale ordine di lavoro",
@@ -354,7 +356,9 @@
     "priced": "Questo file ha dei prezzi",
     "go": "Aggiungi il file",
     "goAsk": "Carica",
-    "needFile": "Prima scegli un file."
+    "needFile": "Prima scegli un file.",
+    "whichInspection": "Quale controllo",
+    "whichShipment": "Quale spedizione"
   },
   "details": {
     "title": "Versioni e dettagli",
@@ -368,6 +372,8 @@
     "deleteWhy": "Elimina questo file: perché?",
     "deletePh": "Per esempio: il file sbagliato",
     "delete": "Elimina il file",
-    "preview": "Anteprima"
+    "preview": "Anteprima",
+    "earlierRow": "Versione {n} · {day}",
+    "restoreHint": "Ripristina una versione precedente"
   }
 }
