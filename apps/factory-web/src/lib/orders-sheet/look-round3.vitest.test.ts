@@ -22,3 +22,20 @@ describe('owr-s2-26 C-O6 — a held bulk act is greyed as the design (prototype 
     expect(read('./view/BulkBand.tsx')).toMatch(/heldReason=\{count === 0 \? t\('part\.bulkNone'\) : null\}/)
   })
 })
+
+describe('owr-s2-26 grid lines / C-P2 — the rows\' tick boxes square (prototype v2.css:443 `.sheet .ck`, the native square box)', () => {
+  it('the Sheet and both Lists name the DS\'s smallest radius for the engine\'s box (the DS default radius-sm read as a circle)', () => {
+    const css = read('./orders-sheet.css')
+    const at = css.indexOf('.fw-osh,\n.fw-osl,\n.fw-pol {')
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(css.slice(at, css.indexOf('}', at))).toMatch(/--nds-grid-checkbox-radius:\s*var\(--nds-radius-xs\)/)
+    // both Lists load the sheet's CSS (through its parts), so the rule reaches them
+    for (const list of ['../../areas/sales/orders/list/office-sheet/OfficeListView.tsx', '../../portal/customer/orders/view/PortalListView.tsx']) {
+      expect(read(list)).toContain("/lib/orders-sheet/view/DeptDots'")
+    }
+    expect(read('./view/DeptDots.tsx')).toContain("import '../orders-sheet.css'")
+    // the roots the rule names are the views' own
+    expect(read('../../areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('className="fw-osl"')
+    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('className="fw-pol"')
+  })
+})

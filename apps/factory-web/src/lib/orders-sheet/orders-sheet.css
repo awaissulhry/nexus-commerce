@@ -8,6 +8,15 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* owr-s2-26 (look round 3, grid lines / C-P2; prototype v2.css:443 `.sheet .ck` — the native SQUARE tick box, 16 px, on every row): the
+   rows' tick boxes square as the head's, in the Sheet and in the Lists of both doors (office `.fw-osl`, portal `.fw-pol`). The engine
+   draws its box with the DS grid token; the part names the DS's smallest radius for its own grids only (the DS default, radius-sm
+   6 px on a 16 px box, read as a circle). */
+.fw-osh,
+.fw-osl,
+.fw-pol {
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
 
 /* owb-of-lm1 (LOOK MATCH, prototype .tabrow): the filters as underline tabs at the top of the sheet's card, the view switch at their
    right; on a phone the tabs scroll sideways (the DS Tabs) and the switch goes under them. */
