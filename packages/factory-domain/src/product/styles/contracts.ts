@@ -445,6 +445,12 @@ export const styleView = output({
    * before it are left out. Never the minutes.
    */
   routeSummary: z.array(routeSummaryStep),
+  /**
+   * owr-s4-15b (look round 3 C4: TYPE "Jacket" on the Overview, "Seed touring jacket" in the list, the PDF and the Tech pack cover): the
+   * product type profile's name ("Molded part"), as the list row's `typeName`; null: none — every screen then says the kind's word
+   * (factory-domain product/sheet/paper typeWordOf, ONE rule).
+   */
+  typeName: z.string().nullish(),
 })
 export type StyleView = z.infer<typeof styleView>
 

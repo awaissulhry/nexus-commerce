@@ -16,6 +16,8 @@
 .fw-pd-sheet-pic { margin: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .fw-pd-sheet-pic img { width: 100%; max-height: 420px; object-fit: contain; background: var(--nds-surface); }
 .fw-pd-sheet-pic figcaption { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); text-align: center; }
+/* owr-s4-15b (look SP-4; design prod.js:143, the PDF's empty tile): a slot with no picture — a quiet framed tile, as tall as a picture */
+.fw-pd-sheet-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--nds-space-6); aspect-ratio: 33 / 50; max-height: 420px; border: 1px dashed var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); text-align: center; padding: var(--nds-space-8); }
 .fw-pd-sheet-none { margin: 0; display: inline-flex; gap: var(--nds-space-6); align-items: center; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-pd-sheet-facts { margin: 0; display: flex; flex-direction: column; gap: var(--nds-space-14); padding-top: var(--nds-space-8); }
 .fw-pd-sheet-facts > div { display: flex; flex-direction: column; gap: var(--nds-space-2); }

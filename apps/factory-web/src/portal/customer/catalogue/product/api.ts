@@ -24,6 +24,8 @@ const orderRow = z.object({
   // owr-s4-19 (design prod.js:80 `orderPic(o, 28)`; owr-s2-23): the order's own picture (the ONE order picture rule), only these two keys;
   // null: no picture at all; absent: an older answer.
   picture: z.object({ small: z.object({ url: z.string(), expiresAt: z.string() }).nullable(), styleCount: z.number().int() }).nullable().optional(),
+  /** owr-s4-15b (look round 3 SP-5 / W67; design prod.js:36 `prodOrders` leaves a gone order out): the row's status — a CANCELLED one is left out. */
+  status: z.string().optional(),
 })
 export type PortalOrderRow = z.infer<typeof orderRow>
 const ordersAnswer = z.object({ items: z.array(orderRow), count: z.number().int() })

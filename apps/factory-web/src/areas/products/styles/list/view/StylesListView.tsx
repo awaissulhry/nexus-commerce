@@ -494,7 +494,6 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
       status={slot.status ? <span className="fw-stl-live">{slot.status}</span> : undefined}
       actions={
         <span className="fw-stl-actions">
-          {slot.actions}
           {actions}
         </span>
       }

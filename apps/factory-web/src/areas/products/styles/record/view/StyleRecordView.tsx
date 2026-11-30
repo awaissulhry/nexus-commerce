@@ -59,12 +59,11 @@ export type { StyleRecordViewModel, StyleRecordActions } from '../record-model'
  * offer the draft (or Start revision N). It draws one view model and fetches nothing (StyleRecord.tsx loads it).
  */
 // B-TH-261: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's; null: none for this person),
-// `printThread` what the print view shows of it (ThreadPrint: the thread for paper, B-TH-280).
+// owr-s4-18: no print view, so no `printThread`.
 export function StyleRecordView({
   model,
   actions,
   thread,
-  printThread,
   fields,
   techPack,
   depth,
@@ -73,7 +72,6 @@ export function StyleRecordView({
   model: StyleRecordViewModel
   actions?: StyleRecordActions
   thread?: ReactNode
-  printThread?: ReactNode
   /** B-TH-280: the style's custom fields (the container passes them on Overview & variants only). */
   fields?: ReactNode
   /** B-W2b-243: the Tech pack tab's body (the container mounts it while the tab is open). */
@@ -85,7 +83,7 @@ export function StyleRecordView({
 }) {
   return (
     <WithMessages namespaces={['products', /* owb-pd4 */ PRODUCT_NS, 'orders', 'records', 'lists', 'products-prepacks', /* B-W2b-243 */ 'products-techpack', /* B-W2b-261 */ 'products-samples', /* B-W2b-242 */ 'products-options', /* B-W2b-244 */ 'products-changes', /* B-W2b-237 */ 'products-styles-depth', /* B-W2b-245 */ 'products-versions', /* B-W2b-283 */ 'products-followups-w2b4']}>
-      <StyleRecord model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+      <StyleRecord model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
     </WithMessages>
   )
 }
@@ -94,14 +92,13 @@ interface BodyProps {
   model: StyleRecordViewModel
   actions?: StyleRecordActions
   thread?: ReactNode
-  printThread?: ReactNode
   fields?: ReactNode // B-TH-280
   techPack?: ReactNode
   depth?: StyleDepthSlots
   costSheets?: ReactNode
 }
 
-function StyleRecord({ model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps) {
+function StyleRecord({ model, actions, thread, fields, techPack, depth, costSheets }: BodyProps) {
   const t = useT('products')
   const listHref = `${model.prefix}/products/styles`
   const loaded = model.style
@@ -153,10 +150,10 @@ function StyleRecord({ model, actions, thread, printThread, fields, techPack, de
       </RecordFrame>
     )
   }
-  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} printThread={printThread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
+  return <ReadyRecord style={loaded.value} model={model} actions={actions} thread={thread} fields={fields} techPack={techPack} depth={depth} costSheets={costSheets} />
 }
 
-function ReadyRecord({ style, model, actions, thread, printThread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
+function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, costSheets }: BodyProps & { style: StyleView }) {
   const t = useT('products')
   // B-W2b-261: the band's links to the style's sample rounds.
   const ts = useT('products-samples')
@@ -243,8 +240,11 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
   // release check, which names each thing and refuses the release in words (design prodRelease: 'gaps'). Only a reason that is not
   // "things are open" (still checking, busy) holds it.
   const releaseHeldReason = held && held.key !== 'held.blockers' ? t(held.key, held.params) : model.busy ? t('held.busy') : null
+  // owr-s4-15b (look SP-3 phone; design prod.js:63-65 the band's acts on one line, v2.css:97 `.band .acts .btn.primary`): the two buttons
+  // sit in ONE wrapping row (product.css `.fw-pd-bandacts`) — on a 390 phone beside the sub-sidebar the main button takes the next line
+  // instead of being cut by the right edge.
   const primary = (
-    <>
+    <span className="fw-pd-bandacts">
       <Button onClick={() => actions?.onSheet?.()}>
         <Download size={14} aria-hidden /> {to('band.sheet')}
       </Button>
@@ -261,7 +261,7 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
           <Undo2 size={14} aria-hidden /> {to('band.takeBack')}
         </Button>
       ) : null}
-    </>
+    </span>
   )
 
   // owr-s4-6: the Owner, 2026-11-30 08:37 (OWNER-YES addendum) — "Keep the ⋯ menu": the design band keeps a small ⋯ with the old
@@ -341,7 +341,6 @@ function ReadyRecord({ style, model, actions, thread, printThread, fields, techP
         personId={model.personId ?? null}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
         band={{

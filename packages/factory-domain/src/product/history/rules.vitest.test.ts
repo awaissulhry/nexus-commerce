@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askLinesOf, costLinesOf, HISTORY_SHOWN, isCostRow, isPriceRow, newestFirst, oneRowPerChange, productLinesOf, sourceOf, type HistoryRow } from './rules'
+import { askLinesOf, costLinesOf, HISTORY_SHOWN, isCostRow, isPriceRow, newestFirst, oneRowPerChange, productLinesOf, releaseLinesOf, sourceOf, type HistoryRow } from './rules'
 
 /**
  * owr-s4-14b item 14 (SP-22 / SP-23; design prototype prod.js:114-131): the product's "What changed", pure — one line per change,
@@ -91,5 +91,21 @@ describe('asks and costs', () => {
       costLinesOf(row({ action: 'costing.changeOtherCost', recordType: 'StyleOtherCost', before: { name: "Agent's commission", amount: { $money: 'cost', value: '6.5' } }, after: { name: "Agent's commission", amount: { $money: 'cost', value: '7' } } }), () => null)[0],
     ).toMatchObject({ code: 'OTHER_COST', subject: "Agent's commission", from: '6.5', to: '7' })
     expect(costLinesOf(row({ action: 'product.bom.updateLine' }), () => null)).toEqual([])
+  })
+})
+
+// owr-s4-15b (look round 3 TP-5 a; design prod.js:173 `plog(p, 'Revision', …, 'Rev n released')`, techpack.js:128 part 11 = the same
+// history): a revision released is a change — ONE line, from its own row when no audit row of the release names it.
+describe('releaseLinesOf (owr-s4-15b)', () => {
+  const rev = (revision: number, releasedById: string | null, by: string | null) => ({ revision, releasedAt: `2026-11-1${revision}T10:00:00.000Z`, releasedById, by })
+  it('a released revision with no audit line is ONE line REVISION_RELEASED, the office person by name; no person: the system', () => {
+    expect(releaseLinesOf([rev(1, 'u1', 'Olivia Owner'), rev(2, null, null)], [])).toEqual([
+      { code: 'REVISION_RELEASED', subject: '1', from: null, to: null, at: '2026-11-11T10:00:00.000Z', source: 'OFFICE', by: 'Olivia Owner' },
+      { code: 'REVISION_RELEASED', subject: '2', from: null, to: null, at: '2026-11-12T10:00:00.000Z', source: 'SYSTEM', by: null },
+    ])
+  })
+  it('an audit line of the same release: no second line; an unknown office name stays null ("A colleague" on the screen)', () => {
+    expect(releaseLinesOf([rev(1, 'u1', 'Olivia Owner')], [{ code: 'REVISION_RELEASED', subject: '1' }])).toEqual([])
+    expect(releaseLinesOf([rev(3, 'u9', null)], [{ code: 'REVISION_STARTED', subject: '3' }])[0]).toMatchObject({ subject: '3', source: 'OFFICE', by: null })
   })
 })

@@ -8,6 +8,7 @@ import type { ListGate, SeasonResult } from './depth/model'
 import type { GateSummaryRow } from '../record/overview/api'
 // B-TH-251: "Add to project" (the bulk bar's button and its dialog).
 import type { AddToListPart, AddToProjectActions, AddToRecord } from '../../projects/add-to/model'
+import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 
 export interface StyleFilters {
   view: StyleListView
@@ -172,11 +173,11 @@ export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>)
   row.marginPct == null ? null : row.marginFrom === 'ROUGH' ? 'list.margin.fromRough' : row.marginFrom === 'KIND' ? 'list.margin.fromKind' : 'list.margin.fromKept'
 
 /** "S–XXL, base L" / its one size / "Made to measure" / "—" (owb-pd-lm1: one line, as the prototype's Sizes column). */
-/** owr-s4-11 (look SP-1; prototype prodList "One size"): the codes a one-size scale names its only size with. */
-const ONE_SIZE = /^(one|one ?size|os)$/i
+/** owr-s4-11 (look SP-1; prototype prodList "One size"): the codes a one-size scale names its only size with — owr-s4-15b (C4): the
+ *  domain's ONE rule (product/sheet/paper isOneSize), the Overview's and the PDF's too. */
 
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
-  if (row.sizes.length === 1) return ONE_SIZE.test(row.sizes[0]!.trim()) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
+  if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
   if (row.sizes.length > 1) {
     const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
     return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }

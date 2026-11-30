@@ -109,7 +109,8 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
           orders with it, side by side; the orders as rows with a chevron. */}
       <AnswerLine icon={<Shirt size={16} />} tone="emerald">
         <b>{page.name}.</b> {t(page.family === 'OWN' ? 'overview.answer.own' : 'overview.answer.range')}{' '}
-        {page.orders && page.orders.length > 0 ? t('overview.answer.orders', { count: page.orders.length }) : ''}
+        {/* owr-s4-15b (look SP-5 / W67): THE count — the card's (a cancelled order left out) */}
+        {page.orderCount ? t('overview.answer.orders', { count: page.orderCount }) : ''}
       </AnswerLine>
       <Section id="pp-design" icon={<ImageIcon />} tone="pink" title={t('design.title')} buttons={[download]} info={<p>{t('design.info')}</p>}>
         <div className="fw-pd-paper">
@@ -208,7 +209,7 @@ function OverviewTab({ model, page, onSheet, onTechPackRetry, onTechPackDownload
           // chevron; answer only when there is none): "Your order 11 · Spring kit 2026", the life words. owr-s4-19 (SP-5 / W67; S2's
           // owr-s2-23): the picture is the ORDER's own (the ONE picture part with the address the read holds, "+N" for more styles), and
           // an order's subject is there too; no subject → no " · " part.
-          <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orders.length || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : undefined} info={<p>{t('overview.orders.info')}</p>}>
+          <Section id="pp-orders" icon={<ShoppingBag />} tone="orange" count={page.orderCount || null} title={t('overview.orders.title')} answer={page.orders.length === 0 ? t('overview.orders.none') : undefined} info={<p>{t('overview.orders.info')}</p>}>
             {page.orders.length > 0 ? (
               <ul className="fw-pprod-rows">
                 {page.orders.map((row) => (

@@ -319,3 +319,21 @@ describe('the closed More of the Route tab stays (kept, why)', () => {
     for (const absent of [/scanned|scanPoint/i, /subcontract/i, /parallelGroup/, /instructions/i]) expect(face, String(absent)).not.toMatch(absent)
   })
 })
+
+// owr-s4-15b (look SP-9 / W70; design prod.js:273 the steps table, :274 Who decides, v2.css:883 `.kv dd`, :888 `table.lt2`): the step rows
+// 38 px, the Department column a fifth in (where the design's starts), the design's head; Who decides' words at the value weight.
+describe('owr-s4-15b — the Route tab\'s table and Who decides as the design', () => {
+  const css = () => readFileSync(join(HERE, 'route.css'), 'utf8')
+  it('SP-9: step rows 38 px, 13 px words, the design\'s padding and bold 11.5 px head; the Step column 20 % wide', () => {
+    expect(css()).toMatch(/\.fw-rt-table tbody tr \{\s*height: 38px;\s*\}/)
+    expect(css()).toMatch(/\.fw-rt-table \{[^}]*font-size: var\(--nds-font-size-base\);/)
+    expect(css()).toMatch(/\.fw-rt-table td \{\s*padding: var\(--nds-space-8\) var\(--nds-space-10\);/)
+    expect(css()).toMatch(/\.fw-rt-table th \{[^}]*font-size: var\(--nds-font-size-xs-plus\);\s*font-weight: var\(--nds-font-weight-bold\);/)
+    expect(css()).toMatch(/\.fw-rt-no \{\s*width: 20%;/)
+    expect(css()).not.toMatch(/\.fw-rt-no \{\s*width: 4\.5rem;/)
+  })
+  it('SP-9: Who decides — each level\'s words at the design\'s value weight (600)', () => {
+    expect(css()).toMatch(/\.fw-rt-who \.nds-kv dd \{[^}]*font-weight: var\(--nds-font-weight-semibold\);/)
+    expect(readFileSync(join(HERE, '../view/RouteView.tsx'), 'utf8')).toContain('<div className="fw-rt-who">')
+  })
+})

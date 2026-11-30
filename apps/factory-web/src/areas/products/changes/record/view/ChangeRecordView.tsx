@@ -32,12 +32,12 @@ export type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
  * owr-b-5c (plan § 3 D12): the band is the design band — ‹ back · number · its style as the ref · ONE pill · the chips as flags · ONE
  * main · ⋯ (Print inside, the Keyboard line last); the page names its record, so its conversation opens in the office chat panel.
  */
-// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's), `printThread` what the print view
-// shows of it (ThreadPrint: the thread for paper, B-TH-280).
-export function ChangeRecordView({ model, actions, thread, printThread }: { model: ChangeRecordModel; actions?: ChangeRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+// B-TH-262: `thread` is the docked thread (the office's OfficeRecordThread docked, or a design case's). owr-s4-18: no print view, so no
+// `printThread`.
+export function ChangeRecordView({ model, actions, thread }: { model: ChangeRecordModel; actions?: ChangeRecordActions; thread?: ReactNode }) {
   return (
     <ChangesMessages>
-      <Body model={model} actions={actions} thread={thread} printThread={printThread} />
+      <Body model={model} actions={actions} thread={thread} />
     </ChangesMessages>
   )
 }
@@ -79,7 +79,7 @@ function Problem({ title, body, back, onRetry, icon }: { title: string; body: st
   )
 }
 
-function Body({ model, actions, thread, printThread }: { model: ChangeRecordModel; actions?: ChangeRecordActions; thread?: ReactNode; printThread?: ReactNode }) {
+function Body({ model, actions, thread }: { model: ChangeRecordModel; actions?: ChangeRecordActions; thread?: ReactNode }) {
   const { t, say } = useWords()
   const list = listHref(model.prefix)
   const back = (
@@ -157,7 +157,6 @@ function Body({ model, actions, thread, printThread }: { model: ChangeRecordMode
         personId={model.me}
         threadLabel={t('record.dockLabel')}
         thread={thread ?? null}
-        printThread={printThread}
         record={{ type: model.kind === 'order' ? 'ChangeOrder' : 'ChangeRequest', id } /* owr-b-5c (D12, R8): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel, so the band draws no Chat */}
         band={{
           back: <Link href={list}>{t('record.back')}</Link>,

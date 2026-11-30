@@ -110,7 +110,8 @@ describe('the readers and the 11 parts', () => {
     const view = demoTechPack({ language: 'en' })
     const mtm = techFacts(view, { ...demoStyle(), sizes: [], baseSize: null, mtmAllowed: true })
     expect(mtm.parts.find((part) => part.section === 'SIZE_SPEC')!.answer).toEqual({ key: 'techpack.face.sizes.mtm' })
-    const none = techFacts({ ...view, bom: { sections: [], lines: 0 }, construction: view.construction ? { ...view.construction, steps: view.construction.steps.slice(0, 1) } : null }, { ...demoStyle(), sizes: [], baseSize: null, mtmAllowed: false })
+    // owr-s4-15b (moved): an empty material list has no main material either — the copy's `mainMaterial` (the server's ONE rule) is empty.
+    const none = techFacts({ ...view, style: { ...view.style, mainMaterial: [] }, bom: { sections: [], lines: 0 }, construction: view.construction ? { ...view.construction, steps: view.construction.steps.slice(0, 1) } : null }, { ...demoStyle(), sizes: [], baseSize: null, mtmAllowed: false })
     const keys = none.gaps.map((gap) => gap.words.key)
     expect(keys).toEqual(expect.arrayContaining(['techpack.face.gap.noSize', 'techpack.face.gap.bomEmpty', 'techpack.face.gap.noMaterial', 'techpack.face.gap.noSteps']))
   })
@@ -572,5 +573,42 @@ describe('owr-s4-18 — the PDF window draws no Print', () => {
     const css = readFileSync(join(SRC, 'techpack.css'), 'utf8')
     expect(css).not.toContain('@media print')
     expect(css).not.toContain('.fw-tp-noprint')
+  })
+})
+
+// ---- owr-s4-15b (look round 3 TP-5 a / b, C4; prototype techpack.js:79-80, :128) ----------------------------------------------------
+describe('owr-s4-15b — part 11 and the cover read the ONE truth (look round 3)', () => {
+  const factory = tabScreen.cases.find((item) => item.id === 'factory')!.model as { studio: unknown; tab: TechPackTabModel }
+  const draw = (tab: typeof factory.tab) => render(tabScreen as DesignScreen<unknown>, { ...factory, tab }, 'en')
+  const part = (html: string, n: number) => {
+    const from = html.indexOf(`>${n} · `)
+    const to = html.indexOf(`>${n + 1} · `)
+    return html.slice(from, to < 0 ? undefined : to)
+  }
+  const line = (code: string, subject: string | null, at: string) => ({ code, subject, from: null, to: null, at, source: 'OFFICE' as const, by: 'Seed Owner' })
+
+  it('TP-5 a: the Factory reader\'s part 11 draws the product history Versions › What changed reads — a released revision a line; never a PDF line', () => {
+    const history = { status: 'ready' as const, value: { lines: [line('TECH_PACK_PDF', '1.0', '2026-11-12T10:00:00.000Z'), line('REVISION_RELEASED', '1', '2026-11-10T10:00:00.000Z')], people: [] } }
+    const log = textOf(part(draw({ ...factory.tab, history } as TechPackTabModel), 11))
+    expect(log).toContain('Rev 1 released')
+    expect(log).toContain('Seed Owner · 10/11')
+    expect(log).not.toContain('1.0')
+    // the history's short date, never the long "10/11/2026, 10:00"
+    expect(log).not.toMatch(/10\/11\/2026/)
+    const source = readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')
+    expect(source).toContain("historyRowsOf({ lines: history.value.lines.filter((line) => line.code !== 'TECH_PACK_PDF') })")
+    expect(source).not.toContain('formatDateTime(line.releasedAt')
+    expect(readFileSync(join(SRC, 'TechPackTab.tsx'), 'utf8')).toContain("useHistory({ api, styleId: style.id, enabled: can.view && reader === 'INTERNAL'")
+  })
+
+  it('TP-5 b / C4: the cover\'s Material is the copy\'s ONE main material (the sheet\'s, the gate\'s); none: "Not chosen yet", or "Fabric"', () => {
+    const cover = textOf(part(draw(factory.tab), 1))
+    expect(cover).toContain('Pelle bovina pieno fiore 1,2 mm')
+    const source = readFileSync(join(SRC, 'facts.ts'), 'utf8')
+    expect(source).toContain("export const leathersOf = (view: Pick<TechPackView, 'style'>): string[] => [...(view.style.mainMaterial ?? [])]")
+    expect(source).toContain('if (lacksLeather(style, leathersOf(view)))')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.cover.fabric'], locale).toBeTruthy()
+    // the CE row as the sheet: the standard without its part and edition (design techpack.js:80 `${p.ce} · EN 17092`)
+    expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')).toContain('standardWord(style.ppeStandard)')
   })
 })

@@ -273,6 +273,12 @@ export const techPackView = output({
     season: z.string().nullable(),
     productType: z.string(),
     productTypeName: z.string().nullable(),
+    /**
+     * owr-s4-15b (look round 3 TP-5 b / C4: the cover named "Seed cowhide 1.2 mm" while the Overview and the sheet said "Not chosen yet"):
+     * the revision's main material by name — the ONE rule (factory-domain product/sheet/paper mainMaterialNamesOf) the sheet, the
+     * Overview and the release gate read. Names only, for every reader (round 38's cover "Material" is the customer's too).
+     */
+    mainMaterial: z.array(z.string()).optional(),
     /** A workshop reads the brand as its code only (no name). */
     brand: output({ code: z.string(), name: z.string().optional() }).nullable(),
     privateLabel: z.boolean(),
