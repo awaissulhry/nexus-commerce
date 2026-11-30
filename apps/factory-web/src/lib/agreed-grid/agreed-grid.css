@@ -30,9 +30,22 @@
 .fw-agr-shut .nds-empty .d {
   max-width: none;
 }
-/* owr-s4-10 (A7, P13): the page's head where the shell draws no band row (a person with no Finance page): on top of the page */
+/* owr-s4-10 (A7, P13): the page's head where the shell draws no band row (a person with no Finance page): on top of the page.
+   owr-s4-14a (look S4 A7, P13 — Dina): it IS the band row — the DS band (`.nds-workspace-subheader`: the surface, its line under it)
+   from the rail's edge to the right edge, right under the top bar, sticky as the shell's (office-shell.css:272-277): it steps out of the
+   page's gutter, the shell's `.fw-office-main` padding (office-shell.css:279-283: 24 px top, 30 px sides; under 720 px :402-404: 12 / 16),
+   and keeps the gutter's air under it. */
 .fw-agr-band {
+  position: sticky;
+  top: 0;
+  z-index: var(--nds-z-sticky);
   min-width: 0;
+  margin: calc(-1 * var(--nds-space-24)) calc(-1 * var(--nds-space-30)) var(--nds-space-24);
+}
+@media (max-width: 719px) {
+  .fw-agr-band {
+    margin: calc(-1 * var(--nds-space-12)) calc(-1 * var(--nds-space-16)) var(--nds-space-12);
+  }
 }
 
 /* ---- the customer chips (office) ---- */
@@ -196,16 +209,27 @@
 .fw-agr-add {
   gap: var(--nds-space-6);
 }
+/* owr-s4-14a (look S4 K9): the "+" mark SOLID, as the design's (prototype css/v2.css:460-461 `.rb` 20 px, radius 5, `.rb.n` primary
+   fill and border, the words' colour on it, the icon 12 px) — was a pale tint */
 .fw-agr-plus {
   display: inline-flex;
   flex: none;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--nds-primary);
   border-radius: var(--nds-radius-sm);
-  background: var(--nds-primary-soft);
-  color: var(--nds-primary);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+/* owr-s4-14a (look S4 K9): the add row a pale tint of the primary with its 2 px line (prototype css/v2.css:445 `.sheet tr.N td` —
+   `color-mix(in srgb, var(--nds-primary) 5%, var(--nds-surface))`, `border-bottom: 2px solid var(--nds-primary-soft)`); the pinned
+   product column's half of the row too (AG gives each half the row's class) */
+.fw-agr .ag-row.fw-agr-row.is-add {
+  background: color-mix(in srgb, var(--nds-primary) 5%, var(--nds-surface));
+  box-shadow: inset 0 -2px 0 var(--nds-primary-soft);
 }
 .fw-agr-add .nds-select {
   flex: 1 1 0;

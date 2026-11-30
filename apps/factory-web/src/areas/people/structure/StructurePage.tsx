@@ -543,7 +543,7 @@ function StructureContainer() {
       />
       <ReadyMadeWindow model={{ ...ready, inUse: readyInUse }} onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))} onPick={pickReady} onApply={() => void doReady()} />
       <PersonWindow
-        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit }}
+        model={{ open: personWin.draft !== null, name: facts.value?.name ?? '', roles: roleNames, newRoleHref: rolesRight ? `${prefix}/admin/roles` : null, draft: personWin.draft, phone: rights.phone, held: personWin.draft ? (personHeldOf(personWin.draft) ?? ownFactsHeldOf(ownTyped)) : null, busy: personWin.busy, problem: personWin.problem, ownFacts, ownTyped, ownEdit, factsHref: session.permissions.includes('fields.manage') ? `${prefix}/admin/fields` : null }}
         actions={{
           onClose: () => setPersonWin((current) => (current.busy ? current : { draft: null, busy: false, problem: null })),
           onRole: (role) => setPerson({ role }),
