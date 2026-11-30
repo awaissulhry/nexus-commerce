@@ -50,9 +50,9 @@ export type { StyleRecordViewModel, StyleRecordActions } from '../record-model'
  * prodBand): the frame's DESIGN band — ‹ Products · picture · "CODE · name" · who it is for · the status chip, the revision chip,
  * "n things before release", "Made from INQ-… — Open" and the save words · "Product sheet (PDF)" (downloads at once) + ONE main
  * button (Release revision N, held with the count of what blocks it — `r` opens the check anyway; Start revision N; Take it back),
- * and a small ⋯ with the old actions (the Owner, 2026-11-30 08:37: "Keep the ⋯ menu"); no Live; Chat only while the conversation lives
- * in the dock (BASE owr-b-3, until S1's panel). The style's
- * thread is docked beside every tab (40 %; one third on the wide grids under 1600 px): a private-label style's with its brand only,
+ * and a small ⋯ with the old actions (the Owner, 2026-11-30 08:37: "Keep the ⋯ menu"); no Live; no Chat (owr-s4-24, look B-6; prod.js:61-65:
+ * the page names its record, so its conversation lives in the office chat panel — the top bar's Chat — as every D12 band). The style's
+ * thread (where no chat panel holds it: docked) beside every tab (40 %; one third on the wide grids under 1600 px): a private-label style's with its brand only,
  * our own collection's notes only; Activity's tools are in the thread's "⋯" (R-ACT), loose files in its Files view. Tabs 11 → 9:
  * Overview & variants, Sizes & measurements, Materials (BOM), Operations, Cost, Tech pack, Compliance, Patterns, Versions & changes —
  * each shown only to a person whose role reads it. ONE notice in the body column. A released revision is frozen: its tabs say so and
@@ -104,7 +104,7 @@ function StyleRecord({ model, actions, thread, fields, techPack, depth, costShee
   const loaded = model.style
 
   // B-TH-261: the page's states before the style is read (loading, not found, failed, no access) sit in the frame with the way back
-  // and no thread.
+  // and no thread. owr-s4-24 (B-6): no thread and no record named, so no Chat in the band either (prod.js:61-65).
   if (loaded.status !== 'ready') {
     return (
       <RecordFrame
@@ -343,9 +343,10 @@ function ReadyRecord({ style, model, actions, thread, fields, techPack, depth, c
         thread={thread ?? null}
         fields={fields /* B-TH-280 */}
         defaultWidth={isWideTab(tab) ? 'grid' : undefined /* F-SA-263 */}
+        record={{ type: 'Style', id: style.id } /* owr-s4-24 (look B-6; D12; prototype prod.js:61-65 prodBand draws no Chat): the page names its record (its OfficeRecordThread's) — its conversation lives in the office chat panel (the top bar's Chat), so the band draws no Chat */}
         band={{
           // owr-s4-6 (W12; BASE owr-b-3): the design band, no chat button of the band's own; its ⋯ kept with the old actions (the Owner,
-          // 2026-11-30 08:37).
+          // 2026-11-30 08:37). owr-s4-24 (B-6): with `record` above, no Chat either (the chat panel holds the conversation).
           design: true,
           back: <Link href={`${model.prefix}/products/styles`}>{t('record.back')}</Link>,
           // owb-pd4 (step 4.2; design prodBand): the main design picture before the title. owr-s4-14b (look SP-3; design prod.js:64
