@@ -421,6 +421,10 @@
       "placeholder": "Per esempio: usate il logo del file 2026.",
       "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
       "send": "Dai la risposta al reparto"
+    },
+    "accept": {
+      "ask": "Chiedi a {customer} di accettare",
+      "noBuyer": "Il cliente non ha un compratore con un’e-mail: aggiungine uno sul cliente (il ruolo Ordini)."
     }
   }
 }

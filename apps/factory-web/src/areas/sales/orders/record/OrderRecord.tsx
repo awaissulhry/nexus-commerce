@@ -66,6 +66,7 @@ import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
 import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
+import { useAskAcceptance } from './changes/use-ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 // F-SA-230: the ⋯ menu's People — the production lane's dialogs' catalogues (the dialogs are use-band-acts').
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
@@ -466,6 +467,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-OO-106: the order's own credit hold (read with sales.credit.view); after a credit act the yes's read and the headline again.
   // F-OO-106 (walk #2): mounted after the depth read — the credit part reads the yes's read (a credit hold the order read does not name).
   // F-MS-103: the stage set by hand (production.brand.manage) — Set, Change and Clear through the one write, the headline read again.
+  // owr-s2-9w G2 (walks 44, 50): "Ask <customer> to accept" — read while Changes shows (orders.manage), asked through the one write.
+  const askAcceptance = useAskAcceptance({ base: actsBase, order: ready, enabled: tab === 'changes' && can.manage, againChanges: () => depth.actions.onRetry?.('changes') })
   const overview = useOverviewActs({ setDialog /* F-OO-144 */, base: actsBase /* F-OO-210 */, gates: { production: production.state, again: production.again, permissions: session.permissions, me: session.user.id, prefix, live: liveState } /* F-OO-145 */, credit: { permissions: session.permissions, reread: () => { depth.actions.onRetry?.('approval'); production.again(['headline']) }, approval: depth.model.approval?.value ?? null /* walk #2 */ } /* F-OO-106 */, stage: { permissions: session.permissions, production: production.state, reread: () => production.again(['headline']) } /* F-MS-103: the stage set by hand, then the headline again */ })
 
   const reviewBanner = useReviewBanner(api, order.status === 'ready' ? order.value : null, session.permissions, prefix) // B-W2b-368
@@ -803,6 +806,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     stepUp,
     schedule,
     amendments,
+    askAcceptance: askAcceptance.state, // owr-s2-9w G2
     changeStyles,
     margin: margin.model,
     priceCheck: priceCheck.model, // F-CP-142
@@ -892,6 +896,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         onRetryProduction: () => production.again(),
         onRetryAsks: asks.again, // F-PT-103
         floorAsks: floorAsks.actions, // owr-s2-9w G1
+        onAskAcceptance: askAcceptance.onAsk, // owr-s2-9w G2
         onSpecsSeen: () => setSpecsSeen(true), // F-PT-401 (L6)
         onRetrySpec: styleSpecs.again, // F-PT-401
         onOpenOrderFile: orderFilesHost.onOpen, // F-PT-402: the ONE viewer through the order's open route

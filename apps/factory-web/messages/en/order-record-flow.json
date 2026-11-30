@@ -421,6 +421,10 @@
       "placeholder": "For example: Use the logo of the 2026 file.",
       "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
       "send": "Give the answer to the floor"
+    },
+    "accept": {
+      "ask": "Ask {customer} to accept",
+      "noBuyer": "The customer has no buyer with an e-mail: add one on the customer (the Orders role)."
     }
   }
 }
