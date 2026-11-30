@@ -61,6 +61,10 @@ const DECLARED_BY_ID: Readonly<Record<string, string>> = {
 // its session builds it. Each land sets the tree page's `href` and moves its address from DECLARED_PAGES to OFFICE_PAGES.
 const OWR_DECLARED_BY_ID: Readonly<Record<string, string>> = {
   'finance.pricesByCustomer': '/finance/prices-by-customer',
+}
+// owr- lands that flipped their page (lead 68's nav flip): the tree page has its address and the address is built.
+// owr-s4-3 built Finance › Agreed prices; owr-s4-2's land flipped it (2026-11-30).
+const OWR_BUILT_BY_ID: Readonly<Record<string, string>> = {
   'finance.agreedPrices': '/finance/agreed-prices',
 }
 
@@ -108,9 +112,10 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // were declared and deferred, each until its session's page landed (S2, S3, S5); all nine are built (lead's end PR), each
     // with its address. owr-b-2: the rest's three office pages are declared and deferred now (S4 ×2, S5), in the tree's order.
     expect(deferred).toEqual(Object.keys(OWR_DECLARED_BY_ID))
-    for (const [id, href] of Object.entries(DECLARED_BY_ID)) {
+    for (const [id, href] of Object.entries({ ...DECLARED_BY_ID, ...OWR_BUILT_BY_ID })) {
       expect(OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages)).find((page) => page.id === id)?.href, id).toBe(href)
       expect(OFFICE_PAGES.has(href), href).toBe(true)
+      expect(DECLARED_PAGES.has(href), href).toBe(false)
     }
     for (const page of OFFICE.flatMap((area) => area.groups.flatMap((group) => group.pages.filter((entry) => entry.deferred)))) {
       expect(page.href, page.id).toBeNull()
@@ -261,6 +266,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/compliance/settings': 'compliance.certificates.view', // GET /compliance/requirements/gates and /compliance/rules/* (B-W2b-265)
       '/compliance/declarations': 'compliance.certificates.view', // GET /compliance/declarations (B-W2b-268)
       '/compliance/techfiles': 'compliance.certificates.view', // GET /compliance/techfiles (B-W2b-269)
+      '/finance/agreed-prices': 'pricelists.view', // GET /pricing/agreed (owr-s4-3; the row also needs the price grain: ALSO_NEEDS)
       '/finance/invoices': 'invoices.view', // GET /invoicing/invoices
       '/finance/payments': 'payments.view', // GET /payments
       '/finance/receivables': 'receivables.view', // GET /receivables/ageing (B-W2a-81)
@@ -322,7 +328,11 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
   })
 
   it('the Owner sees every row; the warehouse and sales roles see only theirs, in the same order', () => {
-    expect(rows(owner).map((row) => row.id)).toEqual(rows(OFFICE_NAV).map((row) => row.id))
+    // owr-s4-2 (the Agreed prices flip): a price row also needs the price grain (ALSO_NEEDS); the Owner's role holds its grains.
+    const ownerWithGrains = officeNavFor(permissionCheck([...templateOf('owner')!.permissions, 'money.price', 'money.cost', 'money.margin']))
+    expect(rows(ownerWithGrains).map((row) => row.id)).toEqual(rows(OFFICE_NAV).map((row) => row.id))
+    // Without the grain the Owner's role misses only the price rows (Finance › Agreed prices).
+    expect(rows(OFFICE_NAV).map((row) => row.id).filter((id) => !rows(owner).some((row) => row.id === id))).toEqual(['finance-agreed-prices'])
     // The warehouse role: all of Warehouse, what it receives and ships against; of Finance only Finance reports (the stock
     // valuation's quantities, B-W2a-51); of Admin only Import & export (the opening stock import); of Quality only Holds
     // (B-W2a-67: warehouse reads what is on hold).
