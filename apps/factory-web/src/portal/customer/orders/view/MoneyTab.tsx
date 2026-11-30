@@ -328,6 +328,8 @@ function NoticeWindow({ window, money, stepLabel, actions }: { window: NoticeWin
     <WindowShell
       open
       onClose={() => actions?.onNoticeClose?.()}
+      icon={Send}
+      tone="blue"
       title={page('money.window')}
       subtitle={window.step ? `${stepLabel(window.step)} · ${page('money.stepOpen', { amount: money(stepOpen(window.step)) })}` : undefined}
       act={{ words: page('money.send'), onAct: () => actions?.onNoticeSend?.(), busy: window.busy, held: null }}
