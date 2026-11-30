@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
@@ -692,6 +693,18 @@ describe('owr-s5-14 — For you in words, the answered ask, the changed design f
  * name as by the code; a name of no basket, or of two (never a guess), is not found.
  */
 describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', () => {
+  // owr-s5-19 step 15: the name reads a ticket's code (`BN-<tag>-<ref>-<check>`: the ref a whole middle part). The seed's bundles carry
+  // 3-part codes (SEED-BN-000n), so bundle 1 wears a ticket's code in this block (triggers off) and gets its own back after it.
+  const ticket = formatScanId({ type: 'BUNDLE', tenantTag: tenantTag(A.tenant), ref: 987_654 })
+  let seedCode = ''
+  beforeAll(async () => {
+    seedCode = await codeOf(A.bundle1)
+    await replica('UPDATE "Bundle" SET code = $2 WHERE id = $1', [A.bundle1, ticket])
+  })
+  afterAll(async () => {
+    if (seedCode) await replica('UPDATE "Bundle" SET code = $2 WHERE id = $1', [A.bundle1, seedCode])
+  })
+
   it('"B-<running part>" reads the one basket of the site whose card code it names, as a scan; typed in small letters too', async () => {
     const code = await codeOf(A.bundle1)
     const ref = code.split('-')[2]!
@@ -714,6 +727,19 @@ describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', ()
     expect((await call('worker', 'GET', '/production/baskets/B-ZZZZZZZZ')).statusCode).toBe(404)
     // A code that is no name keeps today's answer.
     expect((await call('worker', 'GET', '/production/baskets/B-NOT-THERE')).statusCode).toBe(404)
+  })
+
+  it('step 15: the ref is a WHOLE code part — a short name ("B-1") reads no code that only contains it; a 3-part code is not read by its name', async () => {
+    const [whole] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND code LIKE '%-1-%'`, [A.siteA1])
+    expect(whole!.n, 'no basket of A1 has "1" as a whole middle part').toBe(0)
+    expect((await call('worker', 'GET', '/production/baskets/B-1')).statusCode).toBe(404)
+    // The ticket's own running part, cut short, names nothing either.
+    const ref = ticket.split('-')[2]!
+    expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref.slice(1)}`)}`)).statusCode).toBe(404)
+    // The seed's 3-part code (SEED-BN-0002: its ref is its last part) is read by its code only.
+    const second = await codeOf(A.bundle2)
+    if (second.split('-').length === 3) expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${second.split('-')[2]!}`)}`)).statusCode).toBe(404)
+    expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(second)}`)).basket.id).toBe(A.bundle2)
   })
 
   it('two baskets of the site named alike: not found — the name is never a guess', async () => {

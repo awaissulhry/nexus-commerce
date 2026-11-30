@@ -121,7 +121,9 @@ async function codeOf(caller: CommandCaller, value: string, siteId: string | nul
   if (!isUuid(value)) {
     const ref = nameRefOf(value)
     if (ref === null) return value
-    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), code: { contains: `-${ref}` } }, select: { code: true }, take: 20 }))
+    // owr-s5-19 step 15: the ref as a whole code part (`-<ref>-`, a ticket's `BN-<tag>-<ref>-<check>`), so a short ref ("B-1") cannot
+    // fill the take with codes that only contain it; a code whose ref is its last part (a 3-part code) is not read by its name.
+    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), code: { contains: `-${ref}-` } }, select: { code: true }, take: 20 }))
     const named = [...new Set(rows.map((row) => row.code).filter((code) => refOfCode(code) === ref))]
     return named.length === 1 ? named[0]! : value
   }
