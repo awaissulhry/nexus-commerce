@@ -500,7 +500,7 @@ export interface ActMay {
   /**
    * owr-s4-23: the draft row's bin (`mayDeleteDraft`) — the right today's delete of a draft checks at its door: the portal's drafts bar
    * `portal.orderDrafts.edit`, never in a preview (S2's OrdersPage `mayDraft`); the office's orders.manage (S2's office sheet
-   * `may.deleteDraft`, officeDiscard's ORDERS_MANAGE). Absent: no bin.
+   * `may.deleteDraft`, officeDiscard's ORDERS_MANAGE) — and there each row's own `mayDiscard` too. Absent: no bin.
    */
   readonly deleteDraft?: boolean
 }
@@ -583,25 +583,16 @@ export const addPieceHrefOf = (orderHref: string): string => `${orderHref}${orde
  * may delete it at that door (`ActMay.deleteDraft`). It asks first (DeleteDraftWindow, the design's `bindraft` window) and then deletes
  * through the door's EXISTING delete — the portal's `DELETE /portal/order-requests/:id` (S2's drafts bar, neworder `discardDraft`), the
  * office's `DELETE /sales/order-requests/:id` (S2's office sheet, office-sheet `discardDraft` = officeDiscard). No new command, no new
- * right. The office: only a draft never sent (its number empty — S2's office sheet `deleteDraft` asks `number === null`); a draft taken
- * back keeps its number and is withdrawn, never deleted (the server's G1). The portal reads no number on a draft (the RQ- wall): every
- * DRAFT row, as S2's drafts bar. The phone cards none (oplus.js:59). Whether the bin PRESSES at the door: `draftBinHeldOf` (the office's
- * is held — the read does not say who started a draft).
+ * right. The office: only a draft never sent (its number empty — S2's office sheet `deleteDraft` asks `number === null`; a draft taken
+ * back keeps its number and is withdrawn, never deleted: the server's G1) AND only where the read says this person may delete it
+ * (`mayDiscard`, owr-s4-23 with S2's yes 2026-12-01: S2's office discard rule — orders.manage on the customer AND an office person
+ * started it; Owner yes 1a). A draft the customer started, or a read that does not say: NO office bin — never a bin that fails, never a
+ * held one on a draft the office could delete (lead af: honest UI). The portal reads no number on a draft (the RQ- wall): every DRAFT
+ * row, as S2's drafts bar (its own drafts; the server still names who may, `draftRefusalOf`). The phone cards none (oplus.js:59).
  */
-export function mayDeleteDraft(order: Pick<PriceOrder, 'kind' | 'number'>, door: PricesDoor, may: Pick<ActMay, 'deleteDraft'>): boolean {
+export function mayDeleteDraft(order: Pick<PriceOrder, 'kind' | 'number' | 'mayDiscard'>, door: PricesDoor, may: Pick<ActMay, 'deleteDraft'>): boolean {
   if (order.kind !== 'DRAFT' || may.deleteDraft !== true) return false
-  return door === 'portal' || order.number.trim() === ''
-}
-
-/**
- * owr-s4-23 (lead af, step 2 — honest UI): why the bin is HELD at a door (a key of its words), or null when it presses. The office deletes
- * only a draft started in the office (officeDiscard → `startedByOffice`, Owner yes 1a: a draft the customer started is the customer's to
- * delete), and the Prices read sends no field that tells who started a draft (`priceOrderSchema`: no creator, no `may` per row) — so the
- * office's bin is held on EVERY draft, with the existing words (`refused.draftHeld.office` = the domain's OFFICE_DRAFT_WORDS.DISCARD_HELD),
- * never a press that fails. The portal's bin presses (the customer's own drafts; the server still names who may, `draftRefusalOf`).
- */
-export function draftBinHeldOf(door: PricesDoor): string | null {
-  return door === 'office' ? 'refused.draftHeld.office' : null
+  return door === 'portal' || (order.number.trim() === '' && order.mayDiscard === true)
 }
 
 /**

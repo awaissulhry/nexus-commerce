@@ -357,15 +357,11 @@
 }
 /* owr-s4-23 (prototype js/sheet.js:127 `ibtn('modal', 'bindraft|' + o.id, 'trash', 'Delete this draft (it was never sent)', 'ghost')`,
    css/v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`): the draft's bin, the design's ghost icon button = the DS
-   `quiet` `sm` icon button (28 px) at 26 px, as the "+"; it never gives way. A HELD bin (the office: lead af step 2) is wrapped in the DS
-   tooltip's anchor (`.nds-tooltip`, primitives Button `heldReason`): the size reaches it inside, the anchor never gives way either. */
-.fw-prs-id .nds-btn.sm.icon.fw-prs-bin {
+   `quiet` `sm` icon button (28 px) at 26 px, as the "+"; it never gives way */
+.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin {
   flex: none;
   width: 26px;
   height: 26px;
-}
-.fw-prs-id > .nds-tooltip {
-  flex: none;
 }
 /* owr-s4-23: the "Delete this draft?" window's one sentence (prototype js/ui.js:280 askModal `<p class="muted" style="margin:0">`) */
 .fw-prs-del-text {

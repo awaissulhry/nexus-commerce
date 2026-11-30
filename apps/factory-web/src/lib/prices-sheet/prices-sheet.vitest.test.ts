@@ -25,7 +25,6 @@ import {
   changedKeysOf,
   columnsOf,
   csvOf,
-  draftBinHeldOf,
   draftRefusalOf,
   equalOf,
   factoryTagOf,
@@ -1212,8 +1211,11 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
   const cellOf = (context: PricesContext, row: GridRow) => render(createElement(IdentityCell, { data: row, context } as unknown as Parameters<typeof IdentityCell>[0]))
   const pRow = (context: PricesContext, order: PriceOrder) => cellOf(context, sheetRowsOf([order], new Set()).find((row) => row.kind === 'P')! as GridRow)
   const portalDraft = DRAFT_21('', null) // the portal reads no number on a draft (owr-s4-10)
-  const officeDraft = DRAFT_21('', SEED) // never sent: no number (D7)
-  const takenBack = DRAFT_21('SEED-REQ-0021', SEED) // a draft taken back keeps its number: withdrawn by the server, never deleted
+  // the office: the read's `mayDiscard` (S2's office discard rule, S2's yes 2026-12-01) — true on a draft the office started
+  const officeDraft: PriceOrder = { ...DRAFT_21('', SEED), mayDiscard: true } // never sent: no number (D7); started in the office
+  const customerDraft: PriceOrder = { ...DRAFT_21('', SEED), id: 'req-23', mayDiscard: false } // the customer started it: the customer's to delete
+  const unsaidDraft: PriceOrder = DRAFT_21('', SEED) // an older answer: no `mayDiscard`
+  const takenBack: PriceOrder = { ...DRAFT_21('SEED-REQ-0021', SEED), mayDiscard: true } // taken back keeps its number: withdrawn by the server, never deleted
   const sent: PriceOrder = { ...DRAFT_21('', SEED), kind: 'SENT', id: 'req-22', life: 'SENT' }
   const BIN = /<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"[^>]*>/
 
@@ -1249,10 +1251,16 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
   })
 
   // ---- the rule -------------------------------------------------------------------------------------------------------------
-  it('the bin’s rule: a DRAFT row only, for who may delete it at the door; the office only a draft never sent (no number)', () => {
+  it('the bin’s rule: a DRAFT row only, for who may delete it at the door; the office only a draft never sent that the read says it may delete', () => {
     expect(mayDeleteDraft(portalDraft, 'portal', { deleteDraft: true })).toBe(true)
     expect(mayDeleteDraft(officeDraft, 'office', { deleteDraft: true })).toBe(true)
-    expect(mayDeleteDraft({ kind: 'DRAFT', number: '  ' }, 'office', { deleteDraft: true })).toBe(true)
+    expect(mayDeleteDraft({ kind: 'DRAFT', number: '  ', mayDiscard: true }, 'office', { deleteDraft: true })).toBe(true)
+    // S2's yes 2026-12-01 (moved pin: was true on any unnumbered office draft): the customer's own draft, or a read that does not say — no
+    // office bin; the portal never asks the field (its own drafts)
+    expect(mayDeleteDraft(customerDraft, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft(unsaidDraft, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft({ kind: 'DRAFT', number: '' }, 'office', { deleteDraft: true })).toBe(false)
+    expect(mayDeleteDraft({ ...portalDraft, mayDiscard: false }, 'portal', { deleteDraft: true })).toBe(true)
     // a draft taken back (it keeps its first Send's number): the server withdraws it, it is never deleted — no office bin
     expect(mayDeleteDraft(takenBack, 'office', { deleteDraft: true })).toBe(false)
     // never a sent request, never an order (whatever its status)
@@ -1275,8 +1283,9 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       expect(html, door).toContain('title="Delete this draft (it was never sent)"')
       expect(html, door).toContain('aria-label="Delete this draft (it was never sent)"')
       expect(html, door).toContain('lucide-trash2')
-      // lead af step 2: the portal's presses; the office's is HELD (next tests)
-      expect(html.includes('aria-disabled="true"'), door).toBe(door === 'office')
+      // S2's yes 2026-12-01 (moved pin: the office's was held): a working bin at both doors, never held
+      expect(html, door).not.toContain('aria-disabled')
+      expect(html, door).not.toContain('nds-tooltip')
       // the design's order: the name · the grow · (no bar, no "+" on a draft) · the bin
       const name = html.indexOf('fw-prs-door')
       const grow = html.indexOf('<span class="fw-prs-grow" aria-hidden="true"></span>')
@@ -1302,12 +1311,9 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(en('del.bin.portal')).toBe('Delete this draft (it was never sent)')
   })
 
-  it('keyboard: the bin is a button (Tab reaches it, Enter and Space press it; held in the office it keeps its focus and says why); the grid leaves a door’s keys to it', () => {
+  it('keyboard: the bin is a button at both doors (Tab reaches it, Enter and Space press it); the grid leaves a door’s keys to it', () => {
     expect(pRow(ctx('portal'), portalDraft)).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
-    // held: still a <button> (focusable), never `disabled`, its reason to a screen reader
-    const held = pRow(ctx('office'), officeDraft)
-    expect(held).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"[^>]*aria-disabled="true"/)
-    expect(held).not.toMatch(/<button [^>]*fw-prs-bin[^>]* disabled=""/)
+    expect(pRow(ctx('office'), officeDraft)).toMatch(/<button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
     expect(sheet).toContain('suppressKeyboardEvent: (params: { readonly editing: boolean; readonly event: KeyboardEvent }) => !params.editing && rendererOwnsKeyboard(params),')
   })
 
@@ -1326,18 +1332,24 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
       expect(phone, door).not.toContain('fw-prs-bin')
     }
     expect(pRow(ctx('office'), takenBack)).not.toContain('fw-prs-bin')
+    // the office: the customer's own draft, and a read that does not say — no bin, no grow (never one that fails, never a held one)
+    for (const order of [customerDraft, unsaidDraft]) {
+      const html = pRow(ctx('office'), order)
+      expect(html, order.id).not.toContain('fw-prs-bin')
+      expect(html, order.id).not.toContain('fw-prs-grow')
+      expect(html, order.id).not.toContain('aria-disabled')
+    }
     expect(cards).not.toContain('mayDeleteDraft')
     expect(cards).not.toContain('Trash2')
   })
 
-  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`), as the "+" — held too (inside the DS tooltip’s anchor)', () => {
-    const rule = ruleOf(css, '.fw-prs-id .nds-btn.sm.icon.fw-prs-bin')
+  it('the design’s size: 26 px square, never giving way (v2.css:458 `.idc .ibtn{width:26px;height:26px}`, :1353 `flex:none`), as the "+"', () => {
+    const rule = ruleOf(css, '.fw-prs-id > .nds-btn.sm.icon.fw-prs-bin')
     expect(rule).toContain('flex: none;')
     expect(rule).toContain('width: 26px;')
     expect(rule).toContain('height: 26px;')
-    expect(ruleOf(css, '.fw-prs-id > .nds-tooltip')).toContain('flex: none;')
-    // the held bin sits in the anchor: the anchor is the cell's child, the button inside it
-    expect(pRow(ctx('office'), officeDraft)).toMatch(/<span class="nds-tooltip"[^>]*><button [^>]*class="nds-btn quiet sm icon fw-prs-bin"/)
+    // the held bin is gone (S2's yes): no tooltip anchor rule in the cell
+    expect(css).not.toContain('.fw-prs-id > .nds-tooltip')
   })
 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
@@ -1436,23 +1448,25 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(css).not.toMatch(/\.fw-prs-id-total[^{]*\{[^}]*gap/)
   })
 
-  // ---- lead af step 2: honest UI — the office's bin never presses into a refusal ----------------------------------------------------
-  it('the office’s bin is HELD on every draft with the existing words (the read cannot tell who started it; the office deletes only its own); the portal’s presses', () => {
-    expect(draftBinHeldOf('office')).toBe('refused.draftHeld.office')
-    expect(draftBinHeldOf('portal')).toBeNull()
-    // the Prices read names no creator and no `may` on a row: nothing to tell an office draft from a customer's
-    const fields = Object.keys(priceOrderSchema.shape)
-    for (const field of ['createdBy', 'createdById', 'startedBy', 'source', 'may']) expect(fields, field).not.toContain(field)
-    const office = pRow(ctx('office'), officeDraft)
-    expect(office).toContain(`aria-description="${OFFICE_DRAFT_WORDS.DISCARD_HELD.en}"`)
-    expect(office).toContain('aria-label="Delete this draft (it was never sent)"')
-    expect(pRow(ctx('office', { t: it_, locale: 'it' }), officeDraft)).toContain(`aria-description="${OFFICE_DRAFT_WORDS.DISCARD_HELD.it}"`)
-    // the portal: no hold, no description (its own drafts; the server still names who may — `draftRefusalOf`)
-    const portal = pRow(ctx('portal'), portalDraft)
-    expect(portal).not.toContain('aria-disabled')
-    expect(portal).not.toContain('aria-description')
-    expect(portal).not.toContain('nds-tooltip')
-    expect(cells).toContain('heldReason={binHeld ? t(binHeld) : null}')
-    expect(cells).toContain('const binHeld = onBin ? draftBinHeldOf(ctx.door) : null')
+  // ---- honest UI (lead af; S2's yes 2026-12-01): the office's bin only where the read says the office may delete the draft ---------------
+  it('the office: a working bin only on a draft the read says it may delete (`mayDiscard`, S2’s office discard rule); none on the customer’s own; never a held bin', () => {
+    // the read's field: kept, an older (or broken) answer still parses — then no office bin
+    expect(priceOrderSchema.parse(officeDraft).mayDiscard).toBe(true)
+    expect(priceOrderSchema.parse(customerDraft).mayDiscard).toBe(false)
+    expect(priceOrderSchema.parse(unsaidDraft).mayDiscard).toBeUndefined()
+    expect(priceOrderSchema.parse({ ...officeDraft, mayDiscard: 'yes' }).mayDiscard).toBeUndefined()
+    expect(priceOrderSchema.parse({ ...officeDraft, mayDiscard: 'yes' }).lines).toHaveLength(1)
+    // the office's own draft: the working bin (a press opens the window, as at the portal)
+    expect(pRow(ctx('office'), officeDraft)).toMatch(BIN)
+    expect(pRow(ctx('office'), officeDraft)).not.toContain('aria-disabled')
+    // the customer's own draft: no bin at all (the office never deletes it: Owner yes 1a)
+    expect(pRow(ctx('office'), customerDraft)).not.toContain('fw-prs-bin')
+    // the held state is gone: no held reason in the cell, no held-rule left in the model
+    expect(cells).not.toContain('heldReason')
+    expect(cells).not.toContain('draftBinHeldOf')
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).not.toContain('draftBinHeldOf')
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).toContain("return door === 'portal' || (order.number.trim() === '' && order.mayDiscard === true)")
+    // a refusal that still comes (a race: the draft changed hands meanwhile) says why in the existing words, as before
+    expect(en(draftRefusalOf('forbidden', 'office').key)).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
   })
 })
