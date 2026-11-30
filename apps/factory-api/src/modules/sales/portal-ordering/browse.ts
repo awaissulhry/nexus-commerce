@@ -57,6 +57,7 @@ function cardOf(style: CatalogueStyle, extras: CardExtras) {
     range: rangeLabel(sizes),
     ppe: ppeOf(style),
     priceFrom: asMoney('price', lowestPrice(available.map((colourway) => colourway.price))),
+    agreed: asMoney('price', style.agreed), // owr-s4-1: the customer's own agreed prices (the one price function)
     picture: added.picture,
     orders: added.orders,
   }

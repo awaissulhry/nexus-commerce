@@ -1,9 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { listPriceOf } from '../quotes/list-price'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { officeOrder } from './moves'
 import { orderPriceChain } from './pricing'
+// owr-s4-1 (step 1.3): a product with an agreed price of the customer is priced too (the one price function's rows).
+import { agreedStylesOf } from '../../pricing/agreed-or-list'
 import type { Reader } from './store'
 
 /**
@@ -20,7 +23,10 @@ import type { Reader } from './store'
  *                 or unknown, is "Sales order not found." in the same words
  *   priced        per active colourway, whether the customer's price list prices it (./pricing.ts orderPriceChain, the chain a
  *                 new line of the order is priced from): a yes or no, never the price, so every reader of the search may know it
- *                 (F24: Sales holds a colour with no list price in the dialog; someone who sees prices types it)
+ *                 (F24: Sales holds a colour with no list price in the dialog; someone who sees prices types it). owr-s4-1: or
+ *                 whether the customer has an agreed (or offered) price for the product with the order's company in a leather
+ *                 (A/modules/pricing agreedStylesOf: the one price function's rows) — the line takes it once its leather is
+ *                 chosen (S4 lead answer 9: one price everywhere)
  */
 
 /** One active colourway of a listed style, as the search for an order names it. */
@@ -48,10 +54,12 @@ export async function orderStyleSearch(caller: CommandCaller, orderId: string): 
       const out = new Map<string, OrderColourway[]>()
       if (styleIds.length === 0) return out
       const rows = await db.colourway.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ACTIVE' }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-      const { party, chain } = await orderPriceChain(db, order, serverClock.now(), styleIds)
+      const now = serverClock.now()
+      const { party, chain } = await orderPriceChain(db, order, now, styleIds)
+      const agreed = await agreedStylesOf(db, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), styleIds })
       for (const row of rows) {
         const list = out.get(row.styleId) ?? []
-        list.push({ id: row.id, code: row.code, name: row.name, listPriced: listPriceOf(chain, order.taxMode, party, row.styleId, row.id) !== null })
+        list.push({ id: row.id, code: row.code, name: row.name, listPriced: agreed.has(row.styleId) || listPriceOf(chain, order.taxMode, party, row.styleId, row.id) !== null })
         out.set(row.styleId, list)
       }
       return out
