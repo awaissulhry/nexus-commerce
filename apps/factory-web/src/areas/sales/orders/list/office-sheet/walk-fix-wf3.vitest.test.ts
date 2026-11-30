@@ -34,9 +34,9 @@ describe('the office Sent row: an active "+" that leads to its Lines tab', () =>
     expect(addLineOf(sheetOrderOf(CONFIRMED_ROW, PREFIX, t), 'office')).toBe('go')
   })
 
-  it('a Sent order’s "+" opens its Lines tab (the draft form); a draft its page and a confirmed order its Lines tab, as before', () => {
+  it('a Sent order’s and a draft’s "+" open their Lines tab (the draft form, not the Overview that reads); a confirmed order its Lines tab', () => {
     expect(addLinePageOf(PREFIX, SENT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-sent&tab=lines')
-    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft')
+    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
     expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
   })
 

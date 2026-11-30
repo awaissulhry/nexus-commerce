@@ -331,7 +331,7 @@ export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly 
 /**
  * owb-of-wf2 (walk fix W5; prototype sheet.js sheetIdentity + core.js canEditOrder): the P row's "+" (Add a piece). The customer: on
  * its draft (as before; its server takes no line on a sent order). The office: on a draft and on a confirmed order it may change
- * (`editLines` DRAFT / AMEND: the draft page, the order's Lines tab). owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496
+ * (`editLines` DRAFT / AMEND: its Lines tab). owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496
  * canEditOrder, the office adds to a draft, a sent or a confirmed order): and on a Sent order it may confirm — the same right
  * (orders.manage over it) the server's add-a-line on a sent order asks; the door is its Lines tab. Else none.
  */

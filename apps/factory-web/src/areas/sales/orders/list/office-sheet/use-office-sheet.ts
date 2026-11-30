@@ -273,8 +273,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           router.push(pageOf(prefix, row))
           return
         case 'addLine':
-          // owb-of-wf2 (W5): a draft takes its piece on its own page; a confirmed order on its Lines tab (the office's amendment);
-          // owb-of-wf3: a Sent order on its Lines tab too (Add a line there).
+          // owb-of-wf2 (W5): a confirmed order takes its piece on its Lines tab (the office's amendment); owb-of-wf3: a draft and a
+          // Sent order on their Lines tab too (Add a line there).
           router.push(addLinePageOf(prefix, row))
           return
         case 'confirm':
