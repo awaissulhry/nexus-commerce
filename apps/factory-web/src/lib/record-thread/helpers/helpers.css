@@ -16,6 +16,11 @@
 .fw-rtm-warnings li { display: flex; align-items: flex-start; gap: var(--nds-space-4); color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }
 .fw-rtm-warnings svg { flex: none; margin-top: 3px; }
 .fw-rtm-replies { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+/* owr-s1-13 (look r8, r9): in the composer's box the design has no Saved replies icon — the trigger is only the menu's anchor (a 0 × 0
+   point at the box's end; out of sight; the paperclip's row and "/" open it). The filling and missing lines stay seen. */
+.fw-rtm-replies.is-quiet > .nds-menu-wrap { position: relative; inline-size: 0; block-size: 0; }
+.fw-rtm-replies.is-quiet > .nds-menu-wrap > button { position: absolute; inline-size: 1px; block-size: 1px; min-inline-size: 0; min-block-size: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fw-rtm-replies.is-quiet:not(:has(> .fw-rtm-hint)) { gap: 0; }
 .fw-rtm-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-rtm-hint.is-warning { color: var(--nds-warning-text); }
 

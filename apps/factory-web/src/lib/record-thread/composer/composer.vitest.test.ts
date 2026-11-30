@@ -161,6 +161,12 @@ describe('B-TH-237: “In the portal only” — offered by the customer’s por
     expect(composerModes({ ...PORTAL, can: { ...PORTAL.can, email: false } })).toEqual(['note', 'portal'])
     expect(composerModes({ ...PORTAL, can: { ...PORTAL.can, post: false } })).toEqual(['reply'])
     expect(startDraft(PORTAL).mode).toBe('note')
+    // owr-s1-13 (look r8; prototype core.js defaultUI `thread:'customer'`): in the chat panel the box starts on "Customer sees it" —
+    // the portal when offered; never the e-mail (without the portal: Office note); one who may only mail: the reply, as before.
+    expect(startDraft(PORTAL, { chat: true })).toEqual({ mode: 'portal', body: '', forFloor: false })
+    expect(startDraft(ORDER, { chat: true }).mode).toBe('note')
+    expect(startDraft({ ...PORTAL, party: null }, { chat: true }).mode).toBe('note')
+    expect(startDraft({ ...ORDER, can: { post: false, email: true, manage: false } }, { chat: true }).mode).toBe('reply')
     expect(toCustomer('portal')).toBe(true)
     expect(toCustomer('note')).toBe(false)
   })
@@ -587,6 +593,13 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
     expect(source).toContain('checked: mode === draft.mode')
     expect(textOf(composer(ORDER, draft()))).toMatch(/Customer sees it.*Office note.*For the floor/)
     expect(composer({ ...ORDER, portal: true }, draft())).toContain('class="nds-menu-wrap fw-rt-cx-audmenu"') // the DS Menu's wrap
+    // owr-s1-13 (look r8, moved): the chip is plain as the design (no ⌄: the three chips keep one line at 390 px); a press while another
+    // audience is on picks it at once, the pressed chip opens the two ways.
+    const auds = (html: string) => html.slice(html.indexOf('class="fw-rt-cx-auds"'), html.indexOf('class="fw-rt-cx-row"'))
+    expect(auds(composer({ ...ORDER, portal: true }, draft()))).not.toContain('lucide-chevron-down')
+    expect(auds(composer({ ...ORDER, portal: true }, draft({ mode: 'portal' })))).not.toContain('lucide-chevron-down')
+    expect(source).toContain("onClick: (event) => {\n              if (pressed) return\n              event.preventDefault()\n              pick('customer')")
+    expect(source).not.toContain('ChevronDown')
     for (const locale of ['en', 'it'] as const) {
       const t = words(locale)
       expect(t('modeMenu.reply', { party: 'Brand Alpha' })).toBe(locale === 'en' ? 'Reply to Brand Alpha by email' : 'Rispondi a Brand Alpha via email')
@@ -856,6 +869,7 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
 // ---- owr-s1-7b (7.2): in the chat panel, for THIS chat, a message the customer reads names the chat's people; office notes keep theirs ---
 import { PanelPlaceContext, type PanelPlace } from '../head/panel-place'
 import { ChatMentionContext, type ChatMentions } from '../helpers/view/MentionInput'
+import { SavedReplies } from '../helpers/view/SavedReplies' // owr-s1-13
 
 describe('owr-s1-7b: the office composer in the chat panel — shared messages to the chat’s people, notes as today', () => {
   const place: PanelPlace = { door: 'office', title: 'SO-2026-0101', sub: null, picture: null, onBack: () => undefined, onClose: null, onInfo: null, onPerson: null, onFind: null, openHref: null, narrow: false }
@@ -882,6 +896,21 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     expect(html).toContain('FOOT')
     expect(drawn(IN_CHAT, draft({ mode: 'portal', body: '' }))).toContain('<b data-pressed="false">AT-BUTTON</b>')
   })
+  // owr-s1-13 (look r8, r9): Saved replies leave the box (the design draws no icon there) — kept, out of sight and out of the Tab order, as
+  // the anchor of the paperclip's "Saved replies" row and of "/"; a focus coming back to it goes to the box.
+  it('Saved replies in the box: no icon to see, out of the Tab order; the paperclip row and "/" still open them', () => {
+    const replies = createElement(SavedReplies, { model: { status: 'ready', replies: [], language: 'en' } })
+    const html = render(createElement(PanelPlaceContext.Provider, { value: place }, createElement(Composer, { context: IN_CHAT, draft: draft(), helpers: replies, onDraft: () => undefined, onSend: () => undefined })))
+    expect(html).toContain('class="fw-rtm-replies is-quiet"')
+    expect(html).toMatch(/<button type="button" class="nds-btn sm" aria-label="[^"]*" tabindex="-1"/)
+    expect(render(replies)).toContain('class="fw-rtm-replies"')
+    expect(render(replies)).not.toContain('tabindex="-1"')
+    const css = readFileSync(new URL('../helpers/helpers.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-rtm-replies.is-quiet > .nds-menu-wrap > button { position: absolute; inline-size: 1px; block-size: 1px;')
+    const source = readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), onSelect: () => void openReplies() }] : []),")
+    expect(source).toContain('<RepliesInBoxContext.Provider value={{ onTriggerFocus: () => mention.current?.focus() }}>{props.helpers}</RepliesInBoxContext.Provider>')
+  })
   it('a person named: the button pressed, "You mention:" chips under the box', () => {
     const html = drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @Lia Modello ' }))
     expect(html).toContain('<b data-pressed="true">AT-BUTTON</b>')
@@ -889,10 +918,14 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     // the button presses open / close the list through the box (source pin: the server render runs no effect)
     expect(readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')).toContain('onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention())')
   })
-  it('an office note keeps today’s mentions (office readers, no chat list); a mail names nobody; outside the panel or another record: today’s box', () => {
+  // owr-s1-13 (look r8, r9, moved): the design's writing row has its round @ on every office audience — an Office note now shows it too,
+  // and it opens today's office list (office readers, never the chat's list); none on an e-mail, none on "For the floor".
+  it('an office note: the @ button, today’s mentions (office readers, no chat list); a mail and the floor: none; outside the panel or another record: today’s box', () => {
     const note = drawn(IN_CHAT, draft({ mode: 'note', body: 'Hi @' }))
-    expect(note).not.toContain('AT-BUTTON')
+    expect(note).toContain('<b data-pressed="false">AT-BUTTON</b>')
     expect(note).not.toContain('ROW:Lia Modello')
+    expect(textOf(note)).toContain(OFFICE_PEOPLE[0]!.name)
+    expect(drawn(IN_CHAT, draft({ mode: 'note', body: '', forFloor: true }))).not.toContain('AT-BUTTON')
     const mail = drawn(IN_CHAT, draft({ mode: 'reply', body: 'Hi @' }))
     expect(mail).not.toContain('AT-BUTTON')
     expect(mail).not.toContain('fw-rtm-list')

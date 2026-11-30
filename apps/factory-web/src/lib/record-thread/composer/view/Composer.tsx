@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Ban, ChevronDown, Euro, Eye, Factory, Globe, Link2, Lock, Mail, Paperclip, PencilLine, Plus, Ruler, UserPlus, X } from 'lucide-react'
+import { Ban, Euro, Eye, Factory, Globe, Link2, Lock, Mail, Paperclip, PencilLine, Plus, Ruler, UserPlus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox } from '@nexus/ui/primitives'
 import { MentionInput, type MentionInputHandle } from '../../helpers/view/MentionInput'
@@ -46,6 +46,8 @@ import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
 import { CameraButton } from '../../attachments/view/AttachmentTray'
+// owr-s1-13 (look r8): Saved replies leave the box (the design has no icon in it) — the paperclip's row and "/" open them.
+import { RepliesInBoxContext } from '../../helpers/view/SavedReplies'
 import '../../parts/parts.css'
 import '../composer.css'
 
@@ -114,7 +116,7 @@ const MODE_ICON = { note: Lock, reply: Mail, portal: Globe } as const
  * `send.*`). The chips (Follow up, Amount, For the floor, About) take a row of their own above; the email's To · Cc · Subject one
  * line above them. ONE bar above at a time: a hold, the reply or the correction, a switch note. Enter sends and Shift+Enter makes a
  * new line — never in Reply to N (⌘/Ctrl+Enter there: no Undo for N records), never while the @ list is open; Esc leaves the box
- * with the text kept. Closed and read-only are one line. Key hints only in the head's ⓘ. Draws its model; the container keeps the draft.
+ * with the text kept. Closed and read-only are one line. Key hints only in the head's key list (its ⓘ; in the panel its ⋮ row). Draws its model; the container keeps the draft.
  */
 export function Composer(props: ComposerProps) {
   const { context, draft, notes = [], sending = false } = props
@@ -143,7 +145,8 @@ export function Composer(props: ComposerProps) {
   // owr-s1-7b (7.2): in the chat panel, for THIS chat, a message the customer reads names the chat's people (office notes keep theirs).
   const inPanel = usePanelPlace() !== null
   const hostChat = useChatMentions()
-  const chat = inPanel && draft.mode === 'portal' ? chatMentionsFor(hostChat, { type: context.recordType, id: context.recordId }) : null
+  const panelChat = inPanel ? chatMentionsFor(hostChat, { type: context.recordType, id: context.recordId }) : null
+  const chat = draft.mode === 'portal' ? panelChat : null
   const [listOpen, setListOpen] = useState(false)
   const named = chat ? chatMentionsIn(draft.body, chat) : []
   const mentionMode = draft.mode === 'note' ? 'note' : chat ? 'chat' : 'reply'
@@ -350,6 +353,9 @@ export function Composer(props: ComposerProps) {
     const pressed = audience === one
     const cls = `fw-rt-cx-audp is-${AUDIENCE_TONE[one]}`
     const title = one === 'floor' ? `${t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT })}${lockedFloor ? ` ${t('floor.locked')}` : ''}` : undefined
+    // owr-s1-13 (look r8; chat.js :131): a plain chip as the design draws it (no ⌄, so the three chips stay on one line at 390 px).
+    // Kept, why: the customer's two ways (by e-mail · in the portal) are a working function — only when both are offered, the PRESSED
+    // chip opens them as a small menu; a press on the chip while another audience is on picks "Customer sees it" at once (the portal).
     if (one === 'customer' && customerWays.length > 1) {
       return (
         <Menu
@@ -359,14 +365,23 @@ export function Composer(props: ComposerProps) {
             <>
               <Icon size={12} aria-hidden />
               <span>{t('aud.customer')}</span>
-              <ChevronDown size={12} aria-hidden />
             </>
           }
           items={customerWays.map((mode) => {
             const ModeRowIcon = MODE_ICON[mode]
             return { id: `mode-${mode}`, label: t(mode === 'portal' ? 'modeMenu.portal' : 'modeMenu.reply', { party }), icon: <ModeRowIcon size={14} aria-hidden />, checked: mode === draft.mode, onSelect: () => setMode(mode) }
           })}
-          triggerProps={{ className: cls, 'aria-pressed': pressed, 'aria-label': `${t('modeLabel')}: ${t('aud.customer')}${pressed ? ` · ${modeWords(draft.mode)}` : ''}` }}
+          triggerProps={{
+            className: cls,
+            'aria-pressed': pressed,
+            'aria-label': `${t('modeLabel')}: ${t('aud.customer')}${pressed ? ` · ${modeWords(draft.mode)}` : ''}`,
+            disabled: lockedFloor,
+            onClick: (event) => {
+              if (pressed) return
+              event.preventDefault()
+              pick('customer')
+            },
+          }}
         />
       )
     }
@@ -438,7 +453,12 @@ export function Composer(props: ComposerProps) {
       camera={props.onFiles ? <CameraButton canUpload onFiles={props.onFiles} label={t('photo.office')} /> : null}
       mention={
         props.mention ??
-        (chat ? chat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention()) }) : null)
+        // owr-s1-13 (look r8, r9; chat.js :141 `rbtn atb`): the writing row's round @ in the office composer too — on a message the
+        // customer reads (the chat's people) and on an Office note (today's office mentions). None on an e-mail (a mail carries no
+        // mention, T5-F05) and none on "For the floor" (a floor note carries words and files only: S1-contract § 4 floor-notes).
+        (panelChat && (draft.mode === 'portal' || (draft.mode === 'note' && !draft.forFloor))
+          ? panelChat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention()) })
+          : null)
       }
       mic={mic}
       recording={voice.bar}
@@ -478,7 +498,10 @@ export function Composer(props: ComposerProps) {
           },
           onDrop,
         },
-        helpers: props.helpers,
+        // owr-s1-13 (look r8, r9): Saved replies are a working function the design has no icon for — their trigger leaves the box (it
+        // stays as the menu's anchor, out of sight and out of the Tab order); the paperclip's "Saved replies" row and "/" open them. A
+        // focus coming back to the hidden trigger goes to the box.
+        helpers: props.helpers ? <RepliesInBoxContext.Provider value={{ onTriggerFocus: () => mention.current?.focus() }}>{props.helpers}</RepliesInBoxContext.Provider> : undefined,
         tray: props.tray,
         drop: (
           <>

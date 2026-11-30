@@ -104,21 +104,20 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
     else items.push({ id: 'reopen', label: t('act.reopen'), onSelect: () => actions?.onReopen?.() })
   }
 
-  // ---- owr-s1-4 (4.2): in the chat panel — ONE row with the panel's head (back · picture + title + sub · Search · Files · ⓘ · ⋮ ·
-  // Open the order · close); the pick's rows a "Chat of" group at the top of the ⋮; under 400 px Files and ⓘ move into the ⋮; the line
-  // replaces the sub only while it says closed, done, offline or a View (who answers next and the owner stay in the ⋮).
+  // ---- owr-s1-4 (4.2): in the chat panel — ONE row with the panel's head; the pick's rows a "Chat of" group at the top of the ⋮; the
+  // line replaces the sub only while it says closed, done, offline or a View (who answers next and the owner stay in the ⋮).
+  // owr-s1-13 (look r8; prototype chat.js `chatConversation` :121-124): the design's head is back · picture + title + sub · Search · Open
+  // the order · close — no Files, no ⓘ. Files and the keys (the head's and the panel's) are rows of the ⋮ at every width, so the title
+  // keeps its room. Kept, why: the ⋮ itself carries the dock's doors (the pick, Mark done, the doors, the Views, Print, Close thread).
   const panelPlace = usePanelPlace()
   const pickRows = usePickRows()
   const [keysOpen, setKeysOpen] = useState(false)
   if (panelPlace && !model.search?.open) {
-    const narrow = panelPlace.narrow
-    const moved: MenuItemDef[] = narrow
-      ? [
-          ...(model.files ? [{ id: 'files', label: t('files.label', { count: model.files.count }), icon: <Folder size={15} aria-hidden />, onSelect: () => actions?.onFiles?.() }] : []),
-          { id: 'keys', label: t('keys.title'), icon: <Info size={15} aria-hidden />, onSelect: () => setKeysOpen((open) => !open) },
-          ...(items.length > 0 ? [{ id: 'sep-moved', separator: true }] : []),
-        ]
-      : []
+    const moved: MenuItemDef[] = [
+      ...(model.files ? [{ id: 'files', label: t('files.label', { count: model.files.count }), icon: <Folder size={15} aria-hidden />, onSelect: () => actions?.onFiles?.() }] : []),
+      { id: 'keys', label: t('keys.title'), icon: <Info size={15} aria-hidden />, onSelect: () => setKeysOpen((open) => !open) },
+      ...(items.length > 0 ? [{ id: 'sep-moved', separator: true }] : []),
+    ]
     const panelItems = withPickRows(pickRows, [...moved, ...items])
     const said = headLine(model)
     const panelLine = said && said.kind !== 'waiting' ? <LineWords line={said} model={model} role={role} viewWord={viewWord} onShowAll={() => actions?.onView?.('all')} /> : null
@@ -142,12 +141,6 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
             <Search size={18} aria-hidden />
           </Button>
         )}
-        {!narrow && model.files && <FilesButton count={model.files.count} onFiles={actions?.onFiles} />}
-        {!narrow && (
-          <DetailPopover trigger={<Info size={18} aria-hidden />} triggerLabel={t('keys.title')} triggerClassName="nds-btn sm quiet icon fw-rth-keys fw-cp-hbtn" label={t('keys.title')} hoverDelay={0}>
-            {keyList}
-          </DetailPopover>
-        )}
         {panelItems.length > 0 && <Menu align="right" className="fw-rth-menu" label={<MoreVertical size={18} aria-hidden />} items={panelItems} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': t('more.label') }} />}
       </>
     )
@@ -160,7 +153,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
             {pickRows.note ? <p className="fw-thread-pick-line is-note">{pickRows.note}</p> : null}
           </div>
         ) : null}
-        {narrow && keysOpen ? <div className="fw-rt-door fw-cp-keys">{keyList}</div> : null}
+        {keysOpen ? <div className="fw-rt-door fw-cp-keys">{keyList}</div> : null}
       </>
     )
   }
